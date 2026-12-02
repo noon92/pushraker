@@ -122,7 +122,7 @@ jobs:
           cat pushraker.atom.json
       - name: The index assembles with it
         run: |
-          git clone -q --depth 1 https://github.com/Bespok3d/main-index "$RUNNER_TEMP/check/main-index"
+          git clone -q --depth 1 -b main https://github.com/Bespok3d/main-index "$RUNNER_TEMP/check/main-index"
           # The assembler imports the builder's core from a sibling folder
           ln -s "$RUNNER_TEMP/b3/node_modules/@bespok3d/builder" "$RUNNER_TEMP/check/b3-builder"
           cp pushraker.atom.json "$RUNNER_TEMP/check/main-index/atoms/"
@@ -135,7 +135,8 @@ jobs:
         run: |
           v="${TAG#v}"
           owner="$GITHUB_REPOSITORY_OWNER"
-          git clone -q https://github.com/Bespok3d/main-index "$RUNNER_TEMP/pr"
+          # Its default branch is dev: the pull request is against main
+          git clone -q -b main https://github.com/Bespok3d/main-index "$RUNNER_TEMP/pr"
           cp pushraker.atom.json "$RUNNER_TEMP/pr/atoms/"
           cd "$RUNNER_TEMP/pr"
           if git diff --quiet -- atoms/pushraker.atom.json && git ls-files --error-unmatch atoms/pushraker.atom.json > /dev/null 2>&1; then
