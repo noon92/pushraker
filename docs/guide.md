@@ -6,7 +6,8 @@ phone through [ntfy](https://ntfy.sh) (the public `ntfy.sh` server or your own),
 [Discord](https://discord.com), and/or by email (Gmail, Brevo or any SMTP
 server), and/or to a webhook for home automation.
 
-![Notifications settings](screenshots/notifications.png)
+![Notifications settings](screenshots/notifications.png)<br>
+<sub>The settings page.</sub>
 
 **Contents:** [What it provides](#what-it-provides) ·
 [Choosing a service](#choosing-a-service) ([Gotify](#gotify),
@@ -81,7 +82,8 @@ errors by push and email. By default, faults and power loss are also emailed.
   **Error Index** link to the
   [U1 error code reference](https://wiki.snapmaker.com/en/snapmaker_u1/troubleshooting/u1_error_codes).
 
-  <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" />
+  <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" /><br>
+  <sub>An error that paused the print job, in the ntfy app: the code, the title and advice from the printer's screen, and the Error Index link.</sub>
 - **Named pictures**: every picture is sent as a file named with the time,
   printer, notification and print job, e.g.
   `2026-10-22_17-05-03_U1-martha_50pct_Benchy.jpg`, so saved or exported
@@ -125,7 +127,8 @@ errors by push and email. By default, faults and power loss are also emailed.
   a full spool), in red (not enough), orange (may be insufficient or
   running low) or green (enough).
 
-  <img width="340" alt="A spool whose amount Spoolman does not know, reported at print start, in the ntfy app" src="screenshots/ntfy-filament-amount-unknown.png" />
+  <img width="340" alt="A spool whose amount Spoolman does not know, reported at print start, in the ntfy app" src="screenshots/ntfy-filament-amount-unknown.png" /><br>
+  <sub>A loaded spool that Spoolman shows at 0 g, reported at print start, with the spool picture.</sub>
 - **Long messages**: Pushover allows 1024 characters per message, ntfy
   about 4 KB, and Telegram and Discord about 4000 characters. A not-enough-filament notification that doesn't fit is split
   into several (e.g. "(1/2)", "(2/2)"), never in the middle of a toolhead,
@@ -283,7 +286,7 @@ faults and not enough filament, grey otherwise) and the image.
 
 Email is sent through an SMTP server, so it works with any email provider.
 
-<img width="420" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
+<img width="760" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
 <sub>A sample of Not enough filament by email: the spools the printer would refill from, in the order it would use them.</sub>
 
 The form has presets:
