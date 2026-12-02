@@ -4,14 +4,20 @@ Push notifications for 3D printers running Klipper and Moonraker: print
 started, paused, resumed, complete, cancelled, progress, first layer,
 errors and shutdowns, with pictures (camera snapshot, model preview), and
 on the Snapmaker U1 also power-loss recovery, chamber temperature and
-filament (Spoolman, backup spools, MMUs). Every notification's title,
-contents and image can be edited on the settings page, as Jinja templates
-over Klipper's values and pushraker's own (print job, toolheads, filament,
-queue). Sent through [Apprise](https://github.com/caronc/apprise): ntfy,
-Pushover, Gotify, Telegram, Discord, a webhook, email. Configured from its
-own web page; changes apply at once, with no Moonraker or Klipper restart.
+filament (Spoolman, backup spools, MMUs). Sent through
+[Apprise](https://github.com/caronc/apprise): ntfy, Pushover, Gotify,
+Telegram, Discord, a webhook, email. Configured from its own web page;
+changes apply at once, with no Moonraker or Klipper restart.
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="docs/screenshots/ntfy-error-foreign-object.png" />
+
+**Every notification is yours to change.** Each one's title, contents and
+image can be edited on the settings page, as Jinja templates over Klipper's
+values and pushraker's own (print job, toolheads, filament, queue), with a
+preview as you type. You can also write your own notifications: sent when
+a condition you set is true, or from a macro.
+
+<img width="760" alt="The editor for Print started: title, contents, the values they can use, the image, and a preview" src="docs/screenshots/editor-print-started.png" />
 
 It grew out of the Push Notifications feature of the
 [Snapmaker U1 Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware),
