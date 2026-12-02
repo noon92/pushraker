@@ -23,13 +23,16 @@ server), and/or to a webhook for home automation.
 ## What It Provides
 
 <p>
-<img width="250" alt="Print complete, with a camera snapshot, in the ntfy app" src="screenshots/ntfy-complete.png" />
-<img width="250" alt="Paused by the print job, with a camera snapshot, in the ntfy app" src="screenshots/ntfy-paused-by-print-job.png" />
-<img width="250" alt="Filament amount unknown, with the spool picture, in the ntfy app" src="screenshots/ntfy-filament-amount-unknown.png" />
+<img width="205" alt="Print complete, with a camera snapshot, in the ntfy app" src="screenshots/ntfy-complete.png" />
+<img width="205" alt="An error that paused the print job (foreign object on the print bed), with a camera snapshot, in the ntfy app" src="screenshots/ntfy-error-foreign-object.png" />
+<img width="205" alt="Paused by the print job, with a camera snapshot, in the ntfy app" src="screenshots/ntfy-paused-by-print-job.png" />
+<img width="205" alt="Filament amount unknown, with the spool picture, in the ntfy app" src="screenshots/ntfy-filament-amount-unknown.png" />
 </p>
 
-Print complete, a pause planned in the print job, and a spool whose amount
-Spoolman doesn't know, in the ntfy app.
+Print complete, an error that paused the print job (a foreign object on
+the print bed, with the printer's own text and a link to the Error Index),
+a pause planned in the print job, and a spool whose amount Spoolman doesn't
+know, in the ntfy app.
 
 | Notification | Image | Notes |
 |---|---|---|
