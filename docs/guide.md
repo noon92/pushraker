@@ -22,18 +22,6 @@ server), and/or to a webhook for home automation.
 
 ## What It Provides
 
-<p>
-<img width="205" alt="Print complete, with a camera snapshot, in the ntfy app" src="screenshots/ntfy-complete.png" />
-<img width="205" alt="An error that paused the print job (foreign object on the print bed), with a camera snapshot, in the ntfy app" src="screenshots/ntfy-error-foreign-object.png" />
-<img width="205" alt="Paused by the print job, with a camera snapshot, in the ntfy app" src="screenshots/ntfy-paused-by-print-job.png" />
-<img width="205" alt="Filament amount unknown, with the spool picture, in the ntfy app" src="screenshots/ntfy-filament-amount-unknown.png" />
-</p>
-
-Print complete, an error that paused the print job (a foreign object on
-the print bed, with the printer's own text and a link to the Error Index),
-a pause planned in the print job, and a spool whose amount Spoolman doesn't
-know, in the ntfy app.
-
 | Notification | Image | Notes |
 |---|---|---|
 | ▶️ Print started | Model preview | The slicer thumbnail, and the slicer's estimated print time and ETA. On the Snapmaker U1 and the Creality Hi the ETA allows for the printer's preparation before it prints (5 and 8 minutes; a rough figure that changes with the calibrations chosen) and is shown as approximate: "ETA ~18:20". With Moonraker's job queue in use: "Print 1/N remaining in queue", counting this one, and their total time. When the file has pauses in it (Orca's *add pause* and *change filament*, or a `PAUSE`, `M601`, `M226`, `M0`, `M1` or `M600` typed in): "⏸️ Print job contains 3 pauses (layers 12, 40 and 55)." With pre-print calibrations chosen when the print job started (Snapmaker U1: bed levelling, extrusion flow calibration): "📐 Pre-print calibrations selected: ..." |
@@ -92,6 +80,8 @@ errors by push and email. By default, faults and power loss are also emailed.
   calibration, 🍝 spaghetti, 🧵 spool and filament, 🔧 toolhead. Also an
   **Error Index** link to the
   [U1 error code reference](https://wiki.snapmaker.com/en/snapmaker_u1/troubleshooting/u1_error_codes).
+
+  <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" />
 - **Named pictures**: every picture is sent as a file named with the time,
   printer, notification and print job, e.g.
   `2026-10-22_17-05-03_U1-martha_50pct_Benchy.jpg`, so saved or exported
@@ -134,6 +124,8 @@ errors by push and email. By default, faults and power loss are also emailed.
   spool in its Spoolman colour, filled to how much is left (in 10% steps of
   a full spool), in red (not enough), orange (may be insufficient or
   running low) or green (enough).
+
+  <img width="340" alt="A spool whose amount Spoolman does not know, reported at print start, in the ntfy app" src="screenshots/ntfy-filament-amount-unknown.png" />
 - **Long messages**: Pushover allows 1024 characters per message, ntfy
   about 4 KB, and Telegram and Discord about 4000 characters. A not-enough-filament notification that doesn't fit is split
   into several (e.g. "(1/2)", "(2/2)"), never in the middle of a toolhead,
@@ -176,6 +168,9 @@ keeps showing it under the server field. The public server is fine for
 testing; for everyday use, setting up your own ntfy server is a good idea. On
 the public server, use a long, unguessable topic: the **Random** button
 creates one, and topics shorter than 16 characters are rejected.
+
+<img width="340" alt="Print complete in the ntfy app, with the snapshot taken before the printer parks" src="screenshots/ntfy-complete.png" /><br>
+<sub>Print complete in the ntfy app.</sub>
 
 On Gotify, **Min** to **Max** are Gotify's priorities 0, 3, 5, 8 and 10 (low,
 moderate, normal, high, emergency); how the Gotify app treats each is set in
@@ -423,6 +418,9 @@ the title or the contents, outside any `for` loop:
 Print paused's default template does exactly that for pauses written into
 the print job's file. `{% set timezone = "Europe/Warsaw" %}` gives that
 notification's ETAs in another time zone.
+
+<img width="340" alt="A pause written into the print job, sent at the highest priority, in the ntfy app" src="screenshots/ntfy-paused-by-print-job.png" /><br>
+<sub>A pause written into the print job's file, sent at the highest priority.</sub>
 
 ### Topic
 
