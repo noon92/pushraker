@@ -37,7 +37,7 @@ pushraker has been tested on two printers:
 | Printer | How it's installed | Settings page |
 |---|---|---|
 | Snapmaker U1 | Built into the [Snapmaker U1 Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware) | `http://<printer>/notifications/` |
-| Snapmaker U1, stock firmware | With [Bespok3d](https://github.com/Bespok3d) ([below](#install-with-bespok3d-snapmaker-u1-on-stock-firmware)) | `http://<printer>/server/pushraker/page` |
+| Snapmaker U1, stock firmware | With [Bespok3d](https://bespok3d.app/) ([below](#install-with-bespok3d-snapmaker-u1-on-stock-firmware)) | `http://<printer>/server/pushraker/page` |
 | Creality Hi | Stock firmware; one command over SSH ([below](#install-on-the-creality-hi)) | `http://<printer>:7125/server/pushraker/page` |
 
 **Other printers are untested.** The same package runs on every printer;
@@ -89,14 +89,15 @@ What pushraker needs from the printer (the installer checks these):
 
 ## Install with Bespok3d (Snapmaker U1 on stock firmware)
 
-[Bespok3d](https://github.com/Bespok3d) adds plugins to a printer that
+[Bespok3d](https://bespok3d.app/) adds plugins to a printer that
 keeps its stock firmware: nothing is flashed. pushraker is packaged for it
 and has been tested on a Snapmaker U1.
 
-1. Set up the Bespok3d app with your printer, and turn on **Advanced
+1. Set up the [Bespok3d app](https://bespok3d.app/) with your printer, and turn on **Advanced
    mode** on the printer's screen (Settings > Maintenance > Advanced Mode).
 2. Find **pushraker** in the app's store and install it, with the printer
-   idle. It is also listed on [bespok3d.app](https://bespok3d.app/).
+   idle. It is in the catalogue on [bespok3d.app](https://bespok3d.app/)
+   too.
 3. Open **Notifications** from the printer's links in the app, or
    `http://<printer>/server/pushraker/page`, and set it up.
 
