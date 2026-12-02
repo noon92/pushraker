@@ -1,7 +1,9 @@
 name: bespok3d-store
 # The Bespok3d store listing for a release: builds the Bespok3d package
 # signed with the publisher key, attaches it and its docs to the release,
-# and opens a pull request adding the listing to Bespok3d/main-index.
+# and opens a pull request adding the listing to Bespok3d/main-index, with
+# that repository's register-atoms Action (b3-builder's
+# doc/publishing-a-plugin.md).
 #
 # publish.yml runs it after each release. Run it by hand (Actions >
 # bespok3d-store > Run workflow) for a release that is already out.
@@ -115,51 +117,16 @@ jobs:
           atom["download_url"] = base + "-signed.b3"
           atom["doc_url"] = base + "-README.md"
           atom["changelog_url"] = base + "-CHANGELOG.md"
-          with open("pushraker.atom.json", "w") as f:
+          os.makedirs("atoms-out", exist_ok=True)
+          with open("atoms-out/pushraker.atom.json", "w") as f:
               json.dump(atom, f, indent=2, ensure_ascii=False)
               f.write("\n")
           EOF
-          cat pushraker.atom.json
-      - name: The index assembles with it
-        run: |
-          git clone -q --depth 1 -b main https://github.com/Bespok3d/main-index "$RUNNER_TEMP/check/main-index"
-          # The assembler imports the builder's core from a sibling folder
-          ln -s "$RUNNER_TEMP/b3/node_modules/@bespok3d/builder" "$RUNNER_TEMP/check/b3-builder"
-          cp pushraker.atom.json "$RUNNER_TEMP/check/main-index/atoms/"
-          cd "$RUNNER_TEMP/check/main-index"
-          node scripts/assemble.mjs
-          python3 -c 'import json; assert any(p["name"] == "pushraker" for p in json.load(open("index.json"))["plugins"])'
-      - name: Open the pull request
-        env:
-          GH_TOKEN: ${{ secrets.CONTRIBUTOR_TOKEN }}
-        run: |
-          v="${TAG#v}"
-          owner="$GITHUB_REPOSITORY_OWNER"
-          # Its default branch is dev: the pull request is against main
-          git clone -q -b main https://github.com/Bespok3d/main-index "$RUNNER_TEMP/pr"
-          cp pushraker.atom.json "$RUNNER_TEMP/pr/atoms/"
-          cd "$RUNNER_TEMP/pr"
-          if git diff --quiet -- atoms/pushraker.atom.json && git ls-files --error-unmatch atoms/pushraker.atom.json > /dev/null 2>&1; then
-            echo "The index already has this listing"
-            exit 0
-          fi
-          open="$(gh pr list -R Bespok3d/main-index --author "$owner" --state open --json headRefName -q '.[].headRefName' | grep "^pushraker-$v-" || true)"
-          if [ -n "$open" ]; then
-            echo "A pull request for $v is already open: $open"
-            exit 0
-          fi
-          gh repo fork Bespok3d/main-index --clone=false
-          # A new fork takes a moment to be ready
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            git ls-remote "https://github.com/$owner/main-index" > /dev/null 2>&1 && break
-            sleep 10
-          done
-          branch="pushraker-$v-$GITHUB_RUN_ID"
-          git checkout -q -b "$branch"
-          git add atoms/pushraker.atom.json
-          git -c user.name=noon92 -c user.email=40807970+noon92@users.noreply.github.com \
-            commit -q -s -m "Submit atoms from $GITHUB_REPOSITORY: pushraker $v"
-          git push -q "https://x-access-token:$GH_TOKEN@github.com/$owner/main-index.git" "HEAD:refs/heads/$branch"
-          gh pr create -R Bespok3d/main-index --base main --head "$owner:$branch" \
-            --title "Submit atoms from $GITHUB_REPOSITORY" \
-            --body "Generated atoms from $GITHUB_REPOSITORY (pushraker $v). Prospective index assembly passed. The package is signed by the key in $owner/bespok3d-publisher."
+          cat atoms-out/pushraker.atom.json
+      # Bespok3d's own Action: checks the index assembles with the listing,
+      # then opens the pull request from the contributor's fork, against main
+      - uses: Bespok3d/main-index/.github/actions/register-atoms@38adbedde0a4de9fdf1ad62ce0ade668bdcd7beb
+        with:
+          submission: pull-request
+          contributor-token: ${{ secrets.CONTRIBUTOR_TOKEN }}
+          atoms-dir: atoms-out
