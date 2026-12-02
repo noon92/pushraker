@@ -12,12 +12,14 @@ Pushover, Gotify, Telegram, Discord, a webhook, email. Configured from its
 own web page; changes apply at once, with no Moonraker or Klipper restart.
 
 <p>
-<img width="270" alt="Print complete, with a camera snapshot, in the ntfy app" src="docs/screenshots/ntfy-complete.png" />
-<img width="270" alt="Paused by the print job, with a camera snapshot, in the ntfy app" src="docs/screenshots/ntfy-paused-by-print-job.png" />
-<img width="270" alt="Not enough filament, by email, with the spools the printer would refill from" src="docs/screenshots/email-not-enough-filament.png" />
+<img width="205" alt="Print complete, with a camera snapshot, in the ntfy app" src="docs/screenshots/ntfy-complete.png" />
+<img width="205" alt="An error that paused the print job (foreign object on the print bed), with a camera snapshot, in the ntfy app" src="docs/screenshots/ntfy-error-foreign-object.png" />
+<img width="205" alt="Paused by the print job, with a camera snapshot, in the ntfy app" src="docs/screenshots/ntfy-paused-by-print-job.png" />
+<img width="205" alt="Not enough filament, by email, with the spools the printer would refill from" src="docs/screenshots/email-not-enough-filament.png" />
 </p>
 
-Print complete and a pause planned in the print job, in the ntfy app, and
+Print complete, an error that paused the print job (a foreign object on
+the print bed) and a pause planned in the print job, in the ntfy app, and
 a sample of Not enough filament by email, with the spools the printer
 would refill from.
 
