@@ -10,7 +10,7 @@ Telegram, Discord, a webhook, email. Configured from its own web page;
 changes apply at once, with no Moonraker or Klipper restart.
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="docs/screenshots/ntfy-error-foreign-object.png" /><br>
-<sub>An error that paused the print job, in the ntfy app: the printer's own code and text, a camera snapshot, and a link to the Error Index.</sub>
+<sub>Error notification</sub>
 
 **Every notification is yours to change.** Each one's title, contents and
 image can be edited on the settings page, as Jinja templates over Klipper's
@@ -19,7 +19,7 @@ preview as you type. You can also write your own notifications: sent when
 a condition you set is true, or from a macro.
 
 <img width="760" alt="The editor for Print started: title, contents, the values they can use, the image, and a preview" src="docs/screenshots/editor-print-started.png" /><br>
-<sub>The editor for Print started: title and contents as templates, the values they can use, the image, and a preview.</sub>
+<sub>Notification template editor</sub>
 
 It grew out of the Push Notifications feature of the
 [Snapmaker U1 Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware),
@@ -81,7 +81,7 @@ taken after the printer has parked, not before.
 Full chart: [Features by printer](docs/guide.md#features-by-printer) in the guide.
 
 <img width="520" alt="A sample of Not enough filament by email, with the spools the printer would refill from" src="docs/screenshots/email-not-enough-filament.png" /><br>
-<sub>A sample of Not enough filament by email (Snapmaker U1, with Spoolman): the spools the printer would refill from, in the order it would use them.</sub>
+<sub>Not enough filament notification, by email</sub>
 
 **Status: 0.4.2.** pushraker has been in use on the Snapmaker U1 since its
 first release; Creality Hi support is new in 0.4. Notifications a printer
