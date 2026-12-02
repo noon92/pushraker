@@ -22,6 +22,15 @@ server), and/or to a webhook for home automation.
 
 ## What It Provides
 
+<p>
+<img width="250" alt="Print complete, with a camera snapshot, in the ntfy app" src="screenshots/ntfy-complete.png" />
+<img width="250" alt="Paused by the print job, with a camera snapshot, in the ntfy app" src="screenshots/ntfy-paused-by-print-job.png" />
+<img width="250" alt="Filament amount unknown, with the spool picture, in the ntfy app" src="screenshots/ntfy-filament-amount-unknown.png" />
+</p>
+
+Print complete, a pause planned in the print job, and a spool whose amount
+Spoolman doesn't know, in the ntfy app.
+
 | Notification | Image | Notes |
 |---|---|---|
 | ▶️ Print started | Model preview | The slicer thumbnail, and the slicer's estimated print time and ETA. On the Snapmaker U1 and the Creality Hi the ETA allows for the printer's preparation before it prints (5 and 8 minutes; a rough figure that changes with the calibrations chosen) and is shown as approximate: "ETA ~18:20". With Moonraker's job queue in use: "Print 1/N remaining in queue", counting this one, and their total time. When the file has pauses in it (Orca's *add pause* and *change filament*, or a `PAUSE`, `M601`, `M226`, `M0`, `M1` or `M600` typed in): "⏸️ Print job contains 3 pauses (layers 12, 40 and 55)." With pre-print calibrations chosen when the print job started (Snapmaker U1: bed levelling, extrusion flow calibration): "📐 Pre-print calibrations selected: ..." |
@@ -275,6 +284,10 @@ faults and not enough filament, grey otherwise) and the image.
 ### Email
 
 Email is sent through an SMTP server, so it works with any email provider.
+
+<img width="420" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
+<sub>A sample of Not enough filament by email: the spools the printer would refill from, in the order it would use them.</sub>
+
 The form has presets:
 
 | Provider | Server | Username | Password | From |
@@ -340,6 +353,9 @@ is running, and a sample of what the notification is about). A red `*`
 on **Edit** marks a notification that differs from its default; **Reset**
 puts it back. Only what you change is stored: everything else follows the
 defaults, including new defaults in later versions.
+
+<img width="760" alt="The editor for Print started" src="screenshots/editor-print-started.png" /><br>
+<sub>The editor for Print started, with its preview.</sub>
 
 The **Values** tree inserts a value at the cursor (in the title or the
 contents, whichever you used last), with a format where there's a choice.
@@ -435,6 +451,9 @@ A list prints comma-separated (`extruders.names` → `extruder, extruder1`);
 `|map("round", 1)|list` rounds each item.
 
 ### Images
+
+<img width="760" alt="The editor for Spool in ACE slot ran out, with Graphic chosen as its image" src="screenshots/editor-spool-in-ace-slot-ran-out.png" /><br>
+<sub>Spool in ACE slot ran out (multiACE), with **Graphic** chosen: the spool picture.</sub>
 
 Under **Image**, by thumbnail: **None**, **Render** (the slicer's
 picture of the model; print job notifications only), **Camera** (a
