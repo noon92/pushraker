@@ -129,3 +129,12 @@ jobs:
           # The builder names it pushraker-<version>.b3
           cp "$RUNNER_TEMP/dist/pushraker-${TAG#v}.b3" "pushraker-bespok3d-${TAG#v}.b3"
           gh release upload "$TAG" "pushraker-bespok3d-${TAG#v}.b3" --clobber
+  # The signed package and its pull request to the Bespok3d store
+  bespok3d-store:
+    needs: bespok3d
+    permissions:
+      contents: write
+    uses: ./.github/workflows/bespok3d-store.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit

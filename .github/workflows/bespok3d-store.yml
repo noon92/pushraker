@@ -1,0 +1,164 @@
+name: bespok3d-store
+# The Bespok3d store listing for a release: builds the Bespok3d package
+# signed with the publisher key, attaches it and its docs to the release,
+# and opens a pull request adding the listing to Bespok3d/main-index.
+#
+# publish.yml runs it after each release. Run it by hand (Actions >
+# bespok3d-store > Run workflow) for a release that is already out.
+#
+# Secrets:
+#   REGISTRY_SIGNING_KEY  the private half of the publisher key (Bespok3d
+#                         app, Settings > Keys); its public half must be in
+#                         <owner>/bespok3d-publisher
+#   CONTRIBUTOR_TOKEN     a token that can fork Bespok3d/main-index and
+#                         open a pull request there
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      REGISTRY_SIGNING_KEY:
+        required: true
+      CONTRIBUTOR_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v0.4.2"
+        type: string
+        required: true
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      # The builder, at a fixed commit (the same one as publish.yml)
+      BUILDER: github:Bespok3d/b3-builder#836f8242b005ce4e3188ee33af72e6b3d7968e62
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"    # the printers' Python: the wheels are picked for it
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: The secrets are set
+        env:
+          SIGNING_KEY: ${{ secrets.REGISTRY_SIGNING_KEY }}
+          CONTRIBUTOR_TOKEN: ${{ secrets.CONTRIBUTOR_TOKEN }}
+        run: |
+          test -n "$SIGNING_KEY" || { echo "::error::REGISTRY_SIGNING_KEY is not set"; exit 1; }
+          test -n "$CONTRIBUTOR_TOKEN" || { echo "::error::CONTRIBUTOR_TOKEN is not set"; exit 1; }
+      - name: The package is for this version
+        run: |
+          v="${TAG#v}"
+          test "$(cat bespok3d/klipper_requirements.txt)" = "pushraker==$v"
+          test "$(python3 -c 'import json; print(json.load(open("bespok3d/manifest.json"))["version"])')" = "$v"
+          sh bespok3d/tests/run.sh
+      - name: Build it, signed
+        env:
+          B3D_SIGNING_KEY: ${{ secrets.REGISTRY_SIGNING_KEY }}
+          PIP_NO_CACHE_DIR: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          npm install --prefix "$RUNNER_TEMP/b3" "$BUILDER"
+          # PyPI can take a minute to serve a version it has just accepted
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            "$RUNNER_TEMP/b3/node_modules/.bin/b3-builder" build --source ./bespok3d \
+              --out "$RUNNER_TEMP/dist" --atom-repo "$GITHUB_REPOSITORY" --bake && break
+            test "$attempt" != 10
+            sleep 30
+          done
+          ls -l "$RUNNER_TEMP/dist"
+      - name: The key that signed it is published
+        run: |
+          v="${TAG#v}"
+          b3="$RUNNER_TEMP/dist/pushraker-$v.b3"
+          fpr="$(unzip -p "$b3" manifest.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["publisher"])')"
+          echo "Signed by $fpr"
+          unzip -l "$b3" manifest.json.sig > /dev/null
+          # Where the Bespok3d app looks for it
+          curl -fsSL -o /dev/null \
+            "https://github.com/$GITHUB_REPOSITORY_OWNER/bespok3d-publisher/raw/HEAD/keys/$fpr/key.asc" \
+            || { echo "::error::No public key for $fpr in $GITHUB_REPOSITORY_OWNER/bespok3d-publisher"; exit 1; }
+      - name: Attach it and its docs to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${TAG#v}"
+          mkdir assets
+          cp "$RUNNER_TEMP/dist/pushraker-$v.b3" "assets/pushraker-bespok3d-$v-signed.b3"
+          cp bespok3d/doc/README.md "assets/pushraker-bespok3d-$v-README.md"
+          cp bespok3d/doc/CHANGELOG.md "assets/pushraker-bespok3d-$v-CHANGELOG.md"
+          gh release upload "$TAG" assets/* --clobber
+      - name: Write the listing
+        run: |
+          python3 - <<'EOF'
+          import json, os
+          tag = os.environ["TAG"]
+          v = tag[1:]
+          dist = os.environ["RUNNER_TEMP"] + "/dist"
+          name = [f for f in os.listdir(dist) if f.endswith(".atom.json")]
+          assert len(name) == 1, name
+          with open(os.path.join(dist, name[0])) as f:
+              atom = json.load(f)
+          # The index's own listings carry no release kind
+          atom.pop("release_kind", None)
+          base = "https://github.com/%s/releases/download/%s/pushraker-bespok3d-%s" % (
+              os.environ["GITHUB_REPOSITORY"], tag, v)
+          atom["download_url"] = base + "-signed.b3"
+          atom["doc_url"] = base + "-README.md"
+          atom["changelog_url"] = base + "-CHANGELOG.md"
+          with open("pushraker.atom.json", "w") as f:
+              json.dump(atom, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          EOF
+          cat pushraker.atom.json
+      - name: The index assembles with it
+        run: |
+          git clone -q --depth 1 https://github.com/Bespok3d/main-index "$RUNNER_TEMP/check/main-index"
+          # The assembler imports the builder's core from a sibling folder
+          ln -s "$RUNNER_TEMP/b3/node_modules/@bespok3d/builder" "$RUNNER_TEMP/check/b3-builder"
+          cp pushraker.atom.json "$RUNNER_TEMP/check/main-index/atoms/"
+          cd "$RUNNER_TEMP/check/main-index"
+          node scripts/assemble.mjs
+          python3 -c 'import json; assert any(p["name"] == "pushraker" for p in json.load(open("index.json"))["plugins"])'
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ secrets.CONTRIBUTOR_TOKEN }}
+        run: |
+          v="${TAG#v}"
+          owner="$GITHUB_REPOSITORY_OWNER"
+          git clone -q https://github.com/Bespok3d/main-index "$RUNNER_TEMP/pr"
+          cp pushraker.atom.json "$RUNNER_TEMP/pr/atoms/"
+          cd "$RUNNER_TEMP/pr"
+          if git diff --quiet -- atoms/pushraker.atom.json && git ls-files --error-unmatch atoms/pushraker.atom.json > /dev/null 2>&1; then
+            echo "The index already has this listing"
+            exit 0
+          fi
+          open="$(gh pr list -R Bespok3d/main-index --author "$owner" --state open --json headRefName -q '.[].headRefName' | grep "^pushraker-$v-" || true)"
+          if [ -n "$open" ]; then
+            echo "A pull request for $v is already open: $open"
+            exit 0
+          fi
+          gh repo fork Bespok3d/main-index --clone=false
+          # A new fork takes a moment to be ready
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            git ls-remote "https://github.com/$owner/main-index" > /dev/null 2>&1 && break
+            sleep 10
+          done
+          branch="pushraker-$v-$GITHUB_RUN_ID"
+          git checkout -q -b "$branch"
+          git add atoms/pushraker.atom.json
+          git -c user.name=noon92 -c user.email=40807970+noon92@users.noreply.github.com \
+            commit -q -s -m "Submit atoms from $GITHUB_REPOSITORY: pushraker $v"
+          git push -q "https://x-access-token:$GH_TOKEN@github.com/$owner/main-index.git" "HEAD:refs/heads/$branch"
+          gh pr create -R Bespok3d/main-index --base main --head "$owner:$branch" \
+            --title "Submit atoms from $GITHUB_REPOSITORY" \
+            --body "Generated atoms from $GITHUB_REPOSITORY (pushraker $v). Prospective index assembly passed. The package is signed by the key in $owner/bespok3d-publisher."
