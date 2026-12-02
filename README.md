@@ -11,6 +11,21 @@ queue). Sent through [Apprise](https://github.com/caronc/apprise): ntfy,
 Pushover, Gotify, Telegram, Discord, a webhook, email. Configured from its
 own web page; changes apply at once, with no Moonraker or Klipper restart.
 
+<p>
+<img width="270" alt="Print complete, with a camera snapshot, in the ntfy app" src="docs/screenshots/ntfy-complete.png" />
+<img width="270" alt="Paused by the print job, with a camera snapshot, in the ntfy app" src="docs/screenshots/ntfy-paused-by-print-job.png" />
+<img width="270" alt="Not enough filament, by email, with the spools the printer would refill from" src="docs/screenshots/email-not-enough-filament.png" />
+</p>
+
+Print complete and a pause planned in the print job, in the ntfy app, and
+a sample of Not enough filament by email, with the spools the printer
+would refill from.
+
+<img width="760" alt="The editor for Print started: title, contents, values, image and a live preview" src="docs/screenshots/editor-print-started.png" />
+
+The editor for Print started: the title and contents as templates, the
+values they can use, the image, and a preview.
+
 It grew out of the Push Notifications feature of the
 [Snapmaker U1 Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware),
 where it is built in.
