@@ -7,7 +7,7 @@ phone through [ntfy](https://ntfy.sh) (the public `ntfy.sh` server or your own),
 server), and/or to a webhook for home automation.
 
 ![Notifications settings](screenshots/notifications.png)<br>
-<sub>The settings page.</sub>
+<sub>Settings page</sub>
 
 **Contents:** [What it provides](#what-it-provides) ·
 [Choosing a service](#choosing-a-service) ([Gotify](#gotify),
@@ -83,7 +83,7 @@ errors by push and email. By default, faults and power loss are also emailed.
   [U1 error code reference](https://wiki.snapmaker.com/en/snapmaker_u1/troubleshooting/u1_error_codes).
 
   <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" /><br>
-  <sub>An error that paused the print job, in the ntfy app: the code, the title and advice from the printer's screen, and the Error Index link.</sub>
+  <sub>Error notification</sub>
 - **Named pictures**: every picture is sent as a file named with the time,
   printer, notification and print job, e.g.
   `2026-10-22_17-05-03_U1-martha_50pct_Benchy.jpg`, so saved or exported
@@ -128,7 +128,7 @@ errors by push and email. By default, faults and power loss are also emailed.
   running low) or green (enough).
 
   <img width="340" alt="A spool whose amount Spoolman does not know, reported at print start, in the ntfy app" src="screenshots/ntfy-filament-amount-unknown.png" /><br>
-  <sub>A loaded spool that Spoolman shows at 0 g, reported at print start, with the spool picture.</sub>
+  <sub>Filament amount unknown notification</sub>
 - **Long messages**: Pushover allows 1024 characters per message, ntfy
   about 4 KB, and Telegram and Discord about 4000 characters. A not-enough-filament notification that doesn't fit is split
   into several (e.g. "(1/2)", "(2/2)"), never in the middle of a toolhead,
@@ -173,7 +173,7 @@ the public server, use a long, unguessable topic: the **Random** button
 creates one, and topics shorter than 16 characters are rejected.
 
 <img width="340" alt="Print complete in the ntfy app, with the snapshot taken before the printer parks" src="screenshots/ntfy-complete.png" /><br>
-<sub>Print complete in the ntfy app.</sub>
+<sub>Print complete notification</sub>
 
 On Gotify, **Min** to **Max** are Gotify's priorities 0, 3, 5, 8 and 10 (low,
 moderate, normal, high, emergency); how the Gotify app treats each is set in
@@ -287,7 +287,7 @@ faults and not enough filament, grey otherwise) and the image.
 Email is sent through an SMTP server, so it works with any email provider.
 
 <img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
-<sub>A sample of Not enough filament by email: the spools the printer would refill from, in the order it would use them.</sub>
+<sub>Not enough filament notification, by email</sub>
 
 The form has presets:
 
@@ -356,7 +356,7 @@ puts it back. Only what you change is stored: everything else follows the
 defaults, including new defaults in later versions.
 
 <img width="760" alt="The editor for Print started" src="screenshots/editor-print-started.png" /><br>
-<sub>The editor for Print started, with its preview.</sub>
+<sub>Notification template editor</sub>
 
 The **Values** tree inserts a value at the cursor (in the title or the
 contents, whichever you used last), with a format where there's a choice.
@@ -423,7 +423,7 @@ the print job's file. `{% set timezone = "Europe/Warsaw" %}` gives that
 notification's ETAs in another time zone.
 
 <img width="340" alt="A pause written into the print job, sent at the highest priority, in the ntfy app" src="screenshots/ntfy-paused-by-print-job.png" /><br>
-<sub>A pause written into the print job's file, sent at the highest priority.</sub>
+<sub>Paused by the print job notification</sub>
 
 ### Topic
 
@@ -457,7 +457,7 @@ A list prints comma-separated (`extruders.names` → `extruder, extruder1`);
 ### Images
 
 <img width="760" alt="The editor for Spool in ACE slot ran out, with Graphic chosen as its image" src="screenshots/editor-spool-in-ace-slot-ran-out.png" /><br>
-<sub>Spool in ACE slot ran out (multiACE), with **Graphic** chosen: the spool picture.</sub>
+<sub>Template editor, with the spool picture as the image</sub>
 
 Under **Image**, by thumbnail: **None**, **Render** (the slicer's
 picture of the model; print job notifications only), **Camera** (a

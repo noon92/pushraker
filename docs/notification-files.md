@@ -212,7 +212,7 @@ lists the materials the print really uses, from the file on any printer;
 
 <p align="center">
 <img width="420" alt="An AI assistant writing a notification file from the prompt below" src="screenshots/ai-notification-file.png" /><br>
-<em>An AI assistant writing a notification file from the prompt below.</em>
+<em>An AI assistant writing a notification file</em>
 </p>
 
 Paste this into any AI assistant. It asks what you want next:
