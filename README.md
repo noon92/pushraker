@@ -107,8 +107,8 @@ firmware. Nothing is flashed.
 1. Set up the [Bespok3d app](https://bespok3d.app/) with your printer.
    Turn on **Advanced mode** on the printer's screen (Settings >
    Maintenance > Advanced Mode).
-2. Install **pushraker** from the app's store, with the printer idle. It's
-   [Its page on bespok3d.app](https://bespok3d.app/docs/plugins/pushraker/).
+2. Install **pushraker** from the app's store, with the printer idle.
+   ([Its page on bespok3d.app](https://bespok3d.app/docs/plugins/pushraker/).)
 3. Open **Notifications** from the printer's links in the app, or
    `http://<printer>/server/pushraker/page`.
 
