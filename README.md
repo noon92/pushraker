@@ -95,11 +95,8 @@ and has been tested on a Snapmaker U1.
 
 1. Set up the Bespok3d app with your printer, and turn on **Advanced
    mode** on the printer's screen (Settings > Maintenance > Advanced Mode).
-2. Download `pushraker-bespok3d-<version>.b3` from the
-   [latest release](https://github.com/noon92/pushraker/releases/latest)
-   and drop it on the Bespok3d app window. Install it with the printer
-   idle. It isn't in the Bespok3d store yet and isn't signed, so the app
-   shows it as coming from an unknown publisher.
+2. Find **pushraker** in the app's store and install it, with the printer
+   idle. It is also listed on [bespok3d.app](https://bespok3d.app/).
 3. Open **Notifications** from the printer's links in the app, or
    `http://<printer>/server/pushraker/page`, and set it up.
 
@@ -110,6 +107,13 @@ changing the printer's own macros. Uninstalling from the app removes
 everything except your settings (`pushraker.conf`). After a firmware
 update, press **Recover** in the app. The package's source is in
 [`bespok3d/`](bespok3d/).
+
+To install without the store, download `pushraker-bespok3d-<version>.b3`
+from the [latest release](https://github.com/noon92/pushraker/releases/latest)
+and drop it on the Bespok3d app window. That file isn't signed, so the app
+shows it as coming from an unknown publisher. The store installs
+`pushraker-bespok3d-<version>-signed.b3`, which only installs from the
+store.
 
 ## Install on the Creality Hi
 
