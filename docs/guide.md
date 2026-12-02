@@ -286,7 +286,7 @@ faults and not enough filament, grey otherwise) and the image.
 
 Email is sent through an SMTP server, so it works with any email provider.
 
-<img width="760" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
+<img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
 <sub>A sample of Not enough filament by email: the spools the printer would refill from, in the order it would use them.</sub>
 
 The form has presets:
