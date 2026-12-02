@@ -80,7 +80,7 @@ taken after the printer has parked, not before.
 
 Full chart: [Features by printer](docs/guide.md#features-by-printer) in the guide.
 
-<img width="760" alt="A sample of Not enough filament by email, with the spools the printer would refill from" src="docs/screenshots/email-not-enough-filament.png" /><br>
+<img width="520" alt="A sample of Not enough filament by email, with the spools the printer would refill from" src="docs/screenshots/email-not-enough-filament.png" /><br>
 <sub>A sample of Not enough filament by email (Snapmaker U1, with Spoolman): the spools the printer would refill from, in the order it would use them.</sub>
 
 **Status: 0.4.2.** pushraker has been in use on the Snapmaker U1 since its
