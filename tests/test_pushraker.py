@@ -1360,7 +1360,8 @@ async def test_prep_time():
         f.write(b"G1 X1\n" * 50)
 
     def eta_minutes(body):
-        m = re.search(r"ETA (~?)(\d+):(\d+)", body)
+        # After midnight the ETA carries a day ("+1d 00:25")
+        m = re.search(r"ETA (~?)(?:\+\d+d )?(\d+):(\d+)", body)
         at = int(m.group(2)) * 60 + int(m.group(3))
         now = datetime.datetime.now(datetime.timezone.utc)
         return m.group(1), (at - (now.hour * 60 + now.minute)) % 1440
@@ -3974,6 +3975,47 @@ async def test_filament_change():
           [e["title"] for e in log] == ["🧵 U1 filament loaded"],
           [e["title"] for e in log])
     log.clear()
+    # Changing a spool, with trouble feeding the new one: the old one is
+    # unloaded, then the new one goes into and back out of the feeder a few
+    # times (the inlet sensor with it) before it is loaded. Only the
+    # unload and the load into the extruder are reported, and the new one
+    # is never called by the old one's name
+    for st in ("unload_homing", "unload_doing", "unload_finish"):
+        await c._on_status_update(
+            {"filament_feed left": feed("load_finish", st)}, 0)
+    await asyncio.sleep(0.5)
+    await c._on_status_update({"print_task_config": {
+        "filament_vendor": ["Elegoo", "NONE", "Elegoo", "Elegoo"],
+        "filament_type": ["PLA", "NONE", "PETG", "PLA"]}}, 0)
+    log.clear()
+    for st, there in (("preload_finish", False), ("wait_insert", False),
+                      ("preload_prepare", True), ("preload_feeding", True),
+                      ("preload_finish", True), ("wait_insert", False),
+                      ("preload_prepare", True), ("preload_feeding", True),
+                      ("preload_fail", True), ("wait_insert", False),
+                      ("preload_prepare", True), ("preload_feeding", True),
+                      ("preload_finish", True)):
+        await c._on_status_update(
+            {"print_task_config": {"filament_exist": [True, there, True,
+                                                      True]}}, 0)
+        await c._on_status_update(
+            {"filament_feed left": feed("load_finish", st)}, 0)
+        await asyncio.sleep(0.3)
+    check("into and out of the feeder: neither loaded nor unloaded",
+          log == [], [(e["title"], e["body"]) for e in log])
+    for st in ("load_picking", "load_feeding", "load_flushing",
+               "load_finish"):
+        await c._on_status_update(
+            {"filament_feed left": feed("load_finish", st)}, 0)
+    await asyncio.sleep(0.5)
+    check("loaded into the extruder: once, not by the last one's name",
+          [(e["title"], e["body"]) for e in log]
+          == [("🧵 U1 filament loaded", "Toolhead 2")],
+          [(e["title"], e["body"]) for e in log])
+    await c._on_status_update({"print_task_config": {
+        "filament_vendor": ["Elegoo", "Sunlu", "Elegoo", "Elegoo"],
+        "filament_type": ["PLA", "TPU", "PETG", "PLA"]}}, 0)
+    log.clear()
     # Pulled out by hand: the sensor and the feeder both see it, once sent
     await c._on_status_update(
         {"print_task_config": {"filament_exist": [True, False, True,
@@ -3983,6 +4025,63 @@ async def test_filament_change():
     await asyncio.sleep(0.6)
     check("the sensor and the feeder: one notification",
           [e["title"] for e in log] == ["🧵 U1 filament unloaded"],
+          [e["title"] for e in log])
+
+
+async def test_low_at_job_start():
+    print("Spool running low: again at the start of every print job")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({"spoolman_url": "http://spoolman:7912",
+                      "filament_low_percent": "10",
+                      "filament_low_grams": "50"},
+                     {"filament_short": [("ntfy", ntfy, False)],
+                      "filament_low": [("ntfy", ntfy, False)]})
+
+    def spool(sid, rem, name="PLA"):
+        SPOOLS[sid] = {"id": sid, "remaining_weight": rem,
+                       "initial_weight": 1000,
+                       "filament": {"name": name, "vendor": {"name": "X"},
+                                    "color_hex": "FF0000", "weight": 1000}}
+    # Reported weeks ago; the spool hasn't been printed with since
+    with open(c._low_path, "w") as f:
+        json.dump({"low_sent": {"30": 123.0}}, f)
+    c._low_sent = None
+    META["filament_weight"] = [5.0, 200.0]
+    STATE["print_task_config"] = {
+        "extruder_map_table": [0, 1], "filament_spool_id": [30, 40],
+        "extruders_used": [True, True],
+        "auto_replenish_filament": False, "replenish_ignore_color": False,
+        "filament_exist": [True, True], "filament_vendor": ["X"] * 2,
+        "filament_type": ["PLA"] * 2, "filament_sub_type": [""] * 2,
+        "filament_color_rgba": ["FF0000FF"] * 2}
+    spool(30, 34.0)
+    spool(40, 40.0)
+    STATE["print_stats"] = ps("standby")
+    await server.handlers["server:klippy_ready"]()
+    STATE["print_stats"] = ps("printing")
+    STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
+    await server.handlers["job_state:state_changed"](
+        JobEvent.STARTED, {}, STATE["print_stats"])
+    await asyncio.sleep(0.5)
+    low = [e for e in log if "running low" in e["title"]]
+    short = [e for e in log if "not enough" in e["title"]]
+    check("a spool reported before is reported again at print job start",
+          len(low) == 1 and "spool #30" in low[0]["body"]
+          and "34 of 1000 g left" in low[0]["body"],
+          [(e["title"], e["body"]) for e in log])
+    check("...not one the same start already said isn't enough",
+          len(short) == 1 and "spool #40" in short[0]["body"]
+          and "spool #40" not in low[0]["body"],
+          [(e["title"], e["body"]) for e in log])
+    log.clear()
+    track = {0: dict(sid=30, reported=0), 1: dict(sid=40, reported=2)}
+    spool(30, 33.0)
+    await c._poll_spools("Benchy.gcode", track)
+    await asyncio.sleep(0.3)
+    check("...and not again during that print job",
+          not [e for e in log if "running low" in e["title"]],
           [e["title"] for e in log])
 
 
@@ -5925,7 +6024,7 @@ async def run_component_tests():
     for t in (test_order_and_priority, test_expiry_and_independence,
               test_fault_dedup, test_same_preparation_everywhere,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_backup_order, test_console,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console,
               test_driver_hot, test_bed_cooled, test_pushraker_values,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
