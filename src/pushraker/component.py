@@ -234,6 +234,7 @@ TITLES = {
     "driver_hot": "🌡️ {name} driver running hot",
     "bed_cooled": "🛏️ {name} bed cooled to {limit} °C",
     "filament_loaded": "🧵 {name} filament loaded",
+    "filament_loaded_unknown": "🧵 {name} unknown spool loaded",
     "filament_unloaded": "🧵 {name} filament unloaded",
     "filament_short": "🧵 {name} not enough filament",
     "filament_close": "🧵 {name} filament may be insufficient",
@@ -6087,7 +6088,10 @@ class PushNotifications:
             self._exist_names[ch] = name
         elif not now:
             self._exist_names.pop(ch, None)
-        title = self._title("filament_loaded" if now else "filament_unloaded")
+        # Loaded with nothing known about it (e.g. its tag wasn't read)
+        title = self._title(
+            "filament_unloaded" if not now else
+            "filament_loaded" if name else "filament_loaded_unknown")
         full = self._full_weight(spool)
         left = ""
         if remaining is not None and remaining > 0:

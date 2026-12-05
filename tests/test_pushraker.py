@@ -4008,9 +4008,10 @@ async def test_filament_change():
         await c._on_status_update(
             {"filament_feed left": feed("load_finish", st)}, 0)
     await asyncio.sleep(0.5)
-    check("loaded into the extruder: once, not by the last one's name",
+    check("loaded into the extruder: once, not by the last one's name "
+          "(nothing known about it: an unknown spool)",
           [(e["title"], e["body"]) for e in log]
-          == [("🧵 U1 filament loaded", "Toolhead 2")],
+          == [("🧵 U1 unknown spool loaded", "Toolhead 2")],
           [(e["title"], e["body"]) for e in log])
     await c._on_status_update({"print_task_config": {
         "filament_vendor": ["Elegoo", "Sunlu", "Elegoo", "Elegoo"],
