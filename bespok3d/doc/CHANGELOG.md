@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3
+
+pushraker 0.4.3: Filament loaded / unloaded is sent only for a load into the extruder and an
+unload, not for filament going into or out of the feeder. Spool running low is sent at the start
+of every print job that uses a low spool.
+
 ## 0.4.2
 
 First Bespok3d package, with pushraker 0.4.2. The print-end and cancel pictures are taken before
