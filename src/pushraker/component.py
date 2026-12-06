@@ -6048,8 +6048,12 @@ class PushNotifications:
             logging.info("[pushraker] %s %s: %s -> %s", obj, key, was, state)
             # Loaded is fed into the extruder: load_finish. Filament going
             # into or coming back out of the feeder (preload_*, wait_insert)
-            # is neither loaded nor unloaded
-            if state == "unload_finish":
+            # is neither loaded nor unloaded. An unload ends in
+            # unload_finish, or, with the filament pulled out before the
+            # feeder gets there, goes straight on to wait_insert
+            if state == "unload_finish" or (
+                    state == "wait_insert" and was.startswith("unload_")
+                    and was != "unload_finish"):
                 self._spawn(self._feed_change(ch, False))
             elif state == "load_finish":
                 self._spawn(self._feed_change(ch, True))

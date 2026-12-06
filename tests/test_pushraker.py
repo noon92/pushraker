@@ -4017,6 +4017,30 @@ async def test_filament_change():
         "filament_vendor": ["Elegoo", "Sunlu", "Elegoo", "Elegoo"],
         "filament_type": ["PLA", "TPU", "PETG", "PLA"]}}, 0)
     log.clear()
+    # Unloaded with the filament pulled out at once: the feeder never
+    # shows unload_finish, it goes from unload_doing to wait_insert
+    for st in ("unload_homing", "unload_heating", "unload_doing",
+               "wait_insert"):
+        await c._on_status_update(
+            {"filament_feed left": feed("load_finish", st)}, 0)
+    await c._on_status_update(
+        {"print_task_config": {"filament_exist": [True, False, True,
+                                                  True]}}, 0)
+    await asyncio.sleep(0.6)
+    check("unloaded and pulled straight out (no unload_finish): sent once",
+          [(e["title"], e["body"]) for e in log]
+          == [("🧵 U1 filament unloaded", "Toolhead 2: Sunlu TPU")],
+          [(e["title"], e["body"]) for e in log])
+    log.clear()
+    for st, there in (("preload_prepare", True), ("preload_finish", True),
+                      ("load_picking", True), ("load_finish", True)):
+        await c._on_status_update(
+            {"print_task_config": {"filament_exist": [True, there, True,
+                                                      True]}}, 0)
+        await c._on_status_update(
+            {"filament_feed left": feed("load_finish", st)}, 0)
+    await asyncio.sleep(0.6)
+    log.clear()
     # Pulled out by hand: the sensor and the feeder both see it, once sent
     await c._on_status_update(
         {"print_task_config": {"filament_exist": [True, False, True,
