@@ -104,6 +104,7 @@ from . import discover
 from . import thumbs
 from . import gmeta
 from . import preprint
+from . import updates as updmod
 from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
@@ -145,6 +146,7 @@ ROW_IDS = (
     "macro_min", "macro_low", "macro_default", "macro_high", "macro_max",
     "error", "warning", "shutdown", "power_loss", "driver_hot",
     "filament_short", "filament_low", "spool_switch", "slot_empty",
+    "updates",
 )
 SPOOLMAN_ROWS = ("filament_short", "filament_low", "spool_switch")
 DATA_QUERY_TIMEOUT = 5.
@@ -232,6 +234,7 @@ TITLES = {
     "shutdown": "🛑 {name} Error: shutdown",
     "power_loss": "🔌 {name} power loss",
     "driver_hot": "🌡️ {name} driver running hot",
+    "updates": "⬆️ {name} software updates",
     "bed_cooled": "🛏️ {name} bed cooled to {limit} °C",
     "filament_loaded": "🧵 {name} filament loaded",
     "filament_loaded_unknown": "🧵 {name} unknown spool loaded",
@@ -290,6 +293,12 @@ CHAMBER_WAIT_MIN = 30.
 DRAGONBREATH = "dragonbreath"
 # The settings file is re-read this often for edits made by hand
 SETTINGS_POLL = 20.
+# Software updates: the schedule is looked at again at least this often
+# (settings and the time zone may change, the clock may jump after boot)
+UPDATE_WAKE = 300.
+# ...and a check that comes due while printing waits this long and tries
+# again (Moonraker doesn't look for updates during a print job)
+UPDATE_BUSY_RETRY = 900.
 # The Klipper macro holding what the print hooks do (klipper/pushraker.cfg)
 HOOKS_MACRO = "_NTFY_HOOKS"
 ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
@@ -978,6 +987,9 @@ class PushNotifications:
         # printer_data/config, also when moonraker.conf lives elsewhere
         config_dir = compat.config_dir(app_args, data_path)
         self._low_path = os.path.join(data_path, ".pushraker.json")
+        # Software updates: what the last check reported (notify: changes)
+        self._updates_path = os.path.join(data_path, "pushraker",
+                                          "updates.json")
         # CodeMirror, when installed: <data>/pushraker/codemirror/
         self._cm_dir = os.path.join(data_path, "pushraker", "codemirror")
         # Thumbnails read from G-code headers Moonraker didn't parse
@@ -1049,7 +1061,9 @@ class PushNotifications:
                         ("codemirror", ["GET", "POST"], self._ep_codemirror),
                         ("codemirror_js", ["GET"], self._ep_codemirror_js),
                         ("status", ["GET"], self._ep_status),
-                        ("backup", ["POST"], self._ep_backup)):
+                        ("backup", ["POST"], self._ep_backup),
+                        ("updates_check", ["POST"],
+                         self._ep_updates_check)):
                     try:
                         self.server.register_endpoint(
                             f"{base}/{path}", methods, handler)
@@ -1066,6 +1080,7 @@ class PushNotifications:
                 logging.error("[pushraker] page endpoint: %s", e)
             self._spawn(self._watch_settings())
             self._spawn(self._custom_watch())
+            self._spawn(self._update_watch())
             self._spawn(self._cm_follow())
             self._retire()
 
@@ -1100,7 +1115,8 @@ class PushNotifications:
                     "spoolman_url", "filament_low_percent",
                     "filament_low_grams", "filament_unknown", "driver_temp",
                     "web_ui_url", "camera_url", "macro_priority",
-                    "error_index_url"):
+                    "error_index_url", "update_times", "update_days",
+                    "update_notify", "update_ignore"):
             v = config.get(key, None)
             if v is not None:
                 out[key] = str(v)
@@ -1230,6 +1246,25 @@ class PushNotifications:
         self.macro_priority: str = get("macro_priority", "default")
         # Time-left method: "" means the printer's default
         self.time_left_method: str = get("time_left", "")
+        # Software updates: when to check, notify on changes or always,
+        # the update manager entries left out. A hand edit that can't be
+        # read falls back to the default, with a warning.
+        try:
+            self.update_times = updmod.parse_times(
+                get("update_times", updmod.DEFAULT_TIMES))
+        except ValueError as e:
+            logging.warning("[pushraker] update_times: %s", e)
+            self.update_times = updmod.parse_times(updmod.DEFAULT_TIMES)
+        try:
+            self.update_days = updmod.parse_days(
+                get("update_days", updmod.DEFAULT_DAYS))
+        except ValueError as e:
+            logging.warning("[pushraker] update_days: %s", e)
+            self.update_days = updmod.parse_days(updmod.DEFAULT_DAYS)
+        notify = get("update_notify", updmod.DEFAULT_NOTIFY).strip().lower()
+        self.update_notify = notify if notify in updmod.NOTIFY \
+            else updmod.DEFAULT_NOTIFY
+        self.update_ignore = updmod.ignore_list(get("update_ignore", ""))
         logging.info("[pushraker] enabled: %s", ", ".join(
             f"{rid} ({'+'.join(d.channel for d in dests)})"
             for rid, (_, dests) in self.rows.items()) or "none")
@@ -1505,7 +1540,8 @@ class PushNotifications:
                           name=self.store.default_name if self.store
                           else self.name,
                           rows_unavailable=self.printer.rows_unavailable,
-                          rows_missing=self.printer.missing_rows(),
+                          rows_missing=self.printer.missing_rows()
+                          | self._missing_services(),
                           ntfy_token=ntfy is None or ntfy.apprise_has_token(),
                           # The profile's own (the U1) or stock Klipper's
                           # (printers.Printer.generic_preprint: the Hi)
@@ -3494,6 +3530,18 @@ class PushNotifications:
             return {"kind": "cancelled", "file": file}
         if key == "power_loss":
             return {"file": file}
+        if key == "updates":
+            return {"count": 2, "updates": [
+                {"name": "klipper", "kind": "git_repo",
+                 "text": "v0.13.0-120 → v0.13.0-131 (+11 commits)",
+                 "version": "v0.13.0-120", "remote": "v0.13.0-131"},
+                {"name": "moonraker", "kind": "git_repo",
+                 "text": "v0.9.3-40 → v0.9.3-44 (+4 commits)",
+                 "version": "v0.9.3-40", "remote": "v0.9.3-44"}],
+                "problems": [
+                {"name": "mainsail", "kind": "web",
+                 "text": "v2.14.0 → v2.15.0", "version": "v2.14.0",
+                 "remote": "v2.15.0", "why": "has local changes"}]}
         if key == "resumed":
             return {"recovered": False}
         if key == "first_layer":
@@ -6987,6 +7035,132 @@ class PushNotifications:
         return float(sd.get("progress") or 0.)
 
     # ---- power loss ----------------------------------------------------
+
+    # ---- software updates -------------------------------------------------
+
+    async def _update_watch(self) -> None:
+        """Check Moonraker's update manager at the times set (the Software
+        updates row): at each wake, whether a scheduled time passed since
+        the last one. Woken at least every UPDATE_WAKE, so a changed
+        schedule or time zone takes effect without a restart. A time
+        missed while Moonraker was down, or skipped by the clock jumping
+        (set after boot), isn't made up; one that comes while printing is
+        tried again every UPDATE_BUSY_RETRY until the print job is over."""
+        def clock() -> datetime.datetime:
+            return datetime.datetime.now(self.tz).astimezone(self.tz)
+        last = clock()
+        retry: Optional[datetime.datetime] = None
+        while True:
+            try:
+                due = updmod.next_run(last, self.update_times,
+                                      self.update_days)
+                wait = (min(due, retry) if retry else due) - clock()
+                await asyncio.sleep(min(UPDATE_WAKE, max(
+                    0.01, wait.total_seconds())))
+                now = clock()
+                if "updates" not in self.rows:
+                    last, retry = now, None
+                    continue
+                jumped = abs((now - last).total_seconds()) > \
+                    UPDATE_WAKE * 3
+                if (not jumped and now >= due) or (
+                        retry is not None and now >= retry):
+                    if self._busy():
+                        retry = now + datetime.timedelta(
+                            seconds=UPDATE_BUSY_RETRY)
+                    else:
+                        retry = None
+                        await self._check_updates()
+                last = now
+            except asyncio.CancelledError:
+                return
+            except Exception as e:
+                logging.error("[pushraker] update check: %s", e)
+                last = clock()
+                await asyncio.sleep(UPDATE_WAKE)
+
+    def _missing_services(self) -> Set[str]:
+        """Rows for Moonraker components this one doesn't have: Software
+        updates needs [update_manager]."""
+        try:
+            um = self.server.lookup_component("update_manager", None)
+        except Exception:
+            um = None
+        return set() if um is not None else {"updates"}
+
+    def _updates_load(self) -> List[str]:
+        try:
+            with open(self._updates_path) as f:
+                sent = json.load(f).get("sent")
+            return [str(x) for x in sent] if isinstance(sent, list) else []
+        except Exception:
+            return []
+
+    def _updates_save(self, sent: List[str]) -> None:
+        try:
+            os.makedirs(os.path.dirname(self._updates_path), exist_ok=True)
+            tmp = self._updates_path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump({"sent": sent}, f)
+            os.replace(tmp, self._updates_path)
+        except Exception as e:
+            logging.warning("[pushraker] can't save %s: %s",
+                            self._updates_path, e)
+
+    async def _check_updates(self) -> bool:
+        """Look for updates and send what there is: with notify on
+        changes, only when the list differs from the last one sent.
+        True when a notification went out."""
+        return (await self._update_check())["sent"]
+
+    async def _update_check(self, manual: bool = False) -> Dict[str, Any]:
+        """The check itself. manual (Check now on the page): sent even
+        when the list is the same as the last one, so a test always
+        brings a notification. Returns what was found: updates,
+        problems, whether it was sent, and why not."""
+        out: Dict[str, Any] = {"updates": [], "problems": [], "sent": False,
+                               "reason": ""}
+        vinfo = await compat.update_status(self.server, refresh=True)
+        if vinfo is None:
+            out["reason"] = "Moonraker has no [update_manager]"
+            self._skip("updates", out["reason"])
+            return out
+        ups, problems = updmod.pending(vinfo, self.update_ignore)
+        out["updates"], out["problems"] = ups, problems
+        sig = updmod.signature(ups, problems)
+        last = self._updates_load()
+        if not sig:
+            if last:
+                self._updates_save([])
+            out["reason"] = "everything is up to date"
+            self._skip("updates", out["reason"])
+            return out
+        if not manual and self.update_notify == "changes" and sig == last:
+            out["reason"] = "nothing new since the last notification"
+            self._skip("updates", out["reason"])
+            return out
+        sent = await self._send(
+            "updates", self._title("updates"), updmod.body(ups, problems),
+            event={"count": len(ups), "updates": ups, "problems": problems})
+        if sent:
+            self._updates_save(sig)
+        else:
+            out["reason"] = "not sent (see the Klipper console)"
+        out["sent"] = bool(sent)
+        return out
+
+    async def _ep_updates_check(self, web_request: Any) -> Dict[str, Any]:
+        """Check now (the Software updates row on the page): look for
+        updates at once and send them, as at a scheduled time but even
+        when nothing changed since the last notification."""
+        if "updates" not in self.rows:
+            raise self.server.error(
+                "Software updates is off: turn it on and save first", 400)
+        if self._busy():
+            raise self.server.error(
+                "Not while printing: Moonraker's update check waits until "
+                "the print job is over", 409)
+        return await self._update_check(manual=True)
 
     @staticmethod
     def _booted_recently() -> bool:

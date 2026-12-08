@@ -74,6 +74,7 @@ for stock Klipper. What differs between printers lives in
 | Coded warnings, touchscreen calibrations, power-loss recovery | ✅ | ❌ |
 | Print-end and cancel snapshots | ✅ | ❌ ¹ |
 | Per-object notifications, excluded objects | ✅ | ✅ |
+| Software updates (Moonraker's update manager) | ➖ with `[update_manager]` | ➖ with `[update_manager]` |
 | Printer URL filled in on first setup | ✅ its web UI | ✅ Fluidd (port 4408) |
 
 ¹ *Print complete* and *Print cancelled* are still sent; the picture is

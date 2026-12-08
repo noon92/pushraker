@@ -1458,7 +1458,7 @@ async def test_file_mode():
               "pushraker", "push_notifications")
               for p in ("config", "test", "objects", "preview",
                         "preview_image", "codemirror", "codemirror_js",
-                        "status", "backup")}
+                        "status", "backup", "updates_check")}
           | {"/server/pushraker/page"}
           and c.rows == {} and c.store is not None)
     STATE["print_stats"] = ps("standby")
@@ -6045,6 +6045,260 @@ async def test_data():
           log and log[-1]["body"].endswith("\nn/a"), log and log[-1]["body"])
 
 
+class FakeUpdater:
+    """A Moonraker update manager entry: its status, and refresh()."""
+
+    def __init__(self, status):
+        self.status, self.refreshed = status, 0
+
+    async def refresh(self):
+        self.refreshed += 1
+
+    def get_update_status(self):
+        return copy.deepcopy(self.status)
+
+
+class FakeUpdateManager:
+    def __init__(self, updaters, busy=False):
+        self.updaters = updaters
+        self.cmd_request_lock = asyncio.Lock()
+        self.cmd_helper = types.SimpleNamespace(is_update_busy=lambda: busy)
+
+    def get_updaters(self):
+        return self.updaters
+
+
+async def test_software_updates():
+    print("Software updates: Moonraker's update manager, on a schedule")
+    import datetime as dt
+    from pushraker import updates as upd
+    from pushraker import settings as cs
+    vinfo = {
+        "system": {"configured_type": "system", "package_count": 3},
+        "moonraker": {"configured_type": "git_repo", "version": "v0.9.3-40",
+                      "remote_version": "v0.9.3-44",
+                      "commits_behind_count": 4, "is_valid": True},
+        "klipper": {"configured_type": "git_repo", "version": "v0.13.0-1",
+                    "remote_version": "v0.13.0-1", "commits_behind": [{}],
+                    "is_valid": True},
+        "fluidd": {"configured_type": "web", "version": "v1.30.0",
+                   "remote_version": "v1.30.0"},
+        "mainsail": {"configured_type": "web", "version": "v2.14.0",
+                     "remote_version": "v2.15.0", "is_dirty": True},
+        "my_plugin": {"configured_type": "git_repo", "version": "v1.0.0",
+                      "remote_version": "v1.1.0", "is_valid": False},
+    }
+    ups, problems = upd.pending(vinfo)
+    check("updates: newer versions, commits behind, system packages; in "
+          "the order they'd be run (Moonraker after Klipper, system last "
+          "but one)", [u["name"] for u in ups] == ["klipper", "system",
+                                                   "moonraker"]
+          and ups[0]["text"] == "v0.13.0-1 (+1 commit)"
+          and ups[1]["text"] == "3 packages"
+          and ups[2]["text"] == "v0.9.3-40 → v0.9.3-44 (+4 commits)",
+          ups)
+    check("...an update Moonraker would refuse is a problem, with why",
+          [(p["name"], p["why"]) for p in problems] == [
+              ("mainsail", "has local changes"),
+              ("my_plugin", "not a valid install")], problems)
+    ups2, problems2 = upd.pending(vinfo, ["System", "mainsail"])
+    check("...entries left out (any case)",
+          [u["name"] for u in ups2] == ["klipper", "moonraker"]
+          and [p["name"] for p in problems2] == ["my_plugin"], ups2)
+    check("...nothing for an empty or odd answer",
+          upd.pending({}) == ([], []) and upd.pending(
+              {"x": "?", "y": {"version": "?"}}) == ([], []))
+    check("times and days: read and written one way",
+          upd.times_text(upd.parse_times("21:00,9:05  09:05")) ==
+          "09:05, 21:00" and upd.parse_days("weekdays") == [0, 1, 2, 3, 4]
+          and upd.days_text(upd.parse_days("Monday, fri")) == "mon, fri"
+          and upd.days_text(upd.parse_days("sat sun")) == "weekends")
+    bad = []
+    for fn, arg in ((upd.parse_times, "25:00"), (upd.parse_times, ""),
+                    (upd.parse_times, "9"), (upd.parse_days, "someday"),
+                    (upd.parse_days, ",")):
+        try:
+            fn(arg)
+            bad.append(arg)
+        except ValueError:
+            pass
+    check("...what isn't a time or a day is refused", not bad, bad)
+    tz = dt.timezone(dt.timedelta(hours=-7))
+    fri = dt.datetime(2026, 12, 4, 10, 0, tzinfo=tz)    # a Friday
+    check("next check: later today, else the next day on the list",
+          upd.next_run(fri, [(9, 0), (21, 0)], list(range(7))) ==
+          fri.replace(hour=21)
+          and upd.next_run(fri, [(9, 0)], [0, 1, 2, 3, 4]) ==
+          dt.datetime(2026, 12, 7, 9, 0, tzinfo=tz))
+
+    # Settings: defaults, checked, written; the component's options
+    s = cs.defaults("U1")
+    check("settings: off by default, 09:00 daily, on changes",
+          not s["rows"]["updates"]["enabled"]
+          and not s["rows"]["updates"]["email"]
+          and (s["update_times"], s["update_days"], s["update_notify"],
+               s["update_ignore"]) == ("09:00", "daily", "changes", ""))
+    v = cs.validate({"update_times": "21:00, 9:00", "update_days": "Mon, "
+                     "Wednesday", "update_notify": "ALWAYS",
+                     "update_ignore": "system,  mainsail,system"}, s)
+    check("...checked and written one way",
+          (v["update_times"], v["update_days"], v["update_notify"],
+           v["update_ignore"]) == ("09:00, 21:00", "mon, wed", "always",
+                                   "mainsail, system"), v["update_days"])
+    fields = []
+    for data in ({"update_times": "9 am"}, {"update_days": "never"},
+                 {"update_notify": "sometimes"},
+                 {"update_ignore": "a b"}):
+        try:
+            cs.validate(data, s)
+        except cs.ConfigError as e:
+            fields.append(e.field)
+    check("...a wrong one is refused, naming the setting", fields == [
+        "update_times", "update_days", "update_notify", "update_ignore"],
+          fields)
+    path = os.path.join(WORK, "upd.conf")
+    with open(path, "w") as f:
+        f.writelines(cs.section_lines(v))
+    back = cs.parse_section(cs.read_ini(path)["pushraker"],
+                            cs.defaults("U1"))
+    check("...kept in pushraker.conf", all(
+        back[k] == v[k] for k in ("update_times", "update_days",
+                                  "update_notify", "update_ignore")))
+    env = cs.Env()
+    hooked = cs.validate({"enabled": True, "push_enabled": False,
+                          "webhook_enabled": True,
+                          "webhook_url": "https://example.com/hook"}, s)
+    check("...the webhook doesn't get it unless push or email is on for "
+          "it (it makes the component check for updates)",
+          "updates" not in cs.webhook_rows(hooked, env)
+          and "updates" in cs.webhook_rows(cs.validate(
+              {"rows": {"updates": {"email": True}}}, hooked), env)
+          and "driver_hot" in cs.webhook_rows(hooked, env))
+    on = cs.validate({"enabled": True, "server": "https://ntfy.example.com",
+                      "topic": "u1", "rows": {"updates": {"enabled": True}},
+                      "update_times": "07:30"}, s)
+    opts = cs.render_options(on, env)
+    check("...the component gets the schedule when the row is on",
+          opts.get("update_times") == "07:30" and "updates" in opts
+          and opts.get("update_notify") == "changes"
+          and "update_times" not in cs.render_options(cs.validate(
+              {"rows": {"updates": {"enabled": False}}}, on), env))
+
+    # The component: one check
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"updates": [("ntfy", ntfy, False)]})
+    c.rows["updates"] = ("none", c.rows["updates"][1])
+    if os.path.exists(c._updates_path):
+        os.remove(c._updates_path)
+    check("no [update_manager]: nothing to check, the row left off the page",
+          await c._check_updates() is False and not log
+          and "updates" in c._missing_services())
+    entries = {n: FakeUpdater(i) for n, i in vinfo.items()}
+    server.extra_components = {"update_manager": FakeUpdateManager(entries)}
+    check("...with it, the row shows", not c._missing_services())
+    sent = await c._check_updates()
+    check("a check refreshes each entry first, then sends what it found",
+          sent and all(e.refreshed == 1 for e in entries.values())
+          and len(log) == 1
+          and log[0]["title"] == "⬆️ U1 software updates"
+          and log[0]["body"] == (
+              "klipper: v0.13.0-1 (+1 commit)\nsystem: 3 packages\n"
+              "moonraker: v0.9.3-40 → v0.9.3-44 (+4 commits)\n"
+              "mainsail: v2.14.0 → v2.15.0, can't update: has local "
+              "changes\nmy_plugin: v1.0.0 → v1.1.0, can't update: not a "
+              "valid install"), log and log[0]["body"])
+    check("...notify on changes: the same list again isn't sent",
+          await c._check_updates() is False and len(log) == 1)
+    entries["fluidd"].status["remote_version"] = "v1.31.0"
+    check("...something new is", await c._check_updates() and len(log) == 2
+          and "fluidd: v1.30.0 → v1.31.0" in log[1]["body"])
+    c.update_notify = "always"
+    check("...notify always: every check that finds updates",
+          await c._check_updates() and len(log) == 3)
+    c.update_notify = "changes"
+    for e in entries.values():
+        e.status = {"configured_type": "git_repo", "version": "v1",
+                    "remote_version": "v1"}
+    check("...all up to date: nothing sent, and the memory cleared",
+          await c._check_updates() is False and len(log) == 3
+          and c._updates_load() == [])
+    entries["klipper"].status["remote_version"] = "v2"
+    check("...so the next update is new again",
+          await c._check_updates() and len(log) == 4)
+    c.update_ignore = ["klipper"]
+    entries["klipper"].status["remote_version"] = "v3"
+    check("...entries left out aren't looked at",
+          await c._check_updates() is False and len(log) == 4)
+    c.update_ignore = []
+    busy = FakeUpdateManager(entries, busy=True)
+    server.extra_components = {"update_manager": busy}
+    before = entries["klipper"].refreshed
+    await c._check_updates()
+    check("...no refresh while Moonraker is updating (the last status is "
+          "used)", entries["klipper"].refreshed == before
+          and "klipper: v1 → v3" in log[-1]["body"])
+
+    # The schedule: due now, sent; while printing, it waits
+    server.extra_components = {"update_manager": FakeUpdateManager(entries)}
+    entries["klipper"].status["remote_version"] = "v4"
+    real_next, real_wake, real_retry = upd.next_run, pn.UPDATE_WAKE, \
+        pn.UPDATE_BUSY_RETRY
+    pn.UPDATE_WAKE, pn.UPDATE_BUSY_RETRY = 0.1, 0.3
+    fire_at = dt.datetime.now().astimezone() + dt.timedelta(seconds=0.1)
+    upd.next_run = lambda now, *_a: fire_at if now < fire_at \
+        else now + dt.timedelta(days=1)
+    c._status["print_stats"] = ps("printing")
+    n = len(log)
+    task = asyncio.ensure_future(c._update_watch())
+    try:
+        await asyncio.sleep(0.25)
+        check("the schedule: due while printing, it waits", len(log) == n)
+        c._status["print_stats"] = ps("complete")
+        await asyncio.sleep(0.6)
+        check("...and checks once the print job is over",
+              len(log) == n + 1 and "klipper: v1 → v4" in log[-1]["body"],
+              len(log) - n)
+    finally:
+        task.cancel()
+        upd.next_run = real_next
+        pn.UPDATE_WAKE, pn.UPDATE_BUSY_RETRY = real_wake, real_retry
+
+    # Check now (the page's button): at once, sent even when nothing changed
+    check_now = c._ep_updates_check
+    n = len(log)
+    r = await check_now(WebRequest("POST"))
+    check("Check now: sends the same list again (a test always brings one)",
+          r["sent"] and len(log) == n + 1
+          and [u["text"] for u in r["updates"]] == ["v1 → v4"], r)
+    c._status["print_stats"] = ps("printing")
+    try:
+        await check_now(WebRequest("POST"))
+        msg = ""
+    except Server.error as e:
+        msg = str(e)
+    c._status["print_stats"] = ps("complete")
+    check("...refused while printing", "Not while printing" in msg
+          and len(log) == n + 1, msg)
+    for e in entries.values():
+        e.status = {"configured_type": "git_repo", "version": "v1",
+                    "remote_version": "v1"}
+    r = await check_now(WebRequest("POST"))
+    check("...up to date: nothing sent, and says so",
+          not r["sent"] and not r["updates"] and not r["problems"]
+          and r["reason"] == "everything is up to date"
+          and len(log) == n + 1, r)
+    saved_row = c.rows.pop("updates")
+    try:
+        await check_now(WebRequest("POST"))
+        msg = ""
+    except Server.error as e:
+        msg = str(e)
+    c.rows["updates"] = saved_row
+    check("...refused with the row off", "turn it on" in msg, msg)
+
+
 async def run_component_tests():
     for t in (test_order_and_priority, test_expiry_and_independence,
               test_fault_dedup, test_same_preparation_everywhere,
@@ -6058,7 +6312,8 @@ async def run_component_tests():
               test_creality_layers, test_missing_hardware_rows,
               test_backup_from, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes,
               test_header_thumbnail, test_file_metadata,
-              test_printer_camera_route, test_camera_error_line):
+              test_printer_camera_route, test_camera_error_line,
+              test_software_updates):
         try:
             await t()
         except Exception as e:  # report and carry on

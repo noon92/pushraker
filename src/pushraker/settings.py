@@ -24,6 +24,8 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from urllib.parse import quote, urlparse
 
+from . import updates as updmod
+
 PROVIDERS = ["ntfy", "gotify", "pushover", "telegram", "discord",
              "discord_dm"]
 EMAIL_SECURITY = ["starttls", "ssl", "none"]
@@ -115,6 +117,11 @@ ROWS = [
     # job, again after a pause
     ("driver_hot", "Driver running hot", "🌡️", True, "max", "snapshot",
      "fault", True),
+    # Moonraker's update manager, checked at update_times on update_days:
+    # what has an update (off by default; the webhook only gets it when
+    # push or email is on, see OPT_IN_ROWS)
+    ("updates", "Software updates", "⬆️", False, "default", None, "system",
+     False),
 ]
 ROW_IDS = [r[0] for r in ROWS]
 
@@ -159,6 +166,7 @@ TEMPLATES = [
     ("power_loss", "power_loss", "Power loss recovery", "camera",
      JOB_IMAGES),
     ("driver_hot", "driver_hot", "Driver running hot", "camera", JOB_IMAGES),
+    ("updates", "updates", "Software updates", "none", ("none",)),
     ("filament_short", "filament_short", "Not enough filament", "graphic",
      SPOOL_IMAGES),
     ("filament_low", "filament_low", "Spool running low", "graphic",
@@ -226,6 +234,9 @@ SPOOLMAN_ROWS = ("filament_short", "filament_low", "spool_switch")
 SPOOLMAN_ONLY = ("filament_short", "filament_low")
 # The rows the Klipper print hooks act on (_PRINT_END_NTFY, _CANCEL_PRINT_NTFY)
 HOOK_ROWS = ("complete", "cancelled", "error")
+# Rows the webhook only gets when push or email is on for them (they make
+# the component do something of its own, like checking for updates)
+OPT_IN_ROWS = ("updates",)
 
 RX_SERVER = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?/?")
 RX_TOPIC = re.compile(r"[A-Za-z0-9_\-]{1,64}")
@@ -266,7 +277,9 @@ STRING_FIELDS = ("provider", "server", "topic", "auth", "username",
                  "complete_objects",
                  "email_host",
                  "email_security", "email_username", "email_from",
-                 "email_to", "progress_marks", "time_left")
+                 "email_to", "progress_marks", "time_left",
+                 "update_times", "update_days", "update_notify",
+                 "update_ignore")
 # Free text with line breaks (stored with \n escaped)
 SECRET_FIELDS = ("secret", "email_password", "webhook_url")
 INT_FIELDS = ("layers_complete", "email_port", "filament_low_percent",
@@ -411,6 +424,14 @@ def _defaults(name: str) -> Dict[str, Any]:
         # layers before a pause in the file (row: upcoming_pause)
         "upcoming_pause_layers": 3,
         "report_interval": 30,  # minutes of print time between status reports
+        # Software updates: when to check (times, days, in the time zone
+        # above), whether to repeat what was already reported (changes:
+        # only when something new turns up; always), and the update
+        # manager entries left out (comma-separated)
+        "update_times": updmod.DEFAULT_TIMES,
+        "update_days": updmod.DEFAULT_DAYS,
+        "update_notify": updmod.DEFAULT_NOTIFY,
+        "update_ignore": "",
         "email_enabled": False,
         "webhook_enabled": False,
         "webhook_url": "",
@@ -933,6 +954,29 @@ def import_ini(settings_file: str, section: str,
 
 # ---- validation ----------------------------------------------------------
 
+def check_updates(s: Dict[str, Any]) -> None:
+    """The Software updates settings, checked and written one way."""
+    try:
+        s["update_times"] = updmod.times_text(
+            updmod.parse_times(s["update_times"]))
+    except ValueError as e:
+        raise ConfigError(f"Software updates: {e}", "update_times")
+    try:
+        s["update_days"] = updmod.days_text(
+            updmod.parse_days(s["update_days"]))
+    except ValueError as e:
+        raise ConfigError(f"Software updates: {e}", "update_days")
+    s["update_notify"] = s["update_notify"].lower() or updmod.DEFAULT_NOTIFY
+    if s["update_notify"] not in updmod.NOTIFY:
+        raise ConfigError("Software updates: notify on changes or always",
+                          "update_notify")
+    names = updmod.ignore_list(s["update_ignore"])
+    if any(not updmod.RX_ENTRY.fullmatch(n) for n in names):
+        raise ConfigError("Software updates: left out entries are update "
+                          "manager names, comma-separated", "update_ignore")
+    s["update_ignore"] = ", ".join(names)
+
+
 def validate(data: Dict[str, Any], current: Dict[str, Any],
              env: Optional[Env] = None) -> Dict[str, Any]:
     """Merge submitted JSON over current settings and validate."""
@@ -1043,6 +1087,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if bad:
         raise ConfigError("Telegram topics are IDs (numbers): change or "
                           "clear the topic of " + ", ".join(bad), "topic")
+    check_updates(s)
     if s["time_left"] == "first_layer":       # 0.3.1's name
         s["time_left"] = "slicer_first_layer"
     if s["time_left"] and env is not None and env.time_methods and \
@@ -1621,7 +1666,8 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "filament_low_percent", "filament_low_grams",
                "filament_unknown", "progress_marks", "time_left",
                "driver_temp", "bed_cool_temp", "upcoming_pause_layers",
-               "report_interval"), ()),
+               "report_interval", "update_times", "update_days",
+               "update_notify", "update_ignore"), ()),
     "custom": (("custom",), ()),
 }
 
@@ -1765,6 +1811,8 @@ ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "filament_low": ("filament_low_percent", "filament_low_grams"),
     "filament_short": ("filament_unknown",),
     "filament_change": ("filament_change_events",),
+    "updates": ("update_times", "update_days", "update_notify",
+                "update_ignore"),
 }
 ROW_KEYS = ("enabled", "priority", "email")
 # A notification's own topic is an address (on a public ntfy server,
@@ -2008,7 +2056,8 @@ def webhook_rows(s: Dict[str, Any], env: Env) -> List[str]:
     "event"), whatever the push and email choices."""
     if not webhook_configured(s):
         return []
-    return available_rows(env)
+    return [rid for rid in available_rows(env) if rid not in OPT_IN_ROWS
+            or s["rows"][rid]["enabled"] or s["rows"][rid]["email"]]
 
 
 def enabled_rows(s: Dict[str, Any], env: Env) -> List[str]:
@@ -2075,6 +2124,9 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["upcoming_pause_layers"] = str(s["upcoming_pause_layers"])
     if "status_report" in rows:
         out["report_interval"] = str(s["report_interval"])
+    if "updates" in rows:
+        for key in ROW_OPTIONS["updates"]:
+            out[key] = s[key]
     tz = time_zone(s)
     if tz:
         out["timezone"] = tz

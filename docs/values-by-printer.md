@@ -35,6 +35,7 @@ Which notifications a printer can send, and which template values have data on i
 | Klipper shutdown (`shutdown`) | ✅ | ✅ | ✅ |
 | Power loss recovery (`power_loss`) | ✅ | ❌ | ❌ |
 | Driver running hot (`driver_hot`) | ✅ | ❌ | ❌ |
+| Software updates (`updates`) | ✅ | ✅ | ✅ |
 
 ## Values
 

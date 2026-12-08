@@ -88,6 +88,7 @@ notification file as well as a backup.
 | `shutdown` | Klipper shutdown | |
 | `power_loss` | Power loss recovery | |
 | `driver_hot` | Driver running hot | `driver_temp`: 40 to 150 °C |
+| `updates` | Software updates | `update_times`: `"09:00"` or times like `"09:00, 21:00"`; `update_days`: `daily`, `weekdays`, `weekends` or days like `"mon, thu"`; `update_notify`: `changes` or `always`; `update_ignore`: update manager entries left out, like `"system, mainsail"` |
 
 Which of these a printer can send: [values by printer](values-by-printer.md).
 
