@@ -479,6 +479,11 @@
                 <div class="nt-hint">Added to high and max priority notifications: a user ID, <b>role:</b>role ID, <b>everyone</b> or <b>here</b>.</div>
             </div>
         </div>
+        <div class="nt-grid" id="nt-discord-card">
+            <div class="nt-field" style="grid-column:1 / -1">
+                <label><input type="checkbox" id="nt-dc-card"> Status card: the printer's state under the text (status, temperatures, progress, print time, ETA, layer, file), colored by the state</label>
+            </div>
+        </div>
         <div class="nt-grid" id="nt-ntfy">
             <div class="nt-field" id="nt-server-field">
                 <label for="nt-server">Server URL</label>
@@ -2376,6 +2381,7 @@
         el('nt-telegram').style.display = provider === 'telegram' ? '' : 'none';
         el('nt-discord').style.display = provider === 'discord' ? '' : 'none';
         el('nt-discord-dm').style.display = provider === 'discord_dm' ? '' : 'none';
+        el('nt-discord-card').style.display = provider === 'discord' || provider === 'discord_dm' ? '' : 'none';
         el('nt-dc-hook').placeholder = state.has_secret && state.provider === 'discord' ? 'Saved (leave empty to keep)' : 'https://discord.com/api/webhooks/...';
         el('nt-dc-token').placeholder = state.has_secret && state.provider === 'discord_dm' ? 'Saved (leave empty to keep)' : '';
         el('nt-tg-token').placeholder = state.has_secret && state.provider === 'telegram' ? 'Saved (leave empty to keep)' : '123456789:ABC...';
@@ -2455,6 +2461,7 @@
         el('nt-tg-chat').value = data.telegram_chat || '';
         el('nt-dc-user').value = data.discord_user || '';
         el('nt-dc-mention').value = data.discord_mention || '';
+        el('nt-dc-card').checked = !!data.discord_card;
         el('nt-server').value = data.server;
         el('nt-topic').value = data.topic;
         el('nt-auth').value = data.auth;
@@ -2699,6 +2706,7 @@
             telegram_chat: el('nt-tg-chat').value.trim(),
             discord_user: el('nt-dc-user').value.trim(),
             discord_mention: el('nt-dc-mention').value.trim().replace(/^@/, ''),
+            discord_card: el('nt-dc-card').checked,
             username: el('nt-username').value.trim(),
             name: el('nt-name').value.trim() || state.meta.default_name || 'Printer',
             camera: el('nt-camera').value,

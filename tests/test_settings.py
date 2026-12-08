@@ -201,6 +201,18 @@ def run_settings_tests():
     check("Discord: mention only on high/max",
           "ping=everyone" in st.row_url(d, "error", "max", ENV)
           and "ping" not in st.row_url(d, "complete", "default", ENV))
+    check("Discord status card: off by default, not in the options",
+          d["discord_card"] is False
+          and "discord_card" not in st.render_options(d, ENV))
+    dcard = st.validate(dict(discord_card=True), d, ENV)
+    check("...on: passed to the component, kept in pushraker.conf",
+          st.render_options(dcard, ENV).get("discord_card") == "true"
+          and "discord_card: true\n" in st.section_lines(dcard))
+    ncard = st.validate(dict(enabled=True, provider="ntfy",
+                             server="https://ntfy.example.com", topic="u1",
+                             discord_card=True), fresh(), ENV)
+    check("...only for Discord", "discord_card" not in
+          st.render_options(ncard, ENV))
     w = st.validate(dict(enabled=True, provider="ntfy",
                          server="https://ntfy.example.com", topic="u1",
                          webhook_enabled=True,
