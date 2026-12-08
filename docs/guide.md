@@ -45,7 +45,7 @@ server), and/or to a webhook for home automation.
 | ⚠️ Error | Camera | Faults that pause or stop a print, e.g. filament runout or a dirty bed |
 | ⚠️ Warning | Camera | Faults that don't stop a print, e.g. a toolhead contact warning |
 | 🛑 Klipper shutdown | Camera | Heater, thermistor and MCU faults, emergency stop |
-| 🔌 Power loss recovery | Camera | Sent after boot when an interrupted print can be resumed, with a photo of the part (the camera gets up to 45 seconds to start) |
+| 🔌 Power loss recovery | Camera | Sent after boot when an interrupted print can be resumed, with a photo of the part (the camera gets up to 45 seconds to start). On Zmod, Kiln OS and the FLSUN T1 it also gives the height, the print time (T1) and how to resume there |
 | 🌡️ Driver running hot | Camera | When the X or Y stepper driver reaches the set temperature (default 105 °C; TMC2240 and TMC5160 drivers report their own temperature; the TMC2240 warns itself at 120 °C). Once per print job, and again after a pause, so a print job paused for the heat and resumed can warn a second time, while a driver hovering at the limit doesn't send one after another. Shows both drivers' temperatures |
 | ▶️ Resumed after power loss | Camera | Sent instead of *Print started* when a recovered print continues (uses the *Resumed* settings), with time left and ETA |
 | 🧵 Not enough filament | Spools | Spoolman: when a toolhead the print uses has less filament than the rest of the print needs (red), or only just enough, within 20 g or 5% (orange: "may be insufficient"). Checked at print start, as one notification for all toolheads at risk, and again during the print when a toolhead gets worse. If refill is on, says which spools the printer can refill from, in the order it would use them (exact colour match first, in toolhead order; with "ignore colour", then the nearest colour; each one refilling the next as it runs out), shown as a chain of arrows in the picture, how much each has, and which same-material toolheads the printer will *not* refill from and why (no filament info set, another nozzle, a different vendor or sub-type, or the colour with exact match required), whether it's an exact match or only a compatible spool, and whether together they're enough, or that no refill spool was found. With multiACE, the slots its Quad Replenish would reload the toolhead from (same material and colour, in the order it tries them) are in the chain too, before the other toolheads unless `quad_first` is off; their amounts are not known. A loaded spool that Spoolman shows at 0 g or less is reported once, at print start, as "amount of filament left is unknown" (it isn't used for any other check); turn that warning off in the Spoolman section of the form if you don't track spool weights. Nothing is sent when all spools are fine |
@@ -571,6 +571,7 @@ the tree lists what each one has. For example:
 | From macros and G-code | `event.title` `event.message` `event.priority` |
 | Manual calibrations | `event.calibration.name` `.result` `.next` |
 | Driver running hot | `event.limit`, `event.drivers` (each: `name`, `temperature`, `hot`) |
+| Power loss recovery | `event.file`; on Zmod, Kiln OS and the FLSUN T1 also `event.z` (mm, `12.40`), `event.duration` (T1 only), `event.resume` (how to resume) |
 | Bed cooled | `event.kind` (how the print ended: `complete`, `cancelled`, `error`), `event.file`, `event.limit` (the set temperature), `event.temperature`, `event.cooled_in` (how long it took) |
 | Chamber | `event.chamber.temperature` `.target`; faults: `.kind` `.stalled_minutes` `.waiting` |
 | Filament loaded / unloaded | `event.loaded`, `event.extruder`, `event.filament.name` `.grams_left` `.grams_full` `.spool_id` |
@@ -941,7 +942,7 @@ been tested on any printer.
 | Error | ✅ coded faults | ✅ | ✅ |
 | Warning (coded, print continues) | ✅ | ❌ | ❌ |
 | Klipper shutdown | ✅ | ✅ | ✅ |
-| Power loss recovery | ✅ | ❌ | ❌ |
+| Power loss recovery | ✅ | ❌ | ➖ ⁸ |
 | Driver running hot | ✅ | ❌ no reporting drivers | ➖ ⁴ |
 
 **Everything else**
@@ -967,6 +968,7 @@ been tested on any printer.
 ⁵ A Moonraker webcam whose snapshot gives a picture, or a camera server found on the printer (ports 8080/8081, nginx `/webcam/`). WebRTC-only cameras need a printer profile.
 ⁶ *Print complete* and *Print cancelled* are sent from the print's end either way; the snapshot before the printer parks needs `_PRINT_END_NTFY` / `_CANCEL_PRINT_NTFY` called from your macros (`install.py --klipper` adds the macro file).
 ⁷ Fill in offers the web pages found on the printer (never Moonraker's port).
+⁸ Zmod (Flashforge AD5X, Adventurer 5M, Creator 5: its `klipper_data.json`, resume with `ZRESTORE`), Kiln OS (the `ad5x_resume` object, resume with `RESUME_INTERRUPTED CONFIRM=1`) and the FLSUN T1 (`was_interrupted` in `save_variables`, resume on its screen). Sent at the first Klippy ready within 10 minutes of boot.
 
 ## Creality Hi
 
