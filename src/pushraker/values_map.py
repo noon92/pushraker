@@ -86,6 +86,7 @@ VALUES: Dict[str, Tuple[str, ...]] = {
     'event.to.spool_id': ('creality', 'generic', 'snapmaker_u1'),
     'event.toolhead': ('creality', 'generic', 'snapmaker_u1'),
     'event.trigger': ('creality', 'generic', 'snapmaker_u1'),
+    'event.uptime': ('creality', 'generic', 'snapmaker_u1'),
     'extruders.colors': ('snapmaker_u1',),
     'extruders.count': ('creality', 'generic', 'snapmaker_u1'),
     'extruders.current.filament.color': ('snapmaker_u1',),
