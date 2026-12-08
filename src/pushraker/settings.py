@@ -94,9 +94,10 @@ ROWS = [
     # Spoolman: Spoolman only adds the spools' names and weights
     ("spool_switch", "Switched to backup spool", "🔄", True, "default",
      "spool", "refill", False),
-    # multiACE: the slot feeding a toolhead went empty mid-print
-    ("slot_empty", "Spool in ACE slot ran out", "🧵", True, "default",
-     "spool", "refill", False),
+    # multiACE: the slot feeding a toolhead went empty mid-print; AFC: a
+    # lane ran out with no backup lane set up
+    ("slot_empty", "Spool in ACE slot or AFC lane ran out", "🧵", True,
+     "default", "spool", "refill", False),
     # Chamber temperature: only when a print job waits on a chamber target
     # (any chamber heater, or Snapmaker's own chamber wait)
     ("chamber_waiting", "Waiting for chamber temperature", "🌡️", True,
@@ -165,8 +166,8 @@ TEMPLATES = [
      SPOOL_IMAGES),
     ("spool_switch", "spool_switch", "Switched to backup spool", "graphic",
      SPOOL_IMAGES),
-    ("slot_empty", "slot_empty", "Spool in ACE slot ran out", "graphic",
-     SPOOL_IMAGES),
+    ("slot_empty", "slot_empty", "Spool in ACE slot or AFC lane ran out",
+     "graphic", SPOOL_IMAGES),
 ]
 TEMPLATE_KEYS = [t[0] for t in TEMPLATES]
 TEMPLATE = {t[0]: t for t in TEMPLATES}

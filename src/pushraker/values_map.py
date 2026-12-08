@@ -7,6 +7,7 @@ from typing import Dict, Tuple
 
 VALUES: Dict[str, Tuple[str, ...]] = {
     'event.ace': ('creality', 'generic', 'snapmaker_u1'),
+    'event.afc': ('creality', 'generic', 'snapmaker_u1'),
     'event.calibration.name': ('creality', 'generic', 'snapmaker_u1'),
     'event.calibration.next': ('creality', 'generic', 'snapmaker_u1'),
     'event.calibration.result': ('creality', 'generic', 'snapmaker_u1'),

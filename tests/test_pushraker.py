@@ -3875,6 +3875,94 @@ async def test_console():
         "server not found", "could not connect"])
 
 
+async def test_afc():
+    print("AFC: loaded / unloaded, backup lane, lane ran out")
+    reset_world()
+    STATE.pop("print_task_config", None)
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"filament_change": [("ntfy", ntfy, False)],
+                          "spool_switch": [("ntfy", ntfy, False)],
+                          "slot_empty": [("ntfy", ntfy, False)]})
+    STATE["print_stats"] = ps("standby")
+    STATE["AFC"] = {"current_load": None, "message": {"message": "",
+                                                      "type": ""}}
+    STATE["AFC_lane lane1"] = {"status": "Ready", "map": "T0",
+                               "extruder": "extruder", "material": "PLA",
+                               "color": "#FF0000", "spool_id": 0,
+                               "weight": 820.}
+    STATE["AFC_lane lane2"] = {"status": "Ready", "map": "T1",
+                               "extruder": "extruder", "material": "PETG",
+                               "color": "#0000FF", "spool_id": 0,
+                               "weight": 0}
+    await server.handlers["server:klippy_ready"]()
+    await asyncio.sleep(0.3)
+    check("found the AFC lanes; its rows are available on a generic "
+          "printer", c._afc_lanes == ["AFC_lane lane1", "AFC_lane lane2"]
+          and not {"filament_change", "spool_switch", "slot_empty"}
+          & set(c.printer.rows_unavailable), c.printer.rows_unavailable)
+    check("nothing at start (the state is only seeded)", log == [])
+
+    async def afc(**kw):
+        await c._on_status_update({"AFC": kw}, 0)
+        await asyncio.sleep(0.3)
+    await afc(current_load="lane1")
+    check("loaded outside a print job: the lane, its tool and filament",
+          [(e["title"], e["body"]) for e in log]
+          == [("🧵 U1 filament loaded", "lane1 (T0): PLA\n820 g left")],
+          [(e["title"], e["body"]) for e in log])
+    check("...with a spool picture", log and log[0].get("attach"))
+    log.clear()
+    await afc(current_load=None)
+    check("unloaded", [(e["title"], e["body"]) for e in log]
+          == [("🧵 U1 filament unloaded", "lane1 (T0): PLA\n820 g left")],
+          [(e["title"], e["body"]) for e in log])
+    log.clear()
+    c.filament_change_events = {"unloaded"}
+    await afc(current_load="lane2")
+    check("only the ticked events are sent", log == [])
+    c.filament_change_events = {"loaded", "unloaded"}
+
+    await start_job(server)
+    await asyncio.sleep(0.3)
+    log.clear()
+    await afc(current_load="lane1")
+    check("tool changes during a print job aren't reported", log == [])
+
+    # lane1 runs out, lane2 is its backup: AFC marks lane2 Infinite Runout
+    await c._on_status_update(
+        {"AFC_lane lane2": {"status": "Infinite Runout"}}, 0)
+    await asyncio.sleep(0.3)
+    check("backup lane taking over: Switched to backup spool",
+          [(e["title"], e["body"]) for e in log]
+          == [("🔄 U1 switched to backup spool",
+               "Benchy\nFrom lane1 (T0) (PLA).\nTo lane2 (T1) (PETG).")],
+          [(e["title"], e["body"]) for e in log])
+    log.clear()
+    await c._on_status_update(
+        {"AFC_lane lane2": {"status": "Infinite Runout"}}, 0)
+    await asyncio.sleep(0.2)
+    check("...once", log == [])
+
+    await afc(message={"message": "Runout triggered for lane lane2 and "
+                                  "runout lane is not setup",
+                       "type": "error"})
+    check("lane ran out with no backup lane: Spool in AFC lane ran out",
+          [(e["title"], e["body"]) for e in log]
+          == [("🧵 U1 spool in AFC lane ran out",
+               "Benchy\nlane2 (T1) (PETG) has run out.\nNo backup lane is "
+               "set up, so AFC paused the print job: load the next spool "
+               "and resume.")],
+          [(e["title"], e["body"]) for e in log])
+    log.clear()
+    await afc(message={"message": "Runout triggered for lane lane2 and "
+                                  "runout lane is not setup",
+                       "type": "error"})
+    check("...once per message", log == [])
+    for t in list(c._tasks):
+        t.cancel()
+
+
 async def test_filament_change():
     print("Filament loaded / unloaded")
     reset_world()
@@ -6049,7 +6137,7 @@ async def run_component_tests():
     for t in (test_order_and_priority, test_expiry_and_independence,
               test_fault_dedup, test_same_preparation_everywhere,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
               test_driver_hot, test_bed_cooled, test_pushraker_values,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,

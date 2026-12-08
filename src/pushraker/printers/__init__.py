@@ -21,6 +21,12 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from .. import preprint
 
+# AFC (Armored Turtle's Automated Filament Control, AFC-Klipper-Add-On):
+# its lane objects (AFC_stepper in older releases), and the rows the
+# component can send from it (component._track_afc)
+AFC_LANE_PREFIXES = ("AFC_lane ", "AFC_stepper ")
+AFC_ROWS = ("filament_change", "spool_switch", "slot_empty")
+
 
 class Frame(bytes):
     """A JPEG from snapshot() that was taken earlier, not just now:
@@ -150,6 +156,14 @@ class Printer:
             self.status_fields = fields
             self.rows_unavailable = tuple(
                 r for r in self.rows_unavailable if r != "preprint_done")
+        # AFC: loads and unloads, backup lanes (infinite spool) and lanes
+        # running out, for a printer without a toolhead map of its own
+        self.afc_lanes = [o for o in self.objects
+                          if o.startswith(AFC_LANE_PREFIXES)] \
+            if "AFC" in self.objects and not self.toolhead_map else []
+        if self.afc_lanes:
+            self.rows_unavailable = tuple(
+                r for r in self.rows_unavailable if r not in AFC_ROWS)
 
     def has(self, obj: str) -> bool:
         return obj in self.objects
