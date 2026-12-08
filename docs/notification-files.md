@@ -88,6 +88,8 @@ notification file as well as a backup.
 | `shutdown` | Klipper shutdown | |
 | `power_loss` | Power loss recovery | |
 | `driver_hot` | Driver running hot | `driver_temp`: 40 to 150 °C |
+| `printer_on` | Printer on | |
+| `klipper_restart` | Klipper restarted | |
 
 Which of these a printer can send: [values by printer](values-by-printer.md).
 

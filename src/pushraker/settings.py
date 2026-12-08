@@ -115,6 +115,12 @@ ROWS = [
     # job, again after a pause
     ("driver_hot", "Driver running hot", "🌡️", True, "max", "snapshot",
      "fault", True),
+    # The printer: Klipper ready after the printer was switched on (once
+    # per boot), and ready again after a Klipper restart (off by default:
+    # every RESTART and FIRMWARE_RESTART sends it)
+    ("printer_on", "Printer on", "🟢", False, "high", None, "printer", False),
+    ("klipper_restart", "Klipper restarted", "🔄", False, "default", None,
+     "printer", False),
 ]
 ROW_IDS = [r[0] for r in ROWS]
 
@@ -159,6 +165,9 @@ TEMPLATES = [
     ("power_loss", "power_loss", "Power loss recovery", "camera",
      JOB_IMAGES),
     ("driver_hot", "driver_hot", "Driver running hot", "camera", JOB_IMAGES),
+    ("printer_on", "printer_on", "Printer on", "none", ("none", "camera")),
+    ("klipper_restart", "klipper_restart", "Klipper restarted", "none",
+     ("none", "camera")),
     ("filament_short", "filament_short", "Not enough filament", "graphic",
      SPOOL_IMAGES),
     ("filament_low", "filament_low", "Spool running low", "graphic",
