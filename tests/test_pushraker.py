@@ -2793,6 +2793,9 @@ async def test_web_pages():
           "on first setup and after another model's restore",
           "data.meta.web_page" in page and "otherModel" in page
           and ".placeholder = profilePage" in page)
+    check("...the printer's name in the page header and the browser tab",
+          "'Push notifications' + (n ? ' - ' + n : '')" in page
+          and "document.title = n ?" in page)
     from pushraker import printers as _pr
     check("printer profiles: the Hi's Fluidd, the U1's web UI, none for "
           "a generic printer",
