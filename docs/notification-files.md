@@ -79,7 +79,7 @@ notification file as well as a backup.
 | `filament_short` | Not enough filament | `filament_unknown`: `true` / `false` (warn about spools at 0 g) |
 | `filament_low` | Spool running low | `filament_low_percent`: 0 to 90; `filament_low_grams`: 0 to 5000 |
 | `spool_switch` | Switched to backup spool | |
-| `slot_empty` | Spool in ACE slot ran out | |
+| `slot_empty` | Spool in ACE slot or AFC lane ran out | |
 | `chamber_waiting` | Waiting for chamber temperature | |
 | `chamber_reached` | Reached chamber temperature | |
 | `chamber_fault` | Chamber faults | |

@@ -244,6 +244,7 @@ TITLES = {
     "filament_lows": "🧵 {name} spools running low on {n} toolheads",
     "spool_switch": "🔄 {name} switched to backup spool",
     "slot_empty": "🧵 {name} spool in ACE slot ran out",
+    "lane_empty": "🧵 {name} spool in AFC lane ran out",
 }
 IMAGE_KINDS = ("render", "snapshot", "spool", "none")
 # machine_state_manager.main_state values of the manual calibrations run
@@ -313,6 +314,18 @@ ACE_OBJECT = "ace"
 ACE_FIELDS = ["head_source", "aces", "mode", "head_ace",
               "quad_replenish", "quad_first", "swap_in_progress"]
 ACE_REFILL_WAIT = 180.
+# AFC (AFC-Klipper-Add-On): the AFC object's loaded lane and its last
+# message, and each lane's (printers.AFC_LANE_PREFIXES). A backup lane
+# taking over (infinite spool) shows as its status; a lane running out
+# with no backup set up only as AFC's message, and AFC pauses the job
+AFC_OBJECT = "AFC"
+AFC_FIELDS = ["current_load", "message"]
+AFC_LANE_FIELDS = ["status", "map", "extruder", "material", "color",
+                   "spool_id", "weight"]
+AFC_INFINITE = "Infinite Runout"
+RE_AFC_RUNOUT = re.compile(
+    r"(?:Runout triggered|Minimum weight threshold reached) for lane "
+    r"(\S+) and runout lane is not setup")
 MACRO_PREFIX = "notify "
 # RESPOND PREFIX=notify_custom MSG=pushraker.<name>: send a custom
 # notification; MSG="pushraker.<name> <Jinja added at the end>"
@@ -1398,6 +1411,13 @@ class PushNotifications:
         self._ace_src: Dict[str, Any] = {}
         self._ace_runouts: Set[int] = set()
         self._slot_empty_sent: Set[Tuple[int, int]] = set()
+        # AFC (see _track_afc): its lane objects, found at klippy_ready;
+        # what was last seen of each lane, the loaded lane and AFC's
+        # message (the changes are what is reported)
+        self._afc_lanes: List[str] = []
+        self._afc_seen: Dict[str, Dict[str, Any]] = {}
+        self._afc_load: Optional[str] = None
+        self._afc_msg = ""
         self._cal_action: Optional[int] = None   # its last action_code
         self._cal_hold = 0                       # bumps on every action change
 
@@ -3543,7 +3563,7 @@ class PushNotifications:
         if key == "spool_switch":
             f_name, f_sid, _r, _c = SAMPLE_SPOOLS[1]
             t_name, t_sid, t_rem, _c = SAMPLE_SPOOLS[3]
-            return {"ace": False, "file": file,
+            return {"ace": False, "afc": False, "file": file,
                     "from": {"label": self._desc(1, f_name, f_sid),
                              "extruder": self._ext_name(1), "name": f_name,
                              "spool_id": f_sid},
@@ -3551,7 +3571,8 @@ class PushNotifications:
                            "extruder": self._ext_name(3), "name": t_name,
                            "spool_id": t_sid, "grams_left": t_rem}}
         if key == "slot_empty":
-            return {"file": file, "extruder": self._ext_name(1),
+            return {"afc": False, "file": file,
+                    "extruder": self._ext_name(1),
                     "slot": {"label": "ACE 1 slot 2",
                              "name": "Elegoo PETG HF Black"},
                     "next": [{"label": "ACE 1 slot 4 (Elegoo PETG HF "
@@ -6257,6 +6278,10 @@ class PushNotifications:
         for obj in list(self.printer.drivers) + self.printer.extruders:
             self._status.setdefault(obj, {})
         self._ace_on = ACE_OBJECT in objs
+        self._afc_lanes = list(self.printer.afc_lanes)
+        for obj in ([AFC_OBJECT] if self._afc_lanes else []) + \
+                self._afc_lanes:
+            self._status.setdefault(obj, {})
         self._feeds = [o for o in objs if o.startswith(FEED_PREFIX)]
         for obj in self._feeds:
             self._status.setdefault(obj, {})
@@ -6300,6 +6325,9 @@ class PushNotifications:
                      **{"idle_timeout": ["state"]},
                      **{"toolhead": ["extruder"]},
                      **({ACE_OBJECT: ACE_FIELDS} if self._ace_on else {}),
+                     **({AFC_OBJECT: AFC_FIELDS} if self._afc_lanes
+                        else {}),
+                     **{o: AFC_LANE_FIELDS for o in self._afc_lanes},
                      **{f: None for f in self._feeds},
                      **chamber)),
                 *((self._on_status_update,) if self._status_cb else ()),
@@ -6312,6 +6340,7 @@ class PushNotifications:
         self.printer.adjust_status(status, self._status)
         self._calibrating = self._cal_action = None   # Klipper restarted
         self._ace_src = self._ace_sources()
+        self._afc_seed()
         self._exist_seen = None
         self._exist_gen += 1
         self._track_filament_change()
@@ -6464,6 +6493,9 @@ class PushNotifications:
                 self._track_feed(obj, data[obj])
         if ACE_OBJECT in data:
             self._track_ace()
+        if self._afc_lanes and (AFC_OBJECT in data or any(
+                o in data for o in self._afc_lanes)):
+            self._track_afc()
         if self._job_active and self._ch:
             self._track_chamber()
         if self._job_active:
@@ -8251,6 +8283,205 @@ class PushNotifications:
                        "name": self._ace_name(*new, ch) or None},
                 "next": self._next_event(ch),
                 "quad_replenish": self._qr_event(ch)})
+
+    # -- AFC --
+    #
+    # AFC-Klipper-Add-On exposes an `AFC` object (current_load: the lane
+    # loaded into the toolhead, or None; message: {"message", "type"}, its
+    # last message) and one object per lane (status, map: the tool it
+    # stands for, extruder, material, color, spool_id, weight: grams
+    # left). What was there at klippy_ready is the starting point: only
+    # changes are reported.
+
+    def _afc_seed(self) -> None:
+        afc = self._status.get(AFC_OBJECT) or {}
+        self._afc_load = afc.get("current_load") or None
+        self._afc_msg = self._afc_text(afc.get("message"))
+        self._afc_seen = {o: dict(self._status.get(o) or {})
+                          for o in self._afc_lanes}
+
+    @staticmethod
+    def _afc_text(msg: Any) -> str:
+        if isinstance(msg, dict):
+            return str(msg.get("message") or "")
+        return str(msg or "")
+
+    def _afc_obj(self, name: Optional[str]) -> str:
+        """A lane's object from its short name (lane1) or object name."""
+        for obj in self._afc_lanes:
+            if name and (obj == name or obj.split(" ", 1)[-1] == name):
+                return obj
+        return ""
+
+    def _afc_label(self, obj: str, name: Optional[str] = None) -> str:
+        """A lane as AFC names it, with the tool it stands for: "lane2
+        (T1)"."""
+        short = obj.split(" ", 1)[-1] if obj else str(name or "a lane")
+        tool = (self._status.get(obj) or {}).get("map") if obj else None
+        if isinstance(tool, (list, tuple)):
+            tool = ", ".join(str(x) for x in tool if x)
+        return f"{short} ({tool})" if tool else short
+
+    def _afc_ch(self, obj: str) -> int:
+        """The toolhead the lane feeds (its extruder), 0 when not known."""
+        ext = str((self._status.get(obj) or {}).get("extruder") or "")
+        return self.printer.extruders.index(ext) \
+            if ext in self.printer.extruders else 0
+
+    async def _afc_spool(self, obj: str) -> Dict[str, Any]:
+        """The lane's spool: name, grams left and full, colour, Spoolman
+        id; Spoolman's when the lane has a spool and Spoolman is in use,
+        else what AFC knows (material, colour, weight)."""
+        lane = self._status.get(obj) or {}
+        try:
+            sid = int(lane.get("spool_id") or 0)
+        except (TypeError, ValueError):
+            sid = 0
+        spool = await self._spool(sid) if self._spoolman_active() else None
+        name = self._spool_name(spool) or str(lane.get("material") or "")
+        remaining = self._remaining(spool)
+        if remaining is None:
+            w = lane.get("weight")
+            remaining = float(w) if isinstance(w, (int, float)) and w > 0 \
+                else None
+        colour = self._spool_colour(spool, self._afc_ch(obj)) if spool \
+            else None
+        if colour is None and images is not None:
+            colour = images.parse_hex(lane.get("color"))
+        return dict(sid=sid, name=name.strip(), remaining=remaining,
+                    full=self._full_weight(spool), colour=colour)
+
+    def _afc_row(self, obj: str, sp: Dict[str, Any], word: str,
+                 status: str) -> Dict[str, Any]:
+        return dict(toolhead=self._afc_label(obj), word=word, status=status,
+                    needs="", remaining=sp["remaining"], full=sp["full"],
+                    colour=sp["colour"], name=sp["name"])
+
+    def _track_afc(self) -> None:
+        """Changes on the AFC objects: a lane loaded or unloaded outside a
+        print job, a backup lane taking over (its status becomes Infinite
+        Runout while AFC swaps), a lane running out with no backup lane
+        set up (AFC's message; AFC pauses the print job)."""
+        state = self._status["print_stats"].get("state")
+        busy = self._job_active or state in ("printing", "paused")
+        afc = self._status.get(AFC_OBJECT) or {}
+        for obj in self._afc_lanes:
+            now = self._status.get(obj) or {}
+            was = self._afc_seen.get(obj) or {}
+            self._afc_seen[obj] = dict(now)
+            if now.get("status") == AFC_INFINITE and \
+                    was.get("status") != AFC_INFINITE and \
+                    "spool_switch" in self.rows:
+                self._refills += 1
+                # AFC's current_load is still the lane that ran out
+                self._spawn(self._afc_switch_alert(
+                    self._afc_obj(afc.get("current_load")), obj))
+        text = self._afc_text(afc.get("message"))
+        if text and text != self._afc_msg:
+            m = RE_AFC_RUNOUT.search(text)
+            if m and "slot_empty" in self.rows:
+                self._spawn(self._afc_empty_alert(m.group(1)))
+        self._afc_msg = text
+        load = afc.get("current_load") or None
+        old, self._afc_load = self._afc_load, load
+        # During a print job every tool change loads and unloads: only
+        # what is done outside one counts
+        if load == old or busy or "filament_change" not in self.rows:
+            return
+        now_loaded = load is not None
+        if ("loaded" if now_loaded else "unloaded") \
+                not in self.filament_change_events:
+            return
+        self._spawn(self._afc_change_alert(
+            self._afc_obj(load if now_loaded else old), now_loaded))
+
+    async def _afc_change_alert(self, obj: str, now: bool) -> None:
+        sp = await self._afc_spool(obj)
+        name = sp["name"]
+        title = self._title(
+            "filament_unloaded" if not now else
+            "filament_loaded" if name else "filament_loaded_unknown")
+        left = ""
+        if sp["remaining"] is not None and sp["remaining"] > 0:
+            left = f"{sp['remaining']:.0f}/{sp['full']:.0f} g left" \
+                if sp["full"] else f"{sp['remaining']:.0f} g left"
+        label = self._afc_label(obj)
+        body = self._lines(f"{label}: {name}" if name else label, left)
+        await self._send_parts(
+            "filament_change", [(title, body, [self._afc_row(
+                obj, sp, "", self._loaded_status(sp["remaining"],
+                                                 sp["full"]))])],
+            event={"loaded": now, "extruder": self._ext_name(
+                       self._afc_ch(obj)),
+                   "lane": {"label": label,
+                            "name": obj.split(" ", 1)[-1] or None},
+                   "filament": {
+                       "name": name or None,
+                       "grams_left": sp["remaining"]
+                       if sp["remaining"] and sp["remaining"] > 0
+                       else None,
+                       "grams_full": sp["full"] or None,
+                       "spool_id": sp["sid"] or None}})
+
+    async def _afc_switch_alert(self, frm: str, to: str) -> None:
+        filename = self._status["print_stats"].get("filename") or ""
+        f_sp, t_sp = await self._afc_spool(frm), await self._afc_spool(to)
+
+        def desc(obj: str, sp: Dict[str, Any]) -> str:
+            label = self._afc_label(obj) if obj else "a lane"
+            inner = ", ".join(x for x in (
+                sp["name"], f"spool #{sp['sid']}" if sp["sid"] else "") if x)
+            return f"{label} ({inner})" if inner else label
+        t_rem = t_sp["remaining"]
+        body = self._lines(
+            shown(filename),
+            f"From {desc(frm, f_sp)}.",
+            f"To {desc(to, t_sp)}"
+            + (f", {t_rem:.0f} g left" if t_rem is not None else "") + ".")
+        row = self._afc_row(frm, f_sp, "Switched to refill.", "red") \
+            if frm else self._afc_row(to, t_sp, "Switched to refill.", "red")
+        row["remaining"] = 0.
+        row["refills"] = [dict(
+            toolhead=self._afc_label(to), remaining=t_rem or 0.,
+            full=t_sp["full"], colour=t_sp["colour"], name=t_sp["name"],
+            status="ink")]
+        to_ev = {"label": desc(to, t_sp),
+                 "extruder": self._ext_name(self._afc_ch(to)),
+                 "lane": to.split(" ", 1)[-1],
+                 "name": t_sp["name"] or None,
+                 "spool_id": t_sp["sid"] or None}
+        if t_rem is not None:
+            to_ev["grams_left"] = t_rem
+        await self._send_parts("spool_switch", [(
+            self._title("spool_switch"), body, [row])], event={
+                "ace": False, "afc": True, "file": shown(filename),
+                "from": {"label": desc(frm, f_sp),
+                         "extruder": self._ext_name(self._afc_ch(frm)),
+                         "lane": frm.split(" ", 1)[-1] if frm else None,
+                         "name": f_sp["name"] or None,
+                         "spool_id": f_sp["sid"] or None},
+                "to": to_ev})
+
+    async def _afc_empty_alert(self, lane: str) -> None:
+        obj = self._afc_obj(lane)
+        sp = await self._afc_spool(obj) if obj else dict(
+            sid=0, name="", remaining=None, full=None, colour=None)
+        filename = self._status["print_stats"].get("filename") or ""
+        label = self._afc_label(obj, lane)
+        body = self._lines(
+            shown(filename),
+            f"{label} ({sp['name']}) has run out." if sp["name"]
+            else f"{label} has run out.",
+            "No backup lane is set up, so AFC paused the print job: load "
+            "the next spool and resume.")
+        row = dict(self._afc_row(obj, sp, "Ran empty.", "red"),
+                   toolhead=label, remaining=0.)
+        await self._send_parts("slot_empty", [(
+            self._title("lane_empty"), body, [row])], event={
+                "afc": True, "file": shown(filename),
+                "extruder": self._ext_name(self._afc_ch(obj)),
+                "slot": {"label": label, "name": sp["name"] or None},
+                "next": [], "quad_replenish": None})
 
     # -- sending, split to fit the service --
 
