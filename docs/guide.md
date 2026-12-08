@@ -1242,6 +1242,7 @@ email_to: you@gmail.com
 webhook_enabled: false
 progress_marks: 25,50,75     # the Progress row's percentages
 time_left:                   # time-left method; empty for the printer's default
+console: all                 # Klipper console lines about sends: all | failures | none
 # <notification>: on|off (push), <priority>, email|no_email
 started: on, default, no_email
 paused: on, default, no_email
@@ -1283,7 +1284,9 @@ section (on the U1 firmware, in a separate file in `extended/moonraker/`, see
   it's sent, e.g. `Sent notification "✅ U1 complete" to ntfy, email, with
   picture`, and each failed attempt with a few words on why, e.g. `!! Failed
   to send notification "✅ U1 complete" to email (timed out), attempt 2/4,
-  will retry in 10 seconds`.
+  will retry in 10 seconds`. **Klipper console** on the page (`console`
+  in pushraker.conf) keeps these lines down: `all` (the default), only the
+  failures (`failures`, the lines starting `!!`), or `none`.
 - **Nothing arrives**: use **Send Test** first. Then check Moonraker's log
   (`printer_data/logs/moonraker.log`) for lines starting with
   `[pushraker]`.
