@@ -1273,6 +1273,80 @@ async def test_file_pauses():
         JobEvent.COMPLETE, {}, ps("complete"))
 
 
+async def test_pause_reason():
+    print("Print paused: why, when something says so")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"paused": [("ntfy", ntfy, False)]})
+
+    async def pause():
+        log.clear()
+        STATE["print_stats"] = ps("paused")
+        await server.handlers["job_state:state_changed"](
+            JobEvent.PAUSED, {}, STATE["print_stats"])
+        await asyncio.sleep(3.6)
+        STATE["print_stats"] = ps("printing")
+        await server.handlers["job_state:state_changed"](
+            JobEvent.RESUMED, {}, STATE["print_stats"])
+        return log[0] if log else {}
+
+    STATE["filament_switch_sensor filament_sensor"] = {
+        "filament_detected": True, "enabled": True}
+    STATE["AFC"] = {"message": {"message": "", "type": ""},
+                    "error_state": False}
+    await start_job(server)
+    await asyncio.sleep(0.3)
+    e = await pause()
+    check("unknown: the plain paused notification, nothing added",
+          e.get("title") == "⏸️ U1 paused" and e.get("body") == "Benchy",
+          e)
+    server.handlers["server:gcode_response"](
+        "notify_pause Lane 2 ran out.")
+    check("...a notify_pause line isn't a console event",
+          not [x for x in CONSOLE if "Lane 2" in x])
+    STATE["filament_switch_sensor filament_sensor"]["filament_detected"] \
+        = False
+    e = await pause()
+    check("a macro said why (notify_pause): first, as said",
+          e.get("body") == "Benchy\nWhy: Lane 2 ran out.", e)
+    e = await pause()
+    check("...used once; then the runout sensor without filament, named",
+          e.get("body") == "Benchy\nWhy: Filament ran out "
+          "(filament_sensor).", e)
+    STATE["filament_switch_sensor filament_sensor"]["enabled"] = False
+    STATE["AFC"] = {"message": {"message": "Runout triggered for lane lane2 "
+                                "and runout lane is not setup",
+                                "type": "error"}, "error_state": True}
+    e = await pause()
+    check("a sensor that is off doesn't count; AFC's error",
+          e.get("body") == "Benchy\nWhy: Runout triggered for lane lane2 "
+          "and runout lane is not setup.", e)
+    STATE["AFC"] = {"message": {"message": "Lane loaded", "type": "info"},
+                    "error_state": False}
+    server.handlers["server:gcode_response"](
+        "!! Move out of range: 10.000 500.000 2.000 [100.000]")
+    e = await pause()
+    check("AFC's info message doesn't count; a Klipper error just before",
+          e.get("body") == "Benchy\nWhy: Move out of range: 10.000 "
+          "500.000 2.000 [100.000].", e)
+    c._console_errors.clear()
+    c._console_errors.append((time.monotonic() - 60, "Old error"))
+    server.handlers["server:gcode_response"]("notify_pause " + "x" * 300)
+    c._pause_said = (time.monotonic() - 120, "too old")
+    e = await pause()
+    check("an old console error or an old notify_pause: unknown",
+          e.get("body") == "Benchy", e)
+    server.handlers["server:gcode_response"]("notify_pause " + "x" * 300)
+    e = await pause()
+    check("...a long reason is cut",
+          len(e.get("body", "")) < 220 and "…" in e.get("body", ""), e)
+    STATE.pop("filament_switch_sensor filament_sensor", None)
+    STATE.pop("AFC", None)
+    await server.handlers["job_state:state_changed"](
+        JobEvent.COMPLETE, {}, ps("complete"))
+
+
 async def test_upcoming_pause():
     print("Upcoming pause: N layers before each pause in the file")
     reset_world()
@@ -6049,7 +6123,7 @@ async def run_component_tests():
     for t in (test_order_and_priority, test_expiry_and_independence,
               test_fault_dedup, test_same_preparation_everywhere,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console,
               test_driver_hot, test_bed_cooled, test_pushraker_values,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,

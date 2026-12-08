@@ -317,6 +317,15 @@ MACRO_PREFIX = "notify "
 # RESPOND PREFIX=notify_custom MSG=pushraker.<name>: send a custom
 # notification; MSG="pushraker.<name> <Jinja added at the end>"
 CUSTOM_PREFIX = "notify_custom "
+# RESPOND PREFIX=notify_pause MSG="<why>" (or _NTFY_PAUSE_REASON MSG=...,
+# pushraker.cfg), just before a macro pauses the print job: why, for the
+# Print paused notification. Used once, by a pause within this long
+PAUSE_PREFIX = "notify_pause "
+PAUSE_REASON_WAIT = 60.
+# A Klipper error ("!! ...") this recent explains a pause
+PAUSE_CONSOLE_WAIT = 10.
+PAUSE_REASON_MAX = 200
+RUNOUT_SENSORS = ("filament_switch_sensor ", "filament_motion_sensor ")
 # (the pushraker. keeps a plain word from setting one off by chance)
 CUSTOM_CALL = "pushraker."
 RX_CUSTOM_CALL = re.compile(r"pushraker\.([A-Za-z0-9_]+)(?:\s+(.*))?",
@@ -1267,6 +1276,13 @@ class PushNotifications:
         self._custom_state: Dict[str, bool] = {}
         # job.pause: the pause now (planned in the file or not)
         self._pause_now: Optional[Dict[str, Any]] = None
+        # Why the print job paused: what a macro said (notify_pause), the
+        # recent console errors, the runout sensors and AFC
+        self._pause_said: Optional[Tuple[float, str]] = None
+        self._console_errors: Deque[Tuple[float, str]] = \
+            collections.deque(maxlen=5)
+        self._runout_sensors: List[str] = []
+        self._afc_on = False
         self._filament_job = 0      # bumped per job; stops an old watcher
         # Print jobs started: "once per print job" (the time after a print
         # job ends still counts as that job)
@@ -3501,7 +3517,9 @@ class PushNotifications:
         if key == "progress":
             return {"progress": 50}
         if key == "paused":
-            return {"planned": False}
+            return {"planned": False, "reason": "Filament ran out",
+                    "reason_source": "runout_sensor",
+                    "reason_detail": "filament_sensor"}
         if key == "upcoming_pause":
             return {"layer": 39, "layers_left": 3, "layers_before": 3,
                     "pause": {"number": 1, "layer": 42}}
@@ -4914,9 +4932,7 @@ class PushNotifications:
             elif "paused" in self.rows and self._job_pauses:
                 self._spawn(self._file_pause_alert(filename))
             else:
-                self._spawn(self._send(
-                    "paused", self._title("paused"), shown(filename),
-                    delay=PAUSE_SNAPSHOT_DELAY, event={"planned": False}))
+                self._spawn(self._unplanned_pause(filename))
         elif job_event == JobEvent.RESUMED:
             self._pause_now = None
             self._driver_hot_sent = False   # a hot driver may warn again
@@ -5302,8 +5318,15 @@ class PushNotifications:
             if line in self._own_lines:
                 self._own_lines.remove(line)
             elif line.strip() and not line.startswith(
-                    (CUSTOM_PREFIX, MACRO_PREFIX)):
+                    (CUSTOM_PREFIX, MACRO_PREFIX, PAUSE_PREFIX)):
                 self._custom_fire("console", {"message": line.strip()})
+                if line.startswith("!! "):
+                    self._console_errors.append(
+                        (time.monotonic(), line[3:].strip()))
+            if line.startswith(PAUSE_PREFIX):
+                why = line[len(PAUSE_PREFIX):].strip()
+                self._pause_said = (time.monotonic(), why) if why else None
+                continue
             if line.startswith(CUSTOM_PREFIX):
                 rest = line[len(CUSTOM_PREFIX):].strip()
                 m = RX_CUSTOM_CALL.fullmatch(rest)
@@ -6257,6 +6280,9 @@ class PushNotifications:
         for obj in list(self.printer.drivers) + self.printer.extruders:
             self._status.setdefault(obj, {})
         self._ace_on = ACE_OBJECT in objs
+        self._runout_sensors = [o for o in objs
+                                if o.startswith(RUNOUT_SENSORS)]
+        self._afc_on = "AFC" in objs
         self._feeds = [o for o in objs if o.startswith(FEED_PREFIX)]
         for obj in self._feeds:
             self._status.setdefault(obj, {})
@@ -6851,14 +6877,68 @@ class PushNotifications:
                 return i
         return None
 
+    async def _pause_reason(self) -> Dict[str, str]:
+        """Why the print job paused, when something says so: event.reason
+        (empty when unknown), .reason_source and .reason_detail. The first
+        that answers: what a macro said just before (notify_pause), a
+        runout sensor without filament, AFC's error, a Klipper error in
+        the console just before."""
+        now = time.monotonic()
+        out = {"reason": "", "reason_source": "", "reason_detail": ""}
+
+        def found(reason: str, source: str, detail: str = ""
+                  ) -> Dict[str, str]:
+            reason = " ".join(str(reason).split()).rstrip(". ")
+            if len(reason) > PAUSE_REASON_MAX:
+                reason = reason[:PAUSE_REASON_MAX - 1].rstrip() + "…"
+            return {"reason": reason, "reason_source": source,
+                    "reason_detail": detail}
+        said, self._pause_said = self._pause_said, None
+        if said is not None and now - said[0] <= PAUSE_REASON_WAIT:
+            return found(said[1], "macro")
+        objs: Dict[str, Any] = {
+            s: ["filament_detected", "enabled"] for s in self._runout_sensors}
+        if self._afc_on:
+            objs["AFC"] = ["message", "error_state"]
+        state = await self._query(objs) if objs else {}
+        for s in self._runout_sensors:
+            st = state.get(s) or {}
+            if st.get("enabled", True) and \
+                    st.get("filament_detected") is False:
+                return found("Filament ran out", "runout_sensor",
+                             s.split(" ", 1)[1])
+        afc = state.get("AFC") or {}
+        msg = afc.get("message")
+        text = str((msg or {}).get("message") or "") \
+            if isinstance(msg, dict) else str(msg or "")
+        kind = str((msg or {}).get("type") or "") \
+            if isinstance(msg, dict) else ""
+        if text and (afc.get("error_state") or kind == "error"):
+            return found(text, "afc")
+        for at, line in reversed(self._console_errors):
+            if now - at <= PAUSE_CONSOLE_WAIT and line:
+                return found(line, "console")
+        return out
+
+    async def _unplanned_pause(self, filename: str) -> None:
+        """Print paused, not planned in the file: with why, when known."""
+        why = await self._pause_reason()
+        line = ""
+        if why["reason"]:
+            line = f"Why: {why['reason']}" + (
+                f" ({why['reason_detail']})" if why["reason_detail"]
+                else "") + "."
+        await self._send("paused", self._title("paused"),
+                         self._lines(shown(filename), line),
+                         delay=PAUSE_SNAPSHOT_DELAY,
+                         event={"planned": False, **why})
+
     async def _file_pause_alert(self, filename: str) -> None:
         state = await self._query({"virtual_sdcard": ["file_position"]})
         pos = (state.get("virtual_sdcard") or {}).get("file_position")
         i = self._file_pause(pos)
         if i is None:
-            await self._send("paused", self._title("paused"), shown(filename),
-                             delay=PAUSE_SNAPSHOT_DELAY,
-                             event={"planned": False})
+            await self._unplanned_pause(filename)
             return
         self._pauses_seen.add(i)
         p = self._job_pauses[i]
