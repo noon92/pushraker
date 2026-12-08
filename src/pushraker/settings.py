@@ -273,7 +273,7 @@ INT_FIELDS = ("layers_complete", "email_port", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers")
 BOOL_FIELDS = ("enabled", "push_enabled", "email_enabled", "webhook_enabled",
-               "filament_unknown")
+               "filament_unknown", "discord_card")
 # Settings the form fills in for common providers
 EMAIL_PRESETS = {
     "gmail": {"label": "Gmail", "host": "smtp.gmail.com", "port": 587,
@@ -379,6 +379,8 @@ def _defaults(name: str) -> Dict[str, Any]:
         "telegram_chat": "",
         "discord_user": "",
         "discord_mention": "",
+        # Discord: the printer's state as fields under the text
+        "discord_card": False,
         "secret": "",
         "secret_for": "",       # the service the push secret belongs to
         "email_password_for": "",   # the SMTP server and account it's for
@@ -1611,7 +1613,7 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
     "push": (("push_enabled", "provider", "server", "topic", "auth",
               "username", "pushover_user", "pushover_device",
               "gotify_server", "telegram_chat", "discord_user",
-              "discord_mention"), ("secret",)),
+              "discord_mention", "discord_card"), ("secret",)),
     "email": (("email_enabled", "email_host", "email_port",
                "email_security", "email_username", "email_from",
                "email_to"), ("email_password",)),
@@ -2085,6 +2087,9 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["filament_low_percent"] = str(s["filament_low_percent"])
         out["filament_low_grams"] = str(s["filament_low_grams"])
         out["filament_unknown"] = "true" if s["filament_unknown"] else "false"
+    if push and s["provider"] in ("discord", "discord_dm") and \
+            s["discord_card"]:
+        out["discord_card"] = "true"
     # Links in the text: email and Telegram have no buttons
     text_links = email or (push and s["provider"] in (
         "gotify", "telegram", "discord", "discord_dm"))

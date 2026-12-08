@@ -282,6 +282,20 @@ Each Discord notification is one message with a coloured bar (green when
 complete, orange for pauses, cancellations and spool warnings, red for
 faults and not enough filament, grey otherwise) and the image.
 
+**Status card** (off by default, for either option): the message also gets
+the printer's state as fields under the text:
+
+- **Status** (Printing, Paused, Complete, Cancelled, Error or Ready),
+  **Extruder** and **Bed** temperatures (with the target while heating).
+- During a print: a **Progress** bar, **Print time**, **ETA** (shown in
+  each reader's own time zone) and **Layer** (when the slicer reports
+  layers).
+- After a print: **Total time**.
+- The **File**, and the printer's name and the time at the bottom.
+
+The bar is then colored by the printer's state (green printing or
+complete, orange paused, red for errors and failures, grey otherwise).
+
 ### Email
 
 Email is sent through an SMTP server, so it works with any email provider.
@@ -1222,6 +1236,7 @@ pushover_device:
 telegram_chat:
 discord_user:
 discord_mention:
+discord_card: false          # Discord: the printer's state as fields under the text
 printer_url: http://100.64.0.10
 camera: case                 # a camera name from the page; none: no camera; empty: the printer's own, if it has one
 name: U1

@@ -364,6 +364,11 @@ NOTIFY_TYPES = {"complete": "success", "object_complete": "success",
                 "file_pause": "warning",
                 "filament_low": "warning", "spool_switch": "warning",
                 "slot_empty": "warning"}
+# The Discord status card's state for the notifications that report one
+# before Klipper shows it (the print-end hooks run while it says printing)
+CARD_ROW_STATE = {"complete": "complete", "cancelled": "cancelled",
+                  "error": "error", "shutdown": "error",
+                  "paused": "paused", "file_pause": "paused"}
 FILE_CAP = 30
 # Emails about one print go in one thread (see _email_prepare). Faults
 # join it while printing and this long after the print ended.
@@ -1099,6 +1104,7 @@ class PushNotifications:
                     "timezone", "min_level", "settle_time", "repeat_interval",
                     "spoolman_url", "filament_low_percent",
                     "filament_low_grams", "filament_unknown", "driver_temp",
+                    "discord_card",
                     "web_ui_url", "camera_url", "macro_priority",
                     "error_index_url"):
             v = config.get(key, None)
@@ -1211,6 +1217,10 @@ class PushNotifications:
         # ("amount unknown"); off for people who don't track weights
         self.filament_unknown: bool = get(
             "filament_unknown", "true").strip().lower() in ("true", "1", "yes")
+        # Discord: the printer's state as fields under the text (status,
+        # temperatures, progress, ETA, layer, file)
+        self.discord_card: bool = get(
+            "discord_card", "false").strip().lower() in ("true", "1", "yes")
         # The option is driver_temp: driver_hot is the row
         self.driver_hot: float = num(
             "driver_temp", DRIVER_HOT_DEFAULT, 40., 150.)
@@ -4438,11 +4448,17 @@ class PushNotifications:
         (shared by destinations). Each outcome goes in `report`, for the
         console."""
         ok = True
+        card = None
+        if dest.channel == "discord" and self.discord_card and \
+                discord is not None:
+            card = await self._discord_card(rid)
         for shown_title, body, path in msgs:
             title, body, headers = self._prepare(rid, dest, shown_title,
                                                  body, path)
             result: Dict[str, Any] = dict(title=shown_title,
                                           channel=dest.channel)
+            if card:
+                discord.hold_card(title, card)
             try:
                 ok = await self._attempts(rid, dest, t, title, body, headers,
                                           path, result) and ok
@@ -4455,9 +4471,53 @@ class PushNotifications:
                 if report is not None:
                     report.append(result)
                 raise
+            finally:
+                if card:
+                    discord.drop_card(title, card)
             if report is not None:
                 report.append(result)
         return ok
+
+    async def _discord_card(self, rid: str) -> Optional[Dict[str, Any]]:
+        """The printer's state for the Discord status card (see
+        discord.card_embed); None when it can't be read. A notification
+        that means a state Klipper may not show yet (complete, cancelled,
+        paused, an error) sets it."""
+        try:
+            ps = self._status["print_stats"]
+            state = CARD_ROW_STATE.get(rid) or str(ps.get("state") or "")
+            ext = str(self._status["toolhead"].get("extruder")
+                      or "extruder")
+            got = await self._query({ext: ["temperature", "target"],
+                                     "heater_bed": ["temperature",
+                                                    "target"]})
+            card: Dict[str, Any] = {"state": state, "name": self.name}
+            for key, obj in (("extruder", ext), ("bed", "heater_bed")):
+                h = got.get(obj) or {}
+                if h.get("temperature") is not None:
+                    card[key] = (float(h["temperature"]),
+                                 float(h.get("target") or 0.))
+            filename = self._job_filename or str(ps.get("filename") or "")
+            if not filename:
+                return card
+            card["file"] = shown(filename)
+            if state in ("printing", "paused"):
+                pd = float(ps.get("print_duration") or 0.)
+                card["progress"] = self._progress()
+                card["print_time"] = format_duration(pd)
+                left = self._left_seconds(self._time_method())
+                if left is not None:
+                    card["eta"] = time.time() + max(0., left)
+                info = ps.get("info") or {}
+                card["layer"] = info.get("current_layer")
+                card["layers"] = info.get("total_layer")
+            total = float(ps.get("total_duration") or 0.)
+            if total:
+                card["total_time"] = format_duration(total)
+            return card
+        except Exception as e:
+            logging.warning("[pushraker] Discord status card: %s", e)
+            return None
 
     # -- console --
 

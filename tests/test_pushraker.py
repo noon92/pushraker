@@ -494,6 +494,96 @@ async def test_same_preparation_everywhere():
           and "Tom & <Jerry>" in dcs[1]["body"].replace("\\", ""))
 
 
+async def test_discord_status_card():
+    print("Discord status card")
+    import pushraker.discord as dc
+    reset_world()
+
+    class Payloads(FakeService):
+        """Discord stand-in: what discord.py would post."""
+        posted = []
+
+        async def async_notify(self, body, title, attach=None,
+                               notify_type=None):
+            Payloads.posted.append(dc._payload(body, title, notify_type, {}))
+            return await super().async_notify(body, title, attach,
+                                              notify_type)
+    log = []
+    hook = Payloads(log, "discord")
+    server, c = make({"discord_card": "true"},
+                     {r: [("discord", hook, False)]
+                      for r in ("progress_25", "complete", "error")})
+    check("discord_card: read from the options", c.discord_card)
+    await start_job(server, "Benchy.gcode")
+    STATE["extruder"] = {"temperature": 209.6, "target": 210.}
+    STATE["heater_bed"] = {"temperature": 60.2, "target": 60.}
+    c._status["print_stats"].update(
+        state="printing", filename="Benchy.gcode", print_duration=1800.,
+        total_duration=1900., info={"current_layer": 12, "total_layer": 80})
+    c._status["virtual_sdcard"]["file_position"] = 6000
+    await c._send_unchecked("progress_25", "⏳ U1 50%", "Benchy\n~30m left")
+    emb = Payloads.posted[-1]["embeds"][0]
+    fields = {f["name"]: f["value"] for f in emb.get("fields", [])}
+    check("printing: status, temperatures, progress, time, ETA, layer, file",
+          fields.get("Status") == "🖨️ Printing"
+          and fields.get("Extruder") == "210°C / 210°C"
+          and fields.get("Bed") == "60°C / 60°C"
+          and fields.get("Progress") == "█████░░░░░ 50%"
+          and fields.get("Print time") == pn.format_duration(1800.)
+          and fields.get("ETA", "").startswith("<t:")
+          and fields.get("Layer") == "12 / 80"
+          and fields.get("File") == "Benchy", fields)
+    check("...the file name line moved out of the text into File",
+          emb.get("description") == "\\~30m left"
+          or "Benchy" not in emb.get("description", ""), emb)
+    check("...footer: the printer's name; a timestamp; green",
+          emb.get("footer") == {"text": "U1"} and emb.get("timestamp")
+          and emb["color"] == dc.CARD_STATES["printing"][1], emb)
+    check("...the card is let go once sent", not dc._cards, dc._cards)
+    await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
+    emb = Payloads.posted[-1]["embeds"][0]
+    fields = {f["name"]: f["value"] for f in emb.get("fields", [])}
+    check("complete: its state before Klipper shows it, total time, file",
+          fields.get("Status") == "✅ Complete"
+          and fields.get("Total time") == pn.format_duration(1900.)
+          and "Progress" not in fields and fields.get("File") == "Benchy",
+          fields)
+    await c._send_unchecked("error", "⚠️ U1 Error", "Heater fault")
+    emb = Payloads.posted[-1]["embeds"][0]
+    check("a failure is red", emb["color"] == dc.COLOURS["failure"], emb)
+    c._status["print_stats"].update(state="standby", filename="")
+    c._job_filename = ""
+    STATE["heater_bed"] = {"temperature": 22.4, "target": 0.}
+    await c._send_unchecked("progress_25", "⏳ U1 test", "Test")
+    emb = Payloads.posted[-1]["embeds"][0]
+    fields = {f["name"]: f["value"] for f in emb.get("fields", [])}
+    check("idle: Ready, temperatures (no target when off), no job fields",
+          fields == {"Status": "✅ Ready", "Extruder": "210°C / 210°C",
+                     "Bed": "22°C"}, fields)
+    # Off (the default): pushraker's embed as before
+    c.discord_card = False
+    await c._send_unchecked("progress_25", "⏳ U1 75%", "Benchy")
+    emb = Payloads.posted[-1]["embeds"][0]
+    check("off: no fields, no footer", "fields" not in emb
+          and "footer" not in emb, emb)
+    real = dc.card_embed
+
+    def broken(*_a):
+        raise ValueError("bad card")
+    dc.card_embed = broken
+    try:
+        dc.hold_card("t", {"state": "printing"})
+        emb = dc._payload("text", "t", "info", {})["embeds"][0]
+    finally:
+        dc.card_embed = real
+        dc._cards.clear()
+    check("a card that fails: the plain embed goes out",
+          emb == {"title": "t", "description": "text",
+                  "color": dc.COLOURS["info"]}, emb)
+    STATE.pop("extruder", None)
+    STATE.pop("heater_bed", None)
+
+
 async def test_email_threads():
     print("Email: HTML card and threads")
     reset_world()
@@ -2793,6 +2883,12 @@ async def test_web_pages():
           "on first setup and after another model's restore",
           "data.meta.web_page" in page and "otherModel" in page
           and ".placeholder = profilePage" in page)
+    check("...the Discord status card: shown for both Discord options, "
+          "loaded and saved",
+          "el('nt-discord-card').style.display = provider === 'discord' || "
+          "provider === 'discord_dm'" in page
+          and "el('nt-dc-card').checked = !!data.discord_card" in page
+          and "discord_card: el('nt-dc-card').checked" in page)
     from pushraker import printers as _pr
     check("printer profiles: the Hi's Fluidd, the U1's web UI, none for "
           "a generic printer",
@@ -6048,6 +6144,7 @@ async def test_data():
 async def run_component_tests():
     for t in (test_order_and_priority, test_expiry_and_independence,
               test_fault_dedup, test_same_preparation_everywhere,
+              test_discord_status_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
               test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console,
               test_driver_hot, test_bed_cooled, test_pushraker_values,
