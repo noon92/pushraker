@@ -144,6 +144,9 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.progress` |  | `50` | In: custom (evaluate `progress`), `progress`. |
 | `event.quad_replenish.on` |  | `yes` | In: `slot_empty`. |
 | `event.quad_replenish.where` |  | `ACE 1` | In: `slot_empty`. |
+| `event.reason` |  | `Filament ran out` | In: `paused`. |
+| `event.reason_detail` |  | `filament_sensor` | In: `paused`. |
+| `event.reason_source` |  | `runout_sensor` | In: `paused`. |
 | `event.recovered` |  | `no` | In: `resumed`. |
 | `event.slot.label` |  | `ACE 1 slot 2` | In: `slot_empty`. |
 | `event.slot.name` |  | `Elegoo PETG HF Black` | In: `slot_empty`. |
