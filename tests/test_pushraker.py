@@ -3865,6 +3865,20 @@ async def test_console():
               'Sent notification "✅ U1 complete" to email, with picture',
               '!! Failed to send notification "✅ U1 complete" to ntfy '
               '(error: RuntimeError), attempt 4/4'], (ok, CONSOLE))
+    # The Klipper console setting: only the failures, or nothing
+    for mode, want in (("failures", [
+            '!! Failed to send notification "✅ U1 complete" to ntfy '
+            '(error: RuntimeError), attempt 4/4']), ("none", [])):
+        log3 = []
+        server, c = make({"console": mode}, {"complete": [
+            ("ntfy", Boom(log3, "ntfy"), False),
+            ("email", FakeService(log3, "email"), True)]})
+        CONSOLE.clear()
+        await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
+        await asyncio.sleep(0.3)
+        check(f"console: {mode}: " + ("only the failed sends"
+                                      if want else "no lines at all"),
+              CONSOLE == want, CONSOLE)
     check("short causes", [pn.short_cause([m]) for m in (
         "Failed to send ntfy notification to topic 'u1': Unauthorized, "
         "error=401.", "Socket Exception: (535, b'5.7.8 Username and "

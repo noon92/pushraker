@@ -40,6 +40,10 @@ TELEGRAM_API = "https://api.telegram.org/bot"
 # added to high and max
 DISCORD_PING = ("high", "max")
 AUTH_MODES = ["none", "token", "basic"]
+# What pushraker writes in the Klipper console about its sends: every line
+# ("Sent notification ..."), only the failures (lines starting "!!"), or
+# nothing
+CONSOLE_MODES = ("all", "failures", "none")
 
 # id, label, icon, default push, default priority, image ("render",
 # "snapshot", "spool" (drawn spool picture) or None), group, default email
@@ -266,7 +270,7 @@ STRING_FIELDS = ("provider", "server", "topic", "auth", "username",
                  "complete_objects",
                  "email_host",
                  "email_security", "email_username", "email_from",
-                 "email_to", "progress_marks", "time_left")
+                 "email_to", "progress_marks", "time_left", "console")
 # Free text with line breaks (stored with \n escaped)
 SECRET_FIELDS = ("secret", "email_password", "webhook_url")
 INT_FIELDS = ("layers_complete", "email_port", "filament_low_percent",
@@ -392,6 +396,8 @@ def _defaults(name: str) -> Dict[str, Any]:
         # from (browser_timezone); or a time zone of its own
         "timezone": "browser",
         "browser_timezone": "",
+        # The Klipper console lines about sends: all, failures or none
+        "console": "all",
         "layers_complete": 2,
         # Print-by-object: "layer N complete" and "Print complete" for
         # each object, or once per print job
@@ -1087,6 +1093,10 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         raise ConfigError("Invalid camera")
     if s["layers_complete"] not in (1, 2, 3):
         raise ConfigError("Layer must be 1, 2 or 3", "layers_complete")
+    s["console"] = s["console"].lower() or "all"
+    if s["console"] not in CONSOLE_MODES:
+        raise ConfigError("Klipper console: all, failures or none",
+                          "console")
     for key in ("first_layer_objects", "complete_objects"):
         if s[key] not in ("each", "once"):
             raise ConfigError("When printing by object: once per object "
@@ -2063,6 +2073,7 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     if cam and cam.get("snapshot"):
         out["snapshot_url"] = cam["snapshot"]
     out["layers_complete"] = str(s["layers_complete"])
+    out["console"] = s["console"]
     out["complete_objects"] = s["complete_objects"]
     out["first_layer_objects"] = s["first_layer_objects"]
     if "filament_change" in rows:

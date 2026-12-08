@@ -155,6 +155,21 @@ def run_settings_tests():
     bad(dict(provider="ntfy", server="https://ntfy.example.com", topic="u1",
              first_layer_objects="sometimes"),
         "rejects a bad print-by-object setting")
+    check("Klipper console: every line by default (as before the setting)",
+          st.defaults("U1")["console"] == "all" and opts["console"] == "all")
+    check("...failures and none go to the component",
+          st.render_options(dict(s, console="failures"), ENV)["console"]
+          == "failures")
+    check("...a word in any case, empty for the default",
+          st.validate(dict(console="None"), fresh())["console"] == "none"
+          and st.validate(dict(console=""), fresh())["console"] == "all")
+    bad(dict(provider="ntfy", server="https://ntfy.example.com", topic="u1",
+             console="1"),
+        "rejects a console setting other than all, failures, none")
+    m = st.parse_section({"console": "failures"}, st.defaults("U1"))
+    check("...read from pushraker.conf, and written back",
+          m["console"] == "failures"
+          and "console: failures\n" in st.section_lines(m))
     check("ntfy buttons from the printer URL",
           "view%2C%20Web%20UI%2C%20http%3A%2F%2Fu1%2F" in opts["started"])
     check("no camera: snapshots become no image, no snapshot URL",

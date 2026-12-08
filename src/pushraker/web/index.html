@@ -600,6 +600,14 @@
                 <label for="nt-tz">Time zone <button type="button" class="nt-i pr-info" data-info="By default, the time zone of the last browser to save this page. A template can set its own: {% set timezone = &quot;Europe/Warsaw&quot; %}." aria-label="About">?</button></label>
                 <select class="nt-input" id="nt-tz"></select>
             </div>
+            <div class="nt-field">
+                <label for="nt-console">Klipper console <button type="button" class="nt-i pr-info" data-info="What pushraker writes in the Klipper console about the notifications it sends." aria-label="About">?</button></label>
+                <select class="nt-input" id="nt-console">
+                    <option value="all">Every notification sent</option>
+                    <option value="failures">Only failed sends</option>
+                    <option value="none">Nothing</option>
+                </select>
+            </div>
             <div class="nt-field" style="grid-column: 1 / -1">
                 <label for="nt-printer-url">Printer URL for buttons (optional)</label>
                 <div class="nt-fill-wrap">
@@ -2460,6 +2468,7 @@
         el('nt-auth').value = data.auth;
         el('nt-username').value = data.username;
         el('nt-name').value = data.name;
+        el('nt-console').value = data.console || 'all';
         el('nt-name').placeholder = data.meta.default_name || 'Printer';
         el('nt-name-info').dataset.info = `Shown by default in every title, e.g. "✅ ${data.name || data.meta.default_name || 'Printer'} complete".`;
         el('nt-printer-url').value = data.printer_url;
@@ -2732,6 +2741,7 @@
             // The printer's clock may be UTC: ETAs are shown in this browser's time zone
             timezone: el('nt-tz').value || 'browser',
             browser_timezone: BROWSER_TZ,
+            console: el('nt-console').value || 'all',
             rows, templates,
             custom: customs.map(pickCustom)
         };
