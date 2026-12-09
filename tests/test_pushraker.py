@@ -1341,6 +1341,19 @@ async def test_pause_reason():
     e = await pause()
     check("...a long reason is cut",
           len(e.get("body", "")) < 220 and "…" in e.get("body", ""), e)
+    # A sensor without filament when the job started (nothing loaded on
+    # purpose, as on a FLSUN T1 test): not "ran out"
+    await server.handlers["job_state:state_changed"](
+        JobEvent.COMPLETE, {}, ps("complete"))
+    STATE["filament_switch_sensor filament_sensor"] = {
+        "filament_detected": False, "enabled": True}
+    STATE["AFC"] = {"message": {"message": "", "type": ""},
+                    "error_state": False}
+    await start_job(server)
+    await asyncio.sleep(0.3)
+    e = await pause()
+    check("a sensor already without filament at the job's start: unknown",
+          e.get("body") == "Benchy", e)
     STATE.pop("filament_switch_sensor filament_sensor", None)
     STATE.pop("AFC", None)
     await server.handlers["job_state:state_changed"](
