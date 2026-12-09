@@ -6248,6 +6248,35 @@ async def test_software_updates():
           "changes", c._links("updates") ==
           [("klipper changes", "https://x/compare/a...b")]
           and c._links("complete") == [])
+    from types import SimpleNamespace as NS
+    c._update_links = [
+        {"name": "klipper", "text": "v1 → v2 (+3 commits)",
+         "url": "https://x/compare/a...b"},
+        {"name": "mainsail", "text": "v2.14.0 → v2.15.0",
+         "url": "https://x/releases/tag/v2.15.0"},
+        {"name": "my_plugin", "text": "v1 (+1 commit)", "url": "https://y"},
+        {"name": "system", "text": "3 packages"}]
+    text = ("klipper: v1 → v2 (+3 commits)\nsystem: 3 packages\n"
+            "mainsail: v2.14.0 → v2.15.0")
+    _, dbody, _ = c._prepare("updates", NS(channel="discord", email=False),
+                             "t", text, None)
+    check("...Discord: each line's \"(+3 commits)\" (or its version, with "
+          "no commit count) links what it changes; an entry not in the "
+          "text gets a link at the end",
+          dbody == "klipper: v1 → v2 [(+3 commits)](https://x/compare/a...b)"
+          "\nsystem: 3 packages\nmainsail: [v2.14.0 → v2.15.0]"
+          "(https://x/releases/tag/v2.15.0)\n\n[my\\_plugin changes]"
+          "(https://y)", dbody)
+    _, tbody, _ = c._prepare("updates", NS(channel="telegram", email=False),
+                             "t", text, None)
+    check("...Telegram: the same as HTML links",
+          'v1 → v2 <a href="https://x/compare/a...b">(+3 commits)</a>' in tbody
+          and "changes</a>" in tbody and tbody.count("<a ") == 3, tbody)
+    _, gbody, _ = c._prepare("updates", NS(channel="gotify", email=False),
+                             "t", text, None)
+    check("...Gotify: Markdown links, line breaks kept",
+          "klipper: v1 → v2 [(+3 commits)](https://x/compare/a...b)  \n"
+          in gbody, gbody)
     c._update_links = []
     check("...only while the notification is sent", not c._links("updates"))
     check("...notify on changes: the same list again isn't sent",
