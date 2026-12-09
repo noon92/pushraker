@@ -2460,6 +2460,13 @@
         el('nt-auth').value = data.auth;
         el('nt-username').value = data.username;
         el('nt-name').value = data.name;
+        // The printer's name in the page header and the browser tab, so
+        // each printer's page is easy to tell apart
+        {
+            const n = data.name || data.meta.default_name || '';
+            document.querySelector('h1 > span').textContent = 'Push notifications' + (n ? ' - ' + n : '');
+            document.title = n ? `${n} · Push notifications` : 'Push notifications';
+        }
         el('nt-name').placeholder = data.meta.default_name || 'Printer';
         el('nt-name-info').dataset.info = `Shown by default in every title, e.g. "✅ ${data.name || data.meta.default_name || 'Printer'} complete".`;
         el('nt-printer-url').value = data.printer_url;
