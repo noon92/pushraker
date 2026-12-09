@@ -1521,8 +1521,13 @@ async def test_mainsail_link():
                                                  settle_time="0.1")))
     STATE["print_stats"] = ps("standby")
     await server.handlers["server:klippy_ready"]()
-    check("Klippy ready: the link in Moonraker's config root, next to the "
-          "others", _json.load(open(cnavi)) == [other, sb.entry()],
+    check("Klippy ready: off by default, navi.json untouched",
+          _json.load(open(cnavi)) == [other], open(cnavi).read())
+    await server.endpoints["/server/pushraker/config"](
+        WebRequest("POST", dict(mainsail_link="shown")))
+    check("set to shown on the page: the link in Moonraker's config root, "
+          "next to the others", _json.load(open(cnavi)) == [other,
+                                                           sb.entry()],
           open(cnavi).read())
     await server.endpoints["/server/pushraker/config"](
         WebRequest("POST", dict(mainsail_link="hidden")))
