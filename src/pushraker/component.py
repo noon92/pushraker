@@ -8600,7 +8600,7 @@ class PushNotifications:
                 if "spool_switch" in self.rows:
                     self._refills += 1
                     self._spawn(self._afc_switch_alert(obj, to))
-            # During a print job every tool change loads and unloads: only
+            # During a print job every filament change loads and unloads: only
             # what is done outside one counts
             elif not busy and "filament_change" in self.rows and \
                     kind in self.filament_change_events:
