@@ -328,6 +328,11 @@ PAUSE_PREFIX = "notify_pause "
 PAUSE_REASON_WAIT = 60.
 # A Klipper error ("!! ...") this recent explains a pause
 PAUSE_CONSOLE_WAIT = 10.
+# A runout sensor that lost its filament this recently explains a pause.
+# Its state at the pause says nothing: on a printer with an MMU, sensors are
+# empty in normal use (the toolhead's during a filament change, a gate's
+# after its spool ran out and a backup took over, a buffer's)
+RUNOUT_PAUSE_WINDOW = 30.
 PAUSE_REASON_MAX = 200
 RUNOUT_SENSORS = ("filament_switch_sensor ", "filament_motion_sensor ")
 # (the pushraker. keeps a plain word from setting one off by chance)
@@ -1293,17 +1298,19 @@ class PushNotifications:
         self._custom_state: Dict[str, bool] = {}
         # job.pause: the pause now (planned in the file or not)
         self._pause_now: Optional[Dict[str, Any]] = None
-        # Why the print job paused: what a macro said (notify_pause), the
-        # recent console errors, the runout sensors and AFC
+        # Why the print job paused: what a macro said (notify_pause), an
+        # MMU (Happy Hare, AFC), a runout sensor that just ran out, the
+        # recent console errors
         self._pause_said: Optional[Tuple[float, str]] = None
         self._console_errors: Deque[Tuple[float, str]] = \
             collections.deque(maxlen=5)
         self._runout_sensors: List[str] = []
-        # The runout sensors that had filament when this job started: only
-        # those can say it ran out (one without filament at the start, e.g.
-        # nothing loaded on purpose, says nothing)
-        self._sensors_loaded: Set[str] = set()
+        # Each runout sensor's last filament_detected, and when it last went
+        # from filament to none (monotonic)
+        self._runout_state: Dict[str, Optional[bool]] = {}
+        self._runout_at: Dict[str, float] = {}
         self._afc_on = False
+        self._hh_on = False         # Happy Hare (its object: mmu)
         self._filament_job = 0      # bumped per job; stops an old watcher
         # Print jobs started: "once per print job" (the time after a print
         # job ends still counts as that job)
@@ -5121,13 +5128,7 @@ class PushNotifications:
         self._report_next = None
         if self._first_layer_sent or self._milestones_sent:
             self._skip("progress", f"job already at layer {layer}, {pct:.0f}%")
-        self._sensors_loaded = set()
-        if self._runout_sensors:
-            st = await self._query({s: ["filament_detected"]
-                                    for s in self._runout_sensors})
-            self._sensors_loaded = {
-                s for s in self._runout_sensors
-                if (st.get(s) or {}).get("filament_detected") is True}
+        self._runout_at.clear()
         self._job_active = True
         return pct / 100.
 
@@ -6345,7 +6346,11 @@ class PushNotifications:
         self._ace_on = ACE_OBJECT in objs
         self._runout_sensors = [o for o in objs
                                 if o.startswith(RUNOUT_SENSORS)]
+        for obj in self._runout_sensors:
+            self._status.setdefault(obj, {})
+        self._runout_state, self._runout_at = {}, {}
         self._afc_on = "AFC" in objs
+        self._hh_on = "mmu" in objs
         self._feeds = [o for o in objs if o.startswith(FEED_PREFIX)]
         for obj in self._feeds:
             self._status.setdefault(obj, {})
@@ -6390,6 +6395,8 @@ class PushNotifications:
                      **{"toolhead": ["extruder"]},
                      **({ACE_OBJECT: ACE_FIELDS} if self._ace_on else {}),
                      **{f: None for f in self._feeds},
+                     **{r: ["filament_detected", "enabled"]
+                        for r in self._runout_sensors},
                      **chamber)),
                 *((self._on_status_update,) if self._status_cb else ()),
                 default={})
@@ -6560,6 +6567,9 @@ class PushNotifications:
         for obj in self._feeds:
             if obj in data:
                 self._track_feed(obj, data[obj])
+        for obj in self._runout_sensors:
+            if "filament_detected" in (data.get(obj) or {}):
+                self._track_runout(obj, data[obj]["filament_detected"])
         if ACE_OBJECT in data:
             self._track_ace()
         if self._job_active and self._ch:
@@ -6949,12 +6959,22 @@ class PushNotifications:
                 return i
         return None
 
+    def _track_runout(self, sensor: str, detected: Any) -> None:
+        """A runout sensor's filament_detected: when it goes from filament
+        to none, the time (a pause soon after is "Filament ran out")."""
+        was = self._runout_state.get(sensor)
+        now = detected if isinstance(detected, bool) else None
+        if was is True and now is False:
+            self._runout_at[sensor] = time.monotonic()
+        self._runout_state[sensor] = now
+
     async def _pause_reason(self) -> Dict[str, str]:
         """Why the print job paused, when something says so: event.reason
         (empty when unknown), .reason_source and .reason_detail. The first
-        that answers: what a macro said just before (notify_pause), a
-        runout sensor without filament, AFC's error, a Klipper error in
-        the console just before."""
+        that answers: what a macro said just before (notify_pause), an
+        MMU's own reason (Happy Hare, AFC), a runout sensor that lost its
+        filament just before, a Klipper error in the console just
+        before."""
         now = time.monotonic()
         out = {"reason": "", "reason_source": "", "reason_detail": ""}
 
@@ -6972,13 +6992,15 @@ class PushNotifications:
             s: ["filament_detected", "enabled"] for s in self._runout_sensors}
         if self._afc_on:
             objs["AFC"] = ["message", "error_state"]
+        if self._hh_on:
+            objs["mmu"] = ["reason_for_pause", "is_paused", "print_state"]
         state = await self._query(objs) if objs else {}
-        for s in self._runout_sensors:
-            st = state.get(s) or {}
-            if s in self._sensors_loaded and st.get("enabled", True) and \
-                    st.get("filament_detected") is False:
-                return found("Filament ran out", "runout_sensor",
-                             s.split(" ", 1)[1])
+        # Happy Hare says why it paused, in words for people
+        mmu = state.get("mmu") or {}
+        why = str(mmu.get("reason_for_pause") or "").strip()
+        if why and (mmu.get("is_paused") or str(
+                mmu.get("print_state") or "").startswith("pause")):
+            return found(why, "happy_hare")
         afc = state.get("AFC") or {}
         msg = afc.get("message")
         text = str((msg or {}).get("message") or "") \
@@ -6987,6 +7009,15 @@ class PushNotifications:
             if isinstance(msg, dict) else ""
         if text and (afc.get("error_state") or kind == "error"):
             return found(text, "afc")
+        # A runout sensor that went from filament to none just before (the
+        # latest first), and is still on and still empty
+        for s, at in sorted(self._runout_at.items(), key=lambda x: -x[1]):
+            st = state.get(s) or self._status.get(s) or {}
+            if now - at <= RUNOUT_PAUSE_WINDOW and \
+                    st.get("enabled", True) and \
+                    st.get("filament_detected") is False:
+                return found("Filament ran out", "runout_sensor",
+                             s.split(" ", 1)[1])
         for at, line in reversed(self._console_errors):
             if now - at <= PAUSE_CONSOLE_WAIT and line:
                 return found(line, "console")
