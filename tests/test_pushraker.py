@@ -560,6 +560,18 @@ async def test_discord_status_card():
     check("idle: Ready, temperatures (no target when off), no job fields",
           fields == {"Status": "✅ Ready", "Extruder": "210°C / 210°C",
                      "Bed": "22°C"}, fields)
+    # A notification not about the printer's state (software updates):
+    # no card
+    check("software updates get no card", "updates" in pn.NO_CARD_ROWS)
+    real_rows = pn.NO_CARD_ROWS
+    pn.NO_CARD_ROWS = frozenset({"progress_25"})
+    try:
+        await c._send_unchecked("progress_25", "⬆️ U1 updates", "klipper")
+    finally:
+        pn.NO_CARD_ROWS = real_rows
+    emb = Payloads.posted[-1]["embeds"][0]
+    check("...a row without a card: no fields, no footer",
+          "fields" not in emb and "footer" not in emb, emb)
     # Off (the default): pushraker's embed as before
     c.discord_card = False
     await c._send_unchecked("progress_25", "⏳ U1 75%", "Benchy")
