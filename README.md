@@ -225,6 +225,20 @@ Then open `http://<printer>/notifications/`.
 - The page reaches Moonraker through that nginx's `/server/` proxy.
 - Without a proxy it uses Moonraker's own port. That needs the page's
   origin in `cors_domains` under `[authorization]` in `moonraker.conf`.
+
+**Or let install write it** (it tests nginx's config, reloads nginx, and
+uninstall removes it):
+
+- `--page-include-dir <folder>`: the `/notifications/` location, in a folder
+  your Fluidd/Mainsail server includes.
+- `--page-port 81`: a server of its own on a free port,
+  `http://<printer>:81/notifications/`, with Moonraker's API behind it. For
+  printers whose web UI can't reach Moonraker (no `/server/` proxy) or whose
+  Moonraker port is closed to the network. `--page-conf-dir` says where
+  (default `/etc/nginx/conf.d` or `sites-enabled`); `--nginx-test` and
+  `--nginx-reload` for an nginx started another way.
+
+Which one a printer can use: [porting guide §4.6.1](docs/porting-guide.md#461-where-the-settings-page-is-served).
 - With Moonraker's authorization on, the page asks for an API key the
   first time.
 

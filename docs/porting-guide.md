@@ -80,6 +80,21 @@ for m in ('apprise','jinja2','requests','PIL','tornado'):
 sec web;         ls /etc/nginx /etc/nginx/conf.d 2>/dev/null; grep -h -E 'listen|root|location|proxy_pass' /etc/nginx/nginx.conf /etc/nginx/conf.d/* /etc/nginx/sites-enabled/* 2>/dev/null | head -60
 sec camera;      ls -l /dev/video* /dev/v4l/by-id 2>/dev/null; ps w 2>/dev/null | grep -i -E 'cam|mjpg|ustream|stream|webrtc|go2rtc' | grep -v grep
 sec reach;       $py -c "import urllib.request as u; print(u.urlopen('https://pypi.org/pypi/pushraker/json', timeout=8).status)" 2>&1
+# Where the settings page can be served (§4.6): which ports answer, which
+# of them pass /server/ to Moonraker, nginx's config and include folders
+sec page_ports;  for p in 80 81 82 83 4408 4409 7125 8080 8888; do printf '%s: ' $p; $py -c "
+import sys,urllib.request as u
+b='http://127.0.0.1:'+sys.argv[1]
+def st(path):
+    try:
+        r=u.urlopen(b+path, timeout=4); return str(r.status)+' '+r.read(200).decode('utf-8','replace').replace(chr(10),' ')[:60]
+    except Exception as e:
+        return getattr(e,'code',None) and str(e.code) or type(e).__name__
+print('/ =', st('/'), '| /server/info =', st('/server/info'))" $p; done
+sec nginx;       command -v nginx; nginx -v 2>&1; ps w 2>/dev/null | grep -E '[n]ginx|[h]ttpd|[l]ighttpd|[c]addy' | head
+                 for f in /etc/nginx/nginx.conf $(ps w 2>/dev/null | sed -n 's/.*nginx.* -c \([^ ]*\).*/\1/p'); do [ -f "$f" ] && { echo "--- $f"; grep -n -E 'include|listen|location /server|location /websocket|proxy_pass' "$f"; }; done
+sec page_dirs;   for d in /etc/nginx/conf.d /etc/nginx/sites-enabled /data/ad5x/nginx /data/ad5x/nginx/port81.d /opt/config/mod_data/dualweb.d; do [ -d "$d" ] && echo "$d $( [ -w "$d" ] && echo writable || echo read-only ): $(ls "$d" | tr '\n' ' ')"; done
+sec auth;        get http://127.0.0.1:7125/access/info; for c in $(for q in $(pgrep -f moonraker); do tr '\0' '\n' < /proc/$q/cmdline | sed -n '/^-c$/{n;p}'; done) $HOME/printer_data/config/moonraker.conf /home/*/printer_data/config/moonraker.conf; do [ -f "$c" ] && { echo "--- $c"; sed -n '/^\[authorization\]/,/^\[/p;/^\[server\]/,/^\[/p' "$c" | grep -v -i -E 'secret|password|token|key'; }; done
 ```
 
 Record, and what each answer decides:
@@ -92,7 +107,8 @@ Record, and what each answer decides:
 | Moonraker's Python and its packages | `/proc/<pid>/exe`, imports | §4.2 |
 | How Moonraker restarts | systemd unit, `/etc/init.d/*`, BusyBox `S??` | install.py's restart (§7) |
 | Filesystems: squashfs/overlay vs user partition | `mount`, `df` | what survives a firmware update (§1) |
-| Web server, its ports and `/server/` proxy | nginx config, `netstat` | page route, web page URL (§4.3, §4.6) |
+| Web server, its ports and `/server/` proxy | nginx config, `netstat`, `page_ports` | page route, web page URL (§4.3, §4.6) |
+| Which ports pass `/server/` to Moonraker; nginx's include folders and whether they're writable; Moonraker bound to 0.0.0.0 or 127.0.0.1; `[authorization]` (trusted_clients, cors_domains) | `page_ports`, `nginx`, `page_dirs`, `ports`, `auth` | where the settings page is served (§4.6.1) |
 | Klipper objects | `/printer/objects/list` | profile detection (`matches`), layers, calibrations, chamber, drivers (§4.4–4.5) |
 | Cameras: Moonraker webcams, ports 8080/8081, vendor camera processes | `/server/webcams/list`, `ps`, ports | §4.3 |
 | Slicer of the user's files; `SET_PRINT_STATS_INFO`; thumbnails; Moonraker's metadata for one file | the G-code head, `/server/files/metadata?filename=<file>` | layers, render, time left (§4.4) |
@@ -178,6 +194,41 @@ Apprise 1.2.x works, with two quirks pushraker handles (§8). Verify with `check
 | the web UI's address is fixed for the model | profile: `web_page` + `web_page_name` (§5.6). It becomes the Printer URL's default and first Fill-in choice |
 | the printer spends minutes preparing before it prints (heating, homing, calibrations) | profile: `prep_minutes` (Snapmaker U1: 5, Creality Hi: 8). Added to the ETA until printing begins, and *Print started* shows that ETA with "~". A rough figure; 0 (the default) when not known |
 | not fixed | nothing: Fill in offers the web pages found on the printer (`discover.web_pages`), never Moonraker's port |
+
+#### 4.6.1 Where the settings page is served
+
+The page is always Moonraker's: `/server/pushraker/page`. What differs is how a
+browser on the network gets to it. Pick the first row the survey allows:
+
+| | Route | When (survey) | Install |
+|---|---|---|---|
+| a | **The web UI's address**: `http://<printer>/server/pushraker/page` | a port in `page_ports` answers `/server/info` with Moonraker's JSON (its nginx passes `/server/` on) | nothing |
+| b | **A location in the web UI's own nginx server**: `http://<printer>/notifications/` | (a) works, and that server includes a folder you may write (`page_dirs`: writable, survives a firmware update) | `--page-include-dir <folder>` |
+| c | **A server of its own** on a free port: `http://<printer>:81/notifications/` (also passes `/server/`, `/machine/`, `/printer/`, `/access/`, `/websocket` to Moonraker) | no port passes `/server/` (or the web UI's nginx is in the firmware), nginx is installed, and nginx.conf includes a folder you may write | `--page-port <port> [--page-conf-dir <folder>] [--nginx-test …] [--nginx-reload …]` |
+| d | **Moonraker's own port**: `http://<printer>:7125/server/pushraker/page` | Moonraker listens on 0.0.0.0 (`ports`) and `[authorization]` trusts the browser's network (or the user enters an API key on the page) | nothing |
+| – | none of these | no nginx you may change, Moonraker on 127.0.0.1 only | not supported without a web server: report it |
+
+(c) and (b) need nginx to accept the change: install runs `nginx -t` first
+and puts the file back if it fails, then reloads nginx (`--nginx-test`,
+`--nginx-reload` for a firmware that runs nginx another way, e.g. `-c` with its
+own config). Both send the browser's address on (`X-Real-IP`), so Moonraker's
+`trusted_clients` still judge the browser, not nginx. With (c), the page
+doesn't offer its own server as the Printer URL (it isn't a web UI);
+`status` says which route was installed and uninstall removes it.
+
+What we know per firmware (from surveys; *unverified* = not surveyed with
+this script):
+
+| Printer / firmware | Web UI and nginx | Route |
+|---|---|---|
+| MainsailOS, KIAUH, FluiddPi | nginx in `/etc/nginx`, `/server/` proxied on 80; `conf.d`, `sites-enabled` writable | (a); (b) for a short URL |
+| Kiln OS (Flashforge AD5X) | Fluidd on 80 from nginx in the read-only image; `nginx.conf` includes `/data/ad5x/nginx/*.conf` (writable, kept across updates) | (a); (c) with `--page-conf-dir /data/ad5x/nginx`; (b) in a plugin's server if one includes a folder (e.g. a second UI on 81) |
+| Zmod (Flashforge AD5X, AD5M, Creator 5), Zmod's screen server on (`web_screen = 1`) | Zmod's nginx on 80, its config rebuilt from a template at every start (edits are lost) | (a) |
+| Zmod, `web_screen = 0` | Zmod runs `zmod_httpd` on 80 instead: static files and `/webcam/` only, no `/server/`, no `/websocket` | (d) if Moonraker is reachable, else (c) through a second nginx (a plugin that runs one, e.g. a second web UI on 81 with an include folder: (b) there) |
+| FLSUN T1 / T1 Pro (with an upstream Moonraker) | FLSun's nginx: Mainsail on 80, `/server/` proxied; `/etc/nginx/sites-enabled` writable | (a); (b) or (c) |
+| Snapmaker U1 (extended firmware) | its own web UI on 80 with `/server/` proxied *(unverified with this script)* | (a) |
+| Creality Hi / K1 family | Fluidd on 4408 (nginx, `/server/` proxied); 80 is Creality's own service (404 at `/`) | (a) on 4408 (profile `web_page`) |
+| Stock firmware without nginx, Moonraker on 127.0.0.1 | – | not supported |
 
 ### 4.7 Model name (backups' "from", restore rules)
 

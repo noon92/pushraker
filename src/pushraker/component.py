@@ -101,6 +101,7 @@ except Exception as e:
 
 from . import compat
 from . import discover
+from . import webpage
 from . import thumbs
 from . import gmeta
 from . import preprint
@@ -1007,6 +1008,8 @@ class PushNotifications:
         # printer_data/config, also when moonraker.conf lives elsewhere
         config_dir = compat.config_dir(app_args, data_path)
         self._low_path = os.path.join(data_path, ".pushraker.json")
+        # Where `python -m pushraker install` records the page's own server
+        self._page_record_dir = data_path
         # CodeMirror, when installed: <data>/pushraker/codemirror/
         self._cm_dir = os.path.join(data_path, "pushraker", "codemirror")
         # Thumbnails read from G-code headers Moonraker didn't parse
@@ -1673,7 +1676,15 @@ class PushNotifications:
             "url": tpl, "name": str(getattr(self.printer, "web_page_name",
                                             "") or "Web UI")} \
             if "{host}" in tpl else None
-        out["meta"]["web_pages"] = list(self._web_pages)
+        out["meta"]["web_pages"] = [p for p in self._web_pages
+                                    if p.get("port") != self._page_port()]
+        # The page's own nginx server (python -m pushraker install
+        # --page-port): not a web UI, so not the Printer URL
+        out["meta"]["page_port"] = self._page_port()
+
+    def _page_port(self) -> Optional[int]:
+        port = webpage.load_record(self._page_record_dir).get("port")
+        return port if isinstance(port, int) else None
 
     async def _refresh(self) -> None:
         """Before answering the page: pick up a hand edit (and apply it,
