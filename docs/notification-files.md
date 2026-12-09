@@ -83,6 +83,10 @@ notification file as well as a backup.
 | `chamber_waiting` | Waiting for chamber temperature | |
 | `chamber_reached` | Reached chamber temperature | |
 | `chamber_fault` | Chamber faults | |
+| `dryer_done` | Drying done | |
+| `dryer_fault` | Dryer faults | |
+| `dryer_lost` | Dryer not responding | |
+| `dryer_humid` | Dryer humidity high | `dryer_humidity`: 10 to 90 % |
 | `error` | Error | |
 | `warning` | Warning | |
 | `shutdown` | Klipper shutdown | |

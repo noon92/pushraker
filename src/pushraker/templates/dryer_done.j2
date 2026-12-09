@@ -1,0 +1,2 @@
+{# A timed dry that ended by itself (one stopped early isn't sent) #}
+Chamber {{ event.chamber }}{% if event.temperature is defined %}: {{ event.temperature|round|int }} °C{% if event.humidity is defined %}, {{ event.humidity|round|int }} % humidity{% endif %}{% elif event.humidity is defined %}: {{ event.humidity|round|int }} % humidity{% endif %}.

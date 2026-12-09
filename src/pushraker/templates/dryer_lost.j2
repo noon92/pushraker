@@ -1,0 +1,6 @@
+{# event.kind: lost (no answer for event.seconds), or back #}
+{% if event.kind == "back" %}
+The {{ event.dryer }} answers again.
+{% else %}
+No answer for {{ event.seconds }} s{% if event.error %}: {{ event.error }}{% endif %}.
+{% endif %}

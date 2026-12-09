@@ -4110,6 +4110,139 @@ async def test_low_at_job_start():
           [e["title"] for e in log])
 
 
+async def test_dryer():
+    print("Filament dryer (ff-vds): drying done, faults, connection, "
+          "humidity")
+    reset_world()
+    from pushraker import dryers as dr
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {rid: [("ntfy", ntfy, False)]
+                          for rid in dr.DRYER_ROWS})
+    await server.handlers["server:klippy_ready"]()
+    check("no dryer: the Dryer rows aren't offered, nothing watched",
+          set(dr.DRYER_ROWS) <= set(c.printer.rows_unavailable)
+          and c._dryers == [], c.printer.rows_unavailable)
+
+    def ch(drying=False, paused=False, rem=0, hum=30, temp=25,
+           faults=(), codes=()):
+        return {"state": "paused" if paused else "drying" if drying
+                else "idle", "drying": drying, "paused": paused,
+                "dehumidifying": False, "humidity": hum,
+                "temperature": temp, "remaining_minutes": rem,
+                "humidity_mode": False, "total_drying_minutes": 150,
+                "faults": list(faults), "fault_codes": list(codes),
+                "control_state": 3 if paused else 0, "raw": []}
+    vds = {"connected": True, "comm_fault": False, "bootloader": False,
+           "error": None, "chamber_a": ch(), "chamber_b": ch(
+               faults=["fan"], codes=["E009"])}
+    STATE["ff_vds"] = copy.deepcopy(vds)
+    await server.handlers["server:klippy_ready"]()
+    check("a VDS (ff_vds): the Dryer rows are offered, one dryer watched",
+          not set(dr.DRYER_ROWS) & set(c.printer.rows_unavailable)
+          and len(c._dryers) == 1, c.printer.rows_unavailable)
+
+    async def upd(**kw):
+        for k, v in kw.items():
+            vds[k] = v
+        await c._on_status_update({"ff_vds": copy.deepcopy(vds)}, 0)
+        await asyncio.sleep(0.05)
+
+    def sent(word):
+        return [e for e in log if word in e["title"]]
+    await upd(chamber_a=ch(drying=True, rem=5, temp=55, hum=24))
+    await upd(chamber_a=ch(drying=True, rem=1, temp=55, hum=20))
+    await upd(chamber_a=ch(temp=54, hum=20))
+    await asyncio.sleep(0.2)
+    done = sent("done drying")
+    check("a timed dry that ran out: Drying done, once, with the reading",
+          len(done) == 1 and done[0]["title"] ==
+          "💨 U1 VDS chamber A done drying"
+          and done[0]["body"] == "Chamber A: 54 °C, 20 % humidity.",
+          [(e["title"], e["body"]) for e in done])
+    check("...a fault there at the first reading isn't news",
+          not sent("fault"), [e["title"] for e in log])
+    await upd(chamber_b=ch(drying=True, rem=120, temp=50, hum=30))
+    await upd(chamber_b=ch(temp=48, hum=30))
+    await upd(chamber_a=ch(drying=True, rem=60, temp=55, hum=25))
+    await upd(chamber_a=ch(paused=True, rem=60, temp=50, hum=25))
+    await upd(chamber_a=ch(drying=True, rem=59, temp=55, hum=25))
+    await asyncio.sleep(0.2)
+    check("stopped with time left, or paused and resumed: not done",
+          len(sent("done drying")) == 1,
+          [e["title"] for e in sent("done drying")])
+    await upd(chamber_a=ch(drying=True, rem=58, temp=92, hum=12,
+                           faults=["over_temperature"], codes=["E004"]))
+    await upd(chamber_a=ch(drying=True, rem=57, temp=93, hum=12,
+                           faults=["over_temperature"], codes=["E004"]))
+    await asyncio.sleep(0.2)
+    f = sent("fault")
+    check("a new fault: Dryer faults, once, with the dryer's code",
+          len(f) == 1 and f[0]["title"] == "⚠️ U1 VDS fault"
+          and f[0]["body"] == "Chamber A: over temperature (E004).",
+          [(e["title"], e["body"]) for e in f])
+    await upd(chamber_a=ch(drying=True, rem=56, temp=60, hum=12))
+    await upd(chamber_a=ch(drying=True, rem=55, temp=93, hum=12,
+                           faults=["over_temperature"], codes=["E004"]))
+    await asyncio.sleep(0.2)
+    check("...again after it cleared and came back", len(sent("fault")) == 2)
+    # Humidity: limit 40 %, again only after 5 points below
+    await upd(chamber_a=ch(temp=30, hum=20),
+              chamber_b=ch(temp=24, hum=46))
+    await upd(chamber_b=ch(temp=24, hum=48))
+    await upd(chamber_b=ch(temp=24, hum=37))
+    await upd(chamber_b=ch(temp=24, hum=42))
+    await asyncio.sleep(0.2)
+    h = sent("humidity")
+    check("humidity at or over the limit: once per rise",
+          len(h) == 1 and h[0]["title"] == "💧 U1 VDS chamber B humidity 46 %"
+          and h[0]["body"] == "At or over the 40 % limit, not drying.",
+          [(e["title"], e["body"]) for e in h])
+    await upd(chamber_b=ch(temp=24, hum=34))
+    await upd(chamber_b=ch(drying=True, rem=200, temp=50, hum=60))
+    await asyncio.sleep(0.2)
+    check("...not while drying", len(sent("humidity")) == 1)
+    await upd(chamber_b=ch(temp=24, hum=41))
+    await asyncio.sleep(0.2)
+    check("...again after it fell 5 points below", len(sent("humidity")) == 2)
+    # The connection: after LOST_WAIT, and back
+    real_wait = dr.LOST_WAIT
+    dr.LOST_WAIT = 0.1
+    try:
+        await upd(connected=False)
+        await upd(connected=True)
+        await asyncio.sleep(0.3)
+        check("a short drop (back within the wait): nothing",
+              not sent("responding"), [e["title"] for e in log])
+        await upd(comm_fault=True)
+        await asyncio.sleep(0.3)
+        lost = sent("not responding")
+        check("no answer for the wait: Dryer not responding, with why",
+              len(lost) == 1 and lost[0]["title"] == "🔌 U1 VDS not responding"
+              and lost[0]["body"] ==
+              "No answer for 0 s: it reports a communication fault.",
+              [(e["title"], e["body"]) for e in lost])
+        await upd(comm_fault=False)
+        await asyncio.sleep(0.2)
+        back = sent("responding again")
+        check("...and when it answers again",
+              len(back) == 1 and back[0]["title"] ==
+              "🔌 U1 VDS responding again"
+              and back[0]["body"] == "The VDS answers again.",
+              [(e["title"], e["body"]) for e in back])
+    finally:
+        dr.LOST_WAIT = real_wait
+    STATE.pop("ff_vds", None)
+    a = dr.FFVDS()
+    check("the adapter: ff-vds' fault names said in words, codes kept",
+          a.chambers({"chamber_a": ch(faults=["humidity_sensor", "fan"],
+                                      codes=["E002", "E005"])})["A"]
+          ["faults"] == [("humidity sensor fault", "E002"),
+                         ("fan fault", "E005")]
+          and a.connected({}) is None and a.connected(
+              {"connected": True, "bootloader": True}) is False)
+
+
 async def test_driver_hot():
     print("Driver temperature: once per print job, again after a pause")
     reset_world()
@@ -6050,7 +6183,7 @@ async def run_component_tests():
               test_fault_dedup, test_same_preparation_everywhere,
               test_email_threads, test_filament_measured, test_filament_alerts,
               test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console,
-              test_driver_hot, test_bed_cooled, test_pushraker_values,
+              test_driver_hot, test_dryer, test_bed_cooled, test_pushraker_values,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures, test_codemirror,
