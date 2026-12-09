@@ -1537,6 +1537,28 @@ async def test_file_mode():
     await server.handlers["server:klippy_ready"]()
     check("the hooks are set again after a Klipper restart",
           any("VARIABLE=complete VALUE=2" in g for g in GCODE), GCODE)
+    # With _NTFY_HOOKS_SET in Klipper: one line, only for the values
+    # Klipper doesn't have already
+    real_list = Klippy.get_object_list
+
+    async def with_set(self, default=None):
+        return await real_list(self) + ["gcode_macro _NTFY_HOOKS_SET"]
+    Klippy.get_object_list = with_set
+    have = dict(c.hook_values)
+    STATE["gcode_macro _NTFY_HOOKS"] = dict(have, complete=0)
+    GCODE.clear()
+    c.hook_values = {}
+    await c._push_hooks()
+    check("...in one _NTFY_HOOKS_SET line, only what Klipper doesn't have",
+          GCODE == ["_NTFY_HOOKS_SET COMPLETE=2"], GCODE)
+    STATE["gcode_macro _NTFY_HOOKS"] = have
+    GCODE.clear()
+    c.hook_values = {}
+    await c._push_hooks()
+    check("...nothing at all when Klipper has every value", GCODE == [],
+          GCODE)
+    Klippy.get_object_list = real_list
+    del STATE["gcode_macro _NTFY_HOOKS"]
     # A hand edit: picked up by the watcher
     with open(os.path.join(WORK, "data", "config", "pushraker.conf"), "a") as f:
         f.write("name: Edited\n")
