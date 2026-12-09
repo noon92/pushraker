@@ -600,6 +600,13 @@
                 <label for="nt-tz">Time zone <button type="button" class="nt-i pr-info" data-info="By default, the time zone of the last browser to save this page. A template can set its own: {% set timezone = &quot;Europe/Warsaw&quot; %}." aria-label="About">?</button></label>
                 <select class="nt-input" id="nt-tz"></select>
             </div>
+            <div class="nt-field">
+                <label for="nt-mainsail-link">Mainsail sidebar link <button type="button" class="nt-i pr-info" data-info="&quot;Push notifications&quot; in Mainsail's sidebar, opening this page (config/.theme/navi.json). Fluidd has no custom sidebar links." aria-label="About">?</button></label>
+                <select class="nt-input" id="nt-mainsail-link">
+                    <option value="shown">Shown</option>
+                    <option value="hidden">Hidden</option>
+                </select>
+            </div>
             <div class="nt-field" style="grid-column: 1 / -1">
                 <label for="nt-printer-url">Printer URL for buttons (optional)</label>
                 <div class="nt-fill-wrap">
@@ -2460,6 +2467,7 @@
         el('nt-auth').value = data.auth;
         el('nt-username').value = data.username;
         el('nt-name').value = data.name;
+        el('nt-mainsail-link').value = data.mainsail_link === 'hidden' ? 'hidden' : 'shown';
         el('nt-name').placeholder = data.meta.default_name || 'Printer';
         el('nt-name-info').dataset.info = `Shown by default in every title, e.g. "✅ ${data.name || data.meta.default_name || 'Printer'} complete".`;
         el('nt-printer-url').value = data.printer_url;
@@ -2731,6 +2739,7 @@
             webhook_enabled: webhookEnabled,
             // The printer's clock may be UTC: ETAs are shown in this browser's time zone
             timezone: el('nt-tz').value || 'browser',
+            mainsail_link: el('nt-mainsail-link').value,
             browser_timezone: BROWSER_TZ,
             rows, templates,
             custom: customs.map(pickCustom)
