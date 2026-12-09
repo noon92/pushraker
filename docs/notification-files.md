@@ -90,6 +90,7 @@ notification file as well as a backup.
 | `driver_hot` | Driver running hot | `driver_temp`: 40 to 150 °C |
 | `printer_on` | Printer on | |
 | `klipper_restart` | Klipper restarted | |
+| `updates` | Software updates | `update_times`: `"09:00"` or times like `"09:00, 21:00"`; `update_days`: `daily`, `weekdays`, `weekends` or days like `"mon, thu"`; `update_notify`: `changes` or `always`; `update_ignore`: update manager entries left out, like `"system, mainsail"` |
 
 Which of these a printer can send: [values by printer](values-by-printer.md).
 

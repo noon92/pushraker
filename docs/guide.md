@@ -53,6 +53,7 @@ server), and/or to a webhook for home automation.
 | 🧵 Not enough filament | Spools | Spoolman: when a toolhead the print uses has less filament than the rest of the print needs (red), or only just enough, within 20 g or 5% (orange: "may be insufficient"). Checked at print start, as one notification for all toolheads at risk, and again during the print when a toolhead gets worse. If refill is on, says which spools the printer can refill from, in the order it would use them (exact colour match first, in toolhead order; with "ignore colour", then the nearest colour; each one refilling the next as it runs out), shown as a chain of arrows in the picture, how much each has, and which same-material toolheads the printer will *not* refill from and why (no filament info set, another nozzle, a different vendor or sub-type, or the colour with exact match required), whether it's an exact match or only a compatible spool, and whether together they're enough, or that no refill spool was found. With multiACE, the slots its Quad Replenish would reload the toolhead from (same material and colour, in the order it tries them) are in the chain too, before the other toolheads unless `quad_first` is off; their amounts are not known. A loaded spool that Spoolman shows at 0 g or less is reported once, at print start, as "amount of filament left is unknown" (it isn't used for any other check); turn that warning off in the Spoolman section of the form if you don't track spool weights. Nothing is sent when all spools are fine |
 | 🧵 Spool running low | Spool | Spoolman: when a spool is down to a set % of a full spool (default 10%) or a set weight (default 50 g), whichever comes first. Sent once per spool, until it is refilled or replaced, and again at the start of every print job that uses a low spool. Spools that run low at the same time (e.g. at print job start) come in one notification. With refill on, it shows the spool the printer would refill from (or that there is none) |
 | 🔄 Switched to backup spool | Spools | When the printer refills a filament from another toolhead mid-print (its own refill, with or without Spoolman). The runout that caused it isn't reported as an error when this row is on: the printer refills by itself within seconds. With Spoolman: the spools' names and remaining weights. With [multiACE](https://github.com/multiace/multiace): also when its Quad Replenish reloads a toolhead from another slot of the ACE ("From ACE 1 slot 4 (Generic PLA) on Toolhead 4. To ACE 1 slot 2 (Generic PLA)."), with the slots it would use next; the runout is held for up to 3 minutes while the ACE loads |
+| ⬆️ Software updates | None | Off by default. Moonraker's update manager is checked at the set times (default 09:00 every day, in the page's time zone; several times like `09:00, 21:00`, and every day, weekdays or weekends). Lists each entry with an update, `klipper: v0.13.0-120 → v0.13.0-131 (+11 commits)`, and those Moonraker would refuse to update and why (`has local changes`, `not a valid install`). Each update on GitHub links what it changes, as Mainsail does: the commits between the two versions, or a web client's new release. On Discord, Telegram and Gotify the link is on the line's `(+11 commits)` (or its version, with no commit count); in email it's with the links at the end. By default only when something new turns up since the last notification; or at every check that finds updates. Entries can be left out (e.g. `system`). Not while printing: the check waits until the print job is over. Needs `[update_manager]` in moonraker.conf. The webhook only gets it when push or email is on for it. **Check now** under the row looks at once and sends what it finds, even when nothing changed since the last notification (with the saved settings; not while printing; `POST /server/pushraker/updates_check`) |
 | 🧵 Spool in ACE slot ran out | Spools | multiACE: the slot feeding a toolhead has run out of filament at the ACE while the toolhead prints what is left in the filament path — the pause (or Quad Replenish's reload) comes some minutes later. Once per slot, with the slots Quad Replenish would use next, or that the print job will pause when the toolhead runs out. Slots are named as multiACE names them, "ACE 1 slot 2", with the slot's brand and material |
 
 Not every printer can send every row: those that need the Snapmaker U1's
@@ -581,6 +582,7 @@ the tree lists what each one has. For example:
 | Not enough filament, Spool running low | `event.count`, `event.issues` (each: `extruder`, `name`, `grams_left`, `grams_needed`, `status`, `refill`, `backups`, `together`, `blockers`, …) |
 | Switched to backup spool | `event.ace`, `event.from` / `event.to` (`label`, `extruder`, `name`, `spool_id`, `grams_left`) |
 | Spool in ACE slot ran out | `event.extruder`, `event.slot.label` `.name`, `event.next`, `event.quad_replenish.on` `.where` |
+| Software updates | `event.count`, `event.updates` (each: `name`, `text`, `version`, `remote`, `kind`, and `url` when GitHub has what it changes), `event.problems` (the same, and `why`) |
 
 ### pushraker values
 
@@ -972,6 +974,7 @@ been tested on any printer.
 | Power loss recovery | ✅ | ❌ | ➖ ⁸ |
 | Driver running hot | ✅ | ❌ no reporting drivers | ➖ ⁴ |
 | Printer on, Klipper restarted | ✅ | ✅ | ✅ |
+| Software updates | ➖ ⁹ | ➖ ⁹ | ➖ ⁹ |
 
 **Everything else**
 
@@ -997,6 +1000,7 @@ been tested on any printer.
 ⁶ *Print complete* and *Print cancelled* are sent from the print's end either way; the snapshot before the printer parks needs `_PRINT_END_NTFY` / `_CANCEL_PRINT_NTFY` called from your macros (`install.py --klipper` adds the macro file).
 ⁷ Fill in offers the web pages found on the printer (never Moonraker's port).
 ⁸ Zmod (Flashforge AD5X, Adventurer 5M, Creator 5: its `klipper_data.json`, resume with `ZRESTORE`), Kiln OS (the `ad5x_resume` object, resume with `RESUME_INTERRUPTED CONFIRM=1`) and the FLSUN T1 (`was_interrupted` in `save_variables`, resume on its screen). Sent at the first Klippy ready within 10 minutes of boot.
+⁹ When Moonraker has `[update_manager]`; without it the row is left off the page.
 
 ## Creality Hi
 
@@ -1259,6 +1263,10 @@ layers_complete: 2
 driver_temp: 105             # °C, X or Y stepper driver
 bed_cool_temp: 40            # °C, the bed after a print (Bed cooled)
 upcoming_pause_layers: 3     # layers before each pause in the file (Upcoming pause)
+update_times: 09:00          # Software updates: when to check (HH:MM, comma-separated)
+update_days: daily           # daily, weekdays, weekends, or days: mon, wed, fri
+update_notify: changes       # changes: only when something new turns up; always
+update_ignore:               # update manager entries left out, e.g. system, mainsail
 # When printing by object: each | once
 first_layer_objects: each
 complete_objects: each
