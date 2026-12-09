@@ -14,4 +14,14 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e .
-      - run: python tests/test_pushraker.py
+      # Every test file, and the Bespok3d package's checks
+      - name: Tests
+        run: |
+          set -e
+          for t in tests/test_*.py; do
+            echo "::group::$t"
+            python "$t"
+            echo "::endgroup::"
+          done
+      - name: Bespok3d package
+        run: sh bespok3d/tests/run.sh
