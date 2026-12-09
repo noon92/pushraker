@@ -1548,12 +1548,13 @@ class PushNotifications:
 
     async def _mainsail_link(self) -> None:
         """Mainsail's "Push notifications" sidebar link (sidebar.py): added
-        unless the settings say hidden, and taken out again when they do.
+        when the settings say shown (off by default), and taken out again
+        when they don't.
         Written only when that changes, in Moonraker's "config" root (where
         Mainsail reads .theme from)."""
         if self.store is None:
             return
-        want = (self.settings or {}).get("mainsail_link") != sidebar.HIDDEN
+        want = (self.settings or {}).get("mainsail_link") == sidebar.SHOWN
         if want == self._sidebar_want:
             return
         root = ""

@@ -408,8 +408,8 @@ def _defaults(name: str) -> Dict[str, Any]:
         # "" for the printer's default
         "time_left": "",
         # "Push notifications" in Mainsail's sidebar (sidebar.py): shown,
-        # hidden
-        "mainsail_link": "shown",
+        # hidden (off by default: it writes to Mainsail's config folder)
+        "mainsail_link": "hidden",
         "driver_temp": 105,     # °C, X or Y stepper driver (row: driver_hot)
         "bed_cool_temp": 40,    # °C, the bed after a print (row: bed_cooled)
         # layers before a pause in the file (row: upcoming_pause)
@@ -1096,7 +1096,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             raise ConfigError("When printing by object: once per object "
                               "or once per print job")
     if not s["mainsail_link"]:
-        s["mainsail_link"] = "shown"
+        s["mainsail_link"] = "hidden"
     if s["mainsail_link"] not in ("shown", "hidden"):
         raise ConfigError("Mainsail sidebar link: shown or hidden",
                           "mainsail_link")

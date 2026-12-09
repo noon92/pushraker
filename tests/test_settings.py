@@ -155,18 +155,18 @@ def run_settings_tests():
     bad(dict(provider="ntfy", server="https://ntfy.example.com", topic="u1",
              first_layer_objects="sometimes"),
         "rejects a bad print-by-object setting")
-    check("Mainsail sidebar link: shown by default",
-          st.defaults("U1")["mainsail_link"] == "shown")
+    check("Mainsail sidebar link: hidden by default",
+          st.defaults("U1")["mainsail_link"] == "hidden")
     bad(dict(provider="ntfy", server="https://ntfy.example.com", topic="u1",
              mainsail_link="maybe"),
         "rejects a Mainsail sidebar link that isn't shown or hidden")
-    hid = st.validate(dict(mainsail_link="hidden"), fresh(), ENV)
-    check("...hidden is kept, written to pushraker.conf and read back",
-          hid["mainsail_link"] == "hidden"
-          and "mainsail_link: hidden\n" in st.section_lines(hid)
-          and st.parse_section({"mainsail_link": "hidden"},
+    shw = st.validate(dict(mainsail_link="shown"), fresh(), ENV)
+    check("...shown is kept, written to pushraker.conf and read back",
+          shw["mainsail_link"] == "shown"
+          and "mainsail_link: shown\n" in st.section_lines(shw)
+          and st.parse_section({"mainsail_link": "shown"},
                                st.defaults("U1"))["mainsail_link"]
-          == "hidden")
+          == "shown")
     check("ntfy buttons from the printer URL",
           "view%2C%20Web%20UI%2C%20http%3A%2F%2Fu1%2F" in opts["started"])
     check("no camera: snapshots become no image, no snapshot URL",
