@@ -131,6 +131,14 @@
     .nt-icon { display: inline-block; width: 24px; }
     .nt-table select.nt-input.nt-layer { width: auto; padding: 4px 6px; display: inline-block; font-family: inherit; }
     .nt-sub { display: block; margin-top: 4px; padding-left: 26px; font-size: 12px; color: #8a8f98; white-space: normal; }
+    .nt-ext label { display: inline-flex; gap: 6px; align-items: center; }
+    .nt-hook { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+    .nt-hook b { color: inherit; font-weight: 600; min-width: 70px; }
+    .nt-hook code { flex: 1 1 220px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(127,127,127,.12); padding: 2px 6px; border-radius: 4px; }
+    .nt-hook-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .nt-hook-add .nt-input { width: 170px; }
+    .nt-hook-msg { display: block; margin-top: 4px; }
+    .nt-hook-btn { min-height: 26px; padding: 3px 10px; font-size: 12px; }
     .nt-sub select.nt-input.nt-layer { font-size: 12px; padding: 2px 4px; max-width: 140px; }
     .nt-sub input.nt-input.nt-deg { width: 56px; font-size: 12px; padding: 2px 4px; display: inline-block; }
     .nt-foot { font-size: 12px; color: #8a8f98; margin: 0 0 16px; }
@@ -985,6 +993,51 @@
     }
 
     // ---- rows -----------------------------------------------------------
+    // Incoming webhooks (External notifications): each program's secret
+    // URL. Made and deleted at once (kept in pushraker.secrets), not with
+    // Save & Apply
+    let hooks = null, hookPath = '/server/pushraker/hook';
+    const hookUrl = h => `${base || location.origin}${hookPath}?key=${encodeURIComponent(h.key)}`;
+    function drawHooks() {
+        const box = el('nt-hooks');
+        if (!box) return;
+        box.innerHTML = (hooks || []).map((h, i) => `<span class="nt-hook"><b>${esc(h.name)}</b><code title="${esc(hookUrl(h))}">${esc(hookUrl(h))}</code><button type="button" class="btn btn-secondary nt-hook-btn" data-hook-copy="${i}">Copy</button><button type="button" class="nt-x" data-hook-del="${i}" aria-label="Delete ${esc(h.name)}">✕</button></span>`).join('');
+        box.querySelectorAll('[data-hook-copy]').forEach(b => b.onclick = async () => {
+            const url = hookUrl(hooks[+b.dataset.hookCopy]);
+            try { await navigator.clipboard.writeText(url); b.textContent = 'Copied'; }
+            catch (e) { window.getSelection().selectAllChildren(b.previousElementSibling); b.textContent = 'Selected'; }
+            setTimeout(() => { b.textContent = 'Copy'; }, 1500);
+        });
+        box.querySelectorAll('[data-hook-del]').forEach(b => b.onclick = async () => {
+            const h = hooks[+b.dataset.hookDel];
+            if (!await confirmModal('Delete this incoming webhook?', `${h.name} will no longer be able to send notifications. This can't be undone; a new one gets a new URL.`, 'Delete')) return;
+            await hookCall({ delete: h.name });
+        });
+    }
+    async function hookCall(body) {
+        const msg = el('nt-hook-msg');
+        try {
+            const r = await api('/server/pushraker/hooks', body ? 'POST' : 'GET', body);
+            hooks = r.hooks; hookPath = r.path || hookPath;
+            if (msg) msg.textContent = '';
+            drawHooks();
+            return true;
+        } catch (e) {
+            if (msg) msg.textContent = e.message;
+            return false;
+        }
+    }
+    function wireHooks() {
+        el('nt-hook-addbtn').onclick = async () => {
+            const name = el('nt-hook-name').value.trim();
+            if (!name) { el('nt-hook-msg').textContent = 'Give it a name first, e.g. the program it is for.'; return; }
+            if (await hookCall({ add: name })) el('nt-hook-name').value = '';
+        };
+        el('nt-hook-name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el('nt-hook-addbtn').click(); } };
+        wireTips(el('nt-rows').querySelector('tr[data-row="macro"]'));
+        if (hooks === null) hookCall(); else drawHooks();
+    }
+
     function renderRows() {
         let group = null;
         if (flBox.parentNode) flBox.remove();    // kept across re-renders
@@ -1049,7 +1102,7 @@
                 : meta.id === 'paused'
                 ? '<span class="nt-sub">A pause the print job\'s file asks for is sent at the highest priority (set in its template)</span>'
                 : meta.id === 'macro'
-                    ? '<span class="nt-sub"><code>RESPOND PREFIX=notify MSG="Title || Message || priority"</code> (priority optional)</span>'
+                    ? `<span class="nt-sub nt-ext"><label><input type="checkbox" id="nt-ext-gcode"${state.external_gcode !== false ? ' checked' : ''}> Allow from G-code and macros</label> <button type="button" class="nt-i" data-info='From the console, a macro or the print job: RESPOND PREFIX=notify MSG="Title || Message || priority" (priority optional). Off: only incoming webhooks can send these.' aria-label="About">?</button></span><span class="nt-sub nt-ext">Incoming webhooks <button type="button" class="nt-i" data-info="A secret URL for each program that may send notifications (Home Assistant, Obico, a script). Give the program its URL; delete it to shut the program out. In a template, event.source is its name (gcode for G-code)." aria-label="About">?</button> <a href="${GUIDE}#external-notifications" target="_blank" rel="noopener">Learn how</a><span id="nt-hooks"></span><span class="nt-hook-add"><input class="nt-input" id="nt-hook-name" type="text" maxlength="40" placeholder="Name, e.g. Obico"> <button type="button" class="btn btn-secondary nt-hook-btn" id="nt-hook-addbtn">Add incoming webhook</button></span><span class="nt-hook-msg" id="nt-hook-msg"></span></span>`
                     : '';
             return html + `<tr data-row="${meta.id}">
                 <td><span class="nt-icon">${meta.icon}</span>${layer ? `${layer} <span class="nt-name">layer complete</span>` : `<span class="nt-name">${esc(meta.label)}</span>`}${objects}${marks}${driver}${bed}${upcoming}${report}${calib}<span class="nt-sub nt-data-inline"><span class="nt-dim">${editButton(meta.id)}</span></span></td>
@@ -1061,6 +1114,7 @@
         el('nt-rows').querySelectorAll('[data-enabled], [data-email]').forEach(cb => {
             cb.onchange = updateRowDimming;
         });
+        if (el('nt-hooks')) wireHooks();
         // "once per object": what it needs, next to it
         el('nt-rows').querySelectorAll('[data-needs]').forEach(n => {
             const sel = el(n.dataset.needs);
@@ -2733,6 +2787,7 @@
             filament_low_percent: parseInt(el('nt-fl-percent').value, 10) || 0,
             filament_low_grams: parseInt(el('nt-fl-grams').value, 10) || 0,
             filament_unknown: el('nt-fl-unknown').checked,
+            external_gcode: el('nt-ext-gcode') ? el('nt-ext-gcode').checked : state.external_gcode !== false,
             time_left: timeMethod(),
             progress_marks: (state.meta.progress_marks || [25, 50, 75]).some(m => el('nt-pm-' + m))
                 ? (state.meta.progress_marks || [25, 50, 75]).filter(m => el('nt-pm-' + m) && el('nt-pm-' + m).checked).join(',')

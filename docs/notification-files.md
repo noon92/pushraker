@@ -73,7 +73,7 @@ notification file as well as a backup.
 | `complete` | Print complete | `complete_objects`: `each` or `once` |
 | `cancelled` | Print cancelled | |
 | `bed_cooled` | Bed cooled | `bed_cool_temp`: 20 to 100 °C |
-| `macro` | From macros and G-code | |
+| `macro` | External notifications | |
 | `calibration` | Manual calibrations | |
 | `filament_change` | Filament loaded / unloaded | `filament_change_events`: `"loaded,unloaded"`, `"loaded"` or `"unloaded"` |
 | `filament_short` | Not enough filament | `filament_unknown`: `true` / `false` (warn about spools at 0 g) |

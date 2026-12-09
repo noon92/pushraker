@@ -48,6 +48,8 @@
 from __future__ import annotations
 import asyncio
 import base64
+import hmac
+import secrets
 import collections
 import datetime
 import html
@@ -351,6 +353,8 @@ CUSTOM_EVENT_GAP = 10.
 CUSTOM_EVENT_PENDING = 20
 MACRO_SEP = " || "
 MACRO_LEVELS = ("min", "low", "default", "high", "max")
+# Incoming webhooks: POST here with ?key=<the webhook's key>
+HOOK_ENDPOINT = "/server/pushraker/hook"
 # A picture another program sends with a notification (base64): at most this
 # big, decoded
 API_PICTURE_MAX = 10 * 1024 * 1024
@@ -1081,7 +1085,7 @@ class PushNotifications:
                         ("codemirror", ["GET", "POST"], self._ep_codemirror),
                         ("codemirror_js", ["GET"], self._ep_codemirror_js),
                         ("status", ["GET"], self._ep_status),
-                        ("notify", ["POST"], self._ep_notify),
+                        ("hooks", ["GET", "POST"], self._ep_hooks),
                         ("backup", ["POST"], self._ep_backup)):
                     try:
                         self.server.register_endpoint(
@@ -1097,6 +1101,15 @@ class PushNotifications:
                                      self._ep_page)
             except Exception as e:
                 logging.error("[pushraker] page endpoint: %s", e)
+            # Incoming webhooks: other programs send notifications with a
+            # URL of their own; its key is the only lock (no Moonraker
+            # login, so a program outside the network can use it)
+            try:
+                compat.register_open(self.server, HOOK_ENDPOINT,
+                                     self._ep_hook)
+            except Exception as e:
+                logging.error("[pushraker] incoming webhook endpoint: %s",
+                              e)
             self._spawn(self._watch_settings())
             self._spawn(self._custom_watch())
             self._spawn(self._cm_follow())
@@ -1133,7 +1146,7 @@ class PushNotifications:
                     "spoolman_url", "filament_low_percent",
                     "filament_low_grams", "filament_unknown", "driver_temp",
                     "web_ui_url", "camera_url", "macro_priority",
-                    "error_index_url", "console"):
+                    "error_index_url", "console", "external_gcode"):
             v = config.get(key, None)
             if v is not None:
                 out[key] = str(v)
@@ -1263,6 +1276,11 @@ class PushNotifications:
             self.error_index_url = opts["error_index_url"]
         # RESPOND PREFIX=notify MSG="title || message || priority"
         self.macro_priority: str = get("macro_priority", "default")
+        # External notifications from G-code and macros (RESPOND
+        # PREFIX=notify, notify_custom): allowed unless turned off; the
+        # incoming webhooks are separate
+        self.external_gcode: bool = get(
+            "external_gcode", "true").strip().lower() in ("true", "1", "yes")
         # Time-left method: "" means the printer's default
         self.time_left_method: str = get("time_left", "")
         logging.info("[pushraker] enabled: %s", ", ".join(
@@ -3588,7 +3606,8 @@ class PushNotifications:
                     else "condition", **CUSTOM_SAMPLES.get(mode, {})}
         if key == "macro":
             return {"title": "Bed ready", "message": "60 °C, levelled",
-                    "priority": "default"}
+                    "priority": "default", "source": cfgmod.GCODE_SOURCE,
+                    "webhook": False}
         if key == "calibration":
             return {"calibration": {"name": "Bed levelling",
                                     "result": "complete",
@@ -5392,6 +5411,11 @@ class PushNotifications:
                 why = line[len(PAUSE_PREFIX):].strip()
                 self._pause_said = (time.monotonic(), why) if why else None
                 continue
+            if line.startswith((CUSTOM_PREFIX, MACRO_PREFIX)) and \
+                    not self.external_gcode:
+                self._skip("macro", "G-code and macros may not send "
+                           "notifications (settings)")
+                continue
             if line.startswith(CUSTOM_PREFIX):
                 rest = line[len(CUSTOM_PREFIX):].strip()
                 m = RX_CUSTOM_CALL.fullmatch(rest)
@@ -5408,10 +5432,18 @@ class PushNotifications:
                 c = next((c for c in customs
                           if c["name"].lower() == name), None)
                 if c is None:
+                    # No such custom notification: the external
+                    # notification, so the message isn't lost
                     logging.info("[pushraker] notify_custom: no custom "
                                  "notification named %s", name)
+                    rid = f"macro_{self.macro_priority}"
+                    if rid in self.rows:
+                        self._spawn(self._macro(rid, name, extra,
+                                                self.macro_priority))
                     continue
-                self._spawn(self._send_custom(c, "gcode", extra))
+                self._spawn(self._send_custom(
+                    c, "gcode", extra,
+                    {"source": cfgmod.GCODE_SOURCE, "webhook": False}))
                 continue
             if not line.startswith(MACRO_PREFIX):
                 continue
@@ -5804,7 +5836,8 @@ class PushNotifications:
 
     async def _macro(self, rid: str, title: str, message: str,
                      priority: str, image: Optional[str] = None,
-                     picture: Optional[str] = None) -> None:
+                     picture: Optional[str] = None,
+                     source: str = "") -> None:
         """A notification from G-code. Its title and message may hold Jinja
         of their own (in a Klipper macro written inside {% raw %} ...
         {% endraw %}, so Klipper passes it on): rendered here, with the same
@@ -5848,33 +5881,51 @@ class PushNotifications:
             filename=self._job_filename if self._job_active else "",
             snapshot=picture, snapshot_ready=bool(picture),
             key="macro", event={"title": title, "message": message or None,
-                                "priority": priority}, sets=sets)
+                                "priority": priority,
+                                "source": source or cfgmod.GCODE_SOURCE,
+                                "webhook": bool(source)}, sets=sets)
 
-    async def _ep_notify(self, web_request: Any) -> Dict[str, Any]:
-        """POST /server/pushraker/notify: a notification from another
-        program, without going through Klipper. Either {title, message,
-        priority, image}, sent like a notification from G-code (the "From
-        macros and G-code" rows), or {notification: <name>, values: {...}}
-        to send one of the user's custom notifications. Answers whether
-        it was queued, and if not, why."""
+    def _hook_for(self, key: str) -> Optional[Dict[str, str]]:
+        """The incoming webhook a key belongs to (compared in constant
+        time), or None."""
+        found = None
+        for h in (self.settings or {}).get("hooks") or []:
+            if hmac.compare_digest(h["key"].encode(), key.encode()):
+                found = h
+        return found
+
+    async def _ep_hook(self, web_request: Any) -> Dict[str, Any]:
+        """POST /server/pushraker/hook?key=<key>: a notification from
+        another program, through its incoming webhook. Either {title,
+        message, priority, image}, sent as an external notification, or
+        {notification: <name>, values: {...}} to send one of the custom
+        notifications (an unknown name: the external notification
+        instead). event.source is the webhook's name. Answers whether it
+        was queued, and if not, why."""
         args = dict(web_request.get_args())
+        hook = self._hook_for(str(args.pop("key", "") or ""))
+        if hook is None:
+            raise self.server.error("unknown key", 401)
+        source = hook["name"]
         name = str(args.get("notification") or "").strip()
         if name:
             customs = (self.settings or {}).get("custom") or []
             c = next((c for c in customs
                       if c["name"].lower() == name.lower()), None)
-            if c is None:
-                raise self.server.error(
-                    f"no custom notification named {name}", 404)
             values = args.get("values") or {}
             if not isinstance(values, dict):
                 raise self.server.error("values must be an object", 400)
-            rid = cfgmod.custom_rid(c["name"])
-            if rid not in self.rows:
-                return {"queued": False, "notification": rid,
-                        "why": "this notification is off"}
-            self._spawn(self._send_custom(c, "api", values=dict(values)))
-            return {"queued": True, "notification": rid}
+            if c is not None:
+                rid = cfgmod.custom_rid(c["name"])
+                if rid not in self.rows:
+                    return {"queued": False, "notification": rid,
+                            "why": "this notification is off"}
+                self._spawn(self._send_custom(
+                    c, "webhook", values=dict(values, source=source,
+                                              webhook=True)))
+                return {"queued": True, "notification": rid}
+            # Unknown: the external notification, titled with the name
+            args.setdefault("title", name)
         title = str(args.get("title") or "").strip()
         if not title:
             raise self.server.error("a title is required", 400)
@@ -5887,8 +5938,7 @@ class PushNotifications:
         rid = f"macro_{priority}"
         if rid not in self.rows:
             return {"queued": False, "notification": rid,
-                    "why": f"{priority} notifications from macros and "
-                           "G-code are off"}
+                    "why": f"{priority} external notifications are off"}
         image = str(args.get("image") or "").strip()
         choice, picture = None, None
         if image in ("camera", "none"):
@@ -5900,8 +5950,44 @@ class PushNotifications:
             except ValueError as e:
                 raise self.server.error(f"image: {e}", 400)
         self._spawn(self._macro(rid, title, message, priority,
-                                image=choice, picture=picture))
+                                image=choice, picture=picture,
+                                source=source))
         return {"queued": True, "notification": rid}
+
+    async def _ep_hooks(self, web_request: Any) -> Dict[str, Any]:
+        """The incoming webhooks, for the settings page: GET lists them
+        (name, key); POST {add: name} makes one with a new random key,
+        {delete: name} removes one. Kept in pushraker.secrets."""
+        assert self.store is not None
+        hooks = list((self.settings or {}).get("hooks") or [])
+        if web_request.get_action() == "POST":
+            args = dict(web_request.get_args())
+            add = str(args.get("add") or "").strip()
+            drop = str(args.get("delete") or "").strip()
+            if add:
+                if not cfgmod.RX_HOOK_NAME.fullmatch(add):
+                    raise self.server.error(
+                        "A name of letters, digits, spaces, . _ or -, up "
+                        "to 40 characters", 400)
+                if add.lower() == cfgmod.GCODE_SOURCE or any(
+                        h["name"].lower() == add.lower() for h in hooks):
+                    raise self.server.error(
+                        f"There is already one named {add}", 400)
+                hooks.append({"name": add,
+                              "key": secrets.token_urlsafe(30)})
+            elif drop:
+                hooks = [h for h in hooks
+                         if h["name"].lower() != drop.lower()]
+            else:
+                raise self.server.error("Nothing to do", 400)
+            s = dict(self.settings or {}, hooks=hooks)
+            try:
+                self.store.save(s)
+            except (OSError, cfgmod.SecretsNotRestored) as e:
+                raise self.server.error(f"Could not save: {e}", 500)
+            self.settings = s
+        return {"path": HOOK_ENDPOINT,
+                "hooks": [dict(h) for h in hooks]}
 
     @staticmethod
     def _api_picture(data: str) -> str:
