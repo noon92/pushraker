@@ -105,6 +105,20 @@ CONSOLE = []
 pn.PAUSE_SNAPSHOT_DELAY = 0.1
 pn.FILAMENT_POLL = 0.2
 pn.SEND_GAP = {}       # tested on its own in test_send_gap
+# The machine's uptime and boot ID: long up (no Printer on) unless a test
+# says otherwise (test_printer_on)
+pn.UPTIME_PATH = os.path.join(WORK, "uptime")
+pn.BOOT_ID_PATH = os.path.join(WORK, "boot_id")
+
+
+def set_boot(uptime, boot_id="boot-1"):
+    with open(pn.UPTIME_PATH, "w") as f:
+        f.write(f"{uptime} 0.00\n")
+    with open(pn.BOOT_ID_PATH, "w") as f:
+        f.write(boot_id + "\n")
+
+
+set_boot(100000.)
 
 STATE = {}
 GCODE = []
@@ -1375,6 +1389,93 @@ async def test_file_pauses():
         JobEvent.COMPLETE, {}, ps("complete"))
 
 
+async def test_pause_reason():
+    print("Print paused: why, when something says so")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"paused": [("ntfy", ntfy, False)]})
+
+    async def pause():
+        log.clear()
+        STATE["print_stats"] = ps("paused")
+        await server.handlers["job_state:state_changed"](
+            JobEvent.PAUSED, {}, STATE["print_stats"])
+        await asyncio.sleep(3.6)
+        STATE["print_stats"] = ps("printing")
+        await server.handlers["job_state:state_changed"](
+            JobEvent.RESUMED, {}, STATE["print_stats"])
+        return log[0] if log else {}
+
+    STATE["filament_switch_sensor filament_sensor"] = {
+        "filament_detected": True, "enabled": True}
+    STATE["AFC"] = {"message": {"message": "", "type": ""},
+                    "error_state": False}
+    await start_job(server)
+    await asyncio.sleep(0.3)
+    e = await pause()
+    check("unknown: the plain paused notification, nothing added",
+          e.get("title") == "⏸️ U1 paused" and e.get("body") == "Benchy",
+          e)
+    server.handlers["server:gcode_response"](
+        "notify_pause Lane 2 ran out.")
+    check("...a notify_pause line isn't a console event",
+          not [x for x in CONSOLE if "Lane 2" in x])
+    STATE["filament_switch_sensor filament_sensor"]["filament_detected"] \
+        = False
+    e = await pause()
+    check("a macro said why (notify_pause): first, as said",
+          e.get("body") == "Benchy\nWhy: Lane 2 ran out.", e)
+    e = await pause()
+    check("...used once; then the runout sensor without filament, named",
+          e.get("body") == "Benchy\nWhy: Filament ran out "
+          "(filament_sensor).", e)
+    STATE["filament_switch_sensor filament_sensor"]["enabled"] = False
+    STATE["AFC"] = {"message": {"message": "Runout triggered for lane lane2 "
+                                "and runout lane is not setup",
+                                "type": "error"}, "error_state": True}
+    e = await pause()
+    check("a sensor that is off doesn't count; AFC's error",
+          e.get("body") == "Benchy\nWhy: Runout triggered for lane lane2 "
+          "and runout lane is not setup.", e)
+    STATE["AFC"] = {"message": {"message": "Lane loaded", "type": "info"},
+                    "error_state": False}
+    server.handlers["server:gcode_response"](
+        "!! Move out of range: 10.000 500.000 2.000 [100.000]")
+    e = await pause()
+    check("AFC's info message doesn't count; a Klipper error just before",
+          e.get("body") == "Benchy\nWhy: Move out of range: 10.000 "
+          "500.000 2.000 [100.000].", e)
+    c._console_errors.clear()
+    c._console_errors.append((time.monotonic() - 60, "Old error"))
+    server.handlers["server:gcode_response"]("notify_pause " + "x" * 300)
+    c._pause_said = (time.monotonic() - 120, "too old")
+    e = await pause()
+    check("an old console error or an old notify_pause: unknown",
+          e.get("body") == "Benchy", e)
+    server.handlers["server:gcode_response"]("notify_pause " + "x" * 300)
+    e = await pause()
+    check("...a long reason is cut",
+          len(e.get("body", "")) < 220 and "…" in e.get("body", ""), e)
+    # A sensor without filament when the job started (nothing loaded on
+    # purpose, as on a FLSUN T1 test): not "ran out"
+    await server.handlers["job_state:state_changed"](
+        JobEvent.COMPLETE, {}, ps("complete"))
+    STATE["filament_switch_sensor filament_sensor"] = {
+        "filament_detected": False, "enabled": True}
+    STATE["AFC"] = {"message": {"message": "", "type": ""},
+                    "error_state": False}
+    await start_job(server)
+    await asyncio.sleep(0.3)
+    e = await pause()
+    check("a sensor already without filament at the job's start: unknown",
+          e.get("body") == "Benchy", e)
+    STATE.pop("filament_switch_sensor filament_sensor", None)
+    STATE.pop("AFC", None)
+    await server.handlers["job_state:state_changed"](
+        JobEvent.COMPLETE, {}, ps("complete"))
+
+
 async def test_upcoming_pause():
     print("Upcoming pause: N layers before each pause in the file")
     reset_world()
@@ -1639,6 +1740,28 @@ async def test_file_mode():
     await server.handlers["server:klippy_ready"]()
     check("the hooks are set again after a Klipper restart",
           any("VARIABLE=complete VALUE=2" in g for g in GCODE), GCODE)
+    # With _NTFY_HOOKS_SET in Klipper: one line, only for the values
+    # Klipper doesn't have already
+    real_list = Klippy.get_object_list
+
+    async def with_set(self, default=None):
+        return await real_list(self) + ["gcode_macro _NTFY_HOOKS_SET"]
+    Klippy.get_object_list = with_set
+    have = dict(c.hook_values)
+    STATE["gcode_macro _NTFY_HOOKS"] = dict(have, complete=0)
+    GCODE.clear()
+    c.hook_values = {}
+    await c._push_hooks()
+    check("...in one _NTFY_HOOKS_SET line, only what Klipper doesn't have",
+          GCODE == ["_NTFY_HOOKS_SET COMPLETE=2"], GCODE)
+    STATE["gcode_macro _NTFY_HOOKS"] = have
+    GCODE.clear()
+    c.hook_values = {}
+    await c._push_hooks()
+    check("...nothing at all when Klipper has every value", GCODE == [],
+          GCODE)
+    Klippy.get_object_list = real_list
+    del STATE["gcode_macro _NTFY_HOOKS"]
     # A hand edit: picked up by the watcher
     with open(os.path.join(WORK, "data", "config", "pushraker.conf"), "a") as f:
         f.write("name: Edited\n")
@@ -2901,6 +3024,9 @@ async def test_web_pages():
           "provider === 'discord_dm'" in page
           and "el('nt-dc-card').checked = !!data.discord_card" in page
           and "discord_card: el('nt-dc-card').checked" in page)
+    check("...the printer's name in the page header and the browser tab",
+          "'Push notifications' + (n ? ' - ' + n : '')" in page
+          and "document.title = n ?" in page)
     from pushraker import printers as _pr
     check("printer profiles: the Hi's Fluidd, the U1's web UI, none for "
           "a generic printer",
@@ -3973,6 +4099,20 @@ async def test_console():
               'Sent notification "✅ U1 complete" to email, with picture',
               '!! Failed to send notification "✅ U1 complete" to ntfy '
               '(error: RuntimeError), attempt 4/4'], (ok, CONSOLE))
+    # The Klipper console setting: only the failures, or nothing
+    for mode, want in (("failures", [
+            '!! Failed to send notification "✅ U1 complete" to ntfy '
+            '(error: RuntimeError), attempt 4/4']), ("none", [])):
+        log3 = []
+        server, c = make({"console": mode}, {"complete": [
+            ("ntfy", Boom(log3, "ntfy"), False),
+            ("email", FakeService(log3, "email"), True)]})
+        CONSOLE.clear()
+        await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
+        await asyncio.sleep(0.3)
+        check(f"console: {mode}: " + ("only the failed sends"
+                                      if want else "no lines at all"),
+              CONSOLE == want, CONSOLE)
     check("short causes", [pn.short_cause([m]) for m in (
         "Failed to send ntfy notification to topic 'u1': Unauthorized, "
         "error=401.", "Socket Exception: (535, b'5.7.8 Username and "
@@ -4260,6 +4400,68 @@ async def test_driver_hot():
     hot = [e for e in log if "driver" in e["title"]]
     check("after a pause it can warn again", len(hot) == 2
           and "X driver: 109 °C (alert" in hot[1]["body"], len(hot))
+
+
+async def test_printer_on():
+    print("Printer on (once per boot), Klipper restarted")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    rows = {"printer_on": [("ntfy", ntfy, False)],
+            "klipper_restart": [("ntfy", ntfy, False)]}
+    try:
+        set_boot(75.)
+        server, c = make({}, rows)
+        ready = server.handlers["server:klippy_ready"]
+        await ready()
+        await asyncio.sleep(0.3)
+        check("first Klipper ready after boot: Printer on, with the uptime",
+              [(e["title"], e["body"]) for e in log]
+              == [("🟢 U1 is on", "The printer booted 1 min 15 s ago.")],
+              log)
+        log.clear()
+        await ready()
+        await asyncio.sleep(0.3)
+        check("a later ready (Klipper restarted): Klipper restarted",
+              [(e["title"], e["body"]) for e in log]
+              == [("🔄 U1 Klipper restarted", "The printer is ready again.")],
+              log)
+        # Moonraker restarts soon after boot: the same boot, no second one
+        log.clear()
+        server2, c2 = make({}, rows)
+        with open(c._low_path, "w") as f:
+            json.dump({"boot": "boot-1"}, f)
+        await server2.handlers["server:klippy_ready"]()
+        await asyncio.sleep(0.3)
+        check("...not again when Moonraker restarts in the same boot",
+              log == [], log)
+        # A new boot: sent again, and the boot is remembered
+        set_boot(40., "boot-2")
+        server3, c3 = make({}, rows)
+        await server3.handlers["server:klippy_ready"]()
+        await asyncio.sleep(0.3)
+        saved = json.load(open(c3._low_path))
+        check("...after the next boot it comes again (40 s)",
+              [e["body"] for e in log] == ["The printer booted 40 s ago."]
+              and saved.get("boot") == "boot-2", (log, saved))
+        # Moonraker started long after boot (an update): nothing
+        log.clear()
+        set_boot(5000., "boot-3")
+        server4, c4 = make({}, rows)
+        await server4.handlers["server:klippy_ready"]()
+        await asyncio.sleep(0.3)
+        check("...nothing when Moonraker starts long after boot", log == [],
+              log)
+        # Row off: the boot is still remembered (no late notice when it is
+        # turned on)
+        set_boot(30., "boot-4")
+        server5, c5 = make({}, {})
+        await server5.handlers["server:klippy_ready"]()
+        await asyncio.sleep(0.3)
+        check("...row off: nothing sent, the boot remembered", log == []
+              and json.load(open(c5._low_path)).get("boot") == "boot-4", log)
+    finally:
+        set_boot(100000.)
 
 
 async def test_bed_cooled():
@@ -4832,6 +5034,104 @@ async def test_more_notifications():
           and log[-1]["body"].startswith("Big_part\nPrint interrupted"),
           log and log[-1])
     STATE.pop("webhooks", None)
+
+
+async def test_print_recovery():
+    """Power loss recovery on firmwares with their own record of the
+    interrupted print job: Kiln OS (ad5x_resume), the FLSUN T1
+    (save_variables), Zmod (klipper_data.json)."""
+    print("Print recovery: Kiln OS, FLSUN T1, Zmod")
+    from pushraker.printers import recovery as rc
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"power_loss": [("ntfy", ntfy, False)]})
+    pn.PL_CAMERA_WAIT = 0.
+    real_zmod = rc.ZMOD_RESTORE
+    zdir = os.path.join(WORK, "mod_data")
+    rc.ZMOD_RESTORE = os.path.join(zdir, "klipper_data.json")
+    try:
+        # A plain printer: none, the row stays unavailable
+        c.printer = pn.printers.Printer(["print_stats", "save_variables"])
+        STATE["save_variables"] = {"variables": {"other": 1}}
+        await c.printer.find_recovery(c._query)
+        check("a plain printer: no recovery, Power loss recovery "
+              "unavailable", c.printer.recovery == ""
+              and "power_loss" in c.printer.rows_unavailable,
+              c.printer.recovery)
+        # Kiln OS
+        c.printer = pn.printers.Printer(["print_stats", "ad5x_resume"])
+        await c.printer.find_recovery(c._query)
+        check("Kiln OS: found by its ad5x_resume object, the row available",
+              c.printer.recovery == "kiln"
+              and "power_loss" not in c.printer.rows_unavailable,
+              c.printer.recovery)
+        STATE["ad5x_resume"] = {"available": False}
+        log.clear()
+        await c._check_interrupted()
+        check("...nothing when there is nothing to resume", not log, log)
+        STATE["ad5x_resume"] = {"available": True, "z": 12.4,
+                                "file": "/data/gcodes/Big_part.gcode"}
+        await c._check_interrupted()
+        check("...the file, the height and RESUME_INTERRUPTED",
+              log and log[-1]["title"] == "🔌 U1 power loss"
+              and log[-1]["body"] == "Big_part\nPrint interrupted by power "
+              "loss or a crash at Z 12.40 mm. Resume it with "
+              "RESUME_INTERRUPTED CONFIRM=1. Don't move the bed or the "
+              "toolhead first.", log and log[-1])
+        STATE.pop("ad5x_resume")
+        # The FLSUN T1: was_interrupted in save_variables
+        c.printer = pn.printers.Printer(["print_stats", "save_variables"])
+        STATE["save_variables"] = {"variables": {
+            "was_interrupted": False, "sd_filename": "", "z_pos": 0}}
+        await c.printer.find_recovery(c._query)
+        check("FLSUN T1: found by was_interrupted in save_variables",
+              c.printer.recovery == "flsun", c.printer.recovery)
+        log.clear()
+        await c._check_interrupted()
+        check("...nothing when it wasn't interrupted", not log, log)
+        STATE["save_variables"] = {"variables": {
+            "was_interrupted": True, "sd_filename": "/gcodes/Vase.gcode",
+            "z_pos": 50.123, "print_duration": 3900.}}
+        await c._check_interrupted()
+        check("...the file, the height, the print time and the screen",
+              log and log[-1]["body"] == "Vase\nPrint interrupted by power "
+              "loss or a crash at Z 50.12 mm after 1h 05m. The printer's "
+              "screen offers to resume it. Don't move the bed or the "
+              "toolhead first.", log and log[-1])
+        STATE.pop("save_variables")
+        # Zmod: its mod_data folder, the record only after a cut-off print
+        os.makedirs(zdir, exist_ok=True)
+        c.printer = pn.printers.Printer(["print_stats"])
+        await c.printer.find_recovery(c._query)
+        check("Zmod: found by its mod_data folder",
+              c.printer.recovery == "zmod", c.printer.recovery)
+        log.clear()
+        await c._check_interrupted()
+        check("...nothing without klipper_data.json (the print ended)",
+              not log, log)
+        with open(rc.ZMOD_RESTORE, "w") as f:
+            json.dump({"file_params": {"file_path": "/data/Cube.gcode"},
+                       "position": [100, 100, 3.2]}, f)
+        await c._check_interrupted()
+        check("...the file, the height and ZRESTORE",
+              log and log[-1]["body"] == "Cube\nPrint interrupted by power "
+              "loss or a crash at Z 3.20 mm. Resume it with ZRESTORE (or "
+              "the prompt on the screen). Don't move the bed or the "
+              "toolhead first.", log and log[-1])
+        with open(rc.ZMOD_RESTORE, "w") as f:
+            f.write("not json")
+        log.clear()
+        await c._check_interrupted()
+        check("...an unreadable record: nothing sent", not log, log)
+        # A profile with its own (the U1): left as it is
+        u1 = pn.printers.SnapmakerU1(["print_stats", "ad5x_resume"])
+        await u1.find_recovery(c._query)
+        check("the U1 keeps its own recovery", u1.recovery == ""
+              and "power_loss" not in u1.rows_unavailable, u1.recovery)
+    finally:
+        rc.ZMOD_RESTORE = real_zmod
+        shutil.rmtree(zdir, ignore_errors=True)
 
 
 async def test_template_variants():
@@ -6158,8 +6458,8 @@ async def run_component_tests():
               test_fault_dedup, test_same_preparation_everywhere,
               test_discord_status_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console,
-              test_driver_hot, test_bed_cooled, test_pushraker_values,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console,
+              test_driver_hot, test_printer_on, test_bed_cooled, test_pushraker_values,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures, test_codemirror,
@@ -6167,7 +6467,8 @@ async def run_component_tests():
               test_creality_layers, test_missing_hardware_rows,
               test_backup_from, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes,
               test_header_thumbnail, test_file_metadata,
-              test_printer_camera_route, test_camera_error_line):
+              test_printer_camera_route, test_camera_error_line,
+              test_print_recovery):
         try:
             await t()
         except Exception as e:  # report and carry on
