@@ -45,7 +45,7 @@ server), and/or to a webhook for home automation.
 | ⚠️ Error | Camera | Faults that pause or stop a print, e.g. filament runout or a dirty bed |
 | ⚠️ Warning | Camera | Faults that don't stop a print, e.g. a toolhead contact warning |
 | 🛑 Klipper shutdown | Camera | Heater, thermistor and MCU faults, emergency stop |
-| 🔌 Power loss recovery | Camera | Sent after boot when an interrupted print can be resumed, with a photo of the part (the camera gets up to 45 seconds to start) |
+| 🔌 Power loss recovery | Camera | Sent after boot when an interrupted print can be resumed, with a photo of the part (the camera gets up to 45 seconds to start). On Zmod, Kiln OS and the FLSUN T1 it also gives the height, the print time (T1) and how to resume there |
 | 🌡️ Driver running hot | Camera | When the X or Y stepper driver reaches the set temperature (default 105 °C; TMC2240 and TMC5160 drivers report their own temperature; the TMC2240 warns itself at 120 °C). Once per print job, and again after a pause, so a print job paused for the heat and resumed can warn a second time, while a driver hovering at the limit doesn't send one after another. Shows both drivers' temperatures |
 | 🟢 Printer on | None | When Klipper is ready after the printer was switched on: "The printer booted 1 min 15 s ago." Once per boot, within 10 minutes of it; a Moonraker restart or an update later on sends nothing |
 | 🔄 Klipper restarted | None | Off by default. When Klipper is ready again after a restart (`RESTART`, `FIRMWARE_RESTART`, a config save) |
@@ -574,6 +574,7 @@ the tree lists what each one has. For example:
 | Manual calibrations | `event.calibration.name` `.result` `.next` |
 | Driver running hot | `event.limit`, `event.drivers` (each: `name`, `temperature`, `hot`) |
 | Printer on | `event.uptime` (how long ago the printer booted, e.g. `1 min 15 s`) |
+| Power loss recovery | `event.file`; on Zmod, Kiln OS and the FLSUN T1 also `event.z` (mm, `12.40`), `event.duration` (T1 only), `event.resume` (how to resume) |
 | Bed cooled | `event.kind` (how the print ended: `complete`, `cancelled`, `error`), `event.file`, `event.limit` (the set temperature), `event.temperature`, `event.cooled_in` (how long it took) |
 | Chamber | `event.chamber.temperature` `.target`; faults: `.kind` `.stalled_minutes` `.waiting` |
 | Filament loaded / unloaded | `event.loaded`, `event.extruder`, `event.filament.name` `.grams_left` `.grams_full` `.spool_id` |
@@ -944,7 +945,7 @@ been tested on any printer.
 | Error | ✅ coded faults | ✅ | ✅ |
 | Warning (coded, print continues) | ✅ | ❌ | ❌ |
 | Klipper shutdown | ✅ | ✅ | ✅ |
-| Power loss recovery | ✅ | ❌ | ❌ |
+| Power loss recovery | ✅ | ❌ | ➖ ⁸ |
 | Driver running hot | ✅ | ❌ no reporting drivers | ➖ ⁴ |
 | Printer on, Klipper restarted | ✅ | ✅ | ✅ |
 
@@ -971,6 +972,7 @@ been tested on any printer.
 ⁵ A Moonraker webcam whose snapshot gives a picture, or a camera server found on the printer (ports 8080/8081, nginx `/webcam/`). WebRTC-only cameras need a printer profile.
 ⁶ *Print complete* and *Print cancelled* are sent from the print's end either way; the snapshot before the printer parks needs `_PRINT_END_NTFY` / `_CANCEL_PRINT_NTFY` called from your macros (`install.py --klipper` adds the macro file).
 ⁷ Fill in offers the web pages found on the printer (never Moonraker's port).
+⁸ Zmod (Flashforge AD5X, Adventurer 5M, Creator 5: its `klipper_data.json`, resume with `ZRESTORE`), Kiln OS (the `ad5x_resume` object, resume with `RESUME_INTERRUPTED CONFIRM=1`) and the FLSUN T1 (`was_interrupted` in `save_variables`, resume on its screen). Sent at the first Klippy ready within 10 minutes of boot.
 
 ## Creality Hi
 

@@ -4841,6 +4841,104 @@ async def test_more_notifications():
     STATE.pop("webhooks", None)
 
 
+async def test_print_recovery():
+    """Power loss recovery on firmwares with their own record of the
+    interrupted print job: Kiln OS (ad5x_resume), the FLSUN T1
+    (save_variables), Zmod (klipper_data.json)."""
+    print("Print recovery: Kiln OS, FLSUN T1, Zmod")
+    from pushraker.printers import recovery as rc
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"power_loss": [("ntfy", ntfy, False)]})
+    pn.PL_CAMERA_WAIT = 0.
+    real_zmod = rc.ZMOD_RESTORE
+    zdir = os.path.join(WORK, "mod_data")
+    rc.ZMOD_RESTORE = os.path.join(zdir, "klipper_data.json")
+    try:
+        # A plain printer: none, the row stays unavailable
+        c.printer = pn.printers.Printer(["print_stats", "save_variables"])
+        STATE["save_variables"] = {"variables": {"other": 1}}
+        await c.printer.find_recovery(c._query)
+        check("a plain printer: no recovery, Power loss recovery "
+              "unavailable", c.printer.recovery == ""
+              and "power_loss" in c.printer.rows_unavailable,
+              c.printer.recovery)
+        # Kiln OS
+        c.printer = pn.printers.Printer(["print_stats", "ad5x_resume"])
+        await c.printer.find_recovery(c._query)
+        check("Kiln OS: found by its ad5x_resume object, the row available",
+              c.printer.recovery == "kiln"
+              and "power_loss" not in c.printer.rows_unavailable,
+              c.printer.recovery)
+        STATE["ad5x_resume"] = {"available": False}
+        log.clear()
+        await c._check_interrupted()
+        check("...nothing when there is nothing to resume", not log, log)
+        STATE["ad5x_resume"] = {"available": True, "z": 12.4,
+                                "file": "/data/gcodes/Big_part.gcode"}
+        await c._check_interrupted()
+        check("...the file, the height and RESUME_INTERRUPTED",
+              log and log[-1]["title"] == "🔌 U1 power loss"
+              and log[-1]["body"] == "Big_part\nPrint interrupted by power "
+              "loss or a crash at Z 12.40 mm. Resume it with "
+              "RESUME_INTERRUPTED CONFIRM=1. Don't move the bed or the "
+              "toolhead first.", log and log[-1])
+        STATE.pop("ad5x_resume")
+        # The FLSUN T1: was_interrupted in save_variables
+        c.printer = pn.printers.Printer(["print_stats", "save_variables"])
+        STATE["save_variables"] = {"variables": {
+            "was_interrupted": False, "sd_filename": "", "z_pos": 0}}
+        await c.printer.find_recovery(c._query)
+        check("FLSUN T1: found by was_interrupted in save_variables",
+              c.printer.recovery == "flsun", c.printer.recovery)
+        log.clear()
+        await c._check_interrupted()
+        check("...nothing when it wasn't interrupted", not log, log)
+        STATE["save_variables"] = {"variables": {
+            "was_interrupted": True, "sd_filename": "/gcodes/Vase.gcode",
+            "z_pos": 50.123, "print_duration": 3900.}}
+        await c._check_interrupted()
+        check("...the file, the height, the print time and the screen",
+              log and log[-1]["body"] == "Vase\nPrint interrupted by power "
+              "loss or a crash at Z 50.12 mm after 1h 05m. The printer's "
+              "screen offers to resume it. Don't move the bed or the "
+              "toolhead first.", log and log[-1])
+        STATE.pop("save_variables")
+        # Zmod: its mod_data folder, the record only after a cut-off print
+        os.makedirs(zdir, exist_ok=True)
+        c.printer = pn.printers.Printer(["print_stats"])
+        await c.printer.find_recovery(c._query)
+        check("Zmod: found by its mod_data folder",
+              c.printer.recovery == "zmod", c.printer.recovery)
+        log.clear()
+        await c._check_interrupted()
+        check("...nothing without klipper_data.json (the print ended)",
+              not log, log)
+        with open(rc.ZMOD_RESTORE, "w") as f:
+            json.dump({"file_params": {"file_path": "/data/Cube.gcode"},
+                       "position": [100, 100, 3.2]}, f)
+        await c._check_interrupted()
+        check("...the file, the height and ZRESTORE",
+              log and log[-1]["body"] == "Cube\nPrint interrupted by power "
+              "loss or a crash at Z 3.20 mm. Resume it with ZRESTORE (or "
+              "the prompt on the screen). Don't move the bed or the "
+              "toolhead first.", log and log[-1])
+        with open(rc.ZMOD_RESTORE, "w") as f:
+            f.write("not json")
+        log.clear()
+        await c._check_interrupted()
+        check("...an unreadable record: nothing sent", not log, log)
+        # A profile with its own (the U1): left as it is
+        u1 = pn.printers.SnapmakerU1(["print_stats", "ad5x_resume"])
+        await u1.find_recovery(c._query)
+        check("the U1 keeps its own recovery", u1.recovery == ""
+              and "power_loss" not in u1.rows_unavailable, u1.recovery)
+    finally:
+        rc.ZMOD_RESTORE = real_zmod
+        shutil.rmtree(zdir, ignore_errors=True)
+
+
 async def test_template_variants():
     """Each notification's variants, so the default templates are checked
     against all of them (the other tests reach most; these the rest)."""
@@ -6173,7 +6271,8 @@ async def run_component_tests():
               test_creality_layers, test_missing_hardware_rows,
               test_backup_from, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes,
               test_header_thumbnail, test_file_metadata,
-              test_printer_camera_route, test_camera_error_line):
+              test_printer_camera_route, test_camera_error_line,
+              test_print_recovery):
         try:
             await t()
         except Exception as e:  # report and carry on

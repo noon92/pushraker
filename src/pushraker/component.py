@@ -108,6 +108,7 @@ from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
 from . import printers
+from .printers import recovery
 from . import templating as tp
 from . import engine as jj
 from . import defaults as dflt
@@ -3529,6 +3530,10 @@ class PushNotifications:
         if key == "cancelled":
             return {"kind": "cancelled", "file": file}
         if key == "power_loss":
+            if self.printer.recovery:
+                # Zmod, Kiln OS, the FLSUN T1: their own recovery
+                return {"file": file, "z": "12.40", "duration": "1h 05m",
+                        "resume": recovery.RESUME[self.printer.recovery]}
             return {"file": file}
         if key == "printer_on":
             return {"uptime": "1 min 12 s"}
@@ -6271,6 +6276,9 @@ class PushNotifications:
         except Exception:
             objs = []
         self.printer = printers.detect(objs)
+        # Zmod, Kiln OS, the FLSUN T1: their own print recovery (makes the
+        # Power loss recovery row available)
+        await self.printer.find_recovery(self._query)
         self._status_seen = False
         try:
             info = await kapis.get_klippy_info()
@@ -6374,8 +6382,11 @@ class PushNotifications:
         # A print that ended just before a restart: its Bed cooled
         self._spawn(self._resume_bed_watch())
         if first_ready and "power_loss" in self.rows and \
-                self.printer.power_loss_env_paths and self._booted_recently():
-            self._spawn(self._check_power_loss())
+                self._booted_recently():
+            if self.printer.power_loss_env_paths:
+                self._spawn(self._check_power_loss())
+            elif self.printer.recovery:
+                self._spawn(self._check_interrupted())
         if first_ready:
             self._spawn(self._check_printer_on())
         elif "klipper_restart" in self.rows:
@@ -7112,6 +7123,35 @@ class PushNotifications:
                          f"{shown(filename)}\n{details}" if filename else details,
                          camera_wait=PL_CAMERA_WAIT,
                          event={"file": shown(filename)})
+
+    async def _check_interrupted(self) -> None:
+        """Zmod, Kiln OS, the FLSUN T1: the print job a power cut (or a
+        crash) interrupted, from the firmware's own record, and how to
+        resume it there."""
+        try:
+            info = await self.printer.interrupted_print(self._query)
+        except Exception as e:
+            logging.warning("[pushraker] print recovery record "
+                            "unreadable: %s", e)
+            return
+        if not info:
+            return
+        filename = info["file"]
+        self._pl_file = filename
+        z = "%.2f" % info["z"] if info.get("z") is not None else ""
+        took = format_duration(info["duration"]) \
+            if info.get("duration") else ""
+        details = "Print interrupted by power loss or a crash" + \
+            (f" at Z {z} mm" if z else "") + \
+            (f" after {took}" if took else "") + \
+            f". {info['resume']} Don't move the bed or the toolhead first."
+        await self._send("power_loss", self._title("power_loss"),
+                         f"{shown(filename)}\n{details}" if filename
+                         else details,
+                         camera_wait=PL_CAMERA_WAIT,
+                         event={"file": shown(filename), "z": z,
+                                "duration": took,
+                                "resume": info["resume"]})
 
     # ---- Spoolman: filament checks ----------------------------------------
     #
