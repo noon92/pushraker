@@ -1306,12 +1306,19 @@ async def test_pause_reason():
             JobEvent.RESUMED, {}, STATE["print_stats"])
         return log[0] if log else {}
 
-    STATE["filament_switch_sensor filament_sensor"] = {
-        "filament_detected": True, "enabled": True}
+    SENSOR = "filament_switch_sensor filament_sensor"
+    STATE[SENSOR] = {"filament_detected": True, "enabled": True}
     STATE["AFC"] = {"message": {"message": "", "type": ""},
                     "error_state": False}
     await start_job(server)
     await asyncio.sleep(0.3)
+    c._runout_sensors = [SENSOR]
+
+    async def sensor(detected):
+        STATE[SENSOR]["filament_detected"] = detected
+        await c._on_status_update({SENSOR: {"filament_detected": detected}},
+                                  0.)
+    await sensor(True)
     e = await pause()
     check("unknown: the plain paused notification, nothing added",
           e.get("title") == "⏸️ U1 paused" and e.get("body") == "Benchy",
@@ -1320,31 +1327,57 @@ async def test_pause_reason():
         "notify_pause Lane 2 ran out.")
     check("...a notify_pause line isn't a console event",
           not [x for x in CONSOLE if "Lane 2" in x])
-    STATE["filament_switch_sensor filament_sensor"]["filament_detected"] \
-        = False
+    await sensor(False)
     e = await pause()
     check("a macro said why (notify_pause): first, as said",
           e.get("body") == "Benchy\nWhy: Lane 2 ran out.", e)
     e = await pause()
-    check("...used once; then the runout sensor without filament, named",
+    check("...used once; then the runout sensor that just ran out, named",
           e.get("body") == "Benchy\nWhy: Filament ran out "
           "(filament_sensor).", e)
-    STATE["filament_switch_sensor filament_sensor"]["enabled"] = False
+    c._runout_at[SENSOR] -= 60
+    e = await pause()
+    check("a sensor that ran out long before the pause (or empty all "
+          "along, as an MMU's sensors are in normal use): unknown",
+          e.get("body") == "Benchy", e)
+    await sensor(True)
+    await sensor(False)
+    await sensor(True)
+    e = await pause()
+    check("...one that ran out and has filament again: unknown",
+          e.get("body") == "Benchy", e)
+    await sensor(False)
+    STATE[SENSOR]["enabled"] = False
     STATE["AFC"] = {"message": {"message": "Runout triggered for lane lane2 "
                                 "and runout lane is not setup",
                                 "type": "error"}, "error_state": True}
     e = await pause()
-    check("a sensor that is off doesn't count; AFC's error",
+    check("AFC's error, before a sensor",
           e.get("body") == "Benchy\nWhy: Runout triggered for lane lane2 "
           "and runout lane is not setup.", e)
     STATE["AFC"] = {"message": {"message": "Lane loaded", "type": "info"},
                     "error_state": False}
+    e = await pause()
+    check("a sensor that is off doesn't count", e.get("body") == "Benchy", e)
+    c._hh_on = True
+    STATE["mmu"] = {"reason_for_pause": "Clog detected on gate 2",
+                    "is_paused": True, "print_state": "pause_locked"}
+    STATE[SENSOR]["enabled"] = True
+    e = await pause()
+    check("Happy Hare's own reason, before a sensor that ran out",
+          e.get("body") == "Benchy\nWhy: Clog detected on gate 2.", e)
+    STATE["mmu"] = {"reason_for_pause": "Old reason", "is_paused": False,
+                    "print_state": "printing"}
+    c._runout_at.clear()
     server.handlers["server:gcode_response"](
         "!! Move out of range: 10.000 500.000 2.000 [100.000]")
     e = await pause()
-    check("AFC's info message doesn't count; a Klipper error just before",
+    check("...not when Happy Hare isn't paused; AFC's info message doesn't "
+          "count; a Klipper error just before",
           e.get("body") == "Benchy\nWhy: Move out of range: 10.000 "
           "500.000 2.000 [100.000].", e)
+    c._hh_on = False
+    STATE.pop("mmu", None)
     c._console_errors.clear()
     c._console_errors.append((time.monotonic() - 60, "Old error"))
     server.handlers["server:gcode_response"]("notify_pause " + "x" * 300)
@@ -1356,20 +1389,7 @@ async def test_pause_reason():
     e = await pause()
     check("...a long reason is cut",
           len(e.get("body", "")) < 220 and "…" in e.get("body", ""), e)
-    # A sensor without filament when the job started (nothing loaded on
-    # purpose, as on a FLSUN T1 test): not "ran out"
-    await server.handlers["job_state:state_changed"](
-        JobEvent.COMPLETE, {}, ps("complete"))
-    STATE["filament_switch_sensor filament_sensor"] = {
-        "filament_detected": False, "enabled": True}
-    STATE["AFC"] = {"message": {"message": "", "type": ""},
-                    "error_state": False}
-    await start_job(server)
-    await asyncio.sleep(0.3)
-    e = await pause()
-    check("a sensor already without filament at the job's start: unknown",
-          e.get("body") == "Benchy", e)
-    STATE.pop("filament_switch_sensor filament_sensor", None)
+    STATE.pop(SENSOR, None)
     STATE.pop("AFC", None)
     await server.handlers["job_state:state_changed"](
         JobEvent.COMPLETE, {}, ps("complete"))
