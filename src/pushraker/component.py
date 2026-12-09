@@ -377,7 +377,7 @@ NOTIFY_TYPES = {"complete": "success", "object_complete": "success",
                 "file_pause": "warning",
                 "filament_low": "warning", "spool_switch": "warning",
                 "slot_empty": "warning"}
-# The Discord status card's state for the notifications that report one
+# The status card's state (Discord and email) for the notifications that report one
 # before Klipper shows it (the print-end hooks run while it says printing)
 CARD_ROW_STATE = {"complete": "complete", "cancelled": "cancelled",
                   "error": "error", "shutdown": "error",
@@ -1131,7 +1131,6 @@ class PushNotifications:
                     "timezone", "min_level", "settle_time", "repeat_interval",
                     "spoolman_url", "filament_low_percent",
                     "filament_low_grams", "filament_unknown", "driver_temp",
-                    "discord_card",
                     "web_ui_url", "camera_url", "macro_priority",
                     "error_index_url", "console"):
             v = config.get(key, None)
@@ -1246,10 +1245,6 @@ class PushNotifications:
         # ("amount unknown"); off for people who don't track weights
         self.filament_unknown: bool = get(
             "filament_unknown", "true").strip().lower() in ("true", "1", "yes")
-        # Discord: the printer's state as fields under the text (status,
-        # temperatures, progress, ETA, layer, file)
-        self.discord_card: bool = get(
-            "discord_card", "false").strip().lower() in ("true", "1", "yes")
         # The option is driver_temp: driver_hot is the row
         self.driver_hot: float = num(
             "driver_temp", DRIVER_HOT_DEFAULT, 40., 150.)
@@ -2524,6 +2519,14 @@ class PushNotifications:
         topic = str(cv.get("topic", tv.get("topic", "")) or "").strip()
         if cfgmod.RX_TOPIC.fullmatch(topic):
             sets["topic"] = topic
+        # {% set card = false %}: no status card on this one
+        card = cv.get("card", tv.get("card"))
+        if card is not None:
+            on = str(card).strip().lower()
+            if on in ("true", "yes", "on", "1"):
+                sets["card"] = "true"
+            elif on in ("false", "no", "off", "0", "none", ""):
+                sets["card"] = "false"
         return self._one_line(t), c, sets
 
     async def _resolver(self, tokens: Sequence[tp.Token],
@@ -3179,7 +3182,14 @@ class PushNotifications:
                                 "its time zone. weekday_number: 1 Monday to "
                                 "7 Sunday; timestamp: Unix seconds.",
                                 "formats": tp.format_options(tv["clock"]),
-                                "children": parts}]})
+                                "children": parts}, {
+                                "name": "card", "expr": "event.card",
+                                "hint": "yes / no",
+                                "info": "Yes in the version sent with the "
+                                "status card (Discord, email), so the text "
+                                "can leave out what the card shows: {% if "
+                                "not event.card %}, ETA {{ job.time.eta }}"
+                                "{% endif %}."}]})
         cats.insert(len(cats) - 1, {
             "id": "pushraker", "label": "📣 pushraker",
             "info": "pushraker's settings, and what each notification sent "
@@ -4197,12 +4207,28 @@ class PushNotifications:
             if delay:
                 await asyncio.sleep(delay)
             given = sets or {}
+            built_title, built_body = title, body
             title, body, sets = await self._compose(key, title, body, event)
             # What the G-code itself added: at the end; what it set wins
             # over the template's
             if append:
                 body = self._lines(body, append)
             sets = dict(sets, **given)
+            # The status card (Discord, email): the text rendered again
+            # with event.card, so it leaves out what the card shows; a
+            # template can turn the card off ({% set card = false %})
+            card, ctitle, cbody = None, title, body
+            if rid not in NO_CARD_ROWS and \
+                    any(self._takes_card(d) for d in dests) and \
+                    self._card_on(key, sets):
+                ctitle, cbody, csets = await self._compose(
+                    key, built_title, built_body, dict(event, card=True))
+                if append:
+                    cbody = self._lines(cbody, append)
+                if self._card_on(key, dict(csets, **given)):
+                    card = await self._status_card(rid)
+                if card is None:
+                    ctitle, cbody = title, body
             topic = sets.get("topic") or self._template(key).get("topic") \
                 or ""
             if sets.get("priority") or topic:
@@ -4221,6 +4247,7 @@ class PushNotifications:
             # same, with the print's render if it has one, the text saying
             # why
             body = with_camera_error(body, path)
+            cbody = with_camera_error(cbody, path)
             attach = path or None
             if getattr(path, "why", "") and filename:
                 attach = self._thumbnail(filename)
@@ -4228,6 +4255,9 @@ class PushNotifications:
             report: List[Dict[str, Any]] = []
             try:
                 results = self._outcomes(rid, dests, await asyncio.gather(*(
+                    self._deliver(rid, d, t, [(ctitle, cbody, named)], report,
+                                  card)
+                    if card and self._takes_card(d) else
                     self._deliver(rid, d, t, [(title, body, named)], report)
                     for d, t in zip(dests, tickets)), return_exceptions=True))
                 self._mark_sent(rid, event["_at"], all(results))
@@ -4346,14 +4376,14 @@ class PushNotifications:
 
     def _prepare(
         self, rid: str, dest: Destination, title: str, body: str,
-        path: Optional[str]
+        path: Optional[str], card: Optional[Dict[str, Any]] = None
     ) -> Tuple[str, str, Dict[str, str]]:
         """Title, text and (email) headers for one destination: the same for
         every kind of notification. Email: HTML card and thread headers;
         Telegram: escaped HTML and named links; Discord: escaped Markdown and
         links."""
         if dest.email:
-            return self._email_prepare(rid, title, body, path)
+            return self._email_prepare(rid, title, body, path, card)
         body = self._fit_body(dest.channel, body)
         if dest.channel == "telegram":
             title, body = self._telegram_prepare(rid, title, body)
@@ -4394,7 +4424,8 @@ class PushNotifications:
             for para in text.split("\n\n"))
 
     def _email_prepare(
-        self, rid: str, title: str, body: str, path: Optional[str] = None
+        self, rid: str, title: str, body: str, path: Optional[str] = None,
+        card: Optional[Dict[str, Any]] = None
     ) -> Tuple[str, str, Dict[str, str]]:
         """Emails about one print go in one thread: the same subject
         (printer and file name; the notification's title moves into the
@@ -4416,10 +4447,16 @@ class PushNotifications:
             ref = f"<{thread['id']}@push-notifications.u1>"
             headers = {"In-Reply-To": ref, "References": ref}
         text = body.strip() or title
+        if card and card.get("file"):
+            # The card shows the file: not in the text as well
+            names = {str(card["file"]), str(card["file"]).rsplit("/", 1)[-1]}
+            text = "\n".join(ln for ln in text.split("\n")
+                             if ln.strip() not in names).strip("\n") or title
         if email_html is not None:
             page = email_html.render(
                 title, text, self._links(rid), NOTIFY_TYPES.get(rid, "info"),
-                os.path.basename(path) if path else None, now, self.name)
+                os.path.basename(path) if path else None, now, self.name,
+                card=card)
             return subject, page, headers
         body = self._lines(text, "", *(f"{t}: {u}" for t, u in
                                        self._links(rid)))
@@ -4509,20 +4546,22 @@ class PushNotifications:
     async def _deliver(
         self, rid: str, dest: Destination, t: Ticket,
         msgs: List[Tuple[str, str, Optional[str]]],
-        report: Optional[List[Dict[str, Any]]] = None
+        report: Optional[List[Dict[str, Any]]] = None,
+        card: Optional[Dict[str, Any]] = None
     ) -> bool:
         """Send one or more messages (title, text, image) to one
         destination, in its channel's turn. Doesn't remove the images
         (shared by destinations). Each outcome goes in `report`, for the
-        console."""
+        console. `card`: the status card (Discord, email)."""
         ok = True
-        card = None
-        if dest.channel == "discord" and self.discord_card and \
-                discord is not None and rid not in NO_CARD_ROWS:
-            card = await self._discord_card(rid)
+        # Email draws the card into its page; Discord adds it to the embed
+        # (held for discord.py while Apprise sends)
+        email_card = card if dest.email else None
+        card = card if not dest.email and dest.channel == "discord" \
+            and discord is not None else None
         for shown_title, body, path in msgs:
             title, body, headers = self._prepare(rid, dest, shown_title,
-                                                 body, path)
+                                                 body, path, email_card)
             result: Dict[str, Any] = dict(title=shown_title,
                                           channel=dest.channel)
             if card:
@@ -4546,11 +4585,24 @@ class PushNotifications:
                 report.append(result)
         return ok
 
-    async def _discord_card(self, rid: str) -> Optional[Dict[str, Any]]:
-        """The printer's state for the Discord status card (see
-        discord.card_embed); None when it can't be read. A notification
-        that means a state Klipper may not show yet (complete, cancelled,
-        paused, an error) sets it."""
+    @staticmethod
+    def _takes_card(dest: Destination) -> bool:
+        """Discord and email show the status card; the others have no
+        room for it."""
+        return bool(dest.email) or dest.channel == "discord"
+
+    def _card_on(self, key: str, sets: Dict[str, str]) -> bool:
+        """The status card for this notification: its setting (on unless
+        turned off), or what its template set."""
+        if sets.get("card") in ("true", "false"):
+            return sets["card"] == "true"
+        return bool(self._template(key).get("card", True))
+
+    async def _status_card(self, rid: str) -> Optional[Dict[str, Any]]:
+        """The printer's state for the status card (Discord:
+        discord.card_embed; email: email_html); None when it can't be
+        read. A notification that means a state Klipper may not show yet
+        (complete, cancelled, paused, an error) sets it."""
         try:
             ps = self._status["print_stats"]
             state = CARD_ROW_STATE.get(rid) or str(ps.get("state") or "")
@@ -4576,6 +4628,9 @@ class PushNotifications:
                 left = self._left_seconds(self._time_method())
                 if left is not None:
                     card["eta"] = time.time() + max(0., left)
+                    # Email: the clock time in the printer's time zone
+                    # (Discord shows each reader's own)
+                    card["eta_text"] = self._clock(max(0., left))
                 info = ps.get("info") or {}
                 card["layer"] = info.get("current_layer")
                 card["layers"] = info.get("total_layer")
@@ -4584,7 +4639,7 @@ class PushNotifications:
                 card["total_time"] = format_duration(total)
             return card
         except Exception as e:
-            logging.warning("[pushraker] Discord status card: %s", e)
+            logging.warning("[pushraker] status card: %s", e)
             return None
 
     # -- console --
