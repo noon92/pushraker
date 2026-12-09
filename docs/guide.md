@@ -569,7 +569,7 @@ the tree lists what each one has. For example:
 | Layer complete, Progress | `event.layer`, `event.progress` |
 | Upcoming pause | `event.layer` (now), `event.layers_left`, `event.layers_before` (the setting), `event.pause.number` `.layer` |
 | Print complete | `event.object.name` `.number` `.count`: an object finished (printing by object); none for the print job |
-| Print paused | `event.planned` (a pause written into the file), `event.pause.number` `.layer` `.kind` `.message` |
+| Print paused | `event.planned` (a pause written into the file), `event.pause.number` `.layer` `.kind` `.message`; any other pause: `event.reason` (why, empty when unknown), `event.reason_source` (`macro`, `runout_sensor`, `afc` or `console`), `event.reason_detail` (the sensor's name) — see [Why a print paused](#why-a-print-paused) |
 | From macros and G-code | `event.title` `event.message` `event.priority` |
 | Manual calibrations | `event.calibration.name` `.result` `.next` |
 | Driver running hot | `event.limit`, `event.drivers` (each: `name`, `temperature`, `hot`) |
@@ -730,6 +730,27 @@ repeat: change
 `evaluate`: `poll` (every 5 seconds), `layer`, `tool`, `object`,
 `excluded`, `progress` or `console`. `repeat`: `change`, `job`,
 `job_pause`, or a number of minutes.
+
+## Why a print paused
+
+A pause that isn't written into the print job's file says why, when
+something tells: "Why: Filament ran out (filament_sensor)." The first of
+these that answers:
+
+1. **A macro said so**, just before it paused (within a minute): the
+   message of `_NTFY_PAUSE_REASON MSG="Lane 2 ran out"` (in
+   `pushraker.cfg`), or of the line it writes,
+   `RESPOND PREFIX=notify_pause MSG="Lane 2 ran out"`. Used for that one
+   pause.
+2. **A runout sensor** (`filament_switch_sensor`,
+   `filament_motion_sensor`) that is on and has no filament: "Filament ran
+   out", with the sensor's name.
+3. **AFC**: its error message, when AFC is in an error state.
+4. **A Klipper error** (`!! …` in the console) in the 10 seconds before.
+
+Nothing else (a pause from the web page or the printer's screen, most
+macros): just "paused", as before. In a template: `event.reason`,
+`event.reason_source`, `event.reason_detail`.
 
 ## Notifications from macros and G-code
 
