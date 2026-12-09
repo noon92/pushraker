@@ -13,6 +13,7 @@
 # Exits non-zero if any check fails.
 
 import asyncio
+import base64
 import datetime
 import logging
 import copy
@@ -1577,7 +1578,7 @@ async def test_file_mode():
     check("file mode: endpoints registered, no rows yet",
           set(server.endpoints) == {f"/server/{b}/{p}" for b in (
               "pushraker", "push_notifications")
-              for p in ("config", "test", "objects", "preview",
+              for p in ("config", "test", "objects", "preview", "notify",
                         "preview_image", "codemirror", "codemirror_js",
                         "status", "backup")}
           | {"/server/pushraker/page"}
@@ -3677,6 +3678,87 @@ async def test_macro_notify():
           "message (a space in the title), {% if %} renders",
           got == [("high", "📣 U1 Lines", "one\ntwo"),
                   ("default", "📣 U1 T U", "yes")], got)
+
+
+async def test_api_notify():
+    """POST /server/pushraker/notify: a notification from another program,
+    not through Klipper; or one of the user's custom notifications."""
+    print("Notifications from other programs: /server/pushraker/notify")
+    reset_world()
+    log = []
+    fakes = {p: FakeService(log, p) for p in ("default", "high")}
+    server, c = make({}, {f"macro_{p}": [("ntfy", f, False)]
+                          for p, f in fakes.items()})
+    c.rows = {k: ("none", v[1]) for k, v in c.rows.items()}
+    ep = c._ep_notify
+    r1 = await ep(WebRequest("POST", {"title": "Possible spaghetti",
+                                      "message": "Box Riser, layer 352",
+                                      "priority": "high"}))
+    r2 = await ep(WebRequest("POST", {"title": "Only a title"}))
+    await asyncio.sleep(0.4)
+    got = [(e["channel"], e["title"], e["body"]) for e in log]
+    check("title, message, priority; priority optional",
+          got == [("high", "📣 U1 Possible spaghetti", "Box Riser, layer 352"),
+                  ("default", "📣 U1 Only a title", "📣 U1 Only a title")]
+          and r1 == {"queued": True, "notification": "macro_high"}
+          and r2["queued"], (got, r1, r2))
+    for args, want in (({}, "a title is required"),
+                       ({"title": "x", "priority": "urgent"}, "priority"),
+                       ({"title": "x", "image": "not a picture!"}, "image")):
+        try:
+            await ep(WebRequest("POST", args))
+            check(f"refused: {want}", False)
+        except server.error as e:
+            check(f"refused: {want}", want in str(e), str(e))
+    r = await ep(WebRequest("POST", {"title": "x", "priority": "max"}))
+    check("a priority whose row is off: not queued, and why",
+          r["queued"] is False and "off" in r["why"], r)
+    # A picture of its own, as base64 (PNG here): sent as the picture
+    from PIL import Image
+    import io as _io
+    buf = _io.BytesIO()
+    Image.new("RGB", (32, 24), (200, 40, 40)).save(buf, "PNG")
+    b64 = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    log.clear()
+    seen = []
+    real_send = c._send
+
+    async def capture(*a, **k):
+        seen.append(k.get("snapshot"))
+        if k.get("snapshot"):
+            seen.append(open(k["snapshot"], "rb").read()[:2])
+        return await real_send(*a, **k)
+    c._send = capture
+    await ep(WebRequest("POST", {"title": "Spaghetti", "image": b64}))
+    await asyncio.sleep(0.4)
+    c._send = real_send
+    check("a base64 picture: saved as a JPEG, attached, then deleted",
+          len(seen) == 2 and seen[1] == b"\xff\xd8"
+          and log and log[0]["attach"]
+          and not os.path.exists(os.path.dirname(seen[0])), (seen, log))
+    # One of the user's own notifications, by name, with values
+    log.clear()
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"custom_spaghetti": [("ntfy", ntfy, False)]})
+    c.settings = dict(c.settings or pn.cfgmod.defaults("U1"),
+                      custom=pn.cfgmod.clean_custom([{
+                          "name": "spaghetti", "when": "",
+                          "title": "🍝 {{ machine.name }} {{ event.name }}",
+                          "contents": "{{ event.trigger }}: "
+                                      "{{ event.where }}"}]))
+    ep = c._ep_notify
+    r = await ep(WebRequest("POST", {"notification": "Spaghetti",
+                                     "values": {"where": "Box Riser"}}))
+    await asyncio.sleep(0.4)
+    check("a custom notification by name (any case), with values",
+          r == {"queued": True, "notification": "custom_spaghetti"}
+          and [(e["title"], e["body"]) for e in log]
+          == [("🍝 U1 spaghetti", "api: Box Riser")], (r, log))
+    try:
+        await ep(WebRequest("POST", {"notification": "nobody"}))
+        check("an unknown custom notification: refused", False)
+    except server.error as e:
+        check("an unknown custom notification: refused", "nobody" in str(e))
 
 
 async def test_macro_topic():
@@ -6370,7 +6452,7 @@ async def run_component_tests():
               test_fault_dedup, test_same_preparation_everywhere,
               test_email_threads, test_filament_measured, test_filament_alerts,
               test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console,
-              test_driver_hot, test_printer_on, test_bed_cooled, test_pushraker_values,
+              test_driver_hot, test_printer_on, test_bed_cooled, test_pushraker_values, test_api_notify,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures, test_codemirror,

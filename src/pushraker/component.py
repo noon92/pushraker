@@ -351,6 +351,9 @@ CUSTOM_EVENT_GAP = 10.
 CUSTOM_EVENT_PENDING = 20
 MACRO_SEP = " || "
 MACRO_LEVELS = ("min", "low", "default", "high", "max")
+# A picture another program sends with a notification (base64): at most this
+# big, decoded
+API_PICTURE_MAX = 10 * 1024 * 1024
 # (runout_exception_id: printers.py)
 # Before each attempt, wait this long at most for the printer to have a
 # network (Wi-Fi is often not up yet right after boot). Waiting doesn't
@@ -1078,6 +1081,7 @@ class PushNotifications:
                         ("codemirror", ["GET", "POST"], self._ep_codemirror),
                         ("codemirror_js", ["GET"], self._ep_codemirror_js),
                         ("status", ["GET"], self._ep_status),
+                        ("notify", ["POST"], self._ep_notify),
                         ("backup", ["POST"], self._ep_backup)):
                     try:
                         self.server.register_endpoint(
@@ -5799,7 +5803,8 @@ class PushNotifications:
         return sets
 
     async def _macro(self, rid: str, title: str, message: str,
-                     priority: str) -> None:
+                     priority: str, image: Optional[str] = None,
+                     picture: Optional[str] = None) -> None:
         """A notification from G-code. Its title and message may hold Jinja
         of their own (in a Klipper macro written inside {% raw %} ...
         {% endraw %}, so Klipper passes it on): rendered here, with the same
@@ -5821,19 +5826,114 @@ class PushNotifications:
                 message = self._lines(message,
                                       f"⚠️ Template error in the G-code (sent as written): {e}")
         sets = self._gcode_sets(sets, "macro")
+        # From the API: its image choice wins; a picture it sent is the
+        # camera picture
+        if image:
+            sets["image"] = image
+        if picture:
+            sets["image"] = "camera"
         # A priority set in it: that priority's row (each has its own
         # services, and may be off)
         want = sets.pop("priority", None)
         if want:
             if f"macro_{want}" not in self.rows:
                 self._skip("macro", f"{want} notifications are off")
+                if picture:
+                    shutil.rmtree(os.path.dirname(picture),
+                                  ignore_errors=True)
                 return
             rid, priority = f"macro_{want}", want
         await self._send(
             rid, self._title("macro", title=title), message,
             filename=self._job_filename if self._job_active else "",
+            snapshot=picture, snapshot_ready=bool(picture),
             key="macro", event={"title": title, "message": message or None,
                                 "priority": priority}, sets=sets)
+
+    async def _ep_notify(self, web_request: Any) -> Dict[str, Any]:
+        """POST /server/pushraker/notify: a notification from another
+        program, without going through Klipper. Either {title, message,
+        priority, image}, sent like a notification from G-code (the "From
+        macros and G-code" rows), or {notification: <name>, values: {...}}
+        to send one of the user's custom notifications. Answers whether
+        it was queued, and if not, why."""
+        args = dict(web_request.get_args())
+        name = str(args.get("notification") or "").strip()
+        if name:
+            customs = (self.settings or {}).get("custom") or []
+            c = next((c for c in customs
+                      if c["name"].lower() == name.lower()), None)
+            if c is None:
+                raise self.server.error(
+                    f"no custom notification named {name}", 404)
+            values = args.get("values") or {}
+            if not isinstance(values, dict):
+                raise self.server.error("values must be an object", 400)
+            rid = cfgmod.custom_rid(c["name"])
+            if rid not in self.rows:
+                return {"queued": False, "notification": rid,
+                        "why": "this notification is off"}
+            self._spawn(self._send_custom(c, "api", values=dict(values)))
+            return {"queued": True, "notification": rid}
+        title = str(args.get("title") or "").strip()
+        if not title:
+            raise self.server.error("a title is required", 400)
+        message = str(args.get("message") or "")
+        priority = str(args.get("priority") or self.macro_priority
+                       ).strip().lower()
+        if priority not in MACRO_LEVELS:
+            raise self.server.error(
+                "priority: one of " + ", ".join(MACRO_LEVELS), 400)
+        rid = f"macro_{priority}"
+        if rid not in self.rows:
+            return {"queued": False, "notification": rid,
+                    "why": f"{priority} notifications from macros and "
+                           "G-code are off"}
+        image = str(args.get("image") or "").strip()
+        choice, picture = None, None
+        if image in ("camera", "none"):
+            choice = image
+        elif image:
+            try:
+                picture = await self.eventloop.run_in_thread(
+                    self._api_picture, image)
+            except ValueError as e:
+                raise self.server.error(f"image: {e}", 400)
+        self._spawn(self._macro(rid, title, message, priority,
+                                image=choice, picture=picture))
+        return {"queued": True, "notification": rid}
+
+    @staticmethod
+    def _api_picture(data: str) -> str:
+        """A picture another program sent (base64, optionally as a data:
+        URL), saved as a JPEG for sending. Blocking."""
+        if data.startswith("data:"):
+            data = data.split(",", 1)[1] if "," in data else ""
+        try:
+            raw = base64.b64decode("".join(data.split()), validate=True)
+        except (ValueError, TypeError):
+            raise ValueError("not base64, camera or none")
+        if not raw:
+            raise ValueError("empty")
+        if len(raw) > API_PICTURE_MAX:
+            raise ValueError(f"over {API_PICTURE_MAX // (1024 * 1024)} MB")
+        try:
+            import io
+            from PIL import Image
+            img = Image.open(io.BytesIO(raw)).convert("RGB")
+            out = io.BytesIO()
+            img.save(out, "JPEG", quality=90)
+            raw = out.getvalue()
+        except ImportError:
+            if not raw.startswith(b"\xff\xd8"):
+                raise ValueError("only JPEG on this printer")
+        except Exception:
+            raise ValueError("not a picture")
+        tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+        path = os.path.join(tmpdir, "snapshot.jpg")
+        with open(path, "wb") as f:
+            f.write(raw)
+        return path
 
     def _track_calibration(self) -> None:
         """Manual calibrations (touchscreen: bed levelling, XYZ offset,

@@ -711,8 +711,8 @@ RESPOND PREFIX=notify_custom MSG="pushraker.bed_cool Layer {{ job.layer }}{% set
 On the public ntfy.sh server, G-code can't set the topic.
 
 Its title, contents and image work like any other notification's, with
-`event.name` (its name), `event.trigger` (`condition`, `gcode`, or the
-event it was evaluated at) and the event's values. In
+`event.name` (its name), `event.trigger` (`condition`, `gcode`, `api`,
+or the event it was evaluated at) and the event's values. In
 `pushraker.conf` each is a section of its own:
 
 ```ini
@@ -792,6 +792,49 @@ RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied, queue 
   quotes. `#` ends the line for Klipper, so no `{# comments #}`.
 - On a printer without push notifications, or with them off, the line is only
   console output: nothing fails.
+
+## Notifications from other programs
+
+Another program (Home Assistant, a script, a plugin) can send a notification
+through Moonraker's API, without Klipper:
+
+```
+curl -X POST http://<printer>/server/pushraker/notify \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Possible spaghetti", "message": "Box Riser, layer 352", "priority": "high"}'
+```
+
+- `title`: required. `message`: optional.
+- `priority`: `min`, `low`, `default`, `high` or `max`. Without one, the
+  row's **Default** priority.
+- `image`: `camera`, `none`, or a picture of its own as base64 (JPEG or
+  PNG, up to 10 MB; a `data:image/...;base64,` address works too).
+  Without one, the row's image.
+- It goes out like a notification from macros and G-code: the same rows,
+  the same templates, and Jinja in the title and message works the same.
+- To send one of your custom notifications instead:
+  `{"notification": "bed_cool", "values": {"where": "Box Riser"}}`. Its
+  template sees `event.trigger` as `api`, and each value as
+  `event.<name>` (`event.where`).
+- The answer says whether it was queued: `{"queued": true, "notification":
+  "macro_high"}`, or `"queued": false` with why (that row is off).
+- Moonraker's own access rules apply, as for any other request: a program
+  that isn't on a trusted network needs Moonraker's API key.
+
+Unlike `RESPOND PREFIX=notify`, it works while Klipper is shut down or
+restarting, doesn't wait behind a long heat-up or macro, and doesn't need
+permission to run G-code.
+
+Home Assistant, in `configuration.yaml`:
+
+```yaml
+rest_command:
+  printer_notify:
+    url: http://<printer>/server/pushraker/notify
+    method: POST
+    content_type: application/json
+    payload: '{"title": "{{ title }}", "message": "{{ message }}", "priority": "{{ priority | default(''default'') }}"}'
+```
 
 ## Backup
 
