@@ -6108,6 +6108,37 @@ async def test_software_updates():
     check("...nothing for an empty or odd answer",
           upd.pending({}) == ([], []) and upd.pending(
               {"x": "?", "y": {"version": "?"}}) == ([], []))
+    a, b = "63d6f0145ba851269b9c49386fb27ede3385ee48", "9cc65d93b685"
+    git = {"configured_type": "git_repo", "current_hash": a,
+           "remote_hash": b}
+    check("changes: a git repo on GitHub links the commits between the "
+          "installed and the new version (https, ssh, .git or not)",
+          upd.changes_url(dict(git, remote_url="https://github.com/"
+                               "Klipper3d/klipper.git")) ==
+          f"https://github.com/Klipper3d/klipper/compare/{a}...{b}"
+          and upd.changes_url(dict(git, remote_url="git@github.com:"
+                                   "o/r-1.x")) ==
+          f"https://github.com/o/r-1.x/compare/{a}...{b}")
+    check("...a web client links its new release",
+          upd.changes_url({"configured_type": "web", "owner": "mainsail-crew",
+                           "repo_name": "mainsail",
+                           "remote_version": "v2.15.0"}) ==
+          "https://github.com/mainsail-crew/mainsail/releases/tag/v2.15.0")
+    check("...none off GitHub, without both hashes, or the same hash",
+          upd.changes_url(dict(git, remote_url="https://gitlab.com/o/r"))
+          == "" and upd.changes_url({"configured_type": "git_repo",
+                                     "remote_url": "https://github.com/o/r",
+                                     "current_hash": a}) == ""
+          and upd.changes_url(dict(git, remote_hash=a, remote_url=
+                                   "https://github.com/o/r")) == ""
+          and upd.changes_url({"configured_type": "web", "owner": "?",
+                               "repo_name": "x", "remote_version": "v1"})
+          == "")
+    ups3, _ = upd.pending({"klipper": dict(
+        git, version="v1", remote_version="v2",
+        remote_url="https://github.com/Klipper3d/klipper")})
+    check("...an update carries its url",
+          ups3[0].get("url", "").endswith(f"/compare/{a}...{b}"), ups3)
     check("times and days: read and written one way",
           upd.times_text(upd.parse_times("21:00,9:05  09:05")) ==
           "09:05, 21:00" and upd.parse_days("weekdays") == [0, 1, 2, 3, 4]
@@ -6209,6 +6240,16 @@ async def test_software_updates():
               "mainsail: v2.14.0 → v2.15.0, can't update: has local "
               "changes\nmy_plugin: v1.0.0 → v1.1.0, can't update: not a "
               "valid install"), log and log[0]["body"])
+    c.web_ui_url = ""
+    c.camera_url = ""
+    c._update_links = [{"name": "klipper", "url": "https://x/compare/a...b"},
+                       {"name": "system"}]
+    check("...links (email, Telegram, Discord, Gotify): what each update "
+          "changes", c._links("updates") ==
+          [("klipper changes", "https://x/compare/a...b")]
+          and c._links("complete") == [])
+    c._update_links = []
+    check("...only while the notification is sent", not c._links("updates"))
     check("...notify on changes: the same list again isn't sent",
           await c._check_updates() is False and len(log) == 1)
     entries["fluidd"].status["remote_version"] = "v1.31.0"
