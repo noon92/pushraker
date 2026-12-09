@@ -104,6 +104,7 @@ from . import discover
 from . import thumbs
 from . import gmeta
 from . import preprint
+from . import sidebar
 from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
@@ -1033,6 +1034,8 @@ class PushNotifications:
                              if p.strip()]
         self.hook_values: Dict[str, int] = {}
         self._hooks_warned = False
+        # Mainsail's sidebar link as last applied (None: not yet)
+        self._sidebar_want: Optional[bool] = None
         legacy = config.get("settings", "file") == "options" or any(
             config.get(k, None) is not None for rid in ROW_IDS
             for k in (rid, f"{rid}_email", f"{rid}_webhook"))
@@ -1571,6 +1574,7 @@ class PushNotifications:
             return
         self.env = await self._env()
         self.settings = self._own_camera(self.store.load())
+        await self._mainsail_link()
         try:
             err = cfgmod.stored_error(self.settings, self.env)
         except Exception as e:
@@ -1587,6 +1591,33 @@ class PushNotifications:
             return
         logging.info("[pushraker] settings applied (%s)", why)
         await self._push_hooks()
+
+    async def _mainsail_link(self) -> None:
+        """Mainsail's "Push notifications" sidebar link (sidebar.py): added
+        when the settings say shown (off by default), and taken out again
+        when they don't.
+        Written only when that changes, in Moonraker's "config" root (where
+        Mainsail reads .theme from)."""
+        if self.store is None:
+            return
+        want = (self.settings or {}).get("mainsail_link") == sidebar.SHOWN
+        if want == self._sidebar_want:
+            return
+        root = ""
+        try:
+            root = self.server.lookup_component("file_manager") \
+                .get_directory("config")
+        except Exception:
+            pass
+        root = root or os.path.dirname(self.store.settings_path)
+        try:
+            msg = await self.eventloop.run_in_thread(sidebar.apply, root,
+                                                     want)
+        except Exception as e:
+            msg = f"Mainsail sidebar link not changed: {e}"
+        self._sidebar_want = want
+        if msg:
+            logging.info("[pushraker] %s", msg)
 
     async def _watch_settings(self) -> None:
         """Re-read the settings file when it is edited by hand."""
@@ -1756,6 +1787,7 @@ class PushNotifications:
         self.settings = self._own_camera(s)
         self._apply_options(opts)
         await self._push_hooks()
+        await self._mainsail_link()
         if cfgmod.push_configured(s) and s["provider"] == "gotify":
             notes.append("Text only: picture attachments not supported by "
                          "Gotify.")

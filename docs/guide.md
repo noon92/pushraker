@@ -937,6 +937,25 @@ is sent until you set it up:
 6. Click **Save & Apply**. Settings take effect at once, during a print
    job too: nothing restarts.
 
+### Mainsail sidebar link
+
+With Mainsail, pushraker can add **Push notifications** to Mainsail's
+sidebar (a bell, near the bottom). Off by default: set **Mainsail sidebar
+link** (under Notification content) to **Shown**. It opens this settings page in a new
+tab: `/server/pushraker/page` on the address Mainsail was opened with, so
+it works whatever the printer's address or port.
+
+- It is an entry in `config/.theme/navi.json` (Mainsail's custom links),
+  added at once when the setting is Shown (`mainsail_link: shown` in
+  pushraker.conf), and again at each Klipper start. Other entries in that
+  file are kept.
+- **Hidden** (the default) takes it out again at once.
+- `.theme` may be a theme's own git checkout: `navi.json` is then left out
+  of that theme's git status (`.git/info/exclude`). A theme that ships its
+  own `navi.json` is left alone, without the link.
+- Uninstalling pushraker takes the link out.
+- Fluidd has no custom sidebar links, so there is nothing to add there.
+
 To stop all notifications, uncheck **Enable notifications**. On the U1
 firmware, pushraker updates with the firmware; elsewhere, run the install
 command again (install.py), or `pip install -U pushraker`.
@@ -1273,6 +1292,7 @@ webhook_enabled: false
 progress_marks: 25,50,75     # the Progress row's percentages
 time_left:                   # time-left method; empty for the printer's default
 console: all                 # Klipper console lines about sends: all | failures | none
+mainsail_link: hidden        # "Push notifications" in Mainsail's sidebar: shown | hidden
 # <notification>: on|off (push), <priority>, email|no_email
 started: on, default, no_email
 paused: on, default, no_email

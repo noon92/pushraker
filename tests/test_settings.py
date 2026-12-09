@@ -155,6 +155,18 @@ def run_settings_tests():
     bad(dict(provider="ntfy", server="https://ntfy.example.com", topic="u1",
              first_layer_objects="sometimes"),
         "rejects a bad print-by-object setting")
+    check("Mainsail sidebar link: hidden by default",
+          st.defaults("U1")["mainsail_link"] == "hidden")
+    bad(dict(provider="ntfy", server="https://ntfy.example.com", topic="u1",
+             mainsail_link="maybe"),
+        "rejects a Mainsail sidebar link that isn't shown or hidden")
+    shw = st.validate(dict(mainsail_link="shown"), fresh(), ENV)
+    check("...shown is kept, written to pushraker.conf and read back",
+          shw["mainsail_link"] == "shown"
+          and "mainsail_link: shown\n" in st.section_lines(shw)
+          and st.parse_section({"mainsail_link": "shown"},
+                               st.defaults("U1"))["mainsail_link"]
+          == "shown")
     check("Klipper console: every line by default (as before the setting)",
           st.defaults("U1")["console"] == "all" and opts["console"] == "all")
     check("...failures and none go to the component",
@@ -687,8 +699,18 @@ def run_installer_tests():
     check("installed again: nothing changes, the first backup stays the original",
           open(conf + ".bak-pushraker").read() == original
           and open(conf).read().count("[pushraker]") == 1)
+    theme = os.path.join(data, "config", ".theme")
+    os.makedirs(theme, exist_ok=True)
+    navi = os.path.join(theme, "navi.json")
+    import json as _json
+    from pushraker import sidebar as _sb
+    other = {"title": "Wiki", "href": "https://wiki.example.com"}
+    with open(navi, "w") as f:
+        _json.dump([other, _sb.entry()], f)
     with contextlib.redirect_stdout(_io.StringIO()):
         cli.main(["uninstall"] + args)
+    check("uninstall: the Mainsail sidebar link goes, other links stay",
+          _json.load(open(navi)) == [other], open(navi).read())
     check("uninstall: component file and section gone, the rest kept",
           not os.path.exists(shim) and "[pushraker]" not in open(conf).read()
           and "# the maintainer's own edit" in open(conf).read()
