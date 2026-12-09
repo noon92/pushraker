@@ -89,6 +89,7 @@ What the notification is about; which ones a notification has is listed under ea
 | Value | Kind | Example | About |
 |---|---|---|---|
 | `event.ace` |  | `no` | In: `spool_switch`. |
+| `event.afc` |  | `no` | In: `spool_switch`. |
 | `event.calibration.name` |  | `Bed levelling` | In: `calibration`. |
 | `event.calibration.next` |  | `Flow calibration` | In: `calibration`. |
 | `event.calibration.result` |  | `complete` | In: `calibration`. |

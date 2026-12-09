@@ -38,7 +38,7 @@ server), and/or to a webhook for home automation.
 | 🛏️ Bed cooled | Render | After a print ends (complete, cancelled or failed), once the bed is below the set temperature (default 40 °C): the print can come off. Not when the bed was already below it, when a new print starts first, or when it stays hot for 3 hours. The bed is looked at every 15 seconds |
 | 📐 Manual calibrations | Camera | Calibrations started from the touchscreen (bed levelling, XYZ offset, flow, input shaper): "📐 … Bed levelling complete" when one finishes (or hands over to the next queued one), "📐 … failed" when the printer drops into its abnormal state instead, and "👋 … user intervention needed" when one reaches a step that waits for you (brush the nozzle of Toolhead N; the screen waiting for a tap: nothing running in Klipper for more than 15 s). Not for the bed mesh inside a print job's start routine |
 | 📣 External notifications | Camera | Sent by G-code and macros (`RESPOND PREFIX=notify MSG="<title> \|\| <message> \|\| <priority>"`), or by another program through its incoming webhook (see [External notifications](#external-notifications)) |
-| 🧵 Filament loaded / unloaded | Spool | Off by default. When filament is loaded into a toolhead's extruder, or unloaded from it. Filament only going into or out of the feeder doesn't count. If nothing is known about what was loaded (e.g. its tag wasn't read), it says "unknown spool loaded". With the toolhead and the filament, drawn as a spool in its colour (a multi-colour filament as wedges, one per colour); with Spoolman, the spool's name and how much is left. Loaded and unloaded can be ticked separately. Not during a print job: runouts and refills have their own notifications |
+| 🧵 Filament loaded / unloaded | Spool | Off by default. When filament is loaded into a toolhead's extruder, or unloaded from it. With [AFC](https://github.com/AFCProject/AFC-Klipper-Add-On): when AFC loads a lane into the toolhead or unloads it, named as AFC names it with its tool ("lane2 (T1)"), with the lane's material and weight, or the spool's name and amount from Spoolman. Filament only going into or out of the feeder doesn't count. If nothing is known about what was loaded (e.g. its tag wasn't read), it says "unknown spool loaded". With the toolhead and the filament, drawn as a spool in its colour (a multi-colour filament as wedges, one per colour); with Spoolman, the spool's name and how much is left. Loaded and unloaded can be ticked separately. Not during a print job: runouts and refills have their own notifications |
 | 🌡️ Waiting for chamber temperature | Camera | When a print job, before its first layer, has been waiting for a target chamber temperature for 30 s (a wait that ends sooner, e.g. the printer asking for 45 °C in keep-warm mode and giving up at once, sends nothing): from any chamber heater (DragonBreath, Panda Breath, any `heater_generic`, set by `M141`/`M191`) or Snapmaker's own chamber wait (`WAIT_CHAMBER_TEMP`, which only waits with Snapmaker's purifier connected). Nothing is sent when there is no target, e.g. bed-only heating with no purifier: nothing waits then |
 | 🌡️ Reached chamber temperature | Camera | When the chamber reaches the target, or is within 5 °C of it when the first layer starts (`M191` releases a few degrees short) |
 | ⚠️ Chamber faults | Camera | **Timed out**: the first layer started (or Snapmaker's wait gave up) with the chamber more than 5 °C below target; the print job carries on below target. **Not heating**: no rise of 1 °C in 10 minutes while waiting. **DragonBreath**: a heater fault (with DragonBreath's own fault text) or the heater not responding, during the print job. Each says what happens next (printer still waiting, or print job continuing). A heater that stops heating altogether eventually trips Klipper's heater check: that's the 🛑 Klipper shutdown notification |
@@ -52,13 +52,14 @@ server), and/or to a webhook for home automation.
 | ▶️ Resumed after power loss | Camera | Sent instead of *Print started* when a recovered print continues (uses the *Resumed* settings), with time left and ETA |
 | 🧵 Not enough filament | Spools | Spoolman: when a toolhead the print uses has less filament than the rest of the print needs (red), or only just enough, within 20 g or 5% (orange: "may be insufficient"). Checked at print start, as one notification for all toolheads at risk, and again during the print when a toolhead gets worse. If refill is on, says which spools the printer can refill from, in the order it would use them (exact colour match first, in toolhead order; with "ignore colour", then the nearest colour; each one refilling the next as it runs out), shown as a chain of arrows in the picture, how much each has, and which same-material toolheads the printer will *not* refill from and why (no filament info set, another nozzle, a different vendor or sub-type, or the colour with exact match required), whether it's an exact match or only a compatible spool, and whether together they're enough, or that no refill spool was found. With multiACE, the slots its Quad Replenish would reload the toolhead from (same material and colour, in the order it tries them) are in the chain too, before the other toolheads unless `quad_first` is off; their amounts are not known. A loaded spool that Spoolman shows at 0 g or less is reported once, at print start, as "amount of filament left is unknown" (it isn't used for any other check); turn that warning off in the Spoolman section of the form if you don't track spool weights. Nothing is sent when all spools are fine |
 | 🧵 Spool running low | Spool | Spoolman: when a spool is down to a set % of a full spool (default 10%) or a set weight (default 50 g), whichever comes first. Sent once per spool, until it is refilled or replaced, and again at the start of every print job that uses a low spool. Spools that run low at the same time (e.g. at print job start) come in one notification. With refill on, it shows the spool the printer would refill from (or that there is none) |
-| 🔄 Switched to backup spool | Spools | When the printer refills a filament from another toolhead mid-print (its own refill, with or without Spoolman). The runout that caused it isn't reported as an error when this row is on: the printer refills by itself within seconds. With Spoolman: the spools' names and remaining weights. With [multiACE](https://github.com/multiace/multiace): also when its Quad Replenish reloads a toolhead from another slot of the ACE ("From ACE 1 slot 4 (Generic PLA) on Toolhead 4. To ACE 1 slot 2 (Generic PLA)."), with the slots it would use next; the runout is held for up to 3 minutes while the ACE loads |
+| 🔄 Switched to backup spool | Spools | When the printer refills a filament from another toolhead mid-print (its own refill, with or without Spoolman). The runout that caused it isn't reported as an error when this row is on: the printer refills by itself within seconds. With Spoolman: the spools' names and remaining weights. With [multiACE](https://github.com/multiace/multiace): also when its Quad Replenish reloads a toolhead from another slot of the ACE ("From ACE 1 slot 4 (Generic PLA) on Toolhead 4. To ACE 1 slot 2 (Generic PLA)."), with the slots it would use next; the runout is held for up to 3 minutes while the ACE loads. With AFC: when a backup lane takes over from a lane that ran out (infinite spool: the lane's *runout lane*), "From lane1 (T0) (PLA). To lane2 (T1) (PLA)." |
 | 🧵 Spool in ACE slot ran out | Spools | multiACE: the slot feeding a toolhead has run out of filament at the ACE while the toolhead prints what is left in the filament path — the pause (or Quad Replenish's reload) comes some minutes later. Once per slot, with the slots Quad Replenish would use next, or that the print job will pause when the toolhead runs out. Slots are named as multiACE names them, "ACE 1 slot 2", with the slot's brand and material |
 
 Not every printer can send every row: those that need the Snapmaker U1's
 firmware (manual calibrations, filament loaded/unloaded, warnings, power
-loss, backup spools, ACE slots) are left off the page on other printers,
-and the chamber, driver and *Bed cooled* rows only show when the printer
+loss, backup spools, ACE slots) are left off the page on other printers
+(a printer with AFC has filament loaded/unloaded and backup spools), and
+the chamber, driver and *Bed cooled* rows only show when the printer
 has a chamber heater, X/Y drivers that report their temperature (TMC2240,
 TMC5160) or a heated bed. A row left off can still be turned on in
 `pushraker.conf`. See [Features by printer](#features-by-printer).
@@ -577,9 +578,9 @@ the tree lists what each one has. For example:
 | Power loss recovery | `event.file`; on Zmod, Kiln OS and the FLSUN T1 also `event.z` (mm, `12.40`), `event.duration` (T1 only), `event.resume` (how to resume) |
 | Bed cooled | `event.kind` (how the print ended: `complete`, `cancelled`, `error`), `event.file`, `event.limit` (the set temperature), `event.temperature`, `event.cooled_in` (how long it took) |
 | Chamber | `event.chamber.temperature` `.target`; faults: `.kind` `.stalled_minutes` `.waiting` |
-| Filament loaded / unloaded | `event.loaded`, `event.extruder`, `event.filament.name` `.grams_left` `.grams_full` `.spool_id` |
+| Filament loaded / unloaded | `event.loaded`, `event.extruder`, `event.filament.name` `.grams_left` `.grams_full` `.spool_id`; AFC: `event.lane.label` `.name` |
 | Not enough filament, Spool running low | `event.count`, `event.issues` (each: `extruder`, `name`, `grams_left`, `grams_needed`, `status`, `refill`, `backups`, `together`, `blockers`, …) |
-| Switched to backup spool | `event.ace`, `event.from` / `event.to` (`label`, `extruder`, `name`, `spool_id`, `grams_left`) |
+| Switched to backup spool | `event.ace`, `event.afc`, `event.from` / `event.to` (`label`, `extruder`, `name`, `spool_id`, `grams_left`; AFC: `lane`) |
 | Spool in ACE slot ran out | `event.extruder`, `event.slot.label` `.name`, `event.next`, `event.quad_replenish.on` `.where` |
 
 ### pushraker values
@@ -998,6 +999,25 @@ is sent until you set it up:
 6. Click **Save & Apply**. Settings take effect at once, during a print
    job too: nothing restarts.
 
+### Mainsail sidebar link
+
+With Mainsail, pushraker can add **Push notifications** to Mainsail's
+sidebar (a bell, near the bottom). Off by default: set **Mainsail sidebar
+link** (under Notification content) to **Shown**. It opens this settings page in a new
+tab: `/server/pushraker/page` on the address Mainsail was opened with, so
+it works whatever the printer's address or port.
+
+- It is an entry in `config/.theme/navi.json` (Mainsail's custom links),
+  added at once when the setting is Shown (`mainsail_link: shown` in
+  pushraker.conf), and again at each Klipper start. Other entries in that
+  file are kept.
+- **Hidden** (the default) takes it out again at once.
+- `.theme` may be a theme's own git checkout: `navi.json` is then left out
+  of that theme's git status (`.git/info/exclude`). A theme that ships its
+  own `navi.json` is left alone, without the link.
+- Uninstalling pushraker takes the link out.
+- Fluidd has no custom sidebar links, so there is nothing to add there.
+
 To stop all notifications, uncheck **Enable notifications**. On the U1
 firmware, pushraker updates with the firmware; elsewhere, run the install
 command again (install.py), or `pip install -U pushraker`.
@@ -1023,9 +1043,10 @@ been tested on any printer.
 | Bed cooled | ✅ | ✅ | ➖ heated bed |
 | External notifications | ✅ | ✅ | ✅ |
 | Manual calibrations (touchscreen) | ✅ | ❌ | ❌ |
-| Filament loaded / unloaded | ✅ | ❌ | ❌ |
+| Filament loaded / unloaded | ✅ | ❌ | ➖ ⁹ |
 | Not enough filament, Spool running low | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |
-| Switched to backup spool, ACE slot ran out | ✅ | ❌ | ❌ |
+| Switched to backup spool | ✅ | ❌ | ➖ ⁹ |
+| ACE slot ran out | ✅ | ❌ | ❌ |
 | Chamber: waiting, reached, faults | ✅ | ❌ no chamber | ➖ ³ |
 | Error | ✅ coded faults | ✅ | ✅ |
 | Warning (coded, print continues) | ✅ | ❌ | ❌ |
@@ -1058,6 +1079,7 @@ been tested on any printer.
 ⁶ *Print complete* and *Print cancelled* are sent from the print's end either way; the snapshot before the printer parks needs `_PRINT_END_NTFY` / `_CANCEL_PRINT_NTFY` called from your macros (`install.py --klipper` adds the macro file).
 ⁷ Fill in offers the web pages found on the printer (never Moonraker's port).
 ⁸ Zmod (Flashforge AD5X, Adventurer 5M, Creator 5: its `klipper_data.json`, resume with `ZRESTORE`), Kiln OS (the `ad5x_resume` object, resume with `RESUME_INTERRUPTED CONFIRM=1`) and the FLSUN T1 (`was_interrupted` in `save_variables`, resume on its screen). Sent at the first Klippy ready within 10 minutes of boot.
+⁹ With [AFC](https://github.com/AFCProject/AFC-Klipper-Add-On) (its `AFC` object and lanes): AFC's loads and unloads outside a print job and its backup lanes taking over.
 
 ## Creality Hi
 
@@ -1334,6 +1356,7 @@ webhook_enabled: false
 progress_marks: 25,50,75     # the Progress row's percentages
 time_left:                   # time-left method; empty for the printer's default
 console: all                 # Klipper console lines about sends: all | failures | none
+mainsail_link: hidden        # "Push notifications" in Mainsail's sidebar: shown | hidden
 # <notification>: on|off (push), <priority>, email|no_email
 started: on, default, no_email
 paused: on, default, no_email
