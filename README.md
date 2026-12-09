@@ -72,6 +72,7 @@ for stock Klipper. What differs between printers lives in
 | Filament: toolhead map, backup spools, MMU slots | ✅ | ❌ |
 | Filament: Spoolman (not enough, running low) | ✅ | ➖ with Spoolman |
 | Coded warnings, touchscreen calibrations, power-loss recovery | ✅ | ❌ |
+| Printer on, Klipper restarted | ✅ | ✅ |
 | Print-end and cancel snapshots | ✅ | ❌ ¹ |
 | Per-object notifications, excluded objects | ✅ | ✅ |
 | Printer URL filled in on first setup | ✅ its web UI | ✅ Fluidd (port 4408) |

@@ -47,6 +47,8 @@ server), and/or to a webhook for home automation.
 | 🛑 Klipper shutdown | Camera | Heater, thermistor and MCU faults, emergency stop |
 | 🔌 Power loss recovery | Camera | Sent after boot when an interrupted print can be resumed, with a photo of the part (the camera gets up to 45 seconds to start) |
 | 🌡️ Driver running hot | Camera | When the X or Y stepper driver reaches the set temperature (default 105 °C; TMC2240 and TMC5160 drivers report their own temperature; the TMC2240 warns itself at 120 °C). Once per print job, and again after a pause, so a print job paused for the heat and resumed can warn a second time, while a driver hovering at the limit doesn't send one after another. Shows both drivers' temperatures |
+| 🟢 Printer on | None | When Klipper is ready after the printer was switched on: "The printer booted 1 min 15 s ago." Once per boot, within 10 minutes of it; a Moonraker restart or an update later on sends nothing |
+| 🔄 Klipper restarted | None | Off by default. When Klipper is ready again after a restart (`RESTART`, `FIRMWARE_RESTART`, a config save) |
 | ▶️ Resumed after power loss | Camera | Sent instead of *Print started* when a recovered print continues (uses the *Resumed* settings), with time left and ETA |
 | 🧵 Not enough filament | Spools | Spoolman: when a toolhead the print uses has less filament than the rest of the print needs (red), or only just enough, within 20 g or 5% (orange: "may be insufficient"). Checked at print start, as one notification for all toolheads at risk, and again during the print when a toolhead gets worse. If refill is on, says which spools the printer can refill from, in the order it would use them (exact colour match first, in toolhead order; with "ignore colour", then the nearest colour; each one refilling the next as it runs out), shown as a chain of arrows in the picture, how much each has, and which same-material toolheads the printer will *not* refill from and why (no filament info set, another nozzle, a different vendor or sub-type, or the colour with exact match required), whether it's an exact match or only a compatible spool, and whether together they're enough, or that no refill spool was found. With multiACE, the slots its Quad Replenish would reload the toolhead from (same material and colour, in the order it tries them) are in the chain too, before the other toolheads unless `quad_first` is off; their amounts are not known. A loaded spool that Spoolman shows at 0 g or less is reported once, at print start, as "amount of filament left is unknown" (it isn't used for any other check); turn that warning off in the Spoolman section of the form if you don't track spool weights. Nothing is sent when all spools are fine |
 | 🧵 Spool running low | Spool | Spoolman: when a spool is down to a set % of a full spool (default 10%) or a set weight (default 50 g), whichever comes first. Sent once per spool, until it is refilled or replaced, and again at the start of every print job that uses a low spool. Spools that run low at the same time (e.g. at print job start) come in one notification. With refill on, it shows the spool the printer would refill from (or that there is none) |
@@ -571,6 +573,7 @@ the tree lists what each one has. For example:
 | From macros and G-code | `event.title` `event.message` `event.priority` |
 | Manual calibrations | `event.calibration.name` `.result` `.next` |
 | Driver running hot | `event.limit`, `event.drivers` (each: `name`, `temperature`, `hot`) |
+| Printer on | `event.uptime` (how long ago the printer booted, e.g. `1 min 15 s`) |
 | Bed cooled | `event.kind` (how the print ended: `complete`, `cancelled`, `error`), `event.file`, `event.limit` (the set temperature), `event.temperature`, `event.cooled_in` (how long it took) |
 | Chamber | `event.chamber.temperature` `.target`; faults: `.kind` `.stalled_minutes` `.waiting` |
 | Filament loaded / unloaded | `event.loaded`, `event.extruder`, `event.filament.name` `.grams_left` `.grams_full` `.spool_id` |
@@ -943,6 +946,7 @@ been tested on any printer.
 | Klipper shutdown | ✅ | ✅ | ✅ |
 | Power loss recovery | ✅ | ❌ | ❌ |
 | Driver running hot | ✅ | ❌ no reporting drivers | ➖ ⁴ |
+| Printer on, Klipper restarted | ✅ | ✅ | ✅ |
 
 **Everything else**
 
