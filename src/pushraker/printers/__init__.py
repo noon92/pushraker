@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from .. import preprint
-from . import recovery
+from . import afc, recovery
 
 
 class Frame(bytes):
@@ -155,6 +155,19 @@ class Printer:
             self.status_fields = fields
             self.rows_unavailable = tuple(
                 r for r in self.rows_unavailable if r != "preprint_done")
+        # AFC (printers/afc.py): loads and unloads, backup lanes (infinite
+        # spool), for a printer without a toolhead map of its own
+        self.afc_lanes = afc.lanes(self.objects) \
+            if not self.toolhead_map else []
+        self.afc = afc.Tracker(self.afc_lanes) if self.afc_lanes else None
+        if self.afc_lanes:
+            fields = dict(self.status_fields)
+            for obj, f in afc.status_fields(self.afc_lanes).items():
+                fields[obj] = list(dict.fromkeys(
+                    list(fields.get(obj, [])) + f))
+            self.status_fields = fields
+            self.rows_unavailable = tuple(
+                r for r in self.rows_unavailable if r not in afc.ROWS)
 
     def has(self, obj: str) -> bool:
         return obj in self.objects

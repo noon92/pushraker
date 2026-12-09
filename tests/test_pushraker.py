@@ -149,6 +149,8 @@ class FileManager:
         return Meta()
 
     def get_directory(self, root):
+        if root == "config":
+            return os.path.join(WORK, "data", "config")
         return GCODES
 
 
@@ -1556,6 +1558,117 @@ async def test_error_index_default():
     named.printer = pn.printers.SnapmakerU1([])
     check("the harness's own wins", named.error_index_url
           == "https://wiki.example.com/errors", named.error_index_url)
+
+
+async def test_mainsail_link():
+    print("Mainsail's sidebar link to the settings page")
+    import json as _json
+    import subprocess as _sp
+    from pushraker import sidebar as sb
+    # sidebar.apply on its own: a plain config folder
+    cfg = tempfile.mkdtemp(prefix="sidebar_", dir=WORK)
+    navi = os.path.join(cfg, ".theme", "navi.json")
+    other = {"title": "Wiki", "href": "https://wiki.example.com",
+             "position": 90}
+    msg = sb.apply(cfg, True)
+    check("no .theme yet: made, with the one entry",
+          "added" in msg and _json.load(open(navi)) == [sb.entry()]
+          and sb.entry()["href"] == pn.PAGE_ENDPOINT, msg)
+    with open(navi, "w") as f:
+        _json.dump([other, dict(sb.entry(), title="Old")], f)
+    sb.apply(cfg, True)
+    check("...merged: the other links kept, ours replaced, not doubled",
+          _json.load(open(navi)) == [other, sb.entry()], open(navi).read())
+    stamp = os.stat(navi).st_mtime_ns
+    check("...again: nothing to do, the file untouched",
+          sb.apply(cfg, True) == "" and os.stat(navi).st_mtime_ns == stamp)
+    sb.apply(cfg, False)
+    check("...hidden: ours taken out, the others kept",
+          _json.load(open(navi)) == [other])
+    with open(navi, "w") as f:
+        f.write("{not json")
+    msg = sb.apply(cfg, True)
+    check("...a navi.json that can't be read is left as it is",
+          "not changed" in msg and open(navi).read() == "{not json", msg)
+    os.remove(navi)
+    check("...hidden with no navi.json: nothing", sb.apply(cfg, False) == "")
+    # .theme is a theme's git checkout (linked into the config folder)
+    repo = tempfile.mkdtemp(prefix="theme_", dir=WORK)
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", repo]
+    _sp.run(git + ["init", "-q"], check=True)
+    cfg2 = tempfile.mkdtemp(prefix="sidebar_", dir=WORK)
+    os.symlink(repo, os.path.join(cfg2, ".theme"))
+    sb.apply(cfg2, True)
+    exclude = open(os.path.join(repo, ".git", "info", "exclude")).read()
+    status = _sp.run(git + ["status", "--porcelain"], stdout=_sp.PIPE,
+                     universal_newlines=True).stdout
+    check("a theme's git checkout: navi.json written, kept out of its git "
+          "status", os.path.exists(os.path.join(repo, "navi.json"))
+          and "/navi.json" in exclude.splitlines() and status == "",
+          (exclude, status))
+    sb.apply(cfg2, True)
+    check("...the exclude line only once",
+          open(os.path.join(repo, ".git", "info", "exclude")).read()
+          .count("/navi.json") == 1)
+    repo2 = tempfile.mkdtemp(prefix="theme_", dir=WORK)
+    git2 = git[:-1] + [repo2]
+    _sp.run(git2 + ["init", "-q"], check=True)
+    with open(os.path.join(repo2, "navi.json"), "w") as f:
+        f.write("[]\n")
+    _sp.run(git2 + ["add", "navi.json"], check=True)
+    _sp.run(git2 + ["commit", "-qm", "theme"], check=True)
+    cfg3 = tempfile.mkdtemp(prefix="sidebar_", dir=WORK)
+    os.symlink(repo2, os.path.join(cfg3, ".theme"))
+    msg = sb.apply(cfg3, True)
+    check("...a theme that ships its own navi.json is left alone",
+          "belongs to the theme" in msg
+          and open(os.path.join(repo2, "navi.json")).read() == "[]\n", msg)
+
+    # The component: added at Klippy ready, follows the setting
+    reset_world()
+    conf_dir = os.path.join(WORK, "data", "config")
+    os.makedirs(conf_dir, exist_ok=True)
+    for name in ("config/pushraker.conf", "pushraker.secrets",
+                 "config/.theme/navi.json"):
+        try:
+            os.remove(os.path.join(WORK, "data", name))
+        except OSError:
+            pass
+    os.makedirs(os.path.join(conf_dir, ".theme"), exist_ok=True)
+    cnavi = os.path.join(conf_dir, ".theme", "navi.json")
+    with open(cnavi, "w") as f:
+        _json.dump([other], f)
+    server = Server()
+    c = pn.PushNotifications(Config(server, dict(name="U1",
+                                                 settle_time="0.1")))
+    STATE["print_stats"] = ps("standby")
+    await server.handlers["server:klippy_ready"]()
+    check("Klippy ready: off by default, navi.json untouched",
+          _json.load(open(cnavi)) == [other], open(cnavi).read())
+    await server.endpoints["/server/pushraker/config"](
+        WebRequest("POST", dict(mainsail_link="shown")))
+    check("set to shown on the page: the link in Moonraker's config root, "
+          "next to the others", _json.load(open(cnavi)) == [other,
+                                                           sb.entry()],
+          open(cnavi).read())
+    await server.endpoints["/server/pushraker/config"](
+        WebRequest("POST", dict(mainsail_link="hidden")))
+    check("set to hidden on the page: taken out at once",
+          _json.load(open(cnavi)) == [other]
+          and "mainsail_link: hidden" in open(
+              os.path.join(conf_dir, "pushraker.conf")).read(),
+          open(cnavi).read())
+    await server.endpoints["/server/pushraker/config"](
+        WebRequest("POST", dict(mainsail_link="shown")))
+    check("...shown again: back", _json.load(open(cnavi)) == [other,
+                                                             sb.entry()])
+    page = open(os.path.join(os.path.dirname(pn.__file__), "web",
+                             "index.html"), encoding="utf-8").read()
+    check("the page: the Mainsail sidebar link setting, loaded and saved",
+          'id="nt-mainsail-link"' in page
+          and "mainsail_link: el('nt-mainsail-link').value" in page)
+    os.remove(cnavi)
+    await c.close()
 
 
 async def test_file_mode():
@@ -4205,6 +4318,79 @@ async def test_console():
         "server not found", "could not connect"])
 
 
+async def test_afc():
+    print("AFC: loaded / unloaded, backup lane")
+    reset_world()
+    STATE.pop("print_task_config", None)
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"filament_change": [("ntfy", ntfy, False)],
+                          "spool_switch": [("ntfy", ntfy, False)]})
+    STATE["print_stats"] = ps("standby")
+    STATE["AFC"] = {"current_load": None}
+    STATE["AFC_lane lane1"] = {"status": "Ready", "map": "T0",
+                               "extruder": "extruder", "material": "PLA",
+                               "color": "#FF0000", "spool_id": 0,
+                               "weight": 820.}
+    STATE["AFC_lane lane2"] = {"status": "Ready", "map": "T1",
+                               "extruder": "extruder", "material": "PETG",
+                               "color": "#0000FF", "spool_id": 0,
+                               "weight": 0}
+    await server.handlers["server:klippy_ready"]()
+    await asyncio.sleep(0.3)
+    check("found the AFC lanes; its rows are available on a generic "
+          "printer", c._afc_lanes == ["AFC_lane lane1", "AFC_lane lane2"]
+          and not {"filament_change", "spool_switch"}
+          & set(c.printer.rows_unavailable)
+          and "slot_empty" in c.printer.rows_unavailable,
+          c.printer.rows_unavailable)
+    check("nothing at start (the state is only seeded)", log == [])
+
+    async def afc(**kw):
+        await c._on_status_update({"AFC": kw}, 0)
+        await asyncio.sleep(0.3)
+    await afc(current_load="lane1")
+    check("loaded outside a print job: the lane, its tool and filament",
+          [(e["title"], e["body"]) for e in log]
+          == [("🧵 U1 filament loaded", "lane1 (T0): PLA\n820 g left")],
+          [(e["title"], e["body"]) for e in log])
+    check("...with a spool picture", log and log[0].get("attach"))
+    log.clear()
+    await afc(current_load=None)
+    check("unloaded", [(e["title"], e["body"]) for e in log]
+          == [("🧵 U1 filament unloaded", "lane1 (T0): PLA\n820 g left")],
+          [(e["title"], e["body"]) for e in log])
+    log.clear()
+    c.filament_change_events = {"unloaded"}
+    await afc(current_load="lane2")
+    check("only the ticked events are sent", log == [])
+    c.filament_change_events = {"loaded", "unloaded"}
+
+    await start_job(server)
+    await asyncio.sleep(0.3)
+    log.clear()
+    await afc(current_load="lane1")
+    check("filament changes during a print job aren't reported", log == [])
+
+    # lane1 runs out, lane2 is its backup: AFC marks lane2 Infinite Runout
+    await c._on_status_update(
+        {"AFC_lane lane2": {"status": "Infinite Runout"}}, 0)
+    await asyncio.sleep(0.3)
+    check("backup lane taking over: Switched to backup spool",
+          [(e["title"], e["body"]) for e in log]
+          == [("🔄 U1 switched to backup spool",
+               "Benchy\nFrom lane1 (T0) (PLA).\nTo lane2 (T1) (PETG).")],
+          [(e["title"], e["body"]) for e in log])
+    log.clear()
+    await c._on_status_update(
+        {"AFC_lane lane2": {"status": "Infinite Runout"}}, 0)
+    await asyncio.sleep(0.2)
+    check("...once", log == [])
+
+    for t in list(c._tasks):
+        t.cancel()
+
+
 async def test_filament_change():
     print("Filament loaded / unloaded")
     reset_world()
@@ -6539,7 +6725,7 @@ async def run_component_tests():
     for t in (test_order_and_priority, test_expiry_and_independence,
               test_fault_dedup, test_same_preparation_everywhere,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
               test_driver_hot, test_printer_on, test_bed_cooled, test_pushraker_values, test_incoming_webhooks,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
