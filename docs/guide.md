@@ -16,7 +16,7 @@ server), and/or to a webhook for home automation.
 [Custom notifications](#custom-notifications) · [Backup](#backup) ·
 [Requirements](#requirements) · [Setup](#setup) ·
 [Features by printer](#features-by-printer) · [Creality Hi](#creality-hi) ·
-[Notifications from macros](#notifications-from-macros-and-g-code) ·
+[External notifications](#external-notifications) ·
 [Self-hosting a push server](#self-hosting-a-push-server)
 ([ntfy](#ntfy-server), [Gotify](#gotify-server)) · [Security](#security) ·
 [Configuration file](#configuration-file) · [Troubleshooting](#troubleshooting)
@@ -37,7 +37,7 @@ server), and/or to a webhook for home automation.
 | 🚫 Print cancelled | Camera | |
 | 🛏️ Bed cooled | Render | After a print ends (complete, cancelled or failed), once the bed is below the set temperature (default 40 °C): the print can come off. Not when the bed was already below it, when a new print starts first, or when it stays hot for 3 hours. The bed is looked at every 15 seconds |
 | 📐 Manual calibrations | Camera | Calibrations started from the touchscreen (bed levelling, XYZ offset, flow, input shaper): "📐 … Bed levelling complete" when one finishes (or hands over to the next queued one), "📐 … failed" when the printer drops into its abnormal state instead, and "👋 … user intervention needed" when one reaches a step that waits for you (brush the nozzle of Toolhead N; the screen waiting for a tap: nothing running in Klipper for more than 15 s). Not for the bed mesh inside a print job's start routine |
-| 📣 From macros and G-code | Camera | Sent by any macro or G-code line: `RESPOND PREFIX=notify MSG="<title> \|\| <message> \|\| <priority>"` (see [Notifications from macros](#notifications-from-macros-and-g-code)) |
+| 📣 External notifications | Camera | Sent by G-code and macros (`RESPOND PREFIX=notify MSG="<title> \|\| <message> \|\| <priority>"`), or by another program through its incoming webhook (see [External notifications](#external-notifications)) |
 | 🧵 Filament loaded / unloaded | Spool | Off by default. When filament is loaded into a toolhead's extruder, or unloaded from it. Filament only going into or out of the feeder doesn't count. If nothing is known about what was loaded (e.g. its tag wasn't read), it says "unknown spool loaded". With the toolhead and the filament, drawn as a spool in its colour (a multi-colour filament as wedges, one per colour); with Spoolman, the spool's name and how much is left. Loaded and unloaded can be ticked separately. Not during a print job: runouts and refills have their own notifications |
 | 🌡️ Waiting for chamber temperature | Camera | When a print job, before its first layer, has been waiting for a target chamber temperature for 30 s (a wait that ends sooner, e.g. the printer asking for 45 °C in keep-warm mode and giving up at once, sends nothing): from any chamber heater (DragonBreath, Panda Breath, any `heater_generic`, set by `M141`/`M191`) or Snapmaker's own chamber wait (`WAIT_CHAMBER_TEMP`, which only waits with Snapmaker's purifier connected). Nothing is sent when there is no target, e.g. bed-only heating with no purifier: nothing waits then |
 | 🌡️ Reached chamber temperature | Camera | When the chamber reaches the target, or is within 5 °C of it when the first layer starts (`M191` releases a few degrees short) |
@@ -570,7 +570,7 @@ the tree lists what each one has. For example:
 | Upcoming pause | `event.layer` (now), `event.layers_left`, `event.layers_before` (the setting), `event.pause.number` `.layer` |
 | Print complete | `event.object.name` `.number` `.count`: an object finished (printing by object); none for the print job |
 | Print paused | `event.planned` (a pause written into the file), `event.pause.number` `.layer` `.kind` `.message`; any other pause: `event.reason` (why, empty when unknown), `event.reason_source` (`macro`, `happy_hare`, `afc`, `runout_sensor` or `console`), `event.reason_detail` (the sensor's name) — see [Why a print paused](#why-a-print-paused) |
-| From macros and G-code | `event.title` `event.message` `event.priority` |
+| External notifications | `event.title` `event.message` `event.priority` `event.source` (`gcode`, or the incoming webhook's name) `event.webhook` |
 | Manual calibrations | `event.calibration.name` `.result` `.next` |
 | Driver running hot | `event.limit`, `event.drivers` (each: `name`, `temperature`, `hot`) |
 | Printer on | `event.uptime` (how long ago the printer booted, e.g. `1 min 15 s`) |
@@ -711,7 +711,7 @@ RESPOND PREFIX=notify_custom MSG="pushraker.bed_cool Layer {{ job.layer }}{% set
 On the public ntfy.sh server, G-code can't set the topic.
 
 Its title, contents and image work like any other notification's, with
-`event.name` (its name), `event.trigger` (`condition`, `gcode`, `api`,
+`event.name` (its name), `event.trigger` (`condition`, `gcode`, `webhook`,
 or the event it was evaluated at) and the event's values. In
 `pushraker.conf` each is a section of its own:
 
@@ -755,7 +755,16 @@ Nothing else (a pause from the web page or the printer's screen, most
 macros): just "paused", as before. In a template: `event.reason`,
 `event.reason_source`, `event.reason_detail`.
 
-## Notifications from macros and G-code
+## External notifications
+
+Notifications sent from outside pushraker: by G-code and macros, or by
+another program through its incoming webhook. They go out through the
+**External notifications** row: its push and email checkboxes, its
+priority, its title and contents templates. In a template, `event.source`
+says who sent it: `gcode`, or the incoming webhook's name; `event.webhook`
+is yes for an incoming webhook.
+
+### From G-code and macros
 
 Any Klipper macro or G-code line (a farm loop, an ejection macro, the
 slicer's start or end G-code) can send a notification with Klipper's
@@ -792,14 +801,22 @@ RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied, queue 
   quotes. `#` ends the line for Klipper, so no `{# comments #}`.
 - On a printer without push notifications, or with them off, the line is only
   console output: nothing fails.
+- **Allow from G-code and macros**, under the row, turns this off (on by
+  default). Then only incoming webhooks can send external notifications,
+  and `notify_custom` lines are ignored too.
 
-## Notifications from other programs
+### Incoming webhooks
 
-Another program (Home Assistant, a script, a plugin) can send a notification
-through Moonraker's API, without Klipper:
+Each program that may send notifications gets a secret URL of its own:
+under **External notifications**, type a name (e.g. `Obico`) and press
+**Add incoming webhook**. Give the program its URL (**Copy**). The ✕ deletes
+it: that program can't send any more, and a new one gets a new URL. It
+can't be renamed.
+
+The program sends a POST with JSON to its URL:
 
 ```
-curl -X POST http://<printer>/server/pushraker/notify \
+curl -X POST "http://<printer>/server/pushraker/hook?key=<key>" \
   -H "Content-Type: application/json" \
   -d '{"title": "Possible spaghetti", "message": "Box Riser, layer 352", "priority": "high"}'
 ```
@@ -810,27 +827,28 @@ curl -X POST http://<printer>/server/pushraker/notify \
 - `image`: `camera`, `none`, or a picture of its own as base64 (JPEG or
   PNG, up to 10 MB; a `data:image/...;base64,` address works too).
   Without one, the row's image.
-- It goes out like a notification from macros and G-code: the same rows,
-  the same templates, and Jinja in the title and message works the same.
 - To send one of your custom notifications instead:
   `{"notification": "bed_cool", "values": {"where": "Box Riser"}}`. Its
-  template sees `event.trigger` as `api`, and each value as
-  `event.<name>` (`event.where`).
+  template sees each value as `event.<name>` (`event.where`),
+  `event.trigger` as `webhook` and `event.source` as the webhook's name.
+  A name that doesn't exist sends the external notification instead,
+  titled with that name.
 - The answer says whether it was queued: `{"queued": true, "notification":
   "macro_high"}`, or `"queued": false` with why (that row is off).
-- Moonraker's own access rules apply, as for any other request: a program
-  that isn't on a trusted network needs Moonraker's API key.
+- The URL is the only lock: anyone who has it can send notifications, so
+  keep it private. It needs no Moonraker login, so a program outside your
+  network can use it if it can reach the printer. The URLs are kept in
+  `pushraker.secrets`, never in `pushraker.conf` or a backup.
 
-Unlike `RESPOND PREFIX=notify`, it works while Klipper is shut down or
-restarting, doesn't wait behind a long heat-up or macro, and doesn't need
-permission to run G-code.
+Unlike G-code, it works while Klipper is shut down or restarting, and
+doesn't wait behind a long heat-up or macro.
 
 Home Assistant, in `configuration.yaml`:
 
 ```yaml
 rest_command:
   printer_notify:
-    url: http://<printer>/server/pushraker/notify
+    url: "http://<printer>/server/pushraker/hook?key=<key>"
     method: POST
     content_type: application/json
     payload: '{"title": "{{ title }}", "message": "{{ message }}", "priority": "{{ priority | default(''default'') }}"}'
@@ -1003,7 +1021,7 @@ been tested on any printer.
 | Progress, Status report | ✅ | ✅ | ✅ |
 | Print complete, Print cancelled | ✅ | ✅ from the job event | ✅ |
 | Bed cooled | ✅ | ✅ | ➖ heated bed |
-| From macros and G-code | ✅ | ✅ | ✅ |
+| External notifications | ✅ | ✅ | ✅ |
 | Manual calibrations (touchscreen) | ✅ | ❌ | ❌ |
 | Filament loaded / unloaded | ✅ | ❌ | ❌ |
 | Not enough filament, Spool running low | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |

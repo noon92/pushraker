@@ -150,6 +150,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.recovered` |  | `no` | In: `resumed`. |
 | `event.slot.label` |  | `ACE 1 slot 2` | In: `slot_empty`. |
 | `event.slot.name` |  | `Elegoo PETG HF Black` | In: `slot_empty`. |
+| `event.source` |  | `gcode` | In: `macro`. |
 | `event.temperature` | number | `39` | In: `bed_cooled`. |
 | `event.time` | duration |  | 🕐 when it was set off {{ event.time }}: the clock time, in its time zone. weekday_number: 1 Monday to 7 Sunday; timestamp: Unix seconds. In: `bed_cooled`, `calibration`, `cancelled`, `chamber_fault`, `chamber_reached`, `chamber_waiting`, `complete`, `custom`, custom (evaluate `console`), custom (evaluate `excluded`), custom (evaluate `layer`), custom (evaluate `object`), custom (evaluate `progress`), custom (evaluate `tool`), `driver_hot`, `error`, `filament_change`, `filament_low`, `filament_short`, `first_layer`, `klipper_restart`, `layer_started`, `macro`, `paused`, `power_loss`, `preprint_done`, `printer_on`, `progress`, `resumed`, `shutdown`, `slot_empty`, `spool_switch`, `started`, `status_report`, `upcoming_pause`, `warning`. |
 | `event.time.date` |  |  | In: `bed_cooled`, `calibration`, `cancelled`, `chamber_fault`, `chamber_reached`, `chamber_waiting`, `complete`, `custom`, custom (evaluate `console`), custom (evaluate `excluded`), custom (evaluate `layer`), custom (evaluate `object`), custom (evaluate `progress`), custom (evaluate `tool`), `driver_hot`, `error`, `filament_change`, `filament_low`, `filament_short`, `first_layer`, `klipper_restart`, `layer_started`, `macro`, `paused`, `power_loss`, `preprint_done`, `printer_on`, `progress`, `resumed`, `shutdown`, `slot_empty`, `spool_switch`, `started`, `status_report`, `upcoming_pause`, `warning`. |
@@ -172,6 +173,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.toolhead` |  | `extruder1` | In: custom (evaluate `tool`). |
 | `event.trigger` |  | `condition` | In: `custom`, custom (evaluate `console`), custom (evaluate `excluded`), custom (evaluate `layer`), custom (evaluate `object`), custom (evaluate `progress`), custom (evaluate `tool`). |
 | `event.uptime` |  | `1 min 12 s` | In: `printer_on`. |
+| `event.webhook` |  | `no` | In: `macro`. |
 
 ## Toolheads (`extruders.*`, `printer.extruder*.*`)
 

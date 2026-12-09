@@ -81,7 +81,7 @@ ROWS = [
     # bed_cool_temp: the print can come off
     ("bed_cooled", "Bed cooled", "🛏️", True, "default", "snapshot", "print",
      False),
-    ("macro", "From macros and G-code", "📣", True, "default", "snapshot",
+    ("macro", "External notifications", "📣", True, "default", "snapshot",
      "print", False),
     ("calibration", "Manual calibrations", "📐", True, "high", "snapshot",
      "print", False),
@@ -152,7 +152,7 @@ TEMPLATES = [
     ("complete", "complete", "Print complete", "camera", JOB_IMAGES),
     ("cancelled", "cancelled", "Print cancelled", "camera", JOB_IMAGES),
     ("bed_cooled", "bed_cooled", "Bed cooled", "render", JOB_IMAGES),
-    ("macro", "macro", "From macros and G-code", "camera", JOB_IMAGES),
+    ("macro", "macro", "External notifications", "camera", JOB_IMAGES),
     ("calibration", "calibration", "Manual calibrations", "camera",
      JOB_IMAGES),
     ("filament_change", "filament_change", "Filament loaded / unloaded",
@@ -286,7 +286,13 @@ INT_FIELDS = ("layers_complete", "email_port", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers")
 BOOL_FIELDS = ("enabled", "push_enabled", "email_enabled", "webhook_enabled",
-               "filament_unknown")
+               "filament_unknown", "external_gcode")
+# Incoming webhooks: each program's secret URL, by the name it was given
+# (in pushraker.secrets as JSON, never in pushraker.conf or a backup)
+HOOKS_KEY = "incoming_webhooks"
+RX_HOOK_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}")
+# event.source for anything sent with G-code
+GCODE_SOURCE = "gcode"
 # Settings the form fills in for common providers
 EMAIL_PRESETS = {
     "gmail": {"label": "Gmail", "host": "smtp.gmail.com", "port": 587,
@@ -416,6 +422,10 @@ def _defaults(name: str) -> Dict[str, Any]:
         "filament_low_percent": 10,
         "filament_low_grams": 50,
         "filament_unknown": True,
+        # External notifications: G-code and macros may send them (the
+        # incoming webhooks have their own URLs)
+        "external_gcode": True,
+        "hooks": [],
         # The Progress row: which of 25, 50, 75 % it reports
         "progress_marks": "25,50,75",
         # Time-left method (component.TIME_METHODS and the printer's own);
@@ -840,6 +850,7 @@ class Store:
             s["secret"] = s["secret_for"] = ""
         if s["email_password"] and not s["email_password_for"]:
             s["email_password_for"] = email_scope(s)
+        s["hooks"] = clean_hooks(secrets.get(HOOKS_KEY))
         self._stamp = self.stamp()
         return s
 
@@ -850,6 +861,8 @@ class Store:
                         ("email_password_for", "email_password")):
             if s.get(key) and s.get(of):
                 secrets[key] = s[key]
+        if s.get("hooks"):
+            secrets[HOOKS_KEY] = json.dumps(s["hooks"])
         cfg = configparser.RawConfigParser(strict=False, interpolation=None)
         if secrets:
             cfg.add_section(SECRETS_SECTION)
@@ -896,6 +909,26 @@ class Store:
         except OSError:
             pass
         os.replace(tmp, path)
+
+
+def clean_hooks(raw: Any) -> List[Dict[str, str]]:
+    """The incoming webhooks as stored (a JSON list of {name, key}): the
+    well-formed ones, each name once."""
+    try:
+        items = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return []
+    out: List[Dict[str, str]] = []
+    seen: Set[str] = set()
+    for h in items if isinstance(items, list) else []:
+        if not isinstance(h, dict):
+            continue
+        name, key = str(h.get("name") or ""), str(h.get("key") or "")
+        if RX_HOOK_NAME.fullmatch(name) and len(key) >= 32 and \
+                name.lower() not in seen and name.lower() != GCODE_SOURCE:
+            seen.add(name.lower())
+            out.append({"name": name, "key": key})
+    return out
 
 
 def _read_ini_or_json_section(path: str, section: str) -> Dict[str, str]:
@@ -1640,7 +1673,7 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "filament_low_percent", "filament_low_grams",
                "filament_unknown", "progress_marks", "time_left",
                "driver_temp", "bed_cool_temp", "upcoming_pause_layers",
-               "report_interval"), ()),
+               "report_interval", "external_gcode"), ()),
     "custom": (("custom",), ()),
 }
 
@@ -1657,7 +1690,7 @@ def reset(s: Dict[str, Any], fresh: Dict[str, Any],
     fresh = json.loads(json.dumps(fresh))
     if "all" in sections:
         keys: List[str] = [k for k in fresh if k not in SECRET_FIELDS
-                           + ("secret_for", "email_password_for")]
+                           + ("secret_for", "email_password_for", "hooks")]
         forget = list(SECRET_FIELDS)
     else:
         keys = [k for x in sections for k in RESET_SECTIONS[x][0]]
@@ -1688,7 +1721,8 @@ def backup(s: Dict[str, Any], version: str, created: str,
     "from": the pushraker and the printer model it was made on (what
     Restore compares)."""
     out = json.loads(json.dumps(s))
-    for key in SECRET_FIELDS + ("secret_for", "email_password_for"):
+    for key in SECRET_FIELDS + ("secret_for", "email_password_for",
+                                "hooks"):
         out.pop(key, None)
     if not out.get("camera_none"):
         out.pop("camera_none", None)
@@ -1783,6 +1817,7 @@ ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "driver_hot": ("driver_temp",),
     "filament_low": ("filament_low_percent", "filament_low_grams"),
     "filament_short": ("filament_unknown",),
+    "macro": ("external_gcode",),
     "filament_change": ("filament_change_events",),
 }
 ROW_KEYS = ("enabled", "priority", "email")
@@ -2100,6 +2135,8 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["timezone"] = tz
     if s["time_left"]:
         out["time_left"] = s["time_left"]
+    out["external_gcode"] = "true" if s.get("external_gcode", True) \
+        else "false"
     if any(r in rows for r in SPOOLMAN_ROWS) and env.spoolman_url:
         out["spoolman_url"] = env.spoolman_url
         out["filament_low_percent"] = str(s["filament_low_percent"])
@@ -2309,6 +2346,8 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
     out.pop("secret_for", None)
     out.pop("email_password_for", None)
     out.pop("camera_none", None)
+    # The incoming webhooks' keys: only through /server/pushraker/hooks
+    out.pop("hooks", None)
     out["meta"] = {
         "version": version,
         # A stock notification's own settings, for its file (Export)
