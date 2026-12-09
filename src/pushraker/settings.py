@@ -279,7 +279,8 @@ STRING_FIELDS = ("provider", "server", "topic", "auth", "username",
                  "complete_objects",
                  "email_host",
                  "email_security", "email_username", "email_from",
-                 "email_to", "progress_marks", "time_left", "console")
+                 "email_to", "progress_marks", "time_left", "console",
+                 "mainsail_link")
 # Free text with line breaks (stored with \n escaped)
 SECRET_FIELDS = ("secret", "email_password", "webhook_url")
 INT_FIELDS = ("layers_complete", "email_port", "filament_low_percent",
@@ -421,6 +422,9 @@ def _defaults(name: str) -> Dict[str, Any]:
         # Time-left method (component.TIME_METHODS and the printer's own);
         # "" for the printer's default
         "time_left": "",
+        # "Push notifications" in Mainsail's sidebar (sidebar.py): shown,
+        # hidden (off by default: it writes to Mainsail's config folder)
+        "mainsail_link": "hidden",
         "driver_temp": 105,     # °C, X or Y stepper driver (row: driver_hot)
         "bed_cool_temp": 40,    # °C, the bed after a print (row: bed_cooled)
         # layers before a pause in the file (row: upcoming_pause)
@@ -1110,6 +1114,11 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         if s[key] not in ("each", "once"):
             raise ConfigError("When printing by object: once per object "
                               "or once per print job")
+    if not s["mainsail_link"]:
+        s["mainsail_link"] = "hidden"
+    if s["mainsail_link"] not in ("shown", "hidden"):
+        raise ConfigError("Mainsail sidebar link: shown or hidden",
+                          "mainsail_link")
     events = [e for e in s["filament_change_events"].split(",") if e]
     if any(e not in ("loaded", "unloaded") for e in events):
         raise ConfigError("Filament loaded / unloaded: loaded, unloaded")
