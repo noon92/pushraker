@@ -9,7 +9,8 @@ Moonraker + Klipper installation.
               enable [pushraker] in Moonraker's config, include
               the Klipper macro file, and (once) move settings over from
               an INI section such as the Snapmaker U1 extended firmware's
-              extended2.cfg [notifications]
+              extended2.cfg [notifications]; on a printer with HelixScreen,
+              also put pushraker's screen plugin in its plugins folder
   uninstall   take those out again (the settings and secrets stay unless
               --purge)
   status      say what is in place
@@ -36,6 +37,12 @@ SECTION = "pushraker"
 OLD_SHIM_NAME = "push_notifications.py"
 OLD_SECTION = "push_notifications"
 MOONRAKER_INCLUDE = "pushraker.cfg"
+# The HelixScreen plugin (helixscreen/pushraker in the package), copied to
+# <config>/helixscreen/plugins/pushraker; the marker file says the copy is
+# the installer's, so it is replaced on install and removed on uninstall,
+# while a folder put there by hand is left alone
+HELIX_ID = "pushraker"
+HELIX_MARKER = ".installed-by-pushraker"
 KLIPPER_INCLUDE = "pushraker.cfg"
 SHIM = '''# pushraker: Moonraker loads components from this folder; this file hands
 # over to the installed package. Written by `python -m pushraker install`.
@@ -99,6 +106,12 @@ def parse(argv: List[str]) -> argparse.Namespace:
                         "existing copy is kept)")
     p.add_argument("--purge", action="store_true",
                    help="uninstall: also remove pushraker.conf and the secrets")
+    p.add_argument("--helixscreen-dir", default=None,
+                   help="HelixScreen's folder in Moonraker's config "
+                   "(default: <data-dir>/config/helixscreen); the screen "
+                   "plugin goes in its plugins folder, only when it exists")
+    p.add_argument("--no-helixscreen", action="store_true",
+                   help="leave the HelixScreen screen plugin out")
     p.add_argument("--owner", default="",
                    help="user[:group] the written files belong to (default: "
                         "whoever owns the directory they go into)")
@@ -259,6 +272,68 @@ def places(a: argparse.Namespace) -> dict:
         store=cfgmod.Store(config_dir, a.data_dir, name=a.name))
 
 
+def helix_source() -> str:
+    return os.path.join(os.path.dirname(__file__), "helixscreen", HELIX_ID)
+
+
+def helix_target(a: argparse.Namespace) -> str:
+    base = a.helixscreen_dir or os.path.join(a.data_dir, "config",
+                                             "helixscreen")
+    return os.path.join(base, "plugins", HELIX_ID)
+
+
+def helix_files(root: str) -> List[str]:
+    out = []
+    for d, _, files in os.walk(root):
+        for f in files:
+            if f != HELIX_MARKER and not f.endswith((".pyc", ".tmp")):
+                out.append(os.path.relpath(os.path.join(d, f), root))
+    return sorted(out)
+
+
+def helix_install(a: argparse.Namespace) -> Optional[str]:
+    """Copy the screen plugin into HelixScreen's plugins folder, when
+    HelixScreen is there. Returns what changed (None: nothing). A copy,
+    not a link: Moonraker serves HelixScreen the files in its config
+    folder, and the package usually lives outside it."""
+    target = helix_target(a)
+    helix_dir = os.path.dirname(os.path.dirname(target))
+    if a.no_helixscreen or not os.path.isdir(helix_dir):
+        return None
+    if os.path.isdir(target) and not os.path.isfile(
+            os.path.join(target, HELIX_MARKER)):
+        print(f"HelixScreen: {target} was put there by hand; left as it "
+              f"is (remove it and install again to have it kept up to "
+              f"date)")
+        return None
+    src = helix_source()
+    changed = False
+    for rel in helix_files(src):
+        with open(os.path.join(src, rel), encoding="utf-8") as f:
+            text = f.read()
+        if write(os.path.join(target, rel), text, owner=a.owner):
+            changed = True
+    # Files a newer release no longer has
+    for rel in helix_files(target):
+        if rel not in helix_files(src) and remove(os.path.join(target, rel)):
+            changed = True
+    if write(os.path.join(target, HELIX_MARKER),
+             f"pushraker {__version__}\n", owner=a.owner):
+        changed = True
+    for d in (target, os.path.join(target, "ui")):
+        if os.path.isdir(d):
+            chown(d, a.owner, os.path.dirname(d))
+    return target if changed else None
+
+
+def helix_uninstall(a: argparse.Namespace) -> Optional[str]:
+    target = helix_target(a)
+    if not os.path.isfile(os.path.join(target, HELIX_MARKER)):
+        return None
+    shutil.rmtree(target, ignore_errors=True)
+    return target
+
+
 def section_text(a: argparse.Namespace) -> str:
     lines = [f"[{SECTION}]",
              "# pushraker (python -m pushraker install); settings are in "
@@ -318,6 +393,10 @@ def cmd_install(a: argparse.Namespace) -> int:
             if ensure_section(p["printer_cfg"], f"include {KLIPPER_INCLUDE}",
                               f"[include {KLIPPER_INCLUDE}]\n", a.owner):
                 changed.append(p["printer_cfg"])
+    helix = helix_install(a)
+    if helix:
+        changed.append(f"{helix} (HelixScreen: turn it on in Settings > "
+                       f"Plugins)")
     store = p["store"]
     if not store.exists():
         s = None
@@ -368,6 +447,9 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
     if not a.klipper_include_dir and drop_section(
             p["printer_cfg"], f"include {KLIPPER_INCLUDE}", a.owner):
         removed.append(f"[include {KLIPPER_INCLUDE}] in {p['printer_cfg']}")
+    helix = helix_uninstall(a)
+    if helix:
+        removed.append(helix)
     if a.purge:
         for path in (p["store"].settings_path, p["store"].secrets_path):
             if remove(path):
@@ -388,6 +470,7 @@ def cmd_status(a: argparse.Namespace) -> int:
                        ("Moonraker section", p["moonraker_include"]
                         or p["moonraker_conf"]),
                        ("Klipper macros", p["klipper_include"]),
+                       ("HelixScreen plugin", helix_target(a)),
                        ("settings", p["store"].settings_path),
                        ("secrets", p["store"].secrets_path)):
         print(f"  {what}: {path} "

@@ -240,6 +240,9 @@ Then open `http://<printer>/notifications/`.
   page's helpers (`objects`, `preview`, `preview_image`, `codemirror`,
   `codemirror_js`); all but the page also under
   `/server/push_notifications/`, the 0.1 names.
+- `printer_data/config/helixscreen/plugins/pushraker/`: the HelixScreen
+  screen plugin, on printers with HelixScreen (see the
+  [guide](docs/guide.md#on-the-printer-screen-helixscreen)).
 
 ## Layout
 
@@ -264,6 +267,9 @@ Then open `http://<printer>/notifications/`.
   Discord senders
 - `src/pushraker/web/index.html` — the settings page
 - `src/pushraker/klipper/pushraker.cfg` — the Klipper macro file
+- `src/pushraker/helixscreen/pushraker/` — the HelixScreen screen plugin
+  (Lua and XML), copied to HelixScreen's plugins folder by
+  `python -m pushraker install`
 - `src/pushraker/__main__.py` — `python -m pushraker install|uninstall|status`
 - `install.py` — the one-line install over SSH (standard library only; not
   part of the package)
@@ -272,6 +278,9 @@ Then open `http://<printer>/notifications/`.
 - `tests/` — `python tests/test_pushraker.py` (the component against a
   stand-in Moonraker; also runs `test_settings.py`)
 - `tests/test_install.py` — install.py against a fake `/proc` (also run by
+  `test_pushraker.py`)
+- `tests/test_helixscreen.py` — the HelixScreen plugin offline: its files,
+  the methods it calls, the copy on install (also run by
   `test_pushraker.py`)
 - `tests/check_deps.py` — whether pushraker works with the Apprise, Pillow and
   Jinja2 of a printer's Python, without sending anything: copy it and the

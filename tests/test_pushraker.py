@@ -6431,6 +6431,10 @@ def main():
     test_install.run_install_tests()
     _passes += test_install._passes
     _failures += test_install._failures
+    import test_helixscreen
+    test_helixscreen.run_helixscreen_tests()
+    _passes += test_helixscreen._passes
+    _failures += test_helixscreen._failures
     import test_discover
     test_discover.run_discover_tests()
     _passes += test_discover._passes

@@ -15,6 +15,7 @@ server), and/or to a webhook for home automation.
 [Email](#email)) · [Templates](#templates) ·
 [Custom notifications](#custom-notifications) · [Backup](#backup) ·
 [Requirements](#requirements) · [Setup](#setup) ·
+[On the printer screen](#on-the-printer-screen-helixscreen) ·
 [Features by printer](#features-by-printer) · [Creality Hi](#creality-hi) ·
 [Notifications from macros](#notifications-from-macros-and-g-code) ·
 [Self-hosting a push server](#self-hosting-a-push-server)
@@ -940,6 +941,39 @@ is sent until you set it up:
 To stop all notifications, uncheck **Enable notifications**. On the U1
 firmware, pushraker updates with the firmware; elsewhere, run the install
 command again (install.py), or `pip install -U pushraker`.
+
+## On the printer screen (HelixScreen)
+
+On a printer with [HelixScreen](https://github.com/prestonbrown/helixscreen),
+pushraker's settings are on the touchscreen too: a page **Notifications**
+and a home tile that shows whether notifications are on and where they
+go. The page has two tabs; a tap on a row opens its choices, and a pick is
+saved at once:
+
+- **Notifications**: every notification this printer can send, in the
+  settings page's groups: Push off, or on with a priority (min to max), and
+  e-mail on or off when e-mail is set up. The list comes from pushraker
+  itself, so notifications added in a later release show up without a
+  change to the screen plugin.
+- **General**: notifications on or off as a whole, the push service on or
+  off, e-mail and the webhook on or off, and **Send a test notification**.
+
+What needs typing (the service and its credentials, messages, custom
+notifications) stays on the web settings page.
+
+**Install:** `python -m pushraker install` (which install.py runs) copies
+the plugin to `<config>/helixscreen/plugins/pushraker` when HelixScreen's
+folder `<config>/helixscreen` is there, and each install or update copies
+it again; `uninstall` removes it. Then turn it on in HelixScreen:
+**Settings > Plugins > pushraker**, and add the tile from the home screen's
+edit mode if you want it. Installed HelixScreen later? Run the install
+command again. `--no-helixscreen` leaves it out. A
+`helixscreen/plugins/pushraker` folder put there by hand is left alone;
+remove it to have the installer keep the plugin up to date. By hand: copy
+`src/pushraker/helixscreen/pushraker` from this repository to that place.
+The plugin talks to pushraker through Moonraker
+(`server.pushraker.get_config`, `post_config`, `test`) and needs
+HelixScreen 1.1.0 or newer.
 
 ## Features by printer
 
