@@ -1114,7 +1114,7 @@ class PushNotifications:
                     "spoolman_url", "filament_low_percent",
                     "filament_low_grams", "filament_unknown", "driver_temp",
                     "web_ui_url", "camera_url", "macro_priority",
-                    "error_index_url"):
+                    "error_index_url", "console"):
             v = config.get(key, None)
             if v is not None:
                 out[key] = str(v)
@@ -1189,6 +1189,8 @@ class PushNotifications:
         self.layers_complete: int = int(num("layers_complete", 2, 1, 3))
         # Print-by-object: "layer N complete" for each object, or once
         self.first_layer_objects: str = get("first_layer_objects", "each")
+        # The Klipper console lines about sends: all, failures or none
+        self.console_mode: str = get("console", "all")
         # Print-by-object: Print complete for each object, or once
         self.complete_objects: str = get("complete_objects", "each")
         # A row's push address at another priority, for a template that
@@ -4498,6 +4500,12 @@ class PushNotifications:
     # -- console --
 
     def _console(self, line: str) -> None:
+        # The console setting: every line, only the failures ("!!"), or
+        # none
+        mode = getattr(self, "console_mode", "all")
+        if mode == "none" or (mode == "failures"
+                              and not line.startswith("!!")):
+            return
         # pushraker's own line: not a console message to evaluate custom
         # notifications at (one sent at every line would answer itself)
         self._own_lines.append(line)
