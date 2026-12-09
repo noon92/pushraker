@@ -1032,7 +1032,7 @@
             const updates = meta.id === 'updates'
                 ? `<span class="nt-sub">Moonraker's update manager, checked at <input class="nt-input nt-upd" id="nt-upd-times" type="text" placeholder="09:00, 21:00" value="${esc(state.update_times)}"> <select class="nt-input nt-layer" id="nt-upd-days">${updDays.map(([v, l]) =>
                     `<option value="${esc(v)}"${v === state.update_days ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>; notify <select class="nt-input nt-layer" id="nt-upd-notify">${[['changes', 'when something new turns up'], ['always', 'at every check']].map(([v, l]) =>
-                    `<option value="${v}"${v === state.update_notify ? ' selected' : ''}>${l}</option>`).join('')}</select></span><span class="nt-sub">Leave out <input class="nt-input nt-upd nt-upd-wide" id="nt-upd-ignore" type="text" placeholder="e.g. system, mainsail" value="${esc(state.update_ignore)}"></span><span class="nt-sub"><button type="button" class="btn btn-secondary nt-mini" id="nt-upd-check" style="margin-left:0">Check now</button> <span class="nt-dim" id="nt-upd-result">Saved settings: looks for updates now and sends them, even if nothing changed</span></span>`
+                    `<option value="${v}"${v === state.update_notify ? ' selected' : ''}>${l}</option>`).join('')}</select></span><span class="nt-sub">Leave out <input class="nt-input nt-upd nt-upd-wide" id="nt-upd-ignore" type="text" placeholder="e.g. system, mainsail" value="${esc(state.update_ignore)}"></span><span class="nt-sub"><label><input type="checkbox" id="nt-upd-buttons"${state.update_buttons ? ' checked' : ''}> On Discord: an Update button beside each entry</label> <span class="nt-dim">(Discord DM: the bot answers; a channel: links to the update page at the printer URL)</span></span><span class="nt-sub">Also allowed to update (Discord DM) <input class="nt-input nt-upd nt-upd-wide" id="nt-upd-allowed" type="text" inputmode="numeric" placeholder="Discord user IDs" value="${esc(state.update_allowed_users || '')}"></span><span class="nt-sub"><button type="button" class="btn btn-secondary nt-mini" id="nt-upd-check" style="margin-left:0">Check now</button> <span class="nt-dim" id="nt-upd-result">Saved settings: looks for updates now and sends them, even if nothing changed</span></span>`
                 : '';
             const calib = meta.id === 'calibration'
                 ? '<span class="nt-sub">Notifies when complete, failed or requires user intervention</span>'
@@ -2496,7 +2496,7 @@
             // Outlined once the rows are drawn
             setTimeout(() => {
                 liveCheckAll();
-                const FIELD_INPUT = { driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' };
+                const FIELD_INPUT = { driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', update_buttons: 'nt-upd-buttons', update_allowed_users: 'nt-upd-allowed', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' };
                 const input = el(FIELD_INPUT[pb.field] || '');
                 if (input) {
                     input.classList.add('nt-bad');
@@ -2729,6 +2729,8 @@
             update_days: el('nt-upd-days') ? el('nt-upd-days').value : state.update_days,
             update_notify: el('nt-upd-notify') ? el('nt-upd-notify').value : state.update_notify,
             update_ignore: el('nt-upd-ignore') ? el('nt-upd-ignore').value.trim() : state.update_ignore,
+            update_buttons: el('nt-upd-buttons') ? el('nt-upd-buttons').checked : state.update_buttons,
+            update_allowed_users: el('nt-upd-allowed') ? el('nt-upd-allowed').value.trim() : state.update_allowed_users,
             complete_objects: el('nt-complete-objects') ? el('nt-complete-objects').value : state.complete_objects,
             filament_low_percent: parseInt(el('nt-fl-percent').value, 10) || 0,
             filament_low_grams: parseInt(el('nt-fl-grams').value, 10) || 0,

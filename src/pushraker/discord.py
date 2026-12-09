@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 
 import requests
 from apprise.decorators import notify
@@ -41,8 +41,36 @@ CANNOT_DM = 50007
 UNKNOWN_WEBHOOK = 10015
 SUPPRESS_NOTIFICATIONS = 1 << 12
 
+# A held card is found by the start of its title (Apprise may shorten a
+# long title)
+CARD_KEY = 200
+
 _dm_channels: Dict[Tuple[str, str], str] = {}
 log = logging.getLogger("apprise")
+# Messages that go out as a card with buttons rather than an embed (the
+# Software updates notification, pushraker.update_buttons), by title: the
+# component holds one while that notification is sent. "build" makes the
+# card for a destination ("bot": a direct message from the bot, whose
+# clicks come back to it; "link": a channel webhook, whose buttons are
+# links; "text": the plain embed with the links in its text, for a
+# webhook that refuses the card); "sent" collects each direct message
+# sent (its channel and message ID), so the card can be edited later.
+_components: Dict[str, Dict[str, Any]] = {}
+
+
+def hold_components(title: str, build: Callable[[str], Dict[str, Any]]
+                    ) -> Dict[str, Any]:
+    held = {"build": build, "sent": []}
+    _components[title[:CARD_KEY]] = held
+    return held
+
+
+def drop_components(title: str) -> None:
+    _components.pop(title[:CARD_KEY], None)
+
+
+def _held(title: str) -> Optional[Dict[str, Any]]:
+    return _components.get((title or "")[:CARD_KEY])
 
 
 def escape(text: str) -> str:
@@ -133,6 +161,30 @@ def mention(value: str) -> str:
     return f"<@{v}>" if v else ""
 
 
+def _webhook_card(url: str, qsd: Dict[str, str], held: Dict[str, Any]
+                  ) -> requests.Response:
+    """A card through a channel webhook: Discord takes Components V2
+    from a webhook with ?with_components=true, buttons as links only. When
+    it refuses the card (a link it doesn't take), the plain embed with the
+    links in its text goes instead."""
+    headers = {"User-Agent": USER_AGENT}
+    for mode, query in (("link", "?wait=true&with_components=true"),
+                        ("text", "?wait=true")):
+        payload = held["build"](mode)
+        if qsd.get("name"):
+            payload["username"] = qsd["name"][:80]
+        if qsd.get("silent") == "yes":
+            payload["flags"] = payload.get("flags", 0) | \
+                SUPPRESS_NOTIFICATIONS
+        r = requests.post(url + query, headers=headers, json=payload,
+                          timeout=TIMEOUT)
+        if r.status_code != 400:
+            return r
+        log.info("Discord: the webhook refused the card (%s); sending "
+                 "the links in the text", _error(r)[1] or "HTTP 400")
+    return r
+
+
 # Older Apprise takes custom schema names of 2 to 9 characters only
 # (the Creality Hi has 1.2.0)
 @notify(on="discordwh", name="Discord channel")
@@ -141,13 +193,17 @@ def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
     hook_id = meta.get("host") or ""
     token = (meta.get("fullpath") or meta.get("path") or "").strip("/")
     qsd = meta.get("qsd") or {}
-    payload = _payload(body, title, notify_type, qsd,
-                       mention(qsd.get("ping", "")))
-    if qsd.get("name"):
-        payload["username"] = qsd["name"][:80]
+    held = _held(title)
     try:
-        r = _post(f"{API}/webhooks/{hook_id}/{token}?wait=true", {},
-                  payload, attach)
+        if held is not None:
+            r = _webhook_card(f"{API}/webhooks/{hook_id}/{token}", qsd, held)
+        else:
+            payload = _payload(body, title, notify_type, qsd,
+                               mention(qsd.get("ping", "")))
+            if qsd.get("name"):
+                payload["username"] = qsd["name"][:80]
+            r = _post(f"{API}/webhooks/{hook_id}/{token}?wait=true", {},
+                      payload, attach)
     except requests.RequestException as e:
         log.warning("Discord: could not connect (%s)", _why(e))
         return False
@@ -232,13 +288,30 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
                 return False
             channel = str(r.json()["id"])
             _dm_channels[(token, user_id)] = channel
-        r = _post(f"{API}/channels/{channel}/messages", auth,
-                  _payload(body, title, notify_type, meta.get("qsd") or {}),
-                  attach)
+        held = _held(title)
+        if held is not None:
+            payload = held["build"]("bot")
+            if (meta.get("qsd") or {}).get("silent") == "yes":
+                payload["flags"] = payload.get("flags", 0) | \
+                    SUPPRESS_NOTIFICATIONS
+            r = requests.post(
+                f"{API}/channels/{channel}/messages", timeout=TIMEOUT,
+                headers=dict(auth, **{"User-Agent": USER_AGENT}),
+                json=payload)
+        else:
+            r = _post(f"{API}/channels/{channel}/messages", auth,
+                      _payload(body, title, notify_type,
+                               meta.get("qsd") or {}), attach)
     except (requests.RequestException, KeyError, ValueError) as e:
         log.warning("Discord: could not send (%s)", _why(e))
         return False
     if r.status_code == 200:
+        if held is not None:
+            try:
+                held["sent"].append({"channel": channel,
+                                     "message": str(r.json()["id"])})
+            except (ValueError, KeyError, TypeError):
+                pass
         return True
     code, msg = _error(r)
     if code == CANNOT_DM:

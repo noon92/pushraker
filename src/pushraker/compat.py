@@ -221,3 +221,43 @@ async def update_status(server: Any, refresh: bool) -> Optional[Dict[str, Any]]:
         except Exception as e:
             logging.info("[pushraker] update status, %s: %s", name, e)
     return out
+
+
+def update_busy(server: Any) -> bool:
+    """Whether Moonraker's update manager is running an update."""
+    try:
+        um = server.lookup_component("update_manager", None)
+        helper = getattr(um, "cmd_helper", None)
+        return bool(helper.is_update_busy()) if helper is not None else False
+    except Exception:
+        return False
+
+
+class _UpgradeRequest:
+    """What Moonraker's own /machine/update/upgrade handler reads from a
+    request: the endpoint and the entry's name."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def get_endpoint(self) -> str:
+        return "/machine/update/upgrade"
+
+    def get_str(self, key: str, default: Any = None) -> Any:
+        return self.name if key == "name" else default
+
+    def get_args(self) -> Dict[str, Any]:
+        return {"name": self.name}
+
+
+async def update_upgrade(server: Any, name: str) -> None:
+    """Update one update manager entry, as POST /machine/update/upgrade
+    ?name=<name> does: through Moonraker's own handler, so its checks
+    (refused while printing, one update at a time), its lock and its
+    progress messages all apply. Raises what Moonraker raises."""
+    um = server.lookup_component("update_manager", None)
+    handler = getattr(um, "_handle_update_request", None)
+    if um is None or handler is None:
+        raise server.error("Moonraker's update manager can't be asked to "
+                           "update from here", 503)
+    await handler(_UpgradeRequest(name))

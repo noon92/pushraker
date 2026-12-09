@@ -105,6 +105,7 @@ from . import thumbs
 from . import gmeta
 from . import preprint
 from . import updates as updmod
+from . import update_buttons as ubmod
 from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
@@ -992,6 +993,14 @@ class PushNotifications:
                                           "updates.json")
         # ...and, while it's sent, the updates with links to their changes
         self._update_links: List[Dict[str, Any]] = []
+        # ...and, with update buttons on Discord, the card out and an
+        # update a button started (update_buttons.py)
+        self._updates_state: Dict[str, Any] = self._updates_read()
+        self.update_buttons = True
+        self.update_allowed: List[str] = []
+        self._update_card: Optional[Callable[[str], Dict[str, Any]]] = None
+        self._update_card_sent: List[Dict[str, str]] = []
+        self._ubuttons = ubmod.UpdateButtons(self)
         # CodeMirror, when installed: <data>/pushraker/codemirror/
         self._cm_dir = os.path.join(data_path, "pushraker", "codemirror")
         # Thumbnails read from G-code headers Moonraker didn't parse
@@ -1080,11 +1089,30 @@ class PushNotifications:
                                      self._ep_page)
             except Exception as e:
                 logging.error("[pushraker] page endpoint: %s", e)
+            # The update page the Discord card's link buttons open
+            try:
+                compat.register_page(self.server, ubmod.PAGE_ENDPOINT,
+                                     self._ep_updates_page)
+            except Exception as e:
+                logging.error("[pushraker] update page endpoint: %s", e)
+            # An update a button started before Moonraker restarted
+            self._spawn(self._ubuttons.resume())
             self._spawn(self._watch_settings())
             self._spawn(self._custom_watch())
             self._spawn(self._update_watch())
             self._spawn(self._cm_follow())
             self._retire()
+
+    async def _ep_updates_page(self, web_request: Any) -> str:
+        """The update page (web/updates.html): the Discord card's link
+        buttons open it at ?name=<entry>."""
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "web", "updates.html")
+        try:
+            with open(path, encoding="utf-8") as f:
+                return f.read()
+        except OSError as e:
+            raise self.server.error(f"update page unavailable: {e}", 500)
 
     async def _ep_page(self, web_request: Any) -> str:
         """The settings page (web/index.html), read again when it changed
@@ -1267,6 +1295,13 @@ class PushNotifications:
         self.update_notify = notify if notify in updmod.NOTIFY \
             else updmod.DEFAULT_NOTIFY
         self.update_ignore = updmod.ignore_list(get("update_ignore", ""))
+        # Update buttons in the Discord card, and who else may click them
+        self.update_buttons = get("update_buttons", "true").lower() \
+            not in ("false", "0", "no", "off")
+        self.update_allowed = [u for u in re.split(
+            r"[,\s]+", get("update_allowed_users", "")) if u]
+        if getattr(self, "_ubuttons", None) is not None:
+            self._ubuttons.reconcile()
         logging.info("[pushraker] enabled: %s", ", ".join(
             f"{rid} ({'+'.join(d.channel for d in dests)})"
             for rid, (_, dests) in self.rows.items()) or "none")
@@ -4536,9 +4571,16 @@ class PushNotifications:
                                                  body, path)
             result: Dict[str, Any] = dict(title=shown_title,
                                           channel=dest.channel)
+            # Software updates on Discord: the card with update buttons
+            # (pushraker.discord sends it in place of the embed)
+            held = discord.hold_components(title, self._update_card) \
+                if rid == "updates" and dest.channel == "discord" \
+                and self._update_card is not None else None
             try:
                 ok = await self._attempts(rid, dest, t, title, body, headers,
                                           path, result) and ok
+                if held is not None:
+                    self._update_card_sent.extend(held["sent"])
             except Exception as e:
                 # Reported on the console as a failure too (the caller
                 # logs it with its traceback)
@@ -4548,6 +4590,9 @@ class PushNotifications:
                 if report is not None:
                     report.append(result)
                 raise
+            finally:
+                if held is not None:
+                    discord.drop_components(title)
             if report is not None:
                 report.append(result)
         return ok
@@ -7133,24 +7178,32 @@ class PushNotifications:
             um = None
         return set() if um is not None else {"updates"}
 
-    def _updates_load(self) -> List[str]:
+    def _updates_read(self) -> Dict[str, Any]:
         try:
             with open(self._updates_path) as f:
-                sent = json.load(f).get("sent")
-            return [str(x) for x in sent] if isinstance(sent, list) else []
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
         except Exception:
-            return []
+            return {}
 
-    def _updates_save(self, sent: List[str]) -> None:
+    def _updates_write(self) -> None:
         try:
             os.makedirs(os.path.dirname(self._updates_path), exist_ok=True)
             tmp = self._updates_path + ".tmp"
             with open(tmp, "w") as f:
-                json.dump({"sent": sent}, f)
+                json.dump(self._updates_state, f)
             os.replace(tmp, self._updates_path)
         except Exception as e:
             logging.warning("[pushraker] can't save %s: %s",
                             self._updates_path, e)
+
+    def _updates_load(self) -> List[str]:
+        sent = self._updates_state.get("sent")
+        return [str(x) for x in sent] if isinstance(sent, list) else []
+
+    def _updates_save(self, sent: List[str]) -> None:
+        self._updates_state["sent"] = sent
+        self._updates_write()
 
     async def _check_updates(self) -> bool:
         """Look for updates and send what there is: with notify on
@@ -7177,6 +7230,7 @@ class PushNotifications:
         if not sig:
             if last:
                 self._updates_save([])
+            self._ubuttons.up_to_date()
             out["reason"] = "everything is up to date"
             self._skip("updates", out["reason"])
             return out
@@ -7185,6 +7239,11 @@ class PushNotifications:
             self._skip("updates", out["reason"])
             return out
         self._update_links = ups
+        # On Discord: a card with an Update button beside each entry
+        notice = self._ubuttons.notice(ups, problems)
+        if self.update_buttons and discord is not None:
+            self._update_card = self._ubuttons.builder(notice)
+            self._update_card_sent = []
         try:
             sent = await self._send(
                 "updates", self._title("updates"),
@@ -7193,6 +7252,9 @@ class PushNotifications:
                        "problems": problems})
         finally:
             self._update_links = []
+            card, self._update_card = self._update_card, None
+        if card is not None and sent:
+            self._ubuttons.sent(notice, self._update_card_sent)
         if sent:
             self._updates_save(sig)
         else:

@@ -279,14 +279,14 @@ STRING_FIELDS = ("provider", "server", "topic", "auth", "username",
                  "email_security", "email_username", "email_from",
                  "email_to", "progress_marks", "time_left",
                  "update_times", "update_days", "update_notify",
-                 "update_ignore")
+                 "update_ignore", "update_allowed_users")
 # Free text with line breaks (stored with \n escaped)
 SECRET_FIELDS = ("secret", "email_password", "webhook_url")
 INT_FIELDS = ("layers_complete", "email_port", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers")
 BOOL_FIELDS = ("enabled", "push_enabled", "email_enabled", "webhook_enabled",
-               "filament_unknown")
+               "filament_unknown", "update_buttons")
 # Settings the form fills in for common providers
 EMAIL_PRESETS = {
     "gmail": {"label": "Gmail", "host": "smtp.gmail.com", "port": 587,
@@ -432,6 +432,12 @@ def _defaults(name: str) -> Dict[str, Any]:
         "update_days": updmod.DEFAULT_DAYS,
         "update_notify": updmod.DEFAULT_NOTIFY,
         "update_ignore": "",
+        # On Discord, an Update button beside each entry (a Discord DM:
+        # buttons the bot answers; a channel: links to the update page),
+        # and who besides the DM's recipient and the bot's owner may click
+        # (Discord user IDs, comma-separated)
+        "update_buttons": True,
+        "update_allowed_users": "",
         "email_enabled": False,
         "webhook_enabled": False,
         "webhook_url": "",
@@ -975,6 +981,12 @@ def check_updates(s: Dict[str, Any]) -> None:
         raise ConfigError("Software updates: left out entries are update "
                           "manager names, comma-separated", "update_ignore")
     s["update_ignore"] = ", ".join(names)
+    users = [u for u in re.split(r"[,\s]+", s["update_allowed_users"]) if u]
+    if any(not RX_DISCORD_ID.fullmatch(u) for u in users):
+        raise ConfigError("Software updates: who may update are Discord "
+                          "user IDs (numbers), comma-separated",
+                          "update_allowed_users")
+    s["update_allowed_users"] = ", ".join(dict.fromkeys(users))
 
 
 def validate(data: Dict[str, Any], current: Dict[str, Any],
@@ -1667,7 +1679,8 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "filament_unknown", "progress_marks", "time_left",
                "driver_temp", "bed_cool_temp", "upcoming_pause_layers",
                "report_interval", "update_times", "update_days",
-               "update_notify", "update_ignore"), ()),
+               "update_notify", "update_ignore", "update_buttons",
+               "update_allowed_users"), ()),
     "custom": (("custom",), ()),
 }
 
@@ -1812,7 +1825,7 @@ ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "filament_short": ("filament_unknown",),
     "filament_change": ("filament_change_events",),
     "updates": ("update_times", "update_days", "update_notify",
-                "update_ignore"),
+                "update_ignore", "update_buttons", "update_allowed_users"),
 }
 ROW_KEYS = ("enabled", "priority", "email")
 # A notification's own topic is an address (on a public ntfy server,
@@ -2126,7 +2139,8 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["report_interval"] = str(s["report_interval"])
     if "updates" in rows:
         for key in ROW_OPTIONS["updates"]:
-            out[key] = s[key]
+            out[key] = str(s[key]).lower() if isinstance(s[key], bool) \
+                else s[key]
     tz = time_zone(s)
     if tz:
         out["timezone"] = tz

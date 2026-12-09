@@ -51,7 +51,7 @@ server), and/or to a webhook for home automation.
 | 🧵 Not enough filament | Spools | Spoolman: when a toolhead the print uses has less filament than the rest of the print needs (red), or only just enough, within 20 g or 5% (orange: "may be insufficient"). Checked at print start, as one notification for all toolheads at risk, and again during the print when a toolhead gets worse. If refill is on, says which spools the printer can refill from, in the order it would use them (exact colour match first, in toolhead order; with "ignore colour", then the nearest colour; each one refilling the next as it runs out), shown as a chain of arrows in the picture, how much each has, and which same-material toolheads the printer will *not* refill from and why (no filament info set, another nozzle, a different vendor or sub-type, or the colour with exact match required), whether it's an exact match or only a compatible spool, and whether together they're enough, or that no refill spool was found. With multiACE, the slots its Quad Replenish would reload the toolhead from (same material and colour, in the order it tries them) are in the chain too, before the other toolheads unless `quad_first` is off; their amounts are not known. A loaded spool that Spoolman shows at 0 g or less is reported once, at print start, as "amount of filament left is unknown" (it isn't used for any other check); turn that warning off in the Spoolman section of the form if you don't track spool weights. Nothing is sent when all spools are fine |
 | 🧵 Spool running low | Spool | Spoolman: when a spool is down to a set % of a full spool (default 10%) or a set weight (default 50 g), whichever comes first. Sent once per spool, until it is refilled or replaced, and again at the start of every print job that uses a low spool. Spools that run low at the same time (e.g. at print job start) come in one notification. With refill on, it shows the spool the printer would refill from (or that there is none) |
 | 🔄 Switched to backup spool | Spools | When the printer refills a filament from another toolhead mid-print (its own refill, with or without Spoolman). The runout that caused it isn't reported as an error when this row is on: the printer refills by itself within seconds. With Spoolman: the spools' names and remaining weights. With [multiACE](https://github.com/multiace/multiace): also when its Quad Replenish reloads a toolhead from another slot of the ACE ("From ACE 1 slot 4 (Generic PLA) on Toolhead 4. To ACE 1 slot 2 (Generic PLA)."), with the slots it would use next; the runout is held for up to 3 minutes while the ACE loads |
-| ⬆️ Software updates | None | Off by default. Moonraker's update manager is checked at the set times (default 09:00 every day, in the page's time zone; several times like `09:00, 21:00`, and every day, weekdays or weekends). Lists each entry with an update, `klipper: v0.13.0-120 → v0.13.0-131 (+11 commits)`, and those Moonraker would refuse to update and why (`has local changes`, `not a valid install`). Each update on GitHub links what it changes, as Mainsail does: the commits between the two versions, or a web client's new release. On Discord, Telegram and Gotify the link is on the line's `(+11 commits)` (or its version, with no commit count); in email it's with the links at the end. By default only when something new turns up since the last notification; or at every check that finds updates. Entries can be left out (e.g. `system`). Not while printing: the check waits until the print job is over. Needs `[update_manager]` in moonraker.conf. The webhook only gets it when push or email is on for it. **Check now** under the row looks at once and sends what it finds, even when nothing changed since the last notification (with the saved settings; not while printing; `POST /server/pushraker/updates_check`) |
+| ⬆️ Software updates | None | Off by default. Moonraker's update manager is checked at the set times (default 09:00 every day, in the page's time zone; several times like `09:00, 21:00`, and every day, weekdays or weekends). Lists each entry with an update, `klipper: v0.13.0-120 → v0.13.0-131 (+11 commits)`, and those Moonraker would refuse to update and why (`has local changes`, `not a valid install`). Each update on GitHub links what it changes, as Mainsail does: the commits between the two versions, or a web client's new release. On Discord, Telegram and Gotify the link is on the line's `(+11 commits)` (or its version, with no commit count); in email it's with the links at the end. By default only when something new turns up since the last notification; or at every check that finds updates. Entries can be left out (e.g. `system`). Not while printing: the check waits until the print job is over. Needs `[update_manager]` in moonraker.conf. The webhook only gets it when push or email is on for it. **Check now** under the row looks at once and sends what it finds, even when nothing changed since the last notification (with the saved settings; not while printing; `POST /server/pushraker/updates_check`). On Discord: a card with an Update button beside each entry (see [Discord](#discord)) |
 | 🧵 Spool in ACE slot ran out | Spools | multiACE: the slot feeding a toolhead has run out of filament at the ACE while the toolhead prints what is left in the filament path — the pause (or Quad Replenish's reload) comes some minutes later. Once per slot, with the slots Quad Replenish would use next, or that the print job will pause when the toolhead runs out. Slots are named as multiACE names them, "ACE 1 slot 2", with the slot's brand and material |
 
 Not every printer can send every row: those that need the Snapmaker U1's
@@ -282,6 +282,32 @@ the bot to allows direct messages from its members (the server's name >
 Each Discord notification is one message with a coloured bar (green when
 complete, orange for pauses, cancellations and spool warnings, red for
 faults and not enough filament, grey otherwise) and the image.
+
+**Update buttons.** With **Software updates** on, its Discord message is a
+card with an **Update** button beside each entry (at most 10; the rest are
+in the web page), the entries Moonraker would refuse with why, and an
+**Open <printer> in browser** button (the printer URL). There is no
+"update all": one entry per click. Turn the buttons off under the row
+(**On Discord: an Update button beside each entry**) for the plain message.
+
+- **Direct message:** the bot answers the buttons. While a card with
+  buttons is out, the printer keeps a connection open to Discord (outbound
+  only, no port to forward). A click asks to confirm, then Moonraker's
+  update manager runs the update and the card shows how it went, with new
+  buttons for what is left. Only you (the DM's recipient), the bot's owner
+  and the users in **Also allowed to update** (Discord user IDs) can
+  click; anyone else gets a private "not allowed". Refused while printing.
+  When the update restarts Moonraker (Moonraker itself, the OS), the card is
+  finished after it comes back.
+- **Server channel:** a webhook can't receive clicks, so the buttons are
+  links to the update page at the printer URL
+  (`<printer URL>/server/pushraker/updates_page?name=<entry>`, served by
+  Moonraker through Mainsail's or Fluidd's web server). It asks to confirm
+  and runs the update in the browser. The links only work where the printer
+  is reachable (at home, or over a VPN); without a printer URL the card has
+  no update buttons. If Discord refuses the card (an address it doesn't
+  take), the links go in the message text instead. If Moonraker asks for
+  an API key, paste one on the settings page in that browser first.
 
 ### Email
 
@@ -1237,6 +1263,8 @@ update_times: 09:00          # Software updates: when to check (HH:MM, comma-sep
 update_days: daily           # daily, weekdays, weekends, or days: mon, wed, fri
 update_notify: changes       # changes: only when something new turns up; always
 update_ignore:               # update manager entries left out, e.g. system, mainsail
+update_buttons: true         # on Discord: an Update button beside each entry
+update_allowed_users:        # Discord DM: who else may click Update (user IDs)
 # When printing by object: each | once
 first_layer_objects: each
 complete_objects: each

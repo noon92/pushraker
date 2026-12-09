@@ -1459,7 +1459,7 @@ async def test_file_mode():
               for p in ("config", "test", "objects", "preview",
                         "preview_image", "codemirror", "codemirror_js",
                         "status", "backup", "updates_check")}
-          | {"/server/pushraker/page"}
+          | {"/server/pushraker/page", "/server/pushraker/updates_page"}
           and c.rows == {} and c.store is not None)
     STATE["print_stats"] = ps("standby")
     await server.handlers["server:klippy_ready"]()
@@ -1974,6 +1974,8 @@ async def test_page_current_moonraker():
                      auth_required=False), kw)
     check("the JSON endpoints still need authorization",
           server.endpoint_kw["/server/pushraker/config"]["auth_required"])
+    check("...the update page likewise (its Moonraker calls need it)",
+          server.endpoint_kw["/server/pushraker/updates_page"] == kw)
     a = await server.endpoints["/server/pushraker/page"](WebRequest("GET"))
     b = await server.endpoints["/server/pushraker/page"](WebRequest("GET"))
     check("page read once, then from memory", a is b and "<html" in a.lower())
@@ -6369,6 +6371,402 @@ async def test_software_updates():
     check("...refused with the row off", "turn it on" in msg, msg)
 
 
+async def test_update_buttons():
+    print("Update buttons: the Software updates card on Discord")
+    from pushraker import update_buttons as ub
+    from pushraker import discord as dc
+    from pushraker import settings as cs
+    import requests
+
+    items = [{"name": "klipper", "kind": "git_repo", "text": "v1 → v2",
+              "version": "v1", "remote": "v2"},
+             {"name": "moonraker", "kind": "git_repo", "text": "v3 → v4",
+              "version": "v3", "remote": "v4"}]
+    problems = [{"name": "mainsail", "kind": "web", "text": "v5 → v6",
+                 "why": "has local changes"}]
+    notice = {"nonce": "n1", "items": items, "problems": problems,
+              "messages": []}
+    page = "http://u1.local" + ub.PAGE_ENDPOINT
+
+    def comps(payload):
+        out = []
+
+        def walk(c):
+            out.append(c)
+            for k in ("components",):
+                for x in c.get(k) or []:
+                    walk(x)
+            if c.get("accessory"):
+                walk(c["accessory"])
+        for c in payload.get("components") or []:
+            walk(c)
+        return out
+    bot = ub.card(notice, "bot", printer="U1", pid="p1", web="http://u1.local/",
+                  page=page)
+    buttons = [c for c in comps(bot) if c.get("type") == 2]
+    check("the card: Components V2, one Update button per entry (the bot "
+          "answers), an Open in browser link; no Update all",
+          bot["flags"] == ub.COMPONENTS_V2
+          and [b.get("custom_id") for b in buttons[:2]] ==
+          ["pru:p1:n1:u:0", "pru:p1:n1:u:1"]
+          and buttons[2].get("url") == "http://u1.local/"
+          and len(buttons) == 3, buttons)
+    texts = " ".join(c.get("content", "") for c in comps(bot))
+    check("...what Moonraker would refuse, with why and no button",
+          "mainsail" in texts and "has local changes, update it by hand"
+          in texts, texts)
+    link = ub.card(notice, "link", printer="U1", pid="p1", page=page)
+    urls = [c.get("url") for c in comps(link) if c.get("type") == 2]
+    check("...a channel webhook: the buttons are links to the update page",
+          urls == [page + "?name=klipper", page + "?name=moonraker"], urls)
+    many = dict(notice, items=[dict(items[0], name=f"e{i}")
+                               for i in range(13)])
+    texts = " ".join(c.get("content", "") for c in comps(
+        ub.card(many, "bot", printer="U1", pid="p1")))
+    check("...at most 10 entries, the rest counted",
+          "…and 3 more" in texts and "e9" in texts and "e10" not in texts)
+    conf = ub.card(notice, "bot", printer="U1", pid="p1", confirm="1")
+    ids = [c.get("custom_id") for c in comps(conf) if c.get("type") == 2]
+    texts = " ".join(c.get("content", "") for c in comps(conf))
+    check("...confirm: yes or cancel, and Moonraker's own update says it "
+          "restarts", ids == ["pru:p1:n1:y:1", "pru:p1:n1:n:-"]
+          and "will restart" in texts, ids)
+    txt = ub.card(notice, "text", printer="U1", pid="p1", page=page,
+                  web="http://u1.local/")
+    check("...text: the plain embed with update links in its text",
+          "embeds" in txt and "[update](" + page + "?name=klipper)"
+          in txt["embeds"][0]["description"])
+    linked = dict(notice, items=[dict(items[0], url="https://github.com/"
+                                      "o/r/compare/a...b"),
+                                 dict(items[1], text="v3 (+2 commits)",
+                                      url="https://y")])
+    texts = " ".join(c.get("content", "") for c in comps(
+        ub.card(linked, "bot", printer="U1", pid="p1")))
+    desc = ub.card(linked, "text", printer="U1",
+                   pid="p1")["embeds"][0]["description"]
+    check("...an entry's \"(+2 commits)\", or its version text with no "
+          "commit count, links what it changes (card and text)",
+          "[v1 → v2](https://github.com/o/r/compare/a...b)" in texts
+          and "[v1 → v2](https://github.com/o/r/compare/a...b)" in desc
+          and "\nv3 [(+2 commits)](https://y)" in texts, texts)
+    check("button IDs: ours parsed, others ignored",
+          ub.parse_click("pru:p1:n1:y:0") == ("p1", "n1", "y", "0")
+          and ub.parse_click("other:1") is None)
+
+    # pushraker.discord: a held card goes out in place of the embed
+    posts = []
+
+    class R:
+        def __init__(self, code, data):
+            self.status_code, self._data = code, data
+            self.text = json.dumps(data)
+            self.content = self.text.encode()
+
+        def json(self):
+            return self._data
+    answers = []
+
+    def post(url, headers=None, json=None, data=None, files=None,
+             timeout=None):
+        posts.append((url, json))
+        return answers.pop(0) if answers else R(200, {"id": "m9"})
+    real_post = requests.post
+    requests.post = post
+    try:
+        held = dc.hold_components("⬆️ U1 software updates",
+                                  lambda mode: {"mode": mode})
+        answers[:] = [R(200, {"id": "w1"})]
+        ok = dc.send_webhook("body", "⬆️ U1 software updates", "info", None,
+                             {"host": "123", "fullpath": "/tok",
+                              "qsd": {"name": "U1"}})
+        check("a channel webhook gets the card (with_components=true, its "
+              "name kept)", ok and posts[-1][0].endswith(
+                  "?wait=true&with_components=true")
+              and posts[-1][1] == {"mode": "link", "username": "U1"}, posts)
+        posts.clear()
+        answers[:] = [R(400, {"code": 50035, "message": "Invalid Form Body"}),
+                      R(200, {"id": "w2"})]
+        ok = dc.send_webhook("body", "⬆️ U1 software updates", "info", None,
+                             {"host": "123", "fullpath": "/tok", "qsd": {}})
+        check("...refused (an address Discord doesn't take): the links go "
+              "in the text instead", ok and len(posts) == 2
+              and posts[1][1] == {"mode": "text"}
+              and posts[1][0].endswith("?wait=true"), posts)
+        posts.clear()
+        dc._dm_channels.clear()
+        answers[:] = [R(200, {"id": "dm1"}), R(200, {"id": "msg1"})]
+        ok = dc.send_dm("body", "⬆️ U1 software updates", "info", None,
+                        {"user": "TOKEN", "host": "111111111111111111"})
+        check("a Discord DM gets the bot's card, and its message is kept "
+              "(to edit it later)", ok and posts[-1][1] == {"mode": "bot"}
+              and held["sent"] == [{"channel": "dm1", "message": "msg1"}],
+              held["sent"])
+        dc.drop_components("⬆️ U1 software updates")
+        posts.clear()
+        dc.send_dm("body", "⬆️ U1 software updates", "info", None,
+                   {"user": "TOKEN", "host": "111111111111111111"})
+        check("...nothing held: the usual embed", "embeds" in posts[-1][1])
+    finally:
+        requests.post = real_post
+        dc._dm_channels.clear()
+
+    # Settings
+    s = cs.defaults("U1")
+    check("settings: buttons on, nobody else allowed",
+          s["update_buttons"] is True and s["update_allowed_users"] == "")
+    v = cs.validate({"update_allowed_users": "222222222222222222,  "
+                     "333333333333333333 222222222222222222",
+                     "update_buttons": False}, s)
+    check("...user IDs checked and written one way",
+          v["update_allowed_users"] == "222222222222222222, "
+          "333333333333333333" and v["update_buttons"] is False)
+    try:
+        cs.validate({"update_allowed_users": "bob"}, s)
+        field = ""
+    except cs.ConfigError as e:
+        field = e.field
+    check("...a name isn't a user ID", field == "update_allowed_users")
+    path = os.path.join(WORK, "ub.conf")
+    with open(path, "w") as f:
+        f.writelines(cs.section_lines(v))
+    back = cs.parse_section(cs.read_ini(path)["pushraker"],
+                            cs.defaults("U1"))
+    check("...kept in pushraker.conf", back["update_buttons"] is False
+          and back["update_allowed_users"] == v["update_allowed_users"])
+    on = cs.validate({"enabled": True, "server": "https://ntfy.example.com",
+                      "topic": "u1", "rows": {"updates": {"enabled": True}}},
+                     s)
+    opts = cs.render_options(on, cs.Env())
+    check("...the component gets them with the row on",
+          opts.get("update_buttons") == "true"
+          and opts.get("update_allowed_users") == "")
+
+    # The component: the card held while the notification goes out
+    reset_world()
+    log = []
+
+    class DiscordService(FakeService):
+        async def async_notify(self, body, title, attach=None,
+                               notify_type=None):
+            held = dc._held(title)
+            if held is not None:
+                body = json.dumps(held["build"]("bot"))
+                held["sent"].append({"channel": "c1", "message": "m1"})
+            return await super().async_notify(body, title, attach,
+                                              notify_type)
+    svc = DiscordService(log, "discord")
+    server, c = make({}, {"updates": [("discord", svc, False)]})
+    c.rows["updates"] = ("none", c.rows["updates"][1])
+    c._updates_state = {}
+    c.settings = dict(c.settings, provider="discord_dm", secret="TOKEN",
+                      discord_user="111111111111111111",
+                      printer_url="http://u1.local/")
+    vinfo = {"klipper": {"configured_type": "git_repo", "version": "v1",
+                         "remote_version": "v2"},
+             "moonraker": {"configured_type": "git_repo", "version": "v3",
+                           "remote_version": "v4"}}
+    upgraded = []
+
+    class UM(FakeUpdateManager):
+        async def _handle_update_request(self, req):
+            name = req.get_str("name")
+            upgraded.append(name)
+            if name == "moonraker":
+                raise Server.error("Updater moonraker failed", 500)
+            st = self.updaters[name].status
+            st["version"] = st["remote_version"]
+            return "ok"
+    entries = {n: FakeUpdater(dict(i)) for n, i in vinfo.items()}
+    server.extra_components = {"update_manager": UM(entries)}
+    gws = []
+
+    class FakeGateway:
+        def __init__(self, owner, key, token):
+            self.owner, self.key, self.token = owner, key, token
+            self.stopped = False
+            gws.append(self)
+
+        async def run(self):
+            pass
+
+        def stop(self):
+            self.stopped = True
+    real_gw = ub.Gateway
+    ub.Gateway = FakeGateway
+    calls = []
+
+    async def http(method, url, headers=None, body=None):
+        calls.append((method, url, body))
+        if url.endswith("/applications/@me"):
+            return 200, {"id": "app", "owner": {"id": "999999999999999999"}}
+        return 200, {}
+    c._ubuttons._http = http
+    try:
+        sent = await c._check_updates()
+        card_sent = json.loads(log[-1]["body"]) if log else {}
+        st = c._updates_state
+        check("a check with Discord DM: the card with buttons goes out, and "
+              "the bot's message is kept",
+              sent and card_sent.get("flags") == ub.COMPONENTS_V2
+              and st["notice"]["messages"] == [
+                  {"channel": "c1", "message": "m1",
+                   "bot": ub.key_of("TOKEN")}]
+              and st["sent"], st)
+        check("...the Gateway opens while the card is out (one bot)",
+              len(gws) == 1 and gws[0].token == "TOKEN" and not gws[0].stopped)
+        check("...the state file keeps it (Moonraker restarts)",
+              json.load(open(c._updates_path))["notice"]["nonce"]
+              == st["notice"]["nonce"])
+        nonce, pid = st["notice"]["nonce"], st["printer"]
+        gw = gws[0]
+
+        def click(act, which, uid="111111111111111111", n=None):
+            return {"type": 3, "id": "i1", "token": "t1",
+                    "channel_id": "c1", "message": {"id": "m1"},
+                    "user": {"id": uid},
+                    "data": {"custom_id":
+                             f"pru:{pid}:{n or nonce}:{act}:{which}"}}
+
+        def replies():
+            return [b for m, u, b in calls if u.endswith("/callback")]
+        await c._ubuttons.on_interaction(gw, click("u", "0", uid="5"))
+        check("a click from someone else: refused, privately",
+              replies()[-1]["type"] == ub.REPLY
+              and replies()[-1]["data"]["flags"] == ub.EPHEMERAL
+              and not upgraded, replies())
+        await c._ubuttons.on_interaction(gw, click("u", "0", n="old"))
+        check("...an old card's button: out of date",
+              "out of date" in replies()[-1]["data"]["content"])
+        await c._ubuttons.on_interaction(gw, click("u", "0"))
+        r = replies()[-1]
+        ids = [x.get("custom_id") for x in comps(r["data"])
+               if x.get("type") == 2]
+        check("Update: asks to confirm (the card edited in place)",
+              r["type"] == ub.UPDATE_MESSAGE
+              and ids == [f"pru:{pid}:{nonce}:y:0", f"pru:{pid}:{nonce}:n:-"],
+              ids)
+        await c._ubuttons.on_interaction(gw, click("n", "-"))
+        check("...Cancel: the card as it was",
+              replies()[-1]["type"] == ub.UPDATE_MESSAGE and not upgraded)
+        c._status["print_stats"] = ps("printing")
+        await c._ubuttons.on_interaction(gw, click("y", "0"))
+        c._status["print_stats"] = ps("complete")
+        check("...refused while printing", "printing" in
+              replies()[-1]["data"]["content"] and not upgraded)
+        await c._ubuttons.on_interaction(gw, click(
+            "y", "0", uid="999999999999999999"))
+        for _ in range(20):
+            await asyncio.sleep(0.05)
+            if not c._ubuttons.running and not st.get("queue"):
+                break
+        edits = [b for m, u, b in calls if m == "PATCH"]
+        last = " ".join(x.get("content", "") for x in comps(edits[-1]))
+        check("Yes (the bot's owner may too): Moonraker's update manager "
+              "updates it, the card shows the result and what's left",
+              upgraded == ["klipper"] and "✅ **klipper** v2" in last
+              and "moonraker" in last and st.get("queue") is None
+              and [i["name"] for i in st["notice"]["items"]] == ["moonraker"],
+              (upgraded, last))
+        nonce = st["notice"]["nonce"]
+        check("...the new card has new buttons (a new nonce)",
+              f"pru:{pid}:{nonce}:u:0" in json.dumps(edits[-1]))
+        await c._ubuttons.on_interaction(gw, click("y", "0"))
+        for _ in range(20):
+            await asyncio.sleep(0.05)
+            if not c._ubuttons.running and not st.get("queue"):
+                break
+        last = " ".join(x.get("content", "") for x in comps(
+            [b for m, u, b in calls if m == "PATCH"][-1]))
+        check("...a failed update says why", "❌ **moonraker**" in last
+              and "failed" in last, last)
+
+        # Moonraker restarted in the middle of an update (its own)
+        entries["moonraker"].status["version"] = "v4"
+        st["queue"] = {"names": [], "results": [], "current": "moonraker",
+                       "message": {"bot": ub.key_of("TOKEN"),
+                                   "channel": "c1", "message": "m1"},
+                       "user": "111111111111111111"}
+        c._updates_write()
+        n = len(upgraded)
+        await c._ubuttons.resume()
+        last = " ".join(x.get("content", "") for x in comps(
+            [b for m, u, b in calls if m == "PATCH"][-1]))
+        check("after a restart: the update that was running is looked up "
+              "and the card finished", "✅ **moonraker** v4" in last
+              and len(upgraded) == n and st.get("queue") is None, last)
+        check("...nothing left: no card out, the Gateway closed",
+              st.get("notice") is None and gws[0].stopped)
+
+        # Buttons off: the usual message
+        c.update_buttons = False
+        entries["klipper"].status["remote_version"] = "v9"
+        await c._check_updates()
+        check("buttons off: the usual message",
+              not log[-1]["body"].startswith("{"), log[-1]["body"][:80])
+        c.update_buttons = True
+        page = await c._ep_updates_page(WebRequest("GET"))
+        check("the update page: one entry at a time, through Moonraker's "
+              "update manager, with the settings page's API key",
+              "/machine/update/upgrade" in page
+              and "pushraker.apiKey" in page and "update all" in page)
+    finally:
+        ub.Gateway = real_gw
+        c._ubuttons.stop()
+
+    # The Gateway itself, with a fake websocket
+    class WS:
+        def __init__(self, msgs, close_code=None):
+            self.msgs, self.sent, self.close_code = list(msgs), [], close_code
+
+        async def read_message(self):
+            await asyncio.sleep(0)
+            return self.msgs.pop(0) if self.msgs else None
+
+        def write_message(self, m):
+            self.sent.append(json.loads(m))
+
+        def close(self, *a):
+            pass
+    seen = []
+
+    class Owner:
+        def __init__(self):
+            self.owner = types.SimpleNamespace(
+                _spawn=lambda co: asyncio.ensure_future(co))
+
+        async def on_interaction(self, gw, d):
+            seen.append(d)
+    hello = json.dumps({"op": 10, "d": {"heartbeat_interval": 60000}})
+    ws = WS([hello, json.dumps({"op": 0, "t": "READY", "s": 1, "d": {
+        "session_id": "S", "resume_gateway_url": "wss://r"}}),
+        json.dumps({"op": 0, "t": "INTERACTION_CREATE", "s": 2,
+                    "d": {"type": 3}})])
+    g = ub.Gateway(Owner(), "k", "TOKEN")
+    urls = []
+
+    async def connect(url):
+        urls.append(url)
+        return ws
+    g.connect = connect
+    await g._session()
+    await asyncio.sleep(0.05)
+    check("Gateway: identifies with no intents, keeps the session, passes "
+          "a click on", ws.sent[0]["op"] == 2
+          and ws.sent[0]["d"]["intents"] == 0 and g.session == "S"
+          and g.seq == 2 and seen == [{"type": 3}]
+          and urls[0].startswith(ub.GATEWAY), ws.sent)
+    ws = WS([hello])
+    await g._session()
+    check("...comes back with a resume", ws.sent[0]["op"] == 6
+          and ws.sent[0]["d"]["session_id"] == "S"
+          and urls[-1].startswith("wss://r"), ws.sent)
+    ws = WS([hello], close_code=4004)
+    g.session = None
+    await g.run()
+    check("...a wrong token (4004): stops, doesn't retry",
+          g.state.startswith("stopped") and "token" in g.state, g.state)
+
+
 async def run_component_tests():
     for t in (test_order_and_priority, test_expiry_and_independence,
               test_fault_dedup, test_same_preparation_everywhere,
@@ -6383,7 +6781,7 @@ async def run_component_tests():
               test_backup_from, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes,
               test_header_thumbnail, test_file_metadata,
               test_printer_camera_route, test_camera_error_line,
-              test_software_updates):
+              test_software_updates, test_update_buttons):
         try:
             await t()
         except Exception as e:  # report and carry on
