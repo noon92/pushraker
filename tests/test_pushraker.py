@@ -105,6 +105,20 @@ CONSOLE = []
 pn.PAUSE_SNAPSHOT_DELAY = 0.1
 pn.FILAMENT_POLL = 0.2
 pn.SEND_GAP = {}       # tested on its own in test_send_gap
+# The machine's uptime and boot ID: long up (no Printer on) unless a test
+# says otherwise (test_printer_on)
+pn.UPTIME_PATH = os.path.join(WORK, "uptime")
+pn.BOOT_ID_PATH = os.path.join(WORK, "boot_id")
+
+
+def set_boot(uptime, boot_id="boot-1"):
+    with open(pn.UPTIME_PATH, "w") as f:
+        f.write(f"{uptime} 0.00\n")
+    with open(pn.BOOT_ID_PATH, "w") as f:
+        f.write(boot_id + "\n")
+
+
+set_boot(100000.)
 
 STATE = {}
 GCODE = []
@@ -4179,6 +4193,68 @@ async def test_driver_hot():
           and "X driver: 109 °C (alert" in hot[1]["body"], len(hot))
 
 
+async def test_printer_on():
+    print("Printer on (once per boot), Klipper restarted")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    rows = {"printer_on": [("ntfy", ntfy, False)],
+            "klipper_restart": [("ntfy", ntfy, False)]}
+    try:
+        set_boot(75.)
+        server, c = make({}, rows)
+        ready = server.handlers["server:klippy_ready"]
+        await ready()
+        await asyncio.sleep(0.3)
+        check("first Klipper ready after boot: Printer on, with the uptime",
+              [(e["title"], e["body"]) for e in log]
+              == [("🟢 U1 is on", "The printer booted 1 min 15 s ago.")],
+              log)
+        log.clear()
+        await ready()
+        await asyncio.sleep(0.3)
+        check("a later ready (Klipper restarted): Klipper restarted",
+              [(e["title"], e["body"]) for e in log]
+              == [("🔄 U1 Klipper restarted", "The printer is ready again.")],
+              log)
+        # Moonraker restarts soon after boot: the same boot, no second one
+        log.clear()
+        server2, c2 = make({}, rows)
+        with open(c._low_path, "w") as f:
+            json.dump({"boot": "boot-1"}, f)
+        await server2.handlers["server:klippy_ready"]()
+        await asyncio.sleep(0.3)
+        check("...not again when Moonraker restarts in the same boot",
+              log == [], log)
+        # A new boot: sent again, and the boot is remembered
+        set_boot(40., "boot-2")
+        server3, c3 = make({}, rows)
+        await server3.handlers["server:klippy_ready"]()
+        await asyncio.sleep(0.3)
+        saved = json.load(open(c3._low_path))
+        check("...after the next boot it comes again (40 s)",
+              [e["body"] for e in log] == ["The printer booted 40 s ago."]
+              and saved.get("boot") == "boot-2", (log, saved))
+        # Moonraker started long after boot (an update): nothing
+        log.clear()
+        set_boot(5000., "boot-3")
+        server4, c4 = make({}, rows)
+        await server4.handlers["server:klippy_ready"]()
+        await asyncio.sleep(0.3)
+        check("...nothing when Moonraker starts long after boot", log == [],
+              log)
+        # Row off: the boot is still remembered (no late notice when it is
+        # turned on)
+        set_boot(30., "boot-4")
+        server5, c5 = make({}, {})
+        await server5.handlers["server:klippy_ready"]()
+        await asyncio.sleep(0.3)
+        check("...row off: nothing sent, the boot remembered", log == []
+              and json.load(open(c5._low_path)).get("boot") == "boot-4", log)
+    finally:
+        set_boot(100000.)
+
+
 async def test_bed_cooled():
     print("Bed cooled: after a print ends, once the bed is below the limit")
     reset_world()
@@ -6075,7 +6151,7 @@ async def run_component_tests():
               test_fault_dedup, test_same_preparation_everywhere,
               test_email_threads, test_filament_measured, test_filament_alerts,
               test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_upcoming_pause, test_prep_time, test_error_index_default, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console,
-              test_driver_hot, test_bed_cooled, test_pushraker_values,
+              test_driver_hot, test_printer_on, test_bed_cooled, test_pushraker_values,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures, test_codemirror,
