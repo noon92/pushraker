@@ -1,0 +1,87 @@
+name: platforms
+# The printer plugin for Kiln OS, Zmod and the FLSUN T1 (packaging/): the
+# release's wheel, its pure-Python packages and each platform's files,
+# committed to the plugin repo and tagged vX.Y.Z there, so the printers'
+# update entries (channel: stable) get the release.
+#
+# publish.yml runs it after each release. Run it by hand (Actions >
+# platforms > Run workflow) for a release that is already out.
+#
+# Settings (packaging/README.md):
+#   variable PLUGIN_REPO        owner/name of the plugin repo; unset: skipped
+#   secret   PLUGIN_REPO_TOKEN  a token that can push to that repo
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      PLUGIN_REPO_TOKEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v0.4.3"
+        type: string
+        required: true
+jobs:
+  plugin:
+    if: vars.PLUGIN_REPO != ''
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      PLUGIN_REPO: ${{ vars.PLUGIN_REPO }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The token is set
+        env:
+          TOKEN: ${{ secrets.PLUGIN_REPO_TOKEN }}
+        run: test -n "$TOKEN" || { echo "::error::PLUGIN_REPO_TOKEN is not set"; exit 1; }
+      - name: The release's wheel
+        run: |
+          v="${TAG#v}"
+          # PyPI can take a minute to serve a version it has just accepted
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            pip download --no-deps --only-binary=:all: -d wheel "pushraker==$v" && break
+            test "$attempt" != 10
+            sleep 30
+          done
+          ls wheel
+      - name: Build the plugin
+        run: |
+          python tests/test_packaging.py
+          python packaging/build.py --wheel wheel/pushraker-*.whl --out plugin \
+            --origin "https://github.com/$PLUGIN_REPO.git"
+          test "$(cat plugin/VERSION)" = "${TAG#v}"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.PLUGIN_REPO }}
+          token: ${{ secrets.PLUGIN_REPO_TOKEN }}
+          path: plugin-repo
+          fetch-depth: 0
+      - name: Commit and tag it
+        run: |
+          cd plugin-repo
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "$PLUGIN_REPO has $TAG already"; exit 0
+          fi
+          git checkout -B main
+          # The new release replaces every file (one commit on top of the
+          # last, never a rewrite: the printers' clones pull it)
+          git rm -rq --ignore-unmatch .
+          cp -a ../plugin/. .
+          git add -A
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "pushraker ${TAG#v}" \
+              -m "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          # A lightweight tag: Moonraker's update manager lists only tags
+          # that point at commits
+          git tag "$TAG"
+          git push origin main "refs/tags/$TAG"

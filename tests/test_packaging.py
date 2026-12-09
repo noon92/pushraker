@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""The printer plugin for Kiln OS, Zmod and the FLSUN T1 (packaging/):
+built from this source tree without the dependencies (no network), then
+each platform's files checked. No printer.
+
+  python3 tests/test_packaging.py
+"""
+
+import configparser
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..")
+# By its path: "build" is also the name of pip's build package
+_spec = importlib.util.spec_from_file_location(
+    "pushraker_packaging_build", os.path.join(ROOT, "packaging", "build.py"))
+build = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(build)
+
+_passes = 0
+_failures = 0
+
+
+def check(name, ok, detail=""):
+    global _passes, _failures
+    if ok:
+        _passes += 1
+        print(f"  ok    {name}")
+    else:
+        _failures += 1
+        print(f"  FAIL  {name}" + (f": {detail}" if detail else ""))
+
+
+def read(*parts):
+    with open(os.path.join(*parts), encoding="utf-8") as f:
+        return f.read()
+
+
+def ini(path):
+    """A Klipper or Moonraker config file's sections (multi-line gcode
+    options are indented continuation lines, as configparser reads them)."""
+    cp = configparser.RawConfigParser(strict=False, inline_comment_prefixes=None)
+    cp.optionxform = str
+    cp.read_string(read(path))
+    return cp
+
+
+def includes(cp):
+    return [s[len("include "):].strip() for s in cp.sections()
+            if s.startswith("include ")]
+
+
+def macros(cp):
+    return [s[len("gcode_macro "):].strip() for s in cp.sections()
+            if s.startswith("gcode_macro ")]
+
+
+def shells(out):
+    for root, _dirs, files in os.walk(out):
+        if "/python" in root.replace(os.sep, "/"):
+            continue
+        for f in files:
+            if f.endswith(".sh"):
+                yield os.path.join(root, f)
+
+
+def source_version():
+    ns = {}
+    exec(read(ROOT, "src", "pushraker", "__init__.py"), ns)
+    return ns["__version__"]
+
+
+def run_packaging_tests():
+    print("packaging (Kiln OS, Zmod, FLSUN T1 plugin)")
+    work = tempfile.mkdtemp(prefix="pushraker_pkg_")
+    # Kiln checks that the plugin's folder is named as plugin.json says
+    out = os.path.join(work, "pushraker")
+    origin = "https://example.com/owner/pushraker-plugin.git"
+    try:
+        v = build.build(out, source=os.path.join(ROOT, "src"), deps=False,
+                        origin=origin)
+        check("built from the source tree, with its version",
+              v == source_version() and read(out, "VERSION").strip() == v, v)
+        left = [f for f in os.listdir(out)]
+        check("every platform's files at the top",
+              all(f in left for f in (
+                  "plugin.json", "plugin.cfg", "moonraker.conf",
+                  "pushraker.cfg", "pushraker.moonraker.conf", "install.sh",
+                  "uninstall.sh", "README.md", "LICENSE", "python",
+                  "extras", "moonraker", "platform")), sorted(left))
+        stray = []
+        for root, dirs, files in os.walk(out):
+            stray += [d for d in dirs if d == "__pycache__"]
+            stray += [f for f in files if f.endswith((".pyc", ".so", ".pyd"))]
+        check("no compiled files", not stray, stray)
+        text = "".join(read(r, f) for r, _d, fs in os.walk(out)
+                       if "python" not in r.replace(os.sep, "/").split("/")
+                       for f in fs if not f.endswith((".py",)) and f != "LICENSE")
+        check("@VERSION@ and @ORIGIN@ filled in",
+              "@VERSION@" not in text and "@ORIGIN@" not in text)
+
+        # ---- Kiln OS ----
+        meta = json.loads(read(out, "plugin.json"))
+        check("Kiln: plugin.json is valid, named as its folder, this version",
+              meta["name"] == os.path.basename(out) == "pushraker"
+              and meta["version"] == v and meta.get("requires_os")
+              and "diehard-pushraker" in meta.get("conflicts", [])
+              and "notify" in meta.get("conflicts", []), meta)
+        pc = ini(os.path.join(out, "plugin.cfg"))
+        inc = includes(pc)
+        check("Kiln: plugin.cfg includes pushraker's macros, which exist",
+              inc == ["python/pushraker/klipper/pushraker.cfg"]
+              and os.path.isfile(os.path.join(out, inc[0])), inc)
+        modules = [f[:-3] for f in os.listdir(os.path.join(out, "extras"))
+                   if f.endswith(".py")]
+        sections = [s.split()[0] for s in pc.sections()
+                    if not s.startswith(("include ", "gcode_macro "))]
+        check("Kiln: each extras module has its section in plugin.cfg",
+              sorted(modules) == sorted(sections) == ["pushraker_print_hooks"],
+              (modules, sections))
+        check("Kiln: the print hooks module is bespok3d's",
+              read(out, "extras", "pushraker_print_hooks.py")
+              == read(ROOT, "bespok3d", "files", "klipper",
+                      "pushraker_print_hooks.py"))
+        # Kiln OS reserves kiln_ and ad5x_ for its own modules, sections
+        # and macros (ENABLE_PLUGIN refuses them), and wants module names
+        # to start with the plugin's
+        names = modules + sections + macros(pc) + macros(
+            ini(os.path.join(out, inc[0])))
+        check("Kiln: no reserved names (kiln_, ad5x_)",
+              not [n for n in names
+                   if n.lower().lstrip("_").startswith(("kiln_", "ad5x_"))],
+              names)
+        check("Kiln: module names start with the plugin's",
+              all(m.startswith("pushraker") for m in modules), modules)
+        mc = ini(os.path.join(out, "moonraker.conf"))
+        um = mc["update_manager pushraker"]
+        check("Kiln: moonraker.conf has [pushraker] and a stable update "
+              "entry for the plugin's folder, no managed_services",
+              mc.has_section("pushraker") and um["channel"] == "stable"
+              and um["path"] == "/data/ad5x/plugins/pushraker"
+              and um["origin"] == origin
+              and "managed_services" not in um, dict(um))
+        shim = read(out, "moonraker", "components", "pushraker.py")
+        check("Kiln/Zmod: the component finds python/ and loads pushraker",
+              '"python"' in shim and "sys.path.append" in shim
+              and "from pushraker.component import load_component" in shim
+              and os.path.isfile(os.path.join(out, "python", "pushraker",
+                                              "component.py")))
+
+        # ---- Zmod ----
+        zc = ini(os.path.join(out, "pushraker.cfg"))
+        check("Zmod: pushraker.cfg includes pushraker's macros",
+              includes(zc) == ["python/pushraker/klipper/pushraker.cfg"])
+        check("Zmod: print end through _NOTIFY TYPE=end, cancel once "
+              "through [pushraker_wrap]",
+              "_PRINT_END_NTFY" in zc["gcode_macro _NOTIFY"]["gcode"]
+              and zc["pushraker_wrap"]["wrap"].strip()
+              == "CANCEL_PRINT=_PUSHRAKER_CANCEL"
+              and "_CANCEL_PRINT_NTFY"
+              in zc["gcode_macro _PUSHRAKER_CANCEL"]["gcode"]
+              and os.path.isfile(os.path.join(out, "platform", "zmod",
+                                              "pushraker_wrap.py")))
+        zi = read(out, "platform", "zmod", "install.sh")
+        check("Zmod: install.sh links the wrap module and the component, "
+              "includes the Moonraker part, refuses diehard's link",
+              "pushraker_wrap.py" in zi
+              and 'components/$NAME.py' in zi
+              and "[include plugins/$NAME/$NAME.moonraker.conf]" in zi
+              and "diehard-pushraker" in zi)
+        zm = ini(os.path.join(out, "pushraker.moonraker.conf"))
+        check("Zmod: the Moonraker part has [pushraker], no update entry of "
+              "its own (Zmod's plugin list or user.moonraker.conf has it)",
+              zm.has_section("pushraker")
+              and not [s for s in zm.sections()
+                       if s.startswith("update_manager")], zm.sections())
+
+        # ---- FLSUN T1 ----
+        fc = ini(os.path.join(out, "platform", "flsun",
+                              "pushraker-plugin.conf"))
+        fu = fc["update_manager pushraker"]
+        check("FLSUN: the update entry follows releases and restarts the "
+              "service that wires each one in",
+              fu["channel"] == "stable" and fu["path"] == "~/pushraker"
+              and fu["origin"] == origin
+              and fu["managed_services"].strip() == "pushraker", dict(fu))
+        unit = read(out, "platform", "flsun", "pushraker.service")
+        check("FLSUN: the service runs sync.sh from ~/pushraker",
+              "ExecStart=/home/pi/pushraker/platform/flsun/sync.sh" in unit)
+        fi = read(out, "platform", "flsun", "install.sh")
+        check("FLSUN: install.sh refuses while diehard-pushraker is on, "
+              "and never takes the settings file's name",
+              "diehard-pushraker" in fi
+              and 'CONF="pushraker-plugin.conf"' in fi)
+
+        # ---- every script ----
+        bad = []
+        for path in shells(out):
+            shell = "bash" if read(path).startswith("#!/bin/bash") else "sh"
+            if shutil.which(shell) is None:
+                continue
+            r = subprocess.run([shell, "-n", path], capture_output=True,
+                               text=True)
+            if r.returncode or not os.access(path, os.X_OK):
+                bad.append((os.path.relpath(path, out), r.stderr.strip()))
+        check("every script parses (sh -n / bash -n) and is executable",
+              not bad, bad)
+        disp = read(out, "install.sh")
+        check("install.sh: Zmod and FLSUN by their folders, Kiln told to "
+              "use ENABLE_PLUGIN",
+              "/opt/config/mod_data" in disp and "/data/ad5x/plugins" in disp
+              and "ENABLE_PLUGIN NAME=pushraker" in disp)
+
+        # ---- from a wheel, as the workflow builds it ----
+        wheel = os.path.join(work, "pushraker-%s-py3-none-any.whl" % v)
+        with zipfile.ZipFile(wheel, "w") as z:
+            src = os.path.join(ROOT, "src")
+            for root, _d, files in os.walk(os.path.join(src, "pushraker")):
+                for f in files:
+                    if f.endswith(".pyc"):
+                        continue
+                    full = os.path.join(root, f)
+                    z.write(full, os.path.relpath(full, src))
+            z.writestr("pushraker-%s.dist-info/METADATA" % v,
+                       "Name: pushraker\nVersion: %s\n" % v)
+        out2 = os.path.join(work, "from-wheel", "pushraker")
+        v2 = build.build(out2, wheel=wheel, deps=False, origin=origin)
+        check("from a wheel: same files, its dist-info kept",
+              v2 == v and os.path.isfile(os.path.join(
+                  out2, "python", "pushraker", "component.py"))
+              and os.path.isdir(os.path.join(
+                  out2, "python", "pushraker-%s.dist-info" % v)))
+        check("the plugin README points at the install guide, which exists",
+              "docs/install-kiln-zmod-flsun.md" in read(out, "README.md")
+              and os.path.isfile(os.path.join(
+                  ROOT, "docs", "install-kiln-zmod-flsun.md")))
+        wf = read(ROOT, ".github", "workflows", "platforms.yml")
+        check("the workflow: skipped without the plugin repo, one commit "
+              "and a lightweight vX.Y.Z tag per release, never a rewrite",
+              "if: vars.PLUGIN_REPO != ''" in wf
+              and re.search(r'git tag "\$TAG"\n', wf) is not None
+              and "--force" not in wf and "push -f" not in wf)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return _failures
+
+
+if __name__ == "__main__":
+    run_packaging_tests()
+    print(f"\n{_passes} passed, {_failures} failed")
+    sys.exit(1 if _failures else 0)

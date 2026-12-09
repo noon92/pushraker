@@ -138,3 +138,12 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
     secrets: inherit
+
+  # The printer plugin for Kiln OS, Zmod and the FLSUN T1 (packaging/),
+  # when the plugin repo is set up (vars.PLUGIN_REPO); skipped otherwise
+  platforms:
+    needs: pypi
+    uses: ./.github/workflows/platforms.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit

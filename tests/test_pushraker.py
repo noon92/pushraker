@@ -6431,6 +6431,10 @@ def main():
     test_install.run_install_tests()
     _passes += test_install._passes
     _failures += test_install._failures
+    import test_packaging
+    test_packaging.run_packaging_tests()
+    _passes += test_packaging._passes
+    _failures += test_packaging._failures
     import test_discover
     test_discover.run_discover_tests()
     _passes += test_discover._passes

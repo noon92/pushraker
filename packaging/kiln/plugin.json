@@ -1,0 +1,13 @@
+{
+  "name": "pushraker",
+  "description": "Push notifications with camera snapshots (ntfy, Pushover, Telegram, Discord, e-mail, webhooks ...); settings page at /server/pushraker/page",
+  "version": "@VERSION@",
+  "author": "noon92",
+  "url": "https://github.com/noon92/pushraker",
+  "requires_os": "1.6",
+  "requires": [],
+  "conflicts": [
+    "notify",
+    "diehard-pushraker"
+  ]
+}

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# pushraker on the FLSUN T1 Pro: platform/flsun/install.sh installs this unit.
+[Unit]
+Description=pushraker: keep pushraker wired into Moonraker and Klipper
+Wants=network-online.target
+After=network-online.target flsun-timesync.service moonraker.service
+
+[Service]
+# Runs at boot (a FLSun firmware update can undo changes) and whenever
+# Moonraker restarts it after updating the plugin. Type=simple so that
+# restart returns at once: sync.sh may restart Moonraker itself.
+Type=simple
+ExecStart=/home/pi/pushraker/platform/flsun/sync.sh
+# Let a sync finish even if this unit is restarted again meanwhile.
+KillMode=none
+
+[Install]
+WantedBy=multi-user.target
