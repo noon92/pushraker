@@ -101,6 +101,7 @@ except Exception as e:
 
 from . import compat
 from . import discover
+from . import dryers
 from . import thumbs
 from . import gmeta
 from . import preprint
@@ -145,6 +146,7 @@ ROW_IDS = (
     "macro_min", "macro_low", "macro_default", "macro_high", "macro_max",
     "error", "warning", "shutdown", "power_loss", "driver_hot",
     "filament_short", "filament_low", "spool_switch", "slot_empty",
+    "dryer_done", "dryer_fault", "dryer_lost", "dryer_humid",
 )
 SPOOLMAN_ROWS = ("filament_short", "filament_low", "spool_switch")
 DATA_QUERY_TIMEOUT = 5.
@@ -227,6 +229,11 @@ TITLES = {
     "chamber_stalled": "⚠️ {name} chamber not heating",
     "chamber_fault": "⚠️ {name} chamber heater fault",
     "chamber_disconnected": "⚠️ {name} chamber heater disconnected",
+    "dryer_done": "💨 {name} {dryer} chamber {chamber} done drying",
+    "dryer_fault": "⚠️ {name} {dryer} fault",
+    "dryer_lost": "🔌 {name} {dryer} not responding",
+    "dryer_back": "🔌 {name} {dryer} responding again",
+    "dryer_humid": "💧 {name} {dryer} chamber {chamber} humidity {humidity} %",
     "error": "⚠️ {name} Error: {kind}",
     "warning": "⚠️ {name} Warning",
     "shutdown": "🛑 {name} Error: shutdown",
@@ -363,7 +370,9 @@ NOTIFY_TYPES = {"complete": "success", "object_complete": "success",
                 "cancelled": "warning", "paused": "warning",
                 "file_pause": "warning",
                 "filament_low": "warning", "spool_switch": "warning",
-                "slot_empty": "warning"}
+                "slot_empty": "warning", "dryer_done": "success",
+                "dryer_fault": "failure", "dryer_lost": "warning",
+                "dryer_humid": "warning"}
 FILE_CAP = 30
 # Emails about one print go in one thread (see _email_prepare). Faults
 # join it while printing and this long after the print ended.
@@ -407,7 +416,7 @@ SEND_GAP = {"ntfy": 2.}   # seconds before each retry of a failed send
 # not be sent this long after they happened (e.g. a long outage): a 25%
 # notification an hour late is noise. Faults and complete never expire.
 URGENT_ROWS = ("error", "warning", "shutdown", "power_loss",
-               "chamber_fault")
+               "chamber_fault", "dryer_fault")
 EXPIRING_ROWS = ("started", "preprint_done", "layer_started", "first_layer",
                  "progress_25",
                  "progress_50", "progress_75", "object_complete",
@@ -1214,6 +1223,9 @@ class PushNotifications:
         # The option is driver_temp: driver_hot is the row
         self.driver_hot: float = num(
             "driver_temp", DRIVER_HOT_DEFAULT, 40., 150.)
+        # Dryer humidity high: a chamber at or over this (%RH) while it
+        # isn't drying (the row: dryer_humid)
+        self.dryer_humidity: float = num("dryer_humidity", 40., 10., 90.)
         # Bed cooled: below this after a print ends (the row: bed_cooled)
         self.bed_cool: float = num(
             "bed_cool_temp", BED_COOL_DEFAULT, 20., 100.)
@@ -1388,6 +1400,8 @@ class PushNotifications:
         self._ch_sensor = False
         self._ch_purifier = False
         self._ch_device = False
+        # Filament dryers Klipper has (pushraker.dryers), one watch each
+        self._dryers: List[dryers.DryerWatch] = []
         self._ch: Dict[str, Any] = {}
         self._calibrating: Optional[int] = None  # main_state of a running one
         self._refills = 0      # refills from a backup spool seen so far
@@ -3531,6 +3545,19 @@ class PushNotifications:
             return {"file": file, "chamber": {
                 "kind": "stalled", "temperature": 38., "target": 45.,
                 "stalled_minutes": 10, "waiting": True}}
+        if key == "dryer_done":
+            return {"dryer": "VDS", "chamber": "A", "temperature": 55.,
+                    "humidity": 18., "minutes": 0}
+        if key == "dryer_fault":
+            return {"dryer": "VDS", "chamber": "A", "temperature": 92.,
+                    "humidity": 12., "minutes": 140,
+                    "fault": "over temperature", "fault_code": "E004"}
+        if key == "dryer_lost":
+            return {"dryer": "VDS", "kind": "lost", "seconds": 30,
+                    "error": "it reports a communication fault"}
+        if key == "dryer_humid":
+            return {"dryer": "VDS", "chamber": "B", "temperature": 24.,
+                    "humidity": 46., "minutes": 0, "limit": 40}
         if key == "filament_change":
             name, sid, rem, _col = SAMPLE_SPOOLS[0]
             return {"loaded": True, "extruder": self._ext_name(0),
@@ -6279,6 +6306,9 @@ class PushNotifications:
                    if self._ch_device else {}))
             for obj in chamber:
                 self._status.setdefault(obj, {})
+        self._dryers = [dryers.DryerWatch(a) for a in dryers.find(objs)]
+        for w in self._dryers:
+            self._status.setdefault(w.adapter.object, {})
         try:
             status = await kapis.subscribe_objects(self._with_printer_fields(
                 dict({"print_stats": ["state", "filename", "info",
@@ -6301,6 +6331,8 @@ class PushNotifications:
                      **{"toolhead": ["extruder"]},
                      **({ACE_OBJECT: ACE_FIELDS} if self._ace_on else {}),
                      **{f: None for f in self._feeds},
+                     **{w.adapter.object: list(w.adapter.fields)
+                        for w in self._dryers},
                      **chamber)),
                 *((self._on_status_update,) if self._status_cb else ()),
                 default={})
@@ -6315,6 +6347,9 @@ class PushNotifications:
         self._exist_seen = None
         self._exist_gen += 1
         self._track_filament_change()
+        # What the dryers say now isn't news (their first reading)
+        for w in self._dryers:
+            w.update(self._status[w.adapter.object], self.dryer_humidity)
         self._feed_state.clear()
         for obj in self._feeds:
             self._track_feed(obj, self._status[obj])
@@ -6464,6 +6499,9 @@ class PushNotifications:
                 self._track_feed(obj, data[obj])
         if ACE_OBJECT in data:
             self._track_ace()
+        for w in self._dryers:
+            if w.adapter.object in data:
+                self._track_dryer(w)
         if self._job_active and self._ch:
             self._track_chamber()
         if self._job_active:
@@ -8145,6 +8183,91 @@ class PushNotifications:
         chs = {emap[t] for t in self._job_tools
                if t < len(emap) and isinstance(emap[t], int)}
         return chs or set(range(len(self.printer.extruders)))
+
+    # ---- filament dryers (pushraker.dryers) -----------------------------
+
+    def _track_dryer(self, w: "dryers.DryerWatch") -> None:
+        """A dryer's status changed: drying done, a new fault, humidity
+        over the limit, the connection lost (after dryers.LOST_WAIT) and
+        back."""
+        st = self._status.get(w.adapter.object) or {}
+        gen = w.offline_gen
+        events = w.update(st, self.dryer_humidity)
+        if w.offline_gen != gen and "dryer_lost" in self.rows:
+            self._spawn(self._dryer_lost(w, w.offline_gen))
+        for kind, chamber, info in events:
+            rid = {"done": "dryer_done", "fault": "dryer_fault",
+                   "humid": "dryer_humid", "back": "dryer_lost"}[kind]
+            if rid not in self.rows:
+                continue
+            self._spawn(self._dryer_send(w, kind, chamber, info))
+
+    @staticmethod
+    def _dryer_reading(info: Dict[str, Any]) -> str:
+        """"55 °C, 18 % humidity" (what is known of it)."""
+        parts = []
+        if info.get("temperature") is not None:
+            parts.append(f"{info['temperature']:.0f} °C")
+        if info.get("humidity") is not None:
+            parts.append(f"{info['humidity']:.0f} % humidity")
+        return ", ".join(parts)
+
+    async def _dryer_send(self, w: "dryers.DryerWatch", kind: str,
+                          chamber: str, info: Dict[str, Any]) -> None:
+        name = w.adapter.name
+        event: Dict[str, Any] = {"dryer": name}
+        if chamber:
+            event["chamber"] = chamber
+        for k in ("temperature", "humidity", "minutes"):
+            if info.get(k) is not None:
+                event[k] = info[k]
+        reading = self._dryer_reading(info)
+        if kind == "done":
+            await self._send(
+                "dryer_done", self._title("dryer_done", dryer=name,
+                                          chamber=chamber),
+                f"Chamber {chamber}" + (f": {reading}" if reading else "")
+                + ".", event=event)
+        elif kind == "fault":
+            fault, code = info.get("fault") or "fault", \
+                info.get("fault_code") or ""
+            event.update(fault=fault, fault_code=code)
+            await self._send(
+                "dryer_fault", self._title("dryer_fault", dryer=name),
+                f"Chamber {chamber}: {fault}" + (f" ({code})" if code
+                                                  else "") + ".",
+                event=event)
+        elif kind == "humid":
+            event["limit"] = round(self.dryer_humidity)
+            await self._send(
+                "dryer_humid", self._title(
+                    "dryer_humid", dryer=name, chamber=chamber,
+                    humidity=f"{info['humidity']:.0f}"),
+                f"At or over the {self.dryer_humidity:.0f} % limit, not "
+                "drying.", event=event)
+        elif kind == "back":
+            event["kind"] = "back"
+            await self._send(
+                "dryer_lost", self._title("dryer_back", dryer=name),
+                f"The {name} answers again.", event=event)
+
+    async def _dryer_lost(self, w: "dryers.DryerWatch", gen: int) -> None:
+        """The connection went: sent if it hasn't come back after
+        dryers.LOST_WAIT."""
+        await asyncio.sleep(dryers.LOST_WAIT)
+        if not w.still_offline(gen) or "dryer_lost" not in self.rows:
+            return
+        w.lost_sent = True
+        why = w.adapter.error(self._status.get(w.adapter.object) or {})
+        name = w.adapter.name
+        event: Dict[str, Any] = {"dryer": name, "kind": "lost",
+                                 "seconds": round(dryers.LOST_WAIT)}
+        if why:
+            event["error"] = why
+        await self._send(
+            "dryer_lost", self._title("dryer_lost", dryer=name),
+            f"No answer for {dryers.LOST_WAIT:.0f} s"
+            + (f": {why}" if why else "") + ".", event=event)
 
     def _track_ace(self) -> None:
         """head_source changing for a head whose runout is being held: a

@@ -30,6 +30,10 @@ Which notifications a printer can send, and which template values have data on i
 | Waiting for chamber temperature (`chamber_waiting`) | ✅ | ❌ | ❌ |
 | Reached chamber temperature (`chamber_reached`) | ✅ | ❌ | ❌ |
 | Chamber faults (`chamber_fault`) | ✅ | ❌ | ❌ |
+| Drying done (`dryer_done`) | ❌ | ❌ | ❌ |
+| Dryer faults (`dryer_fault`) | ❌ | ❌ | ❌ |
+| Dryer not responding (`dryer_lost`) | ❌ | ❌ | ❌ |
+| Dryer humidity high (`dryer_humid`) | ❌ | ❌ | ❌ |
 | Error (`error`) | ✅ | ✅ | ✅ |
 | Warning (`warning`) | ✅ | ❌ | ❌ |
 | Klipper shutdown (`shutdown`) | ✅ | ✅ | ✅ |

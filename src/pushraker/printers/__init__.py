@@ -19,7 +19,7 @@ file per printer), listed in PRINTERS below, not in the component.
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from .. import preprint
+from .. import dryers, preprint
 
 
 class Frame(bytes):
@@ -150,6 +150,11 @@ class Printer:
             self.status_fields = fields
             self.rows_unavailable = tuple(
                 r for r in self.rows_unavailable if r != "preprint_done")
+        # A filament dryer (pushraker.dryers): its rows only with one
+        if not dryers.find(self.objects):
+            self.rows_unavailable = tuple(self.rows_unavailable) + tuple(
+                r for r in dryers.DRYER_ROWS
+                if r not in self.rows_unavailable)
 
     def has(self, obj: str) -> bool:
         return obj in self.objects

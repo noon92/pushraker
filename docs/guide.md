@@ -42,6 +42,10 @@ server), and/or to a webhook for home automation.
 | 🌡️ Waiting for chamber temperature | Camera | When a print job, before its first layer, has been waiting for a target chamber temperature for 30 s (a wait that ends sooner, e.g. the printer asking for 45 °C in keep-warm mode and giving up at once, sends nothing): from any chamber heater (DragonBreath, Panda Breath, any `heater_generic`, set by `M141`/`M191`) or Snapmaker's own chamber wait (`WAIT_CHAMBER_TEMP`, which only waits with Snapmaker's purifier connected). Nothing is sent when there is no target, e.g. bed-only heating with no purifier: nothing waits then |
 | 🌡️ Reached chamber temperature | Camera | When the chamber reaches the target, or is within 5 °C of it when the first layer starts (`M191` releases a few degrees short) |
 | ⚠️ Chamber faults | Camera | **Timed out**: the first layer started (or Snapmaker's wait gave up) with the chamber more than 5 °C below target; the print job carries on below target. **Not heating**: no rise of 1 °C in 10 minutes while waiting. **DragonBreath**: a heater fault (with DragonBreath's own fault text) or the heater not responding, during the print job. Each says what happens next (printer still waiting, or print job continuing). A heater that stops heating altogether eventually trips Klipper's heater check: that's the 🛑 Klipper shutdown notification |
+| 💨 Drying done | None | Off by default, and only on a printer with a filament dryer that reports to Klipper: the Flashforge VDS through [ff-vds](https://github.com/DIEHARDave/ff-vds). When a chamber's timed dry ends by itself (its minutes ran out), with the chamber's temperature and humidity. A dry stopped early (the VDS screen, `VDS_STOP`) or paused isn't sent |
+| ⚠️ Dryer faults | None | Off by default; dryer only. Each new fault of a chamber (humidity sensor, thermistor, over temperature, fan) with the dryer's own code: "Chamber A: over temperature (E004)." Again only after it cleared and came back. A fault already there when pushraker or Klipper starts isn't sent |
+| 🔌 Dryer not responding | None | Off by default; dryer only. No answer from the dryer for 30 s (disconnected, a communication fault, its bootloader), and when it answers again |
+| 💧 Dryer humidity high | None | Off by default; dryer only. A chamber's humidity at or over the set limit (10 to 90 %, default 40) while it isn't drying: storage getting damp. Once each time it rises to the limit, again only after it fell 5 points below |
 | ⚠️ Error | Camera | Faults that pause or stop a print, e.g. filament runout or a dirty bed |
 | ⚠️ Warning | Camera | Faults that don't stop a print, e.g. a toolhead contact warning |
 | 🛑 Klipper shutdown | Camera | Heater, thermistor and MCU faults, emergency stop |
@@ -573,6 +577,7 @@ the tree lists what each one has. For example:
 | Driver running hot | `event.limit`, `event.drivers` (each: `name`, `temperature`, `hot`) |
 | Bed cooled | `event.kind` (how the print ended: `complete`, `cancelled`, `error`), `event.file`, `event.limit` (the set temperature), `event.temperature`, `event.cooled_in` (how long it took) |
 | Chamber | `event.chamber.temperature` `.target`; faults: `.kind` `.stalled_minutes` `.waiting` |
+| Dryer (all four) | `event.dryer` (e.g. `VDS`), `event.chamber` (`A`, `B`), `event.temperature`, `event.humidity`, `event.minutes` (left); faults: `event.fault`, `event.fault_code`; not responding: `event.kind` (`lost`, `back`), `event.seconds`, `event.error`; humidity: `event.limit` |
 | Filament loaded / unloaded | `event.loaded`, `event.extruder`, `event.filament.name` `.grams_left` `.grams_full` `.spool_id` |
 | Not enough filament, Spool running low | `event.count`, `event.issues` (each: `extruder`, `name`, `grams_left`, `grams_needed`, `status`, `refill`, `backups`, `together`, `blockers`, …) |
 | Switched to backup spool | `event.ace`, `event.from` / `event.to` (`label`, `extruder`, `name`, `spool_id`, `grams_left`) |
@@ -1228,6 +1233,7 @@ name: U1
 layers_complete: 2
 driver_temp: 105             # °C, X or Y stepper driver
 bed_cool_temp: 40            # °C, the bed after a print (Bed cooled)
+dryer_humidity: 40           # %, a dryer chamber that isn't drying (Dryer humidity high)
 upcoming_pause_layers: 3     # layers before each pause in the file (Upcoming pause)
 # When printing by object: each | once
 first_layer_objects: each

@@ -105,6 +105,18 @@ ROWS = [
      "default", "snapshot", "chamber", False),
     ("chamber_fault", "Chamber faults", "⚠️", True, "high", "snapshot",
      "chamber", True),
+    # A filament dryer next to the printer (the Flashforge VDS through
+    # ff-vds): only on a printer that has one (pushraker.dryers). Off by
+    # default
+    ("dryer_done", "Drying done", "💨", False, "default", None, "dryer",
+     False),
+    ("dryer_fault", "Dryer faults", "⚠️", False, "high", None, "dryer",
+     True),
+    ("dryer_lost", "Dryer not responding", "🔌", False, "default", None,
+     "dryer", False),
+    # A chamber's humidity at or over dryer_humidity while it isn't drying
+    ("dryer_humid", "Dryer humidity high", "💧", False, "default", None,
+     "dryer", False),
     ("error", "Error", "⚠️", True, "max", "snapshot", "fault", True),
     ("warning", "Warning", "⚠️", True, "max", "snapshot", "fault", True),
     ("shutdown", "Klipper shutdown", "🛑", True, "max", "snapshot", "fault",
@@ -153,6 +165,13 @@ TEMPLATES = [
      "camera", JOB_IMAGES),
     ("chamber_fault", "chamber_fault", "Chamber faults", "camera",
      JOB_IMAGES),
+    ("dryer_done", "dryer_done", "Drying done", "none", ("none", "camera")),
+    ("dryer_fault", "dryer_fault", "Dryer faults", "none",
+     ("none", "camera")),
+    ("dryer_lost", "dryer_lost", "Dryer not responding", "none",
+     ("none", "camera")),
+    ("dryer_humid", "dryer_humid", "Dryer humidity high", "none",
+     ("none", "camera")),
     ("error", "error", "Error", "camera", JOB_IMAGES),
     ("warning", "warning", "Warning", "camera", JOB_IMAGES),
     ("shutdown", "shutdown", "Klipper shutdown", "camera", JOB_IMAGES),
@@ -271,7 +290,7 @@ STRING_FIELDS = ("provider", "server", "topic", "auth", "username",
 SECRET_FIELDS = ("secret", "email_password", "webhook_url")
 INT_FIELDS = ("layers_complete", "email_port", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
-              "bed_cool_temp", "upcoming_pause_layers")
+              "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity")
 BOOL_FIELDS = ("enabled", "push_enabled", "email_enabled", "webhook_enabled",
                "filament_unknown")
 # Settings the form fills in for common providers
@@ -411,6 +430,7 @@ def _defaults(name: str) -> Dict[str, Any]:
         # layers before a pause in the file (row: upcoming_pause)
         "upcoming_pause_layers": 3,
         "report_interval": 30,  # minutes of print time between status reports
+        "dryer_humidity": 40,   # %RH in a dryer chamber (row: dryer_humid)
         "email_enabled": False,
         "webhook_enabled": False,
         "webhook_url": "",
@@ -994,6 +1014,13 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             raise ConfigError("Bed temperature must be a number", "bed_cool_temp")
     if not 20 <= s["bed_cool_temp"] <= 100:
         raise ConfigError("Bed cooled: the temperature must be 20 to 100 °C", "bed_cool_temp")
+    if "dryer_humidity" in data:
+        try:
+            s["dryer_humidity"] = int(data["dryer_humidity"])
+        except (TypeError, ValueError):
+            raise ConfigError("Dryer humidity must be a number", "dryer_humidity")
+    if not 10 <= s["dryer_humidity"] <= 90:
+        raise ConfigError("Dryer humidity high: the limit must be 10 to 90 %", "dryer_humidity")
     if "upcoming_pause_layers" in data:
         try:
             s["upcoming_pause_layers"] = int(data["upcoming_pause_layers"])
@@ -1621,7 +1648,7 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "filament_low_percent", "filament_low_grams",
                "filament_unknown", "progress_marks", "time_left",
                "driver_temp", "bed_cool_temp", "upcoming_pause_layers",
-               "report_interval"), ()),
+               "report_interval", "dryer_humidity"), ()),
     "custom": (("custom",), ()),
 }
 
@@ -1762,6 +1789,7 @@ ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "bed_cooled": ("bed_cool_temp",),
     "upcoming_pause": ("upcoming_pause_layers",),
     "driver_hot": ("driver_temp",),
+    "dryer_humid": ("dryer_humidity",),
     "filament_low": ("filament_low_percent", "filament_low_grams"),
     "filament_short": ("filament_unknown",),
     "filament_change": ("filament_change_events",),
@@ -2075,6 +2103,8 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["upcoming_pause_layers"] = str(s["upcoming_pause_layers"])
     if "status_report" in rows:
         out["report_interval"] = str(s["report_interval"])
+    if "dryer_humid" in rows:
+        out["dryer_humidity"] = str(s["dryer_humidity"])
     tz = time_zone(s)
     if tz:
         out["timezone"] = tz
