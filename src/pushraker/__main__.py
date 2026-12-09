@@ -14,6 +14,10 @@ Moonraker + Klipper installation.
               --purge)
   status      say what is in place
 
+With --page-port (or --page-include-dir), install also puts the settings
+page on an nginx server of its own, for printers where the web UI's
+address can't reach Moonraker's route (pushraker/webpage.py).
+
 Paths default to a standard printer_data layout under the running user's
 home (~/moonraker, ~/printer_data); the Snapmaker U1 extended firmware's
 harness passes its own, and install.py (the one-line install over SSH)
@@ -29,6 +33,7 @@ from typing import List, Optional
 
 from . import __version__
 from . import settings as cfgmod
+from . import webpage
 
 SHIM_NAME = "pushraker.py"
 SECTION = "pushraker"
@@ -99,6 +104,23 @@ def parse(argv: List[str]) -> argparse.Namespace:
                         "existing copy is kept)")
     p.add_argument("--purge", action="store_true",
                    help="uninstall: also remove pushraker.conf and the secrets")
+    p.add_argument("--page-port", type=int, default=0, metavar="PORT",
+                   help="install: also serve the settings page on an nginx "
+                        "server of its own on PORT (/notifications/), with "
+                        "Moonraker's API behind it")
+    p.add_argument("--page-include-dir", default="", metavar="DIR",
+                   help="install: instead, only the /notifications/ location, "
+                        "in a folder an existing nginx server includes")
+    p.add_argument("--page-conf-dir", default="", metavar="DIR",
+                   help="where the --page-port server goes (default: "
+                        + " or ".join(webpage.CONF_DIRS) + ")")
+    p.add_argument("--moonraker-url", default=webpage.MOONRAKER,
+                   help="Moonraker as nginx reaches it (default: %(default)s)")
+    p.add_argument("--nginx-test", default=webpage.NGINX_TEST,
+                   help="command that checks nginx's config "
+                        "(default: %(default)s)")
+    p.add_argument("--nginx-reload", default=webpage.NGINX_RELOAD,
+                   help="command that reloads nginx (default: %(default)s)")
     p.add_argument("--owner", default="",
                    help="user[:group] the written files belong to (default: "
                         "whoever owns the directory they go into)")
@@ -339,6 +361,18 @@ def cmd_install(a: argparse.Namespace) -> int:
             changed.append(store.settings_path)
         # Otherwise the component writes it at its first start, with the
         # defaults for the printer it finds
+    if a.page_port or a.page_include_dir:
+        try:
+            changed += webpage.install(
+                a.data_dir, port=a.page_port,
+                include_dir=a.page_include_dir,
+                conf_folder=a.page_conf_dir, moonraker=a.moonraker_url,
+                test=a.nginx_test, reload=a.nginx_reload)
+        except (webpage.PageError, OSError) as e:
+            for path in changed:
+                print(f"Updated: {path}")
+            print(f"ERROR: settings page server: {e}")
+            return 1
     for path in changed:
         print(f"Updated: {path}")
     if not changed:
@@ -368,6 +402,10 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
     if not a.klipper_include_dir and drop_section(
             p["printer_cfg"], f"include {KLIPPER_INCLUDE}", a.owner):
         removed.append(f"[include {KLIPPER_INCLUDE}] in {p['printer_cfg']}")
+    try:
+        removed += webpage.uninstall(a.data_dir)
+    except (webpage.PageError, OSError) as e:
+        print(f"WARNING: settings page server: {e}")
     if a.purge:
         for path in (p["store"].settings_path, p["store"].secrets_path):
             if remove(path):
@@ -392,6 +430,7 @@ def cmd_status(a: argparse.Namespace) -> int:
                        ("secrets", p["store"].secrets_path)):
         print(f"  {what}: {path} "
               f"({'present' if os.path.exists(path) else 'missing'})")
+    print("  " + webpage.describe(a.data_dir))
     if p["store"].exists():
         print("  " + cfgmod.summary(p["store"].load()))
     return 0
