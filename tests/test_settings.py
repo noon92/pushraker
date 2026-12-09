@@ -155,6 +155,18 @@ def run_settings_tests():
     bad(dict(provider="ntfy", server="https://ntfy.example.com", topic="u1",
              first_layer_objects="sometimes"),
         "rejects a bad print-by-object setting")
+    check("Mainsail sidebar link: shown by default",
+          st.defaults("U1")["mainsail_link"] == "shown")
+    bad(dict(provider="ntfy", server="https://ntfy.example.com", topic="u1",
+             mainsail_link="maybe"),
+        "rejects a Mainsail sidebar link that isn't shown or hidden")
+    hid = st.validate(dict(mainsail_link="hidden"), fresh(), ENV)
+    check("...hidden is kept, written to pushraker.conf and read back",
+          hid["mainsail_link"] == "hidden"
+          and "mainsail_link: hidden\n" in st.section_lines(hid)
+          and st.parse_section({"mainsail_link": "hidden"},
+                               st.defaults("U1"))["mainsail_link"]
+          == "hidden")
     check("ntfy buttons from the printer URL",
           "view%2C%20Web%20UI%2C%20http%3A%2F%2Fu1%2F" in opts["started"])
     check("no camera: snapshots become no image, no snapshot URL",
@@ -672,8 +684,18 @@ def run_installer_tests():
     check("installed again: nothing changes, the first backup stays the original",
           open(conf + ".bak-pushraker").read() == original
           and open(conf).read().count("[pushraker]") == 1)
+    theme = os.path.join(data, "config", ".theme")
+    os.makedirs(theme, exist_ok=True)
+    navi = os.path.join(theme, "navi.json")
+    import json as _json
+    from pushraker import sidebar as _sb
+    other = {"title": "Wiki", "href": "https://wiki.example.com"}
+    with open(navi, "w") as f:
+        _json.dump([other, _sb.entry()], f)
     with contextlib.redirect_stdout(_io.StringIO()):
         cli.main(["uninstall"] + args)
+    check("uninstall: the Mainsail sidebar link goes, other links stay",
+          _json.load(open(navi)) == [other], open(navi).read())
     check("uninstall: component file and section gone, the rest kept",
           not os.path.exists(shim) and "[pushraker]" not in open(conf).read()
           and "# the maintainer's own edit" in open(conf).read()
