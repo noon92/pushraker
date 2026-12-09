@@ -4200,7 +4200,7 @@ async def test_afc():
     await asyncio.sleep(0.3)
     log.clear()
     await afc(current_load="lane1")
-    check("tool changes during a print job aren't reported", log == [])
+    check("filament changes during a print job aren't reported", log == [])
 
     # lane1 runs out, lane2 is its backup: AFC marks lane2 Infinite Runout
     await c._on_status_update(
