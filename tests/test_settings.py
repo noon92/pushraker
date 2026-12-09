@@ -488,6 +488,20 @@ def run_settings_tests():
               "title": "Go {{ machine.name }}", "contents": "a\n\nb",
               "remaining": False, "image": "camera", "camera": "chamber"},
           back2["templates"])
+    check("the status card: on by default for every notification and "
+          "custom notification", st.template_default("started")["card"]
+          is True and st.CUSTOM_DEFAULT["card"] is True)
+    store2.save(st.validate(dict(
+        templates={"started": {"card": False}},
+        custom=[{"name": "door", "title": "t", "card": False}]),
+        store2.load(), ENV))
+    text2 = open(os.path.join(work2, "config", "pushraker.conf")).read()
+    back3 = store2.load()
+    check("...turned off: started_card: false and card: false in "
+          "pushraker.conf, and read back",
+          "started_card: false" in text2 and "\ncard: false" in text2
+          and back3["templates"]["started"].get("card") is False
+          and back3["custom"][0]["card"] is False, text2)
     check("0.3.1's first_layer method name is read as slicer_first_layer",
           st.validate(dict(time_left="first_layer"), fresh())["time_left"]
           == "slicer_first_layer")

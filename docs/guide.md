@@ -284,6 +284,27 @@ Each Discord notification is one message with a coloured bar (green when
 complete, orange for pauses, cancellations and spool warnings, red for
 faults and not enough filament, grey otherwise) and the image.
 
+### Status card
+
+Discord messages and emails also get the printer's state under the text:
+
+- **Status**, **Extruder** and **Bed** temperatures (with the target while
+  heating).
+- During a print: **Progress**, **Print time**, **ETA** and **Layer**.
+- After a print: **Total time**.
+- The **File**.
+
+On Discord the ETA shows in each reader's own time zone; in email, in the
+printer's.
+
+When the card is on, the text leaves out what the card shows (the file
+name, the ETA). Other services get the full text.
+
+It's on for every notification. Turn it off for one under **Status card**
+in its editor, or from its template: `{% set card = false %}`. In a
+template, `event.card` is yes in the text sent with the card:
+`{% if not event.card %}, ETA {{ job.time.eta }}{% endif %}`.
+
 ### Email
 
 Email is sent through an SMTP server, so it works with any email provider.
@@ -472,6 +493,10 @@ A template can change the image for one notification, like the priority:
 `{% set image = "render" %}` (`none`, `render`, `camera`, `graphic`;
 `graphic` only where the notification draws a spool picture). With no
 camera picked, **Camera** uses the **Default camera** set on the page.
+
+**Status card**, under **Priority**: the printer's state under the text on
+Discord and in email (see [Status card](#status-card)). Greyed out when
+neither Discord nor email is on.
 
 ### CodeMirror
 
@@ -724,6 +749,7 @@ title: 🔔 {{ machine.name }} {{ event.name }}
 contents: Bed {{ printer.heater_bed.temperature|round|int }}°C
 image: camera
 camera:
+card: true
 repeat: change
 ```
 
@@ -1323,9 +1349,11 @@ error: on, max, email
 ...
 # Templates and images, where they differ from the defaults (\n for a line break):
 # <notification>_title, _contents, _image (none|render|camera|graphic),
-# _camera (a camera name from the page), _remaining (true|false)
+# _camera (a camera name from the page), _remaining (true|false),
+# _card (true|false: the status card on Discord and email)
 started_contents: {{ job.file }}\nToolheads: {{ job.extruders.names|toolhead }}
 paused_image: none
+error_card: false
 complete_camera: case
 ...
 ```

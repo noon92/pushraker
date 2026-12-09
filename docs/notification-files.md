@@ -57,6 +57,7 @@ notification file as well as a backup.
 | `image` | `none`, `render` (the print's picture), `camera`; spool notifications also `graphic` | per notification |
 | `camera` | a camera name on the printer; `""`: the default camera. One the printer doesn't have is ignored | `""` |
 | `remaining` | `true` / `false`: the spool picture shows what's left (with `graphic`) | `true` |
+| `card` | `true` / `false`: the status card on Discord and in email | `true` |
 | *the row's own settings* | see below | |
 
 | `id` | Notification | Its own settings |

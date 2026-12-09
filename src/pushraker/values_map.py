@@ -10,6 +10,7 @@ VALUES: Dict[str, Tuple[str, ...]] = {
     'event.calibration.name': ('creality', 'generic', 'snapmaker_u1'),
     'event.calibration.next': ('creality', 'generic', 'snapmaker_u1'),
     'event.calibration.result': ('creality', 'generic', 'snapmaker_u1'),
+    'event.card': ('creality', 'generic', 'snapmaker_u1'),
     'event.chamber.kind': ('creality', 'generic', 'snapmaker_u1'),
     'event.chamber.stalled_minutes': ('creality', 'generic', 'snapmaker_u1'),
     'event.chamber.target': ('creality', 'generic', 'snapmaker_u1'),

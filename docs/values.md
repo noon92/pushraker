@@ -92,6 +92,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.calibration.name` |  | `Bed levelling` | In: `calibration`. |
 | `event.calibration.next` |  | `Flow calibration` | In: `calibration`. |
 | `event.calibration.result` |  | `complete` | In: `calibration`. |
+| `event.card` |  |  | yes / no Yes in the version sent with the status card (Discord, email), so the text can leave out what the card shows: {% if not event.card %}, ETA {{ job.time.eta }}{% endif %}. In: `bed_cooled`, `calibration`, `cancelled`, `chamber_fault`, `chamber_reached`, `chamber_waiting`, `complete`, `custom`, custom (evaluate `console`), custom (evaluate `excluded`), custom (evaluate `layer`), custom (evaluate `object`), custom (evaluate `progress`), custom (evaluate `tool`), `driver_hot`, `error`, `filament_change`, `filament_low`, `filament_short`, `first_layer`, `klipper_restart`, `layer_started`, `macro`, `paused`, `power_loss`, `preprint_done`, `printer_on`, `progress`, `resumed`, `shutdown`, `slot_empty`, `spool_switch`, `started`, `status_report`, `upcoming_pause`, `warning`. |
 | `event.chamber.kind` |  | `stalled` | In: `chamber_fault`. |
 | `event.chamber.stalled_minutes` |  | `10` | In: `chamber_fault`. |
 | `event.chamber.target` | number | `45` | In: `chamber_fault`, `chamber_reached`, `chamber_waiting`. |

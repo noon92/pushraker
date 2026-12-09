@@ -184,7 +184,9 @@ TEMPLATES = [
 TEMPLATE_KEYS = [t[0] for t in TEMPLATES]
 TEMPLATE = {t[0]: t for t in TEMPLATES}
 TEMPLATE_FIELDS = ("title", "contents", "image", "camera", "remaining",
-                   "topic")
+                   "card", "topic")
+# Template fields that are yes/no (true|false in pushraker.conf)
+BOOL_TEMPLATE_FIELDS = ("remaining", "card")
 # A notification's own topic (ntfy: a topic on the same server; Telegram:
 # a topic of the chat, by ID, in groups with topics on); "": the default.
 # Other services have none.
@@ -486,7 +488,7 @@ CUSTOM_DEFAULT = {
     "title": "🔔 {{ machine.name }} {{ event.name }}",
     # Empty: the editor shows an example; sent empty, the title stands alone
     "contents": "",
-    "image": "camera", "camera": "", "topic": "",
+    "image": "camera", "camera": "", "topic": "", "card": True,
     "repeat": "change", "repeat_minutes": 10, "evaluate": "poll",
 }
 
@@ -552,6 +554,7 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
                 raise ConfigError(f"{name}: a topic is up to 64 letters, "
                                   "digits, - and _")
             c["topic"] = topic
+            c["card"] = bool(raw.get("card", c["card"]))
             repeat = str(raw.get("repeat") or "change")
             if repeat not in CUSTOM_REPEATS:
                 raise ConfigError(f"{name}: no such repeat")
@@ -603,6 +606,7 @@ def custom_lines(s: Dict[str, Any]) -> List[str]:
                   f"image: {c['image']}",
                   f"camera: {c['camera']}",
                   f"topic: {c['topic']}",
+                  f"card: {'true' if c['card'] else 'false'}",
                   "repeat: " + (str(c["repeat_minutes"])
                                 if c["repeat"] == "minutes"
                                 else c["repeat"])]
@@ -627,6 +631,8 @@ def parse_custom(cfg: Any) -> List[Dict[str, Any]]:
         for key in ("image", "camera", "topic"):
             if key in sec:
                 c[key] = sec.get(key).strip()
+        if "card" in sec:
+            c["card"] = sec.get("card").strip().lower() == "true"
         if "evaluate" in sec:
             c["evaluate"] = sec.get("evaluate").strip().lower()
         repeat = (sec.get("repeat") or "change").strip().lower()
@@ -672,7 +678,8 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
     lines.append("# defaults: <notification>_title, _contents, _image "
                  "(none|render|camera|graphic),")
     lines.append("# _camera (a Moonraker webcam name), _remaining "
-                 "(true|false: filament left on the graphic), _topic "
+                 "(true|false: filament left on the graphic), _card "
+                 "(true|false: the status card on Discord and email), _topic "
                  "(ntfy, Telegram)")
     for key in TEMPLATE_KEYS:
         t = s["templates"].get(key) or {}
@@ -680,7 +687,7 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
             if field not in t:
                 continue
             v = t[field]
-            v = ("true" if v else "false") if field == "remaining" else \
+            v = ("true" if v else "false") if field in BOOL_TEMPLATE_FIELDS else \
                 escape_text(v) if field in ("title", "contents") else v
             lines.append(f"{key}_{field}: {v}")
     lines += custom_lines(s)
@@ -738,7 +745,7 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
             if raw is None:
                 continue
             raw = raw.strip()
-            if field == "remaining":
+            if field in BOOL_TEMPLATE_FIELDS:
                 t[field] = raw.lower() == "true"
             elif field in ("title", "contents"):
                 t[field] = unescape_text(raw)
@@ -1240,7 +1247,7 @@ def template_default(key: str) -> Dict[str, Any]:
     title, contents = defaults.default(key) or ("", "")
     return {"title": title, "contents": contents,
             "image": TEMPLATE[key][3], "camera": "", "remaining": True,
-            "topic": ""}
+            "card": True, "topic": ""}
 
 
 def clean_templates(tpls: Dict[str, Any],
