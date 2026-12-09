@@ -79,7 +79,7 @@ notification file as well as a backup.
 | `filament_short` | Not enough filament | `filament_unknown`: `true` / `false` (warn about spools at 0 g) |
 | `filament_low` | Spool running low | `filament_low_percent`: 0 to 90; `filament_low_grams`: 0 to 5000 |
 | `spool_switch` | Switched to backup spool | |
-| `slot_empty` | Spool in ACE slot or AFC lane ran out | |
+| `slot_empty` | Spool in ACE slot ran out | |
 | `chamber_waiting` | Waiting for chamber temperature | |
 | `chamber_reached` | Reached chamber temperature | |
 | `chamber_fault` | Chamber faults | |
@@ -88,6 +88,8 @@ notification file as well as a backup.
 | `shutdown` | Klipper shutdown | |
 | `power_loss` | Power loss recovery | |
 | `driver_hot` | Driver running hot | `driver_temp`: 40 to 150 °C |
+| `printer_on` | Printer on | |
+| `klipper_restart` | Klipper restarted | |
 
 Which of these a printer can send: [values by printer](values-by-printer.md).
 

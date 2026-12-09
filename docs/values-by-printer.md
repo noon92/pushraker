@@ -26,7 +26,7 @@ Which notifications a printer can send, and which template values have data on i
 | Not enough filament (`filament_short`) | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |
 | Spool running low (`filament_low`) | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |
 | Switched to backup spool (`spool_switch`) | ✅ | ❌ | ❌ |
-| Spool in ACE slot or AFC lane ran out (`slot_empty`) | ✅ | ❌ | ❌ |
+| Spool in ACE slot ran out (`slot_empty`) | ✅ | ❌ | ❌ |
 | Waiting for chamber temperature (`chamber_waiting`) | ✅ | ❌ | ❌ |
 | Reached chamber temperature (`chamber_reached`) | ✅ | ❌ | ❌ |
 | Chamber faults (`chamber_fault`) | ✅ | ❌ | ❌ |
@@ -35,6 +35,8 @@ Which notifications a printer can send, and which template values have data on i
 | Klipper shutdown (`shutdown`) | ✅ | ✅ | ✅ |
 | Power loss recovery (`power_loss`) | ✅ | ❌ | ❌ |
 | Driver running hot (`driver_hot`) | ✅ | ❌ | ❌ |
+| Printer on (`printer_on`) | ✅ | ✅ | ✅ |
+| Klipper restarted (`klipper_restart`) | ✅ | ✅ | ✅ |
 
 ## Values
 
