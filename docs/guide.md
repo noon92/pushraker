@@ -749,7 +749,9 @@ these that answers:
    `filament_motion_sensor`) that ran out in the 30 seconds before and is
    still empty: "Filament ran out", with the sensor's name. An empty
    sensor alone doesn't count: on a printer with an MMU, sensors are
-   empty in normal use.
+   empty in normal use. Its picture is the empty spool of the toolhead
+   in use, instead of the camera (unless the row's picture is None, or
+   its template sets one).
 5. **A Klipper error** (`!! …` in the console) in the 10 seconds before.
 
 Nothing else (a pause from the web page or the printer's screen, most

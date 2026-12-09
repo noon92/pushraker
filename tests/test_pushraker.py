@@ -1333,10 +1333,24 @@ async def test_pause_reason():
     e = await pause()
     check("a macro said why (notify_pause): first, as said",
           e.get("body") == "Benchy\nWhy: Lane 2 ran out.", e)
+    drawn = []
+    real_render = c._render_rows
+
+    def render_rows(rows):
+        drawn.append(rows)
+        return real_render(rows)
+    c._render_rows = render_rows
     e = await pause()
     check("...used once; then the runout sensor that just ran out, named",
           e.get("body") == "Benchy\nWhy: Filament ran out "
           "(filament_sensor).", e)
+    check("...with the empty spool of the toolhead in use instead of the "
+          "camera",
+          len(drawn) == 1 and drawn[0][0]["remaining"] == 0.
+          and drawn[0][0]["status"] == "red"
+          and drawn[0][0]["word"] == "Ran out."
+          and drawn[0][0]["toolhead"] == c._toolhead(0), drawn)
+    c._render_rows = real_render
     c._runout_at[SENSOR] -= 60
     e = await pause()
     check("a sensor that ran out long before the pause (or empty all "

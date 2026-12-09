@@ -7263,10 +7263,32 @@ class PushNotifications:
             line = f"Why: {why['reason']}" + (
                 f" ({why['reason_detail']})" if why["reason_detail"]
                 else "") + "."
+        event = {"planned": False, **why}
+        if why["reason_source"] == "runout_sensor":
+            # Filament ran out: the empty spool instead of the camera
+            row = await self._runout_row()
+            await self._send_parts("paused", [(
+                self._title("paused"), self._lines(shown(filename), line),
+                [row])], event=event, spool_instead=True)
+            return
         await self._send("paused", self._title("paused"),
                          self._lines(shown(filename), line),
-                         delay=PAUSE_SNAPSHOT_DELAY,
-                         event={"planned": False, **why})
+                         delay=PAUSE_SNAPSHOT_DELAY, event=event)
+
+    async def _runout_row(self) -> Dict[str, Any]:
+        """The toolhead in use, drawn as an empty spool in its filament's
+        colour, with its name when known."""
+        m = RX_EXTRUDER.fullmatch(await self._current_extruder())
+        ch = int(m.group(1) or 0) if m else 0
+        ptc = self._status.get("print_task_config") or {}
+        ids = list(ptc.get("filament_spool_id") or [])
+        sid = ids[ch] if ch < len(ids) else 0
+        spool = await self._spool(sid) if sid and self._spoolman_active() \
+            else None
+        name = self._spool_name(spool) or self._printer_filament(ptc, ch)
+        return dict(toolhead=self._toolhead(ch), word="Ran out.",
+                    status="red", needs="", remaining=0., full=None,
+                    colour=self._spool_colour(spool, ch), name=name)
 
     async def _file_pause_alert(self, filename: str) -> None:
         state = await self._query({"virtual_sdcard": ["file_position"]})
@@ -8946,11 +8968,14 @@ class PushNotifications:
         packer: Optional[Tuple[Any, ...]] = None,
         event: Optional[Dict[str, Any]] = None,
         event_fn: Any = None,
+        spool_instead: bool = False,
     ) -> bool:
         """Send one or more messages, each with its own spool picture, to
         each of the row's destinations, in their channels' turn. Either
         fixed `messages` (title, body, image rows), or `packer` = (title,
-        header, issues, text_fn, row_fn), split per channel to fit."""
+        header, issues, text_fn, row_fn), split per channel to fit.
+        spool_instead: the spool picture where the row would carry the
+        camera or the render, unless its template set the image."""
         row = self.rows.get(rid)
         if row is None:
             return False
@@ -8981,6 +9006,9 @@ class PushNotifications:
                         t, b, sets = await self._compose(rid, t, b, event)
                         prio = prio or sets.get("priority")
                         d_topic = d_topic or sets.get("topic", "")
+                        if spool_instead and not sets.get("image") and \
+                                d_kind in ("render", "snapshot"):
+                            d_kind = "spool"
                         d_kind = IMAGE_SET.get(sets.get("image", ""), d_kind)
                         msgs.append((t, b, rows))
                     keyed = [((k,), m) for k, m in enumerate(msgs)]
