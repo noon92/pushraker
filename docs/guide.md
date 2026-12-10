@@ -885,7 +885,7 @@ rest_command:
 
 ## Backup
 
-**Backup ▴** at the bottom of the page puts the saved settings in a file
+**Backup ▴** at the bottom of the **General** tab puts the saved settings in a file
 (`pushraker-backup-<printer>-<date>.json`): servers, topics, email and
 webhook settings, every notification (on/off, push and email, priority,
 templates) and the custom notifications. Save & Apply first to include
@@ -983,9 +983,11 @@ is sent until you set it up:
    on the Creality Hi, `http://<printer>:7125/server/pushraker/page`.
    (Elsewhere: `/server/pushraker/page` on Moonraker's port, or your own
    nginx alias; see the README.)
-   Check **Enable notifications**. Push, email and the webhook each have
-   their own checkbox; at least one must be on. For push, choose the
-   **Push service**:
+   The page has five tabs: **General**, **Push**, **Email**, **Stock
+   notifications** and **Custom notifications**.
+   On **General**, check **Enable notifications**. Push, email and the
+   webhook each have their own checkbox; at least one must be on. For push,
+   choose the **Push service** on the **Push** tab:
    - **ntfy**: enter your **Server URL** (e.g. `http://192.168.1.10:8080`), or
      click **Use public server** for ntfy.sh. Keep the default **Topic** (`printer`),
      or enter or generate another, and
@@ -998,10 +1000,10 @@ is sent until you set it up:
      and optionally a device name.
    - **Telegram**: see [Telegram](#telegram).
    - **Discord**: see [Discord](#discord).
-2. For email, check **Send email notifications**, choose the **Email
+2. For email, on the **Email** tab, check **Send email notifications**, choose the **Email
    provider**, and enter the username, password, From and To (see
    [Email](#email)).
-3. Optionally set a **Printer URL** for the links. On first setup it is the
+3. Optionally set a **Printer URL** for the links (**General**). On first setup it is the
    printer's web page: its own for printers pushraker knows, otherwise the
    address you opened the page with (from Moonraker's port: a web page
    found on the printer instead). Clear it for no
@@ -1018,8 +1020,8 @@ is sent until you set it up:
    reach that address: a LAN address only on the same network, a VPN address
    wherever the phone is on the VPN. Telegram does not make links from an
    address without a dot (such as `http://u1`); the page warns about it.
-4. Choose which notifications you want (**Push** and/or **Email**), with
-   priority and image.
+4. On **Stock notifications**, choose which notifications you want (**Push**
+   and/or **Email**), with priority and image.
 5. Click **Send Test** to check the connection. It sends a test to each
    service you set up, at **Max** priority. On failure, the log shows the service's response
    (e.g. `forbidden, error=40301` for an ntfy token without write access to
@@ -1031,7 +1033,7 @@ is sent until you set it up:
 
 With Mainsail, pushraker can add **Push notifications** to Mainsail's
 sidebar (a bell, near the bottom). Off by default: set **Mainsail sidebar
-link** (under Notification content) to **Shown**. It opens this settings page in a new
+link** (on the **General** tab) to **Shown**. It opens this settings page in a new
 tab: `/server/pushraker/page` on the address Mainsail was opened with, so
 it works whatever the printer's address or port.
 

@@ -2396,6 +2396,9 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
                       for t in TEMPLATES],
         "title_max": TITLE_MAX, "contents_max": CONTENTS_MAX,
         "custom_default": CUSTOM_DEFAULT, "custom_max": CUSTOM_MAX,
+        # A new install's (the Stock notifications tab's guide card)
+        "filament_default": {k: defaults()[k] for k in (
+            "filament_low_percent", "filament_low_grams", "filament_unknown")},
         "backup": backup_targets(s),
         "priorities": PRIORITIES,
         "providers": PROVIDERS,
