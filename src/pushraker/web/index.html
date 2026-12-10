@@ -209,9 +209,10 @@
     .nt-ast { font-weight: 700; margin-left: 3px; }
     .nt-ast.red { color: #ef5350; }
     .nt-ast.blue { color: var(--accent); }
-    /* On a phone the Data button is the row's last line instead of a column */
-    .nt-data-inline { display: none; }
+    /* A custom notification's delete button on a phone: after its name,
+       tied to the name's last word so the two wrap together */
     .nt-x-m { display: none; }
+    .nt-nw { white-space: nowrap; }
     .pr-data .pr-modal-box { max-width: min(1600px, 96vw); border-radius: 12px; padding: 20px 24px; max-height: 94vh; overflow-y: auto; overscroll-behavior: contain; }
     .pr-data, .pr-data .cm-scroller { overscroll-behavior: contain; }
     body.pr-locked { overflow: hidden; }
@@ -261,6 +262,9 @@
     .pr-repeat select, .pr-repeat input { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 4px; padding: 3px 6px; font-size: 13px; }
     .pr-repeat input { width: 64px; }
     .nt-x { background: none; border: 1px solid #555; color: #e57373; border-radius: 5px; width: 26px; height: 26px; margin-left: 6px; cursor: pointer; font-size: 13px; vertical-align: middle; }
+    /* Left of Edit, outside the flow: Edit stays in line with the other rows' */
+    .nt-x-wrap { position: relative; display: inline-block; }
+    .nt-x-wrap .nt-x { position: absolute; right: 100%; top: 50%; transform: translateY(-50%); margin: 0 6px 0 0; }
     .nt-x:hover { border-color: var(--error); background: rgba(229,115,115,.12); }
     .nt-crow code { font-size: 11px; }
     .nt-add td { padding-top: 10px; }
@@ -363,12 +367,6 @@
         .pr-modal { padding: 6px; }
         body { padding: 8px; }
         .card { padding: 10px; }
-        .nt-table th.nt-data, .nt-table td.nt-data { display: none; }
-        .nt-data-inline { display: block; margin-top: 6px; }
-        /* In the row's last cell a phone shows: a cell can hold it in
-           every browser, a table row can't in older Safari */
-        .nt-table td.nt-x-cell { position: relative; }
-        .nt-x-m { display: block; position: absolute; top: 8px; right: 8px; margin: 0; }
     }
     @media (max-width: 600px) {
         .nt-grid { grid-template-columns: 1fr; }
@@ -376,7 +374,23 @@
         .nt-table td { padding: 8px 3px; }
         .nt-table td:first-child { padding-left: 8px; }
         .nt-table th { padding: 0 3px 2px; font-size: 10px; letter-spacing: 0; }
-        .nt-table th.nt-c, .nt-table td.nt-c { width: 30px; }
+        /* Each row is a grid: the name and its settings, then Edit, Push
+           and Email on the name's line. The Email column also fits its
+           header's "?" */
+        .nt-table, .nt-table thead, .nt-table tbody { display: block; }
+        .nt-table tr { display: grid; grid-template-columns: minmax(0, 1fr) 50px 32px 50px; margin-bottom: 4px; }
+        .nt-table thead tr { margin-bottom: 2px; }
+        .nt-table th, .nt-table td { grid-row: 1; grid-column: 1; }
+        .nt-table td[colspan] { grid-column: 1 / -1; }
+        .nt-table th.nt-c, .nt-table td.nt-c, .nt-table th.nt-data, .nt-table td.nt-data { width: auto; }
+        .nt-table .nt-data { grid-column: 2; }
+        .nt-table .nt-col-push { grid-column: 3; }
+        .nt-table .nt-col-email { grid-column: 4; }
+        .nt-table td.nt-data { padding: 7px 0 0; border-radius: 0; }
+        .nt-table td.nt-col-email { border-radius: 0 6px 6px 0; }
+        .nt-table td.nt-data .nt-data-btn { padding: 3px 8px; font-size: 12px; }
+        .nt-table td.nt-data .nt-x { display: none; }
+        .nt-x-m { display: inline-block; width: 20px; height: 20px; font-size: 11px; margin: 0 0 0 8px; padding: 0; }
 
         .nt-sub { font-size: 11px; white-space: normal; }
         .nt-sub select.nt-input.nt-layer { font-size: 11px; padding: 2px 2px; max-width: 126px; }
@@ -649,7 +663,7 @@
         <div class="nt-table-wrap">
             <table class="nt-table" id="nt-table">
                 <thead>
-                    <tr><th>Notification</th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-email">Email <button type="button" class="nt-i pr-info" id="nt-email-info" data-info="Email notifications are off. Turn on &quot;Send email notifications&quot; below to use this column." aria-label="About">?</button></th><th class="nt-data"></th></tr>
+                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-email">Email <button type="button" class="nt-i pr-info" id="nt-email-info" data-info="Email notifications are off. Turn on &quot;Send email notifications&quot; below to use this column." aria-label="About">?</button></th></tr>
                 </thead>
                 <tbody id="nt-rows"></tbody>
                 <tbody id="nt-crows"></tbody>
@@ -1122,10 +1136,10 @@
                     ? `<span class="nt-sub nt-ext"><label><input type="checkbox" id="nt-ext-gcode"${state.external_gcode !== false ? ' checked' : ''}> Allow from G-code and macros</label> <button type="button" class="nt-i" data-info='From the console, a macro or the print job: RESPOND PREFIX=notify MSG="Title || Message || priority" (priority optional). Off: only incoming webhooks can send these.' aria-label="About">?</button></span><span class="nt-sub nt-ext">Incoming webhooks <button type="button" class="nt-i" data-info="A secret URL for each program that may send notifications (Home Assistant, Obico, a script). Give the program its URL; delete it to shut the program out. In a template, event.source is its name (gcode for G-code)." aria-label="About">?</button> <a href="${GUIDE}#external-notifications" target="_blank" rel="noopener">Learn how</a><span id="nt-hooks"></span><span class="nt-hook-add"><input class="nt-input" id="nt-hook-name" type="text" maxlength="40" placeholder="Name, e.g. Obico"> <button type="button" class="btn btn-secondary nt-hook-btn" id="nt-hook-addbtn">Add incoming webhook</button></span><span class="nt-hook-msg" id="nt-hook-msg"></span></span>`
                     : '';
             return html + `<tr data-row="${meta.id}">
-                <td><span class="nt-icon">${meta.icon}</span>${layer ? `${layer} <span class="nt-name">layer complete</span>` : `<span class="nt-name">${esc(meta.label)}</span>`}${objects}${marks}${driver}${bed}${upcoming}${report}${calib}<span class="nt-sub nt-data-inline"><span class="nt-dim">${editButton(meta.id)}</span></span></td>
+                <td><span class="nt-icon">${meta.icon}</span>${layer ? `${layer} <span class="nt-name">layer complete</span>` : `<span class="nt-name">${esc(meta.label)}</span>`}${objects}${marks}${driver}${bed}${upcoming}${report}${calib}</td>
+                <td class="nt-data"><span class="nt-dim">${editButton(meta.id)}</span></td>
                 <td class="nt-c nt-col-push"><input type="checkbox" data-enabled="${meta.id}"${row.enabled ? ' checked' : ''}></td>
                 <td class="nt-c nt-col-email"><input type="checkbox" data-email="${meta.id}"${row.email ? ' checked' : ''}></td>
-                <td class="nt-data"><span class="nt-dim">${editButton(meta.id)}</span></td>
             </tr>`;
         }).join('');
         el('nt-rows').querySelectorAll('[data-enabled], [data-email]').forEach(cb => {
@@ -1162,11 +1176,13 @@
             const when = c.when.trim()
                 ? `<span class="nt-sub">${at ? at + ', when' : 'When'} <code>${esc(c.when.length > 70 ? c.when.slice(0, 70) + '…' : c.when)}</code></span>`
                 : `<span class="nt-sub">${at || 'Sent only from G-code'}</span>`;
+            const words = esc(c.name).split(' ');
+            const last = words.pop();
             return `<tr class="nt-crow" data-crow="${id}">
-                <td><span class="nt-icon">🔔</span><span class="nt-name">${esc(c.name)}</span>${when}<span class="nt-sub nt-data-inline"><span class="nt-dim"><button type="button" class="btn btn-secondary nt-data-btn" data-ctpl="${id}">Edit</button></span></span></td>
+                <td><span class="nt-icon">🔔</span><span class="nt-name">${words.join(' ')}${words.length ? ' ' : ''}<span class="nt-nw">${last}<button type="button" class="nt-x nt-x-m" data-cdel="${id}" aria-label="Delete">✕</button></span></span>${when}</td>
+                <td class="nt-data"><span class="nt-x-wrap"><button type="button" class="nt-x" data-cdel="${id}" aria-label="Delete">✕</button><span class="nt-dim"><button type="button" class="btn btn-secondary nt-data-btn" data-ctpl="${id}">Edit</button></span></span></td>
                 <td class="nt-c nt-col-push"><input type="checkbox" data-cenabled="${id}"${c.enabled ? ' checked' : ''}></td>
-                <td class="nt-c nt-col-email nt-x-cell"><button type="button" class="nt-x nt-x-m" data-cdel="${id}" aria-label="Delete">✕</button><input type="checkbox" data-cemail="${id}"${c.email ? ' checked' : ''}></td>
-                <td class="nt-data"><span class="nt-dim"><button type="button" class="btn btn-secondary nt-data-btn" data-ctpl="${id}">Edit</button></span><button type="button" class="nt-x" data-cdel="${id}" aria-label="Delete">✕</button></td>
+                <td class="nt-c nt-col-email"><input type="checkbox" data-cemail="${id}"${c.email ? ' checked' : ''}></td>
             </tr>`;
         }).join('') + (customs.length < max
             ? '<tr class="nt-add"><td colspan="4"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">➕ Add custom notification</button></td></tr>' : '');
