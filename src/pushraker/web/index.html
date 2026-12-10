@@ -87,6 +87,35 @@
     .nt-enable.nt-sec { font-weight: 600; margin-bottom: 12px; }
     .nt input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; flex: none; }
     .bk-wrap { margin-top: 16px; padding-bottom: 12px; }
+    /* Tabs: a list on the left; on a phone, a bar that scrolls sideways */
+    .tb-shell { display: flex; gap: 22px; align-items: flex-start; }
+    .tb-nav { flex: 0 0 190px; position: sticky; top: 12px; }
+    .tb-navin { display: flex; flex-direction: column; gap: 4px; }
+    .tb-tab { text-align: left; background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 8px; cursor: pointer; border-left: 3px solid transparent; }
+    .tb-tab:hover { background: var(--item); color: var(--text); }
+    .tb-tab.on { background: var(--item); color: #fff; font-weight: 600; border-left-color: var(--accent); }
+    .tb-less, .tb-more { display: none; }
+    .tb-main { flex: 1; min-width: 0; }
+    .tb-panel > .nt-section:first-child { margin-top: 0; }
+    .tb-guide { display: flex; align-items: center; gap: 12px; background: var(--item); border: 1px solid var(--accent); border-radius: 8px; padding: 12px 14px; margin: 8px 0 14px; text-decoration: none; color: var(--text); }
+    .tb-guide b { display: block; color: #fff; }
+    .tb-guide small { color: var(--muted); font-size: 12px; }
+    .tb-gi { font-size: 22px; }
+    .tb-go { margin-left: auto; color: var(--accent); font-weight: 600; white-space: nowrap; }
+    .pr-off-all { flex: 0 0 100%; color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 4px; }
+    @media (max-width: 700px) {
+        .tb-shell { display: block; }
+        .tb-nav { position: sticky; top: 0; z-index: 4; margin: -10px -10px 12px; padding-top: 4px; border-radius: 8px 8px 0 0; background: var(--card); }
+        .tb-navin { flex-direction: row; overflow-x: auto; gap: 6px; padding: 8px 34px 8px 14px; scrollbar-width: none; }
+        .tb-navin::-webkit-scrollbar { display: none; }
+        .tb-tab { flex: 0 0 auto; border-left: 0; border-radius: 18px; padding: 7px 14px; background: var(--item); white-space: nowrap; }
+        .tb-tab.on { background: var(--accent); color: #111; }
+        .tb-nav::after, .tb-nav::before { content: ''; position: absolute; top: 0; bottom: 0; width: 34px; pointer-events: none; z-index: 1; }
+        .tb-nav::after { right: 0; background: linear-gradient(to right, transparent, var(--card) 70%); opacity: var(--tb-right, 1); }
+        .tb-nav::before { left: 0; background: linear-gradient(to left, transparent, var(--card) 70%); opacity: var(--tb-left, 0); }
+        .tb-less, .tb-more { display: block; position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; color: #fff; font-size: 18px; pointer-events: none; }
+        .tb-more { right: 6px; } .tb-less { left: 6px; }
+    }
     .bk-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .bk-send-wrap { position: relative; }
     .nt-fill-menu.bk-menu { right: auto; min-width: 260px; top: auto; bottom: calc(100% + 4px); z-index: 20; }
@@ -122,6 +151,9 @@
     .nt-table th { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; text-align: left; padding: 0 10px 2px; }
     .nt-table th.nt-c, .nt-table td.nt-c, .nt-table th.nt-ch { text-align: center; width: 64px; white-space: nowrap; }
     .nt-table th.nt-ch { width: auto; }
+    /* Push and Email on one line, with or without Email's ? */
+    .nt-table thead th { vertical-align: bottom; line-height: 16px; }
+    .nt-table thead th .nt-i { top: 0; vertical-align: top; margin-left: 2px; }
     .nt-table td { background: var(--item); padding: 8px 10px; vertical-align: middle; }
     .nt-table td:first-child { border-radius: 6px 0 0 6px; }
     .nt-table td:last-child { border-radius: 0 6px 6px 0; }
@@ -167,7 +199,7 @@
     label.nt-enable.nt-chg { box-shadow: inset 3px 0 0 var(--accent); }
     tr.nt-chg td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
     .nt-field .nt-hint a { color: var(--accent); }
-    .nt-disabled .nt-body { opacity: 0.55; }
+    .nt-disabled .tb-panel > :not(.nt-enable-main):not(.bk-wrap) { opacity: 0.55; }
     .nt-unit { align-items: center; }
     .nt-unit .nt-input { width: 80px; flex: none; }
     .nt-unit span { color: var(--muted); font-size: 13px; }
@@ -406,10 +438,86 @@
 <div class="card">
 <div class="pr-loading" id="pr-loading">Loading settings…</div>
 <div class="nt pr-hidden" id="nt-root">
-    <label class="nt-enable"><input type="checkbox" id="nt-enabled"> Enable notifications</label>
+<div class="tb-shell">
+    <nav class="tb-nav" id="tb-nav" aria-label="Settings">
+        <div class="tb-navin" id="tb-navin" role="tablist">
+            <button type="button" class="tb-tab" role="tab" data-tab="general">General</button>
+            <button type="button" class="tb-tab" role="tab" data-tab="push">Push</button>
+            <button type="button" class="tb-tab" role="tab" data-tab="email">Email</button>
+            <button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button>
+            <button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button>
+        </div>
+        <span class="tb-less" aria-hidden="true">‹</span><span class="tb-more" aria-hidden="true">›</span>
+    </nav>
+    <div class="tb-main nt-body">
+    <div class="tb-panel" data-panel="general" role="tabpanel">
+        <label class="nt-enable nt-enable-main"><input type="checkbox" id="nt-enabled"> Enable notifications</label>
+        <div class="nt-grid">
+            <div class="nt-field">
+                <label for="nt-name">Printer name <button type="button" class="nt-i pr-info" id="nt-name-info" data-info="" aria-label="About">?</button></label>
+                <input class="nt-input" id="nt-name" autocomplete="off">
+            </div>
+            <div class="nt-field">
+                <label for="nt-camera">Default camera</label>
+                <select class="nt-input" id="nt-camera"></select>
+                <div class="nt-warn" id="nt-camera-warn"></div>
+            </div>
+            <div class="nt-field">
+                <label for="nt-tz">Time zone <button type="button" class="nt-i pr-info" data-info="By default, the time zone of the last browser to save this page. A template can set its own: {% set timezone = &quot;Europe/Warsaw&quot; %}." aria-label="About">?</button></label>
+                <select class="nt-input" id="nt-tz"></select>
+            </div>
+            <div class="nt-field">
+                <label for="nt-mainsail-link">Mainsail sidebar link <button type="button" class="nt-i pr-info" data-info="&quot;Push notifications&quot; in Mainsail's sidebar, opening this page (config/.theme/navi.json). Fluidd has no custom sidebar links." aria-label="About">?</button></label>
+                <select class="nt-input" id="nt-mainsail-link">
+                    <option value="shown">Shown</option>
+                    <option value="hidden">Hidden</option>
+                </select>
+            </div>
+            <div class="nt-field">
+                <label for="nt-console">Reports to Klipper console <button type="button" class="nt-i pr-info" data-info="What pushraker writes in the Klipper console about the notifications it sends." aria-label="About">?</button></label>
+                <select class="nt-input" id="nt-console">
+                    <option value="all">Every notification sent</option>
+                    <option value="failures">Only failed sends</option>
+                    <option value="none">Nothing</option>
+                </select>
+            </div>
+            <div class="nt-field" style="grid-column: 1 / -1">
+                <label for="nt-printer-url">Printer URL for buttons (optional)</label>
+                <div class="nt-fill-wrap">
+                    <div class="nt-inline">
+                        <input class="nt-input" id="nt-printer-url" placeholder="http://u1.home" autocomplete="off" spellcheck="false">
+                        <button type="button" class="btn btn-secondary" id="nt-fill" aria-haspopup="true" aria-expanded="false">Fill in ▾</button>
+                    </div>
+                    <div class="nt-fill-menu" id="nt-fill-menu" role="menu"></div>
+                </div>
+                <div class="nt-hint" id="nt-printer-url-hint"></div>
+                <div class="nt-public" id="nt-local-warn" style="display:none">
+                    Local IP detected - may not work when not on same network as printer.
+                </div>
+                <div class="nt-public" id="nt-tg-warn" style="display:none"></div>
+            </div>
+        </div>
 
-
-    <div class="nt-body">
+        <div class="nt-eta" id="nt-eta"><div class="nt-eta-lbl">Print time remaining estimation method</div><div class="nt-eta-opts" id="nt-eta-opts"></div></div>
+        <div class="bk-wrap">
+        <div class="nt-section">Backup</div>
+        <div class="bk-row">
+            <span class="nt-fill-wrap bk-send-wrap">
+                <button type="button" class="btn btn-secondary" id="bk-send" aria-haspopup="true" aria-expanded="false">Backup ▴</button>
+                <div class="nt-fill-menu bk-menu" id="bk-menu" role="menu">
+                    <button type="button" role="menuitem" data-bk="download">Download</button>
+                    <button type="button" role="menuitem" data-bk="push" id="bk-push">Send by push</button>
+                    <button type="button" role="menuitem" data-bk="email" id="bk-email">Send by email</button>
+                </div>
+            </span>
+            <button type="button" class="btn btn-secondary" id="bk-restore">Restore / Import…</button>
+            <button type="button" class="btn btn-secondary" id="rs-open">Reset…</button>
+            <input type="file" id="bk-file" accept=".json,application/json" style="display:none">
+            <span class="bk-status" id="bk-status"></span>
+        </div>
+        </div>
+    </div>
+    <div class="tb-panel" data-panel="push" role="tabpanel">
         <div class="nt-section">Push notifications</div>
         <label class="nt-enable nt-sec"><input type="checkbox" id="nt-push-enabled"> Send push notifications</label>
         <div id="nt-push">
@@ -549,6 +657,25 @@
         </div>
         </div>
 
+        <div class="nt-section">Webhook<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#webhook" target="_blank">Guide</a></div>
+        <label class="nt-enable nt-sec"><input type="checkbox" id="nt-wh-enabled"> Send every notification to a webhook</label>
+        <div class="nt-grid" id="nt-webhook">
+            <div class="nt-field">
+                <label for="nt-wh-url">Webhook URL</label>
+                <div class="nt-secret">
+                    <input class="nt-input" id="nt-wh-url" type="password" autocomplete="new-password" spellcheck="false" placeholder="https://example.com/hook">
+                    <button type="button" class="btn btn-secondary" data-toggle="nt-wh-url">Show</button>
+                </div>
+                <div class="nt-hint">For Home Assistant, Node-RED, n8n or your own scripts. It gets every notification, whatever the Push and Email columns say.</div>
+            </div>
+            <div class="nt-field">
+                <label>What is sent</label>
+                <div class="nt-hint" style="margin-top:0">Each notification is POSTed as JSON: <code>title</code>, <code>message</code>, <code>type</code> (info, success, warning, failure), <code>event</code> (e.g. complete; use it to pick), <code>printer</code>, the links, and the image in <code>attachments</code> (base64).</div>
+            </div>
+        </div>
+
+    </div>
+    <div class="tb-panel" data-panel="email" role="tabpanel">
         <div class="nt-section">Email<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#email" target="_blank">Guide</a></div>
         <label class="nt-enable nt-sec"><input type="checkbox" id="nt-email-enabled"> Send email notifications</label>
         <div class="nt-grid" id="nt-email">
@@ -595,78 +722,16 @@
             </div>
         </div>
 
-        <div class="nt-section">Webhook<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#webhook" target="_blank">Guide</a></div>
-        <label class="nt-enable nt-sec"><input type="checkbox" id="nt-wh-enabled"> Send every notification to a webhook</label>
-        <div class="nt-grid" id="nt-webhook">
-            <div class="nt-field">
-                <label for="nt-wh-url">Webhook URL</label>
-                <div class="nt-secret">
-                    <input class="nt-input" id="nt-wh-url" type="password" autocomplete="new-password" spellcheck="false" placeholder="https://example.com/hook">
-                    <button type="button" class="btn btn-secondary" data-toggle="nt-wh-url">Show</button>
-                </div>
-                <div class="nt-hint">For Home Assistant, Node-RED, n8n or your own scripts. It gets every notification, whatever the Push and Email columns say.</div>
-            </div>
-            <div class="nt-field">
-                <label>What is sent</label>
-                <div class="nt-hint" style="margin-top:0">Each notification is POSTed as JSON: <code>title</code>, <code>message</code>, <code>type</code> (info, success, warning, failure), <code>event</code> (e.g. complete; use it to pick), <code>printer</code>, the links, and the image in <code>attachments</code> (base64).</div>
-            </div>
-        </div>
-
-        <div class="nt-section">Notification content</div>
-        <div class="nt-grid">
-            <div class="nt-field">
-                <label for="nt-name">Printer name <button type="button" class="nt-i pr-info" id="nt-name-info" data-info="" aria-label="About">?</button></label>
-                <input class="nt-input" id="nt-name" autocomplete="off">
-            </div>
-            <div class="nt-field">
-                <label for="nt-camera">Default camera</label>
-                <select class="nt-input" id="nt-camera"></select>
-                <div class="nt-warn" id="nt-camera-warn"></div>
-            </div>
-            <div class="nt-field">
-                <label for="nt-tz">Time zone <button type="button" class="nt-i pr-info" data-info="By default, the time zone of the last browser to save this page. A template can set its own: {% set timezone = &quot;Europe/Warsaw&quot; %}." aria-label="About">?</button></label>
-                <select class="nt-input" id="nt-tz"></select>
-            </div>
-            <div class="nt-field">
-                <label for="nt-mainsail-link">Mainsail sidebar link <button type="button" class="nt-i pr-info" data-info="&quot;Push notifications&quot; in Mainsail's sidebar, opening this page (config/.theme/navi.json). Fluidd has no custom sidebar links." aria-label="About">?</button></label>
-                <select class="nt-input" id="nt-mainsail-link">
-                    <option value="shown">Shown</option>
-                    <option value="hidden">Hidden</option>
-                </select>
-            </div>
-            <div class="nt-field">
-                <label for="nt-console">Reports to Klipper console <button type="button" class="nt-i pr-info" data-info="What pushraker writes in the Klipper console about the notifications it sends." aria-label="About">?</button></label>
-                <select class="nt-input" id="nt-console">
-                    <option value="all">Every notification sent</option>
-                    <option value="failures">Only failed sends</option>
-                    <option value="none">Nothing</option>
-                </select>
-            </div>
-            <div class="nt-field" style="grid-column: 1 / -1">
-                <label for="nt-printer-url">Printer URL for buttons (optional)</label>
-                <div class="nt-fill-wrap">
-                    <div class="nt-inline">
-                        <input class="nt-input" id="nt-printer-url" placeholder="http://u1.home" autocomplete="off" spellcheck="false">
-                        <button type="button" class="btn btn-secondary" id="nt-fill" aria-haspopup="true" aria-expanded="false">Fill in ▾</button>
-                    </div>
-                    <div class="nt-fill-menu" id="nt-fill-menu" role="menu"></div>
-                </div>
-                <div class="nt-hint" id="nt-printer-url-hint"></div>
-                <div class="nt-public" id="nt-local-warn" style="display:none">
-                    Local IP detected - may not work when not on same network as printer.
-                </div>
-                <div class="nt-public" id="nt-tg-warn" style="display:none"></div>
-            </div>
-        </div>
-
-        <div class="nt-eta" id="nt-eta"><div class="nt-eta-lbl">Print time remaining estimation method</div><div class="nt-eta-opts" id="nt-eta-opts"></div></div>
+    </div>
+    <div class="tb-panel" data-panel="stock" role="tabpanel">
+        <div class="nt-section">Stock notifications<a class="nt-guide" id="tb-stock-link" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#templates" target="_blank">Guide</a></div>
+        <a class="tb-guide" id="tb-stock-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#templates" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>How notifications work</b><small>Where each one goes, its priority and picture, and editing what it says</small></span><span class="tb-go">Guide ›</span></a>
         <div class="nt-table-wrap">
             <table class="nt-table" id="nt-table">
                 <thead>
-                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-email">Email <button type="button" class="nt-i pr-info" id="nt-email-info" data-info="Email notifications are off. Turn on &quot;Send email notifications&quot; below to use this column." aria-label="About">?</button></th></tr>
+                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-email">Email <button type="button" class="nt-i pr-info" id="nt-email-info" data-info="Email notifications are off. Turn on &quot;Send email notifications&quot; on the Email tab to use this column." aria-label="About">?</button></th></tr>
                 </thead>
                 <tbody id="nt-rows"></tbody>
-                <tbody id="nt-crows"></tbody>
             </table>
         </div>
         <div class="nt-grid" id="nt-filament">
@@ -692,28 +757,26 @@
         </div>
 
     </div>
-    <div class="bk-wrap">
-    <div class="nt-section">Backup</div>
-    <div class="bk-row">
-        <span class="nt-fill-wrap bk-send-wrap">
-            <button type="button" class="btn btn-secondary" id="bk-send" aria-haspopup="true" aria-expanded="false">Backup ▴</button>
-            <div class="nt-fill-menu bk-menu" id="bk-menu" role="menu">
-                <button type="button" role="menuitem" data-bk="download">Download</button>
-                <button type="button" role="menuitem" data-bk="push" id="bk-push">Send by push</button>
-                <button type="button" role="menuitem" data-bk="email" id="bk-email">Send by email</button>
-            </div>
-        </span>
-        <button type="button" class="btn btn-secondary" id="bk-restore">Restore / Import…</button>
-        <button type="button" class="btn btn-secondary" id="rs-open">Reset…</button>
-        <input type="file" id="bk-file" accept=".json,application/json" style="display:none">
-        <span class="bk-status" id="bk-status"></span>
+    <div class="tb-panel" data-panel="custom" role="tabpanel">
+        <div class="nt-section">Custom notifications<a class="nt-guide" id="tb-custom-link" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#custom-notifications" target="_blank">Guide</a></div>
+        <a class="tb-guide" id="tb-custom-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#custom-notifications" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>How to write a custom notification</b><small>When it is sent, what it says, and calling it from G-code or another program</small></span><span class="tb-go">Guide ›</span></a>
+        <div class="nt-table-wrap">
+            <table class="nt-table" id="nt-ctable">
+                <thead>
+                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-cemail">Email <button type="button" class="nt-i pr-info" id="nt-cemail-info" data-info="Email notifications are off. Turn on &quot;Send email notifications&quot; on the Email tab to use this column." aria-label="About">?</button></th></tr>
+                </thead>
+                <tbody id="nt-crows"></tbody>
+            </table>
+        </div>
     </div>
     </div>
+</div>
 </div>
 
 <div class="pr-error" id="pr-error" style="display:none"></div>
 <div class="nt-public" id="nt-stored-error" style="display:none; margin: 0 0 12px"></div>
 <div class="pr-actions">
+    <div class="pr-off-all" id="pr-off-all" style="display:none">Notifications are disabled</div>
     <span class="pr-save-wrap">
         <button type="button" class="btn btn-save" id="pr-save">Save &amp; Apply</button>
         <span class="pr-safe" id="pr-safe">✓ Safe to save while printing</span>
@@ -1170,7 +1233,7 @@
     // Custom notifications' rows, and ➕ Add
     function renderCustomRows() {
         const max = state.meta.custom_max || 20;
-        el('nt-crows').innerHTML = `<tr class="nt-group"><td colspan="4">Custom</td></tr>` + customs.map(c => {
+        el('nt-crows').innerHTML = customs.map(c => {
             const id = c._id;
             const at = EVALUATE_ROW[c.evaluate] || '';
             const when = c.when.trim()
@@ -1197,6 +1260,7 @@
             openEditor('custom:' + draft._id);
         };
         updateRowDimming();
+        updateGuides();
     }
 
     // ---- time-left method -------------------------------------------------
@@ -1278,7 +1342,84 @@
             const key = b.dataset.tpl;
             b.innerHTML = 'Edit' + (isEdited(key) ? '<span class="nt-ast red">*</span>' : '');
         });
+        updateGuides();
     }
+
+    // ---- tabs --------------------------------------------------------------
+    // One tab at a time; the last one opened comes back (this browser only)
+    const TAB_KEY = 'pushraker-tab';
+    function showTab(k) {
+        document.querySelectorAll('.tb-tab').forEach(b => {
+            const on = b.dataset.tab === k;
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        document.querySelectorAll('.tb-panel').forEach(p => { p.style.display = p.dataset.panel === k ? '' : 'none'; });
+        try { localStorage.setItem(TAB_KEY, k); } catch (e) { /* private window */ }
+        // On a phone, bring the tab into view in its bar
+        const b = document.querySelector(`.tb-tab[data-tab="${k}"]`);
+        const bar = el('tb-navin');
+        if (b && bar.scrollWidth > bar.clientWidth) {
+            bar.scrollLeft = Math.max(0, b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2);
+        }
+        tabEdges();
+    }
+    // The phone bar's ‹ › and fades: shown where there's more to scroll to
+    function tabEdges() {
+        const bar = el('tb-navin'), nav = el('tb-nav');
+        const x = bar.scrollLeft, max = bar.scrollWidth - bar.clientWidth;
+        const left = x > 2, right = x < max - 2;
+        nav.querySelector('.tb-less').style.visibility = left ? 'visible' : 'hidden';
+        nav.querySelector('.tb-more').style.visibility = right ? 'visible' : 'hidden';
+        nav.style.setProperty('--tb-left', left ? 1 : 0);
+        nav.style.setProperty('--tb-right', right ? 1 : 0);
+    }
+    // A problem in a field on another tab: show that tab
+    function revealBad() {
+        const bad = document.querySelector('.tb-panel .nt-bad');
+        const panel = bad && bad.closest('.tb-panel');
+        if (panel && panel.style.display === 'none') showTab(panel.dataset.panel);
+    }
+    document.querySelectorAll('.tb-tab').forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
+    el('tb-navin').addEventListener('scroll', tabEdges);
+    window.addEventListener('resize', tabEdges);
+    (() => {
+        let first = 'general';
+        try {
+            const t = localStorage.getItem(TAB_KEY);
+            if (t && document.querySelector(`.tb-panel[data-panel="${t}"]`)) first = t;
+        } catch (e) { /* private window */ }
+        showTab(first);
+    })();
+
+    // The big guide cards: Stock notifications', until anything on that
+    // tab differs from a new install's (or is changed now); Custom
+    // notifications', until there is one. Then the plain Guide link.
+    let stockChanged = false;
+    function stockTouched() {
+        if (stockChanged) return true;
+        if (!state.meta || !state.rows) return false;
+        if ((state.meta.templates || []).some(t => isEdited(t.key))) return true;
+        if ((state.meta.rows || []).some(m => {
+            const d = m.default, r = state.rows[m.id];
+            return d && r && (r.enabled !== d.enabled || r.email !== d.email || r.priority !== d.priority);
+        })) return true;
+        const f = state.meta.filament_default;
+        return !!f && (String(f.filament_low_percent) !== el('nt-fl-percent').value
+            || String(f.filament_low_grams) !== el('nt-fl-grams').value
+            || !!f.filament_unknown !== el('nt-fl-unknown').checked);
+    }
+    function updateGuides() {
+        const touched = stockTouched();
+        el('tb-stock-guide').style.display = touched ? 'none' : '';
+        el('tb-stock-link').style.display = touched ? '' : 'none';
+        const some = typeof customs !== 'undefined' && customs.length > 0;
+        el('tb-custom-guide').style.display = some ? 'none' : '';
+        el('tb-custom-link').style.display = some ? '' : 'none';
+    }
+    ['change', 'input'].forEach(ev => document.querySelector('.tb-panel[data-panel="stock"]').addEventListener(ev, e => {
+        if (e.target.closest('#nt-rows, #nt-filament')) { stockChanged = true; updateGuides(); }
+    }));
 
     // -- the picker: a tree, named as Klipper (or pushraker) names things.
     // An entry with more under it (or formats to pick from) has an arrow;
@@ -2244,10 +2385,13 @@
             tr.classList.toggle('nt-nopush', !p);
             tr.classList.toggle('nt-off', !p && !e && !hook);
         });
-        el('nt-table').classList.toggle('nt-no-push', !push);
-        el('nt-table').classList.toggle('nt-no-email', !email);
-        el('nt-table').querySelectorAll('[data-email], [data-cemail]').forEach(cb => { cb.disabled = !email; });
+        document.querySelectorAll('.nt-table').forEach(t => {
+            t.classList.toggle('nt-no-push', !push);
+            t.classList.toggle('nt-no-email', !email);
+            t.querySelectorAll('[data-email], [data-cemail]').forEach(cb => { cb.disabled = !email; });
+        });
         el('nt-email-info').style.display = email ? 'none' : '';
+        el('nt-cemail-info').style.display = email ? 'none' : '';
     }
 
     // The user guide, and the section of it for each push service
@@ -2575,7 +2719,11 @@
     }
 
     function updateEnabled() {
-        el('nt-root').classList.toggle('nt-disabled', !el('nt-enabled').checked);
+        const on = el('nt-enabled').checked;
+        el('nt-root').classList.toggle('nt-disabled', !on);
+        // Red, right above Save & Apply, on every tab
+        el('pr-off-all').style.display = on ? 'none' : '';
+        if (!on && el('pr-status').textContent === 'Notifications disabled') el('pr-status').textContent = '';
     }
 
     // ---- load / collect ----------------------------------------------------
@@ -2647,6 +2795,7 @@
                     const tr = input.closest('tr');
                     if (tr) tr.classList.add('nt-bad');
                 }
+                revealBad();
             }, 0);
         } else {
             el('nt-stored-error').innerHTML = '';
@@ -2739,6 +2888,8 @@
             };
         });
         el('pr-status').textContent = data.meta.summary || '';
+        updateEnabled();
+        updateGuides();
         // During a print job: every setting applies live, nothing restarts
         el('pr-safe').classList.toggle('on', !!data.meta.busy);
         el('pr-loading').classList.add('pr-hidden');
@@ -2905,7 +3056,10 @@
     function showError(msg) {
         el('pr-error').textContent = msg || '';
         el('pr-error').style.display = msg ? '' : 'none';
-        if (msg) el('pr-error').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        if (msg) {
+            setTimeout(revealBad, 0);
+            el('pr-error').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
     }
 
     // Save and Send Test run in a popup (as Firmware Config's actions
