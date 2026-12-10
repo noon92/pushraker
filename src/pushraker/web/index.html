@@ -126,8 +126,9 @@
     .nt-table td:first-child { border-radius: 6px 0 0 6px; }
     .nt-table td:last-child { border-radius: 0 6px 6px 0; }
     .nt-table tr.nt-group td { background: none; padding: 10px 2px 0; font-size: 12px; color: var(--muted); }
-    .nt-table tr.nt-off .nt-dim { opacity: 0.4; }
     .nt-name { color: #fff; }
+    .pr-guide { display: inline-block; font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+    .pr-off-note { position: absolute; left: 0; bottom: calc(100% + 6px); color: #ff6b6b; font-weight: 600; font-size: 13px; }
     .nt-icon { display: inline-block; width: 24px; }
     .nt-table select.nt-input.nt-layer { width: auto; padding: 4px 6px; display: inline-block; font-family: inherit; }
     .nt-sub { display: block; margin-top: 4px; padding-left: 26px; font-size: 12px; color: #8a8f98; white-space: normal; }
@@ -620,7 +621,7 @@
                 </select>
             </div>
             <div class="nt-field">
-                <label for="nt-console">Klipper console <button type="button" class="nt-i pr-info" data-info="What pushraker writes in the Klipper console about the notifications it sends." aria-label="About">?</button></label>
+                <label for="nt-console">Reports to Klipper console <button type="button" class="nt-i pr-info" data-info="What pushraker writes in the Klipper console about the notifications it sends." aria-label="About">?</button></label>
                 <select class="nt-input" id="nt-console">
                     <option value="all">Every notification sent</option>
                     <option value="failures">Only failed sends</option>
@@ -814,7 +815,7 @@
             </div>
             <div class="pr-col-r">
             <div class="pr-side">
-                <div class="pr-lbl">Jinja <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#templates" target="_blank">Guide</a></div>
+                <a class="pr-guide" id="pr-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#templates" target="_blank" rel="noopener">📖 Guide</a>
                 <div class="pr-jj" id="pr-jj">
                     <span id="pr-blocks"><button type="button" class="pr-j" data-j="if">if</button><button type="button" class="pr-j" data-j="elif">elif</button><button type="button" class="pr-j" data-j="else">else</button><button type="button" class="pr-j" data-j="for">for each</button><button type="button" class="pr-j" data-j="set">set</button><button type="button" class="pr-j" data-j="comment">{# comment #}</button></span>
                     <div class="pr-ops" id="pr-ops" style="display:none">
@@ -846,6 +847,7 @@
         </div>
         <div class="pr-buttons">
             <div class="pr-block-pop" id="pr-block-pop" role="alert" style="display:none"></div>
+            <div class="pr-off-note" id="pr-off-note" style="display:none">This notification is not enabled.</div>
             <button type="button" class="btn btn-save" id="pr-data-ok">Save</button>
             <span class="pr-gap"></span>
             <button type="button" class="btn btn-secondary" id="pr-data-cancel">Cancel</button>
@@ -1858,9 +1860,20 @@
         renderImages();
         editorChanged();
     }
+    // The editor's red note: this notification goes nowhere (its row is
+    // off: no push or email ticked that's in use, and no webhook)
+    function showOffNote(key) {
+        const tr = isCustom(key)
+            ? el('nt-crows').querySelector(`tr[data-crow="${key.slice(7)}"]`)
+            : el('nt-rows').querySelector(`tr[data-row="${key}"]`);
+        el('pr-off-note').style.display = tr && tr.classList.contains('nt-off') ? '' : 'none';
+        el('pr-guide').href = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#'
+            + (isCustom(key) ? 'custom-notifications' : 'templates');
+    }
     async function openEditor(key) {
         const meta = tplMeta(key);
         if (!meta) return;
+        showOffNote(key);
         editing = Object.assign({ key }, effective(key));
         if (!isCustom(key)) editing.priority = (state.rows[key] || {}).priority || 'default';
         delete imgCache['camera:' + (editing.camera || '')];
@@ -1907,6 +1920,15 @@
             if (Object.keys(diff).length) tplEdits[editing.key] = diff;
             else delete tplEdits[editing.key];
             if (state.rows[editing.key]) state.rows[editing.key].priority = editing.priority;
+            // Reset: its Push and Email boxes too
+            if (editing.rowReset && state.rows[editing.key]) {
+                Object.assign(state.rows[editing.key], editing.rowReset);
+                const k = editing.key;
+                const cb = (a) => el('nt-rows').querySelector(`[data-${a}="${k}"]`);
+                if (cb('enabled')) cb('enabled').checked = editing.rowReset.enabled;
+                if (cb('email')) cb('email').checked = editing.rowReset.email;
+                updateRowDimming();
+            }
             refreshEditButtons();
             setTimeout(markDirty, 0);
         }
@@ -1991,9 +2013,15 @@
     }
     el('pr-data-reset').onclick = async () => {
         if (!editing) return;
-        const ok = await confirmReset('This notification goes back to its default title, contents and image. What you changed here is removed.');
+        const ok = await confirmReset('This notification goes back to its defaults: title, contents, image, priority, and whether it is sent by push and email. What you changed here is removed.');
         if (!ok || !editing) return;
         Object.assign(editing, tplMeta(editing.key).default);
+        const row = (state.meta.rows.find(m => m.id === editing.key) || {}).default;
+        if (row) {
+            editing.priority = row.priority;
+            editing.rowReset = { enabled: row.enabled, email: row.email };
+            if (row.enabled || row.email) el('pr-off-note').style.display = 'none';
+        }
         fillEditor();
     };
     el('pr-data-ok').onclick = () => closeEditor(true);

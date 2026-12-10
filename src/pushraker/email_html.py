@@ -82,7 +82,8 @@ def card_html(card: Dict[str, Any]) -> str:
     label, colour = CARD_STATES.get(state, ("", "#3D7BD9"))
     first = [(k, v) for k, v in (
         ("Status", label),
-        ("Extruder", _heater(card["extruder"]) if card.get("extruder")
+        (card.get("extruder_label") or "Extruder",
+         _heater(card["extruder"]) if card.get("extruder")
          else ""),
         ("Bed", _heater(card["bed"]) if card.get("bed") else "")) if v]
     rows = [_row(first)] if first else []

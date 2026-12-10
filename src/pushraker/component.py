@@ -67,6 +67,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import urllib.error
 from typing import (
     TYPE_CHECKING, Any, Awaitable, Callable, Deque, Dict, List, NamedTuple, Optional,
     Sequence, Set, Tuple
@@ -663,13 +664,20 @@ CODEMIRROR = {
     "file": "pushraker-codemirror.js",
     "sha256": "dc239946479e8a3d28ee9cb914e4c0d2f7ae77f501414a232cdaa373795aad45",
     "size": 327508,
-    "url": "https://raw.githubusercontent.com/noon92/pushraker/v{version}/"
+    "url": "https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
            "codemirror/{file}",
     "licence_url": "https://raw.githubusercontent.com/noon92/pushraker/"
-                   "v{version}/codemirror/LICENSE.txt",
+                   "{ref}/codemirror/LICENSE.txt",
     "project": "https://codemirror.net/",
 }
 CODEMIRROR_TIMEOUT = 60.
+
+
+def cm_refs(version: str) -> List[str]:
+    """Where on GitHub this version's CodeMirror build is: its release tag
+    (a test build, 0.4.3+test2, uses its release's: it has no tag of its
+    own), then main. The checksum decides whether what's there is right."""
+    return ["v" + version.split("+")[0], "main"]
 
 # The preview's render: the sample print job (four 3DBenchy, public
 # domain since 2025, drawn from the official model)
@@ -3782,7 +3790,7 @@ class PushNotifications:
             free, total = du.free, du.total
         except Exception:
             free = total = None
-        fmt = {"version": __version__, "file": CODEMIRROR["file"]}
+        fmt = {"ref": cm_refs(__version__)[0], "file": CODEMIRROR["file"]}
         return {"installed": meta is not None,
                 "installed_version": (meta or {}).get("version"),
                 "up_to_date": bool(meta) and meta.get("sha256")
@@ -3799,15 +3807,25 @@ class PushNotifications:
         place (a failed download leaves what was there). What it did goes
         to `log`, for the page."""
         log = log if log is not None else []
-        url = CODEMIRROR["url"].format(version=__version__,
-                                       file=CODEMIRROR["file"])
-        log.append(f"Downloading {url}")
-        try:
-            with urllib.request.urlopen(
-                    url, timeout=CODEMIRROR_TIMEOUT) as resp:
-                data = resp.read(CODEMIRROR["size"] * 2 + 1)
-        except Exception as e:
-            raise RuntimeError(f"Download failed: {e}") from None
+        data = b""
+        for ref in cm_refs(__version__):
+            url = CODEMIRROR["url"].format(ref=ref, file=CODEMIRROR["file"])
+            log.append(f"Downloading {url}")
+            try:
+                with urllib.request.urlopen(
+                        url, timeout=CODEMIRROR_TIMEOUT) as resp:
+                    data = resp.read(CODEMIRROR["size"] * 2 + 1)
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    log.append("Not there (404)")
+                    continue
+                raise RuntimeError(f"Download failed: {e}") from None
+            except Exception as e:
+                raise RuntimeError(f"Download failed: {e}") from None
+            if hashlib.sha256(data).hexdigest() == CODEMIRROR["sha256"]:
+                break
+        if not data:
+            raise RuntimeError("Download failed: not found on GitHub")
         log.append(f"Downloaded {len(data)} bytes")
         digest = hashlib.sha256(data).hexdigest()
         if digest != CODEMIRROR["sha256"]:
@@ -4677,6 +4695,10 @@ class PushNotifications:
                                      "heater_bed": ["temperature",
                                                     "target"]})
             card: Dict[str, Any] = {"state": state, "name": self.name}
+            # Several toolheads: the one in use, by name
+            m = RX_EXTRUDER.fullmatch(ext)
+            if m and len(list(self.printer.extruders)) > 1:
+                card["extruder_label"] = self._toolhead(int(m.group(1) or 0))
             for key, obj in (("extruder", ext), ("bed", "heater_bed")):
                 h = got.get(obj) or {}
                 if h.get("temperature") is not None:
