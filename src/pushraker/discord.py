@@ -184,14 +184,16 @@ def card_embed(embed: Dict[str, Any], card: Dict[str, Any],
                notify_type: str) -> None:
     """Add the status card to an embed. `card` (from the component):
     state, extruder and bed ((temperature, target)), progress (0..1),
-    print_time, eta (Unix time), layer, layers, total_time, file, name;
-    any may be missing."""
+    print_time, eta (Unix time), layer, layers, total_time, file, name,
+    extruder_label (the toolhead in use, on printers with several); any
+    may be missing."""
     state = str(card.get("state") or "")
     label, color = CARD_STATES.get(state, ("", None))
     fields: List[Dict[str, Any]] = []
     if label:
         fields.append({"name": "Status", "value": label, "inline": True})
-    for key, name in (("extruder", "Extruder"), ("bed", "Bed")):
+    for key, name in (("extruder", card.get("extruder_label") or "Extruder"),
+                      ("bed", "Bed")):
         if card.get(key):
             fields.append({"name": name, "value": _heater(card[key]),
                            "inline": True})

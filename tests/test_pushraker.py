@@ -543,7 +543,8 @@ async def test_discord_status_card():
     fields = {f["name"]: f["value"] for f in emb.get("fields", [])}
     check("printing: status, temperatures, progress, time, ETA, layer, file",
           fields.get("Status") == "🖨️ Printing"
-          and fields.get("Extruder") == "210°C / 210°C"
+          and fields.get("Toolhead 1") == "210°C / 210°C"
+          and "Extruder" not in fields
           and fields.get("Bed") == "60°C / 60°C"
           and fields.get("Progress") == "█████░░░░░ 50%"
           and fields.get("Print time") == pn.format_duration(1800.)
@@ -575,8 +576,16 @@ async def test_discord_status_card():
     emb = Payloads.posted[-1]["embeds"][0]
     fields = {f["name"]: f["value"] for f in emb.get("fields", [])}
     check("idle: Ready, temperatures (no target when off), no job fields",
-          fields == {"Status": "✅ Ready", "Extruder": "210°C / 210°C",
+          fields == {"Status": "✅ Ready", "Toolhead 1": "210°C / 210°C",
                      "Bed": "22°C"}, fields)
+    several = c.printer.extruders
+    c.printer.extruders = ["extruder"]
+    await c._send_unchecked("progress_25", "⏳ U1 test", "Test")
+    fields = {f["name"]: f["value"]
+              for f in Payloads.posted[-1]["embeds"][0].get("fields", [])}
+    c.printer.extruders = several
+    check("...one toolhead: Extruder", "Extruder" in fields
+          and "Toolhead 1" not in fields, fields)
     # A notification not about the printer's state (software updates):
     # no card
     check("software updates get no card", "updates" in pn.NO_CARD_ROWS)
@@ -674,6 +683,11 @@ async def test_email_card():
                                     "Benchy.gcode", None, None)
     check("no card: the email as before", "Progress" not in page
           and "Benchy.gcode" in page and "Status" not in page)
+    _s, page, _h = c._email_prepare("paused", "⏸️ U1 paused", "Benchy.gcode",
+                                    None, dict(card, extruder_label="Toolhead 2"))
+    text = re.sub(r"<[^>]+>", " ", page)
+    check("several toolheads: the one in use by name, not Extruder",
+          "Toolhead 2" in text and "Extruder" not in text, text)
 
 
 async def test_email_threads():
@@ -6554,8 +6568,26 @@ async def test_codemirror():
         check("installed from this version's build on GitHub",
               st["installed"] and st["up_to_date"] and not st.get("error")
               and asked[-1] == "https://raw.githubusercontent.com/noon92/"
-              f"pushraker/v{pn.__version__}/codemirror/"
+              f"pushraker/v{pn.__version__.split('+')[0]}/codemirror/"
               "pushraker-codemirror.js", (st, asked))
+        check("a test build (0.4.3+test2) looks under its release's tag, "
+              "then main", pn.cm_refs("0.4.3+test2") == ["v0.4.3", "main"])
+        # Not under the tag (404): main
+        import urllib.error as ue
+
+        def tagless(url, timeout=None):
+            asked.append(url)
+            if "/main/" not in url:
+                raise ue.HTTPError(url, 404, "Not Found", {}, None)
+            return Resp(served["data"])
+        pn.urllib.request.urlopen = tagless
+        asked.clear()
+        st = await c._ep_codemirror(WebRequest("POST", {"action":
+                                                        "install"}))
+        check("...not under the tag: from main instead",
+              st["installed"] and not st.get("error") and len(asked) == 2
+              and "/main/codemirror/" in asked[1], (st, asked))
+        pn.urllib.request.urlopen = fake_urlopen
         js = await c._ep_codemirror_js(WebRequest("GET"))
         check("the page loads it", js["js"] and "PushrakerCM" in js["js"])
         # An upgrade: the installed build isn't the one expected

@@ -290,7 +290,7 @@ faults and not enough filament, grey otherwise) and the image.
 Discord messages and emails also get the printer's state under the text:
 
 - **Status**, **Extruder** and **Bed** temperatures (with the target while
-  heating).
+  heating). With several toolheads, the one in use, named: **Toolhead 2**.
 - During a print: **Progress**, **Print time**, **ETA** and **Layer**.
 - After a print: **Total time**.
 - The **File**.
@@ -1428,7 +1428,7 @@ section (on the U1 firmware, in a separate file in `extended/moonraker/`, see
   it's sent, e.g. `Sent notification "✅ U1 complete" to ntfy, email, with
   picture`, and each failed attempt with a few words on why, e.g. `!! Failed
   to send notification "✅ U1 complete" to email (timed out), attempt 2/4,
-  will retry in 10 seconds`. **Klipper console** on the page (`console`
+  will retry in 10 seconds`. **Reports to Klipper console** on the page (`console`
   in pushraker.conf) keeps these lines down: `all` (the default), only the
   failures (`failures`, the lines starting `!!`), or `none`.
 - **Nothing arrives**: use **Send Test** first. Then check Moonraker's log

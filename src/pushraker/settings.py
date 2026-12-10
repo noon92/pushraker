@@ -2370,6 +2370,10 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "row_options": {k: list(v) for k, v in ROW_OPTIONS.items()},
         "rows": [{"id": r[0], "label": r[1], "icon": r[2],
                   "image": r[5], "group": r[6],
+                  # A new install's push, priority and email (the
+                  # editor's Reset)
+                  "default": {"enabled": r[3], "priority": r[4],
+                              "email": r[7]},
                   "available": r[0] not in env.rows_unavailable
                   and r[0] not in env.rows_missing,
                   # Left off the page when the hardware isn't there, or
