@@ -16,7 +16,7 @@ server), and/or to a webhook for home automation.
 [Custom notifications](#custom-notifications) · [Backup](#backup) ·
 [Requirements](#requirements) · [Setup](#setup) ·
 [Features by printer](#features-by-printer) · [Creality Hi](#creality-hi) ·
-[External notifications](#external-notifications) ·
+[Incoming (external) notifications](#incoming-external-notifications) ·
 [Self-hosting a push server](#self-hosting-a-push-server)
 ([ntfy](#ntfy-server), [Gotify](#gotify-server)) · [Security](#security) ·
 [Configuration file](#configuration-file) · [Troubleshooting](#troubleshooting)
@@ -37,7 +37,7 @@ server), and/or to a webhook for home automation.
 | 🚫 Print cancelled | Camera | |
 | 🛏️ Bed cooled | Render | After a print ends (complete, cancelled or failed), once the bed is below the set temperature (default 40 °C): the print can come off. Not when the bed was already below it, when a new print starts first, or when it stays hot for 3 hours. The bed is looked at every 15 seconds |
 | 📐 Manual calibrations | Camera | Calibrations started from the touchscreen (bed levelling, XYZ offset, flow, input shaper): "📐 … Bed levelling complete" when one finishes (or hands over to the next queued one), "📐 … failed" when the printer drops into its abnormal state instead, and "👋 … user intervention needed" when one reaches a step that waits for you (brush the nozzle of Toolhead N; the screen waiting for a tap: nothing running in Klipper for more than 15 s). Not for the bed mesh inside a print job's start routine |
-| 📣 External notifications | Camera | Sent by G-code and macros (`RESPOND PREFIX=notify MSG="<title> \|\| <message> \|\| <priority>"`), or by another program through its incoming webhook (see [External notifications](#external-notifications)) |
+| 📣 Incoming (external) notifications | Camera | Sent by G-code and macros (`RESPOND PREFIX=notify MSG="<title> \|\| <message> \|\| <priority>"`), or by another program through its incoming webhook (see [Incoming (external) notifications](#incoming-external-notifications)) |
 | 🧵 Filament loaded / unloaded | Spool | Off by default. When filament is loaded into a toolhead's extruder, or unloaded from it. With [AFC](https://github.com/AFCProject/AFC-Klipper-Add-On): when AFC loads a lane into the toolhead or unloads it, named as AFC names it with its tool ("lane2 (T1)"), with the lane's material and weight, or the spool's name and amount from Spoolman. Filament only going into or out of the feeder doesn't count. If nothing is known about what was loaded (e.g. its tag wasn't read), it says "unknown spool loaded". With the toolhead and the filament, drawn as a spool in its colour (a multi-colour filament as wedges, one per colour); with Spoolman, the spool's name and how much is left. Loaded and unloaded can be ticked separately. Not during a print job: runouts and refills have their own notifications |
 | 🌡️ Waiting for chamber temperature | Camera | When a print job, before its first layer, has been waiting for a target chamber temperature for 30 s (a wait that ends sooner, e.g. the printer asking for 45 °C in keep-warm mode and giving up at once, sends nothing): from any chamber heater (DragonBreath, Panda Breath, any `heater_generic`, set by `M141`/`M191`) or Snapmaker's own chamber wait (`WAIT_CHAMBER_TEMP`, which only waits with Snapmaker's purifier connected). Nothing is sent when there is no target, e.g. bed-only heating with no purifier: nothing waits then |
 | 🌡️ Reached chamber temperature | Camera | When the chamber reaches the target, or is within 5 °C of it when the first layer starts (`M191` releases a few degrees short) |
@@ -596,7 +596,7 @@ the tree lists what each one has. For example:
 | Upcoming pause | `event.layer` (now), `event.layers_left`, `event.layers_before` (the setting), `event.pause.number` `.layer` |
 | Print complete | `event.object.name` `.number` `.count`: an object finished (printing by object); none for the print job |
 | Print paused | `event.planned` (a pause written into the file), `event.pause.number` `.layer` `.kind` `.message`; any other pause: `event.reason` (why, empty when unknown), `event.reason_source` (`macro`, `happy_hare`, `afc`, `runout_sensor` or `console`), `event.reason_detail` (the sensor's name) — see [Why a print paused](#why-a-print-paused) |
-| External notifications | `event.title` `event.message` `event.priority` `event.source` (`gcode`, or the incoming webhook's name) `event.webhook` |
+| Incoming (external) notifications | `event.title` `event.message` `event.priority` `event.source` (`gcode`, or the incoming webhook's name) `event.webhook` |
 | Manual calibrations | `event.calibration.name` `.result` `.next` |
 | Driver running hot | `event.limit`, `event.drivers` (each: `name`, `temperature`, `hot`) |
 | Printer on | `event.uptime` (how long ago the printer booted, e.g. `1 min 15 s`) |
@@ -784,11 +784,11 @@ Nothing else (a pause from the web page or the printer's screen, most
 macros): just "paused", as before. In a template: `event.reason`,
 `event.reason_source`, `event.reason_detail`.
 
-## External notifications
+## Incoming (external) notifications
 
 Notifications sent from outside pushraker: by G-code and macros, or by
 another program through its incoming webhook. They go out through the
-**External notifications** row: its push and email checkboxes, its
+**Incoming (external) notifications** row: its push and email checkboxes, its
 priority, its title and contents templates. In a template, `event.source`
 says who sent it: `gcode`, or the incoming webhook's name; `event.webhook`
 is yes for an incoming webhook.
@@ -830,14 +830,14 @@ RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied, queue 
   quotes. `#` ends the line for Klipper, so no `{# comments #}`.
 - On a printer without push notifications, or with them off, the line is only
   console output: nothing fails.
-- **Allow from G-code and macros**, under the row, turns this off (on by
-  default). Then only incoming webhooks can send external notifications,
+- **Allow from G-code and macros**, on the **General** tab, turns this off
+  (on by default). Then only incoming webhooks can send external notifications,
   and `notify_custom` lines are ignored too.
 
 ### Incoming webhooks
 
-Each program that may send notifications gets a secret URL of its own:
-under **External notifications**, type a name (e.g. `Obico`) and press
+Each program that may send notifications gets a secret URL of its own: on
+the **General** tab, under **Incoming (external) notifications**, type a name (e.g. `Obico`) and press
 **Add incoming webhook**. Give the program its URL (**Copy**). The ✕ deletes
 it: that program can't send any more, and a new one gets a new URL. It
 can't be renamed.
@@ -1071,7 +1071,7 @@ been tested on any printer.
 | Progress, Status report | ✅ | ✅ | ✅ |
 | Print complete, Print cancelled | ✅ | ✅ from the job event | ✅ |
 | Bed cooled | ✅ | ✅ | ➖ heated bed |
-| External notifications | ✅ | ✅ | ✅ |
+| Incoming (external) notifications | ✅ | ✅ | ✅ |
 | Manual calibrations (touchscreen) | ✅ | ❌ | ❌ |
 | Filament loaded / unloaded | ✅ | ❌ | ➖ ⁹ |
 | Not enough filament, Spool running low | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |

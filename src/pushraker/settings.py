@@ -81,7 +81,7 @@ ROWS = [
     # bed_cool_temp: the print can come off
     ("bed_cooled", "Bed cooled", "🛏️", True, "default", "snapshot", "print",
      False),
-    ("macro", "External notifications", "📣", True, "default", "snapshot",
+    ("macro", "Incoming (external) notifications", "📣", True, "default", "snapshot",
      "print", False),
     ("calibration", "Manual calibrations", "📐", True, "high", "snapshot",
      "print", False),
@@ -152,7 +152,7 @@ TEMPLATES = [
     ("complete", "complete", "Print complete", "camera", JOB_IMAGES),
     ("cancelled", "cancelled", "Print cancelled", "camera", JOB_IMAGES),
     ("bed_cooled", "bed_cooled", "Bed cooled", "render", JOB_IMAGES),
-    ("macro", "macro", "External notifications", "camera", JOB_IMAGES),
+    ("macro", "macro", "Incoming (external) notifications", "camera", JOB_IMAGES),
     ("calibration", "calibration", "Manual calibrations", "camera",
      JOB_IMAGES),
     ("filament_change", "filament_change", "Filament loaded / unloaded",
