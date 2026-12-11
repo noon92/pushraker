@@ -229,6 +229,9 @@ def run_tests():
         check("...its printer recognised", classes
               and classes[0].key == "my_printer"
               and classes[0].matches(["my_object"]))
+        check("...but only loaded for a printer it matches",
+              reg5.harness_classes(["print_stats"]) == []
+              and len(reg5.harness_classes(["my_object"])) == 1)
         reg5.remove("my_printer")
         check("...and removed", not reg5.installed("my_printer"))
         for name, blob, word in (
@@ -246,6 +249,41 @@ def run_tests():
             except RuntimeError as e:
                 ok = word in str(e)
             check(f"third party refused: {name}", ok)
+        for name, blob, word in (
+                ("a reserved id", tarball({"r/plugin.json": json.dumps(
+                    {"id": "third_party"}).encode(), "r/__init__.py": b""}),
+                 "can't be"),
+                ("over 20 MB unpacked", tarball({
+                    "r/plugin.json": json.dumps({"id": "big"}).encode(),
+                    "r/__init__.py": b"", "r/x": b"0" * (21 * 1024 * 1024)}),
+                 "20 MB")):
+            reg6 = ex.Registry(os.path.join(tmp, "ext8"), dev=False,
+                               opener=lambda u, timeout=None, b=blob: Resp(b))
+            try:
+                reg6.install_repo("https://github.com/a/b")
+                ok = False
+            except RuntimeError as e:
+                ok = word in str(e)
+            check(f"third party refused: {name}", ok)
+        # Several printers installing the same one at once (standalone)
+        import threading
+        gh9 = GitHub({(tag, "plugins", "afc", n): d
+                      for n, d in repo_files("plugins", "afc").items()})
+        reg9 = ex.Registry(os.path.join(tmp, "ext9"), dev=False, opener=gh9)
+        errs = []
+
+        def go():
+            try:
+                reg9.install("afc")
+            except Exception as e:
+                errs.append(e)
+        threads = [threading.Thread(target=go) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        check("installs of the same one at once don't trip over each other",
+              not errs and reg9.installed("afc"), errs)
         linked = tarball({"r/plugin.json": json.dumps(
             {"id": "linky"}).encode(), "r/__init__.py": b"",
             "r/passwd": None})

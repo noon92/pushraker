@@ -343,15 +343,17 @@ class Printer:
         return None
 
 
-def harnesses() -> Tuple[type, ...]:
-    """The printer classes of the installed harnesses."""
-    return tuple(extensions.REGISTRY.harness_classes())
+def harnesses(objects: Optional[Sequence[str]] = None,
+              on_printer: bool = True) -> Tuple[type, ...]:
+    """The printer classes of the installed harnesses (with `objects`:
+    those whose manifest matches)."""
+    return tuple(extensions.REGISTRY.harness_classes(objects, on_printer))
 
 
-def detect(objects: Sequence[str]) -> Printer:
+def detect(objects: Sequence[str], on_printer: bool = True) -> Printer:
     """The printer behind a Klipper object list: the first installed
     harness that recognises it, else the generic one."""
-    for cls in harnesses():
+    for cls in harnesses(objects, on_printer):
         try:
             if cls.matches(objects):
                 return cls(objects)
