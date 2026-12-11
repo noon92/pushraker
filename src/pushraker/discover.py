@@ -33,6 +33,8 @@ PNG = b"\x89PNG\r\n\x1a\n"
 # answer (camera-streamer/ustreamer without the ?action= layer), and
 # nginx's /webcam/ is crowsnest's and KIAUH's proxy for port 8080, so it
 # is only tried without a camera on 8080.
+LOOPBACK = "127.0.0.1"
+
 CANDIDATES: Tuple[Tuple[str, str, str], ...] = (
     ("Camera (port 8080)", "http://127.0.0.1:8080/?action=snapshot",
      ":8080/?action=stream"),
@@ -93,10 +95,15 @@ def probe(url: str, timeout: float = GET_TIMEOUT,
 
 def discover(known: Iterable[str] = (),
              candidates: Sequence[Tuple[str, str, str]] = CANDIDATES,
-             check=probe) -> Dict[str, Dict[str, str]]:
+             check=probe, host: str = LOOPBACK) -> Dict[str, Dict[str, str]]:
     """{name: {"snapshot", "stream"}} of the cameras found, leaving out
-    any address in `known` (Moonraker's webcams already have it)."""
+    any address in `known` (Moonraker's webcams already have it). `host`:
+    the printer's address, when pushraker runs elsewhere (standalone)."""
     known = list(known)
+    if host != LOOPBACK:
+        candidates = [(n, u.replace(LOOPBACK, host, 1),
+                       st.replace(LOOPBACK, host, 1))
+                      for n, u, st in candidates]
     found: Dict[str, Dict[str, str]] = {}
     for name, url, stream in candidates:
         if name in found or SAME_AS.get(name) in found:
@@ -123,16 +130,26 @@ def is_local_ip(ip: str) -> bool:
 _LOCAL: Dict[str, bool] = {}
 
 
-def local_url(url: str) -> str:
+def local_url(url: str, printer: str = "127.0.0.1") -> str:
     """A camera address on this machine, by its loopback address (as
     Moonraker's own convert_local does, without the `ss` command it needs,
     missing on the Creality Hi): http://192.168.0.220/x -> http://127.0.0.1/x.
-    Any other address as it is."""
+    Any other address as it is.
+
+    `printer`: the printer's address when pushraker runs elsewhere
+    (standalone): then it's the other way round, a loopback address
+    becomes the printer's (http://127.0.0.1/x -> http://192.168.0.220/x)."""
     try:
         p = urllib.parse.urlsplit(url)
         host = p.hostname or ""
     except ValueError:
         return url
+    if printer != "127.0.0.1":
+        if host not in ("127.0.0.1", "::1", "localhost"):
+            return url
+        netloc = printer + (f":{p.port}" if p.port else "")
+        return urllib.parse.urlunsplit((p.scheme, netloc, p.path, p.query,
+                                        p.fragment))
     if p.scheme not in ("http", "https") or not host:
         return url
     if host not in _LOCAL:
@@ -195,10 +212,11 @@ def nginx_ports(paths: Sequence[str] = NGINX_CONFS) -> List[int]:
     return out
 
 
-def page_title(port: int, timeout: float = GET_TIMEOUT) -> Optional[str]:
+def page_title(port: int, timeout: float = GET_TIMEOUT,
+               host: str = "127.0.0.1") -> Optional[str]:
     """The title of the HTML page at "/" on this port ("" untitled), or
     None when it isn't one."""
-    url = f"http://127.0.0.1:{port}/"
+    url = f"http://{host}:{port}/"
     if not port_open(url):
         return None
     try:
@@ -224,17 +242,20 @@ def page_name(title: str) -> str:
 
 def web_pages(skip: Iterable[int] = (), ports: Sequence[int] = WEB_PORTS,
               nginx: Sequence[str] = NGINX_CONFS,
-              title=page_title) -> List[Dict[str, Any]]:
+              title=page_title, host: str = "127.0.0.1"
+              ) -> List[Dict[str, Any]]:
     """[{"port", "name"}] of the web pages on this machine, the known web
     UIs first: never a port in `skip` (Moonraker's own, the cameras'),
-    never Moonraker's own page."""
+    never Moonraker's own page. `host`: the printer's address when
+    pushraker runs elsewhere (nginx's files are then not ours to read)."""
     skip = set(skip)
     found: List[Dict[str, Any]] = []
-    for port in list(ports) + [p for p in nginx_ports(nginx)
-                               if p not in ports]:
+    local = host == "127.0.0.1"
+    for port in list(ports) + [p for p in (nginx_ports(nginx) if local
+                                            else []) if p not in ports]:
         if port in skip:
             continue
-        t = title(port)
+        t = title(port) if local else title(port, host=host)
         if t is None or "moonraker" in t.lower():
             continue
         found.append({"port": port, "name": page_name(t)})

@@ -55,6 +55,7 @@ import datetime
 import html
 import http
 import inspect
+import functools
 import hashlib
 import json
 import logging
@@ -1027,8 +1028,19 @@ class PushNotifications:
         # Harnesses and plugins (pushraker.extensions) go under the data
         # folder; standalone, the host says this isn't the printer itself
         self._on_printer = not app_args.get("pushraker_remote")
+        # The printer's address as seen from here: its loopback on the
+        # printer; standalone, the address the host reaches it by
+        self._host = str(app_args.get("pushraker_host") or "127.0.0.1")
+        if not self._on_printer:
+            # This machine's uptime and boot aren't the printer's: the
+            # host asks the printer (standalone/shim.py)
+            self._uptime = getattr(self.server, "printer_uptime",
+                                   lambda: None)
+            self._boot_id = getattr(self.server, "printer_boot_id",
+                                    lambda: "")
         extensions.REGISTRY.configure(
-            os.path.join(data_path, "pushraker", "extensions"))
+            app_args.get("pushraker_extensions")
+            or os.path.join(data_path, "pushraker", "extensions"))
         # printer_data/config, also when moonraker.conf lives elsewhere
         config_dir = compat.config_dir(app_args, data_path)
         self._low_path = os.path.join(data_path, ".pushraker.json")
@@ -1560,14 +1572,14 @@ class PushNotifications:
                                 convert_local=False)
                         except Exception:
                             if "://" not in snap:
-                                snap = "http://127.0.0.1/" + snap.lstrip("/")
+                                snap = f"http://{self._host}/" + snap.lstrip("/")
                         snap = await self.eventloop.run_in_thread(
-                            discover.local_url, snap)
+                            discover.local_url, snap, self._host)
                     if not snap and stream:
                         # No snapshot address: a frame from the stream (an
                         # MJPEG stream; RTSP, HLS and WebRTC say they can't)
                         snap = stream if "://" in stream else \
-                            "http://127.0.0.1/" + stream.lstrip("/")
+                            f"http://{self._host}/" + stream.lstrip("/")
                     cams[str(name)] = {"snapshot": snap, "stream": stream}
         except Exception as e:
             logging.warning("[pushraker] webcams: %s", e)
@@ -6858,6 +6870,10 @@ class PushNotifications:
                 self._spawn(self._check_interrupted())
         if first_ready:
             self._spawn(self._check_printer_on())
+        elif getattr(self.server, "same_klipper", False):
+            # Standalone, back after losing the connection: Klipper itself
+            # didn't restart (standalone/shim.py)
+            pass
         elif "klipper_restart" in self.rows:
             self._spawn(self._send(
                 "klipper_restart", self._title("klipper_restart"),
@@ -6893,9 +6909,9 @@ class PushNotifications:
                     url = await cam.get_snapshot_url(convert_local=False)
                 except Exception:
                     url = snap if "://" in snap else \
-                        "http://127.0.0.1/" + snap.lstrip("/")
+                        f"http://{self._host}/" + snap.lstrip("/")
                 url = await self.eventloop.run_in_thread(
-                    discover.local_url, url)
+                    discover.local_url, url, self._host)
                 if not await self.eventloop.run_in_thread(PROBE_IMAGE, url):
                     bad.add(str(name))
         except Exception as e:
@@ -6915,7 +6931,10 @@ class PushNotifications:
         try:
             known = [c.get("snapshot", "") for c in
                      (await self._env()).cameras.values()]
-            found = await self.eventloop.run_in_thread(FIND_CAMERAS, known)
+            found = await self.eventloop.run_in_thread(
+                FIND_CAMERAS, known) if self._on_printer else \
+                await self.eventloop.run_in_thread(
+                    functools.partial(FIND_CAMERAS, known, host=self._host))
         except Exception as e:
             logging.warning("[pushraker] camera discovery: %s", e)
             found = {}
@@ -6941,7 +6960,9 @@ class PushNotifications:
                 skip.add(int(m.group(1)))
         try:
             self._web_pages = await self.eventloop.run_in_thread(
-                FIND_WEB_PAGES, sorted(skip))
+                FIND_WEB_PAGES, sorted(skip)) if self._on_printer else \
+                await self.eventloop.run_in_thread(functools.partial(
+                    FIND_WEB_PAGES, sorted(skip), host=self._host))
         except Exception as e:
             logging.warning("[pushraker] web page discovery: %s", e)
             return
@@ -7629,9 +7650,8 @@ class PushNotifications:
         except Exception:
             return None
 
-    @classmethod
-    def _booted_recently(cls) -> bool:
-        up = cls._uptime()
+    def _booted_recently(self) -> bool:
+        up = self._uptime()
         return up is not None and up < BOOT_WINDOW
 
     @staticmethod
