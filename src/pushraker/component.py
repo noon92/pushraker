@@ -1036,6 +1036,8 @@ class PushNotifications:
         self._host = str(app_args.get("pushraker_host") or "127.0.0.1")
         self._ext_retrying = False
         self._quiet_ready = False
+        # Standalone: a harness chosen by hand for this printer
+        self._harness = str(app_args.get("pushraker_harness") or "")
         if not self._on_printer:
             # This machine's uptime and boot aren't the printer's: the
             # host asks the printer (standalone/shim.py)
@@ -6738,16 +6740,21 @@ class PushNotifications:
         # The harness and plugins this printer needs (downloaded once, at
         # this version: pushraker.extensions), then which printer it is
         try:
+            extra = [self._harness] if self._harness else []
             await self.eventloop.run_in_thread(
-                extensions.REGISTRY.ensure, objs, self._on_printer)
+                extensions.REGISTRY.ensure, objs, self._on_printer, None,
+                extra)
             if not self._on_printer:
                 # Off the printer, what a harness needs there (the Hi's
-                # WebRTC library): in the background, it can take a while
+                # WebRTC library); normally already installed with the
+                # harness when the printer was added
                 self._spawn(self.eventloop.run_in_thread(
-                    extensions.REGISTRY.ensure_requirements, objs, False))
+                    extensions.REGISTRY.ensure_requirements, objs, False,
+                    extra))
         except Exception as e:
             logging.warning("[pushraker] harnesses and plugins: %s", e)
-        self.printer = printers.detect(objs, self._on_printer)
+        self.printer = printers.detect(objs, self._on_printer,
+                                       self._harness)
         if not self._on_printer:
             self.printer.remote_host = self._host
         if not self._ext_retrying and extensions.REGISTRY.missing(
