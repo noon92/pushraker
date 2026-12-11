@@ -30,6 +30,7 @@ import threading
 import time
 from typing import Any, Dict, Optional, Sequence, Tuple
 
+from pushraker import lowprio
 from pushraker.printers import Frame, Printer
 
 RX_HOSTNAME = re.compile(r"(Creality [A-Za-z0-9 +]+?)-[0-9A-Fa-f]{4}")
@@ -483,6 +484,7 @@ class Creality(Printer):
         try:
             try:
                 proc = subprocess.Popen([self.capture_bin, "0"],
+                                        preexec_fn=lowprio.preexec,
                                         stdout=subprocess.DEVNULL,
                                         stderr=subprocess.DEVNULL)
                 end = time.monotonic() + DECODE_TIMEOUT
@@ -576,7 +578,7 @@ class Creality(Printer):
                  "-q:v", "4", out],
                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                 timeout=DECODE_TIMEOUT,
-                preexec_fn=lambda: os.nice(10))
+                preexec_fn=lowprio.preexec)
             if r.returncode or not os.path.exists(out):
                 err = (r.stderr or b"").decode("utf-8", "replace").strip()
                 return None, "ffmpeg couldn't decode the frame" + \
@@ -659,7 +661,7 @@ async def webrtc_frame(host: str, port: Optional[int] = None,
                 return r.read()
         loop = asyncio.get_event_loop()
         res = json.loads(base64.b64decode(
-            await loop.run_in_executor(None, post)))
+            await loop.run_in_executor(lowprio.POOL, post)))
         if res.get("type") != "answer":
             raise RuntimeError("no answer from the live page")
         await pc.setRemoteDescription(RTCSessionDescription(
