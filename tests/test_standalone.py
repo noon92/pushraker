@@ -73,6 +73,7 @@ class FakeMoonraker:
         app.router.add_get("/websocket", self.h_ws)
         app.router.add_get("/server/files/{path:.+}", self.h_file)
         app.router.add_post("/server/files/upload", self.h_upload)
+        app.router.add_delete("/server/files/{path:.+}", self.h_delete)
         app.router.add_get("/server/info", self.h_info)
         app.router.add_get("/printer/objects/list", self.h_objects)
         app.router.add_get("/printer/info", self.h_pinfo)
@@ -122,6 +123,12 @@ class FakeMoonraker:
             return web.json_response({"error": {"message": "no"}},
                                      status=404)
         return web.Response(body=data)
+
+    async def h_delete(self, request):
+        if self.files.pop(request.match_info["path"], None) is None:
+            return web.json_response({"error": {"message": "no"}},
+                                     status=404)
+        return web.json_response({"result": {}})
 
     async def h_upload(self, request):
         form = await request.post()
@@ -287,7 +294,7 @@ async def run_tests():
                   and d["printer"].get("connected")
                   and d["printer"].get("id") == "u1-martha", j)
             check("...the steps shown as it goes",
-                  any("Found a Moonraker printer" in x for x in j["lines"])
+                  any("Found a Klipper printer" in x for x in j["lines"])
                   and any("Connected" in x for x in j["lines"]),
                   j["lines"])
             p = host.printers["u1-martha"]
@@ -425,6 +432,7 @@ async def run_tests():
                   and m["include"] == "[include pushraker.cfg]", m)
             check("...nothing changed by looking",
                   "config/pushraker.cfg" not in fake.files)
+            before = fake.files["config/printer.cfg"]
             r = await client.post("/api/printers/u1-martha/macros")
             m = await r.json()
             cfg = fake.files["config/printer.cfg"].decode()
@@ -439,6 +447,37 @@ async def run_tests():
             check("...installing again adds no second include",
                   fake.files["config/printer.cfg"].decode().count(
                       "[include pushraker.cfg]") == 1)
+            r = await client.delete("/api/printers/u1-martha/macros")
+            m = await r.json()
+            check("removed on request: printer.cfg as it was, file gone",
+                  r.status == 200 and not m["file"] and not m["included"]
+                  and [x for x in fake.files["config/printer.cfg"]
+                       .decode().splitlines() if x.strip()]
+                  == [x for x in before.decode().splitlines() if x.strip()]
+                  and "config/pushraker.cfg" not in fake.files, m)
+
+            # Save & Apply: several printers in one go, with a report
+            r = await client.post("/api/apply", json={"printers": [
+                {"name": "Apply One", "address": maddr, "macros": True},
+                {"name": "Nope", "address": "127.0.0.1:1"}]})
+            jid = (await r.json())["job"]
+            for _ in range(100):
+                j = await (await client.get("/api/jobs/" + jid)).json()
+                if j["done"]:
+                    break
+                await asyncio.sleep(0.1)
+            rep_ = j["result"] or []
+            check("apply: each printer reported; a failure doesn't stop "
+                  "the rest", len(rep_) == 2 and rep_[0]["ok"]
+                  and rep_[0]["macros"] == "installed"
+                  and not rep_[1]["ok"] and rep_[1]["error"], rep_)
+            check("...the macros added where asked",
+                  "config/pushraker.cfg" in fake.files)
+            check("...and only the one that answered is added",
+                  "apply-one" in host.printers and "nope" not in
+                  host.printers)
+            await client.delete("/api/printers/apply-one")
+            await client.delete("/api/printers/u1-martha/macros")
             fake.state = "printing"
             r = await client.post("/api/printers/u1-martha/restart")
             check("Klipper restart refused while printing", r.status == 409)
