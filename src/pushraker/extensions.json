@@ -4,7 +4,7 @@
   {
    "description": "Creality's own firmware (the Hi): the CFS, the spool holder's RFID reader, its camera and model names.",
    "files": {
-    "__init__.py": "e00d8ca491aed9629bc64cd86c6d4a8ec9ae51fe763bc3311c77101290d946d2",
+    "__init__.py": "bcb2165a94025ab7ccdd206089cc3ee4f05016225cf35bf26fc9bc3b2b99a405",
     "harness.json": "9403f5c3bf65b6f8649cd538071d85fca43c43c13cc4d236cfd7fc4fa6dc1714"
    },
    "id": "creality",
@@ -17,7 +17,7 @@
    },
    "name": "Creality",
    "rows": [],
-   "size": 25784
+   "size": 29299
   },
   {
    "description": "The Snapmaker U1 with the extended firmware: its toolhead map and refills, touchscreen calibrations, coded faults, power-loss recovery and chamber wait.",
@@ -25,7 +25,7 @@
     "snapmaker:exception_notification"
    ],
    "files": {
-    "__init__.py": "22f43003399ed64155695ecb9b4449d4a85715ef0a5fdbf2d21ad850805b63e2",
+    "__init__.py": "e620fe4a6676887f871e33b9f83385bd3323a3a55049d3713ee833b84eed3150",
     "harness.json": "c5b75c8e621ecbbb19990231e2385572c6f46265e31e42688e9a54f1738b9b3c"
    },
    "id": "snapmaker_u1",
@@ -45,7 +45,7 @@
     "spool_switch",
     "warning"
    ],
-   "size": 10040
+   "size": 10316
   },
   {
    "description": "AFC (Armored Turtle, Box Turtle and others): filament loaded and unloaded, backup lanes taking over.",

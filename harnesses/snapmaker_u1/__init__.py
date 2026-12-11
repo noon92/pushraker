@@ -8,6 +8,7 @@ the nginx alias, the Firmware Config entry) lives in the firmware's own
 repository, overlay 42-feature-pushraker."""
 
 from __future__ import annotations
+import os
 from typing import Any, Dict, List, Optional, Sequence
 
 from pushraker.printers import Printer
@@ -16,7 +17,13 @@ from pushraker.printers import Printer
 class SnapmakerU1(Printer):
     name = "Snapmaker U1"
     exception_event = "snapmaker:exception_notification"
-    exception_text_paths = ("/home/lava/resource/text/exception_en-GB.json",)
+    # The touchscreen's own texts first; then this harness's copy of them
+    # (standalone, or a printer without the file), taken from a U1
+    exception_text_paths = (
+        "/home/lava/resource/text/exception_en-GB.json",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                     "exception_en-GB.json"),
+    )
     runout_exception_id = 523
     # The extended firmware's web UI, served by its nginx at "/" (which
     # also serves this page at /notifications/); confirmed by noon on her

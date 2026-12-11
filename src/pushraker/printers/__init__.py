@@ -39,6 +39,10 @@ class Printer:
     name = "generic"
     # The harness's id (set when it's loaded; values_map's profile key)
     key = "generic"
+    # Standalone (pushraker on another machine): the printer's address,
+    # for a harness that reaches its hardware over the network instead
+    # of the printer's own disk; None on the printer itself
+    remote_host: Optional[str] = None
     # The printer maker's page of error codes, linked from fault
     # notifications ("Error Index") unless the harness names another
     error_index_url = ""
