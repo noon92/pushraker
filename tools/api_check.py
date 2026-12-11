@@ -233,6 +233,8 @@ def run(host, port, local, ask):
     st, d = http(base, "/server/files/config/printer.cfg")
     check("read printer.cfg (for the macros)", st == 200, f"HTTP {st}")
 
+    console = ask("Send one line to the printer's console (\"pushraker API "
+                  "check\") to see console lines arrive?")
     out("")
     out("Websocket")
     try:
@@ -245,7 +247,7 @@ def run(host, port, local, ask):
         try:
             r = ws.call("server.connection.identify", {
                 "client_name": "pushraker-api-check", "version": "0.5",
-                "type": "other", "url": "https://github.com/noon92/pushraker"})
+                "type": "agent", "url": "https://github.com/noon92/pushraker"})
             check("server.connection.identify", True, short(r))
         except Exception as e:
             check("server.connection.identify", False, str(e))
@@ -294,8 +296,7 @@ def run(host, port, local, ask):
                 check(m, True)
             except Exception as e:
                 check(m, False, str(e))
-        if ask("Send one line to the printer's console (\"pushraker API "
-               "check\") to see console lines arrive?"):
+        if console:
             try:
                 ws.call("printer.gcode.script",
                         {"script": 'RESPOND MSG="pushraker API check"'})
