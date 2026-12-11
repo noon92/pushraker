@@ -506,7 +506,9 @@ class Host:
         if not scan.is_ip_address(address):
             return web.json_response({"found": False, "error_kind": "not_ip",
                                       "error": "Enter the printer's IP "
-                                               "address, like 192.168.1.50"})
+                                               "address, like 192.168.1.50 "
+                                               "(add :port if its Moonraker "
+                                               "isn't on a usual one)"})
         try:
             headers = await self._auth_headers(body)
         except ValueError as e:

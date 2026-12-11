@@ -269,7 +269,17 @@ async def run_tests():
                   and sc.is_ip_address("fd00::5")
                   and not sc.is_ip_address("snapmaker-u1")
                   and not sc.is_ip_address("http://192.168.1.50")
-                  and not sc.is_ip_address("192.168.1.500"))
+                  and not sc.is_ip_address("192.168.1.500")
+                  and not sc.is_ip_address("192.168.1.50:0")
+                  and not sc.is_ip_address("192.168.1.50:70000")
+                  and not sc.is_ip_address("192.168.1.50:port"))
+            check("a typed port is the only one probed; no port tries the usual ones",
+                  sc.base_urls("192.168.1.50:7130") == ["http://192.168.1.50:7130"]
+                  and sc.base_urls("[fd00::5]:7130") == ["http://[fd00::5]:7130"]
+                  and len(sc.base_urls("192.168.1.50")) == len(sc.MOONRAKER_PORTS)
+                  and "http://192.168.1.50:7125" in sc.base_urls("192.168.1.50")
+                  and all(u.startswith("http://[fd00::5]")
+                          for u in sc.base_urls("fd00::5")))
             st, j = await add_printer(client, name="U1 Martha",
                                       address=maddr)
             d = {"printer": j.get("result") or {}}
