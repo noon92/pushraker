@@ -31,7 +31,8 @@ dependencies = [
 # pushraker off the printer: python -m pushraker standalone
 standalone = ["aiohttp>=3.8"]
 # Standalone with a Creality Hi: its camera through the live page's WebRTC
-webrtc = ["aiortc>=1.6"]
+# (aiortc's video library has no ready-made builds for Python 3.9)
+webrtc = ["aiortc>=1.6; python_version >= '3.10'"]
 
 [project.urls]
 Homepage = "https://github.com/noon92/pushraker"
