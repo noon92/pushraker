@@ -299,7 +299,7 @@ class Host:
         included = bool(cfg) and any(
             line.strip().startswith(INCLUDE)
             for line in cfg.splitlines())
-        return {"file": theirs is not None,
+        return {"model": p.model(), "file": theirs is not None,
                 "current": theirs is not None
                 and theirs.strip() == ours.strip(),
                 "included": included, "printer_cfg": cfg is not None,
@@ -325,6 +325,35 @@ class Host:
             await p.client.upload("config", "printer.cfg", cfg.encode())
         return await self.macro_status(p)
 
+    async def macro_remove(self, p: Printer) -> Dict[str, Any]:
+        """Undo macro_install: the include line (and the comment above it)
+        out of printer.cfg, then the file. Only from the user's button."""
+        cfg = await p.client.fetch_text("/server/files/config/printer.cfg")
+        if cfg is None:
+            raise RuntimeError("Couldn't read printer.cfg")
+        lines = cfg.splitlines(keepends=True)
+        drop = set()
+        for i, line in enumerate(lines):
+            if not line.strip().startswith(INCLUDE):
+                continue
+            drop.add(i)
+            j = i - 1
+            if j >= 0 and lines[j].startswith("# pushraker's macros"):
+                drop.add(j)
+                # and the blank lines install put around them
+                if j - 1 >= 0 and not lines[j - 1].strip():
+                    drop.add(j - 1)
+                if i + 1 < len(lines) and not lines[i + 1].strip():
+                    drop.add(i + 1)
+        new = "".join(x for k, x in enumerate(lines) if k not in drop)
+        if new != cfg:
+            await p.client.upload("config", "printer.cfg", new.encode())
+        if await p.client.fetch_text("/server/files/config/" + MACRO_FILE) \
+                is not None:
+            await p.client.http_json(
+                "DELETE", "/server/files/config/" + MACRO_FILE)
+        return await self.macro_status(p)
+
     # -- the web server --
 
     def app(self) -> web.Application:
@@ -340,6 +369,9 @@ class Host:
         r.add_delete("/api/printers/{pid}", self.h_remove)
         r.add_get("/api/printers/{pid}/macros", self.h_macros)
         r.add_post("/api/printers/{pid}/macros", self.h_macros_install)
+        r.add_delete("/api/printers/{pid}/macros", self.h_macros_remove)
+        r.add_get("/api/macros", self.h_macros_text)
+        r.add_post("/api/apply", self.h_apply)
         r.add_post("/api/printers/{pid}/restart", self.h_restart)
         r.add_post("/api/password", self.h_password)
         r.add_post("/api/port", self.h_port)
@@ -548,69 +580,123 @@ class Host:
             return found
         return web.json_response({"job": self._job(run)})
 
-    async def h_add(self, request: web.Request) -> web.Response:
-        """Adding a printer: what's there, its harness (and what that
-        needs off the printer, the Hi's WebRTC library) downloaded, then
-        the printer added. Followed on the page as a job."""
-        body = await request.json()
+    def _check_new(self, body: Dict[str, Any]) -> Optional[str]:
+        name = str(body.get("name") or "").strip()
+        address = str(body.get("address") or body.get("url") or "").strip()
+        if not name or not scan.is_ip_address(address):
+            return "Give the printer a name and its IP address"
+        return None
+
+    async def _add_one(self, body: Dict[str, Any], say: Any) -> Printer:
+        """One printer: what's there, its harness (and what that needs off
+        the printer, the Hi's WebRTC library) downloaded, then added."""
         name = str(body.get("name") or "").strip()
         address = str(body.get("address") or body.get("url") or "").strip()
         chosen = str(body.get("harness") or "")
-        if not name or not scan.is_ip_address(address):
-            return web.json_response({"error": {"message": "Give the "
-                                      "printer a name and its IP address"}},
-                                     status=400)
+        headers = await self._auth_headers(body)
+        reg = extensions.REGISTRY
+        say(f"Looking at {address}…")
+        r = await scan.probe(self.session, address, headers)
+        if not r.get("found"):
+            raise RuntimeError(r.get("error") or "No printer there")
+        if r.get("login") and not headers:
+            raise RuntimeError(r.get("error"))
+        url = r["url"]
+        found = r.get("harness") or ""
+        harness = chosen or found
+        if found:
+            say(f"Found {r.get('model') or found} at {url}")
+        else:
+            say(f"Found a Klipper printer at {url}: no printer harness for "
+                "this model" + (f"; using {harness}" if harness else ""))
+        if harness:
+            loop = asyncio.get_event_loop()
+            if harness in reg.catalog and not reg.installed(harness):
+                say(f"Downloading the {harness} harness…")
+                lines: List[str] = []
+                await loop.run_in_executor(lowprio.POOL, reg.install,
+                                           harness, lines)
+                for line in lines:
+                    say(line)
+            lines = []
+            await loop.run_in_executor(
+                lowprio.POOL,
+                lambda: reg.requirements_for(harness, lines, True))
+            for line in lines:
+                say(line)
+        p = await self.add_printer(
+            name, url, str(body.get("api_key") or ""),
+            str(body.get("username") or ""),
+            str(body.get("password") or ""),
+            chosen if chosen and chosen != found else "")
+        say(f"Added {p.conf['name']}; connecting…")
         try:
-            headers = await self._auth_headers(body)
+            await asyncio.wait_for(p.client.connected.wait(), 10)
+            say("Connected")
+        except asyncio.TimeoutError:
+            say("Not connected yet: " + (p.client.last_error
+                                          or "still trying"))
+        return p
+
+    async def h_add(self, request: web.Request) -> web.Response:
+        """One printer added, followed on the page as a job."""
+        body = await request.json()
+        err = self._check_new(body)
+        if err:
+            return web.json_response({"error": {"message": err}}, status=400)
+        try:
+            await self._auth_headers(body)
         except ValueError as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=400)
 
         async def run(say: Any) -> Any:
-            reg = extensions.REGISTRY
-            say(f"Looking at {address}…")
-            r = await scan.probe(self.session, address, headers)
-            if not r.get("found"):
-                raise RuntimeError(r.get("error") or "No printer there")
-            if r.get("login") and not headers:
-                raise RuntimeError(r.get("error"))
-            url = r["url"]
-            found = r.get("harness") or ""
-            harness = chosen or found
-            if found:
-                say(f"Found {r.get('model') or found} (Moonraker) at {url}")
-            else:
-                say(f"Found a Moonraker printer at {url}: no printer "
-                    "harness for this model" + (
-                        f"; using {harness}" if harness else ""))
-            if harness:
-                loop = asyncio.get_event_loop()
-                if harness in reg.catalog and not reg.installed(harness):
-                    say(f"Downloading the {harness} harness…")
-                    lines: List[str] = []
-                    await loop.run_in_executor(lowprio.POOL, reg.install,
-                                               harness, lines)
-                    for line in lines:
-                        say(line)
-                lines = []
-                await loop.run_in_executor(
-                    lowprio.POOL,
-                    lambda: reg.requirements_for(harness, lines, True))
-                for line in lines:
-                    say(line)
-            p = await self.add_printer(
-                name, url, str(body.get("api_key") or ""),
-                str(body.get("username") or ""),
-                str(body.get("password") or ""),
-                chosen if chosen and chosen != found else "")
-            say(f"Added {p.conf['name']}; connecting…")
-            try:
-                await asyncio.wait_for(p.client.connected.wait(), 10)
-                say("Connected")
-            except asyncio.TimeoutError:
-                say("Not connected yet: " + (p.client.last_error
-                                              or "still trying"))
-            return p.summary()
+            return (await self._add_one(body, say)).summary()
+        return web.json_response({"job": self._job(run)})
+
+    async def h_apply(self, request: web.Request) -> web.Response:
+        """Save & Apply's printers: each added in turn (and its macros
+        installed, where the user said yes), one console, then a report:
+        [{"name", "ok", "error", "macros"}]."""
+        body = await request.json()
+        todo = body.get("printers") or []
+        for b in todo:
+            err = self._check_new(b)
+            if err:
+                return web.json_response({"error": {"message": err}},
+                                         status=400)
+
+        async def run(say: Any) -> Any:
+            report = []
+            for b in todo:
+                name = str(b.get("name") or "").strip()
+                say(f"— {name} —")
+                item = {"name": name, "ok": False, "error": "",
+                        "macros": "skipped"}
+                try:
+                    p = await self._add_one(b, say)
+                    item["ok"] = True
+                    item["id"] = p.id
+                except Exception as e:
+                    item["error"] = str(e) or type(e).__name__
+                    say("Failed: " + item["error"])
+                    report.append(item)
+                    continue
+                if b.get("macros"):
+                    say("Adding macros…")
+                    try:
+                        if not p.client.connected.is_set():
+                            raise RuntimeError("not connected")
+                        await self.macro_install(p)
+                        item["macros"] = "installed"
+                        say("Macros added (Klipper uses them after it "
+                            "restarts)")
+                    except Exception as e:
+                        item["macros"] = "failed: " + (str(e) or
+                                                       type(e).__name__)
+                        say("Macros not added: " + item["macros"][8:])
+                report.append(item)
+            return report
         return web.json_response({"job": self._job(run)})
 
     async def h_port(self, request: web.Request) -> web.Response:
@@ -671,6 +757,20 @@ class Host:
         except Exception as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=502)
+
+    async def h_macros_remove(self, request: web.Request) -> web.Response:
+        p = self._printer(request)
+        try:
+            return web.json_response(await self.macro_remove(p))
+        except Exception as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=502)
+
+    async def h_macros_text(self, request: web.Request) -> web.Response:
+        """What installing the macros adds (shown before asking)."""
+        with open(MACROS, encoding="utf-8") as f:
+            return web.json_response({"macros": f.read(),
+                                      "include": INCLUDE})
 
     async def h_restart(self, request: web.Request) -> web.Response:
         """FIRMWARE_RESTART, when the user presses it (the macros take
