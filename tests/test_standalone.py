@@ -229,6 +229,7 @@ async def run_tests():
     msrv = TestServer(fake.app())
     await msrv.start_server()
     murl = f"http://127.0.0.1:{msrv.port}"
+    maddr = f"127.0.0.1:{msrv.port}"
     with tempfile.TemporaryDirectory() as data:
         host = hostmod.Host(data)
         client = TestClient(TestServer(host.app()))
@@ -238,13 +239,13 @@ async def run_tests():
             text = await r.text()
             check("the printers page", r.status == 200
                   and "Add a printer" in text)
-            r = await client.post("/api/probe", json={"address": murl})
+            r = await client.post("/api/probe", json={"address": maddr})
             d = await r.json()
             check("Test: Moonraker found, no harness for a plain printer",
                   d["found"] and d["protocol"] == "moonraker"
                   and not d["harness"] and d["url"] == murl, d)
             fake.objects.append("print_task_config")
-            r = await client.post("/api/probe", json={"address": murl})
+            r = await client.post("/api/probe", json={"address": maddr})
             d = await r.json()
             check("Test: a U1 recognised by its objects",
                   d["harness"] == "snapmaker_u1"
@@ -258,10 +259,19 @@ async def run_tests():
             r = await client.post("/api/probe", json={
                 "address": "no-such-printer.invalid"})
             d = await r.json()
-            check("Test: a name that isn't known: use the IP address",
-                  not d["found"] and "IP address" in d["error"], d)
+            check("Test: names aren't accepted, only an IP address",
+                  not d["found"] and d["error_kind"] == "not_ip", d)
+            from pushraker.standalone import scan as sc
+            check("IP addresses, with or without a port; not names",
+                  sc.is_ip_address("192.168.1.50")
+                  and sc.is_ip_address("192.168.1.50:7125")
+                  and sc.is_ip_address("[fd00::5]:7125")
+                  and sc.is_ip_address("fd00::5")
+                  and not sc.is_ip_address("snapmaker-u1")
+                  and not sc.is_ip_address("http://192.168.1.50")
+                  and not sc.is_ip_address("192.168.1.500"))
             st, j = await add_printer(client, name="U1 Martha",
-                                      address=murl)
+                                      address=maddr)
             d = {"printer": j.get("result") or {}}
             check("a printer added: connected", st == 200
                   and d["printer"].get("connected")
@@ -463,7 +473,7 @@ async def run_tests():
                 lines.append(f"Installed aiortc>=1.6 for {i}")
             try:
                 st, j = await add_printer(client, name="U1 Martha",
-                                          address=murl, harness="creality")
+                                          address=maddr, harness="creality")
             finally:
                 reg.installed, reg.install, reg.requirements_for = real
             check("adding: the harness downloaded with what it needs off "
@@ -521,25 +531,25 @@ async def run_tests():
 
             # A Moonraker that asks for a login
             fake.login = True
-            r = await client.post("/api/probe", json={"address": murl})
+            r = await client.post("/api/probe", json={"address": maddr})
             d = await r.json()
-            check("Test: a Moonraker asking for a login says so",
-                  d["login"] and "API key" in d["error"], d)
-            r = await client.post("/api/probe", json={"address": murl,
+            check("Test: a Moonraker asking for authentication says so",
+                  d["login"] and "Authentication" in d["error"], d)
+            r = await client.post("/api/probe", json={"address": maddr,
                                                       "api_key": "nope"})
             d = await r.json()
             check("...a wrong API key: refused", d.get("login")
                   and "refused" in d["error"], d)
-            r = await client.post("/api/probe", json={"address": murl,
+            r = await client.post("/api/probe", json={"address": maddr,
                                                       "api_key": "KEY"})
             d = await r.json()
             check("...the right one: found", d["found"]
                   and not d["login"], d)
             r = await client.post("/api/probe", json={
-                "address": murl, "username": "naomi", "password": "bad"})
+                "address": maddr, "username": "naomi", "password": "bad"})
             d = await r.json()
             check("...a wrong password: says so", "wrong" in d["error"], d)
-            st, j = await add_printer(client, name="Locked", address=murl,
+            st, j = await add_printer(client, name="Locked", address=maddr,
                                       username="naomi", password="pw")
             ok = await wait_for(lambda: "locked" in host.printers
                                 and host.printers["locked"].client
@@ -565,7 +575,7 @@ async def run_tests():
 
             # Another site's page posting here (CSRF)
             r = await client.post("/api/printers", json={"name": "x",
-                                  "address": murl},
+                                  "address": maddr},
                                   headers={"Origin": "http://evil.example"})
             check("a post from another site's page: refused",
                   r.status == 403)

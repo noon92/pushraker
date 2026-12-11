@@ -69,21 +69,22 @@
 
 <div class="block">
     <div class="section">Add a printer</div>
-    <p class="hint">Scan finds the printers on your network. Or type one's IP address below.</p>
     <div class="row" style="margin-top:0">
-        <input id="net" class="narrow" placeholder="192.168.1.0/24" aria-label="Network to scan">
+        <select id="pick" class="narrow" aria-label="Printer">
+            <option value="">Select printer…</option>
+            <option value="manual">Manually enter IP address</option>
+        </select>
         <button id="scan">Scan</button>
+        <span class="msg muted" id="scanmsg"></span>
     </div>
-    <div id="scanout"></div>
 
-    <div class="grid" style="margin-top:16px">
-        <div><label for="addr">Printer's IP address</label>
-            <input id="addr" placeholder="192.168.1.50" autocomplete="off" inputmode="url">
-            <div class="muted" style="margin-top:4px">Use the IP address: a printer's name often isn't known from here.</div></div>
+    <div class="grid" style="margin-top:14px">
+        <div><label for="addr">IP address</label>
+            <input id="addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal"></div>
         <div><label for="name">Name</label><input id="name" placeholder="U1 Martha"></div>
     </div>
-    <details id="auth"><summary>Moonraker asks for a login?</summary>
-        <p class="hint" style="margin-top:8px">If Moonraker doesn't trust this machine, give it an API key (Fluidd or Mainsail: Settings › Authorization) or a Moonraker user's name and password.</p>
+    <details id="auth"><summary>Authentication</summary>
+        <p class="hint" style="margin-top:8px">Only if the printer's Moonraker doesn't trust this machine: an API key (Fluidd or Mainsail: Settings › Authorization), or a Moonraker user's name and password.</p>
         <div class="grid">
             <div><label for="key">API key</label><input id="key" autocomplete="off"></div>
             <div></div>
@@ -100,14 +101,14 @@
 </div>
 
 <div class="block">
-    <div class="section">Port</div>
-    <p class="hint">The web page and the incoming webhooks. Takes effect when pushraker restarts (in Docker, also change the port it publishes).</p>
-    <div class="row" style="margin-top:0"><input id="port" type="number" min="1024" max="65535" class="narrow" aria-label="Port"><button id="portset">Save</button><span class="msg" id="portmsg"></span></div>
+    <div class="section">pushraker port</div>
+    <p class="hint">The port this page and the incoming webhooks are on. Takes effect when pushraker restarts (in Docker, also change the port it publishes).</p>
+    <div class="row" style="margin-top:0"><input id="port" type="number" min="1024" max="65535" class="narrow" aria-label="pushraker port"><button id="portset">Save</button><span class="msg" id="portmsg"></span></div>
 </div>
 
 <div class="block">
-    <div class="section">Password</div>
-    <p class="hint">Off by default. With a password, every page here asks for it (the incoming webhooks have their own keys).</p>
+    <div class="section">pushraker password</div>
+    <p class="hint">A password for these pages (not a printer's). Off by default; with one, every page here asks for it (the incoming webhooks have their own keys).</p>
     <div class="row" style="margin-top:0"><input id="pw" type="password" class="narrow" placeholder="New password (empty: none)" autocomplete="new-password"><button id="pwset">Save</button>
         <form method="post" action="/logout" style="margin:0"><button>Log out</button></form><span class="msg" id="pwmsg"></span></div>
 </div>
@@ -136,7 +137,6 @@ async function load() {
     const d = await api('/api/printers');
     state = d;
     el('ver').textContent = 'standalone ' + d.version;
-    if (!el('net').value) el('net').value = d.network || '';
     if (!el('port').value) el('port').value = d.port;
     nav(d.printers);
     const list = el('list');
@@ -157,6 +157,7 @@ async function load() {
     }
 }
 async function macros(p, box) {
+    if (!p.connected) { box.textContent = 'Klipper macros: checked once it\'s connected.'; return; }
     let m;
     try { m = await api(`/api/printers/${encodeURIComponent(p.id)}/macros`); }
     catch (e) { box.textContent = 'Klipper macros: can\'t check (' + e.message + ').'; return; }
@@ -196,6 +197,12 @@ async function follow(jid, out) {
         await new Promise(r => setTimeout(r, 700));
     }
 }
+// IP addresses only (a port may follow): a name often doesn't resolve
+// from where pushraker runs
+function ipOk(a) {
+    const v4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}(:\d{1,5})?$/;
+    return v4.test(a) || /^\[?[0-9a-fA-F:]+\]?(:\d{1,5})?$/.test(a) && a.includes(':') && a.split(':').length > 2;
+}
 function auth() {
     return {address: el('addr').value.trim(), api_key: el('key').value.trim(), username: el('user').value.trim(), password: el('pass').value};
 }
@@ -214,9 +221,10 @@ function showProbe(r) {
     if (!r.harness) html += `<p class="warn" style="margin:8px 0 0">No printer harness found for this model. It will still work as a plain Klipper printer; you can pick a harness below if one fits, or <a href="${GUIDE}" target="_blank" rel="noopener">make one</a>.</p>` + harnessPicker('');
     else html += `<p class="muted" style="margin:6px 0 0">Harness: ${esc(r.harness)}${r.harness_installed ? '' : ' (downloaded when you add it)'}</p>`;
     out.innerHTML = `<div class="result">${html}</div>`;
-    if (!el('name').value) el('name').value = r.model ? `${r.model}${r.hostname ? ' ' + r.hostname : ''}` : (r.hostname || '');
+    if (!el('name').value) el('name').value = r.hostname || r.model || '';
 }
 el('test').onclick = async () => {
+    if (!ipOk(el('addr').value.trim())) { el('testout').innerHTML = '<div class="result bad">✗ Enter the printer\'s IP address, like 192.168.1.50</div>'; return; }
     el('test').disabled = true;
     el('testout').innerHTML = '<div class="result muted">Testing…</div>';
     try { showProbe(await api('/api/probe', 'POST', auth())); }
@@ -226,39 +234,52 @@ el('test').onclick = async () => {
 el('add').onclick = async () => {
     const out = el('addout');
     out.innerHTML = '';
+    if (!ipOk(el('addr').value.trim())) { out.innerHTML = '<div class="result bad">✗ Enter the printer\'s IP address, like 192.168.1.50</div>'; return; }
     const body = Object.assign(auth(), {name: el('name').value.trim(), harness: el('hsel') ? el('hsel').value : ''});
     el('add').disabled = true;
     try {
         const d = await api('/api/printers', 'POST', body);
         const j = await follow(d.job, out);
-        if (!j.error) { el('addr').value = el('name').value = ''; el('testout').innerHTML = ''; }
+        if (!j.error) { el('addr').value = el('name').value = ''; el('testout').innerHTML = ''; el('pick').value = ''; }
         load();
     } catch (e) { out.innerHTML = `<div class="result bad">✗ ${esc(e.message)}</div>`; }
     el('add').disabled = false;
 };
+// Scan: the printers it finds fill the dropdown ("hostname (model)");
+// picking one fills the IP address and name below
+let scanned = [];
+function fillPick() {
+    const pick = el('pick');
+    pick.innerHTML = '<option value="">Select printer…</option>' +
+        scanned.map((f, i) => `<option value="${i}"${f.added ? ' disabled' : ''}>${esc(f.hostname || f.address)} (${esc(f.model || (f.login ? 'needs authentication' : 'Klipper printer'))})${f.added ? ' · added' : ''}</option>`).join('') +
+        '<option value="manual">Manually enter IP address</option>';
+}
+el('pick').onchange = () => {
+    const v = el('pick').value;
+    el('testout').innerHTML = '';
+    if (v === 'manual') { el('addr').value = ''; el('name').value = ''; el('addr').focus(); return; }
+    const f = scanned[Number(v)];
+    if (!f) return;
+    el('addr').value = f.address;
+    el('name').value = f.hostname || f.model || '';
+    if (f.login) el('auth').open = true;
+};
 el('scan').onclick = async () => {
-    const out = el('scanout');
-    out.innerHTML = '';
     el('scan').disabled = true;
+    el('scanmsg').textContent = 'Scanning the network…';
     try {
-        const d = await api('/api/scan', 'POST', {network: el('net').value.trim()});
-        const j = await follow(d.job, out);
-        const found = j.result || [];
-        if (found.length) {
-            const box = document.createElement('div');
-            box.className = 'result';
-            for (const f of found) {
-                const row = document.createElement('div');
-                row.className = 'found';
-                const what = f.model ? esc(f.model) : (f.login ? 'A Klipper printer (needs a login)' : 'A Klipper printer, no harness for its model');
-                row.innerHTML = `<div><b>${what}</b> <span class="muted">${esc(f.address)}${f.hostname ? ' · ' + esc(f.hostname) : ''}</span></div>` + (f.added ? '<span class="muted">Added</span>' : '<button>Add</button>');
-                const b = row.querySelector('button');
-                if (b) b.onclick = () => { el('addr').value = f.address; el('name').value = f.model ? `${f.model}${f.hostname ? ' ' + f.hostname : ''}` : (f.hostname || ''); showProbe(f); el('addr').scrollIntoView({behavior: 'smooth', block: 'center'}); };
-                box.append(row);
-            }
-            out.append(box);
+        const d = await api('/api/scan', 'POST', {});
+        let j;
+        for (;;) {
+            j = await api('/api/jobs/' + d.job);
+            if (j.done) break;
+            await new Promise(r => setTimeout(r, 700));
         }
-    } catch (e) { out.innerHTML = `<div class="result bad">✗ ${esc(e.message)}</div>`; }
+        if (j.error) throw new Error(j.error);
+        scanned = j.result || [];
+        fillPick();
+        el('scanmsg').textContent = scanned.length ? `Found ${scanned.length}: pick one above` : 'None found: enter its IP address';
+    } catch (e) { el('scanmsg').textContent = e.message; }
     el('scan').disabled = false;
 };
 el('portset').onclick = async () => {
