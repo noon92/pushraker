@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 Handler = Callable[..., Awaitable[None]]
 RECONNECT = (1, 2, 5, 10, 30)      # seconds between tries, the last repeats
 REQUEST_TIMEOUT = 30.
+CONNECT_TIMEOUT = 20.
 
 
 class RpcError(Exception):
@@ -109,9 +110,13 @@ class MoonrakerClient:
         delay = 1
         while not self._closing:
             try:
-                async with self.session.ws_connect(
-                        await self._ws_url(), heartbeat=30,
-                        max_msg_size=64 * 1024 * 1024) as ws:
+                # A printer switching off mid-connection can leave a
+                # connect hanging: give up after CONNECT_TIMEOUT and try
+                # again (a live connection's own check is the heartbeat)
+                ws = await asyncio.wait_for(self.session.ws_connect(
+                    await self._ws_url(), heartbeat=30,
+                    max_msg_size=64 * 1024 * 1024), CONNECT_TIMEOUT)
+                async with ws:
                     self._ws = ws
                     self._queue = asyncio.Queue()
                     worker = asyncio.ensure_future(self._work(self._queue))
