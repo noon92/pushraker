@@ -157,6 +157,10 @@ class Host:
         os.makedirs(self.data_dir, exist_ok=True)
         self.path = os.path.join(self.data_dir, CONFIG)
         self.conf = self._load()
+        # Where harnesses and plugins are downloaded: set now, so the very
+        # first printer added (before any printer exists) has somewhere
+        extensions.REGISTRY.configure(os.path.join(self.data_dir,
+                                                   "extensions"))
         if port:
             self.conf["port"] = port
         self.session: Any = None
@@ -573,12 +577,18 @@ class Host:
                                      status=400)
         known = {scan.host_of(p.conf["url"]) for p in self.printers.values()}
 
+        prog: Dict[str, int] = {"done": 0, "total": 0}
+
         async def run(say: Any) -> Any:
-            found = await scan.scan(self.session, network, say)
+            found = await scan.scan(self.session, network, say,
+                                    progress=prog)
             for f in found:
                 f["added"] = f["address"] in known
             return found
-        return web.json_response({"job": self._job(run)})
+        jid = self._job(run)
+        # Read by the page while the scan runs: its progress bar
+        self.jobs[jid]["progress"] = prog
+        return web.json_response({"job": jid})
 
     def _check_new(self, body: Dict[str, Any]) -> Optional[str]:
         name = str(body.get("name") or "").strip()

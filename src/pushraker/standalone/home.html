@@ -53,6 +53,7 @@
     .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); margin-top: 8px; }
     .check input { width: auto; }
     .pending { border-style: dashed; }
+    progress { width: 160px; height: 8px; accent-color: var(--accent); }
     .badge { font-size: 12px; color: var(--warning); margin-left: 8px; font-weight: normal; }
     .gone { opacity: .5; text-decoration: line-through; }
     .tip { display: inline-flex; width: 16px; height: 16px; border: 1px solid #777; border-radius: 50%; color: #aaa; font-size: 11px; font-weight: 700; align-items: center; justify-content: center; cursor: help; position: relative; margin-left: 6px; vertical-align: middle; text-transform: none; letter-spacing: 0; }
@@ -93,6 +94,7 @@
         </select>
         <button id="scan">Scan</button>
         <span class="msg muted" id="scanmsg" role="status"></span>
+        <progress id="scanbar" max="100" value="0" hidden></progress>
     </div>
     <div class="grid" style="margin-top:14px">
         <div><label for="addr">IP address</label>
@@ -222,7 +224,7 @@ el('add').onclick = async () => {
     el('add').disabled = false;
     if (!r.found) return bad(esc(r.error || 'No printer there'));
     if (r.login) { el('auth').open = true; return bad('This printer needs authentication: an API key, or a user name and password'); }
-    const q = Object.assign(auth(), {name: name || r.hostname || r.model || address, model: r.model || '', harness: '', macros: null});
+    const q = Object.assign(auth(), {name: name || r.model || r.hostname || address, model: r.model || '', harness: '', macros: null});
     if (!r.harness && el('hsel')) q.harness = el('hsel').value;
     pending.push(q);
     el('addout').innerHTML = r.harness ? '' : `<div class="result"><span class="warn">No printer harness found for this model.</span> It's added as a plain Klipper printer. <a href="${GUIDE}" target="_blank" rel="noopener">Make a harness</a></div>`;
@@ -261,7 +263,7 @@ function pickChanged(user) {
     const f = scanned[Number(v)];
     addr.value = f.address;
     addr.readOnly = true;
-    el('name').value = f.hostname || f.model || '';
+    el('name').value = f.model || f.hostname || '';
     if (f.login) el('auth').open = true;
 }
 el('pick').onchange = () => pickChanged(true);
@@ -272,16 +274,23 @@ el('scan').onclick = async () => {
     try {
         const d = await api('/api/scan', 'POST', {});
         let j;
+        el('scanbar').hidden = false;
         for (;;) {
             j = await api('/api/jobs/' + d.job);
+            const pr = j.progress || {};
+            const pct = pr.total ? Math.floor(100 * pr.done / pr.total) : 0;
+            el('scanbar').value = pct;
+            el('scanmsg').textContent = pct + '%';
             if (j.done) break;
-            await new Promise(r => setTimeout(r, 700));
+            await new Promise(r => setTimeout(r, 500));
         }
+        el('scanmsg').textContent = '';
         if (j.error) throw new Error(j.error);
         scanned = j.result || [];
         fillPick();
         if (!scanned.some(f => !taken(f))) el('scanmsg').textContent = scanned.length ? 'No new printers found' : 'No printers found';
     } catch (e) { el('scanmsg').textContent = e.message; }
+    el('scanbar').hidden = true;
     el('scan').disabled = false;
     el('scan').textContent = 'Scan';
 };

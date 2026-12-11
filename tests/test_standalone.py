@@ -238,7 +238,13 @@ async def run_tests():
     murl = f"http://127.0.0.1:{msrv.port}"
     maddr = f"127.0.0.1:{msrv.port}"
     with tempfile.TemporaryDirectory() as data:
+        from pushraker import extensions as exmod
+        exmod.REGISTRY.install_dir = None
         host = hostmod.Host(data)
+        check("a fresh install has somewhere to download harnesses, "
+              "before any printer exists",
+              exmod.REGISTRY.install_dir
+              == os.path.join(data, "extensions"))
         client = TestClient(TestServer(host.app()))
         await client.start_server()
         try:
@@ -565,6 +571,9 @@ async def run_tests():
                       [f["address"] for f in found] == ["127.0.0.1"]
                       and found[0]["added"]
                       and any("Found" in x for x in j["lines"]), j)
+                check("...with its progress for the page's bar",
+                      j.get("progress") == {"done": 2, "total": 2},
+                      j.get("progress"))
                 r = await client.post("/api/scan",
                                       json={"network": "10.0.0.0/8"})
                 check("...not a network too big to scan",

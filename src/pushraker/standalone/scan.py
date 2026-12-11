@@ -231,17 +231,28 @@ def check_network(network: str) -> "ipaddress.IPv4Network":
 
 async def scan(session: aiohttp.ClientSession, network: str,
                log: Optional[Callable[[str], None]] = None,
-               timeout: float = SCAN_TIMEOUT) -> List[Dict[str, Any]]:
+               timeout: float = SCAN_TIMEOUT,
+               progress: Optional[Dict[str, int]] = None
+               ) -> List[Dict[str, Any]]:
     """Every printer a prober recognises on a network (192.168.1.0/24),
-    sorted by address."""
+    sorted by address. progress, when given, is kept up to date as
+    {"done": addresses checked, "total": addresses} for the page's bar."""
     net = check_network(network)
     say = log or (lambda _s: None)
     hosts = [str(h) for h in net.hosts()]
+    prog = progress if progress is not None else {}
+    prog.update(done=0, total=len(hosts))
     say(f"Scanning {len(hosts)} addresses on {net}…")
     sem = asyncio.Semaphore(SCAN_PARALLEL)
     found: List[Dict[str, Any]] = []
 
     async def one(ip: str) -> None:
+        try:
+            await probe_one(ip)
+        finally:
+            prog["done"] += 1
+
+    async def probe_one(ip: str) -> None:
         async with sem:
             for _name, fn in PROBERS:
                 try:
