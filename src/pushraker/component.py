@@ -473,7 +473,8 @@ PL_CAMERA_POLL = 5.
 
 FaultKey = Tuple[Any, Any, Any]
 GCODE_EXTS = (".gcode", ".gco", ".g")
-# The X and Y stepper drivers report their own temperature (TMC2240 ADC);
+# The X and Y (on a delta A, B, C) stepper drivers report their own
+# temperature (TMC2240 and TMC5160 ADC);
 # the alert goes once per print job, and again after a pause (so a print
 # job paused for the heat and resumed can warn a second time)
 # (drivers: printers.py, found from the object list)

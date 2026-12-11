@@ -4857,6 +4857,13 @@ async def test_driver_hot():
           c.printer.drivers == {"tmc2240 stepper_x": "X",
                                 "tmc2240 stepper_y": "Y"}
           and c.printer.name == "Snapmaker U1", c.printer.drivers)
+    delta = pn.printers.Printer(
+        ["tmc5160 stepper_a", "tmc5160 stepper_b", "tmc5160 stepper_c",
+         "tmc2209 extruder", "tmc5160 stepper_z"])
+    check("a delta's A, B and C drivers are found, not Z or others",
+          delta.drivers == {"tmc5160 stepper_a": "A",
+                            "tmc5160 stepper_b": "B",
+                            "tmc5160 stepper_c": "C"}, delta.drivers)
     events = server.handlers["job_state:state_changed"]
 
     async def temps(x, y):
