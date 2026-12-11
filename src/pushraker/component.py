@@ -112,7 +112,7 @@ from . import sidebar
 from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
-from . import extensions, printers
+from . import extensions, lowprio, printers
 from . import templating as tp
 from . import engine as jj
 from . import defaults as dflt
@@ -1019,7 +1019,8 @@ class PushNotifications:
         # Failed attempts waiting CONSOLE_GROUP to be joined into one line
         self._console_pending: Dict[Tuple[Any, ...], List[str]] = {}
         self.server = config.get_server()
-        self.eventloop = self.server.get_event_loop()
+        # Its own low-priority threads for heavy work (lowprio.py)
+        self.eventloop = lowprio.Loop(self.server.get_event_loop())
         self.config_name = config.get_name()
         try:
             app_args = self.server.get_app_args()

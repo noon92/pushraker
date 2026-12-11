@@ -4,7 +4,7 @@
   {
    "description": "Creality's own firmware (the Hi): the CFS, the spool holder's RFID reader, its camera and model names.",
    "files": {
-    "__init__.py": "bcb2165a94025ab7ccdd206089cc3ee4f05016225cf35bf26fc9bc3b2b99a405",
+    "__init__.py": "0c6cefdf01844ccce1773a3c401fa045dc8be4db8d1d9b3730d52ca142827201",
     "harness.json": "9403f5c3bf65b6f8649cd538071d85fca43c43c13cc4d236cfd7fc4fa6dc1714"
    },
    "id": "creality",
@@ -17,7 +17,7 @@
    },
    "name": "Creality",
    "rows": [],
-   "size": 29299
+   "size": 29401
   },
   {
    "description": "The Snapmaker U1 with the extended firmware: its toolhead map and refills, touchscreen calibrations, coded faults, power-loss recovery and chamber wait.",
