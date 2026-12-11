@@ -6,6 +6,8 @@
 <!--styles: the printer settings page's own, put in by the host (one look everywhere, docs/design.md)-->
 <style>
     .hm-pending { border-style: dashed !important; }
+    .px-row > div:first-child { flex: 1; min-width: 0; }
+    .px-row > .hm-row { flex-wrap: nowrap; }
     .hm-gone b { text-decoration: line-through; opacity: .6; }
     .hm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .hm-row .nt-input { flex: 1 1 220px; }
