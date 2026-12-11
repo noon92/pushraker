@@ -4,7 +4,7 @@
   {
    "description": "Creality's own firmware (the Hi): the CFS, the spool holder's RFID reader, its camera and model names.",
    "files": {
-    "__init__.py": "28644afa6e2270ff8ceed106df1ebef88fa00fc6196a0bb5c42232d03fb11eaf",
+    "__init__.py": "0d46223f09bafffc009eea18544c0d6506d58659db85e5a5b28b4a1b3e2d3989",
     "harness.json": "28fc26ceb9eec16eb58953209ce6ea3fb69ec66fd2fcf49b2525e80195c7f557"
    },
    "id": "creality",
@@ -17,7 +17,7 @@
    },
    "name": "Creality",
    "rows": [],
-   "size": 29644,
+   "size": 29813,
    "standalone_requires": [
     {
      "import": "aiortc",
