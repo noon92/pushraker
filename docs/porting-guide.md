@@ -189,12 +189,14 @@ Apprise 1.2.x works, with two quirks pushraker handles (§8). Verify with `check
 
 ## 5. The printer profile API
 
-A profile is a subclass of `Printer` in `src/pushraker/printers/<vendor>.py`, imported at the bottom of `printers/__init__.py` and listed in `PRINTERS` (first match wins; the generic `Printer` otherwise). Keep it to what can't be detected.
+A profile is a **harness**: a subclass of `pushraker.printers.Printer` in the repository's `harnesses/<id>/__init__.py`, exported as `PRINTER`, with a `harness.json` beside it. Harnesses are **not** in the PyPI package: pushraker downloads the one a printer needs at Klippy ready, from the repository at its release tag, checked against `src/pushraker/extensions.json` (regenerate it with `python3 tools/catalog.py` after any change in `harnesses/` or `plugins/`; CI fails otherwise). See `docs/architecture.md`. Keep it to what can't be detected.
+
+Extra hardware or a firmware add-on that isn't one printer (an MMU, a dryer, a firmware's own recovery) is a **plugin**: `plugins/<id>/` with `plugin.json`, used by the core through `pushraker.extensions.active(id, objects)`.
 
 ```python
-# src/pushraker/printers/acme.py
+# harnesses/acme/__init__.py
 from typing import Any, Dict, Sequence
-from . import Printer
+from pushraker.printers import Printer      # never a relative import
 
 class Acme(Printer):
     name = "acme"
@@ -203,13 +205,22 @@ class Acme(Printer):
     @classmethod
     def matches(cls, objects: Sequence[str]) -> bool:
         return "acme_box" in objects          # an object only this vendor has
+
+PRINTER = Acme
 ```
 
-```python
-# src/pushraker/printers/__init__.py (bottom)
-from .acme import Acme  # noqa: E402
-PRINTERS: Tuple[type, ...] = (SnapmakerU1, Creality, Acme)
+```json
+// harnesses/acme/harness.json: when to download it, from the object list
+// alone (no code runs before it's installed). The same test as matches().
+{"id": "acme", "name": "Acme X1",
+ "description": "Acme's firmware: its box and its camera.",
+ "match": {"objects_any": ["acme_box"]},
+ "events": []}
 ```
+
+`match` keys: `objects_any`, `objects_all`, `object_prefixes_any`, `paths_any` (files on the printer; ignored standalone); all must hold unless `"any": true`. `events`: Moonraker events the harness reports faults on (listened for before it's loaded). In tests, load it with `pushraker.extensions.REGISTRY.module("acme")` (a checkout loads straight from `harnesses/`).
+
+A harness that reads the printer's own disk (files, a local camera socket) only works with pushraker on the printer; standalone, pushraker reaches the printer through Moonraker's API alone. Say which features need the printer's disk.
 
 ### 5.1 `matches(objects)`
 
@@ -426,7 +437,7 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 |---|---|---|
 | Moonraker | 1.0.5-era flat layout in the firmware (`/usr/share/moonraker`), data in `/mnt/UDISK/printer_data`, procd init script | `compat.py`; install.py edits the firmware's `moonraker.conf` (backed up), code in `/mnt/UDISK/pushraker-install` |
 | Python | 3.9, apprise 1.2.0, Pillow 8.2, no pip, no curl | the ntfy sender; `urllib` everywhere |
-| Profile | objects `box`, `filament_rack` | `printers/creality.py` |
+| Profile | objects `box`, `filament_rack` | `harnesses/creality/` |
 | Layers | `virtual_sdcard.layer`/`layer_count` (counted at layer markers); `layer_count` 0 for Orca files | generic `adjust_status`; total from the file (`gmeta`) |
 | Camera | USB UVC camera encoding H.264; `cam_app` sends every frame to up to 6 clients of `/var/run/h264_uds`; live page on `:8000` (WebRTC) | `snapshot()` reads one keyframe from the socket (≤ 2.5 s), decodes with the firmware's ffmpeg; fallback: Creality's `capture`, with its timelapse file restored unless that would cut Creality's own frame; stream `":8000/"` for Live Camera |
 | Calibrations | `START_PRINT` meshes the bed on Fluidd-started prints | generic pre-print watch |

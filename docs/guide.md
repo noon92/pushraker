@@ -1052,6 +1052,59 @@ To stop all notifications, uncheck **Enable notifications**. On the U1
 firmware, pushraker updates with the firmware; elsewhere, run the install
 command again (install.py), or `pip install -U pushraker`.
 
+## Plugins
+
+Support for a particular printer (a **harness**: the Snapmaker U1,
+Creality) and for extra hardware (a **plugin**: AFC; power loss recovery
+on Zmod, Kiln OS and the FLSUN T1) isn't part of pushraker's download.
+When Klipper starts, pushraker sees which ones this printer needs and
+downloads just those, checked against checksums built into its release.
+The **Plugins** tab shows them; Install and Remove take effect when
+Klipper next restarts.
+
+**From a repository:** harnesses and plugins other people make install
+from a GitHub repository's address. They run with pushraker's access to
+your printer and nobody has checked them: add only ones you trust.
+
+**Without internet on the printer:** install them ahead of time:
+
+```
+python -m pushraker extensions install snapmaker_u1
+python -m pushraker extensions list
+```
+
+## Standalone (off the printer)
+
+pushraker can run on another machine (an always-on computer, a
+Raspberry Pi, Docker) and watch one printer or several through their
+Moonraker. Nothing needs installing on the printer, so no SSH access.
+
+```
+docker build -t pushraker https://github.com/noon92/pushraker.git
+docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data \
+    --restart unless-stopped pushraker
+```
+
+or `pip install "pushraker[standalone]"` and `python -m pushraker
+standalone`. Open `http://<that machine>:4665/` and add each printer by
+its Moonraker address (`http://192.168.1.50:7125`; an API key only if
+Moonraker asks for one). Each printer has its own settings page; with
+several, the printer's name in the title switches between them. A
+password (off by default) protects every page except the incoming
+webhooks, which have their own keys.
+
+**Klipper macros:** the print-end pictures and print hooks need
+pushraker's macro file on the printer. The printers page offers to add it
+(Install), showing first exactly what changes: the file, and one
+`[include pushraker.cfg]` line in printer.cfg. Nothing is changed on a
+printer unless you press Install.
+
+**What needs pushraker on the printer:** anything read from the
+printer's own disk: the Snapmaker U1's power-loss record and its fault
+texts, the Creality Hi's own camera, the Mainsail sidebar link, Zmod's
+recovery record. Snapmaker's coded-fault events aren't sent over the API
+either; faults still arrive through Klipper's state.
+
 ## Features by printer
 
 What each printer profile gives. ✅ yes, ➖ partly or when the printer
