@@ -1052,19 +1052,34 @@ To stop all notifications, uncheck **Enable notifications**. On the U1
 firmware, pushraker updates with the firmware; elsewhere, run the install
 command again (install.py), or `pip install -U pushraker`.
 
+### Printer URL
+
+The address the **Web UI** and **Live Camera** buttons open. **Fill in**
+offers the printer's web page and each of its network addresses.
+- **At home only:** the printer's LAN address (e.g. `192.168.1.50`).
+- **Away from home too:** an address your phone can reach from anywhere,
+  such as the printer's [Tailscale](https://tailscale.com/) address or
+  MagicDNS name (`tailscale0` in **Fill in**, if the printer runs
+  Tailscale), or your own reverse proxy.
+- **Off the printer (standalone):** **Fill in** offers the printer's
+  addresses, not those of the machine pushraker runs on.
+- Empty: no buttons.
+
 ## Plugins
 
-Support for a particular printer (a **harness**: the Snapmaker U1,
-Creality) and for extra hardware (a **plugin**: AFC; power loss recovery
-on Zmod, Kiln OS and the FLSUN T1) isn't part of pushraker's download.
-When Klipper starts, pushraker sees which ones this printer needs and
-downloads just those, checked against checksums built into its release.
-The **Plugins** tab shows them; Install and Remove take effect when
-Klipper next restarts.
-
-**From a repository:** harnesses and plugins other people make install
-from a GitHub repository's address. They run with pushraker's access to
-your printer and nobody has checked them: add only ones you trust.
+- **Harnesses** are for printers (Snapmaker U1, Creality Hi); **plugins**
+  are for extra hardware ([AFC](https://github.com/ArmoredTurtle/AFC-Klipper-Add-On);
+  power loss recovery on Zmod, Kiln OS and the FLSUN T1).
+- Neither is part of pushraker's download: pushraker downloads only what
+  your printers need, checked against checksums in its release.
+- A harness comes with the printer that needs it, and goes when the last
+  printer using it is removed.
+- The **Plugins** tab lists the plugins (standalone: under **Pushraker**,
+  since they're shared by all printers). Changes take effect when Klipper
+  next restarts.
+- **Third-party plugins:** add one by its GitHub repository's address.
+  Only add plugins you trust. It's then listed, marked *Third party*,
+  with **Remove**.
 
 **Without internet on the printer:** install them ahead of time:
 

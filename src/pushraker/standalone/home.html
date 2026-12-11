@@ -2,165 +2,245 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pushraker</title>
-<!-- The tab icon: the goose from Noto Emoji (Google, Apache License 2.0) -->
-<link rel="icon" href="data:image/svg+xml,%3Csvg version='1.1' id='Art' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' x='0px' y='0px'%0A%09 viewBox='0 0 128 128' style='enable-background:new 0 0 128 128;' xml:space='preserve'%3E%3Cpath style='fill:%23FD774D;' d='M59.33,103.7c-0.45,2.26-2.28,11.09-3.3,12.27c-0.79,0.92-3.18,2.16-5.4,2.59%0A%09c-1.73,0.33-3.53,0.23-4.64,0.81c-1.41,0.74-2.57,2.3-2.42,3.6c0.12,1.06,2.49,1.17,4.63,1.27c4.25,0.18,11.87-0.21,13.68-0.67%0A%09c1.46-0.37,2.62-0.62,2.71-2.34c0.09-1.63-1.23-1.92-1.23-3.42c0-1.51,3.04-12.6,3.04-12.6L59.33,103.7z'/%3E%3Cpath style='fill:%23FD774D;' d='M81.94,102.03c0,0,2.84,5.24,3.92,7.92c0.35,0.87,0.67,2.02,0.63,3.28%0A%09c-0.05,1.45-0.88,2.83-2.77,3.92c-1.89,1.09-3.85,1.68-4.78,1.81c-1.18,0.17-1.74,1.01-1.68,1.89c0.08,1.22,1.18,1.12,2.23,1.16%0A%09c1.58,0.05,7.68,0.06,9.4-0.58c0.67-0.25,3.36-1.86,5.14-3.91c1.58-1.81,2.31-4.05,2.26-4.76c-0.17-2.23-2.1-3.04-2.94-3.49%0A%09c-1.81-0.97-5.82-10.06-5.82-10.06L81.94,102.03z'/%3E%3Cpath style='fill:%23F1F6F7;' d='M32.41,6.2c0,0,7.01-2.35,12.95,0s12.44,8.69,12.82,16.82c0.38,8.13-2.67,12.71-2.41,18.17%0A%09c0.25,5.46,0.89,9.15,2.03,10.29s4.07,3.69,4.07,3.69s9.95-0.61,10.96-0.4c1,0.21,4.33,1.9,4.33,1.9s9.4,4.86,10.56,5.54%0A%09c1.16,0.69,8.61,4.38,10.03,4.49s8.77,0.84,11.2,0.32c2.43-0.53-7.99,14.47-7.99,14.47s-7.34,16.07-24.81,18.17%0A%09c-17.47,2.1-19.8-0.58-21.78-2.21c-1.98-1.63-20.33-19.25-20.69-31.53s9.06-21.58,10.61-28.13s1.93-11.41-2.34-13.4%0A%09s-6.61-1.58-7.64-1.93c-1.03-0.34-4.4-3.3-4.4-3.3L32.41,6.2z'/%3E%3Cpath style='fill:%23B4B5B7;' d='M30.34,6.81c0,0,7.34-5.87,18.77-0.25c5.54,2.72,9.3,8.91,9.78,17.72%0A%09c0.38,6.86-2.12,10.73-1.98,19.27c0.12,7.74,5.42,10.31,5.42,10.31s2.93-0.8,7.86-0.13c2.81,0.38,7.39,2.84,7.23,3.08%0A%09c-0.1,0.14-5.09-1.37-7.59-1.45c-5.06-0.16-7.7,0.1-12.29,1.95c-2.04,0.82-3.48,1.83-3.7,1.65c-0.27-0.22,0.33-1.1,0.95-1.67%0A%09c1.4-1.29,3.43-2.09,4.04-2.39c0.17-0.08-1.2-1.19-2.3-2.96c-1.02-1.64-2.26-4.11-2.18-8.89c0.15-8.76,3.57-14.02,1.82-22.48%0A%09c-1.53-7.38-6.63-13.66-14.99-14.39C34.36,5.57,30.76,8.9,30.76,8.9L30.34,6.81z'/%3E%3Cpath style='fill:%23302F2F;' d='M39.9,9.85c-1.17-0.06-2.23,0.91-2.3,2.87c-0.06,1.8,1.04,2.74,2.17,2.74c1.29,0,2.21-1.26,2.24-2.71%0A%09C42.04,10.96,41.25,9.93,39.9,9.85z'/%3E%3Cpath style='fill:%23FFFFFF;' d='M46.57,15.47c0.51,0.75-0.22,1.86-2.55,3.25c-2.52,1.5-3.72,1.64-4.03,1.1%0A%09c-1.07-1.83,0.53-3.47,2.17-4.41C43.92,14.4,45.85,14.4,46.57,15.47z'/%3E%3Cpath style='fill:%23FFFFFF;' d='M52.17,64.68c-0.99,2.96-1.09,7.07-0.05,8.81c1.04,1.73,2.99,1.96,3.86,0.84%0A%09c1.22-1.59,2.75-5.57,3.63-6.53c0.88-0.95,3.44-2.75,9.2-4.31c5.76-1.57,9.73-2.29,10.27-2.44c0.53-0.15,1.11-0.84,0.15-1.68%0A%09c-0.95-0.84-5.92-2.26-8.1-2.41c-2.68-0.19-5.53-0.26-8.39,0.38C60.11,57.93,53.42,60.93,52.17,64.68z'/%3E%3Cpath style='fill:%23B4B5B7;' d='M86.98,61.81c-0.09,0.16,0.84,0.96,2.7,2.12c1.82,1.14,7.55,4.39,10.15,4.44%0A%09c1.99,0.04,5.04,0.08,5.57,0.2c0.67,0.15,0.82,0.71,0.67,1.15c-0.15,0.45-1.76,3.46-4.16,5.61c-2.94,2.63-6.31,3.71-6.35,3.9%0A%09c-0.04,0.19,2.15,0.85,2.67,0.93s0.97,0.52,0.59,1.08c-0.37,0.56-3.49,3.16-6.35,4.42s-7.22,2.94-11.17,3.17%0A%09c-5.14,0.29-10.99-0.2-15.69-1.82c-4.71-1.62-9.64-4.21-12.97-8.51c-3.04-3.92-3.04-8.16-3.03-10.07c0.02-3.24,1.64-6.13,1.92-6.63%0A%09c0.42-0.73,0.59-1.33-0.29-1.07c-0.88,0.26-3.98,2.42-4.62,7.25c-0.55,4.09,0.38,7.97,2.31,11.04c2.62,4.16,6.78,7.29,11.84,10.29%0A%09c4.68,2.78,7.39,3.96,8.64,4.56c1.24,0.6,2.73,2.13,0.44,3.94c-2.29,1.81-10.06,0.98-13.07-0.86c-3.01-1.85-9.35-6.84-15.1-15.16%0A%09c-4.08-5.91-6.94-11.97-6.94-17.89c0-5.78,3.11-10.95,6.02-16.59c3.08-5.95,7.43-13.92,4.76-19.95c-1.97-4.46-7.78-4.33-10.28-5.02%0A%09c-2.53-0.7-4.66-2.35-4.66-2.35l-0.84,2.74c0,0,3.36,1.04,5.24,1.51c3.22,0.79,7.16,0.69,8.43,3.66c1.58,3.68,0.69,8.1-4.08,17.4%0A%09C35,53.8,32.28,58.36,32.34,64.2c0.07,7.43,3.32,14.63,9.89,23.02s8.8,9.5,9.61,10.51s2.6,5.66,4.75,7.68%0A%09c3.8,3.56,8.25,3.66,10.68,2.75s4.58-4.36,4.58-4.36s5.21,0.55,8.14,0.14c2.93-0.4,8.69-1.34,14.78-6.71%0A%09c5.81-5.12,9.13-14.64,9.13-14.64s8.45-13.11,9.26-15.73s-1.41-2.33-2.72-2.02c-0.82,0.19-5.62,1.1-10.15,1.39%0A%09C98.27,66.36,87.04,61.7,86.98,61.81z'/%3E%3Cpath style='fill:%23FE6011;' d='M33.15,13.85c0,0,0.01-3.73-0.18-5.33c-0.22-1.9-0.61-2.4-1.36-2.72c-0.91-0.39-3.05,0-4,2.35%0A%09c-0.69,1.68-2.05,4.17-2.38,4.55c-0.33,0.38-1.87,0.89-4.1,1.45c-2.67,0.67-4.13,0.94-4.98,1.61c-1.13,0.88-1.8,2.74-1.4,4.01%0A%09c0.26,0.82,2.1,1.03,4.56,1.39c2.61,0.38,10.88,1.99,11.7,1.84s3.76-1.79,3.98-3.94C35.17,17.46,33.2,14.76,33.15,13.85z'/%3E%3C/svg%3E">
+<!--icon-->
+<!--styles: the printer settings page's own, put in by the host (one look everywhere, docs/design.md)-->
 <style>
-    :root { --bg: #1a1a1a; --card: #2d2d2d; --item: #3d3d3d; --hover: #4d4d4d; --accent: #4fc3f7; --text: #e0e0e0; --muted: #888; --success: #81c784; --error: #e57373; --warning: #ff9800; }
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 20px 16px; }
-    .page { max-width: 1100px; margin: 0 auto; }
-    h1 { color: var(--accent); margin: 0 0 16px; font-size: 24px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-    h1 small { color: var(--muted); font-size: 13px; font-weight: normal; }
-    .card { background: var(--card); border-radius: 12px; padding: 18px; }
-    .shell { display: flex; gap: 22px; align-items: flex-start; }
-    /* The tab list: Pushraker (these settings), then the printers */
-    .nav { flex: 0 0 200px; position: sticky; top: 12px; display: flex; flex-direction: column; gap: 4px; }
-    .tab { display: block; text-decoration: none; color: var(--muted); font-size: 14px; padding: 9px 12px; border-radius: 8px; border-left: 3px solid transparent; }
-    .tab:hover { background: var(--item); color: var(--text); }
-    .tab.on { background: var(--item); color: #fff; font-weight: 600; border-left-color: var(--accent); }
-    .nav-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin: 12px 12px 2px; }
-    .acc .tab::after { content: "▸"; float: right; color: var(--muted); }
-    .main { flex: 1 1 auto; min-width: 0; }
-    .section { font-size: 16px; font-weight: 600; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: baseline; }
-    .section + .hint { margin-top: -6px; }
-    .block { margin-bottom: 26px; }
-    .hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
-    .pr { border: 1px solid #444; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
-    .pr-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
-    .pr a.name { color: var(--accent); font-weight: 600; font-size: 16px; text-decoration: none; }
-    .muted { color: var(--muted); font-size: 13px; }
-    .ok { color: var(--success); } .bad { color: var(--error); } .warn { color: var(--warning); }
-    button, .btn { background: var(--item); color: var(--text); border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; text-decoration: none; display: inline-block; }
-    button:hover, .btn:hover { background: var(--hover); }
-    button.go { background: #2e7d32; color: #fff; }
-    button:disabled { opacity: .5; cursor: default; }
-    input, select { background: var(--bg); color: var(--text); border: 1px solid #555; border-radius: 6px; padding: 8px; font: inherit; font-size: 14px; width: 100%; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
-    label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 4px; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
-    .msg { font-size: 13px; }
-    details { margin-top: 10px; } summary { cursor: pointer; color: var(--accent); font-size: 14px; }
-    .macros { margin-top: 10px; padding: 10px; border-radius: 6px; background: #262626; font-size: 14px; }
-    pre, .console { white-space: pre-wrap; font-size: 12px; max-height: 300px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 6px; margin: 8px 0 0; font-family: ui-monospace, Menlo, monospace; }
-    .result { margin-top: 10px; padding: 10px 12px; border-radius: 6px; background: #262626; font-size: 14px; }
-    .found { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #3a3a3a; }
-    .found:last-child { border-bottom: 0; }
-    .narrow { max-width: 320px; }
-    a { color: var(--accent); }
-    select.found-on { color: var(--accent); }
-    select.found-on option { color: var(--text); }
-    input[readonly] { color: var(--muted); border-style: dashed; }
-    .savebar { position: sticky; bottom: 0; background: var(--card); padding: 12px 0 2px; margin-top: 8px; border-top: 1px solid #3a3a3a; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); margin-top: 8px; }
-    .check input { width: auto; }
-    .pending { border-style: dashed; }
-    progress { width: 160px; height: 8px; accent-color: var(--accent); }
-    .badge { font-size: 12px; color: var(--warning); margin-left: 8px; font-weight: normal; }
-    .gone { opacity: .5; text-decoration: line-through; }
-    .tip { display: inline-flex; width: 16px; height: 16px; border: 1px solid #777; border-radius: 50%; color: #aaa; font-size: 11px; font-weight: 700; align-items: center; justify-content: center; cursor: help; position: relative; margin-left: 6px; vertical-align: middle; text-transform: none; letter-spacing: 0; }
-    .tip:hover::after, .tip:focus::after { content: attr(data-tip); position: absolute; left: 50%; top: 22px; transform: translateX(-50%); width: max-content; max-width: 260px; background: #111; color: var(--text); border: 1px solid #555; border-radius: 6px; padding: 8px 10px; font-size: 13px; font-weight: normal; line-height: 1.35; z-index: 20; white-space: normal; }
-    .guide { font-size: 13px; font-weight: 500; text-decoration: none; }
-    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-    .modal .box { background: var(--card); border-radius: 12px; padding: 18px; width: 100%; max-width: 560px; max-height: 90vh; overflow: auto; }
-    .modal h2 { margin: 0 0 10px; font-size: 18px; }
-    .modal p { font-size: 14px; margin: 0 0 10px; }
-    .rep { font-size: 14px; margin: 4px 0; }
-    @media (max-width: 700px) {
-        .shell { display: block; }
-        .nav { position: static; flex-direction: row; overflow-x: auto; gap: 6px; margin-bottom: 12px; padding-bottom: 4px; }
-        .nav-label { display: none; }
-        .tab { flex: 0 0 auto; border-left: 0; border-radius: 18px; padding: 7px 14px; background: var(--item); white-space: nowrap; }
-        .tab.on { background: var(--accent); color: #111; }
-        .acc .tab::after { content: ""; }
-        .grid { grid-template-columns: 1fr; }
-        .card { padding: 14px; }
-    }
-</style></head>
-<body><div class="page">
-<h1><span>pushraker</span><small id="ver"></small></h1>
-<div class="card"><div class="shell">
-<nav class="nav" id="nav" aria-label="Settings"></nav>
-<div class="main">
+    .hm-pending { border-style: dashed !important; }
+    .hm-gone b { text-decoration: line-through; opacity: .6; }
+    .hm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .hm-row .nt-input { flex: 1 1 220px; }
+    .hm-narrow { max-width: 320px; }
+    select.hm-found { color: var(--accent); }
+    select.hm-found option { color: var(--text); }
+    .nt-input[readonly] { color: var(--muted); border-style: dashed; }
+    .hm-msg { font-size: 13px; margin-top: 8px; }
+    .hm-msg.err { color: var(--error); } .hm-msg.warn { color: var(--warning); }
+    progress { width: 140px; height: 8px; accent-color: var(--accent); }
+    .hm-sec { margin-top: 26px; }
+    .hm-sec:first-child { margin-top: 0; }
+    .hm-third { margin-top: 26px; }
+    .hm-third .px-warn { margin: 10px 0 0; }
+    .hm-rep { font-size: 14px; margin: 4px 0; }
+    .hm-rep.ok { color: var(--success); } .hm-rep.err { color: var(--error); } .hm-rep.warn { color: var(--warning); }
+    details.hm-auth { margin-top: 10px; } details.hm-auth summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+    .hm-chk { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 8px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1><span>pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#standalone-off-the-printer" target="_blank" rel="noopener">Guide</a><span id="ver"></span></small></h1>
+<div class="card">
+<div class="nt">
+<div class="tb-shell">
+    <nav class="tb-nav" id="tb-nav" aria-label="Settings">
+        <div class="tb-navin" id="tb-navin" role="tablist"></div>
+        <span class="tb-less" aria-hidden="true">‹</span><span class="tb-more" aria-hidden="true">›</span>
+    </nav>
+    <div class="tb-main">
 
-<div class="block">
-    <div class="section">Printers</div>
-    <div id="list">Loading…</div>
-</div>
-
-<div class="block">
-    <div class="section"><span>Add a printer</span><a class="guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#standalone-off-the-printer" target="_blank" rel="noopener">Guide</a></div>
-    <div class="row" style="margin-top:0">
-        <select id="pick" class="narrow" aria-label="Printer">
-            <option value="manual">Manually enter IP address</option>
-        </select>
-        <button id="scan">Scan</button>
-        <span class="msg muted" id="scanmsg" role="status"></span>
-        <progress id="scanbar" max="100" value="0" hidden></progress>
-    </div>
-    <div class="grid" style="margin-top:14px">
-        <div><label for="addr">IP address</label>
-            <input id="addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal"></div>
-        <div><label for="name">Name <span class="tip" tabindex="0" data-tip="How pushraker identifies this printer: in its notifications and on these pages.">?</span></label><input id="name" placeholder="U1 Martha"></div>
-    </div>
-    <details id="auth"><summary>Authentication</summary>
-        <div class="grid" style="margin-top:8px">
-            <div><label for="key">API key <span class="tip" tabindex="0" data-tip="Only if the printer asks for one. In Fluidd or Mainsail: Settings › Authorization.">?</span></label><input id="key" autocomplete="off"></div>
-            <div></div>
-            <div><label for="user">User name</label><input id="user" autocomplete="off"></div>
-            <div><label for="pass">Password</label><input id="pass" type="password" autocomplete="off"></div>
+    <div class="tb-panel" data-panel="printers">
+        <div class="hm-sec">
+            <div class="nt-section">Printers</div>
+            <div id="list"><div class="pr-loading">Loading…</div></div>
         </div>
-    </details>
-    <div class="row"><button id="add">Add printer</button></div>
-    <div id="addout"></div>
+
+        <div class="hm-sec">
+            <div class="nt-section">Add a printer<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#standalone-off-the-printer" target="_blank" rel="noopener">Guide</a></div>
+            <div class="hm-row">
+                <select class="nt-input hm-narrow" id="pick" aria-label="Printer"><option value="manual">Manually enter IP address</option></select>
+                <button type="button" class="btn btn-secondary" id="scan">Scan</button>
+                <progress id="scanbar" max="100" value="0" hidden></progress>
+                <span class="pr-status" id="scanmsg" role="status"></span>
+            </div>
+            <div class="nt-grid" style="margin:12px 0 0">
+                <div class="nt-field"><label for="addr">IP address</label><input class="nt-input" id="addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"></div>
+                <div class="nt-field"><label for="name">Name <button type="button" class="nt-i pr-info" data-info="How pushraker identifies this printer: in its notifications and on these pages." aria-label="About">?</button></label><input class="nt-input" id="name" placeholder="U1 Martha" style="font-family:inherit"></div>
+            </div>
+            <details class="hm-auth" id="auth"><summary>Authentication</summary>
+                <div class="nt-grid" style="margin:10px 0 0">
+                    <div class="nt-field"><label for="key">API key <button type="button" class="nt-i pr-info" data-info="Only if the printer asks for one. In Fluidd or Mainsail: Settings › Authorization." aria-label="About">?</button></label><input class="nt-input" id="key" autocomplete="off"></div>
+                    <div></div>
+                    <div class="nt-field"><label for="user">User name</label><input class="nt-input" id="user" autocomplete="off"></div>
+                    <div class="nt-field"><label for="pass">Password</label><input class="nt-input" id="pass" type="password" autocomplete="off"></div>
+                </div>
+            </details>
+            <div class="hm-row" style="margin-top:12px"><button type="button" class="btn btn-secondary" id="add">Add printer</button></div>
+            <div id="addout"></div>
+        </div>
+
+        <div class="hm-sec">
+            <div class="nt-section">pushraker port <button type="button" class="nt-i pr-info" id="porttip" data-info="The port these pages and the incoming webhooks are on." aria-label="About">?</button></div>
+            <input class="nt-input hm-narrow" id="port" type="number" min="1024" max="65535" aria-label="pushraker port">
+        </div>
+
+        <div class="hm-sec">
+            <div class="nt-section">pushraker password</div>
+            <label class="hm-chk"><input type="checkbox" id="pwuse"> Use a password</label>
+            <input class="nt-input hm-narrow" id="pw" type="password" autocomplete="new-password" aria-label="pushraker password">
+            <form method="post" action="/logout" id="logout" style="margin:10px 0 0" hidden><button class="btn btn-secondary">Log out</button></form>
+        </div>
+    </div>
+
+    <div class="tb-panel" data-panel="plugins" style="display:none">
+        <div class="nt-section">Plugins<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
+        <div id="px-list"><div class="pr-loading">Loading…</div></div>
+        <div class="hm-third">
+            <div class="nt-section">Third-party plugins</div>
+            <div class="hm-row"><input class="nt-input" id="px-url" placeholder="https://github.com/someone/their-plugin" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-secondary" id="px-add">Add</button></div>
+            <p class="px-warn">Only add plugins you trust.</p>
+            <div id="px-msg" class="hm-msg"></div>
+        </div>
+    </div>
+
+    </div>
+</div>
+</div>
+<div class="pr-actions">
+    <span class="pr-save-wrap"><button type="button" class="btn btn-save" id="save" disabled>Save &amp; Apply</button></span>
+    <button type="button" class="btn btn-secondary" id="discard" disabled>Discard changes</button>
+    <span class="pr-status" id="savemsg" role="status"></span>
+</div>
+</div>
 </div>
 
-<div class="block">
-    <div class="section"><span>pushraker port <span class="tip" tabindex="0" id="porttip" data-tip="The port these pages and the incoming webhooks are on.">?</span></span></div>
-    <input id="port" type="number" min="1024" max="65535" class="narrow" aria-label="pushraker port">
+<!-- ⚠️ before anything destructive: the red button works after 5 seconds -->
+<div class="pr-modal pr-discard" id="cf" role="alertdialog" aria-labelledby="cf-title">
+    <div class="pr-modal-box">
+        <h3 id="cf-title"></h3>
+        <p id="cf-text"></p>
+        <div id="cf-extra"></div>
+        <div class="pr-buttons">
+            <button type="button" class="btn btn-discard" id="cf-yes" disabled></button>
+            <button type="button" class="btn btn-keep" id="cf-no">Keep</button>
+        </div>
+    </div>
 </div>
-
-<div class="block">
-    <div class="section">pushraker password</div>
-    <label class="check" style="margin:0 0 8px"><input type="checkbox" id="pwuse"> Use a password</label>
-    <input id="pw" type="password" class="narrow" autocomplete="new-password" aria-label="pushraker password">
-    <form method="post" action="/logout" id="logout" style="margin:10px 0 0" hidden><button>Log out</button></form>
+<!-- Adding a printer: its macros, with the user's say-so -->
+<div class="pr-modal" id="mq" role="dialog" aria-labelledby="mq-title">
+    <div class="pr-modal-box">
+        <h3 id="mq-title"></h3>
+        <p id="mq-text"></p>
+        <div class="pr-buttons">
+            <button type="button" class="btn btn-save" id="mq-yes" style="margin-left:0">Add macros</button>
+            <button type="button" class="btn btn-secondary" id="mq-no">Skip for now</button>
+        </div>
+    </div>
 </div>
-
-<div class="savebar"><button class="go" id="save" disabled>Save &amp; Apply</button><button id="discard" disabled>Discard changes</button><span class="msg" id="savemsg" role="status"></span></div>
-
-</div></div></div>
+<!-- Save & Apply: one console, then a report -->
+<div class="pr-modal pr-run" id="run" role="dialog" aria-labelledby="run-title">
+    <div class="pr-modal-box">
+        <h3 id="run-title">Saving</h3>
+        <div class="pr-console" id="con"></div>
+        <div id="rep"></div>
+        <div class="pr-buttons"><button type="button" class="btn btn-secondary" id="run-close" disabled>Close</button></div>
+    </div>
 </div>
-<div class="modal" id="modal" hidden><div class="box" id="mbox" role="dialog" aria-modal="true"></div></div>
+<div class="pr-tip" id="tip" role="tooltip"></div>
+
 <script>
 const el = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/porting-guide.md';
-let state = {harnesses: [], printers: [], port: 0, password: false, docker: false};
-// Changes wait here until Save & Apply: printers to add, printers to remove
-let pending = [], removing = new Set();
+const HARNESS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/porting-guide.md';
+const MACROS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros';
+const TAB_KEY = 'pushraker-home-tab';
+let state = {printers: [], harnesses: [], port: 0, password: false, docker: false};
+let plugins = [];
+// Waiting for Save & Apply: printers to add and remove, plugin changes
+let pending = [], removing = new Set(), pxPending = [];
 async function api(path, method, body) {
     const r = await fetch(path, {method: method || 'GET', headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error((d.error && d.error.message) || ('HTTP ' + r.status));
     return d;
 }
-function nav(printers) {
-    el('nav').innerHTML = '<a class="tab on" href="/">Pushraker</a>' + (printers.length ? '<div class="nav-label">Printers</div>' : '') +
-        printers.map(p => `<div class="acc"><a class="tab" href="/p/${encodeURIComponent(p.id)}/">${esc(p.name)}</a></div>`).join('');
+
+// ---- tooltips (the round ?) -------------------------------------------
+const tip = el('tip');
+let tipOn = null;
+document.addEventListener('click', e => {
+    const b = e.target.closest('.pr-info');
+    if (!b) { if (!e.target.closest('.pr-tip')) { tip.style.display = 'none'; tipOn = null; } return; }
+    e.preventDefault();
+    if (tipOn === b) { tip.style.display = 'none'; tipOn = null; return; }
+    tip.textContent = b.dataset.info;
+    tip.style.display = 'block';
+    const r = b.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    tip.style.top = (r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+    tipOn = b;
+});
+
+// ---- the tab list: Pushraker (Printers, Plugins), then the printers ----
+function showTab(k) {
+    document.querySelectorAll('.tb-tab[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === k));
+    document.querySelectorAll('.tb-panel').forEach(p => { p.style.display = p.dataset.panel === k ? '' : 'none'; });
+    try { localStorage.setItem(TAB_KEY, k); } catch (e) { /* private window */ }
+    if (k === 'plugins') loadPlugins();
 }
+function nav() {
+    const n = el('tb-navin');
+    const on = document.querySelector('.tb-tab.on[data-tab]');
+    n.innerHTML = `<div class="tb-acc open here"><a class="tb-acc-head" href="/" id="hm-head">Pushraker</a><div class="tb-acc-body">
+<button type="button" class="tb-tab" role="tab" data-tab="printers">Printers</button>
+<button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button></div></div>` +
+        (state.printers.length ? '<div class="tb-label">Printers</div>' : '') +
+        [...state.printers].sort((a, b) => a.name.localeCompare(b.name)).map(p =>
+            `<div class="tb-acc"><a class="tb-acc-head" data-go href="/p/${encodeURIComponent(p.id)}/">${esc(p.name)}</a></div>`).join('');
+    el('hm-head').onclick = e => { e.preventDefault(); e.target.parentNode.classList.toggle('open'); };
+    n.querySelectorAll('.tb-tab[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+    let first = on ? on.dataset.tab : 'printers';
+    if (!on) { try { first = localStorage.getItem(TAB_KEY) || 'printers'; } catch (e) { /* private */ } }
+    if (location.hash === '#plugins') first = 'plugins';
+    showTab(first === 'plugins' ? 'plugins' : 'printers');
+}
+// Leaving with unsaved changes: the house modal, not the browser's prompt
+let leaving = false;
+document.addEventListener('click', async e => {
+    const a = e.target.closest('a[data-go]');
+    if (!a || !anyChange()) return;
+    e.preventDefault();
+    if (await confirmBox('⚠️ Discard changes?', 'The changes on this page will not be kept.', 'Discard changes')) { leaving = true; location.href = a.href; }
+});
+window.addEventListener('beforeunload', e => { if (!leaving && anyChange()) { e.preventDefault(); e.returnValue = ''; } });
+
+// ⚠️ confirm: the red button works after 5 seconds; Keep has the focus
+function confirmBox(title, text, yesText, extra) {
+    return new Promise(resolve => {
+        const box = el('cf'), yes = el('cf-yes'), no = el('cf-no');
+        el('cf-title').textContent = title;
+        el('cf-text').textContent = text;
+        el('cf-extra').textContent = '';
+        if (extra) el('cf-extra').append(extra);
+        let left = 5, timer = null;
+        const tick = () => {
+            yes.disabled = left > 0;
+            yes.textContent = left > 0 ? `${yesText} (${left})` : yesText;
+            if (left-- > 0) timer = setTimeout(tick, 1000);
+        };
+        const done = v => { clearTimeout(timer); document.removeEventListener('keydown', escKey); box.classList.remove('open'); resolve(v); };
+        const escKey = e => { if (e.key === 'Escape') done(false); };
+        yes.onclick = () => { if (!yes.disabled) done(true); };
+        no.onclick = () => done(false);
+        box.onclick = e => { if (e.target === box) done(false); };
+        document.addEventListener('keydown', escKey);
+        box.classList.add('open');
+        no.focus();
+        tick();
+    });
+}
+
+// ---- printers -----------------------------------------------------------
 async function load() {
-    const d = await api('/api/printers');
-    state = d;
-    el('ver').textContent = 'standalone ' + d.version;
-    nav(d.printers);
+    state = await api('/api/printers');
+    el('ver').textContent = 'standalone ' + state.version;
+    nav();
     resetSettings();
     render();
 }
 function resetSettings() {
     el('port').value = state.port;
     el('port').disabled = state.docker;
-    el('porttip').dataset.tip = state.docker
+    el('porttip').dataset.info = state.docker
         ? 'The port these pages and the incoming webhooks are on. In Docker, set it in your docker run command: the first number of -p 4665:4665.'
         : 'The port these pages and the incoming webhooks are on.';
     el('pwuse').checked = state.password;
@@ -175,30 +255,67 @@ function pwField() {
     if (!on) el('pw').value = '';
     el('pw').placeholder = !on ? 'None' : (state.password ? 'Unchanged' : 'Password');
 }
-// The printer list: saved printers, then the ones waiting for Save & Apply
+const harnessOf = p => p.harness && p.harness !== 'generic' ? p.harness : '';
+const shortUrl = u => (u || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
 function render() {
     const list = el('list');
-    if (!state.printers.length && !pending.length) { list.innerHTML = '<p class="muted">None yet.</p>'; return; }
-    list.innerHTML = '';
+    if (!state.printers.length && !pending.length) { list.innerHTML = '<div class="px-empty">None yet.</div>'; return; }
+    list.textContent = '';
     for (const p of state.printers) {
         const gone = removing.has(p.id);
-        const div = document.createElement('div');
-        div.className = 'pr';
-        const st = p.connected ? '<span class="ok">Connected</span>' : `<span class="bad">Not connected</span>${p.error ? ' · ' + esc(p.error) : ''}`;
-        div.innerHTML = `<div class="pr-top"><div class="${gone ? 'gone' : ''}"><a class="name" href="/p/${encodeURIComponent(p.id)}/">${esc(p.name)}</a>${gone ? '<span class="badge">Removed when you save</span>' : ''}<div class="muted">${p.model ? esc(p.model) + ' · ' : ''}${esc(p.url)} · ${st}</div></div><div class="row" style="margin:0"><a class="btn" href="/p/${encodeURIComponent(p.id)}/">Settings</a><button data-rm>${gone ? 'Undo' : 'Remove'}</button></div></div>`;
-        div.querySelector('[data-rm]').onclick = () => { gone ? removing.delete(p.id) : removing.add(p.id); render(); dirty(); };
-        list.append(div);
+        const row = document.createElement('div');
+        row.className = 'px-row' + (gone ? ' hm-pending hm-gone' : '');
+        const st = p.connected ? '<span class="px-tag use">Connected</span>' : '<span class="px-tag err">Not connected</span>';
+        row.innerHTML = `<div><b>${esc(p.name)}</b>${st}${gone ? '<span class="px-tag">Removed when you save</span>' : ''}<small>${esc(p.model || 'Klipper printer')} · ${esc(shortUrl(p.url))}${!p.connected && p.error ? ' · ' + esc(p.error) : ''}</small></div>
+<div class="hm-row"><a class="btn btn-secondary" data-go href="/p/${encodeURIComponent(p.id)}/">Settings</a><button type="button" class="btn btn-secondary" data-rm>${gone ? 'Undo' : 'Remove'}</button></div>`;
+        row.querySelector('[data-rm]').onclick = async () => {
+            if (gone) { removing.delete(p.id); render(); dirty(); return; }
+            if (await askRemove(p)) { removing.add(p.id); render(); dirty(); }
+        };
+        list.append(row);
     }
     pending.forEach((q, i) => {
-        const div = document.createElement('div');
-        div.className = 'pr pending';
-        div.innerHTML = `<div class="pr-top"><div><span class="name" style="font-weight:600;font-size:16px">${esc(q.name)}</span><span class="badge">Added when you save</span><div class="muted">${esc(q.model || 'Klipper printer')} · ${esc(q.address)}${q.error ? ' · <span class="bad">' + esc(q.error) + '</span>' : ''}</div></div><div class="row" style="margin:0"><button disabled>Settings</button><button data-rm>Remove</button></div></div>`;
-        div.querySelector('[data-rm]').onclick = () => { pending.splice(i, 1); fillPick(); render(); dirty(); };
-        list.append(div);
+        const row = document.createElement('div');
+        row.className = 'px-row hm-pending';
+        row.innerHTML = `<div><b>${esc(q.name)}</b><span class="px-tag">Added when you save</span><small>${esc(q.model || 'Klipper printer')} · ${esc(q.address)}${q.error ? ' · <span style="color:var(--error)">' + esc(q.error) + '</span>' : ''}</small></div>
+<div class="hm-row"><button type="button" class="btn btn-secondary" disabled>Settings</button><button type="button" class="btn btn-secondary" data-rm>Remove</button></div>`;
+        row.querySelector('[data-rm]').onclick = () => { pending.splice(i, 1); fillPick(); render(); dirty(); };
+        list.append(row);
     });
 }
-// IP addresses only (a port may follow): a name often doesn't resolve
-// from where pushraker runs
+// Remove: a backup first if wanted; its harness goes with the last printer
+// that uses it
+function askRemove(p) {
+    const extra = document.createElement('div');
+    extra.style.margin = '-8px 0 18px';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-secondary';
+    b.textContent = 'Download a backup';
+    const m = document.createElement('div');
+    m.className = 'hm-msg';
+    b.onclick = async () => {
+        b.disabled = true;
+        try {
+            const d = await api(`/p/${encodeURIComponent(p.id)}/server/pushraker/backup`, 'POST', {how: 'download'});
+            const blob = new Blob([JSON.stringify(d.result.backup, null, 2)], {type: 'application/json'});
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = d.result.name;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            m.className = 'hm-msg';
+            m.textContent = '✓ ' + d.result.name;
+        } catch (e) { m.className = 'hm-msg err'; m.textContent = e.message; }
+        b.disabled = false;
+    };
+    extra.append(b, m);
+    const h = harnessOf(p);
+    const last = h && !state.printers.some(x => x.id !== p.id && !removing.has(x.id) && harnessOf(x) === h);
+    const text = 'Its notification settings are deleted.' + (last ? ` The ${p.harness_name || h} harness is removed too: no other printer uses it.` : '');
+    return confirmBox(`⚠️ Remove ${p.name}?`, text, 'Remove', extra);
+}
+// IP addresses only (a port may follow)
 function ipOk(a) {
     const portOk = p => p === undefined || (+p >= 1 && +p <= 65535);
     let m = a.match(/^((?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})(?::(\d{1,5}))?$/);
@@ -207,46 +324,37 @@ function ipOk(a) {
     if (m) return m[1].includes(':') && portOk(m[2]);
     return /^[0-9a-fA-F:]+$/.test(a) && a.split(':').length > 2;
 }
-function auth() {
-    return {address: el('addr').value.trim(), api_key: el('key').value.trim(), username: el('user').value.trim(), password: el('pass').value};
-}
-function bad(msg) { el('addout').innerHTML = `<div class="result bad">✗ ${msg}</div>`; }
-// Add printer: checks the printer answers, then puts it in the list to be
-// added on Save & Apply
+const auth = () => ({address: el('addr').value.trim(), api_key: el('key').value.trim(), username: el('user').value.trim(), password: el('pass').value});
+function addMsg(html, cls) { el('addout').innerHTML = html ? `<div class="hm-msg ${cls === undefined ? 'err' : cls}">${html}</div>` : ''; }
+// Add printer: checks it answers, then lists it to be added on Save & Apply
 el('add').onclick = async () => {
-    const address = el('addr').value.trim(), name = el('name').value.trim();
-    if (!ipOk(address)) return bad('Enter the printer\'s IP address, like 192.168.1.50 (add :port if it isn\'t on a usual one)');
-    if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
-        return bad('There\'s already a printer called ' + esc(name));
+    const address = el('addr').value.trim(), typed = el('name').value.trim();
+    if (!ipOk(address)) return addMsg('✗ Enter the printer\'s IP address, like 192.168.1.50 (add :port if it isn\'t on a usual one)');
     el('add').disabled = true;
-    el('addout').innerHTML = '<div class="result muted">Checking the printer…</div>';
+    addMsg('Checking the printer…', '');
     let r;
     try { r = await api('/api/probe', 'POST', auth()); }
-    catch (e) { el('add').disabled = false; return bad(esc(e.message)); }
+    catch (e) { el('add').disabled = false; return addMsg('✗ ' + esc(e.message)); }
     el('add').disabled = false;
-    if (!r.found) return bad(esc(r.error || 'No printer there'));
-    if (r.login) { el('auth').open = true; return bad('This printer needs authentication: an API key, or a user name and password'); }
-    const q = Object.assign(auth(), {name: name || r.model || r.hostname || address, model: r.model || '', harness: '', macros: null});
-    if (!r.harness && el('hsel')) q.harness = el('hsel').value;
-    pending.push(q);
-    el('addout').innerHTML = r.harness ? '' : `<div class="result"><span class="warn">No printer harness found for this model.</span> It's added as a plain Klipper printer. <a href="${GUIDE}" target="_blank" rel="noopener">Make a harness</a></div>`;
-    el('addr').value = el('name').value = el('key').value = el('user').value = el('pass').value = '';
+    if (!r.found) return addMsg('✗ ' + esc(r.error || 'No printer there'));
+    if (r.login) { el('auth').open = true; return addMsg('✗ This printer needs authentication: an API key, or a user name and password'); }
+    const name = typed || r.model || r.hostname || address;
+    if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
+        return addMsg('✗ There\'s already a printer called ' + esc(name) + ': give this one another name');
+    pending.push(Object.assign(auth(), {name, model: r.model || '', harness: '', macros: false}));
+    addMsg(r.harness ? '' : `No printer harness found for this model. It's added as a plain Klipper printer. <a href="${HARNESS_GUIDE}" target="_blank" rel="noopener">Make a harness</a>`, 'warn');
+    for (const id of ['addr', 'name', 'key', 'user', 'pass']) el(id).value = '';
     fillPick();
     render(); dirty();
 };
 // The dropdown: "Manually enter IP address" until a scan finds printers;
-// then "Found printers…" (blue) over the list, with "Manually enter IP
-// address" still last. A found printer fills the IP address (locked to
-// it) and the name.
+// then "Found printers…" (blue) over the list, manual entry still last
 let scanned = [];
-function taken(f) {
-    const a = f.address;
-    return pending.some(q => q.address === a) || state.printers.some(p => (p.url || '').replace(/^https?:\/\//, '').replace(/:\d+$/, '') === a);
-}
+const bareHost = u => (u || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
+const taken = f => pending.some(q => bareHost(q.address) === f.address) || state.printers.some(p => bareHost(p.url) === f.address);
 function fillPick() {
-    const pick = el('pick');
     const live = scanned.map((f, i) => [f, i]).filter(([f]) => !taken(f));
-    pick.innerHTML = live.length
+    el('pick').innerHTML = live.length
         ? '<option value="" disabled selected hidden>Found printers…</option>' +
           live.map(([f, i]) => `<option value="${i}">${esc(f.hostname || f.address)} (${esc(f.model || (f.login ? 'needs authentication' : 'Klipper printer'))})</option>`).join('') +
           '<option value="manual">Manually enter IP address</option>'
@@ -255,8 +363,8 @@ function fillPick() {
 }
 function pickChanged(user) {
     const v = el('pick').value, addr = el('addr');
-    el('pick').classList.toggle('found-on', v === '');
-    el('addout').innerHTML = '';
+    el('pick').classList.toggle('hm-found', v === '');
+    if (user) addMsg('');
     if (v === '' || v === 'manual') {
         addr.readOnly = false;
         if (user && v === 'manual') { addr.value = ''; el('name').value = ''; addr.focus(); }
@@ -271,12 +379,12 @@ function pickChanged(user) {
 el('pick').onchange = () => pickChanged(true);
 el('scan').onclick = async () => {
     el('scan').disabled = true;
-    el('scan').textContent = 'Scanning…';
     el('scanmsg').textContent = '';
+    el('scanbar').value = 0;
+    el('scanbar').hidden = false;
     try {
         const d = await api('/api/scan', 'POST', {});
         let j;
-        el('scanbar').hidden = false;
         for (;;) {
             j = await api('/api/jobs/' + d.job);
             const pr = j.progress || {};
@@ -294,57 +402,120 @@ el('scan').onclick = async () => {
     } catch (e) { el('scanmsg').textContent = e.message; }
     el('scanbar').hidden = true;
     el('scan').disabled = false;
-    el('scan').textContent = 'Scan';
 };
-// Save & Apply / Discard changes: enabled once anything waits
-function dirty() {
+
+// ---- plugins ------------------------------------------------------------
+async function loadPlugins() {
+    try { plugins = (await api('/api/plugins')).plugins; renderPlugins(); }
+    catch (e) { el('px-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; }
+}
+function renderPlugins() {
+    const list = el('px-list');
+    list.textContent = '';
+    const rows = plugins.concat(pxPending.filter(a => a.action === 'repo').map(a => ({id: a.url, name: a.url, third_party: true, installed: false, in_use: [], repo: true})));
+    if (!rows.length) { list.innerHTML = '<div class="px-empty">None available.</div>'; return; }
+    for (const x of rows) {
+        const w = x.repo ? pxPending.find(a => a.action === 'repo' && a.url === x.id) : pxPending.find(a => a.id === x.id);
+        const row = document.createElement('div');
+        row.className = 'px-row' + (w ? ' hm-pending' : '');
+        const tags = (x.third_party ? '<span class="px-tag">Third party</span>' : '') +
+            (x.error ? '<span class="px-tag err">Failed</span>' : x.in_use.length ? '<span class="px-tag use">In use</span>' : x.installed ? '<span class="px-tag">Installed</span>' : '') +
+            (w ? `<span class="px-tag">${w.action === 'remove' ? 'Removed' : 'Added'} when you save</span>` : '');
+        const sub = [x.description, x.in_use.length ? 'Used by ' + x.in_use.join(', ') : '', x.error || ''].filter(Boolean).map(esc).join(' · ');
+        const link = x.url && !x.repo ? `${sub ? ' · ' : ''}<a href="${esc(x.url)}" target="_blank" rel="noopener">Project page</a>` : '';
+        row.innerHTML = `<div><b>${esc(x.name)}</b>${tags}<small>${sub}${link}</small></div>`;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-secondary';
+        b.textContent = w ? 'Undo' : x.installed ? 'Remove' : 'Install';
+        b.onclick = async () => {
+            if (w) { pxPending = pxPending.filter(a => a !== w); renderPlugins(); dirty(); return; }
+            if (x.installed && !await confirmBox(`⚠️ Remove ${x.name}?`, x.in_use.length ? `${x.in_use.join(', ')} use${x.in_use.length > 1 ? '' : 's'} it: it's downloaded again when ${x.in_use.length > 1 ? 'they reconnect' : 'it reconnects'}.` : 'It\'s deleted from this computer.', 'Remove')) return;
+            pxPending.push({action: x.installed ? 'remove' : 'install', id: x.id, name: x.name});
+            renderPlugins(); dirty();
+        };
+        row.append(b);
+        list.append(row);
+    }
+}
+el('px-add').onclick = () => {
+    const url = el('px-url').value.trim();
+    el('px-msg').textContent = '';
+    if (!/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/?$/.test(url)) { el('px-msg').className = 'hm-msg err'; el('px-msg').textContent = 'A GitHub repository\'s address, like https://github.com/someone/their-plugin'; return; }
+    pxPending.push({action: 'repo', url});
+    el('px-url').value = '';
+    renderPlugins(); dirty();
+};
+
+// ---- Save & Apply / Discard changes ---------------------------------------
+function settingsChanged() {
     const portChanged = !el('port').disabled && el('port').value !== String(state.port);
     const pwChanged = el('pwuse').checked !== state.password || !!el('pw').value;
-    const any = portChanged || pwChanged || pending.length > 0 || removing.size > 0;
-    el('save').disabled = el('discard').disabled = !any;
     return {portChanged, pwChanged};
 }
+function anyChange() {
+    const {portChanged, pwChanged} = settingsChanged();
+    return portChanged || pwChanged || pending.length > 0 || removing.size > 0 || pxPending.length > 0;
+}
+function dirty() { el('save').disabled = el('discard').disabled = !anyChange(); }
 for (const id of ['port', 'pw']) el(id).addEventListener('input', dirty);
 el('pwuse').addEventListener('change', () => { pwField(); if (el('pwuse').checked) el('pw').focus(); dirty(); });
-el('discard').onclick = () => {
-    pending = []; removing = new Set();
-    el('addout').innerHTML = ''; el('savemsg').textContent = '';
-    resetSettings(); fillPick(); render();
+el('discard').onclick = async () => {
+    if (!anyChange() || !await confirmBox('⚠️ Discard changes?', 'The changes on this page will not be kept.', 'Discard changes')) return;
+    pending = []; removing = new Set(); pxPending = [];
+    addMsg(''); el('savemsg').textContent = '';
+    resetSettings(); fillPick(); render(); renderPlugins();
 };
-function modal(html) { el('mbox').innerHTML = html; el('modal').hidden = false; }
-function closeModal() { el('modal').hidden = true; }
-// Asks, for each printer being added, whether to add the macros
-async function askMacros(q) {
+// Each printer being added: whether to add its macros
+function askMacros(q) {
     return new Promise(resolve => {
-        modal(`<h2>Adding printer ${esc(q.name)}</h2>
-<p>${esc(q.model || 'This printer')} requires added macros to take a picture of completed or canceled prints. <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a></p>
-<div class="row"><button class="go" data-y>Add macros</button><button data-n>Skip for now</button></div>`);
-        el('mbox').querySelector('[data-y]').onclick = () => resolve(true);
-        el('mbox').querySelector('[data-n]').onclick = () => resolve(false);
+        el('mq-title').textContent = 'Adding printer ' + q.name;
+        el('mq-text').innerHTML = `${esc(q.model || 'This printer')} requires added macros to take a picture of completed or canceled prints. <a href="${MACROS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`;
+        const box = el('mq');
+        const done = v => { box.classList.remove('open'); resolve(v); };
+        el('mq-yes').onclick = () => done(true);
+        el('mq-no').onclick = () => done(false);
+        box.classList.add('open');
+        el('mq-yes').focus();
     });
 }
 el('save').onclick = async () => {
-    const {portChanged, pwChanged} = dirty();
+    const {portChanged, pwChanged} = settingsChanged();
     const pw = el('pw').value, pwOn = el('pwuse').checked;
-    if (pwChanged && pwOn && !state.password && !pw) { el('savemsg').className = 'msg bad'; el('savemsg').textContent = 'Enter a password, or untick Use a password'; return; }
+    if (pwChanged && pwOn && !state.password && !pw) { el('savemsg').textContent = 'Enter a password, or untick Use a password'; return; }
     el('save').disabled = el('discard').disabled = true;
     for (const q of pending) q.macros = await askMacros(q);
-    modal('<h2>Saving</h2><div class="console" id="con"></div><div id="rep"></div><div class="row" id="done" hidden><button class="go" id="close">Close</button></div>');
-    const con = el('con'), out = [];
+    const run = el('run'), con = el('con'), out = [], report = [];
+    el('rep').textContent = '';
+    el('run-close').disabled = true;
+    run.classList.add('open');
     const say = l => { out.push(l); con.textContent = out.join('\n'); con.scrollTop = con.scrollHeight; };
-    const report = [];
+    const rep = (cls, html) => report.push(`<div class="hm-rep ${cls}">${html}</div>`);
     if (pwChanged) {
         try {
-            if (pwOn && pw) { await api('/api/password', 'POST', {password: pw}); say('Password set'); report.push('<div class="rep ok">✓ Password on</div>'); }
-            else if (!pwOn) { await api('/api/password', 'POST', {password: ''}); say('Password off'); report.push('<div class="rep ok">✓ Password off</div>'); }
-        } catch (e) { say('Password: ' + e.message); report.push(`<div class="rep bad">✗ Password: ${esc(e.message)}</div>`); }
+            await api('/api/password', 'POST', {password: pwOn ? pw : ''});
+            say(pwOn ? 'Password set' : 'Password off');
+            rep('ok', pwOn ? '✓ Password on' : '✓ Password off');
+        } catch (e) { say('Password: ' + e.message); rep('err', '✗ Password: ' + esc(e.message)); }
     }
     for (const id of removing) {
         const p = state.printers.find(x => x.id === id);
-        try { await api('/api/printers/' + encodeURIComponent(id), 'DELETE'); say('Removed ' + p.name); report.push(`<div class="rep ok">✓ ${esc(p.name)} removed</div>`); }
-        catch (e) { say(`${p.name}: ${e.message}`); report.push(`<div class="rep bad">✗ ${esc(p.name)} not removed: ${esc(e.message)}</div>`); }
+        try {
+            const d = await api('/api/printers/' + encodeURIComponent(id), 'DELETE');
+            say('Removed ' + p.name + (d.harness_removed ? ` and the ${d.harness_removed} harness` : ''));
+            rep('ok', `✓ ${esc(p.name)} removed` + (d.harness_removed ? ' · harness removed' : ''));
+        } catch (e) { say(`${p.name}: ${e.message}`); rep('err', `✗ ${esc(p.name)} not removed: ${esc(e.message)}`); }
     }
     removing = new Set();
+    for (const a of pxPending) {
+        try {
+            const d = await api('/api/plugins', 'POST', a);
+            if (d.error) throw new Error(d.error);
+            say(d.done);
+            rep('ok', '✓ ' + esc(d.done));
+        } catch (e) { say(`${a.name || a.url}: ${e.message}`); rep('err', `✗ ${esc(a.name || a.url)}: ${esc(e.message)}`); }
+    }
+    pxPending = [];
     const failed = [];
     if (pending.length) {
         try {
@@ -359,31 +530,31 @@ el('save').onclick = async () => {
             }
             out.push(...j.lines);
             (j.result || []).forEach((r, i) => {
-                if (!r.ok) { failed.push(Object.assign(pending[i], {error: r.error})); report.push(`<div class="rep bad">✗ ${esc(r.name)} not added: ${esc(r.error)}</div>`); return; }
-                let m = '';
-                if (r.macros === 'installed') m = ' · macros added';
-                else if (r.macros.startsWith('failed')) m = ` · <span class="warn">macros not added: ${esc(r.macros.slice(8))} (try again on its General tab)</span>`;
-                report.push(`<div class="rep ok">✓ ${esc(r.name)} added${m}</div>`);
+                if (!r.ok) { failed.push(Object.assign(pending[i], {error: r.error})); rep('err', `✗ ${esc(r.name)} not added: ${esc(r.error)}`); return; }
+                if (r.macros.startsWith('failed')) rep('warn', `✓ ${esc(r.name)} added · macros not added: ${esc(r.macros.slice(8))} (try again on its General tab)`);
+                else rep('ok', `✓ ${esc(r.name)} added` + (r.macros === 'installed' ? ' · macros added' : ''));
             });
-            if (j.error) report.push(`<div class="rep bad">✗ ${esc(j.error)}</div>`);
-        } catch (e) { say(e.message); report.push(`<div class="rep bad">✗ ${esc(e.message)}</div>`); failed.push(...pending); }
+            if (j.error) rep('err', '✗ ' + esc(j.error));
+        } catch (e) { say(e.message); rep('err', '✗ ' + esc(e.message)); failed.push(...pending); }
     }
     pending = failed;
     let moveTo = 0;
     if (portChanged) {
         try {
             const d = await api('/api/port', 'POST', {port: Number(el('port').value)});
-            if (d.moved) { moveTo = d.port; report.push(`<div class="rep ok">✓ Port ${d.port}: this page moves there when you close this</div>`); }
-            else report.push(`<div class="rep ok">✓ Port ${d.port}</div>`);
-        } catch (e) { report.push(`<div class="rep bad">✗ Port: ${esc(e.message)}</div>`); }
+            if (d.moved) { moveTo = d.port; rep('ok', `✓ Port ${d.port}: this page moves there when you close this`); }
+            else rep('ok', `✓ Port ${d.port}`);
+        } catch (e) { rep('err', '✗ Port: ' + esc(e.message)); }
     }
-    el('rep').innerHTML = '<p style="margin:12px 0 4px"><b>Report</b></p>' + report.join('');
-    el('done').hidden = false;
-    el('close').onclick = () => {
-        if (moveTo) { location.href = `${location.protocol}//${location.hostname}:${moveTo}/`; return; }
-        closeModal(); fillPick(); load();
+    el('rep').innerHTML = report.join('');
+    el('run-close').disabled = false;
+    el('run-close').focus();
+    el('run-close').onclick = () => {
+        if (moveTo) { leaving = true; location.href = `${location.protocol}//${location.hostname}:${moveTo}/`; return; }
+        run.classList.remove('open');
+        load().then(() => { fillPick(); if (document.querySelector('.tb-tab.on[data-tab="plugins"]')) loadPlugins(); });
     };
 };
-load().catch(e => { el('list').textContent = e.message; });
+load().catch(e => { el('list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; });
 </script>
 </body></html>

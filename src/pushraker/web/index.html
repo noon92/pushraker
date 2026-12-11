@@ -130,6 +130,7 @@
     .tb-acc.here > .tb-acc-head { color: var(--text); font-weight: 600; }
     .tb-acc-body { display: none; flex-direction: column; gap: 4px; padding: 2px 0 6px 10px; }
     .tb-acc.open > .tb-acc-body { display: flex; }
+    @media (min-width: 701px) { a.tb-home { display: none; } }
     .pr-name { display: none; }
     @media (min-width: 701px) { .pr-switch { display: none; } .pr-name { display: inline; } }
     .tb-main { flex: 1; min-width: 0; }
@@ -532,7 +533,7 @@
                 </select>
             </div>
             <div class="nt-field" style="grid-column: 1 / -1">
-                <label for="nt-printer-url">Printer URL for buttons (optional)</label>
+                <label for="nt-printer-url">Printer URL for buttons (optional)<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#printer-url" target="_blank" rel="noopener">Guide</a></label>
                 <div class="nt-fill-wrap">
                     <div class="nt-inline">
                         <input class="nt-input" id="nt-printer-url" placeholder="http://u1.home" autocomplete="off" spellcheck="false">
@@ -559,8 +560,7 @@
             <div class="nt-hint">Where they're sent, and what they say: <b>Incoming (external) notifications</b> on the Stock notifications tab.</div>
         </div>
         <div id="mx-wrap" style="display:none">
-        <div class="nt-section">Macros</div>
-        <div class="nt-hint"><span id="mx-text">Checking…</span> <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a></div>
+        <div class="nt-section">Macros<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a></div>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="mx-btn" style="display:none"></button><span class="bk-status" id="mx-status"></span></div>
         </div>
         <div class="bk-wrap">
@@ -837,12 +837,10 @@
     </div>
     <div class="tb-panel" data-panel="plugins" role="tabpanel">
         <div class="nt-section">Plugins<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
-        <div class="nt-hint px-intro">Support for a printer (a harness) and for extra hardware (a plugin) is downloaded when this printer needs it, so the printer only keeps what it uses. Changes take effect when Klipper next restarts.</div>
-        <div class="px-printer" id="px-printer"></div>
         <div id="px-list"><div class="px-empty">Loading…</div></div>
-        <div class="nt-section">From a repository</div>
-        <div class="px-warn">⚠️ Third-party harnesses and plugins run with pushraker's access to your printer, and nobody has checked them. Add only ones you trust.</div>
-        <div class="nt-hook-add"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/owner/repository"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button></div>
+        <div class="nt-section" style="margin-top:24px">Third-party plugins</div>
+        <div class="nt-hook-add"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button></div>
+        <div class="px-warn" style="margin-top:10px">Only add plugins you trust.</div>
         <div class="nt-hook-msg" id="px-msg"></div>
     </div>
     </div>
@@ -1036,6 +1034,17 @@
     </div>
 </div>
 
+<div class="pr-modal pr-discard" id="pr-danger" role="alertdialog" aria-labelledby="pr-danger-title">
+    <div class="pr-modal-box">
+        <h3 id="pr-danger-title"></h3>
+        <p id="pr-danger-text"></p>
+        <div class="pr-buttons">
+            <button type="button" class="btn btn-discard" id="pr-danger-yes" disabled></button>
+            <button type="button" class="btn btn-keep" id="pr-danger-no">Keep</button>
+        </div>
+    </div>
+</div>
+
 <div class="pr-modal pr-discard" id="pr-reset" role="alertdialog" aria-labelledby="pr-reset-title">
     <div class="pr-modal-box">
         <h3 id="pr-reset-title">⚠️ Reset this notification?</h3>
@@ -1085,8 +1094,8 @@
         <h3 id="pr-modal-title"></h3>
         <p id="pr-modal-text"></p>
         <div class="pr-buttons">
-            <button type="button" class="btn btn-secondary" id="pr-modal-no">Cancel</button>
             <button type="button" class="btn btn-primary" id="pr-modal-yes">OK</button>
+            <button type="button" class="btn btn-secondary" id="pr-modal-no">Cancel</button>
         </div>
     </div>
 </div>
@@ -1153,6 +1162,30 @@
     }
 
     // ---- small modal ----------------------------------------------------
+    // Anything destructive: ⚠️, and a red button that works after 5
+    // seconds; Keep has the focus (docs/design.md)
+    function confirmDanger(title, text, yesLabel) {
+        return new Promise(resolve => {
+            const box = el('pr-danger'), yes = el('pr-danger-yes'), no = el('pr-danger-no');
+            el('pr-danger-title').textContent = title;
+            el('pr-danger-text').textContent = text;
+            let left = 5, timer = null;
+            const tick = () => {
+                yes.disabled = left > 0;
+                yes.textContent = left > 0 ? `${yesLabel} (${left})` : yesLabel;
+                if (left-- > 0) timer = setTimeout(tick, 1000);
+            };
+            const done = v => { clearTimeout(timer); document.removeEventListener('keydown', escKey); box.classList.remove('open'); resolve(v); };
+            const escKey = e => { if (e.key === 'Escape') done(false); };
+            yes.onclick = () => { if (!yes.disabled) done(true); };
+            no.onclick = () => done(false);
+            box.onclick = e => { if (e.target === box) done(false); };
+            document.addEventListener('keydown', escKey);
+            box.classList.add('open');
+            no.focus();
+            tick();
+        });
+    }
     function confirmModal(title, text, yesLabel) {
         return new Promise(resolve => {
             el('pr-modal-title').textContent = title;
@@ -1183,7 +1216,7 @@
         });
         box.querySelectorAll('[data-hook-del]').forEach(b => b.onclick = async () => {
             const h = hooks[+b.dataset.hookDel];
-            if (!await confirmModal('Delete this incoming webhook?', `${h.name} will no longer be able to send notifications. This can't be undone; a new one gets a new URL.`, 'Delete')) return;
+            if (!await confirmDanger(`⚠️ Delete ${h.name}'s incoming webhook?`, `${h.name} can't send notifications any more. A new one gets a new URL.`, 'Delete')) return;
             await hookCall({ delete: h.name });
         });
     }
@@ -1478,8 +1511,30 @@
         const all = window.PUSHRAKER_PRINTERS;
         if (!Array.isArray(all)) return;
         const navin = el('tb-navin');
-        const tabs = [...navin.querySelectorAll('.tb-tab')];
+        // Plugins are global: under Pushraker, not under a printer
+        const tabs = [...navin.querySelectorAll('.tb-tab')].filter(t => t.dataset.tab !== 'plugins');
         navin.textContent = '';
+        // Pushraker: an accordion like the printers' (Printers, Plugins:
+        // what applies to every printer)
+        const pacc = document.createElement('div');
+        pacc.className = 'tb-acc';
+        const phead = document.createElement('a');
+        phead.className = 'tb-acc-head';
+        phead.href = '/';
+        phead.textContent = 'Pushraker';
+        phead.onclick = e => { if (matchMedia('(min-width: 701px)').matches) { e.preventDefault(); pacc.classList.toggle('open'); } };
+        const pbody = document.createElement('div');
+        pbody.className = 'tb-acc-body';
+        for (const [t, href] of [['Printers', '/'], ['Plugins', '/#plugins']]) {
+            const a = document.createElement('a');
+            a.className = 'tb-tab';
+            a.href = href;
+            a.textContent = t;
+            pbody.append(a);
+        }
+        pacc.append(phead, pbody);
+        navin.append(pacc);
+        // On a phone, Pushraker is one tab in the bar
         const home = document.createElement('a');
         home.className = 'tb-tab tb-home';
         home.href = '/';
@@ -1521,25 +1576,21 @@
             const r = await fetch(url);
             m = await r.json();
             if (!r.ok) throw new Error((m.error && m.error.message) || r.status);
-        } catch (e) { el('mx-text').textContent = 'Can\'t check the printer right now (' + e.message + ').'; return; }
+        } catch (e) { el('mx-status').textContent = 'Can\'t reach the printer right now.'; return; }
         const on = m.file && m.included;
-        const who = m.model || 'This printer';
-        el('mx-text').textContent = on
-            ? (m.current ? 'Added: completed and canceled prints get a picture.' : 'Added, but an older version: update them.')
-            : who + ' requires added macros to take a picture of completed or canceled prints.';
         const b = el('mx-btn');
         b.style.display = '';
         b.textContent = on ? (m.current ? 'Remove macros' : 'Update macros') : 'Add macros';
         b.onclick = async () => {
             const remove = on && m.current;
-            if (remove && !confirm('Remove the macros? Completed and canceled prints will no longer get a picture.')) return;
+            if (remove && !await confirmDanger('⚠️ Remove the macros?', 'Completed and canceled prints no longer get a picture.', 'Remove macros')) return;
             b.disabled = true;
             el('mx-status').textContent = remove ? 'Removing…' : 'Adding…';
             try {
                 const r = await fetch(url, {method: remove ? 'DELETE' : 'POST'});
                 const x = await r.json().catch(() => ({}));
                 if (!r.ok) throw new Error((x.error && x.error.message) || r.status);
-                el('mx-status').textContent = (remove ? 'Removed' : 'Added') + '. Klipper uses the change after it restarts.';
+                el('mx-status').textContent = (remove ? 'Removed' : 'Added') + '. Takes effect when the printer restarts.';
             } catch (e) { el('mx-status').textContent = e.message; }
             b.disabled = false;
             mxLoad();
@@ -1548,23 +1599,16 @@
     mxLoad();
 
     // ---- plugins tab --------------------------------------------------------
-    // Harnesses (printers) and plugins (extra hardware), from
-    // /server/pushraker/extensions. On a printer, its harness is shown and
-    // only plugins are listed; standalone, harnesses too.
+    // Plugins (extra hardware), from /server/pushraker/extensions. On the
+    // printer only: standalone, plugins are global (the Pushraker tab).
     function pxRender(d) {
         const list = el('px-list');
         list.textContent = '';
-        const standalone = d.mode === 'standalone';
-        const pr = el('px-printer');
-        pr.textContent = '';
-        if (d.known) {
-            const b = document.createElement('b');
-            b.textContent = d.printer.harness === 'generic' ? 'a Klipper printer (no harness needed)' : d.printer.name;
-            pr.append('This printer: ', b);
-        }
-        const rows = d.extensions.filter(x => standalone || x.kind === 'plugin' || (x.third_party && x.kind === 'harness'));
+        // Plugins only: a harness comes with its printer, never on its own
+        // (a third-party one is listed, marked, so it can be removed)
+        const rows = d.extensions.filter(x => x.kind === 'plugin' || x.third_party);
         if (!rows.length) { list.innerHTML = '<div class="px-empty">None available.</div>'; return; }
-        rows.sort((a, b) => (b.needed - a.needed) || (b.installed - a.installed) || a.name.localeCompare(b.name));
+        rows.sort((a, b) => (a.third_party - b.third_party) || a.name.localeCompare(b.name));
         for (const x of rows) {
             const row = document.createElement('div');
             row.className = 'px-row';
@@ -1573,14 +1617,20 @@
             name.textContent = x.name;
             info.append(name);
             const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; info.append(s); };
-            if (x.kind === 'harness') tag('printer');
-            if (x.third_party) tag('third party');
-            if (x.error) tag('failed', 'err');
-            else if (x.needed && x.installed) tag('in use', 'use');
-            else if (x.needed) tag('needed');
-            else if (x.installed) tag('installed');
+            if (x.third_party) tag('Third party');
+            if (x.error) tag('Failed', 'err');
+            else if (x.needed && x.installed) tag('In use', 'use');
+            else if (x.installed) tag('Installed');
             const small = document.createElement('small');
-            small.textContent = x.description + (x.third_party && x.source ? ` From ${x.source}.` : '') + (x.error ? ` ${x.error}` : '');
+            small.textContent = [x.description, x.error].filter(Boolean).join(' · ');
+            const url = x.url || (x.third_party && x.source) || '';
+            if (url) {
+                const a = document.createElement('a');
+                a.href = url; a.target = '_blank'; a.rel = 'noopener';
+                a.textContent = 'Project page';
+                if (small.textContent) small.append(' · ');
+                small.append(a);
+            }
             info.append(small);
             row.append(info);
             const btn = document.createElement('button');
@@ -1588,11 +1638,11 @@
             btn.className = 'btn btn-secondary';
             btn.textContent = x.installed ? 'Remove' : 'Install';
             btn.onclick = async () => {
-                if (x.installed && !await confirmModal(`Remove ${x.name}?`, x.needed ? 'This printer uses it: pushraker downloads it again when Klipper next restarts.' : 'It is deleted from the printer.', 'Remove')) return;
+                if (x.installed && !await confirmDanger(`⚠️ Remove ${x.name}?`, x.needed ? 'This printer uses it: it\'s downloaded again when the printer restarts.' : 'It\'s deleted from the printer.', 'Remove')) return;
                 btn.disabled = true;
                 pxAct({ action: x.installed ? 'remove' : 'install', id: x.id });
             };
-            if (!(x.installed && !x.third_party && x.needed && !standalone && x.kind === 'harness')) row.append(btn);
+            row.append(btn);
             list.append(row);
         }
     }
@@ -1610,8 +1660,7 @@
     }
     el('px-add').onclick = async () => {
         const url = el('px-url').value.trim();
-        if (!url) { pxMsg('Give the repository\'s address.', true); return; }
-        if (!await confirmModal('Add from a repository?', `${url}: third-party code runs with pushraker's access to your printer, and nobody has checked it. Add it only if you trust where it comes from.`, 'Add')) return;
+        if (!/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/?$/.test(url)) { pxMsg('A GitHub repository\'s address, like https://github.com/someone/their-plugin', true); return; }
         pxAct({ action: 'repo', url });
     };
     el('tb-navin').addEventListener('scroll', tabEdges);
@@ -2780,8 +2829,11 @@
     let fillChoices = null;
     let webPages = [];
     let profilePage = null;
-    const viaMoonraker = () => location.pathname.startsWith('/server/pushraker');
-    const hostname = () => location.hostname.includes(':') ? '[' + location.hostname + ']' : location.hostname;
+    // Off the printer (standalone), the printer's own address: this page
+    // is on the machine pushraker runs on, so its address isn't the printer's
+    const remoteHost = () => (state && state.meta && state.meta.printer_host) || '';
+    const viaMoonraker = () => !!remoteHost() || location.pathname.startsWith('/server/pushraker');
+    const hostname = () => { const h = remoteHost() || location.hostname; return h.includes(':') ? '[' + h + ']' : h; };
     function pageHost(port) {
         return hostname() + (port && port !== 80 ? ':' + port : '');
     }
@@ -2816,6 +2868,9 @@
                     out.push({ url: 'http://' + pageHost(p.port), html:
                         `${esc(p.name)} (port ${p.port}): <code>${esc(pageHost(p.port))}</code>` });
                 }
+            } else if (remoteHost()) {
+                out.push({ url: 'http://' + hostname(), html:
+                    `The printer's address: <code>${esc(hostname())}</code>` });
             } else {
                 out.push({ url: 'http://' + location.hostname, html:
                     `This browser's address: <code>${esc(location.hostname)}</code>` });
@@ -3040,7 +3095,12 @@
                     o.selected = p.id === window.PUSHRAKER_PRINTER;
                     sel.append(o);
                 }
-                sel.onchange = () => { location.href = `/p/${encodeURIComponent(sel.value)}/`; };
+                sel.onchange = async () => {
+                    const to = `/p/${encodeURIComponent(sel.value)}/`;
+                    if (dirty() && !(await confirmDiscard())) { sel.value = window.PUSHRAKER_PRINTER; return; }
+                    closing = true;
+                    location.href = to;
+                };
                 // On a desktop the tab list switches printers: the name
                 // plain there, the switch on phones
                 const plain = document.createElement('span');
@@ -3964,6 +4024,14 @@
         el('pr-close').disabled = true;
         el('pr-status').textContent = 'Changes discarded';
     };
+    // Going to another page of pushraker (Pushraker, another printer) with
+    // unsaved changes: the house modal, not the browser's "Leave site?"
+    document.addEventListener('click', async e => {
+        const a = e.target.closest('#tb-navin a[href]');
+        if (!a || e.defaultPrevented || !dirty()) return;
+        e.preventDefault();
+        if (await confirmDiscard()) { closing = true; location.href = a.href; }
+    });
     window.addEventListener('beforeunload', e => {
         if (closing) return;
         if (dirty()) { e.preventDefault(); e.returnValue = ''; }
