@@ -84,7 +84,8 @@
     </div>
 
     <div class="tb-panel" data-panel="plugins" style="display:none">
-        <div class="nt-section">Plugins<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section">Plugins<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
+        <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b><small>What they add (AFC, power loss recovery…), when they download, and adding one made by someone else</small></span><span class="tb-go">Guide ›</span></a>
         <div id="px-list"><div class="pr-loading">Loading…</div></div>
         <div class="hm-third">
             <div class="nt-section">Third-party plugins</div>
@@ -415,6 +416,10 @@ async function loadPlugins() {
 function renderPlugins() {
     const list = el('px-list');
     list.textContent = '';
+    // The big guide card until a plugin is installed; then the small link
+    const first = !plugins.some(x => x.installed);
+    el('px-guide').style.display = first ? '' : 'none';
+    el('px-guide-small').style.display = first ? 'none' : '';
     const rows = plugins.concat(pxPending.filter(a => a.action === 'repo').map(a => ({id: a.url, name: a.url, third_party: true, installed: false, in_use: [], repo: true})));
     if (!rows.length) { list.innerHTML = '<div class="px-empty">None available.</div>'; return; }
     for (const x of rows) {

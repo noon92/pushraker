@@ -844,7 +844,8 @@
         </div>
     </div>
     <div class="tb-panel" data-panel="plugins" role="tabpanel">
-        <div class="nt-section">Plugins<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section">Plugins<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
+        <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b><small>What they add (AFC, power loss recovery…), when they download, and adding one made by someone else</small></span><span class="tb-go">Guide ›</span></a>
         <div id="px-list"><div class="px-empty">Loading…</div></div>
         <div class="nt-section" style="margin-top:24px">Third-party plugins</div>
         <div class="nt-hook-add"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button></div>
@@ -1654,6 +1655,10 @@
         // Plugins only: a harness comes with its printer, never on its own
         // (a third-party one is listed, marked, so it can be removed)
         const rows = d.extensions.filter(x => x.kind === 'plugin' || x.third_party);
+        // The big guide card until a plugin is installed; then the small link
+        const first = !rows.some(x => x.installed);
+        el('px-guide').style.display = first ? '' : 'none';
+        el('px-guide-small').style.display = first ? 'none' : '';
         for (const q of queued.filter(q => q.kind === 'plugin' && q.action === 'repo')) {
             rows.push({ id: q.id, name: q.name, description: '', third_party: true, installed: false, needed: false, pendingRepo: q });
         }
