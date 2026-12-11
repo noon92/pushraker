@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.4.4
+## 0.4.4.1
 
-pushraker 0.4.4: the settings page in tabs, with guides for setting it up; incoming webhooks for
+pushraker 0.4.4.1: the settings page in tabs, with guides for setting it up; incoming webhooks for
 other programs; a status card on Discord and email; why a print paused; Printer on and Klipper
 restarted notifications.
 
