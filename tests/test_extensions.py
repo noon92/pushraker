@@ -229,6 +229,20 @@ def run_tests():
                                                     "creality"))
         check("install_files: from a folder (a firmware image built "
               "offline)", reg4.installed("creality"))
+        # A firmware image's own copy (SYSTEM_DIRS), used with no network
+        saved_dirs = ex.SYSTEM_DIRS
+        try:
+            ex.SYSTEM_DIRS = (os.path.join(tmp, "ext4"),)
+            reg11 = ex.Registry(os.path.join(tmp, "empty"), dev=False)
+            check("a firmware image's copy is used", reg11.installed(
+                "creality") and reg11.missing(hi) == [])
+            with open(os.path.join(tmp, "ext4", "creality", "__init__.py"),
+                      "a") as f:
+                f.write("# changed\n")
+            check("...only when it matches this version's checksums",
+                  not reg11.installed("creality"))
+        finally:
+            ex.SYSTEM_DIRS = saved_dirs
 
         # Third party
         good = tarball({
