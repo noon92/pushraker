@@ -10,7 +10,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Push notifications</title>
+<title>pushraker</title>
 <style>
     :root { --bg: #1a1a1a; --card: #2d2d2d; --item: #3d3d3d; --hover: #4d4d4d; --accent: #4fc3f7; --text: #e0e0e0; --muted: #888; --success: #81c784; --error: #e57373; --warning: #ff9800; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -449,7 +449,7 @@
 </head>
 <body>
 <div class="container">
-<h1><span>Push notifications</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank">Guide</a><span id="pr-version"></span></small></h1>
+<h1><span>pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank">Guide</a><span id="pr-version"></span></small></h1>
 <div class="card">
 <div class="pr-loading" id="pr-loading">Loading settings…</div>
 <div class="nt pr-hidden" id="nt-root">
@@ -2829,8 +2829,8 @@
         // each printer's page is easy to tell apart
         {
             const n = data.name || data.meta.default_name || '';
-            document.querySelector('h1 > span').textContent = 'Push notifications' + (n ? ' - ' + n : '');
-            document.title = n ? `${n} · Push notifications` : 'Push notifications';
+            document.querySelector('h1 > span').textContent = 'pushraker' + (n ? ' - ' + n : '');
+            document.title = n ? `${n} · pushraker` : 'pushraker';
         }
         el('nt-console').value = data.console || 'all';
         el('nt-mainsail-link').value = data.mainsail_link === 'shown' ? 'shown' : 'hidden';
