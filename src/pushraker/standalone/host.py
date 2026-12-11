@@ -503,10 +503,10 @@ class Host:
         model and the harness that fits, or what's wrong."""
         body = await request.json()
         address = str(body.get("address") or "").strip()
-        if not address:
-            return web.json_response({"found": False, "error_kind": "empty",
-                                      "error": "Give the printer's IP "
-                                               "address"})
+        if not scan.is_ip_address(address):
+            return web.json_response({"found": False, "error_kind": "not_ip",
+                                      "error": "Enter the printer's IP "
+                                               "address, like 192.168.1.50"})
         try:
             headers = await self._auth_headers(body)
         except ValueError as e:
@@ -523,9 +523,9 @@ class Host:
         network = str(body.get("network") or "").strip() or \
             scan.network_guess(request.host or "")
         if not network:
-            return web.json_response({"error": {"message": "Give the "
-                                      "network to scan, like "
-                                      "192.168.1.0/24"}}, status=400)
+            return web.json_response({"error": {"message": "Open this page "
+                                      "by this machine's IP address to "
+                                      "scan its network"}}, status=400)
         try:
             scan.check_network(network)
         except ValueError as e:
@@ -548,7 +548,7 @@ class Host:
         name = str(body.get("name") or "").strip()
         address = str(body.get("address") or body.get("url") or "").strip()
         chosen = str(body.get("harness") or "")
-        if not name or not address:
+        if not name or not scan.is_ip_address(address):
             return web.json_response({"error": {"message": "Give the "
                                       "printer a name and its IP address"}},
                                      status=400)
