@@ -29,7 +29,7 @@ import threading
 import time
 from typing import Any, Dict, Optional, Sequence, Tuple
 
-from . import Frame, Printer
+from pushraker.printers import Frame, Printer
 
 RX_HOSTNAME = re.compile(r"(Creality [A-Za-z0-9 +]+?)-[0-9A-Fa-f]{4}")
 # Where Creality's firmware keeps system_config.json: the Hi (and its
@@ -587,3 +587,5 @@ class Creality(Printer):
             return m.group(1)
         code = self.model_code()
         return MODEL_CODES.get(code or "", self.model_name)
+
+PRINTER = Creality

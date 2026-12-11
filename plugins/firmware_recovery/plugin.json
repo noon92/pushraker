@@ -1,0 +1,7 @@
+{
+  "id": "firmware_recovery",
+  "name": "Power loss recovery (Zmod, Kiln OS, FLSUN T1)",
+  "description": "Notifies when a print a power cut interrupted can be resumed, on firmwares that keep their own record of it.",
+  "match": {"any": true, "objects_any": ["ad5x_resume", "save_variables"], "paths_any": ["/opt/config/mod_data"]},
+  "rows": ["power_loss"]
+}

@@ -1,0 +1,568 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""Harnesses (printers) and plugins (extra hardware, firmware add-ons):
+which exist, which a printer needs, getting them, loading them.
+
+They aren't in the PyPI package, so a printer only carries what it uses.
+The official ones live in pushraker's repository (harnesses/<id>/,
+plugins/<id>/); extensions.json, built into each release
+(tools/catalog.py), lists them with what they match and their files'
+checksums. One a printer needs is downloaded from the repository at this
+version's release tag and checked against those checksums before it is
+written, the same way CodeMirror is (component.CODEMIRROR).
+
+Third-party ones install from a GitHub repository by hand, at the user's
+own risk: there is no checksum to hold them to.
+
+Where they go: <data>/pushraker/extensions/<id>/ (official) and
+<data>/pushraker/extensions/third_party/<id>/. A checkout of the repository
+(development, the tests) loads the official ones from harnesses/ and
+plugins/ directly; so does any folder named in PUSHRAKER_EXTENSIONS.
+
+A harness module exports PRINTER: its printers.Printer subclass. A plugin
+module exports whatever the core asks of that plugin (see the core's
+calls to module()).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import io
+import json
+import logging
+import os
+import re
+import shutil
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from types import ModuleType
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from . import __version__
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CATALOG_FILE = os.path.join(HERE, "extensions.json")
+# A repository checkout: src/pushraker/ -> the repository's root
+REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
+KINDS = {"harness": "harnesses", "plugin": "plugins"}
+MANIFESTS = {"harness": "harness.json", "plugin": "plugin.json"}
+ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
+RAW_URL = ("https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
+           "{folder}/{id}/{file}")
+TIMEOUT = 60.
+# A third-party repository's download, at most
+MAX_REPO_BYTES = 5 * 1024 * 1024
+GITHUB_RE = re.compile(
+    r"^https?://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)"
+    r"(?:\.git)?(?:/tree/([^/?#]+))?/?$")
+
+log = logging.getLogger(__name__)
+
+
+def refs(version: str = __version__) -> List[str]:
+    """Where this version's official extensions are on GitHub: its release
+    tag (a test build, 0.4.3+test2, uses its release's), then main. The
+    checksums decide whether what's there is right."""
+    return ["v" + version.split("+")[0], "main"]
+
+
+def load_catalog(path: str = CATALOG_FILE) -> Dict[str, Dict[str, Any]]:
+    """The official harnesses and plugins: id -> manifest, plus "files"
+    ({file: sha256}) and "size"."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for entry in data.get("extensions") or []:
+        if isinstance(entry, dict) and ID_RE.match(str(entry.get("id"))):
+            out[entry["id"]] = entry
+    return out
+
+
+def matches(manifest: Dict[str, Any], objects: Sequence[str],
+            on_printer: bool = True) -> bool:
+    """Whether a manifest's "match" says it's needed: objects_any (one of
+    these Klipper objects), objects_all (all of them), paths_any (one of
+    these files or folders exists: only on the printer itself). Several
+    keys must all hold; no keys: never (installed by hand only)."""
+    m = manifest.get("match") or {}
+    if not m:
+        return False
+    objs = set(objects)
+    ok = []
+    if m.get("objects_any"):
+        ok.append(any(o in objs for o in m["objects_any"]))
+    if m.get("objects_all"):
+        ok.append(all(o in objs for o in m["objects_all"]))
+    if m.get("object_prefixes_any"):
+        ok.append(any(o.startswith(tuple(m["object_prefixes_any"]))
+                      for o in objs))
+    if m.get("paths_any"):
+        ok.append(on_printer and any(os.path.exists(p)
+                                     for p in m["paths_any"]))
+    if not ok:
+        return False
+    # Within "match", a manifest may ask for any of its tests rather than
+    # all ("any": true): the FLSUN's save_variables or Zmod's folder
+    return any(ok) if m.get("any") else all(ok)
+
+
+def _sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _dev_dirs() -> List[str]:
+    """Folders holding harnesses/ and plugins/ to load from as they are:
+    PUSHRAKER_EXTENSIONS (os.pathsep-separated), then a repository
+    checkout this package is part of."""
+    out = [d for d in os.environ.get("PUSHRAKER_EXTENSIONS", "").split(
+        os.pathsep) if d]
+    if os.path.isdir(os.path.join(REPO_ROOT, "harnesses")) and \
+            os.path.isfile(os.path.join(REPO_ROOT, "pyproject.toml")):
+        out.append(REPO_ROOT)
+    return out
+
+
+class Registry:
+    """What's installed, what's needed, and the loaded modules. One per
+    process: the code is the same whichever printer uses it."""
+
+    def __init__(self, install_dir: Optional[str] = None,
+                 catalog: Optional[Dict[str, Dict[str, Any]]] = None,
+                 version: str = __version__, dev: bool = True,
+                 opener: Any = None) -> None:
+        self.install_dir = install_dir
+        # Load from a repository checkout when there is one (False: only
+        # what's installed, as on a printer)
+        self.dev = dev
+        # urllib.request.urlopen, or a stand-in (the tests)
+        self.opener = opener
+        self.catalog = load_catalog() if catalog is None else catalog
+        self.version = version
+        self._modules: Dict[str, ModuleType] = {}
+        self._failed: Dict[str, str] = {}
+
+    # -- where things are --
+
+    def configure(self, install_dir: str) -> None:
+        if install_dir != self.install_dir:
+            self.install_dir = install_dir
+
+    def _official_dir(self, ext_id: str) -> Optional[str]:
+        return os.path.join(self.install_dir, ext_id) \
+            if self.install_dir else None
+
+    def _third_dir(self, ext_id: str = "") -> Optional[str]:
+        if not self.install_dir:
+            return None
+        base = os.path.join(self.install_dir, "third_party")
+        return os.path.join(base, ext_id) if ext_id else base
+
+    def third_party(self) -> Dict[str, Dict[str, Any]]:
+        """Installed third-party extensions: id -> manifest (with
+        "source")."""
+        out: Dict[str, Dict[str, Any]] = {}
+        base = self._third_dir()
+        if not base or not os.path.isdir(base):
+            return out
+        for ext_id in sorted(os.listdir(base)):
+            folder = os.path.join(base, ext_id)
+            man = _read_manifest(folder)
+            if man and man.get("id") == ext_id:
+                try:
+                    with open(os.path.join(folder, ".source.json")) as f:
+                        man["source"] = json.load(f)
+                except (OSError, ValueError):
+                    man["source"] = {}
+                man["third_party"] = True
+                out[ext_id] = man
+        return out
+
+    def location(self, ext_id: str) -> Optional[str]:
+        """The folder an extension loads from, or None when it isn't
+        there (or an official one's files don't match this version's
+        checksums)."""
+        entry = self.catalog.get(ext_id)
+        if entry:
+            folder = KINDS.get(entry.get("kind"), "")
+            for root in (_dev_dirs() if self.dev else []):
+                d = os.path.join(root, folder, ext_id)
+                if os.path.isdir(d):
+                    return d
+            d = self._official_dir(ext_id)
+            if d and self._verified(entry, d):
+                return d
+            return None
+        d = self._third_dir(ext_id)
+        if d and os.path.isfile(os.path.join(d, "__init__.py")):
+            return d
+        return None
+
+    def _verified(self, entry: Dict[str, Any], folder: str) -> bool:
+        files = entry.get("files") or {}
+        if not files:
+            return False
+        try:
+            return all(_sha256(os.path.join(folder, name)) == digest
+                       for name, digest in files.items())
+        except OSError:
+            return False
+
+    def installed(self, ext_id: str) -> bool:
+        return self.location(ext_id) is not None
+
+    # -- what's needed --
+
+    def wanted(self, objects: Sequence[str],
+               on_printer: bool = True) -> List[str]:
+        """The official extensions this printer matches, harnesses first."""
+        found = [i for i, e in self.catalog.items()
+                 if matches(e, objects, on_printer)]
+        return sorted(found, key=lambda i: (
+            self.catalog[i].get("kind") != "harness", i))
+
+    def missing(self, objects: Sequence[str],
+                on_printer: bool = True) -> List[str]:
+        return [i for i in self.wanted(objects, on_printer)
+                if not self.installed(i)]
+
+    # -- getting them --
+
+    def install(self, ext_id: str, log_lines: Optional[List[str]] = None
+                ) -> None:
+        """Download an official extension at this version, check every
+        file, put it in place. Blocking (network); a failure leaves what
+        was there."""
+        lines = log_lines if log_lines is not None else []
+        entry = self.catalog.get(ext_id)
+        if not entry:
+            raise RuntimeError(f"No official harness or plugin {ext_id!r}")
+        if not self.install_dir:
+            raise RuntimeError("Nowhere to install to")
+        folder = KINDS[entry["kind"]]
+        got: Dict[str, bytes] = {}
+        for name, digest in sorted((entry.get("files") or {}).items()):
+            data = None
+            for ref in refs(self.version):
+                url = RAW_URL.format(ref=ref, folder=folder, id=ext_id,
+                                     file=name)
+                lines.append(f"Downloading {url}")
+                try:
+                    with (self.opener or urllib.request.urlopen)(
+                            url, timeout=TIMEOUT) as r:
+                        body = r.read(int(entry.get("size") or 0) * 2
+                                      + 65536)
+                except urllib.error.HTTPError as e:
+                    if e.code == 404:
+                        lines.append("Not there (404)")
+                        continue
+                    raise RuntimeError(f"Download failed: {e}") from None
+                except Exception as e:
+                    raise RuntimeError(f"Download failed: {e}") from None
+                if hashlib.sha256(body).hexdigest() == digest:
+                    data = body
+                    break
+                lines.append("Checksum doesn't match this version; "
+                             "trying the next place")
+            if data is None:
+                raise RuntimeError(f"{ext_id}/{name}: no copy matching "
+                                   f"pushraker {self.version}'s checksum")
+            got[name] = data
+        lines.append(f"Checksums OK ({len(got)} files)")
+        self._write(self._official_dir(ext_id), got)
+        self.forget(ext_id)
+        lines.append(f"Installed {entry.get('name', ext_id)}")
+
+    def install_files(self, ext_id: str, source_dir: str) -> None:
+        """An official extension from a folder at hand (a firmware image
+        built offline: `python -m pushraker extensions install ID
+        --from DIR`), held to the same checksums."""
+        entry = self.catalog.get(ext_id)
+        if not entry:
+            raise RuntimeError(f"No official harness or plugin {ext_id!r}")
+        got = {}
+        for name, digest in (entry.get("files") or {}).items():
+            with open(os.path.join(source_dir, name), "rb") as f:
+                data = f.read()
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise RuntimeError(f"{name}: checksum doesn't match "
+                                   f"pushraker {self.version}")
+            got[name] = data
+        self._write(self._official_dir(ext_id), got)
+        self.forget(ext_id)
+
+    def _write(self, dest: Optional[str], files: Dict[str, bytes]) -> None:
+        if not dest:
+            raise RuntimeError("Nowhere to install to")
+        parent = os.path.dirname(dest)
+        os.makedirs(parent, exist_ok=True)
+        tmp = tempfile.mkdtemp(prefix=".part-", dir=parent)
+        try:
+            for name, data in files.items():
+                path = os.path.join(tmp, name)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as f:
+                    f.write(data)
+            old = dest + ".old"
+            shutil.rmtree(old, ignore_errors=True)
+            if os.path.exists(dest):
+                os.replace(dest, old)
+            os.replace(tmp, dest)
+            shutil.rmtree(old, ignore_errors=True)
+        except Exception:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise
+
+    def ensure(self, objects: Sequence[str], on_printer: bool = True,
+               log_lines: Optional[List[str]] = None) -> List[str]:
+        """Install the official extensions this printer needs that aren't
+        there (or are from another version). Blocking. Returns the ids
+        installed; one that fails is logged and skipped (the printer then
+        works as a generic one, without it)."""
+        done = []
+        for ext_id in self.missing(objects, on_printer):
+            lines: List[str] = []
+            try:
+                self.install(ext_id, lines)
+                done.append(ext_id)
+            except Exception as e:
+                self._failed[ext_id] = str(e)
+                log.warning("[pushraker] %s not installed: %s", ext_id, e)
+            if log_lines is not None:
+                log_lines.extend(lines)
+        return done
+
+    def install_repo(self, url: str, opener: Any = None) -> List[str]:
+        """Third-party harnesses and plugins from a GitHub repository (its
+        default branch, or /tree/<ref>): every harness.json or plugin.json
+        at its root or one folder down (harnesses/<id>/, plugins/<id>/).
+        No checksum: at the user's own risk. Returns the ids installed."""
+        m = GITHUB_RE.match(url.strip())
+        if not m:
+            raise RuntimeError("Give a GitHub repository's address, "
+                               "https://github.com/<owner>/<repo>")
+        owner, repo, ref = m.group(1), m.group(2), m.group(3) or "HEAD"
+        src = f"https://codeload.github.com/{owner}/{repo}/tar.gz/{ref}"
+        opener = opener or self.opener or urllib.request.urlopen
+        try:
+            with opener(src, timeout=TIMEOUT) as r:
+                blob = r.read(MAX_REPO_BYTES + 1)
+        except Exception as e:
+            raise RuntimeError(f"Download failed: {e}") from None
+        if len(blob) > MAX_REPO_BYTES:
+            raise RuntimeError("The repository is over 5 MB")
+        base = self._third_dir()
+        if not base:
+            raise RuntimeError("Nowhere to install to")
+        with tempfile.TemporaryDirectory() as tmp:
+            _safe_extract(blob, tmp)
+            tops = os.listdir(tmp)
+            root = os.path.join(tmp, tops[0]) if len(tops) == 1 else tmp
+            found = _find_manifests(root)
+            if not found:
+                raise RuntimeError("No harness.json or plugin.json in it")
+            installed = []
+            for folder, man in found:
+                ext_id = man["id"]
+                if ext_id in self.catalog:
+                    raise RuntimeError(f"{ext_id!r} is an official one's "
+                                       "id; not installed")
+                files = {}
+                for dirpath, _dirs, names in os.walk(folder):
+                    for name in names:
+                        p = os.path.join(dirpath, name)
+                        rel = os.path.relpath(p, folder)
+                        with open(p, "rb") as f:
+                            files[rel] = f.read()
+                files[".source.json"] = json.dumps({
+                    "url": url.strip(), "ref": ref,
+                    "installed": int(time.time())}).encode()
+                self._write(os.path.join(base, ext_id), files)
+                self.forget(ext_id)
+                installed.append(ext_id)
+            return installed
+
+    def remove(self, ext_id: str) -> None:
+        for d in (self._official_dir(ext_id), self._third_dir(ext_id)):
+            if d and ext_id and ID_RE.match(ext_id) and os.path.isdir(d):
+                shutil.rmtree(d)
+        self.forget(ext_id)
+
+    # -- loading --
+
+    def forget(self, ext_id: str) -> None:
+        self._modules.pop(ext_id, None)
+        self._failed.pop(ext_id, None)
+        sys.modules.pop(_module_name(ext_id), None)
+
+    def module(self, ext_id: str) -> Optional[ModuleType]:
+        """An installed extension's module (imported once), or None."""
+        if ext_id in self._modules:
+            return self._modules[ext_id]
+        if ext_id in self._failed:
+            return None
+        folder = self.location(ext_id)
+        if not folder:
+            return None
+        name = _module_name(ext_id)
+        try:
+            spec = importlib.util.spec_from_file_location(
+                name, os.path.join(folder, "__init__.py"),
+                submodule_search_locations=[folder])
+            if spec is None or spec.loader is None:
+                raise ImportError("no module")
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[name] = mod
+            spec.loader.exec_module(mod)
+        except Exception as e:
+            sys.modules.pop(name, None)
+            self._failed[ext_id] = f"{type(e).__name__}: {e}"
+            log.exception("[pushraker] loading %s", ext_id)
+            return None
+        self._modules[ext_id] = mod
+        return mod
+
+    def harness_classes(self) -> List[type]:
+        """The printers the installed harnesses know: third-party first (put
+        there by hand, for this printer), then the official ones."""
+        ids = list(self.third_party()) + [
+            i for i, e in self.catalog.items() if e.get("kind") == "harness"]
+        out = []
+        for ext_id in ids:
+            man = self.catalog.get(ext_id) or self.third_party().get(ext_id)
+            if (man or {}).get("kind") != "harness":
+                continue
+            mod = self.module(ext_id)
+            cls = getattr(mod, "PRINTER", None) if mod else None
+            if isinstance(cls, type):
+                cls.key = ext_id
+                out.append(cls)
+        return out
+
+    def manifest(self, ext_id: str) -> Optional[Dict[str, Any]]:
+        return self.catalog.get(ext_id) or self.third_party().get(ext_id)
+
+    def events(self) -> List[str]:
+        """Moonraker events the harnesses report faults on, from the
+        manifests (listened for before any harness is loaded)."""
+        out: List[str] = []
+        for e in list(self.catalog.values()) + list(
+                self.third_party().values()):
+            out.extend(str(x) for x in e.get("events") or [])
+        return list(dict.fromkeys(out))
+
+    def overview(self, objects: Sequence[str],
+                 on_printer: bool = True) -> List[Dict[str, Any]]:
+        """For the Plugins tab: every official and installed third-party
+        extension, and where it stands on this printer."""
+        rows = []
+        for ext_id, man in list(self.catalog.items()) + list(
+                self.third_party().items()):
+            rows.append({
+                "id": ext_id, "kind": man.get("kind"),
+                "name": man.get("name") or ext_id,
+                "description": man.get("description") or "",
+                "rows": list(man.get("rows") or []),
+                "third_party": bool(man.get("third_party")),
+                "source": (man.get("source") or {}).get("url"),
+                "installed": self.installed(ext_id),
+                "loaded": ext_id in self._modules,
+                "needed": matches(man, objects, on_printer),
+                "error": self._failed.get(ext_id),
+                "size": man.get("size"),
+                "printer_changes": list(man.get("printer_changes") or []),
+            })
+        return rows
+
+
+def _module_name(ext_id: str) -> str:
+    return f"pushraker_ext_{ext_id}"
+
+
+def _read_manifest(folder: str) -> Optional[Dict[str, Any]]:
+    for kind, fname in MANIFESTS.items():
+        p = os.path.join(folder, fname)
+        if os.path.isfile(p):
+            try:
+                with open(p, encoding="utf-8") as f:
+                    man = json.load(f)
+            except (OSError, ValueError):
+                return None
+            if not isinstance(man, dict) or \
+                    not ID_RE.match(str(man.get("id"))):
+                return None
+            man["kind"] = kind
+            return man
+    return None
+
+
+def _find_manifests(root: str) -> List[Tuple[str, Dict[str, Any]]]:
+    out = []
+    man = _read_manifest(root)
+    if man and os.path.isfile(os.path.join(root, "__init__.py")):
+        out.append((root, man))
+    for sub in ("harnesses", "plugins", ""):
+        base = os.path.join(root, sub) if sub else root
+        if not os.path.isdir(base):
+            continue
+        for name in sorted(os.listdir(base)):
+            d = os.path.join(base, name)
+            if not os.path.isdir(d) or d == root:
+                continue
+            man = _read_manifest(d)
+            if man and os.path.isfile(os.path.join(d, "__init__.py")) and \
+                    all(m["id"] != man["id"] for _, m in out):
+                out.append((d, man))
+    return out
+
+
+def _safe_extract(blob: bytes, dest: str) -> None:
+    """A repository's tarball, files and folders only, nothing outside
+    `dest` (no links, no absolute or ../ paths)."""
+    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+        for member in tar.getmembers():
+            name = member.name
+            if name.startswith("/") or ".." in name.split("/"):
+                raise RuntimeError(f"Unsafe path in the download: {name}")
+            if member.isdir():
+                os.makedirs(os.path.join(dest, name), exist_ok=True)
+            elif member.isfile():
+                path = os.path.join(dest, name)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                src = tar.extractfile(member)
+                if src is None:
+                    continue
+                with open(path, "wb") as f:
+                    shutil.copyfileobj(src, f)
+            # links and devices are skipped
+
+
+# The process's registry (component.py points it at its data folder)
+REGISTRY = Registry()
+
+
+def module(ext_id: str) -> Optional[ModuleType]:
+    return REGISTRY.module(ext_id)
+
+
+def active(ext_id: str, objects: Sequence[str],
+           on_printer: bool = True) -> Optional[ModuleType]:
+    """An extension's module when this printer matches it and it's
+    installed, else None."""
+    man = REGISTRY.manifest(ext_id)
+    if not man or not matches(man, objects, on_printer):
+        return None
+    return REGISTRY.module(ext_id)

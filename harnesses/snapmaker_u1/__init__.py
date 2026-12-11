@@ -10,7 +10,7 @@ repository, overlay 42-feature-pushraker."""
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Sequence
 
-from . import Printer
+from pushraker.printers import Printer
 
 
 class SnapmakerU1(Printer):
@@ -140,7 +140,7 @@ class SnapmakerU1(Printer):
 
     def extruder_catalogue(self, obj: str, spoolman: bool
                            ) -> List[Dict[str, Any]]:
-        from .. import templating as tp
+        from pushraker import templating as tp
         fil = [tp.node("name", token=f"{obj}.filament.name"),
                tp.node("material", token=f"{obj}.filament.material"),
                tp.node("vendor", token=f"{obj}.filament.vendor"),
@@ -171,7 +171,7 @@ class SnapmakerU1(Printer):
         return out
 
     def fan_catalogue(self, state: Dict[str, Any]) -> List[Dict[str, Any]]:
-        from .. import templating as tp
+        from pushraker import templating as tp
         if "purifier" not in self.objects:
             return []
         st = state.get("purifier") or {}
@@ -194,3 +194,5 @@ class SnapmakerU1(Printer):
         if method == "snapmaker" and ctx.get("estimated", 0) > 0:
             return ctx["estimated"] * (1. - ctx.get("sd_progress", 0.))
         return None
+
+PRINTER = SnapmakerU1

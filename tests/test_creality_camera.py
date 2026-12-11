@@ -22,7 +22,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
-from pushraker.printers import creality  # noqa: E402
+from pushraker import extensions as _extensions  # noqa: E402
+creality = _extensions.REGISTRY.module("creality")
 
 _passes = 0
 _failures = 0

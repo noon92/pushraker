@@ -81,6 +81,13 @@ sys.path.insert(0, SRC)
 
 from moonraker.common import JobEvent  # noqa: E402
 import pushraker.component as pn  # noqa: E402
+from pushraker import extensions as _extensions  # noqa: E402
+
+
+def _ext(ext_id):
+    """A harness or plugin module (loaded from harnesses/, plugins/)."""
+    return _extensions.REGISTRY.module(ext_id)
+
 
 pn.SEND_RETRY_DELAYS = (0.2, 0.2, 0.2)
 # The tests' own sends (delivery, not contents): no template to match
@@ -1695,8 +1702,8 @@ async def test_prep_time():
             JobEvent.STARTED, {}, STATE["print_stats"])
         await asyncio.sleep(0.3)
 
-    for profile, minutes in ((pn.printers.SnapmakerU1([]), 5),
-                             (pn.printers.Creality([]), 8)):
+    for profile, minutes in ((_ext("snapmaker_u1").SnapmakerU1([]), 5),
+                             (_ext("creality").Creality([]), 8)):
         await start_preparing(profile)
         body = log[-1]["body"] if log else ""
         tilde, ahead = eta_minutes(body)
@@ -1736,19 +1743,19 @@ async def test_error_index_default():
           "names one")
     reset_world()
     server, c = make({}, {})
-    c.printer = pn.printers.SnapmakerU1([])
+    c.printer = _ext("snapmaker_u1").SnapmakerU1([])
     check("Snapmaker U1: its error codes page, with nothing configured",
           c.error_index_url.startswith("https://wiki.snapmaker.com/")
           and (await c._env()).error_index_url == c.error_index_url,
           c.error_index_url)
-    c.printer = pn.printers.Creality([])
+    c.printer = _ext("creality").Creality([])
     check("a printer without one: no link", c.error_index_url == "",
           c.error_index_url)
     server = Server()
     server.extra_components = {"webcam": Webcams([]), "spoolman": Spoolman()}
     named = pn.PushNotifications(Config(server, dict(
         name="U1", error_index_url="https://wiki.example.com/errors")))
-    named.printer = pn.printers.SnapmakerU1([])
+    named.printer = _ext("snapmaker_u1").SnapmakerU1([])
     check("the harness's own wins", named.error_index_url
           == "https://wiki.example.com/errors", named.error_index_url)
 
@@ -1897,11 +1904,20 @@ async def test_file_mode():
               "pushraker", "push_notifications")
               for p in ("config", "test", "objects", "preview", "hooks",
                         "preview_image", "codemirror", "codemirror_js",
+                        "extensions",
                         "status", "backup")}
           | {"/server/pushraker/page", "/server/pushraker/hook"}
           and c.rows == {} and c.store is not None)
     STATE["print_stats"] = ps("standby")
     await server.handlers["server:klippy_ready"]()
+    r = await c._ep_extensions(WebRequest("GET", {}))
+    check("extensions endpoint: on the printer, every official one listed",
+          r["mode"] == "printer" and {"snapmaker_u1", "afc"} <= {
+              x["id"] for x in r["extensions"]} and not r["error"], r)
+    r = await c._ep_extensions(WebRequest("POST", {"action": "remove",
+                                                   "id": "nonsense"}))
+    check("extensions endpoint: removing what isn't installed is refused",
+          "Not installed" in r["error"] and not r["restart"], r)
     check("klippy ready without a settings file: defaults, nothing enabled",
           c.rows == {} and c.settings["name"] == "U1"
           and not c.settings["enabled"])
@@ -2669,7 +2685,7 @@ async def test_backup_from():
         else:
             Klippy.get_klippy_info = real_info
         STATE.pop("filament_rack", None)
-    from pushraker.printers import creality
+    creality = _ext("creality")
     cfgd = tempfile.mkdtemp(prefix="creality_", dir=WORK)
     sysconf = os.path.join(cfgd, "system_config.json")
     with open(sysconf, "w") as f:
@@ -3196,7 +3212,7 @@ async def test_web_pages():
     STATE["box"] = {}           # a Creality: its camera's live page on 8000
     WEB_PAGES[:] = [{"port": 4408, "name": "Fluidd"}]
     WEB_SKIPS.clear()
-    from pushraker.printers import creality as _cr
+    _cr = _ext("creality")
     real_cams = _cr.Creality.cameras
     _cr.Creality.cameras = lambda self: {"Printer camera": {
         "snapshot": "printer:camera", "stream": ":8000/"}}
@@ -3271,7 +3287,7 @@ async def test_web_pages():
     check("printer profiles: the Hi's Fluidd, the U1's web UI, none for "
           "a generic printer",
           _cr.Creality.web_page == "http://{host}:4408/"
-          and _pr.SnapmakerU1.web_page == "http://{host}/"
+          and _ext("snapmaker_u1").SnapmakerU1.web_page == "http://{host}/"
           and _pr.Printer.web_page == "")
     for t in list(c._tasks):
         t.cancel()
@@ -3596,7 +3612,7 @@ async def test_camera_error_line():
             os.remove(os.path.join(WORK, "data", name))
         except OSError:
             pass
-    from pushraker.printers import creality as _cr
+    _cr = _ext("creality")
     real_cams = _cr.Creality.cameras
     _cr.Creality.cameras = lambda self: {"Printer camera": {
         "snapshot": "printer:camera", "stream": ""}}
@@ -4390,7 +4406,7 @@ async def test_backup_order():
     print("Backup spools: the printer's rule, in the order it uses them")
     reset_world()
     _server, c = make({}, {})
-    c.printer = pn.printers.SnapmakerU1(["print_task_config"])
+    c.printer = _ext("snapmaker_u1").SnapmakerU1(["print_task_config"])
     B = c._backups
     for n, e in enumerate(c.printer.extruders):
         c._status[e] = {"nozzle_diameter": 0.4, "nozzle_volume_type": "std"}
@@ -5361,7 +5377,7 @@ async def test_preprint_generic():
           env.preprint and "preprint_done" in pn.cfgmod.available_rows(
               env), env.preprint)
     check("...the U1 doesn't (its own detection stays)",
-          not pn.printers.SnapmakerU1(["bed_mesh", "z_tilt"])
+          not _ext("snapmaker_u1").SnapmakerU1(["bed_mesh", "z_tilt"])
           .generic_preprint)
     await start_job(server)
     await asyncio.sleep(0.3)
@@ -5523,7 +5539,7 @@ async def test_print_recovery():
     interrupted print job: Kiln OS (ad5x_resume), the FLSUN T1
     (save_variables), Zmod (klipper_data.json)."""
     print("Print recovery: Kiln OS, FLSUN T1, Zmod")
-    from pushraker.printers import recovery as rc
+    rc = _ext("firmware_recovery")
     reset_world()
     log = []
     ntfy = FakeService(log, "ntfy")
@@ -5607,7 +5623,7 @@ async def test_print_recovery():
         await c._check_interrupted()
         check("...an unreadable record: nothing sent", not log, log)
         # A profile with its own (the U1): left as it is
-        u1 = pn.printers.SnapmakerU1(["print_stats", "ad5x_resume"])
+        u1 = _ext("snapmaker_u1").SnapmakerU1(["print_stats", "ad5x_resume"])
         await u1.find_recovery(c._query)
         check("the U1 keeps its own recovery", u1.recovery == ""
               and "power_loss" not in u1.rows_unavailable, u1.recovery)
