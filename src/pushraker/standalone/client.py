@@ -58,6 +58,7 @@ class MoonrakerClient:
         self.connected = asyncio.Event()
         self.last_error = ""
         self._task: Optional[asyncio.Task] = None
+        self._queue: Any = None
         self._closing = False
 
     @property
@@ -112,6 +113,8 @@ class MoonrakerClient:
                         await self._ws_url(), heartbeat=30,
                         max_msg_size=64 * 1024 * 1024) as ws:
                     self._ws = ws
+                    self._queue = asyncio.Queue()
+                    worker = asyncio.ensure_future(self._work(self._queue))
                     reader = asyncio.ensure_future(self._read(ws))
                     try:
                         await self.call("server.connection.identify", {
@@ -121,9 +124,16 @@ class MoonrakerClient:
                             **({"api_key": self.api_key}
                                if self.api_key else {})})
                         for name in self.remote:
-                            await self.call(
-                                "connection.register_remote_method",
-                                {"method_name": name})
+                            try:
+                                await self.call(
+                                    "connection.register_remote_method",
+                                    {"method_name": name})
+                            except RpcError as e:
+                                # Already taken (pushraker on the printer
+                                # too): the rest still works
+                                log.warning("[pushraker] %s: remote "
+                                            "method %s: %s", self.url,
+                                            name, e)
                         self.last_error = ""
                         self.connected.set()
                         delays = iter(RECONNECT)
@@ -132,6 +142,7 @@ class MoonrakerClient:
                         await reader
                     finally:
                         reader.cancel()
+                        worker.cancel()
             except asyncio.CancelledError:
                 raise
             except Exception as e:
@@ -180,14 +191,20 @@ class MoonrakerClient:
             method = data.get("method")
             params = data.get("params")
             if method in self.notify:
+                # In order: a later status update must never overtake an
+                # earlier one
                 args = params if isinstance(params, list) else \
                     ([] if params is None else [params])
-                asyncio.ensure_future(self._dispatch(
-                    self.notify[method], args, {}))
+                self._queue.put_nowait((self.notify[method], args))
             elif method in self.remote:
                 kw = params if isinstance(params, dict) else {}
                 asyncio.ensure_future(self._dispatch(
                     self.remote[method], [], kw))
+
+    async def _work(self, queue: "asyncio.Queue") -> None:
+        while True:
+            fn, args = await queue.get()
+            await self._dispatch(fn, args, {})
 
     async def _dispatch(self, fn: Handler, args: list, kw: dict) -> None:
         try:

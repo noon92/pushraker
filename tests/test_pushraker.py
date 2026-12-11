@@ -22,6 +22,7 @@ import importlib.util
 import json
 import os
 import re
+import io
 import shutil
 import smtplib
 import sys
@@ -5534,6 +5535,75 @@ async def test_more_notifications():
     STATE.pop("webhooks", None)
 
 
+async def test_harness_download():
+    """On a printer (no repository checkout): the harness downloaded at
+    Klippy ready; without network the printer is generic, the download is
+    tried again in the background, and when it arrives the printer is
+    picked again without a Klipper restarted notification."""
+    print("Harness downloaded at Klippy ready")
+    import urllib.error
+    saved, retry = pn.extensions.REGISTRY, pn.EXT_RETRY
+    tmp = tempfile.mkdtemp()
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    try:
+        up = {"ok": False}
+        files = {}
+        u1dir = os.path.join(os.path.dirname(SRC), "harnesses",
+                             "snapmaker_u1")
+        for name in pn.extensions.load_catalog()["snapmaker_u1"]["files"]:
+            with open(os.path.join(u1dir, name), "rb") as f:
+                files[name] = f.read()
+
+        class R(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def opener(url, timeout=None):
+            if not up["ok"]:
+                raise urllib.error.URLError("network unreachable")
+            return R(files[url.rsplit("/", 1)[1]])
+
+        pn.EXT_RETRY = (0.2, 0.2)
+        server, c = make({}, {"klipper_restart": [("ntfy", ntfy, False)]})
+        pn.extensions.REGISTRY = pn.extensions.Registry(tmp, dev=False,
+                                                        opener=opener)
+        STATE["print_stats"] = ps("standby")
+        STATE["print_task_config"] = {}
+        await server.handlers["server:klippy_ready"]()
+        check("offline at Klippy ready: a generic printer for now",
+              type(c.printer) is pn.printers.Printer and c._ext_retrying)
+        up["ok"] = True
+        for _ in range(40):
+            await asyncio.sleep(0.1)
+            if type(c.printer).__name__ == "SnapmakerU1":
+                break
+        check("the harness arrives in the background: the U1 picked again",
+              type(c.printer).__name__ == "SnapmakerU1"
+              and not c._ext_retrying, type(c.printer).__name__)
+        await asyncio.sleep(0.3)
+        check("...and no Klipper restarted for it",
+              not any("restarted" in str(x) for x in log), log)
+        # An upgrade without network: this version's copy can't be had;
+        # the one installed before is used
+        init = os.path.join(tmp, "snapmaker_u1", "__init__.py")
+        with open(init, "a") as f:
+            f.write("\n# an earlier version\n")
+        pn.extensions.REGISTRY.forget("snapmaker_u1")
+        up["ok"] = False
+        await server.handlers["server:klippy_ready"]()
+        check("upgraded offline: the earlier version's harness still used",
+              type(c.printer).__name__ == "SnapmakerU1")
+    finally:
+        pn.extensions.REGISTRY, pn.EXT_RETRY = saved, retry
+        STATE.pop("print_task_config", None)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 async def test_print_recovery():
     """Power loss recovery on firmwares with their own record of the
     interrupted print job: Kiln OS (ad5x_resume), the FLSUN T1
@@ -6984,7 +7054,7 @@ async def run_component_tests():
               test_backup_from, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes,
               test_header_thumbnail, test_file_metadata,
               test_printer_camera_route, test_camera_error_line,
-              test_print_recovery):
+              test_print_recovery, test_harness_download):
         try:
             await t()
         except Exception as e:  # report and carry on
