@@ -982,7 +982,7 @@ is sent until you set it up:
    [Firmware Config](https://snapmakeru1-extended-firmware.pages.dev/firmware_config) (`http://<printer>/notifications/`);
    on the Creality Hi, `http://<printer>:7125/server/pushraker/page`.
    (Elsewhere: `/server/pushraker/page` on Moonraker's port, or your own
-   nginx alias; see the README.)
+   nginx alias; see [Installing on the printer](install-on-printer.md#other-printers-pip).)
    The page has five tabs: **General**, **Push**, **Email**, **Stock
    notifications** and **Custom notifications**.
    On **General**, check **Enable notifications**. Push, email and the
@@ -1093,15 +1093,8 @@ python -m pushraker extensions list
 pushraker can run on another machine (an always-on computer, a
 Raspberry Pi, Docker) and watch one printer or several through their
 Moonraker. Nothing needs installing on the printer, so no SSH access.
-
-```
-docker build -t pushraker https://github.com/noon92/pushraker.git
-docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data \
-    --restart unless-stopped pushraker
-```
-
-or `pip install "pushraker[standalone]"` and `python -m pushraker
-standalone`. Open `http://<that machine>:4665/`: the **Pushraker** tab.
+Installing it: [Installing standalone](install-standalone.md). Then open
+`http://<that machine>:4665/`: the **Pushraker** tab.
 
 **Adding printers**
 - **Scan** lists the printers on your network under **Found printers…**;

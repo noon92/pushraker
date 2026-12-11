@@ -845,7 +845,7 @@
     </div>
     <div class="tb-panel" data-panel="plugins" role="tabpanel">
         <div class="nt-section">Plugins<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
-        <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b><small>What they add (AFC, power loss recovery…), when they download, and adding one made by someone else</small></span><span class="tb-go">Guide ›</span></a>
+        <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
         <div id="px-list"><div class="px-empty">Loading…</div></div>
         <div class="nt-section" style="margin-top:24px">Third-party plugins</div>
         <div class="nt-hook-add"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button></div>
@@ -1527,13 +1527,22 @@
         const mail = document.querySelector('.tb-panel[data-panel="email"]');
         const shown = [...document.querySelectorAll('.tb-panel')].filter(p => p !== mail && p.style.display !== 'none');
         const was = mail.style.display;
+        // Measured with the email fields showing, also when email is off:
+        // otherwise the Email tab is a single line and every tab stubby
+        const fields = el('nt-email'), fieldsWas = fields.style.display;
         shown.forEach(p => { p.style.display = 'none'; });
         mail.style.display = '';
+        fields.style.display = '';
         main.style.minHeight = '';
         const h = main.offsetHeight;
+        fields.style.display = fieldsWas;
         mail.style.display = was;
         shown.forEach(p => { p.style.display = ''; });
-        if (h) main.style.minHeight = h + 'px';
+        if (h) {
+            main.style.minHeight = h + 'px';
+            // For the Pushraker tab (another page), which has no Email tab
+            try { localStorage.setItem('pushraker-tab-min-' + (innerWidth > 700 ? 'wide' : 'narrow'), String(h)); } catch (e) { /* private window */ }
+        }
     }
     function tabEdges() {
         const bar = el('tb-navin'), nav = el('tb-nav');
