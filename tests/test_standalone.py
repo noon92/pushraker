@@ -482,8 +482,32 @@ async def run_tests():
             check("...and only the one that answered is added",
                   "apply-one" in host.printers and "nope" not in
                   host.printers)
-            await client.delete("/api/printers/apply-one")
+            folder = os.path.join(data, "printers", "apply-one")
+            had = os.path.isdir(folder)
+            r = await client.delete("/api/printers/apply-one")
+            d = await r.json()
+            check("removing a printer deletes its settings",
+                  had and not os.path.isdir(folder) and d["removed"], d)
+            check("...and keeps its harness while another printer uses it",
+                  d["harness_removed"] == "", d)
             await client.delete("/api/printers/u1-martha/macros")
+
+            # Plugins: global, plugins only (harnesses come with printers)
+            r = await client.get("/api/plugins")
+            px = (await r.json())["plugins"]
+            ids = {x["id"] for x in px}
+            check("Plugins lists the plugins, never an official harness",
+                  "afc" in ids and "firmware_recovery" in ids
+                  and "snapmaker_u1" not in ids and "creality" not in ids,
+                  ids)
+            afc = [x for x in px if x["id"] == "afc"][0]
+            check("...AFC with its project page",
+                  afc["name"] == "AFC support"
+                  and afc["url"].startswith("https://github.com/"), afc)
+            check("the Pushraker tab has the printer page's styles and icon",
+                  ".tb-nav {" in hostmod.INDEX_HTML
+                  and 'rel="icon"' in hostmod.INDEX_HTML
+                  and "<!--styles" not in hostmod.INDEX_HTML)
             fake.state = "printing"
             r = await client.post("/api/printers/u1-martha/restart")
             check("Klipper restart refused while printing", r.status == 409)

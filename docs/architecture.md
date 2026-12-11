@@ -149,5 +149,11 @@ download from that branch first.
 - **Adding printers:** "the Plugins tab ... standalone, could also add
   new printers", and "this requires more thought". Built on the
   standalone printers page (`/`) instead: adding a printer happens before
-  any printer's page exists. The Plugins tab standalone lists harnesses
-  too.
+  any printer's page exists.
+- **Plugins are global** (11 Dec): standalone, Plugins sits under the
+  Pushraker accordion (Printers, Plugins), not under a printer. Harnesses
+  are never listed or added on their own: one comes with the printer that
+  needs it and is removed with the last printer that uses it (after the
+  removal dialog says so, with a backup offered first). Third-party
+  plugins are added there and listed marked "Third party".
+- **Design rules:** see [design.md](design.md).
