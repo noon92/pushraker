@@ -23,10 +23,8 @@ harnesses and plugins, shared).
 from __future__ import annotations
 
 import asyncio
-import base64
 import hashlib
 import hmac
-import html
 import ipaddress
 import json
 import logging
@@ -38,7 +36,8 @@ from typing import Any, Dict, List, Optional
 
 from aiohttp import web
 
-from .. import __version__
+from .. import __version__, extensions, lowprio
+from . import scan
 from .client import MoonrakerClient, RpcError
 from .shim import Config, ServerError, Shim
 
@@ -102,13 +101,17 @@ class Printer:
         self.host = host
         self.conf = conf
         self.id = conf["id"]
-        self.client = MoonrakerClient(conf["url"], conf.get("api_key", ""),
-                                      host.session)
+        self.client = MoonrakerClient(
+            conf["url"], conf.get("api_key", ""), host.session,
+            conf.get("username", ""), conf.get("password", ""))
         data = os.path.join(host.data_dir, "printers", self.id)
         os.makedirs(os.path.join(data, "config"), exist_ok=True)
         self.shim = Shim(self.id, self.client, data, {
             "pushraker_extensions": os.path.join(host.data_dir,
-                                                 "extensions")})
+                                                 "extensions"),
+            # A harness chosen when the printer was added (its model
+            # wasn't recognised); "" = by what it reports
+            "pushraker_harness": conf.get("harness", "")})
         from ..component import PushNotifications
         self.component = PushNotifications(Config(self.shim, {
             "name": conf.get("name") or self.id}))
@@ -127,11 +130,25 @@ class Printer:
         st = self.shim.conn.state.name.lower()
         return {"id": self.id, "name": self.conf.get("name") or self.id,
                 "url": self.conf["url"],
-                "api_key": bool(self.conf.get("api_key")),
+                "login": bool(self.conf.get("api_key")
+                              or self.conf.get("username")),
                 "connected": self.client.connected.is_set(),
                 "klipper": st, "error": self.client.last_error,
-                "harness": getattr(self.component.printer, "name",
-                                   "generic")}
+                "harness": self.harness(), "model": self.model()}
+
+    def harness(self) -> str:
+        return str(getattr(self.component.printer, "key", "generic"))
+
+    def model(self) -> str:
+        """The printer's model, as its harness knows it ("" when none)."""
+        key = self.harness()
+        if key == "generic":
+            return ""
+        model = str(getattr(self.component.printer, "model_name", "") or "")
+        if model and model != "Creality printer":
+            return model
+        return str((extensions.REGISTRY.manifest(key) or {}).get("name")
+                   or model)
 
 
 class Host:
@@ -144,6 +161,9 @@ class Host:
             self.conf["port"] = port
         self.session: Any = None
         self.printers: Dict[str, Printer] = {}
+        # Long steps the page follows (adding a printer, a scan): id ->
+        # {"lines", "done", "result", "error"}
+        self.jobs: Dict[str, Dict[str, Any]] = {}
         self._tries: Dict[str, List[float]] = {}
 
     # -- settings --
@@ -228,19 +248,28 @@ class Host:
         return p
 
     async def add_printer(self, name: str, url: str,
-                          api_key: str = "") -> Printer:
+                          api_key: str = "", username: str = "",
+                          password: str = "", harness: str = ""
+                          ) -> Printer:
         name = name.strip()[:60]
         url = url.strip().rstrip("/")
         if not re.match(r"^https?://[^\s/]+", url):
             url = "http://" + url
         if not name:
             raise ValueError("Give the printer a name")
+        if harness and not extensions.REGISTRY.manifest(harness):
+            raise ValueError(f"No harness {harness!r}")
         base = slug(name)
         pid, n = base, 2
         while pid in self.printers:
             pid, n = f"{base}-{n}", n + 1
         conf = {"id": pid, "name": name, "url": url,
                 "api_key": api_key.strip()}
+        if username:
+            # Kept to log in again (standalone.json is private, mode 600)
+            conf.update(username=username.strip(), password=password)
+        if harness:
+            conf["harness"] = harness
         self.conf["printers"].append(conf)
         self.save()
         return self._add(conf)
@@ -308,6 +337,10 @@ class Host:
         r.add_post("/api/printers/{pid}/macros", self.h_macros_install)
         r.add_post("/api/printers/{pid}/restart", self.h_restart)
         r.add_post("/api/password", self.h_password)
+        r.add_post("/api/port", self.h_port)
+        r.add_post("/api/probe", self.h_probe)
+        r.add_post("/api/scan", self.h_scan)
+        r.add_get("/api/jobs/{jid}", self.h_job)
         r.add_get("/p/{pid}", self.h_page_redirect)
         r.add_get("/p/{pid}/", self.h_page)
         r.add_route("*", "/p/{pid}/server/pushraker/{name:.+}", self.h_api)
@@ -362,9 +395,7 @@ class Host:
         return p
 
     async def h_index(self, request: web.Request) -> web.Response:
-        return web.Response(text=INDEX_HTML.replace(
-            "{version}", html.escape(__version__)),
-            content_type="text/html")
+        return web.Response(text=INDEX_HTML, content_type="text/html")
 
     async def h_login_page(self, request: web.Request) -> web.Response:
         return web.Response(text=LOGIN_HTML, content_type="text/html")
@@ -399,26 +430,193 @@ class Host:
         resp.del_cookie(COOKIE)
         raise resp
 
+    def harnesses(self) -> List[Dict[str, str]]:
+        """Every harness one can choose for a printer, by name."""
+        reg = extensions.REGISTRY
+        out = [{"id": i, "name": m.get("name") or i}
+               for i, m in list(reg.catalog.items())
+               + list(reg.third_party().items())
+               if m.get("kind") == "harness"]
+        return sorted(out, key=lambda h: h["name"].lower())
+
     async def h_printers(self, request: web.Request) -> web.Response:
         return web.json_response({
-            "printers": [p.summary() for p in self.printers.values()],
+            "printers": sorted((p.summary() for p in self.printers.values()),
+                               key=lambda x: x["name"].lower()),
             "password": bool(self.conf.get("password")),
+            "port": int(self.conf.get("port") or PORT),
+            "harnesses": self.harnesses(),
+            "network": scan.network_guess(request.host or ""),
             "version": __version__})
 
-    async def h_add(self, request: web.Request) -> web.Response:
+    # -- long steps, followed by the page --
+
+    def _job(self, coro_fn: Any) -> str:
+        jid = secrets.token_hex(8)
+        job: Dict[str, Any] = {"lines": [], "done": False, "result": None,
+                               "error": ""}
+        self.jobs[jid] = job
+
+        async def run() -> None:
+            try:
+                job["result"] = await coro_fn(job["lines"].append)
+            except Exception as e:
+                job["error"] = str(e) or type(e).__name__
+                job["lines"].append("Failed: " + job["error"])
+            finally:
+                job["done"] = True
+                # Forgotten after a while
+                await asyncio.sleep(600)
+                self.jobs.pop(jid, None)
+        asyncio.ensure_future(run())
+        return jid
+
+    async def h_job(self, request: web.Request) -> web.Response:
+        job = self.jobs.get(request.match_info["jid"])
+        if job is None:
+            raise web.HTTPNotFound()
+        return web.json_response(job, dumps=_dumps)
+
+    async def _auth_headers(self, body: Dict[str, Any]) -> Dict[str, str]:
+        """A connection test's login: an API key, or a user's token."""
+        key = str(body.get("api_key") or "").strip()
+        user = str(body.get("username") or "").strip()
+        if user:
+            urls = scan.base_urls(str(body.get("address") or ""))
+            for base in urls:
+                c = MoonrakerClient(base, "", self.session, user,
+                                    str(body.get("password") or ""))
+                try:
+                    await c.login()
+                    return c.headers()
+                except RpcError as e:
+                    if e.code in (401, 403):
+                        raise ValueError("The user name or password is "
+                                         "wrong") from None
+                except Exception:
+                    continue
+            return {}
+        return {"X-Api-Key": key} if key else {}
+
+    async def h_probe(self, request: web.Request) -> web.Response:
+        """The add-printer form's Test: what answers at that address, its
+        model and the harness that fits, or what's wrong."""
         body = await request.json()
+        address = str(body.get("address") or "").strip()
+        if not address:
+            return web.json_response({"found": False, "error_kind": "empty",
+                                      "error": "Give the printer's IP "
+                                               "address"})
         try:
-            p = await self.add_printer(str(body.get("name") or ""),
-                                       str(body.get("url") or ""),
-                                       str(body.get("api_key") or ""))
+            headers = await self._auth_headers(body)
+        except ValueError as e:
+            return web.json_response({"found": True, "login": True,
+                                      "error_kind": "login",
+                                      "error": str(e)})
+        r = await scan.probe(self.session, address, headers)
+        if r.get("login") and headers:
+            r["error"] = "The API key was refused"
+        return web.json_response(r)
+
+    async def h_scan(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        network = str(body.get("network") or "").strip() or \
+            scan.network_guess(request.host or "")
+        if not network:
+            return web.json_response({"error": {"message": "Give the "
+                                      "network to scan, like "
+                                      "192.168.1.0/24"}}, status=400)
+        try:
+            scan.check_network(network)
         except ValueError as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=400)
+        known = {scan.host_of(p.conf["url"]) for p in self.printers.values()}
+
+        async def run(say: Any) -> Any:
+            found = await scan.scan(self.session, network, say)
+            for f in found:
+                f["added"] = f["address"] in known
+            return found
+        return web.json_response({"job": self._job(run)})
+
+    async def h_add(self, request: web.Request) -> web.Response:
+        """Adding a printer: what's there, its harness (and what that
+        needs off the printer, the Hi's WebRTC library) downloaded, then
+        the printer added. Followed on the page as a job."""
+        body = await request.json()
+        name = str(body.get("name") or "").strip()
+        address = str(body.get("address") or body.get("url") or "").strip()
+        chosen = str(body.get("harness") or "")
+        if not name or not address:
+            return web.json_response({"error": {"message": "Give the "
+                                      "printer a name and its IP address"}},
+                                     status=400)
         try:
-            await asyncio.wait_for(p.client.connected.wait(), 8)
-        except asyncio.TimeoutError:
-            pass
-        return web.json_response({"printer": p.summary()})
+            headers = await self._auth_headers(body)
+        except ValueError as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=400)
+
+        async def run(say: Any) -> Any:
+            reg = extensions.REGISTRY
+            say(f"Looking at {address}…")
+            r = await scan.probe(self.session, address, headers)
+            if not r.get("found"):
+                raise RuntimeError(r.get("error") or "No printer there")
+            if r.get("login") and not headers:
+                raise RuntimeError(r.get("error"))
+            url = r["url"]
+            found = r.get("harness") or ""
+            harness = chosen or found
+            if found:
+                say(f"Found {r.get('model') or found} (Moonraker) at {url}")
+            else:
+                say(f"Found a Moonraker printer at {url}: no printer "
+                    "harness for this model" + (
+                        f"; using {harness}" if harness else ""))
+            if harness:
+                loop = asyncio.get_event_loop()
+                if harness in reg.catalog and not reg.installed(harness):
+                    say(f"Downloading the {harness} harness…")
+                    lines: List[str] = []
+                    await loop.run_in_executor(lowprio.POOL, reg.install,
+                                               harness, lines)
+                    for line in lines:
+                        say(line)
+                lines = []
+                await loop.run_in_executor(
+                    lowprio.POOL,
+                    lambda: reg.requirements_for(harness, lines, True))
+                for line in lines:
+                    say(line)
+            p = await self.add_printer(
+                name, url, str(body.get("api_key") or ""),
+                str(body.get("username") or ""),
+                str(body.get("password") or ""),
+                chosen if chosen and chosen != found else "")
+            say(f"Added {p.conf['name']}; connecting…")
+            try:
+                await asyncio.wait_for(p.client.connected.wait(), 10)
+                say("Connected")
+            except asyncio.TimeoutError:
+                say("Not connected yet: " + (p.client.last_error
+                                              or "still trying"))
+            return p.summary()
+        return web.json_response({"job": self._job(run)})
+
+    async def h_port(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        try:
+            port = int(body.get("port"))
+        except (TypeError, ValueError):
+            port = 0
+        if not 1024 <= port <= 65535:
+            return web.json_response({"error": {"message": "A port from "
+                                      "1024 to 65535"}}, status=400)
+        self.conf["port"] = port
+        self.save()
+        return web.json_response({"port": port, "restart": True})
 
     async def h_remove(self, request: web.Request) -> web.Response:
         try:
@@ -559,123 +757,7 @@ background:#2e7d32;color:#fff;font-size:15px;cursor:pointer}
 autocomplete="current-password" aria-label="Password">
 <button>Log in</button></form></body></html>"""
 
-INDEX_HTML = r"""<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pushraker</title><style>
-:root{--bg:#1a1a1a;--card:#2d2d2d;--item:#3d3d3d;--accent:#4fc3f7;
---text:#e0e0e0;--muted:#888;--error:#e57373;--ok:#81c784;--warn:#ff9800}
-*{box-sizing:border-box}body{background:var(--bg);color:var(--text);
-font-family:system-ui,sans-serif;margin:0;padding:24px 16px}
-main{max-width:880px;margin:0 auto}h1{color:var(--accent);font-size:22px;
-display:flex;justify-content:space-between;align-items:center;gap:12px}
-h1 small{font-size:13px;color:var(--muted);font-weight:normal}
-.card{background:var(--card);border-radius:10px;padding:16px;
-margin-bottom:16px}h2{font-size:16px;margin:0 0 12px}
-.pr{border:1px solid #444;border-radius:8px;padding:12px;margin-bottom:10px}
-.pr-top{display:flex;justify-content:space-between;gap:12px;
-align-items:center;flex-wrap:wrap}.pr a.name{color:var(--accent);
-font-weight:600;font-size:16px;text-decoration:none}.muted{color:var(--muted);
-font-size:13px}.ok{color:var(--ok)}.bad{color:var(--error)}
-button,.btn{background:var(--item);color:var(--text);border:0;
-border-radius:6px;padding:8px 14px;font:inherit;font-size:14px;
-cursor:pointer}button.go{background:#2e7d32;color:#fff}
-button:disabled{opacity:.5;cursor:default}
-input{background:var(--bg);color:var(--text);border:1px solid #555;
-border-radius:6px;padding:8px;font:inherit;font-size:14px;width:100%}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-@media(max-width:600px){.grid{grid-template-columns:1fr}}
-label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
-.macros{margin-top:10px;padding:10px;border-radius:6px;background:#262626;
-font-size:14px}.macros details{margin-top:8px}.macros summary{cursor:pointer;
-color:var(--accent)}pre{white-space:pre-wrap;font-size:12px;
-max-height:300px;overflow:auto;background:var(--bg);padding:8px;
-border-radius:6px}.row{display:flex;gap:8px;flex-wrap:wrap;
-align-items:center;margin-top:8px}.msg{font-size:13px;margin-top:6px}
-</style></head><body><main>
-<h1><span>pushraker</span><small>standalone {version}</small></h1>
-<div class="card"><h2>Printers</h2><div id="list">Loading…</div></div>
-<div class="card"><h2>Add a printer</h2><div class="grid">
-<div><label for="n">Name</label><input id="n" placeholder="U1 Martha"></div>
-<div><label for="u">Moonraker's address</label>
-<input id="u" placeholder="http://192.168.1.50:7125"></div>
-<div><label for="k">API key (only if Moonraker asks for one)</label>
-<input id="k" placeholder="Fluidd: Settings › Authorization"></div></div>
-<div class="row"><button class="go" id="add">Add printer</button>
-<span class="msg" id="addmsg"></span></div></div>
-<div class="card"><h2>Password</h2><p class="muted">Off by default. With a
-password, every page here asks for it (the incoming webhooks have their own
-keys).</p><div class="row"><input id="pw" type="password"
-placeholder="New password (empty: none)" style="max-width:320px"
-autocomplete="new-password"><button id="pwset">Save</button>
-<form method="post" action="/logout" style="margin:0"><button>Log out</button>
-</form><span class="msg" id="pwmsg"></span></div></div>
-</main><script>
-const el = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(path, method, body) {
-  const r = await fetch(path, {method: method || 'GET', headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((d.error && d.error.message) || ('HTTP ' + r.status));
-  return d;
-}
-async function load() {
-  const d = await api('/api/printers');
-  const list = el('list');
-  if (!d.printers.length) { list.innerHTML = '<p class="muted">None yet: add one below.</p>'; return; }
-  list.innerHTML = '';
-  for (const p of d.printers) {
-    const div = document.createElement('div');
-    div.className = 'pr';
-    const state = p.connected ? `<span class="ok">Connected</span> · Klipper ${esc(p.klipper)}` : `<span class="bad">Not connected</span>${p.error ? ' · ' + esc(p.error) : ''}`;
-    div.innerHTML = `<div class="pr-top"><div><a class="name" href="/p/${encodeURIComponent(p.id)}/">${esc(p.name)}</a><div class="muted">${esc(p.url)} · ${state}</div></div><div class="row" style="margin:0"><a class="btn" href="/p/${encodeURIComponent(p.id)}/">Settings</a><button data-rm>Remove</button></div></div><div class="macros" data-m>Checking the printer's Klipper macros…</div>`;
-    div.querySelector('[data-rm]').onclick = async () => {
-      if (!confirm(`Remove ${p.name}? Its notification settings here are kept on disk.`)) return;
-      await api('/api/printers/' + encodeURIComponent(p.id), 'DELETE'); load();
-    };
-    list.append(div);
-    macros(p, div.querySelector('[data-m]'));
-  }
-}
-async function macros(p, box) {
-  let m;
-  try { m = await api(`/api/printers/${encodeURIComponent(p.id)}/macros`); }
-  catch (e) { box.textContent = 'Klipper macros: can\'t check (' + e.message + ').'; return; }
-  if (m.file && m.current && m.included) { box.innerHTML = '✓ pushraker\'s Klipper macros are installed.'; return; }
-  const what = m.file && !m.current ? 'pushraker\'s Klipper macros on this printer are an older version.' : 'To get camera pictures that clearly show the finished print, and the print hooks, pushraker\'s Klipper macros need to be installed on your printer.';
-  box.innerHTML = `${esc(what)} pushraker can install them for you.
-<details><summary>Learn more: exactly what changes</summary>
-<p>1. The file <b>pushraker.cfg</b> is ${m.file ? 'replaced' : 'added'} in the printer's config folder:</p><pre>${esc(m.macros)}</pre>
-<p>2. ${m.included ? 'printer.cfg already includes it: no change.' : 'This line is added to <b>printer.cfg</b> (before its SAVE_CONFIG section, if it has one):'}</p>${m.included ? '' : `<pre>${esc(m.include)}</pre>`}
-<p>Nothing else is changed. Klipper uses them after its next restart. The print-end pictures also need your PRINT_END and CANCEL_PRINT macros to call _PRINT_END_NTFY and _CANCEL_PRINT_NTFY (the file says how); pushraker doesn't edit your macros.</p></details>
-<div class="row"><button class="go" data-i>Install</button><span class="msg" data-x></span></div>`;
-  box.querySelector('[data-i]').onclick = async e => {
-    e.target.disabled = true;
-    const x = box.querySelector('[data-x]');
-    x.textContent = 'Installing…';
-    try {
-      await api(`/api/printers/${encodeURIComponent(p.id)}/macros`, 'POST');
-      box.innerHTML = '✓ Installed. Klipper uses them after it restarts. <div class="row"><button data-r>Restart Klipper now</button><span class="msg" data-y></span></div>';
-      box.querySelector('[data-r]').onclick = async ev => {
-        ev.target.disabled = true;
-        try { await api(`/api/printers/${encodeURIComponent(p.id)}/restart`, 'POST'); box.querySelector('[data-y]').textContent = 'Restarting.'; }
-        catch (err) { box.querySelector('[data-y]').textContent = err.message; ev.target.disabled = false; }
-      };
-    } catch (err) { x.textContent = err.message; e.target.disabled = false; }
-  };
-}
-el('add').onclick = async () => {
-  el('add').disabled = true; el('addmsg').textContent = 'Connecting…';
-  try {
-    const d = await api('/api/printers', 'POST', {name: el('n').value, url: el('u').value, api_key: el('k').value});
-    el('addmsg').textContent = d.printer.connected ? 'Added.' : 'Added, not connected yet: ' + (d.printer.error || 'check the address');
-    el('n').value = el('u').value = el('k').value = '';
-    load();
-  } catch (e) { el('addmsg').textContent = e.message; }
-  el('add').disabled = false;
-};
-el('pwset').onclick = async () => {
-  try { const d = await api('/api/password', 'POST', {password: el('pw').value}); el('pwmsg').textContent = d.password ? 'Password set.' : 'No password.'; el('pw').value = ''; }
-  catch (e) { el('pwmsg').textContent = e.message; }
-};
-load().catch(e => { el('list').textContent = e.message; });
-</script></body></html>"""
+# The printers page: the Pushraker tab (standalone/home.html)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       "home.html"), encoding="utf-8") as _f:
+    INDEX_HTML = _f.read()

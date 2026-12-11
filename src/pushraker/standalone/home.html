@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pushraker</title>
+<style>
+    :root { --bg: #1a1a1a; --card: #2d2d2d; --item: #3d3d3d; --hover: #4d4d4d; --accent: #4fc3f7; --text: #e0e0e0; --muted: #888; --success: #81c784; --error: #e57373; --warning: #ff9800; }
+    * { box-sizing: border-box; }
+    body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 20px 16px; }
+    .page { max-width: 1100px; margin: 0 auto; }
+    h1 { color: var(--accent); margin: 0 0 16px; font-size: 24px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    h1 small { color: var(--muted); font-size: 13px; font-weight: normal; }
+    .card { background: var(--card); border-radius: 12px; padding: 18px; }
+    .shell { display: flex; gap: 22px; align-items: flex-start; }
+    /* The tab list: Pushraker (these settings), then the printers */
+    .nav { flex: 0 0 200px; position: sticky; top: 12px; display: flex; flex-direction: column; gap: 4px; }
+    .tab { display: block; text-decoration: none; color: var(--muted); font-size: 14px; padding: 9px 12px; border-radius: 8px; border-left: 3px solid transparent; }
+    .tab:hover { background: var(--item); color: var(--text); }
+    .tab.on { background: var(--item); color: #fff; font-weight: 600; border-left-color: var(--accent); }
+    .nav-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin: 12px 12px 2px; }
+    .acc .tab::after { content: "▸"; float: right; color: var(--muted); }
+    .main { flex: 1 1 auto; min-width: 0; }
+    .section { font-size: 16px; font-weight: 600; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: baseline; }
+    .section + .hint { margin-top: -6px; }
+    .block { margin-bottom: 26px; }
+    .hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+    .pr { border: 1px solid #444; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+    .pr-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .pr a.name { color: var(--accent); font-weight: 600; font-size: 16px; text-decoration: none; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .ok { color: var(--success); } .bad { color: var(--error); } .warn { color: var(--warning); }
+    button, .btn { background: var(--item); color: var(--text); border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; text-decoration: none; display: inline-block; }
+    button:hover, .btn:hover { background: var(--hover); }
+    button.go { background: #2e7d32; color: #fff; }
+    button:disabled { opacity: .5; cursor: default; }
+    input, select { background: var(--bg); color: var(--text); border: 1px solid #555; border-radius: 6px; padding: 8px; font: inherit; font-size: 14px; width: 100%; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+    label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 4px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    .msg { font-size: 13px; }
+    details { margin-top: 10px; } summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+    .macros { margin-top: 10px; padding: 10px; border-radius: 6px; background: #262626; font-size: 14px; }
+    pre, .console { white-space: pre-wrap; font-size: 12px; max-height: 300px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 6px; margin: 8px 0 0; font-family: ui-monospace, Menlo, monospace; }
+    .result { margin-top: 10px; padding: 10px 12px; border-radius: 6px; background: #262626; font-size: 14px; }
+    .found { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #3a3a3a; }
+    .found:last-child { border-bottom: 0; }
+    .narrow { max-width: 320px; }
+    a { color: var(--accent); }
+    @media (max-width: 700px) {
+        .shell { display: block; }
+        .nav { position: static; flex-direction: row; overflow-x: auto; gap: 6px; margin-bottom: 12px; padding-bottom: 4px; }
+        .nav-label { display: none; }
+        .tab { flex: 0 0 auto; border-left: 0; border-radius: 18px; padding: 7px 14px; background: var(--item); white-space: nowrap; }
+        .tab.on { background: var(--accent); color: #111; }
+        .acc .tab::after { content: ""; }
+        .grid { grid-template-columns: 1fr; }
+        .card { padding: 14px; }
+    }
+</style></head>
+<body><div class="page">
+<h1><span>pushraker</span><small id="ver"></small></h1>
+<div class="card"><div class="shell">
+<nav class="nav" id="nav" aria-label="Settings"></nav>
+<div class="main">
+
+<div class="block">
+    <div class="section">Printers</div>
+    <div id="list">Loading…</div>
+</div>
+
+<div class="block">
+    <div class="section">Add a printer</div>
+    <p class="hint">Scan finds the printers on your network. Or type one's IP address below.</p>
+    <div class="row" style="margin-top:0">
+        <input id="net" class="narrow" placeholder="192.168.1.0/24" aria-label="Network to scan">
+        <button id="scan">Scan</button>
+    </div>
+    <div id="scanout"></div>
+
+    <div class="grid" style="margin-top:16px">
+        <div><label for="addr">Printer's IP address</label>
+            <input id="addr" placeholder="192.168.1.50" autocomplete="off" inputmode="url">
+            <div class="muted" style="margin-top:4px">Use the IP address: a printer's name often isn't known from here.</div></div>
+        <div><label for="name">Name</label><input id="name" placeholder="U1 Martha"></div>
+    </div>
+    <details id="auth"><summary>Moonraker asks for a login?</summary>
+        <p class="hint" style="margin-top:8px">If Moonraker doesn't trust this machine, give it an API key (Fluidd or Mainsail: Settings › Authorization) or a Moonraker user's name and password.</p>
+        <div class="grid">
+            <div><label for="key">API key</label><input id="key" autocomplete="off"></div>
+            <div></div>
+            <div><label for="user">User name</label><input id="user" autocomplete="off"></div>
+            <div><label for="pass">Password</label><input id="pass" type="password" autocomplete="off"></div>
+        </div>
+    </details>
+    <div class="row">
+        <button id="test">Test connection</button>
+        <button class="go" id="add">Add printer</button>
+    </div>
+    <div id="testout"></div>
+    <div id="addout"></div>
+</div>
+
+<div class="block">
+    <div class="section">Port</div>
+    <p class="hint">The web page and the incoming webhooks. Takes effect when pushraker restarts (in Docker, also change the port it publishes).</p>
+    <div class="row" style="margin-top:0"><input id="port" type="number" min="1024" max="65535" class="narrow" aria-label="Port"><button id="portset">Save</button><span class="msg" id="portmsg"></span></div>
+</div>
+
+<div class="block">
+    <div class="section">Password</div>
+    <p class="hint">Off by default. With a password, every page here asks for it (the incoming webhooks have their own keys).</p>
+    <div class="row" style="margin-top:0"><input id="pw" type="password" class="narrow" placeholder="New password (empty: none)" autocomplete="new-password"><button id="pwset">Save</button>
+        <form method="post" action="/logout" style="margin:0"><button>Log out</button></form><span class="msg" id="pwmsg"></span></div>
+</div>
+
+</div></div></div>
+</div>
+<script>
+const el = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/porting-guide.md';
+let state = {harnesses: [], printers: []};
+async function api(path, method, body) {
+    const r = await fetch(path, {method: method || 'GET', headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((d.error && d.error.message) || ('HTTP ' + r.status));
+    return d;
+}
+// The tab list: Pushraker first, then each printer (alphabetical), each
+// opening its own settings
+function nav(printers) {
+    const n = el('nav');
+    n.innerHTML = '<a class="tab on" href="/">Pushraker</a>' + (printers.length ? '<div class="nav-label">Printers</div>' : '') +
+        printers.map(p => `<div class="acc"><a class="tab" href="/p/${encodeURIComponent(p.id)}/">${esc(p.name)}</a></div>`).join('');
+}
+async function load() {
+    const d = await api('/api/printers');
+    state = d;
+    el('ver').textContent = 'standalone ' + d.version;
+    if (!el('net').value) el('net').value = d.network || '';
+    if (!el('port').value) el('port').value = d.port;
+    nav(d.printers);
+    const list = el('list');
+    if (!d.printers.length) { list.innerHTML = '<p class="muted">None yet: scan for them or add one below.</p>'; return; }
+    list.innerHTML = '';
+    for (const p of d.printers) {
+        const div = document.createElement('div');
+        div.className = 'pr';
+        const st = p.connected ? `<span class="ok">Connected</span> · Klipper ${esc(p.klipper)}` : `<span class="bad">Not connected</span>${p.error ? ' · ' + esc(p.error) : ''}`;
+        const model = p.model ? esc(p.model) + ' · ' : '';
+        div.innerHTML = `<div class="pr-top"><div><a class="name" href="/p/${encodeURIComponent(p.id)}/">${esc(p.name)}</a><div class="muted">${model}${esc(p.url)} · ${st}</div></div><div class="row" style="margin:0"><a class="btn" href="/p/${encodeURIComponent(p.id)}/">Settings</a><button data-rm>Remove</button></div></div><div class="macros" data-m>Checking the printer's Klipper macros…</div>`;
+        div.querySelector('[data-rm]').onclick = async () => {
+            if (!confirm(`Remove ${p.name}? Its notification settings here are kept on disk.`)) return;
+            await api('/api/printers/' + encodeURIComponent(p.id), 'DELETE'); load();
+        };
+        list.append(div);
+        macros(p, div.querySelector('[data-m]'));
+    }
+}
+async function macros(p, box) {
+    let m;
+    try { m = await api(`/api/printers/${encodeURIComponent(p.id)}/macros`); }
+    catch (e) { box.textContent = 'Klipper macros: can\'t check (' + e.message + ').'; return; }
+    if (m.file && m.current && m.included) { box.innerHTML = '✓ pushraker\'s Klipper macros are installed.'; return; }
+    const what = m.file && !m.current ? 'pushraker\'s Klipper macros on this printer are an older version.' : 'To get camera pictures that clearly show the finished print, and the print hooks, pushraker\'s Klipper macros need to be installed on your printer.';
+    box.innerHTML = `${esc(what)} pushraker can install them for you.
+<details><summary>Learn more: exactly what changes</summary>
+<p>1. The file <b>pushraker.cfg</b> is ${m.file ? 'replaced' : 'added'} in the printer's config folder:</p><pre>${esc(m.macros)}</pre>
+<p>2. ${m.included ? 'printer.cfg already includes it: no change.' : 'This line is added to <b>printer.cfg</b> (before its SAVE_CONFIG section, if it has one):'}</p>${m.included ? '' : `<pre>${esc(m.include)}</pre>`}
+<p>Nothing else is changed. Klipper uses them after its next restart. The print-end pictures also need your PRINT_END and CANCEL_PRINT macros to call _PRINT_END_NTFY and _CANCEL_PRINT_NTFY (the file says how); pushraker doesn't edit your macros.</p></details>
+<div class="row"><button class="go" data-i>Install</button><span class="msg" data-x></span></div>`;
+    box.querySelector('[data-i]').onclick = async e => {
+        e.target.disabled = true;
+        const x = box.querySelector('[data-x]');
+        x.textContent = 'Installing…';
+        try {
+            await api(`/api/printers/${encodeURIComponent(p.id)}/macros`, 'POST');
+            box.innerHTML = '✓ Installed. Klipper uses them after it restarts. <div class="row"><button data-r>Restart Klipper now</button><span class="msg" data-y></span></div>';
+            box.querySelector('[data-r]').onclick = async ev => {
+                ev.target.disabled = true;
+                try { await api(`/api/printers/${encodeURIComponent(p.id)}/restart`, 'POST'); box.querySelector('[data-y]').textContent = 'Restarting.'; }
+                catch (err) { box.querySelector('[data-y]').textContent = err.message; ev.target.disabled = false; }
+            };
+        } catch (err) { x.textContent = err.message; e.target.disabled = false; }
+    };
+}
+// A long step (scan, add) followed line by line
+async function follow(jid, out) {
+    const con = document.createElement('div');
+    con.className = 'console';
+    out.append(con);
+    for (;;) {
+        const j = await api('/api/jobs/' + jid);
+        con.textContent = j.lines.join('\n');
+        con.scrollTop = con.scrollHeight;
+        if (j.done) return j;
+        await new Promise(r => setTimeout(r, 700));
+    }
+}
+function auth() {
+    return {address: el('addr').value.trim(), api_key: el('key').value.trim(), username: el('user').value.trim(), password: el('pass').value};
+}
+function harnessPicker(selected) {
+    const opts = state.harnesses.map(h => `<option value="${esc(h.id)}"${h.id === selected ? ' selected' : ''}>${esc(h.name)}</option>`).join('');
+    return `<label for="hsel" style="margin-top:8px">Printer harness</label><select id="hsel" class="narrow"><option value="">None (a plain Klipper printer)</option>${opts}</select>`;
+}
+let probed = null;
+function showProbe(r) {
+    const out = el('testout');
+    probed = r;
+    if (!r.found) { out.innerHTML = `<div class="result"><span class="bad">✗ ${esc(r.error || 'Nothing found')}</span></div>`; return; }
+    if (r.login) { out.innerHTML = `<div class="result"><span class="warn">🔒 ${esc(r.error)}</span></div>`; el('auth').open = true; return; }
+    const what = r.model ? `<b>${esc(r.model)}</b>` : 'a Klipper printer';
+    let html = `<span class="ok">✓ Found ${what}</span> <span class="muted">(Moonraker${r.moonraker ? ' ' + esc(r.moonraker) : ''} at ${esc(r.url)}${r.hostname ? ', ' + esc(r.hostname) : ''}; Klipper ${esc(r.klippy_state || '?')})</span>`;
+    if (!r.harness) html += `<p class="warn" style="margin:8px 0 0">No printer harness found for this model. It will still work as a plain Klipper printer; you can pick a harness below if one fits, or <a href="${GUIDE}" target="_blank" rel="noopener">make one</a>.</p>` + harnessPicker('');
+    else html += `<p class="muted" style="margin:6px 0 0">Harness: ${esc(r.harness)}${r.harness_installed ? '' : ' (downloaded when you add it)'}</p>`;
+    out.innerHTML = `<div class="result">${html}</div>`;
+    if (!el('name').value) el('name').value = r.model ? `${r.model}${r.hostname ? ' ' + r.hostname : ''}` : (r.hostname || '');
+}
+el('test').onclick = async () => {
+    el('test').disabled = true;
+    el('testout').innerHTML = '<div class="result muted">Testing…</div>';
+    try { showProbe(await api('/api/probe', 'POST', auth())); }
+    catch (e) { el('testout').innerHTML = `<div class="result bad">✗ ${esc(e.message)}</div>`; }
+    el('test').disabled = false;
+};
+el('add').onclick = async () => {
+    const out = el('addout');
+    out.innerHTML = '';
+    const body = Object.assign(auth(), {name: el('name').value.trim(), harness: el('hsel') ? el('hsel').value : ''});
+    el('add').disabled = true;
+    try {
+        const d = await api('/api/printers', 'POST', body);
+        const j = await follow(d.job, out);
+        if (!j.error) { el('addr').value = el('name').value = ''; el('testout').innerHTML = ''; }
+        load();
+    } catch (e) { out.innerHTML = `<div class="result bad">✗ ${esc(e.message)}</div>`; }
+    el('add').disabled = false;
+};
+el('scan').onclick = async () => {
+    const out = el('scanout');
+    out.innerHTML = '';
+    el('scan').disabled = true;
+    try {
+        const d = await api('/api/scan', 'POST', {network: el('net').value.trim()});
+        const j = await follow(d.job, out);
+        const found = j.result || [];
+        if (found.length) {
+            const box = document.createElement('div');
+            box.className = 'result';
+            for (const f of found) {
+                const row = document.createElement('div');
+                row.className = 'found';
+                const what = f.model ? esc(f.model) : (f.login ? 'A Klipper printer (needs a login)' : 'A Klipper printer, no harness for its model');
+                row.innerHTML = `<div><b>${what}</b> <span class="muted">${esc(f.address)}${f.hostname ? ' · ' + esc(f.hostname) : ''}</span></div>` + (f.added ? '<span class="muted">Added</span>' : '<button>Add</button>');
+                const b = row.querySelector('button');
+                if (b) b.onclick = () => { el('addr').value = f.address; el('name').value = f.model ? `${f.model}${f.hostname ? ' ' + f.hostname : ''}` : (f.hostname || ''); showProbe(f); el('addr').scrollIntoView({behavior: 'smooth', block: 'center'}); };
+                box.append(row);
+            }
+            out.append(box);
+        }
+    } catch (e) { out.innerHTML = `<div class="result bad">✗ ${esc(e.message)}</div>`; }
+    el('scan').disabled = false;
+};
+el('portset').onclick = async () => {
+    try { const d = await api('/api/port', 'POST', {port: Number(el('port').value)}); el('portmsg').textContent = `Saved: ${d.port}. Restart pushraker to use it.`; }
+    catch (e) { el('portmsg').textContent = e.message; }
+};
+el('pwset').onclick = async () => {
+    try { const d = await api('/api/password', 'POST', {password: el('pw').value}); el('pwmsg').textContent = d.password ? 'Password set.' : 'No password.'; el('pw').value = ''; }
+    catch (e) { el('pwmsg').textContent = e.message; }
+};
+load().catch(e => { el('list').textContent = e.message; });
+</script>
+</body></html>

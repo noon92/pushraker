@@ -118,6 +118,18 @@
     .px-warn { font-size: 13px; color: var(--warning); margin: 0 0 8px; }
     .tb-tab.on { background: var(--item); color: #fff; font-weight: 600; border-left-color: var(--accent); }
     .tb-less, .tb-more { display: none; }
+    /* Standalone: Pushraker, then the printers as accordions */
+    a.tb-tab { text-decoration: none; display: block; }
+    .tb-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin: 12px 12px 2px; }
+    .tb-acc-head { display: block; text-decoration: none; color: var(--muted); font-size: 14px; padding: 9px 12px; border-radius: 8px; border-left: 3px solid transparent; }
+    .tb-acc-head:hover { background: var(--item); color: var(--text); }
+    .tb-acc-head::after { content: "▸"; float: right; }
+    .tb-acc.open > .tb-acc-head::after { content: "▾"; }
+    .tb-acc.here > .tb-acc-head { color: var(--text); font-weight: 600; }
+    .tb-acc-body { display: none; flex-direction: column; gap: 4px; padding: 2px 0 6px 10px; }
+    .tb-acc.open > .tb-acc-body { display: flex; }
+    .pr-name { display: none; }
+    @media (min-width: 701px) { .pr-switch { display: none; } .pr-name { display: inline; } }
     .tb-main { flex: 1; min-width: 0; }
     .tb-panel > .nt-section:first-child { margin-top: 0; }
     .tb-guide { display: flex; align-items: center; gap: 12px; background: var(--item); border: 1px solid var(--accent); border-radius: 8px; padding: 12px 14px; margin: 8px 0 14px; text-decoration: none; color: var(--text); }
@@ -133,6 +145,10 @@
         .tb-navin::-webkit-scrollbar { display: none; }
         .tb-tab { flex: 0 0 auto; border-left: 0; border-radius: 18px; padding: 7px 14px; background: var(--item); white-space: nowrap; }
         .tb-tab.on { background: var(--accent); color: #111; }
+        /* Phones: Pushraker and this printer's tabs in the bar; the title
+           switches printers */
+        .tb-label, .tb-acc:not(.here), .tb-acc.here > .tb-acc-head { display: none; }
+        .tb-acc.here, .tb-acc.here > .tb-acc-body { display: contents; }
         .tb-nav::after, .tb-nav::before { content: ''; position: absolute; top: 0; bottom: 0; width: 34px; pointer-events: none; z-index: 1; }
         .tb-nav::after { right: 0; background: linear-gradient(to right, transparent, var(--card) 70%); opacity: var(--tb-right, 1); }
         .tb-nav::before { left: 0; background: linear-gradient(to left, transparent, var(--card) 70%); opacity: var(--tb-left, 0); }
@@ -1402,7 +1418,7 @@
     // One tab at a time; the last one opened comes back (this browser only)
     const TAB_KEY = 'pushraker-tab';
     function showTab(k) {
-        document.querySelectorAll('.tb-tab').forEach(b => {
+        document.querySelectorAll('.tb-tab[data-tab]').forEach(b => {
             const on = b.dataset.tab === k;
             b.classList.toggle('on', on);
             b.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -1448,7 +1464,44 @@
         const panel = bad && bad.closest('.tb-panel');
         if (panel && panel.style.display === 'none') showTab(panel.dataset.panel);
     }
-    document.querySelectorAll('.tb-tab').forEach(b => { b.onclick = () => { showTab(b.dataset.tab); if (b.dataset.tab === 'plugins') loadPlugins(); }; });
+    // Standalone (pushraker off the printer): the tab list is Pushraker
+    // (the printers page) on top, then every printer alphabetically, each
+    // opening its own tabs; this printer's are its own, open
+    (function () {
+        const all = window.PUSHRAKER_PRINTERS;
+        if (!Array.isArray(all)) return;
+        const navin = el('tb-navin');
+        const tabs = [...navin.querySelectorAll('.tb-tab')];
+        navin.textContent = '';
+        const home = document.createElement('a');
+        home.className = 'tb-tab tb-home';
+        home.href = '/';
+        home.textContent = 'Pushraker';
+        navin.append(home);
+        const label = document.createElement('div');
+        label.className = 'tb-label';
+        label.textContent = 'Printers';
+        navin.append(label);
+        for (const p of [...all].sort((a, b) => a.name.localeCompare(b.name))) {
+            const acc = document.createElement('div');
+            acc.className = 'tb-acc';
+            const head = document.createElement('a');
+            head.className = 'tb-acc-head';
+            head.textContent = p.name;
+            head.href = `/p/${encodeURIComponent(p.id)}/`;
+            acc.append(head);
+            if (p.id === window.PUSHRAKER_PRINTER) {
+                acc.classList.add('open', 'here');
+                head.onclick = e => { e.preventDefault(); acc.classList.toggle('open'); };
+                const body = document.createElement('div');
+                body.className = 'tb-acc-body';
+                tabs.forEach(t => body.append(t));
+                acc.append(body);
+            }
+            navin.append(acc);
+        }
+    })();
+    document.querySelectorAll('.tb-tab[data-tab]').forEach(b => { b.onclick = () => { showTab(b.dataset.tab); if (b.dataset.tab === 'plugins') loadPlugins(); }; });
 
     // ---- plugins tab --------------------------------------------------------
     // Harnesses (printers) and plugins (extra hardware), from
@@ -2944,7 +2997,12 @@
                     sel.append(o);
                 }
                 sel.onchange = () => { location.href = `/p/${encodeURIComponent(sel.value)}/`; };
-                h.append(sel);
+                // On a desktop the tab list switches printers: the name
+                // plain there, the switch on phones
+                const plain = document.createElement('span');
+                plain.className = 'pr-name';
+                plain.textContent = n || '';
+                h.append(sel, plain);
             } else {
                 h.textContent = 'pushraker' + (n ? ' - ' + n : '');
             }
