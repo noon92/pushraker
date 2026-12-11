@@ -98,6 +98,7 @@
 </div>
 </div>
 <div class="pr-actions">
+    <div class="pr-unsaved" id="unsaved" style="display:none">Unsaved changes</div>
     <span class="pr-save-wrap"><button type="button" class="btn btn-save" id="save" disabled>Save &amp; Apply</button></span>
     <button type="button" class="btn btn-secondary" id="discard" disabled>Discard changes</button>
     <span class="pr-status" id="savemsg" role="status"></span>
@@ -269,7 +270,7 @@ function render() {
         row.className = 'px-row' + (gone ? ' hm-pending hm-gone' : '');
         const st = p.connected ? '<span class="px-tag use">Connected</span>' : '<span class="px-tag err">Not connected</span>';
         row.innerHTML = `<div><b>${esc(p.name)}</b>${st}${gone ? '<span class="px-tag">Removed when you save</span>' : ''}<small>${esc(p.model || 'Klipper printer')} · ${esc(shortUrl(p.url))}${!p.connected && p.error ? ' · ' + esc(p.error) : ''}</small></div>
-<div class="hm-row"><a class="btn btn-secondary" data-go href="/p/${encodeURIComponent(p.id)}/">Settings</a><button type="button" class="btn btn-secondary" data-rm>${gone ? 'Undo' : 'Remove'}</button></div>`;
+<div class="hm-row"><a class="btn btn-secondary" data-go href="/p/${encodeURIComponent(p.id)}/">Settings</a><button type="button" class="btn ${gone ? 'btn-undo' : 'btn-secondary'}" data-rm>${gone ? 'Undo' : 'Remove'}</button></div>`;
         row.querySelector('[data-rm]').onclick = async () => {
             if (gone) { removing.delete(p.id); render(); dirty(); return; }
             if (await askRemove(p)) { removing.add(p.id); render(); dirty(); }
@@ -280,7 +281,7 @@ function render() {
         const row = document.createElement('div');
         row.className = 'px-row hm-pending';
         row.innerHTML = `<div><b>${esc(q.name)}</b><span class="px-tag">Added when you save</span><small>${esc(q.model || 'Klipper printer')} · ${esc(q.address)}${q.error ? ' · <span style="color:var(--error)">' + esc(q.error) + '</span>' : ''}</small></div>
-<div class="hm-row"><button type="button" class="btn btn-secondary" disabled>Settings</button><button type="button" class="btn btn-secondary" data-rm>Remove</button></div>`;
+<div class="hm-row"><button type="button" class="btn btn-secondary" disabled>Settings</button><button type="button" class="btn btn-undo" data-rm>Undo</button></div>`;
         row.querySelector('[data-rm]').onclick = () => { pending.splice(i, 1); fillPick(); render(); dirty(); };
         list.append(row);
     });
@@ -419,7 +420,7 @@ function renderPlugins() {
     for (const x of rows) {
         const w = x.repo ? pxPending.find(a => a.action === 'repo' && a.url === x.id) : pxPending.find(a => a.id === x.id);
         const row = document.createElement('div');
-        row.className = 'px-row' + (w ? ' hm-pending' : '');
+        row.className = 'px-row' + (w ? ' hm-pending' : '') + (w && w.action === 'remove' ? ' hm-gone' : '');
         const tags = (x.third_party ? '<span class="px-tag">Third party</span>' : '') +
             (x.error ? '<span class="px-tag err">Failed</span>' : x.in_use.length ? '<span class="px-tag use">In use</span>' : x.installed ? '<span class="px-tag">Installed</span>' : '') +
             (w ? `<span class="px-tag">${w.action === 'remove' ? 'Removed' : 'Added'} when you save</span>` : '');
@@ -428,7 +429,7 @@ function renderPlugins() {
         row.innerHTML = `<div><b>${esc(x.name)}</b>${tags}<small>${sub}${link}</small></div>`;
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = 'btn btn-secondary';
+        b.className = 'btn ' + (w ? 'btn-undo' : 'btn-secondary');
         b.textContent = w ? 'Undo' : x.installed ? 'Remove' : 'Install';
         b.onclick = async () => {
             if (w) { pxPending = pxPending.filter(a => a !== w); renderPlugins(); dirty(); return; }
@@ -459,7 +460,11 @@ function anyChange() {
     const {portChanged, pwChanged} = settingsChanged();
     return portChanged || pwChanged || pending.length > 0 || removing.size > 0 || pxPending.length > 0;
 }
-function dirty() { el('save').disabled = el('discard').disabled = !anyChange(); }
+function dirty() {
+    const any = anyChange();
+    el('save').disabled = el('discard').disabled = !any;
+    el('unsaved').style.display = any ? '' : 'none';
+}
 for (const id of ['port', 'pw']) el(id).addEventListener('input', dirty);
 el('pwuse').addEventListener('change', () => { pwField(); if (el('pwuse').checked) el('pw').focus(); dirty(); });
 el('discard').onclick = async () => {

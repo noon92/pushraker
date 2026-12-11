@@ -80,8 +80,18 @@ instead of these rules.
   Save & Apply and Discard changes. Adding or removing things (printers,
   plugins) is queued and shown as pending ("Added when you save") until
   saved.
+- That includes incoming webhooks, macros and plugins: nothing is
+  added, removed or installed until Save & Apply.
+- While something waits: what's added is marked "Added when you save";
+  what's removed stays in place, **struck out**, marked "Removed when you
+  save", with a **blue Undo** button. Nothing looks gone before it is.
+- With anything unsaved, red **Unsaved changes** text sits above the
+  buttons, like "Notifications are disabled".
 - Save & Apply runs in one console window and ends with a short report of
   what worked and what didn't, per item.
+- Each printer's settings are their own page with their own Save & Apply
+  (for now: one save across several printers was considered and left for
+  later).
 - **Anything destructive** (remove, delete, reset, discard, leaving with
   unsaved changes, overwriting on import):
   - a modal (never the browser's `confirm()`/`alert()`/"Leave site?"
