@@ -42,8 +42,10 @@ src/pushraker/            the core (the PyPI package)
   extensions.py           the catalogue, loading, downloading, third-party
   extensions.json         official harnesses and plugins: what they match,
                           their files and checksums (generated)
-  standalone/             the standalone host (Moonraker API shim, web server)
+  standalone/             the standalone host (web server, scan, pages)
 harnesses/<id>/           a printer: harness.json + Python
+harnesses/moonraker/      the Moonraker connection off the printer (client,
+                          shim): a harness with "connection", no PRINTER
 plugins/<id>/             hardware / add-ons: plugin.json + Python
 tools/catalog.py          regenerates extensions.json from the folders
 ```
@@ -85,7 +87,16 @@ tools/catalog.py          regenerates extensions.json from the folders
 ## Standalone
 
 `python -m pushraker standalone` (or the Dockerfile): an aiohttp server on
-port 4665. Each printer is a `MoonrakerClient` (its websocket JSON-RPC
+port 4665. How it reaches a printer is a harness of its own, a
+**connection** (`harnesses/moonraker/`, manifest `"connection":
+"moonraker"`, no `match`, no `PRINTER`): not in the wheel or the Docker
+image, downloaded when the first printer is added (or at start when
+printers exist) and removed with the last. Printer harnesses name theirs
+(`"connection": "moonraker"`); a later Bambu harness would bring an MQTT
+one. The scanner's probers stay in the core: finding a printer must work
+before anything is downloaded.
+
+Each printer is a `MoonrakerClient` (its websocket JSON-RPC
 API) and a `Shim`: Moonraker's server API as the component uses it
 (endpoints, events, remote methods, klippy_apis, webcam, spoolman,
 history, job_queue, file_manager, http_client), done over that API. The
@@ -126,6 +137,16 @@ Reached differently off the printer:
 
 Only on the printer: the Mainsail sidebar link (hidden standalone),
 Zmod's recovery record.
+
+## Choosing a harness
+
+Detected from the printer by default. Chosen by hand: standalone's
+add-printer (when the model isn't recognised), or on the printer
+`[pushraker] harness:` in moonraker.conf, written by `python -m pushraker
+install --harness` and asked by the SSH installer (Find out
+automatically / Snapmaker U1 / Creality Hi / any other Klipper printer).
+`moonraker` (or `generic`) means none: a plain Klipper printer, and no
+printer harness is downloaded (plugins still are).
 
 ## Test builds
 

@@ -39,8 +39,31 @@ from aiohttp import web
 
 from .. import __version__, extensions, lowprio
 from . import scan
-from .client import MoonrakerClient, RpcError
-from .shim import Config, ServerError, Shim
+
+# How pushraker reaches a printer from here is a harness of its own (a
+# connection: harnesses/moonraker/), downloaded when the first printer
+# that uses it is added and removed with the last (docs/architecture.md)
+CONNECTION = "moonraker"
+
+
+def connection(name: str = CONNECTION) -> Any:
+    """The connection harness's module, downloaded first when it isn't
+    here yet (blocking: call it from a worker thread). Raises when it
+    can't be had."""
+    reg = extensions.REGISTRY
+    if not reg.installed(name):
+        lines: List[str] = []
+        reg.install(name, lines)
+    mod = reg.module(name)
+    if mod is None:
+        raise RuntimeError(f"The {name} connection didn't load: "
+                           f"{reg._failed.get(name) or 'see the log'}")
+    return mod
+
+
+def is_connection(ext_id: str) -> bool:
+    man = extensions.REGISTRY.manifest(ext_id) or {}
+    return bool(man.get("connection")) and man.get("connection") == ext_id
 
 log = logging.getLogger(__name__)
 
@@ -102,19 +125,20 @@ class Printer:
         self.host = host
         self.conf = conf
         self.id = conf["id"]
-        self.client = MoonrakerClient(
+        mr = connection(conf.get("connection") or CONNECTION)
+        self.client = mr.MoonrakerClient(
             conf["url"], conf.get("api_key", ""), host.session,
             conf.get("username", ""), conf.get("password", ""))
         data = os.path.join(host.data_dir, "printers", self.id)
         os.makedirs(os.path.join(data, "config"), exist_ok=True)
-        self.shim = Shim(self.id, self.client, data, {
+        self.shim = mr.Shim(self.id, self.client, data, {
             "pushraker_extensions": os.path.join(host.data_dir,
                                                  "extensions"),
             # A harness chosen when the printer was added (its model
             # wasn't recognised); "" = by what it reports
             "pushraker_harness": conf.get("harness", "")})
         from ..component import PushNotifications
-        self.component = PushNotifications(Config(self.shim, {
+        self.component = PushNotifications(mr.Config(self.shim, {
             "name": conf.get("name") or self.id}))
 
     def start(self) -> None:
@@ -274,6 +298,15 @@ class Host:
         p.start()
         return p
 
+    async def ensure_connection(self, say: Any = None) -> None:
+        """The connection harness here before a printer needs it (its
+        download in a worker thread, never on the event loop)."""
+        reg = extensions.REGISTRY
+        if not reg.installed(CONNECTION) and say:
+            say("Downloading the Moonraker connection…")
+        await asyncio.get_event_loop().run_in_executor(lowprio.POOL,
+                                                       connection)
+
     async def add_printer(self, name: str, url: str,
                           api_key: str = "", username: str = "",
                           password: str = "", harness: str = ""
@@ -286,6 +319,7 @@ class Host:
             raise ValueError("Give the printer a name")
         if harness and not extensions.REGISTRY.manifest(harness):
             raise ValueError(f"No harness {harness!r}")
+        await self.ensure_connection()
         base = slug(name)
         pid, n = base, 2
         while pid in self.printers:
@@ -325,6 +359,12 @@ class Host:
                 await asyncio.get_event_loop().run_in_executor(
                     lowprio.POOL, reg.remove, key)
                 gone = key
+        # The connection goes with the last printer that uses it
+        if not self.printers and reg.installed(CONNECTION):
+            loc = reg.location(CONNECTION) or ""
+            if reg.install_dir and loc.startswith(reg.install_dir):
+                await asyncio.get_event_loop().run_in_executor(
+                    lowprio.POOL, reg.remove, CONNECTION)
         self.save()
         return gone
 
@@ -431,6 +471,11 @@ class Host:
     async def _startup(self, _app: web.Application) -> None:
         import aiohttp
         self.session = aiohttp.ClientSession()
+        if self.conf["printers"]:
+            try:
+                await self.ensure_connection()
+            except Exception:
+                log.exception("[pushraker] the Moonraker connection")
         for conf in self.conf["printers"]:
             try:
                 self._add(conf)
@@ -516,7 +561,7 @@ class Host:
         out = [{"id": i, "name": m.get("name") or i}
                for i, m in list(reg.catalog.items())
                + list(reg.third_party().items())
-               if m.get("kind") == "harness"]
+               if m.get("kind") == "harness" and not is_connection(i)]
         return sorted(out, key=lambda h: h["name"].lower())
 
     async def h_printers(self, request: web.Request) -> web.Response:
@@ -564,13 +609,15 @@ class Host:
         user = str(body.get("username") or "").strip()
         if user:
             urls = scan.base_urls(str(body.get("address") or ""))
+            mr = await asyncio.get_event_loop().run_in_executor(
+                lowprio.POOL, connection)
             for base in urls:
-                c = MoonrakerClient(base, "", self.session, user,
-                                    str(body.get("password") or ""))
+                c = mr.MoonrakerClient(base, "", self.session, user,
+                                       str(body.get("password") or ""))
                 try:
                     await c.login()
                     return c.headers()
-                except RpcError as e:
+                except mr.RpcError as e:
                     if e.code in (401, 403):
                         raise ValueError("The user name or password is "
                                          "wrong") from None
@@ -651,6 +698,7 @@ class Host:
         if r.get("login") and not headers:
             raise RuntimeError(r.get("error"))
         url = r["url"]
+        await self.ensure_connection(say)
         found = r.get("harness") or ""
         harness = chosen or found
         if found:
@@ -894,7 +942,7 @@ class Host:
                 return web.json_response({"error": {
                     "message": "Not while printing"}}, status=409)
             await p.client.call("printer.firmware_restart")
-        except RpcError as e:
+        except Exception as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=502)
         return web.json_response({"restarted": True})
@@ -963,13 +1011,13 @@ class Host:
                 args.update(body)
         try:
             res = await handler(Request(request.method, args))
-        except ServerError as e:
+        except Exception as e:
+            if type(e).__name__ != "ServerError":
+                log.exception("[pushraker] %s", path)
+                return web.json_response({"error": {"message": str(e)}},
+                                         status=500)
             return web.json_response({"error": {"message": str(e)}},
                                      status=getattr(e, "status_code", 400))
-        except Exception as e:
-            log.exception("[pushraker] %s", path)
-            return web.json_response({"error": {"message": str(e)}},
-                                     status=500)
         if kw.get("wrap_result") is False:
             return web.Response(text=str(res), content_type="text/html")
         return web.json_response({"result": res}, dumps=_dumps)

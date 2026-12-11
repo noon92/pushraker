@@ -13,5 +13,6 @@
       "pip": "aiortc>=1.6",
       "import": "aiortc"
     }
-  ]
+  ],
+  "connection": "moonraker"
 }

@@ -9,6 +9,8 @@ several printers, of any mix of models.
   Pi, a NAS, a home server, an always-on Mac or PC.
 - It needs to reach each printer's Moonraker (its IP address, usually
   port 7125).
+- It downloads only what your printers need: the Moonraker connection
+  with the first printer you add, and each printer's harness with it.
 
 (To run it on the printer itself instead, see
 [Installing on the printer](install-on-printer.md).)

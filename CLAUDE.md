@@ -10,3 +10,9 @@ Also: [CONTRIBUTING.md](CONTRIBUTING.md) (upgrades never break) and
 standalone). Run the full test suite (`python3 tests/test_pushraker.py`,
 `python3 tests/test_standalone.py`, the other `tests/test_*.py`) before any
 merge.
+
+While the `architecture` branch is a test build: regenerate the catalogue
+with `python3 tools/catalog.py --ref architecture` (plain `catalog.py`
+drops the ref, and test builds then download harnesses from main, where
+they don't match). Before merging to main: regenerate without `--ref`,
+and set the version back (no `+arch1`).

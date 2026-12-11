@@ -1036,11 +1036,14 @@ class PushNotifications:
         self._host = str(app_args.get("pushraker_host") or "127.0.0.1")
         self._ext_retrying = False
         self._quiet_ready = False
-        # Standalone: a harness chosen by hand for this printer
-        self._harness = str(app_args.get("pushraker_harness") or "")
+        # A harness chosen by hand: standalone's add-printer, or
+        # [pushraker] harness: on the printer (the installer asks).
+        # "moonraker": none, a plain Klipper printer
+        self._harness = str(app_args.get("pushraker_harness")
+                            or config.get("harness", "") or "").strip()
         if not self._on_printer:
             # This machine's uptime and boot aren't the printer's: the
-            # host asks the printer (standalone/shim.py)
+            # host asks the printer (harnesses/moonraker/shim.py)
             self._uptime = getattr(self.server, "printer_uptime",
                                    lambda: None)
             self._boot_id = getattr(self.server, "printer_boot_id",
@@ -6728,7 +6731,7 @@ class PushNotifications:
 
     async def _on_klippy_ready(self) -> None:
         # Standalone, the printer was switched off and on while this host
-        # kept running: its first ready all the same (standalone/shim.py)
+        # kept running: its first ready all the same (harnesses/moonraker/shim.py)
         first_ready = not self._ready_once or \
             bool(getattr(self.server, "new_boot", False))
         self._ready_once = True
@@ -6743,10 +6746,11 @@ class PushNotifications:
         # The harness and plugins this printer needs (downloaded once, at
         # this version: pushraker.extensions), then which printer it is
         try:
-            extra = [self._harness] if self._harness else []
-            await self.eventloop.run_in_thread(
+            plain = self._harness in printers.NO_HARNESS
+            extra = [self._harness] if self._harness and not plain else []
+            await self.eventloop.run_in_thread(functools.partial(
                 extensions.REGISTRY.ensure, objs, self._on_printer, None,
-                extra)
+                extra, harnesses=not plain))
             if not self._on_printer:
                 # Off the printer, what a harness needs there (the Hi's
                 # WebRTC library); normally already installed with the
@@ -6904,7 +6908,7 @@ class PushNotifications:
         elif getattr(self.server, "same_klipper", False) or \
                 self._quiet_ready:
             # Standalone, back after losing the connection: Klipper itself
-            # didn't restart (standalone/shim.py); or the harness arrived
+            # didn't restart (harnesses/moonraker/shim.py); or the harness arrived
             # late (_retry_extensions)
             pass
         elif "klipper_restart" in self.rows:

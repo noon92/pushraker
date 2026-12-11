@@ -658,6 +658,8 @@ async def run_tests():
                   r.status == 400 and "-p" in d["error"]["message"] and dk)
             r = await client.get("/api/printers")
             d = await r.json()
+            check("...but never the Moonraker connection (not a printer)",
+                  "moonraker" not in {h["id"] for h in d["harnesses"]})
             check("the printers page lists the harnesses one can choose",
                   {"snapmaker_u1", "creality"} <= {h["id"] for h in
                                                     d["harnesses"]}
