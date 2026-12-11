@@ -18,7 +18,7 @@ import asyncio
 import ipaddress
 import socket
 import urllib.parse
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import aiohttp
 
@@ -34,26 +34,37 @@ SCAN_PARALLEL = 64
 SCAN_MAX_PREFIX = 22
 
 
-def is_ip_address(address: str) -> bool:
-    """An IP address, maybe with a port (192.168.1.50, 192.168.1.50:7125,
-    [fd00::5]:7125): names aren't accepted, as they often don't resolve
-    from where pushraker runs."""
+def split_address(address: str) -> Optional[Tuple[str, Optional[int]]]:
+    """(IP address, port or None) for what the user typed: 192.168.1.50,
+    192.168.1.50:7125, fd00::5 or [fd00::5]:7125. None when it isn't an
+    IP address (names aren't accepted, as they often don't resolve from
+    where pushraker runs) or the port isn't 1-65535."""
     a = address.strip()
+    port: Optional[str] = None
     if a.startswith("["):
         host, _, rest = a[1:].partition("]")
-        if rest and not (rest.startswith(":") and rest[1:].isdigit()):
-            return False
+        if rest:
+            if not rest.startswith(":"):
+                return None
+            port = rest[1:]
     elif a.count(":") == 1:
         host, port = a.split(":")
-        if not port.isdigit():
-            return False
     else:
         host = a
     try:
         ipaddress.ip_address(host)
-        return True
     except ValueError:
-        return False
+        return None
+    if port is None:
+        return host, None
+    if not port.isdigit() or not 1 <= int(port) <= 65535:
+        return None
+    return host, int(port)
+
+
+def is_ip_address(address: str) -> bool:
+    """An IP address, maybe with a port."""
+    return split_address(address) is not None
 
 
 def base_urls(address: str) -> List[str]:
@@ -62,10 +73,13 @@ def base_urls(address: str) -> List[str]:
     a = address.strip().rstrip("/")
     if "://" in a:
         return [a]
-    host, _, port = a.rpartition(":") if a.count(":") == 1 else (a, "", "")
-    if port.isdigit():
+    hp = split_address(a)
+    host, port = hp if hp else (a, None)
+    if port:
+        # A port given: only that one
         return [f"http://{discover.netloc(host)}:{port}"]
-    return [f"http://{discover.netloc(a)}" + ("" if p == 80 else f":{p}")
+    # No port: each port Moonraker is usually on
+    return [f"http://{discover.netloc(host)}" + ("" if p == 80 else f":{p}")
             for p in MOONRAKER_PORTS]
 
 

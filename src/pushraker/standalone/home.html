@@ -80,7 +80,7 @@
 
     <div class="grid" style="margin-top:14px">
         <div><label for="addr">IP address</label>
-            <input id="addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal"></div>
+            <input id="addr" placeholder="192.168.1.50 or 192.168.1.50:7125" autocomplete="off" inputmode="decimal"></div>
         <div><label for="name">Name</label><input id="name" placeholder="U1 Martha"></div>
     </div>
     <details id="auth"><summary>Authentication</summary>
@@ -200,8 +200,13 @@ async function follow(jid, out) {
 // IP addresses only (a port may follow): a name often doesn't resolve
 // from where pushraker runs
 function ipOk(a) {
-    const v4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}(:\d{1,5})?$/;
-    return v4.test(a) || /^\[?[0-9a-fA-F:]+\]?(:\d{1,5})?$/.test(a) && a.includes(':') && a.split(':').length > 2;
+    // An IP address, maybe with a port; the server checks it properly
+    const portOk = p => p === undefined || (+p >= 1 && +p <= 65535);
+    let m = a.match(/^((?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})(?::(\d{1,5}))?$/);
+    if (m) return portOk(m[2]);
+    m = a.match(/^\[([0-9a-fA-F:]+)\](?::(\d{1,5}))?$/);
+    if (m) return m[1].includes(':') && portOk(m[2]);
+    return /^[0-9a-fA-F:]+$/.test(a) && a.split(':').length > 2;
 }
 function auth() {
     return {address: el('addr').value.trim(), api_key: el('key').value.trim(), username: el('user').value.trim(), password: el('pass').value};
@@ -224,7 +229,7 @@ function showProbe(r) {
     if (!el('name').value) el('name').value = r.hostname || r.model || '';
 }
 el('test').onclick = async () => {
-    if (!ipOk(el('addr').value.trim())) { el('testout').innerHTML = '<div class="result bad">✗ Enter the printer\'s IP address, like 192.168.1.50</div>'; return; }
+    if (!ipOk(el('addr').value.trim())) { el('testout').innerHTML = '<div class="result bad">✗ Enter the printer\'s IP address, like 192.168.1.50 (add :port if its Moonraker isn\'t on a usual one)</div>'; return; }
     el('test').disabled = true;
     el('testout').innerHTML = '<div class="result muted">Testing…</div>';
     try { showProbe(await api('/api/probe', 'POST', auth())); }
@@ -234,7 +239,7 @@ el('test').onclick = async () => {
 el('add').onclick = async () => {
     const out = el('addout');
     out.innerHTML = '';
-    if (!ipOk(el('addr').value.trim())) { out.innerHTML = '<div class="result bad">✗ Enter the printer\'s IP address, like 192.168.1.50</div>'; return; }
+    if (!ipOk(el('addr').value.trim())) { out.innerHTML = '<div class="result bad">✗ Enter the printer\'s IP address, like 192.168.1.50 (add :port if its Moonraker isn\'t on a usual one)</div>'; return; }
     const body = Object.assign(auth(), {name: el('name').value.trim(), harness: el('hsel') ? el('hsel').value : ''});
     el('add').disabled = true;
     try {
