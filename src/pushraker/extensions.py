@@ -66,11 +66,22 @@ GITHUB_RE = re.compile(
 log = logging.getLogger(__name__)
 
 
-def refs(version: str = __version__) -> List[str]:
+def refs(version: str = __version__, first: str = "") -> List[str]:
     """Where this version's official extensions are on GitHub: its release
-    tag (a test build, 0.4.3+test2, uses its release's), then main. The
-    checksums decide whether what's there is right."""
-    return ["v" + version.split("+")[0], "main"]
+    tag (a test build, 0.4.3+test2, uses its release's), then main. A
+    test build from a branch names that branch first (extensions.json's
+    "ref", set by tools/catalog.py --ref). The checksums decide whether
+    what's there is right."""
+    out = [first] if first else []
+    return out + ["v" + version.split("+")[0], "main"]
+
+
+def catalog_ref(path: str = CATALOG_FILE) -> str:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return str(json.load(f).get("ref") or "")
+    except (OSError, ValueError):
+        return ""
 
 
 def load_catalog(path: str = CATALOG_FILE) -> Dict[str, Dict[str, Any]]:
@@ -152,6 +163,7 @@ class Registry:
         self.opener = opener
         self.catalog = load_catalog() if catalog is None else catalog
         self.version = version
+        self.ref = catalog_ref() if catalog is None else ""
         self._modules: Dict[str, ModuleType] = {}
         self._failed: Dict[str, str] = {}
 
@@ -256,7 +268,7 @@ class Registry:
         got: Dict[str, bytes] = {}
         for name, digest in sorted((entry.get("files") or {}).items()):
             data = None
-            for ref in refs(self.version):
+            for ref in refs(self.version, self.ref):
                 url = RAW_URL.format(ref=ref, folder=folder, id=ext_id,
                                      file=name)
                 lines.append(f"Downloading {url}")
