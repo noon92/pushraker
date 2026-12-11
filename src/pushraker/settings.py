@@ -1689,7 +1689,7 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "filament_low_percent", "filament_low_grams",
                "filament_unknown", "progress_marks", "time_left",
                "driver_temp", "bed_cool_temp", "upcoming_pause_layers",
-               "report_interval", "external_gcode"), ()),
+               "report_interval"), ()),
     "custom": (("custom",), ()),
 }
 
@@ -1833,7 +1833,6 @@ ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "driver_hot": ("driver_temp",),
     "filament_low": ("filament_low_percent", "filament_low_grams"),
     "filament_short": ("filament_unknown",),
-    "macro": ("external_gcode",),
     "filament_change": ("filament_change_events",),
 }
 ROW_KEYS = ("enabled", "priority", "email")

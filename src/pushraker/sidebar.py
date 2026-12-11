@@ -100,7 +100,11 @@ def apply(config_dir: str, want: bool) -> str:
             return f"Mainsail sidebar link not added: {e}"
     real = os.path.realpath(theme)
     navi = os.path.join(real, "navi.json")
+    # Only a theme's own checkout (.theme itself): a config folder backed
+    # up with git (klipper-backup and the like) keeps navi.json in it
     repo = _repo(real)
+    if repo != real:
+        repo = ""
     rel = os.path.relpath(navi, repo).replace(os.sep, "/") if repo else ""
     if repo and _tracked(repo, rel):
         return (f"Mainsail sidebar link not changed: {rel} belongs to the "
