@@ -556,6 +556,11 @@
             <div class="nt-hook-msg" id="nt-hook-msg"></div>
             <div class="nt-hint">Where they're sent, and what they say: <b>Incoming (external) notifications</b> on the Stock notifications tab.</div>
         </div>
+        <div id="mx-wrap" style="display:none">
+        <div class="nt-section">Macros</div>
+        <div class="nt-hint"><span id="mx-text">Checking…</span> <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a></div>
+        <div class="bk-row"><button type="button" class="btn btn-secondary" id="mx-btn" style="display:none"></button><span class="bk-status" id="mx-status"></span></div>
+        </div>
         <div class="bk-wrap">
         <div class="nt-section">Backup</div>
         <div class="bk-row">
@@ -1502,6 +1507,43 @@
         }
     })();
     document.querySelectorAll('.tb-tab[data-tab]').forEach(b => { b.onclick = () => { showTab(b.dataset.tab); if (b.dataset.tab === 'plugins') loadPlugins(); }; });
+
+    // ---- print-end macros (standalone): add or remove them any time ------
+    async function mxLoad() {
+        const pid = window.PUSHRAKER_PRINTER;
+        if (!pid) return;
+        el('mx-wrap').style.display = '';
+        const url = '/api/printers/' + encodeURIComponent(pid) + '/macros';
+        let m;
+        try {
+            const r = await fetch(url);
+            m = await r.json();
+            if (!r.ok) throw new Error((m.error && m.error.message) || r.status);
+        } catch (e) { el('mx-text').textContent = 'Can\'t check the printer right now (' + e.message + ').'; return; }
+        const on = m.file && m.included;
+        const who = m.model || 'This printer';
+        el('mx-text').textContent = on
+            ? (m.current ? 'Added: completed and canceled prints get a picture.' : 'Added, but an older version: update them.')
+            : who + ' requires added macros to take a picture of completed or canceled prints.';
+        const b = el('mx-btn');
+        b.style.display = '';
+        b.textContent = on ? (m.current ? 'Remove macros' : 'Update macros') : 'Add macros';
+        b.onclick = async () => {
+            const remove = on && m.current;
+            if (remove && !confirm('Remove the macros? Completed and canceled prints will no longer get a picture.')) return;
+            b.disabled = true;
+            el('mx-status').textContent = remove ? 'Removing…' : 'Adding…';
+            try {
+                const r = await fetch(url, {method: remove ? 'DELETE' : 'POST'});
+                const x = await r.json().catch(() => ({}));
+                if (!r.ok) throw new Error((x.error && x.error.message) || r.status);
+                el('mx-status').textContent = (remove ? 'Removed' : 'Added') + '. Klipper uses the change after it restarts.';
+            } catch (e) { el('mx-status').textContent = e.message; }
+            b.disabled = false;
+            mxLoad();
+        };
+    }
+    mxLoad();
 
     // ---- plugins tab --------------------------------------------------------
     // Harnesses (printers) and plugins (extra hardware), from
