@@ -1087,28 +1087,44 @@ docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data \
 
 or `pip install "pushraker[standalone]"` and `python -m pushraker
 standalone`. Open `http://<that machine>:4665/`: the **Pushraker** tab.
-- **Scan** finds the printers on your network; **Add** takes one.
-- Or type a printer's **IP address** (its name often isn't known from
-  there) and **Test connection**: it says what it found (the model, and
-  its harness), or why not (refused, no answer, a login needed).
-- **Login:** if Moonraker doesn't trust that machine, give an API key or
-  a Moonraker user's name and password.
-- **Adding** downloads the printer's harness, and what it needs off the
-  printer (for the Creality Hi's camera, a WebRTC library), showing each
-  step. A printer with no harness for its model still works as a plain
-  Klipper printer; pick a harness by hand if one fits.
-- Each printer is listed under **Printers** in the tab list, with its own
-  settings, push service and notifications. On a phone, the printer's name
-  in the title switches between them.
-- **Port** (4665 by default) and a **password** (off by default) are set
-  on the Pushraker tab. The password protects every page except the
-  incoming webhooks, which have their own keys.
 
-**Klipper macros:** the print-end pictures and print hooks need
-pushraker's macro file on the printer. The printers page offers to add it
-(Install), showing first exactly what changes: the file, and one
-`[include pushraker.cfg]` line in printer.cfg. Nothing is changed on a
-printer unless you press Install.
+**Adding printers**
+- **Scan** lists the printers on your network under **Found printers…**;
+  pick one. Or choose **Manually enter IP address** and type it (add
+  `:port` if its Moonraker isn't on a usual port).
+- **Name:** how pushraker identifies the printer, in its notifications and
+  on these pages.
+- **Authentication:** only if the printer asks for it: an API key, or a
+  user name and password.
+- **Add printer** checks the printer answers, then lists it as *Added when
+  you save*. Add as many as you like.
+- **Save & Apply** asks, for each new printer, whether to add its
+  [macros](#print-end-macros), then adds them all in one window and
+  reports how each went. **Discard changes** drops everything not saved.
+- A printer with no harness for its model still works as a plain Klipper
+  printer.
+- Each printer gets its own tabs (settings, push service, notifications)
+  in the list on the left.
+
+**pushraker port** (4665) and **pushraker password** (off) are on the same
+tab. In Docker, the port is set by `docker run`: the first number of
+`-p 4665:4665`. The password protects every page except incoming webhooks,
+which have their own keys.
+
+### Print-end macros
+
+Some printers need a few added Klipper macros for pushraker to take a
+picture of completed or canceled prints (with the print head out of the
+way). Adding them changes two things on the printer:
+- a file, `pushraker.cfg`, in its config folder;
+- one line, `[include pushraker.cfg]`, in `printer.cfg`.
+
+Nothing else is changed, and nothing at all without you pressing **Add
+macros**. Klipper uses them after its next restart. Your PRINT_END and
+CANCEL_PRINT macros also need to call `_PRINT_END_NTFY` and
+`_CANCEL_PRINT_NTFY` (the file says how); pushraker doesn't edit your
+macros. **Remove macros** on the printer's General tab takes both out
+again.
 
 **Off the printer, some things work differently:**
 - **Creality Hi camera:** taken from its live view (WebRTC). The library
