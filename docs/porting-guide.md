@@ -61,18 +61,26 @@ ssh <user>@<printer> 'sh -s' < survey.sh > survey-<printer>.txt 2>&1
 #!/bin/sh
 # pushraker survey: read-only. Writes, installs and restarts nothing.
 sec() { echo; echo "===== $1 ====="; }
-py=python3
+# Moonraker's processes (from /proc: BusyBox may have no pgrep)
+mpids() { for d in /proc/[0-9]*; do tr '\0' ' ' 2>/dev/null < $d/cmdline | grep -q '[m]oonraker' && echo ${d#/proc/}; done; }
+# The Python a process runs, as a command: the first word of its command
+# line (/proc/<pid>/exe resolves a venv's python to the base interpreter,
+# without the venv's packages), inside the process's chroot if it has one
+pyof() { x=$(tr '\0' '\n' < /proc/$1/cmdline | head -1); case $x in /*) ;; *) x=$(readlink /proc/$1/exe);; esac
+         r=$(readlink /proc/$1/root); if [ "$r" = / ]; then echo "$x"; else echo "chroot $r $x"; fi; }
+# Python for the HTTP sections: the host's, else Moonraker's (Zmod's host has none)
+py=python3; command -v python3 >/dev/null 2>&1 || for p in $(mpids); do py=$(pyof $p); break; done
 get() { $py -c "import sys,urllib.request as u; print(u.urlopen(sys.argv[1], timeout=8).read().decode('utf-8','replace'))" "$1" 2>&1; }
 sec system;      uname -a; cat /etc/os-release /etc/openwrt_release 2>/dev/null; date; busybox 2>&1 | head -1
 sec disk;        df -h 2>/dev/null; mount | awk '{print $1, $3, $5, $6}'
 sec processes;   ps w 2>/dev/null || ps aux
 sec ports;       (netstat -tlnp 2>/dev/null || ss -tlnp 2>/dev/null) | head -40
-sec moonraker;   for p in $(pgrep -f moonraker 2>/dev/null); do echo "pid $p:"; tr '\0' ' ' < /proc/$p/cmdline; echo; tr '\0' '\n' < /proc/$p/environ | grep -E '^(HOME|PATH|MOONRAKER)'; ls -l /proc/$p/exe; done
+sec moonraker;   for p in $(mpids); do echo "pid $p:"; tr '\0' ' ' < /proc/$p/cmdline; echo; tr '\0' '\n' < /proc/$p/environ | grep -E '^(HOME|PATH|MOONRAKER)'; ls -l /proc/$p/exe /proc/$p/root; done
 sec server_info; get http://127.0.0.1:7125/server/info
 sec printer;     get http://127.0.0.1:7125/printer/info
 sec objects;     get http://127.0.0.1:7125/printer/objects/list
 sec webcams;     get http://127.0.0.1:7125/server/webcams/list
-sec python;      for p in $(for q in $(pgrep -f moonraker); do readlink /proc/$q/exe; done | sort -u); do echo "$p: $($p -V 2>&1)"; $p -c "
+sec python;      for p in $(mpids); do pyof $p; done | sort -u | while read -r p; do echo "$p: $($p -V 2>&1)"; $p -c "
 for m in ('apprise','jinja2','requests','PIL','tornado'):
     try:
         x=__import__(m); print(m, getattr(x,'__version__','?'))
@@ -89,7 +97,7 @@ Record, and what each answer decides:
 | Moonraker running, its pid, command line (`-c`, `-d`, `-l`), `HOME` | `ps`, `/proc/<pid>/cmdline`, `environ` | data path (`-d`, else `$HOME/printer_data`), config path, install route |
 | `api_version`, `components` list (needs `job_state`) | `/server/info` (don't save `/server/config`: it can hold other components' secrets) | supported or not (§4.1) |
 | Layout: flat `moonraker.py` + `components/`, or the `moonraker/` package | the executable's path | compat paths (§4.1) |
-| Moonraker's Python and its packages | `/proc/<pid>/exe`, imports | §4.2 |
+| Moonraker's Python and its packages | the first word of `/proc/<pid>/cmdline` (a venv's python; `/proc/<pid>/exe` is the base interpreter), `/proc/<pid>/root` (a chroot), imports | §4.2 |
 | How Moonraker restarts | systemd unit, `/etc/init.d/*`, BusyBox `S??` | install.py's restart (§7) |
 | Filesystems: squashfs/overlay vs user partition | `mount`, `df` | what survives a firmware update (§1) |
 | Web server, its ports and `/server/` proxy | nginx config, `netstat` | page route, web page URL (§4.3, §4.6) |
