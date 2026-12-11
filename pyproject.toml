@@ -27,6 +27,10 @@ dependencies = [
     "jinja2>=3.0",
 ]
 
+[project.optional-dependencies]
+# pushraker off the printer: python -m pushraker standalone
+standalone = ["aiohttp>=3.8"]
+
 [project.urls]
 Homepage = "https://github.com/noon92/pushraker"
 Issues = "https://github.com/noon92/pushraker/issues"

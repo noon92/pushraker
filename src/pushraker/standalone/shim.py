@@ -1,0 +1,614 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""Moonraker's server API, for the component, over a printer's Moonraker
+API (client.py): what pushraker's component calls on Moonraker, done from
+another machine.
+
+What it stands in for, and how:
+  klippy_apis     printer.objects.list/query/subscribe, printer.gcode.script,
+                  printer.info
+  events          notify_klippy_ready/shutdown/disconnected,
+                  notify_status_update, notify_gcode_response
+  remote methods  connection.register_remote_method (the macros' calls)
+  webcam          server.webcams.list (addresses made absolute: the
+                  printer's, not this machine's)
+  spoolman        server.config's [spoolman] server
+  history         server.history.list / get_job
+  job_queue       server.job_queue.status
+  file_manager    G-code files and their thumbnails copied here when a
+                  print job starts (metadata first, then the file), so
+                  the component reads them as on the printer
+  http_client     aiohttp
+  the printer's uptime and boot: machine.proc_stats, machine.system_info
+
+What doesn't work from another machine (it reads the printer's own disk):
+the Snapmaker U1's power-loss record and fault texts, the Creality Hi's
+own camera capture, the Mainsail sidebar link, Zmod's recovery record.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import time
+from enum import Enum
+from typing import Any, Callable, Dict, List, Optional
+
+import aiohttp
+
+from .. import discover
+from .client import MoonrakerClient, RpcError
+
+log = logging.getLogger(__name__)
+
+# A print job's G-code copied here: at most this big, and this many kept
+GCODE_MAX = 300 * 1024 * 1024
+GCODE_KEEP = 3
+# How long a status update with a new print job waits for its metadata
+META_WAIT = 5.
+# Seconds between looks at Klipper's clock
+EPT_EVERY = 60.
+
+
+class ServerError(Exception):
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class KlippyState(Enum):
+    DISCONNECTED = 1
+    STARTUP = 2
+    READY = 3
+    ERROR = 4
+    SHUTDOWN = 5
+
+
+class Loop:
+    def create_task(self, coro: Any) -> asyncio.Task:
+        return asyncio.ensure_future(coro)
+
+    async def run_in_thread(self, fn: Callable[..., Any], *args: Any) -> Any:
+        return await asyncio.get_event_loop().run_in_executor(None, fn,
+                                                              *args)
+
+
+class Config:
+    """[pushraker]'s options, from the host's settings for this printer."""
+
+    def __init__(self, server: "Shim", values: Dict[str, Any]) -> None:
+        self.server = server
+        self.values = values
+
+    def get_server(self) -> "Shim":
+        return self.server
+
+    def get_name(self) -> str:
+        return "pushraker"
+
+    def error(self, msg: str) -> Exception:
+        return ServerError(msg)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self.values.get(key, default)
+
+    def getint(self, key: str, default: Any = None, **_kw: Any) -> Any:
+        v = self.values.get(key, default)
+        return int(v) if v is not None else None
+
+    def getfloat(self, key: str, default: Any = None, **_kw: Any) -> Any:
+        v = self.values.get(key, default)
+        return float(v) if v is not None else None
+
+    def getboolean(self, key: str, default: Any = None, **_kw: Any) -> Any:
+        v = self.values.get(key, default)
+        if isinstance(v, str):
+            return v.strip().lower() in ("1", "true", "yes", "on")
+        return v
+
+    def gettemplate(self, key: str, default: Any = None, **_kw: Any) -> Any:
+        raise ServerError("templates aren't supported here")
+
+
+class KlippyAPIs:
+    def __init__(self, shim: "Shim") -> None:
+        self.shim = shim
+
+    async def get_object_list(self, default: Any = None) -> Any:
+        try:
+            r = await self.shim.client.call("printer.objects.list")
+            return list(r.get("objects") or [])
+        except Exception:
+            if default is not None:
+                return default
+            raise
+
+    async def query_objects(self, objects: Dict[str, Any],
+                            default: Any = None) -> Any:
+        try:
+            r = await self.shim.client.call("printer.objects.query",
+                                            {"objects": objects})
+            return r.get("status") or {}
+        except Exception:
+            if default is not None:
+                return default
+            raise
+
+    async def subscribe_objects(self, objects: Dict[str, Any],
+                                callback: Any = None,
+                                default: Any = None) -> Any:
+        self.shim.status_cb = callback
+        self.shim.subscribed = dict(objects)
+        try:
+            r = await self.shim.client.call("printer.objects.subscribe",
+                                            {"objects": objects})
+            status = r.get("status") or {}
+            self.shim.seen_status(status)
+            return status
+        except Exception:
+            if default is not None:
+                return default
+            raise
+
+    async def run_gcode(self, script: str, default: Any = None) -> Any:
+        try:
+            return await self.shim.client.call(
+                "printer.gcode.script", {"script": script}, timeout=600.)
+        except Exception:
+            if default is not None:
+                return default
+            raise
+
+    async def get_klippy_info(self, default: Any = None) -> Any:
+        try:
+            return await self.shim.client.call("printer.info")
+        except Exception:
+            if default is not None:
+                return default
+            raise
+
+
+class Webcam:
+    def __init__(self, shim: "Shim", d: Dict[str, Any]) -> None:
+        self.shim = shim
+        self.name = str(d.get("name") or "")
+        self.snapshot_url = str(d.get("snapshot_url") or "")
+        self.stream_url = str(d.get("stream_url") or "")
+        self.enabled = bool(d.get("enabled", True))
+        self.service = str(d.get("service") or "")
+
+    async def get_snapshot_url(self, convert_local: bool = False) -> str:
+        return self.shim.absolute(self.snapshot_url)
+
+
+class Webcams:
+    def __init__(self, shim: "Shim") -> None:
+        self.shim = shim
+
+    async def get_webcams(self) -> Dict[str, Webcam]:
+        r = await self.shim.client.call("server.webcams.list")
+        return {str(c.get("name")): Webcam(self.shim, c)
+                for c in (r.get("webcams") or []) if c.get("name")}
+
+
+class Spoolman:
+    spoolman_url = ""
+
+
+class Job:
+    def __init__(self, start_time: Optional[float]) -> None:
+        self.start_time = start_time
+
+
+class History:
+    """What the component reads: the job in progress's start, the last
+    jobs' ids, a job by id. Refreshed when the print state changes."""
+
+    def __init__(self, shim: "Shim") -> None:
+        self.shim = shim
+        self.current_job: Optional[Job] = None
+        self.cached_job_ids: List[str] = []
+
+    async def refresh(self) -> None:
+        try:
+            r = await self.shim.client.call("server.history.list",
+                                            {"limit": 5, "order": "desc"})
+        except Exception:
+            return
+        jobs = r.get("jobs") or []
+        self.cached_job_ids = [str(j.get("job_id")) for j in reversed(jobs)]
+        cur = next((j for j in jobs if j.get("status") == "in_progress"),
+                   None)
+        self.current_job = Job(cur.get("start_time")) if cur else None
+
+    async def get_job(self, job_id: str) -> Optional[Dict[str, Any]]:
+        try:
+            r = await self.shim.client.call("server.history.get_job",
+                                            {"uid": job_id})
+            return r.get("job")
+        except Exception:
+            return None
+
+
+class JobQueue:
+    def __init__(self, shim: "Shim") -> None:
+        self.shim = shim
+        self.queued_jobs: Dict[str, str] = {}
+
+    async def refresh(self) -> None:
+        try:
+            r = await self.shim.client.call("server.job_queue.status")
+        except Exception:
+            self.queued_jobs = {}
+            return
+        self.queued_jobs = {str(j.get("job_id")): str(j.get("filename"))
+                            for j in r.get("queued_jobs") or []}
+
+
+class Metadata(dict):
+    def get(self, key: Any, default: Any = None) -> Any:
+        return super().get(key, default)
+
+
+class FileManager:
+    """G-code files: a copy of the print job's file (and its thumbnails)
+    under <data>/gcodes, fetched when a job starts."""
+
+    def __init__(self, shim: "Shim", gcodes: str) -> None:
+        self.shim = shim
+        self.gcodes = gcodes
+        self.meta = Metadata()
+        self._fetching: Dict[str, asyncio.Task] = {}
+
+    def get_directory(self, root: str = "gcodes") -> str:
+        return self.gcodes
+
+    def get_metadata_storage(self) -> Metadata:
+        return self.meta
+
+    async def fetch_metadata(self, filename: str) -> None:
+        """The file's metadata and thumbnails (small, waited for)."""
+        if not filename or filename in self.meta:
+            return
+        try:
+            meta = await self.shim.client.call("server.files.metadata",
+                                               {"filename": filename})
+        except Exception as e:
+            log.info("[pushraker] metadata of %s: %s", filename, e)
+            return
+        self.meta[filename] = meta
+        folder = os.path.dirname(filename)
+        for th in meta.get("thumbnails") or []:
+            rel = str(th.get("relative_path") or "")
+            if not rel or ".." in rel.split("/"):
+                continue
+            path = "/".join(p for p in (folder, rel) if p)
+            dest = os.path.join(self.gcodes, path)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            await self.shim.client.download(
+                "/server/files/gcodes/" + _quote(path), dest, 4 * 1024 * 1024)
+
+    def fetch_file(self, filename: str) -> None:
+        """The G-code itself, in the background (it can be large)."""
+        if not filename or ".." in filename.split("/") or \
+                filename in self._fetching:
+            return
+        self._fetching[filename] = asyncio.ensure_future(
+            self._fetch(filename))
+
+    async def _fetch(self, filename: str) -> None:
+        try:
+            dest = os.path.join(self.gcodes, filename)
+            if os.path.isfile(dest):
+                return
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            ok = await self.shim.client.download(
+                "/server/files/gcodes/" + _quote(filename), dest, GCODE_MAX)
+            if ok:
+                self._prune(keep=dest)
+        finally:
+            self._fetching.pop(filename, None)
+
+    def _prune(self, keep: str) -> None:
+        files = []
+        for dirpath, _d, names in os.walk(self.gcodes):
+            if ".thumbs" in dirpath.split(os.sep):
+                continue
+            for n in names:
+                if n.endswith(".part"):
+                    continue
+                p = os.path.join(dirpath, n)
+                files.append((os.path.getmtime(p), p))
+        files.sort(reverse=True)
+        for _t, p in files[GCODE_KEEP:]:
+            if p != keep:
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+
+
+def _quote(path: str) -> str:
+    import urllib.parse
+    return urllib.parse.quote(path)
+
+
+class HttpResponse:
+    def __init__(self, status: int, body: bytes) -> None:
+        self.status_code = status
+        self._body = body
+
+    def json(self) -> Any:
+        import json
+        return json.loads(self._body.decode("utf-8") or "null")
+
+
+class HttpClient:
+    def __init__(self, shim: "Shim") -> None:
+        self.shim = shim
+
+    async def get(self, url: str, enable_cache: bool = False,
+                  **_kw: Any) -> HttpResponse:
+        async with self.shim.client.session.get(
+                url, timeout=aiohttp.ClientTimeout(total=30)) as r:
+            return HttpResponse(r.status, await r.read())
+
+
+class KlippyConnection:
+    def __init__(self) -> None:
+        self.state = KlippyState.DISCONNECTED
+
+
+class Shim:
+    """One printer: Moonraker's server API for its component."""
+
+    error = ServerError
+
+    def __init__(self, pid: str, client: MoonrakerClient, data_dir: str,
+                 app_args: Optional[Dict[str, Any]] = None) -> None:
+        self.pid = pid
+        self.client = client
+        self.data_dir = data_dir
+        self.app_args = dict(app_args or {})
+        self.loop = Loop()
+        self.handlers: Dict[str, List[Callable[..., Any]]] = {}
+        self.endpoints: Dict[str, Any] = {}
+        self.remote: Dict[str, Callable[..., Any]] = {}
+        self.status_cb: Optional[Callable[..., Any]] = None
+        self.subscribed: Dict[str, Any] = {}
+        self.conn = KlippyConnection()
+        self.webcams = Webcams(self)
+        self.spoolman = Spoolman()
+        self.history = History(self)
+        self.job_queue = JobQueue(self)
+        self.files = FileManager(self, os.path.join(data_dir, "gcodes"))
+        self.components: Dict[str, Any] = {
+            "klippy_apis": KlippyAPIs(self),
+            "webcam": self.webcams, "spoolman": self.spoolman,
+            "history": self.history, "job_queue": self.job_queue,
+            "file_manager": self.files, "http_client": HttpClient(self),
+            "klippy_connection": self.conn}
+        self._filename = ""
+        self._state = ""
+        self._uptime: Optional[float] = None
+        self._uptime_at = 0.
+        self._boot = ""
+        # (Klipper's estimated_print_time, when seen): a reconnection that
+        # finds it further on is the same Klipper, not a restart
+        self._ept: Optional[float] = None
+        self.same_klipper = False
+        self._ready = False
+        self._ept_task: Optional[asyncio.Task] = None
+        client.notify.update({
+            "notify_klippy_ready": self._on_ready,
+            "notify_klippy_shutdown": self._on_shutdown,
+            "notify_klippy_disconnected": self._on_disconnected,
+            "notify_status_update": self._on_status,
+            "notify_gcode_response": self._on_gcode,
+        })
+        client.on_connect = self._on_connect
+        client.on_disconnect = self._on_lost
+        os.makedirs(self.files.gcodes, exist_ok=True)
+
+    # -- Moonraker's server API --
+
+    def get_event_loop(self) -> Loop:
+        return self.loop
+
+    def get_app_args(self) -> Dict[str, Any]:
+        return dict(self.app_args, data_path=self.data_dir,
+                    pushraker_remote=True, pushraker_host=self.client.host)
+
+    def get_host_info(self) -> Dict[str, Any]:
+        import urllib.parse
+        p = urllib.parse.urlsplit(self.client.url)
+        return {"hostname": p.hostname, "port": p.port or (
+            443 if p.scheme == "https" else 80)}
+
+    def get_klippy_state(self) -> KlippyState:
+        return self.conn.state
+
+    def register_event_handler(self, name: str,
+                               fn: Callable[..., Any]) -> None:
+        self.handlers.setdefault(name, []).append(fn)
+
+    def send_event(self, name: str, *args: Any) -> None:
+        for fn in self.handlers.get(name, []):
+            r = fn(*args)
+            if asyncio.iscoroutine(r):
+                asyncio.ensure_future(r)
+
+    async def emit(self, name: str, *args: Any) -> None:
+        for fn in list(self.handlers.get(name, [])):
+            try:
+                r = fn(*args)
+                if asyncio.iscoroutine(r):
+                    await r
+            except Exception:
+                log.exception("[pushraker] %s handler", name)
+
+    def register_remote_method(self, name: str,
+                               fn: Callable[..., Any]) -> None:
+        self.remote[name] = fn
+        self.client.remote[name] = fn
+
+    def register_endpoint(self, path: str, methods: List[str],
+                          handler: Callable[..., Any], **kw: Any) -> None:
+        self.endpoints[path] = (list(methods), handler, kw)
+
+    def lookup_component(self, name: str, default: Any = KeyError) -> Any:
+        if name in self.components:
+            return self.components[name]
+        if default is KeyError:
+            raise ServerError(f"no component {name}")
+        return default
+
+    # -- the printer's uptime (component._uptime / _boot_id) --
+
+    def printer_uptime(self) -> Optional[float]:
+        if self._uptime is None:
+            return None
+        return self._uptime + (time.monotonic() - self._uptime_at)
+
+    def printer_boot_id(self) -> str:
+        return self._boot
+
+    async def _read_uptime(self) -> None:
+        try:
+            r = await self.client.call("machine.proc_stats")
+            up = r.get("system_uptime")
+            if up is not None:
+                self._uptime = float(up)
+                self._uptime_at = time.monotonic()
+                # No boot id over the API: the boot's time stands in
+                self._boot = str(int(time.time() - self._uptime) // 60)
+        except Exception:
+            pass
+
+    # -- the absolute address of something on the printer --
+
+    def absolute(self, url: str) -> str:
+        if not url:
+            return url
+        if "://" not in url:
+            return f"http://{self.client.host}/" + url.lstrip("/")
+        return discover.local_url(url, self.client.host)
+
+    # -- the connection --
+
+    async def _on_connect(self) -> None:
+        try:
+            cfg = await self.client.call("server.config")
+            server = (((cfg or {}).get("config") or {}).get("spoolman")
+                      or {}).get("server") or ""
+            self.spoolman.spoolman_url = self.absolute(str(server)) \
+                if server else ""
+        except Exception:
+            self.spoolman.spoolman_url = ""
+        try:
+            info = await self.client.call("printer.info")
+        except RpcError:
+            info = {}
+        if info.get("state") == "ready":
+            await self._on_ready(reconnect=True)
+        else:
+            self.conn.state = KlippyState.STARTUP
+
+    async def _on_ready(self, reconnect: bool = False) -> None:
+        same = False
+        if reconnect and self._ready and self._ept is not None:
+            try:
+                r = await self.client.call(
+                    "printer.objects.query",
+                    {"objects": {"toolhead": ["estimated_print_time"]}})
+                ept = float(((r.get("status") or {}).get("toolhead") or {})
+                            .get("estimated_print_time") or 0)
+                same = ept >= self._ept
+            except Exception:
+                same = False
+        self.conn.state = KlippyState.READY
+        self._ready = True
+        await self._read_uptime()
+        await self.history.refresh()
+        await self.job_queue.refresh()
+        self.same_klipper = same
+        try:
+            await self.emit("server:klippy_ready")
+        finally:
+            self.same_klipper = False
+        if self._ept_task is None or self._ept_task.done():
+            self._ept_task = asyncio.ensure_future(self._track_ept())
+
+    async def _track_ept(self) -> None:
+        """Klipper's clock, once a minute while connected: after the
+        connection drops, a Klipper that restarted meanwhile shows a
+        smaller one."""
+        while self.client.connected.is_set():
+            try:
+                r = await self.client.call(
+                    "printer.objects.query",
+                    {"objects": {"toolhead": ["estimated_print_time"]}})
+                self._ept = float(((r.get("status") or {}).get("toolhead")
+                                   or {}).get("estimated_print_time") or 0)
+            except Exception:
+                pass
+            await asyncio.sleep(EPT_EVERY)
+
+    async def _on_lost(self) -> None:
+        """The connection to Moonraker dropped (this machine's network, or
+        the printer is off)."""
+        self.conn.state = KlippyState.DISCONNECTED
+        await self.emit("server:klippy_disconnect")
+
+    async def _on_shutdown(self, *_a: Any) -> None:
+        self.conn.state = KlippyState.SHUTDOWN
+        await self.emit("server:klippy_shutdown")
+
+    async def _on_disconnected(self, *_a: Any) -> None:
+        self.conn.state = KlippyState.DISCONNECTED
+        self._ept = None
+        await self.emit("server:klippy_disconnect")
+
+    async def _on_gcode(self, line: Any = "", *_a: Any) -> None:
+        await self.emit("server:gcode_response", str(line))
+
+    def seen_status(self, status: Dict[str, Any]) -> None:
+        ps = status.get("print_stats") or {}
+        if "filename" in ps:
+            self._filename = str(ps.get("filename") or "")
+        if "state" in ps:
+            self._state = str(ps.get("state") or "")
+
+    async def _on_status(self, status: Any = None, eventtime: Any = None,
+                         *_a: Any) -> None:
+        if not isinstance(status, dict):
+            return
+        ps = status.get("print_stats") or {}
+        new_file = str(ps.get("filename") or "") if "filename" in ps \
+            else None
+        if new_file and new_file != self._filename:
+            # A new print job: its metadata and thumbnails before the
+            # component sees it (its Print started uses them), the file
+            # itself in the background
+            try:
+                await asyncio.wait_for(self.files.fetch_metadata(new_file),
+                                       META_WAIT)
+            except Exception:
+                pass
+            self.files.fetch_file(new_file)
+        if "state" in ps and ps.get("state") != self._state:
+            await self.history.refresh()
+            await self.job_queue.refresh()
+        self.seen_status(status)
+        if "toolhead" in status and "estimated_print_time" in (
+                status.get("toolhead") or {}):
+            self._ept = float(status["toolhead"]["estimated_print_time"])
+        if self.status_cb is not None:
+            r = self.status_cb(status, eventtime)
+            if asyncio.iscoroutine(r):
+                await r
+        else:
+            await self.emit("server:status_update", status)
