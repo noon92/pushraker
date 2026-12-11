@@ -320,9 +320,14 @@ def run_tests():
 
     # The package carries none of them
     with tempfile.TemporaryDirectory() as tmp:
-        r = subprocess.run([sys.executable, "-m", "pip", "wheel", "-q",
-                            "--no-deps", "--no-build-isolation", "-w", tmp,
-                            ROOT], capture_output=True, text=True)
+        # Without build isolation where setuptools is at hand (offline);
+        # with it otherwise (CI)
+        for extra in (["--no-build-isolation"], []):
+            r = subprocess.run([sys.executable, "-m", "pip", "wheel", "-q",
+                                "--no-deps", *extra, "-w", tmp, ROOT],
+                               capture_output=True, text=True)
+            if r.returncode == 0:
+                break
         names = []
         if r.returncode == 0:
             import zipfile
