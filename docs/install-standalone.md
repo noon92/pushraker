@@ -1,0 +1,61 @@
+# Installing pushraker standalone
+
+Standalone, pushraker runs on another computer and watches your printers
+over the network, through each printer's Moonraker. One install can watch
+several printers, of any mix of models.
+
+- Nothing is installed on the printers, and no SSH access is needed.
+- The computer has to be on whenever you want notifications: a Raspberry
+  Pi, a NAS, a home server, an always-on Mac or PC.
+- It needs to reach each printer's Moonraker (its IP address, usually
+  port 7125).
+
+(To run it on the printer itself instead, see
+[Installing on the printer](install-on-printer.md).)
+
+## With Docker
+
+Docker runs on Linux, a Raspberry Pi, a NAS, or a Mac or PC (Docker
+Desktop, OrbStack).
+
+```sh
+docker build -t pushraker https://github.com/noon92/pushraker.git
+docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data \
+    --restart unless-stopped pushraker
+```
+
+- Settings live in the `pushraker-data` volume: they survive updates.
+- **Another port:** change the first number, e.g. `-p 8080:4665`.
+- **Update:** run the same two commands again, after
+  `docker rm -f pushraker`.
+
+## With pip
+
+On a computer with Python 3.9 or newer:
+
+```sh
+pip install "pushraker[standalone]"
+python -m pushraker standalone
+```
+
+- Settings live in `~/pushraker-data` (`--data` to change it).
+- `--port` sets the port (4665 by default).
+- To keep it running after you log out, run it as a service (systemd on
+  Linux), the way you would any other program.
+- **Update:** `pip install --upgrade "pushraker[standalone]"`, then
+  restart it.
+
+## Adding your printers
+
+Open `http://<that computer>:4665/`.
+
+1. **Scan** lists the printers on your network under **Found printers…**.
+   Pick one, or choose **Manually enter IP address** and type it.
+2. **Authentication:** only if the printer asks for it (an API key, or a
+   user name and password).
+3. **Add printer**, then **Save & Apply**. For each new printer, you're
+   asked whether to add its [macros](guide.md#print-end-macros).
+4. Each printer then has its own settings, in the list on the left. Set
+   up its push service there, as in the [guide](guide.md#setup).
+
+More: [Standalone](guide.md#standalone-off-the-printer) in the guide.

@@ -85,7 +85,7 @@
 
     <div class="tb-panel" data-panel="plugins" style="display:none">
         <div class="nt-section">Plugins<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
-        <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b><small>What they add (AFC, power loss recovery…), when they download, and adding one made by someone else</small></span><span class="tb-go">Guide ›</span></a>
+        <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
         <div id="px-list"><div class="pr-loading">Loading…</div></div>
         <div class="hm-third">
             <div class="nt-section">Third-party plugins</div>
@@ -173,6 +173,17 @@ document.addEventListener('click', e => {
     tip.style.top = (r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
     tipOn = b;
 });
+
+// Every tab at least as tall as a printer's Email tab (measured there and
+// kept in this browser; else about that tall)
+function fitTabs() {
+    const wide = innerWidth > 700;
+    let h = 0;
+    try { h = +localStorage.getItem('pushraker-tab-min-' + (wide ? 'wide' : 'narrow')) || 0; } catch (e) { /* private window */ }
+    document.querySelector('.tb-main').style.minHeight = (h || (wide ? 440 : 690)) + 'px';
+}
+fitTabs();
+window.addEventListener('resize', fitTabs);
 
 // ---- the tab list: Pushraker (Printers, Plugins), then the printers ----
 function showTab(k) {
