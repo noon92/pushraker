@@ -249,11 +249,13 @@ Then open `http://<printer>/notifications/`.
   (also editable by hand; the component re-reads it when it changes).
 - `printer_data/pushraker.secrets`: tokens and passwords, mode 0600,
   outside the config folder so Moonraker never serves it.
+- `printer_data/pushraker/extensions/`: the harness and plugins this
+  printer uses, downloaded when it needs them (the Plugins tab).
 - Moonraker endpoints: `GET /server/pushraker/page` (the settings page),
   `GET/POST /server/pushraker/config`, `POST /server/pushraker/test`,
   `GET /server/pushraker/status`, `POST /server/pushraker/backup`, and the
   page's helpers (`objects`, `preview`, `preview_image`, `codemirror`,
-  `codemirror_js`); all but the page also under
+  `codemirror_js`, `extensions`); all but the page also under
   `/server/push_notifications/`, the 0.1 names.
 
 ## Layout

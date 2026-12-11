@@ -82,6 +82,55 @@ tools/catalog.py          regenerates extensions.json from the folders
 - Offline printers and firmware images: `python -m pushraker extensions
   install <id>` at build time.
 
+## Standalone
+
+`python -m pushraker standalone` (or the Dockerfile): an aiohttp server on
+port 4665. Each printer is a `MoonrakerClient` (its websocket JSON-RPC
+API) and a `Shim`: Moonraker's server API as the component uses it
+(endpoints, events, remote methods, klippy_apis, webcam, spoolman,
+history, job_queue, file_manager, http_client), done over that API. The
+component runs unchanged on top, one per printer, its settings in
+`<data>/printers/<id>/config/`. Harnesses and plugins are shared in
+`<data>/extensions/`.
+
+- Klipper ready after a lost connection: Klipper's clock
+  (toolhead.estimated_print_time, read once a minute) decides whether it
+  really restarted, so a network blip doesn't send "Klipper restarted".
+- A print job's metadata and thumbnails are fetched before the component
+  sees the new job (5 s at most); the G-code itself in the background
+  (at most 300 MB, the last 3 kept).
+- The printer's uptime and boot come from machine.proc_stats.
+- The printers page offers pushraker's Klipper macros: what changes is
+  shown first (the file, one include line before SAVE_CONFIG), and only
+  the Install button changes the printer. "Restart Klipper now" is a
+  separate press, refused while printing.
+
+Needs the printer's own disk, so not standalone: the U1's power-loss
+record and fault texts, its coded-fault Moonraker event, the Creality
+Hi's own camera, the Mainsail sidebar link (hidden standalone), Zmod's
+recovery record.
+
+## Test builds
+
+A build from a branch whose harnesses aren't on main yet: run
+`tools/catalog.py --ref <branch>` on the TEST ONLY commit, so printers
+download from that branch first.
+
 ## Conflicts in the brainstorm (newest won)
 
-(Filled in at the end.)
+- **Where harnesses live:** a separate "pushraker plugins" repository,
+  then "same repo if PyPI needn't include everything". It needn't:
+  top-level folders outside `src/` are never in the wheel. Same repo.
+- **Names:** harness / plugin / extension. Final: harness (printers),
+  plugin (hardware, later software). "Extensions" survives only as the
+  code's umbrella word (`extensions.py`), never on the page.
+- **Several printers standalone:** "can come later", then "No, from the
+  start". From the start.
+- **Switching printers:** a "switch" link, then a dropdown, then a
+  stylized dropdown (the name underlined, a chevron), looking like a link
+  on desktop too, only with several printers. The last.
+- **Adding printers:** "the Plugins tab ... standalone, could also add
+  new printers", and "this requires more thought". Built on the
+  standalone printers page (`/`) instead: adding a printer happens before
+  any printer's page exists. The Plugins tab standalone lists harnesses
+  too.
