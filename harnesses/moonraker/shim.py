@@ -39,7 +39,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import aiohttp
 
-from .. import compat, discover
+from pushraker import compat, discover
 from .client import MoonrakerClient, RpcError
 
 log = logging.getLogger(__name__)

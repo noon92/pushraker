@@ -1,0 +1,7 @@
+{
+  "id": "moonraker",
+  "name": "Moonraker",
+  "description": "Klipper printers, through Moonraker: the connection pushraker uses off the printer.",
+  "connection": "moonraker",
+  "rows": []
+}
