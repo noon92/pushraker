@@ -31,6 +31,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import time
 from typing import Any, Dict, List, Optional
 
@@ -128,16 +129,33 @@ class Printer:
 
     def summary(self) -> Dict[str, Any]:
         st = self.shim.conn.state.name.lower()
+        key = str(getattr(self.component.printer, "key", "generic"))
+        if key != "generic" and self.conf.get("detected") != key:
+            # Kept, so removing it while it's offline still knows
+            self.conf["detected"] = key
+            self.host.save()
         return {"id": self.id, "name": self.conf.get("name") or self.id,
                 "url": self.conf["url"],
                 "login": bool(self.conf.get("api_key")
                               or self.conf.get("username")),
                 "connected": self.client.connected.is_set(),
                 "klipper": st, "error": self.client.last_error,
-                "harness": self.harness(), "model": self.model()}
+                "harness": self.harness(), "model": self.model(),
+                "harness_name": self.harness_name()}
+
+    def harness_name(self) -> str:
+        key = self.harness()
+        return "" if key == "generic" else str(
+            (extensions.REGISTRY.manifest(key) or {}).get("name") or key)
 
     def harness(self) -> str:
-        return str(getattr(self.component.printer, "key", "generic"))
+        """The printer's harness: as detected while connected, else the
+        one chosen by hand or last detected (kept in its conf)."""
+        key = str(getattr(self.component.printer, "key", "generic"))
+        if key != "generic":
+            return key
+        return str(self.conf.get("harness") or self.conf.get("detected")
+                   or "generic")
 
     def model(self) -> str:
         """The printer's model, as its harness knows it ("" when none)."""
@@ -283,14 +301,32 @@ class Host:
         self.save()
         return self._add(conf)
 
-    async def remove_printer(self, pid: str) -> None:
+    async def remove_printer(self, pid: str) -> str:
+        """A printer and its settings removed; its harness too when no
+        other printer uses it (the page said so first). Returns the
+        harness removed, or ""."""
         p = self.printers.pop(pid, None)
         if p is None:
             raise KeyError(pid)
+        key = p.harness()
         await p.close()
         self.conf["printers"] = [c for c in self.conf["printers"]
                                  if c["id"] != pid]
+        folder = os.path.join(self.data_dir, "printers", pid)
+        if os.path.isdir(folder):
+            shutil.rmtree(folder, ignore_errors=True)
+        gone = ""
+        reg = extensions.REGISTRY
+        if key != "generic" and reg.installed(key) and not any(
+                x.harness() == key for x in self.printers.values()):
+            loc = reg.location(key) or ""
+            # Only a download of ours (a firmware image's copy stays)
+            if reg.install_dir and loc.startswith(reg.install_dir):
+                await asyncio.get_event_loop().run_in_executor(
+                    lowprio.POOL, reg.remove, key)
+                gone = key
         self.save()
+        return gone
 
     # -- the Klipper macros (with the user's consent only) --
 
@@ -375,6 +411,8 @@ class Host:
         r.add_post("/api/printers/{pid}/macros", self.h_macros_install)
         r.add_delete("/api/printers/{pid}/macros", self.h_macros_remove)
         r.add_get("/api/macros", self.h_macros_text)
+        r.add_get("/api/plugins", self.h_plugins)
+        r.add_post("/api/plugins", self.h_plugins)
         r.add_post("/api/apply", self.h_apply)
         r.add_post("/api/printers/{pid}/restart", self.h_restart)
         r.add_post("/api/password", self.h_password)
@@ -385,6 +423,7 @@ class Host:
         r.add_get("/p/{pid}", self.h_page_redirect)
         r.add_get("/p/{pid}/", self.h_page)
         r.add_route("*", "/p/{pid}/server/pushraker/{name:.+}", self.h_api)
+        r.add_get("/p/{pid}/machine/system_info", self.h_system_info)
         app.on_startup.append(self._startup)
         app.on_cleanup.append(self._cleanup)
         return app
@@ -699,8 +738,8 @@ class Host:
                             raise RuntimeError("not connected")
                         await self.macro_install(p)
                         item["macros"] = "installed"
-                        say("Macros added (Klipper uses them after it "
-                            "restarts)")
+                        say("Macros added (they take effect when the "
+                            "printer restarts)")
                     except Exception as e:
                         item["macros"] = "failed: " + (str(e) or
                                                        type(e).__name__)
@@ -747,10 +786,10 @@ class Host:
 
     async def h_remove(self, request: web.Request) -> web.Response:
         try:
-            await self.remove_printer(request.match_info["pid"])
+            gone = await self.remove_printer(request.match_info["pid"])
         except KeyError:
             raise web.HTTPNotFound()
-        return web.json_response({"removed": True})
+        return web.json_response({"removed": True, "harness_removed": gone})
 
     async def h_macros(self, request: web.Request) -> web.Response:
         p = self._printer(request)
@@ -781,6 +820,66 @@ class Host:
         with open(MACROS, encoding="utf-8") as f:
             return web.json_response({"macros": f.read(),
                                       "include": INCLUDE})
+
+    def plugins(self) -> List[Dict[str, Any]]:
+        """The Pushraker tab's Plugins: the official plugins and every
+        third-party addition (harnesses come and go with their printers,
+        so the official ones aren't listed). "in_use": the printers that
+        need it."""
+        reg = extensions.REGISTRY
+        out = []
+        for x in reg.overview([], on_printer=False):
+            if x["kind"] == "harness" and not x["third_party"]:
+                continue
+            man = reg.manifest(x["id"]) or {}
+            users = sorted(
+                p.conf.get("name") or p.id for p in self.printers.values()
+                if extensions.matches(man, list(p.component.printer.objects),
+                                      False)
+                or p.harness() == x["id"])
+            out.append({"id": x["id"], "name": x["name"],
+                        "description": x["description"],
+                        "url": man.get("url") or x.get("source") or "",
+                        "third_party": x["third_party"],
+                        "kind": x["kind"], "installed": x["installed"],
+                        "in_use": users, "error": x["error"]})
+        return sorted(out, key=lambda x: (x["third_party"],
+                                          x["name"].lower()))
+
+    async def h_plugins(self, request: web.Request) -> web.Response:
+        """GET: the list. POST {"action": "install"|"remove", "id"} or
+        {"action": "repo", "url"} (third party, at the user's risk)."""
+        error, done = "", ""
+        if request.method == "POST":
+            body = await request.json()
+            action = str(body.get("action") or "")
+            reg = extensions.REGISTRY
+            loop = asyncio.get_event_loop()
+            try:
+                ext_id = str(body.get("id") or "")
+                if action == "install":
+                    lines: List[str] = []
+                    await loop.run_in_executor(lowprio.POOL, reg.install,
+                                               ext_id, lines)
+                    done = f"Installed {ext_id}"
+                elif action == "remove":
+                    if ext_id not in reg.catalog and \
+                            ext_id not in reg.third_party():
+                        raise RuntimeError(f"Not installed: {ext_id}")
+                    await loop.run_in_executor(lowprio.POOL, reg.remove,
+                                               ext_id)
+                    done = f"Removed {ext_id}"
+                elif action == "repo":
+                    got = await loop.run_in_executor(
+                        lowprio.POOL, reg.install_repo,
+                        str(body.get("url") or ""))
+                    done = "Added " + ", ".join(got)
+                else:
+                    raise RuntimeError("Unknown action")
+            except Exception as e:
+                error = str(e) or type(e).__name__
+        return web.json_response({"plugins": self.plugins(), "done": done,
+                                  "error": error})
 
     async def h_restart(self, request: web.Request) -> web.Response:
         """FIRMWARE_RESTART, when the user presses it (the macros take
@@ -831,6 +930,17 @@ class Host:
         page = page.replace("</head>", boot + "</head>", 1) \
             if "</head>" in page else boot + page
         return web.Response(text=page, content_type="text/html")
+
+    async def h_system_info(self, request: web.Request) -> web.Response:
+        """The printer's own system info (its network interfaces, for the
+        page's Printer URL Fill in: wlan0, eth0, tailscale0)."""
+        p = self._printer(request)
+        try:
+            res = await p.client.http_json("GET", "/machine/system_info")
+        except Exception as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=502)
+        return web.json_response({"result": res})
 
     async def h_api(self, request: web.Request) -> web.Response:
         p = self._printer(request)
@@ -931,7 +1041,16 @@ autocomplete="current-password" aria-label="Password">
 # The login page gets the same tab icon as the others
 LOGIN_HTML = LOGIN_HTML.replace("<!--icon-->", ICON_LINK)
 
-# The printers page: the Pushraker tab (standalone/home.html)
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                       "home.html"), encoding="utf-8") as _f:
+# The printers page: the Pushraker tab (standalone/home.html), with the
+# printer settings page's own styles put in, so every page looks the same
+# (docs/design.md: one look everywhere)
+_HERE = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(_HERE, "home.html"), encoding="utf-8") as _f:
     INDEX_HTML = _f.read()
+with open(os.path.join(_HERE, "..", "web", "index.html"),
+          encoding="utf-8") as _f:
+    _page = _f.read()
+_STYLE = _page[_page.index("<style>"):_page.index("</style>") + 8]
+INDEX_HTML = INDEX_HTML.replace("<!--icon-->", ICON_LINK, 1).replace(
+    "<!--styles: the printer settings page's own, put in by the host (one "
+    "look everywhere, docs/design.md)-->", _STYLE, 1)

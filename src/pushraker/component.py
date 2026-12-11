@@ -1768,6 +1768,9 @@ class PushNotifications:
                                             "") or "Web UI")} \
             if "{host}" in tpl else None
         out["meta"]["web_pages"] = list(self._web_pages)
+        # Off the printer: the printer's own address, for Fill in (this
+        # page's address is the machine pushraker runs on, not the printer)
+        out["meta"]["printer_host"] = "" if self._on_printer else self._host
 
     async def _refresh(self) -> None:
         """Before answering the page: pick up a hand edit (and apply it,

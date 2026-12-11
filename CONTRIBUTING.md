@@ -1,5 +1,8 @@
 # Contributing to pushraker
 
+Read [docs/design.md](docs/design.md) first: the design rules for the
+settings pages, wording, docs and how pushraker treats a printer.
+
 ## Upgrades never break
 
 An upgrade must keep working with what users already have. pushraker runs

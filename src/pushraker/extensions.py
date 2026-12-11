@@ -655,6 +655,7 @@ class Registry:
                 "id": ext_id, "kind": man.get("kind"),
                 "name": man.get("name") or ext_id,
                 "description": man.get("description") or "",
+                "url": man.get("url") or "",
                 "rows": list(man.get("rows") or []),
                 "third_party": bool(man.get("third_party")),
                 "source": (man.get("source") or {}).get("url"),

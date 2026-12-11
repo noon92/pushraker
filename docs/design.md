@@ -1,0 +1,147 @@
+# pushraker design rules
+
+For anyone changing pushraker, human or AI agent: read this before
+touching the settings pages, the docs, or how pushraker behaves. These are
+decisions the project owner has made, often more than once. Where this
+file and your own sense of good design disagree, this file wins; ask
+before changing a rule.
+
+AI agents: read this at the start of every session and again after any
+context compaction. Most past mistakes came from working from a summary
+instead of these rules.
+
+## Who it's for
+
+- The settings pages are for an **average user who doesn't read code**:
+  someone who owns a printer, not someone who built its firmware.
+- Plain words. No jargon a user wouldn't know ("Moonraker", "macros",
+  "harness", "objects", "Klipper") unless the sentence also says what it
+  does for them. Prefer what the user gets ("a picture of completed or
+  canceled prints") over how it works.
+- Say what something does, not what it doesn't do. Lines like "nothing
+  is changed unless…" or "we don't…" read like a cover-up.
+- Never invent facts in UI text (e.g. "nobody has checked it"). If you
+  can't know it, don't say it.
+
+## Words: as few as carry the meaning
+
+- **Concise beats complete.** A 3-word label that gets the idea across
+  beats a 15-word accurate one. Cut words, never information that matters.
+- **No help text on the page.** Explanations go in a **?** tooltip next
+  to the label. A label plus a field is the default.
+- **No redundancy.** Don't repeat the heading in the hint ("pushraker
+  password: a password for these pages, not a printer's" → just the
+  heading).
+- **No sentence fragments** standing in for status ("Added: completed
+  and canceled prints get a picture"). Prefer a button that says what it
+  does.
+- **Keep the user's terms** exactly once they're set. Never swap in a
+  synonym. Examples:
+  - "tool change" = the nozzle/toolhead changes; "filament change" = only
+    the material changes (e.g. an MMU slot). Never conflate them.
+  - Harnesses are for printers; plugins are for extra hardware (later
+    software). A harness is never called a plugin, or the reverse.
+  - Toolheads are numbered from 1 in anything a user sees.
+- Notification text: "continuing", not "continues"; drop "is" ("Printer
+  still waiting"); file names without the G-code extension.
+
+## Layout and look
+
+- **One look everywhere.** Every page (the Pushraker tab, each printer's
+  tabs, the login page) uses the printer settings page's styles: the same
+  container width (900 px), card, tab list, buttons, fonts and modals.
+  Switching tabs or pages never changes the page width.
+- **Tab list:** on the left on desktop; a sideways-scrolling bar on
+  phones with ‹ › and fades showing there's more.
+- **Standalone tab list:** **Pushraker** (an accordion with ▸, like the
+  printers: Printers, Plugins), then the printers, alphabetical, each an
+  accordion of its own tabs. Anything that applies to all printers
+  (plugins, port, password) lives under Pushraker, never under a printer.
+- **Guide links:** small "Guide" text next to a section's title (class
+  `nt-guide`), linking to the matching guide section. Every section a
+  user might not understand gets one. A tab a new user hasn't set up yet
+  gets the big getting-started card until it's set up, then just the
+  small link.
+- **Tooltips:** the round **?** button, one or two short sentences.
+- **Buttons:** the green save button first, a gap, then the rest
+  (Save & Apply · gap · Send Test · Discard changes). Same in modals:
+  the action, a gap, then Cancel.
+- **The action bar** (Save & Apply, Discard changes) sticks to the bottom.
+  Red warnings that apply to the whole page ("Notifications are
+  disabled") sit above the buttons, not below.
+- Loading: a placeholder of the final size with a spinning wheel, never
+  a page that appears in pieces.
+- Many screenshots/mockups (desktop and phone) before anything is
+  published; check every page as a user would, clicking through it.
+
+## Saving and destroying
+
+- **Nothing changes until Save & Apply.** Every page with settings has
+  Save & Apply and Discard changes. Adding or removing things (printers,
+  plugins) is queued and shown as pending ("Added when you save") until
+  saved.
+- Save & Apply runs in one console window and ends with a short report of
+  what worked and what didn't, per item.
+- **Anything destructive** (remove, delete, reset, discard, leaving with
+  unsaved changes, overwriting on import):
+  - a modal (never the browser's `confirm()`/`alert()`/"Leave site?"
+    prompt for anything inside pushraker),
+  - ⚠️ in the title,
+  - a red button that only works after a **5-second countdown**
+    ("Remove (5)"), and a green **Keep editing**/**Keep** button that has
+    the focus.
+- Removing a printer: first offer to download a backup of its settings;
+  say plainly what goes with it (its settings, and its harness when no
+  other printer uses it).
+- Mid-print saves that can't take effect now are refused, not saved for
+  later.
+
+## Consent and the printer
+
+- **Nothing changes on a printer without the user's express, informed
+  consent.** Say what will change (in plain words, with a Learn more link
+  to the exact files and lines) and let them say no ("Skip for now").
+  Changes can be undone the same way (Add macros / Remove macros).
+- pushraker never edits the user's own macros, and never retracts
+  filament the slicer didn't ask for.
+- On a printer, pushraker and anything it starts run at the lowest CPU
+  and disk priority: it must never be why a print fails.
+- Diagnostic scripts say what they gather, what they redact and what they
+  change, and ask before any change.
+
+## Architecture (standalone and on the printer)
+
+- The same code runs on the printer and off it (Docker, an SBC, any
+  computer). Anything that assumes "this machine is the printer" is a bug
+  off the printer: addresses (the page's own address is the machine
+  pushraker runs on, not the printer's), cameras, files, uptime.
+- Standalone holds any mix of printers, several of the same model too.
+  Each printer has its own settings.
+- **Harnesses** (one per printer type) are never added on their own: a
+  harness comes with the printer that needs it, and goes when the last
+  printer using it is removed (after telling the user).
+- **Plugins** (extra hardware) are global: listed and managed under
+  Pushraker. Official ones download when a printer needs them.
+- **Third-party plugins** (from a repository) are added under
+  Pushraker › Plugins, at the user's own risk ("Only add plugins you
+  trust."), and then appear in the plugin list marked "Third party", with
+  Remove.
+- Nothing the user doesn't need is downloaded or installed (printers can
+  be short on space): no harness or plugin files in the package, extra
+  libraries only with the harness that needs them.
+
+## Docs
+
+- Human docs (README, guide): short, scannable, screenshots spread through
+  them (never several in a row; the README has 2–3, the template editor
+  one high up). Captions of a few words.
+- Docs for AI agents (the porting guide, this file): complete and
+  explicit.
+- Release notes come from commit messages: write descriptive ones.
+
+## Process
+
+- Run the full test suite before any merge.
+- Show merge conflicts and their resolution before merging.
+- Test builds before releases; the owner checks them on a real printer.
+- A question from the owner is not an instruction to change something.
