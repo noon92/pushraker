@@ -130,11 +130,13 @@ class Printer:
     def __init__(self, objects: Sequence[str]) -> None:
         self.objects = list(objects)
         # X and Y stepper drivers that report their own temperature
-        # (TMC2240 and TMC5160 have an ADC; others only report a flag)
+        # (TMC2240 and TMC5160 have an ADC; others only report a flag);
+        # on a delta, the A, B and C towers' drivers
         self.drivers: Dict[str, str] = {
             o: o.rsplit("_", 1)[-1].upper() for o in self.objects
             if o.startswith(("tmc2240 ", "tmc5160 "))
-            and o.endswith(("stepper_x", "stepper_y"))}
+            and o.endswith(("stepper_x", "stepper_y", "stepper_a",
+                            "stepper_b", "stepper_c"))}
         self.extruders = [e for e in ("extruder", "extruder1", "extruder2",
                                       "extruder3", "extruder4", "extruder5")
                           if e in self.objects] or ["extruder"]
@@ -234,7 +236,7 @@ class Printer:
             "chamber_waiting": chamber,
             "chamber_reached": chamber,
             "chamber_fault": chamber,
-            # X/Y drivers that report their own temperature
+            # X/Y (or delta A/B/C) drivers that report their own temperature
             "driver_hot": bool(self.drivers),
             "bed_cooled": "heater_bed" in o,
         }

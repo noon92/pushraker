@@ -46,7 +46,7 @@ server), and/or to a webhook for home automation.
 | ⚠️ Warning | Camera | Faults that don't stop a print, e.g. a toolhead contact warning |
 | 🛑 Klipper shutdown | Camera | Heater, thermistor and MCU faults, emergency stop |
 | 🔌 Power loss recovery | Camera | Sent after boot when an interrupted print can be resumed, with a photo of the part (the camera gets up to 45 seconds to start). On Zmod, Kiln OS and the FLSUN T1 it also gives the height, the print time (T1) and how to resume there |
-| 🌡️ Driver running hot | Camera | When the X or Y stepper driver reaches the set temperature (default 105 °C; TMC2240 and TMC5160 drivers report their own temperature; the TMC2240 warns itself at 120 °C). Once per print job, and again after a pause, so a print job paused for the heat and resumed can warn a second time, while a driver hovering at the limit doesn't send one after another. Shows both drivers' temperatures |
+| 🌡️ Driver running hot | Camera | When an X or Y stepper driver (on a delta, an A, B or C tower's) reaches the set temperature (default 105 °C; TMC2240 and TMC5160 drivers report their own temperature; the TMC2240 warns itself at 120 °C). Once per print job, and again after a pause, so a print job paused for the heat and resumed can warn a second time, while a driver hovering at the limit doesn't send one after another. Shows every driver's temperature |
 | 🟢 Printer on | None | When Klipper is ready after the printer was switched on: "The printer booted 1 min 15 s ago." Once per boot, within 10 minutes of it; a Moonraker restart or an update later on sends nothing |
 | 🔄 Klipper restarted | None | Off by default. When Klipper is ready again after a restart (`RESTART`, `FIRMWARE_RESTART`, a config save) |
 | ▶️ Resumed after power loss | Camera | Sent instead of *Print started* when a recovered print continues (uses the *Resumed* settings), with time left and ETA |
@@ -60,8 +60,8 @@ firmware (manual calibrations, filament loaded/unloaded, warnings, power
 loss, backup spools, ACE slots) are left off the page on other printers
 (a printer with AFC has filament loaded/unloaded and backup spools), and
 the chamber, driver and *Bed cooled* rows only show when the printer
-has a chamber heater, X/Y drivers that report their temperature (TMC2240,
-TMC5160) or a heated bed. A row left off can still be turned on in
+has a chamber heater, X/Y (or delta A/B/C) drivers that report their
+temperature (TMC2240, TMC5160) or a heated bed. A row left off can still be turned on in
 `pushraker.conf`. See [Features by printer](#features-by-printer).
 
 Each notification can be sent by push, by email, or both, with its own
@@ -1104,7 +1104,7 @@ been tested on any printer.
 ¹ Bed mesh, Z tilt and quad gantry level, from stock Klipper's messages, when the printer has them; reported at the first layer with how long each took.
 ² When the file sets them with `SET_PRINT_STATS_INFO` (the slicer's start and layer-change G-code), or the printer's Klipper counts layers itself.
 ³ A chamber heater (`heater_generic`, set by `M141`/`M191`) or a DragonBreath.
-⁴ TMC2240 or TMC5160 drivers on X/Y (they report their temperature).
+⁴ TMC2240 or TMC5160 drivers on X/Y, or on a delta's A/B/C towers (they report their temperature).
 ⁵ A Moonraker webcam whose snapshot gives a picture, or a camera server found on the printer (ports 8080/8081, nginx `/webcam/`). WebRTC-only cameras need a printer profile.
 ⁶ *Print complete* and *Print cancelled* are sent from the print's end either way; the snapshot before the printer parks needs `_PRINT_END_NTFY` / `_CANCEL_PRINT_NTFY` called from your macros (`install.py --klipper` adds the macro file).
 ⁷ Fill in offers the web pages found on the printer (never Moonraker's port).

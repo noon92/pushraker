@@ -165,7 +165,7 @@ Apprise 1.2.x works, with two quirks pushraker handles (§8). Verify with `check
 | the vendor announces the calibrations a job will run (a status object) | profile: `preprint_calibrations` + `preprint_codes` (§5.8): also listed in *Print started* |
 | touchscreen calibrations, coded faults, power-loss records, toolhead maps, MMUs | profile attributes (§5.9); otherwise those rows stay unavailable |
 | no `heater_generic`/purifier/DragonBreath | chamber rows hidden (`missing_rows`) |
-| no TMC2240/TMC5160 on X/Y | *Driver running hot* hidden |
+| no TMC2240/TMC5160 on X/Y (a delta: A/B/C) | *Driver running hot* hidden |
 | no `heater_bed` | *Bed cooled* hidden |
 
 ### 4.6 Settings page and web page URL
