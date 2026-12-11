@@ -79,9 +79,9 @@ DECODE_TIMEOUT = 5.
 # returns. The file is read and restored once its size has held this long
 SETTLE_STEADY = 0.3
 SETTLE_MAX = 3.
-# One picture at a time (two notifications at once would interleave their
-# captures and restores), and one taken this recently is reused
-_LOCK = threading.Lock()
+# One picture at a time per printer (Creality._lock: two notifications at
+# once would interleave their captures and restores), and one taken this
+# recently is reused
 REUSE = 5.
 # Creality's master-server runs `capture 0` itself at every layer change
 # (its log: 0.1-0.8 s after the change; the frame lands up to ~1.2 s after
@@ -187,6 +187,9 @@ class Creality(Printer):
 
     def __init__(self, objects: Sequence[str]) -> None:
         super().__init__(objects)
+        # One picture at a time for this printer (standalone runs several
+        # printers side by side: each its own)
+        self._lock = threading.Lock()
         # The firmware's own ffmpeg (the Hi has one): no ffmpeg, no camera
         self.ffmpeg = shutil.which("ffmpeg") or (
             "/usr/bin/ffmpeg" if os.path.exists("/usr/bin/ffmpeg") else None)
@@ -260,7 +263,7 @@ class Creality(Printer):
     def snapshot(self, name: str, ctx: Dict[str, Any]
                  ) -> Tuple[Optional[bytes], str]:
         """One picture at a time; the last one again within REUSE seconds."""
-        with _LOCK:
+        with self._lock:
             last = getattr(self, "_last_picture", None)
             if last and time.monotonic() - last[0] < REUSE:
                 return last[1], ""
