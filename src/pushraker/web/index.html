@@ -1212,8 +1212,8 @@
     // URL. Made and deleted at once (kept in pushraker.secrets), not with
     // Save & Apply
     // Changes that wait for Save & Apply besides the settings: incoming
-    // webhooks added or deleted, macros added or removed, plugins
-    // installed, added or removed. {kind, ...}
+    // webhooks deleted, plugins installed, added or removed. {kind, ...}
+    // (Adding a webhook, and adding or removing macros, happen at once.)
     let queued = [];
     function queue(item) { queued.push(item); markDirty(); }
     function unqueue(item) { queued = queued.filter(q => q !== item); markDirty(); }
@@ -1223,23 +1223,16 @@
         let ok = true;
         for (const q of todo) {
             try {
-                if (q.kind === 'hook-add') { await api('/server/pushraker/hooks', 'POST', { add: q.name }); say(`Incoming webhook added: ${q.name}`); }
-                else if (q.kind === 'hook-del') { await api('/server/pushraker/hooks', 'POST', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
-                else if (q.kind === 'macros') {
-                    const r = await fetch('/api/printers/' + encodeURIComponent(window.PUSHRAKER_PRINTER) + '/macros', { method: q.remove ? 'DELETE' : 'POST' });
-                    const x = await r.json().catch(() => ({}));
-                    if (!r.ok) throw new Error((x.error && x.error.message) || r.status);
-                    say(q.remove ? 'Macros removed (takes effect when the printer restarts)' : 'Macros added (takes effect when the printer restarts)');
-                } else if (q.kind === 'plugin') {
+                if (q.kind === 'hook-del') { await api('/server/pushraker/hooks', 'POST', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
+                else if (q.kind === 'plugin') {
                     const d = await api('/server/pushraker/extensions', 'POST', q.action === 'repo' ? { action: 'repo', url: q.id } : { action: q.action, id: q.id });
                     if (d.error) throw new Error(d.error);
                     say(`${q.action === 'remove' ? 'Removed' : q.action === 'repo' ? 'Added' : 'Installed'} ${q.name} (takes effect when the printer restarts)`);
                 }
-            } catch (e) { ok = false; say(`!! ${q.name || 'Macros'}: ${e.message}`); }
+            } catch (e) { ok = false; say(`!! ${q.name}: ${e.message}`); }
         }
         hooks = null;
         if (hooksWired) hookCall();
-        mxLoad();
         if (pxLoaded) loadPlugins();
         return ok;
     }
@@ -1253,9 +1246,9 @@
         box.innerHTML = (hooks || []).map((h, i) => {
             if (queued.some(q => q.kind === 'hook-del' && q.name === h.name)) return `<span class="nt-hook q-gone"><b>${esc(h.name)}</b><code>${esc(hookUrl(h))}</code><span class="q-tag">Deleted when you save</span><span data-hook-undo="${esc(h.name)}"></span></span>`;
             return `<span class="nt-hook"><b>${esc(h.name)}</b><code title="${esc(hookUrl(h))}">${esc(hookUrl(h))}</code><button type="button" class="btn btn-secondary nt-hook-btn" data-hook-copy="${i}">Copy</button><button type="button" class="nt-x" data-hook-del="${i}" aria-label="Delete ${esc(h.name)}">✕</button></span>`;
-        }).join('') + queued.filter(q => q.kind === 'hook-add').map(q => `<span class="nt-hook"><b>${esc(q.name)}</b><span class="q-tag">Added when you save (its URL appears then)</span><span data-hook-undo="${esc(q.name)}"></span></span>`).join('');
+        }).join('');
         box.querySelectorAll('[data-hook-undo]').forEach(sp => {
-            const item = queued.find(q => (q.kind === 'hook-add' || q.kind === 'hook-del') && q.name === sp.dataset.hookUndo);
+            const item = queued.find(q => q.kind === 'hook-del' && q.name === sp.dataset.hookUndo);
             sp.replaceWith(undoBtn(() => { unqueue(item); drawHooks(); }));
         });
         box.querySelectorAll('[data-hook-copy]').forEach(b => b.onclick = async () => {
@@ -1288,11 +1281,8 @@
         el('nt-hook-addbtn').onclick = async () => {
             const name = el('nt-hook-name').value.trim();
             if (!name) { el('nt-hook-msg').textContent = 'Give it a name first, e.g. the program it is for.'; return; }
-            if ((hooks || []).some(h => h.name.toLowerCase() === name.toLowerCase()) || queued.some(q => q.kind === 'hook-add' && q.name.toLowerCase() === name.toLowerCase())) { el('nt-hook-msg').textContent = `There's already one called ${name}.`; return; }
-            el('nt-hook-msg').textContent = '';
-            queue({ kind: 'hook-add', name });
-            el('nt-hook-name').value = '';
-            drawHooks();
+            if ((hooks || []).some(h => h.name.toLowerCase() === name.toLowerCase())) { el('nt-hook-msg').textContent = `There's already one called ${name}.`; return; }
+            if (await hookCall({ add: name })) el('nt-hook-name').value = '';
         };
         el('nt-hook-name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el('nt-hook-addbtn').click(); } };
         if (hooks === null) hookCall(); else drawHooks();
@@ -1634,24 +1624,20 @@
         } catch (e) { el('mx-status').textContent = 'Can\'t reach the printer right now.'; return; }
         const on = m.file && m.included;
         const b = el('mx-btn');
-        const wait = queued.find(q => q.kind === 'macros');
-        const wrap = el('mx-wrap').querySelector('.bk-row');
-        wrap.querySelectorAll('.btn-undo, .q-tag').forEach(x => x.remove());
         b.style.display = '';
-        el('mx-status').textContent = '';
-        if (wait) {
-            b.style.display = 'none';
-            const t = document.createElement('span');
-            t.className = 'q-tag';
-            t.textContent = wait.remove ? 'Macros removed when you save' : 'Macros added when you save';
-            wrap.prepend(t, undoBtn(() => { unqueue(wait); mxLoad(); }));
-            return;
-        }
         b.textContent = on ? (m.current ? 'Remove macros' : 'Update macros') : 'Add macros';
         b.onclick = async () => {
             const remove = on && m.current;
-            if (remove && !await confirmDanger('⚠️ Remove the macros?', 'Completed and canceled prints no longer get a picture once you save.', 'Remove macros')) return;
-            queue({ kind: 'macros', remove });
+            if (remove && !await confirmDanger('⚠️ Remove the macros?', 'Completed and canceled prints no longer get a picture.', 'Remove macros')) return;
+            b.disabled = true;
+            el('mx-status').textContent = remove ? 'Removing…' : 'Adding…';
+            try {
+                const r = await fetch(url, { method: remove ? 'DELETE' : 'POST' });
+                const x = await r.json().catch(() => ({}));
+                if (!r.ok) throw new Error((x.error && x.error.message) || r.status);
+                el('mx-status').textContent = (remove ? 'Removed' : 'Added') + '. Takes effect when the printer restarts.';
+            } catch (e) { el('mx-status').textContent = e.message; }
+            b.disabled = false;
             mxLoad();
         };
     }
@@ -4104,7 +4090,7 @@
         if (!dirty() || !(await confirmDiscard())) return;
         queued = [];
         render(savedState || state);
-        drawHooks(); mxLoad(); if (pxLoaded) pxRender(pxLast);
+        drawHooks(); if (pxLoaded) pxRender(pxLast);
         markDirty();
         el('pr-status').textContent = 'Changes discarded';
     };

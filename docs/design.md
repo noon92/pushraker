@@ -80,8 +80,11 @@ instead of these rules.
   Save & Apply and Discard changes. Adding or removing things (printers,
   plugins) is queued and shown as pending ("Added when you save") until
   saved.
-- That includes incoming webhooks, macros and plugins: nothing is
-  added, removed or installed until Save & Apply.
+- Plugins (install, add, remove) and deleting an incoming webhook wait
+  for Save & Apply.
+- Exceptions, decided 11 Dec: **adding an incoming webhook** and **adding
+  macros** happen at once; **removing macros** happens at once after the
+  countdown modal.
 - While something waits: what's added is marked "Added when you save";
   what's removed stays in place, **struck out**, marked "Removed when you
   save", with a **blue Undo** button. Nothing looks gone before it is.
