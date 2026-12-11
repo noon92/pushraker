@@ -354,12 +354,18 @@ def harnesses(objects: Optional[Sequence[str]] = None,
     return tuple(extensions.REGISTRY.harness_classes(objects, on_printer))
 
 
+# A harness choice meaning none: a plain Klipper printer
+NO_HARNESS = ("moonraker", "generic")
+
+
 def detect(objects: Sequence[str], on_printer: bool = True,
            harness: str = "") -> Printer:
     """The printer behind a Klipper object list: the harness chosen by
-    hand (standalone's add-printer, when the model wasn't recognised),
-    else the first installed harness that recognises it, else the generic
-    one."""
+    hand (standalone's add-printer, or [pushraker] harness: on the
+    printer; NO_HARNESS for none), else the first installed harness that
+    recognises it, else the generic one."""
+    if harness in NO_HARNESS:
+        return Printer(objects)
     if harness:
         cls = extensions.REGISTRY.harness_class(harness)
         if cls is not None:

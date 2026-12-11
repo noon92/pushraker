@@ -482,6 +482,8 @@ def cli_args(m, a):
         args += ["--name", a.name]
     if not a.klipper:
         args.append("--no-klipper")
+    if getattr(a, "harness", ""):
+        args += ["--harness", a.harness]
     return args
 
 
@@ -533,6 +535,31 @@ def remove_by_hand(m):
 
 # ---- main ------------------------------------------------------------------------
 
+# The choices the installer offers (the official printer harnesses, and
+# moonraker: none, a plain Klipper printer). Keep in step with harnesses/
+HARNESSES = (("snapmaker_u1", "Snapmaker U1"), ("creality", "Creality Hi"),
+             ("moonraker", "any other Klipper printer"))
+
+
+def ask_harness(a):
+    """Which printer this is, when run in a terminal and not given:
+    found automatically unless the user picks one."""
+    if a.harness or not sys.stdin.isatty():
+        return
+    say("")
+    say("Which printer is this?")
+    say("  1) Find out automatically (recommended)")
+    for i, (_k, v) in enumerate(HARNESSES, 2):
+        say(f"  {i}) {v}")
+    try:
+        got = input("Choose 1-%d [1]: " % (len(HARNESSES) + 1)).strip()
+    except EOFError:
+        return
+    if got.isdigit() and 2 <= int(got) <= len(HARNESSES) + 1:
+        a.harness = HARNESSES[int(got) - 2][0]
+        say(f"Using: {HARNESSES[int(got) - 2][1]}")
+
+
 def parse(argv):
     p = argparse.ArgumentParser(
         prog="install.py",
@@ -552,6 +579,10 @@ def parse(argv):
                    help="where pushraker's code goes (default: "
                         "pushraker-install/ next to Moonraker's data folder; "
                         "an existing folder must be empty or install.py's)")
+    p.add_argument("--harness", default="",
+                   help="which printer this is: " + ", ".join(
+                       f"{k} ({v})" for k, v in HARNESSES) + "; default: "
+                       "found automatically (asked when run in a terminal)")
     p.add_argument("--klipper", action="store_true",
                    help="also add pushraker's Klipper macro file and an "
                         "[include] for it to printer.cfg (for the print-end "
@@ -883,6 +914,7 @@ def main(argv=None, proc="/proc"):
             return choose_uninstall(a, proc)
         m = find(a, proc)
         show(m)
+        ask_harness(a)
         return install(a, m)
     except Stop as e:
         say("")

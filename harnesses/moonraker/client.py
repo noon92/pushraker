@@ -19,7 +19,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 
 import aiohttp
 
-from .. import __version__
+from pushraker import __version__
 
 log = logging.getLogger(__name__)
 
@@ -180,7 +180,7 @@ class MoonrakerClient:
                 raise
             except Exception as e:
                 # In words: refused, no answer, a login needed
-                from .scan import _why
+                from pushraker.standalone.scan import _why
                 self.last_error = _why(e)["error"] if not isinstance(
                     e, RpcError) else str(e)
                 log.info("[pushraker] %s: %s", self.url, self.last_error)
