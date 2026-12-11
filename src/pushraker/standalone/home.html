@@ -5,6 +5,7 @@
 <style>
     :root { --bg: #1a1a1a; --card: #2d2d2d; --item: #3d3d3d; --hover: #4d4d4d; --accent: #4fc3f7; --text: #e0e0e0; --muted: #888; --success: #81c784; --error: #e57373; --warning: #ff9800; }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 20px 16px; }
     .page { max-width: 1100px; margin: 0 auto; }
     h1 { color: var(--accent); margin: 0 0 16px; font-size: 24px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
@@ -45,6 +46,12 @@
     .found:last-child { border-bottom: 0; }
     .narrow { max-width: 320px; }
     a { color: var(--accent); }
+    select.found-on { color: var(--accent); }
+    select.found-on option { color: var(--text); }
+    input[readonly] { color: var(--muted); border-style: dashed; }
+    .savebar { position: sticky; bottom: 0; background: var(--card); padding: 12px 0 2px; margin-top: 8px; border-top: 1px solid #3a3a3a; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); margin-top: 8px; }
+    .check input { width: auto; }
     @media (max-width: 700px) {
         .shell { display: block; }
         .nav { position: static; flex-direction: row; overflow-x: auto; gap: 6px; margin-bottom: 12px; padding-bottom: 4px; }
@@ -71,11 +78,10 @@
     <div class="section">Add a printer</div>
     <div class="row" style="margin-top:0">
         <select id="pick" class="narrow" aria-label="Printer">
-            <option value="">Select printer…</option>
             <option value="manual">Manually enter IP address</option>
         </select>
         <button id="scan">Scan</button>
-        <span class="msg muted" id="scanmsg"></span>
+        <span class="msg muted" id="scanmsg" role="status"></span>
     </div>
 
     <div class="grid" style="margin-top:14px">
@@ -102,16 +108,19 @@
 
 <div class="block">
     <div class="section">pushraker port</div>
-    <p class="hint">The port this page and the incoming webhooks are on. Takes effect when pushraker restarts (in Docker, also change the port it publishes).</p>
-    <div class="row" style="margin-top:0"><input id="port" type="number" min="1024" max="65535" class="narrow" aria-label="pushraker port"><button id="portset">Save</button><span class="msg" id="portmsg"></span></div>
+    <p class="hint" id="porthint">The port this page and the incoming webhooks are on.</p>
+    <input id="port" type="number" min="1024" max="65535" class="narrow" aria-label="pushraker port">
 </div>
 
 <div class="block">
     <div class="section">pushraker password</div>
-    <p class="hint">A password for these pages (not a printer's). Off by default; with one, every page here asks for it (the incoming webhooks have their own keys).</p>
-    <div class="row" style="margin-top:0"><input id="pw" type="password" class="narrow" placeholder="New password (empty: none)" autocomplete="new-password"><button id="pwset">Save</button>
-        <form method="post" action="/logout" style="margin:0"><button>Log out</button></form><span class="msg" id="pwmsg"></span></div>
+    <p class="hint">A password for these pages (not a printer's). With one, every page here asks for it (the incoming webhooks have their own keys).</p>
+    <input id="pw" type="password" class="narrow" autocomplete="new-password" aria-label="pushraker password">
+    <label class="check" id="pwoffrow" hidden><input type="checkbox" id="pwoff"> Turn the password off</label>
+    <form method="post" action="/logout" id="logout" style="margin:10px 0 0" hidden><button>Log out</button></form>
 </div>
+
+<div class="savebar"><button class="go" id="save" disabled>Save &amp; Apply</button><span class="msg" id="savemsg" role="status"></span></div>
 
 </div></div></div>
 </div>
@@ -120,6 +129,7 @@ const el = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/porting-guide.md';
 let state = {harnesses: [], printers: []};
+let settingsLoaded = false;
 async function api(path, method, body) {
     const r = await fetch(path, {method: method || 'GET', headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
     const d = await r.json().catch(() => ({}));
@@ -137,7 +147,16 @@ async function load() {
     const d = await api('/api/printers');
     state = d;
     el('ver').textContent = 'standalone ' + d.version;
-    if (!el('port').value) el('port').value = d.port;
+    if (!settingsLoaded) {
+        settingsLoaded = true;
+        el('port').value = d.port;
+        el('port').disabled = d.docker;
+        el('porthint').textContent = d.docker
+            ? 'The port this page and the incoming webhooks are on. In Docker it\'s set by your docker run command: change the first number in -p 4665:4665 (e.g. -p 8080:4665).'
+            : 'The port this page and the incoming webhooks are on. Saving moves this page to it.';
+        el('pw').placeholder = d.password ? 'New password (empty: unchanged)' : 'None (off)';
+        el('pwoffrow').hidden = el('logout').hidden = !d.password;
+    }
     nav(d.printers);
     const list = el('list');
     if (!d.printers.length) { list.innerHTML = '<p class="muted">None yet: scan for them or add one below.</p>'; return; }
@@ -222,7 +241,7 @@ function showProbe(r) {
     if (!r.found) { out.innerHTML = `<div class="result"><span class="bad">✗ ${esc(r.error || 'Nothing found')}</span></div>`; return; }
     if (r.login) { out.innerHTML = `<div class="result"><span class="warn">🔒 ${esc(r.error)}</span></div>`; el('auth').open = true; return; }
     const what = r.model ? `<b>${esc(r.model)}</b>` : 'a Klipper printer';
-    let html = `<span class="ok">✓ Found ${what}</span> <span class="muted">(Moonraker${r.moonraker ? ' ' + esc(r.moonraker) : ''} at ${esc(r.url)}${r.hostname ? ', ' + esc(r.hostname) : ''}; Klipper ${esc(r.klippy_state || '?')})</span>`;
+    let html = `<span class="ok">✓ Connected to ${what}</span> <span class="muted">(Moonraker${r.moonraker ? ' ' + esc(r.moonraker) : ''} at ${esc(r.url)}${r.hostname ? ', ' + esc(r.hostname) : ''}; Klipper ${esc(r.klippy_state || '?')})</span>`;
     if (!r.harness) html += `<p class="warn" style="margin:8px 0 0">No printer harness found for this model. It will still work as a plain Klipper printer; you can pick a harness below if one fits, or <a href="${GUIDE}" target="_blank" rel="noopener">make one</a>.</p>` + harnessPicker('');
     else html += `<p class="muted" style="margin:6px 0 0">Harness: ${esc(r.harness)}${r.harness_installed ? '' : ' (downloaded when you add it)'}</p>`;
     out.innerHTML = `<div class="result">${html}</div>`;
@@ -245,33 +264,53 @@ el('add').onclick = async () => {
     try {
         const d = await api('/api/printers', 'POST', body);
         const j = await follow(d.job, out);
-        if (!j.error) { el('addr').value = el('name').value = ''; el('testout').innerHTML = ''; el('pick').value = ''; }
+        if (!j.error) {
+            el('addr').value = el('name').value = ''; el('testout').innerHTML = '';
+            const f = scanned.find(x => x.address === body.address);
+            if (f) f.added = true;
+            fillPick();
+        }
         load();
     } catch (e) { out.innerHTML = `<div class="result bad">✗ ${esc(e.message)}</div>`; }
     el('add').disabled = false;
 };
-// Scan: the printers it finds fill the dropdown ("hostname (model)");
-// picking one fills the IP address and name below
+// The dropdown: "Manually enter IP address" until a scan finds printers;
+// then "Found printers" (blue) over the list, with "Manually enter IP
+// address" still last. A found printer fills the IP address (locked to
+// it) and the name; manual frees the IP address for typing.
 let scanned = [];
 function fillPick() {
     const pick = el('pick');
-    pick.innerHTML = '<option value="">Select printer…</option>' +
-        scanned.map((f, i) => `<option value="${i}"${f.added ? ' disabled' : ''}>${esc(f.hostname || f.address)} (${esc(f.model || (f.login ? 'needs authentication' : 'Klipper printer'))})${f.added ? ' · added' : ''}</option>`).join('') +
-        '<option value="manual">Manually enter IP address</option>';
+    const live = scanned.filter(f => !f.added);
+    if (!live.length) {
+        pick.innerHTML = '<option value="manual">Manually enter IP address</option>';
+    } else {
+        pick.innerHTML = '<option value="" disabled selected hidden>Found printers</option>' +
+            scanned.map((f, i) => f.added ? '' : `<option value="${i}">${esc(f.hostname || f.address)} (${esc(f.model || (f.login ? 'needs authentication' : 'Klipper printer'))})</option>`).join('') +
+            '<option value="manual">Manually enter IP address</option>';
+    }
+    pickChanged(false);
 }
-el('pick').onchange = () => {
-    const v = el('pick').value;
+function pickChanged(user) {
+    const pick = el('pick'), v = pick.value, addr = el('addr');
+    pick.classList.toggle('found-on', v === '');
     el('testout').innerHTML = '';
-    if (v === 'manual') { el('addr').value = ''; el('name').value = ''; el('addr').focus(); return; }
+    if (v === '' || v === 'manual') {
+        addr.readOnly = false;
+        if (user && v === 'manual') { addr.value = ''; el('name').value = ''; addr.focus(); }
+        return;
+    }
     const f = scanned[Number(v)];
-    if (!f) return;
-    el('addr').value = f.address;
+    addr.value = f.address;
+    addr.readOnly = true;
     el('name').value = f.hostname || f.model || '';
     if (f.login) el('auth').open = true;
-};
+}
+el('pick').onchange = () => pickChanged(true);
 el('scan').onclick = async () => {
     el('scan').disabled = true;
-    el('scanmsg').textContent = 'Scanning the network…';
+    el('scan').textContent = 'Scanning…';
+    el('scanmsg').textContent = '';
     try {
         const d = await api('/api/scan', 'POST', {});
         let j;
@@ -282,18 +321,48 @@ el('scan').onclick = async () => {
         }
         if (j.error) throw new Error(j.error);
         scanned = j.result || [];
+        const added = new Set(state.printers.map(p => (p.url || '').replace(/^https?:\/\//, '').replace(/:\d+$/, '')));
+        for (const f of scanned) if (added.has(f.address)) f.added = true;
         fillPick();
-        el('scanmsg').textContent = scanned.length ? `Found ${scanned.length}: pick one above` : 'None found: enter its IP address';
+        if (!scanned.some(f => !f.added)) el('scanmsg').textContent = scanned.length ? 'No new printers found' : 'No printers found';
     } catch (e) { el('scanmsg').textContent = e.message; }
     el('scan').disabled = false;
+    el('scan').textContent = 'Scan';
 };
-el('portset').onclick = async () => {
-    try { const d = await api('/api/port', 'POST', {port: Number(el('port').value)}); el('portmsg').textContent = `Saved: ${d.port}. Restart pushraker to use it.`; }
-    catch (e) { el('portmsg').textContent = e.message; }
-};
-el('pwset').onclick = async () => {
-    try { const d = await api('/api/password', 'POST', {password: el('pw').value}); el('pwmsg').textContent = d.password ? 'Password set.' : 'No password.'; el('pw').value = ''; }
-    catch (e) { el('pwmsg').textContent = e.message; }
+// One Save & Apply for the port and password, enabled once either changes
+function dirty() {
+    const portChanged = !el('port').disabled && el('port').value !== String(state.port);
+    el('save').disabled = !(portChanged || el('pw').value || el('pwoff').checked);
+    return portChanged;
+}
+for (const id of ['port', 'pw', 'pwoff']) el(id).addEventListener('input', dirty);
+el('pwoff').addEventListener('change', () => { el('pw').disabled = el('pwoff').checked; if (el('pwoff').checked) el('pw').value = ''; dirty(); });
+el('save').onclick = async () => {
+    const portChanged = dirty();
+    el('save').disabled = true;
+    const msg = el('savemsg');
+    msg.className = 'msg';
+    try {
+        if (el('pw').value || el('pwoff').checked) {
+            const d = await api('/api/password', 'POST', {password: el('pwoff').checked ? '' : el('pw').value});
+            el('pw').value = ''; el('pwoff').checked = false; el('pw').disabled = false;
+            el('pw').placeholder = d.password ? 'New password (empty: unchanged)' : 'None (off)';
+            el('pwoffrow').hidden = el('logout').hidden = !d.password;
+            msg.textContent = d.password ? 'Saved: password on.' : 'Saved: password off.';
+        }
+        if (portChanged) {
+            const port = Number(el('port').value);
+            const d = await api('/api/port', 'POST', {port});
+            state.port = d.port;
+            if (d.moved) {
+                msg.textContent = `Moving to port ${d.port}…`;
+                setTimeout(() => { location.href = `${location.protocol}//${location.hostname}:${d.port}/`; }, 1200);
+                return;
+            }
+            msg.textContent = `Saved: port ${d.port}.`;
+        }
+        msg.className = 'msg ok';
+    } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; dirty(); }
 };
 load().catch(e => { el('list').textContent = e.message; });
 </script>

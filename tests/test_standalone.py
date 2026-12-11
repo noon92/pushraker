@@ -576,6 +576,14 @@ async def run_tests():
             with open(os.path.join(data, hostmod.CONFIG)) as f:
                 check("the port saved, for the next start",
                       r.status == 200 and json.load(f)["port"] == 4666)
+            os.environ["PUSHRAKER_DOCKER"] = "1"
+            r = await client.post("/api/port", json={"port": 4667})
+            d = await r.json()
+            r2 = await client.get("/api/printers")
+            dk = (await r2.json())["docker"]
+            del os.environ["PUSHRAKER_DOCKER"]
+            check("in Docker the port is docker run's -p, not the page's",
+                  r.status == 400 and "-p" in d["error"]["message"] and dk)
             r = await client.get("/api/printers")
             d = await r.json()
             check("the printers page lists the harnesses one can choose",
@@ -710,11 +718,63 @@ async def test_webrtc():
         await srv.close()
 
 
+async def test_port_move():
+    """Saving a new port moves the page there while running; the old
+    port closes shortly after."""
+    import socket
+    import aiohttp
+    from aiohttp import web
+    from pushraker.standalone import host as hostmod
+
+    def free():
+        with socket.socket() as so:
+            so.bind(("127.0.0.1", 0))
+            return so.getsockname()[1]
+    with tempfile.TemporaryDirectory() as data:
+        old, new = free(), free()
+        while new == old or new < 1024:
+            new = free()
+        host = hostmod.Host(data, old)
+        host.bind = "127.0.0.1"
+        host.runner = web.AppRunner(host.app())
+        await host.runner.setup()
+        host.site = web.TCPSite(host.runner, "127.0.0.1", old)
+        await host.site.start()
+        try:
+            async with aiohttp.ClientSession() as s:
+                async with s.post(f"http://127.0.0.1:{old}/api/port",
+                                  json={"port": new},
+                                  headers={"Origin":
+                                           f"http://127.0.0.1:{old}"}) as r:
+                    d = await r.json()
+                check("a new port: moved while running", r.status == 200
+                      and d.get("moved") and d.get("port") == new, d)
+                async with s.get(f"http://127.0.0.1:{new}/api/printers") as r:
+                    check("...the page answers on the new port",
+                          r.status == 200)
+                await asyncio.sleep(3.5)
+                try:
+                    # A new connection (an open keep-alive one may linger)
+                    async with aiohttp.ClientSession() as s2:
+                        async with s2.get(
+                                f"http://127.0.0.1:{old}/api/printers"):
+                            closed = False
+                except aiohttp.ClientError:
+                    closed = True
+                check("...and the old port is closed", closed)
+                with open(os.path.join(data, hostmod.CONFIG)) as f:
+                    check("...and saved for the next start",
+                          json.load(f)["port"] == new)
+        finally:
+            await host.runner.cleanup()
+
+
 if __name__ == "__main__":
     if web is None:
         print("aiohttp isn't installed: skipped")
         sys.exit(0)
     asyncio.run(run_tests())
     asyncio.run(test_webrtc())
+    asyncio.run(test_port_move())
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

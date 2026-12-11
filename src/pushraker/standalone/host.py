@@ -165,6 +165,11 @@ class Host:
         # {"lines", "done", "result", "error"}
         self.jobs: Dict[str, Dict[str, Any]] = {}
         self._tries: Dict[str, List[float]] = {}
+        # The web server, so the port can move while running (run() sets
+        # them; tests leave them None)
+        self.runner: Any = None
+        self.site: Any = None
+        self.bind = "0.0.0.0"
 
     # -- settings --
 
@@ -445,6 +450,7 @@ class Host:
                                key=lambda x: x["name"].lower()),
             "password": bool(self.conf.get("password")),
             "port": int(self.conf.get("port") or PORT),
+            "docker": in_docker(),
             "harnesses": self.harnesses(),
             "network": scan.network_guess(request.host or ""),
             "version": __version__})
@@ -613,12 +619,35 @@ class Host:
             port = int(body.get("port"))
         except (TypeError, ValueError):
             port = 0
+        if in_docker():
+            return web.json_response({"error": {"message": "In Docker, the "
+                                      "port is set by the docker run "
+                                      "command's -p"}}, status=400)
         if not 1024 <= port <= 65535:
             return web.json_response({"error": {"message": "A port from "
                                       "1024 to 65535"}}, status=400)
+        if port == int(self.conf.get("port") or PORT):
+            return web.json_response({"port": port, "moved": False})
+        moved = False
+        if self.runner is not None:
+            # Open the new port first, so a port in use changes nothing;
+            # the old one closes once this answer has gone out
+            site = web.TCPSite(self.runner, self.bind, port)
+            try:
+                await site.start()
+            except OSError as e:
+                return web.json_response({"error": {"message": f"Port {port}"
+                                          f" can't be used: {e.strerror}"}},
+                                         status=400)
+            old, self.site, moved = self.site, site, True
+            if old is not None:
+                async def close() -> None:
+                    await asyncio.sleep(3)
+                    await old.stop()
+                asyncio.ensure_future(close())
         self.conf["port"] = port
         self.save()
-        return web.json_response({"port": port, "restart": True})
+        return web.json_response({"port": port, "moved": moved})
 
     async def h_remove(self, request: web.Request) -> web.Response:
         try:
@@ -730,16 +759,44 @@ def _dumps(obj: Any) -> str:
     return json.dumps(obj, default=str)
 
 
+def in_docker() -> bool:
+    """Running in pushraker's Docker image (its Dockerfile sets this):
+    there the port is the docker run command's to set."""
+    return os.environ.get("PUSHRAKER_DOCKER") == "1"
+
+
 def run(data_dir: str, port: Optional[int] = None,
         bind: str = "0.0.0.0") -> None:
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
     host = Host(data_dir, port)
     host.save()
-    print(f"pushraker {__version__} standalone: http://{bind}:"
-          f"{host.conf['port']}/ (data: {host.data_dir})")
-    web.run_app(host.app(), host=bind, port=int(host.conf["port"]),
-                print=None)
+    host.bind = bind
+
+    async def main() -> None:
+        import signal
+        host.runner = web.AppRunner(host.app())
+        await host.runner.setup()
+        host.site = web.TCPSite(host.runner, bind, int(host.conf["port"]))
+        await host.site.start()
+        print(f"pushraker {__version__} standalone: http://{bind}:"
+              f"{host.conf['port']}/ (data: {host.data_dir})", flush=True)
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                loop.add_signal_handler(sig, stop.set)
+            except NotImplementedError:   # Windows
+                pass
+        try:
+            await stop.wait()
+        finally:
+            await host.runner.cleanup()
+
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
 
 
 LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8">
