@@ -1100,8 +1100,9 @@ pushraker's macro file on the printer. The printers page offers to add it
 printer unless you press Install.
 
 **Off the printer, some things work differently:**
-- **Creality Hi camera:** taken from its live view (WebRTC), which needs
-  `pip install "pushraker[webrtc]"` (already in the Docker image).
+- **Creality Hi camera:** taken from its live view (WebRTC). The library
+  for it (about 50 MB) is downloaded the first time a Hi is added; the
+  camera works once it's there.
 - **Snapmaker U1 power loss:** the interrupted file comes from Moonraker's
   job history instead of the printer's own record.
 - **Snapmaker U1 fault texts:** pushraker's own copy of the touchscreen's

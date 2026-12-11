@@ -107,7 +107,8 @@ H264_UDS = "/var/run/h264_uds"
 # as a browser plays it: POST the offer to /call/webrtc_local on port 8000,
 # both ways base64 of {"type", "sdp"} JSON (the page's script; go2rtc's
 # "creality" format), then keep the first frame that decodes. Needs
-# aiortc (pip install "pushraker[webrtc]"), never on a printer
+# aiortc, which pushraker installs off the printer for this harness only
+# (harness.json's standalone_requires), never on a printer
 WEBRTC_PORT = 8000
 WEBRTC_PATH = "/call/webrtc_local"
 WEBRTC_LIMIT = 12.
@@ -340,8 +341,9 @@ class Creality(Printer):
         try:
             import aiortc  # noqa: F401
         except ImportError:
-            return None, ("the Hi's camera off the printer needs aiortc "
-                          "(pip install \"pushraker[webrtc]\")")
+            return None, ("the Hi's camera off the printer needs aiortc, "
+                          "which pushraker is installing (or couldn't: "
+                          "see its log)")
         import asyncio
         try:
             return asyncio.run(asyncio.wait_for(

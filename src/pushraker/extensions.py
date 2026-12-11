@@ -36,6 +36,7 @@ import logging
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -176,12 +177,26 @@ class Registry:
         self._stale: Dict[str, bool] = {}
         # One install at a time (standalone: several printers at once)
         self._lock = threading.RLock()
+        # Packages that failed to install: not tried again before this
+        self._req_retry: Dict[str, float] = {}
+        # Runs pip (the tests replace it)
+        self.pip: Any = None
 
     # -- where things are --
 
     def configure(self, install_dir: str) -> None:
         if install_dir != self.install_dir:
             self.install_dir = install_dir
+        lib = self.pylib()
+        if lib and lib not in sys.path:
+            sys.path.append(lib)
+
+    def pylib(self) -> Optional[str]:
+        """Where Python packages a harness needs off the printer go
+        (standalone_requires); kept with the harnesses, so they outlast a
+        new Docker container."""
+        return os.path.join(self.install_dir, "_python") \
+            if self.install_dir else None
 
     def _official_dir(self, ext_id: str) -> Optional[str]:
         return os.path.join(self.install_dir, ext_id) \
@@ -383,6 +398,56 @@ class Registry:
                                     ext_id, e)
                 if log_lines is not None:
                     log_lines.extend(lines)
+        return done
+
+    def ensure_requirements(self, objects: Sequence[str],
+                            on_printer: bool = True) -> List[str]:
+        """Off the printer only: the Python packages the harnesses and
+        plugins this printer uses need there (a manifest's
+        standalone_requires: [{"pip": spec, "import": module}], e.g. the
+        Creality Hi's aiortc for its camera's WebRTC), installed into
+        pylib(). Never on a printer. Returns the specs installed."""
+        if on_printer or not self.install_dir:
+            return []
+        done: List[str] = []
+        for ext_id in self.wanted(objects, on_printer):
+            man = self.manifest(ext_id) or {}
+            for req in man.get("standalone_requires") or []:
+                spec, name = str(req.get("pip") or ""), \
+                    str(req.get("import") or "")
+                if not spec or not name or \
+                        importlib.util.find_spec(name) is not None:
+                    continue
+                if time.time() < self._req_retry.get(spec, 0):
+                    continue
+                lib = self.pylib()
+                os.makedirs(lib, exist_ok=True)
+                cmd = [sys.executable, "-m", "pip", "install", "--quiet",
+                       "--disable-pip-version-check", "--target", lib,
+                       spec]
+                try:
+                    if self.pip is not None:
+                        ok = self.pip(cmd)
+                    else:
+                        from . import lowprio
+                        ok = subprocess.run(
+                            cmd, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.PIPE, timeout=900,
+                            preexec_fn=lowprio.preexec).returncode == 0
+                except Exception as e:
+                    log.warning("[pushraker] installing %s: %s", spec, e)
+                    ok = False
+                if ok:
+                    importlib.invalidate_caches()
+                    if lib not in sys.path:
+                        sys.path.append(lib)
+                    done.append(spec)
+                    log.info("[pushraker] installed %s for %s", spec,
+                             ext_id)
+                else:
+                    self._req_retry[spec] = time.time() + 3600
+                    log.warning("[pushraker] %s (for %s) not installed",
+                                spec, ext_id)
         return done
 
     def install_repo(self, url: str, opener: Any = None) -> List[str]:
