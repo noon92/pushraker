@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.5
+
+pushraker 0.4.5: 0.4.4.1 renumbered for the firmware (three-part versions), and the settings
+page is titled pushraker.
+
 ## 0.4.4.1
 
 pushraker 0.4.4.1: the settings page in tabs, with guides for setting it up; incoming webhooks for
