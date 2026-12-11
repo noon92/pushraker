@@ -105,10 +105,24 @@ component runs unchanged on top, one per printer, its settings in
   the Install button changes the printer. "Restart Klipper now" is a
   separate press, refused while printing.
 
-Needs the printer's own disk, so not standalone: the U1's power-loss
-record and fault texts, its coded-fault Moonraker event, the Creality
-Hi's own camera, the Mainsail sidebar link (hidden standalone), Zmod's
-recovery record.
+Reached differently off the printer:
+- The Creality Hi's camera: the live page's WebRTC (POST
+  /call/webrtc_local on port 8000, base64 JSON both ways), with aiortc
+  (the `webrtc` extra). `Printer.remote_host` tells a harness it's off
+  the printer.
+- The U1's power-loss file is in /home/lava/printer_data/klippy, which
+  Moonraker doesn't serve (Snapmaker's u1-klipper, virtual_sdcard.py):
+  `virtual_sdcard.pl_env_valid` says there's a print to resume, and the
+  file comes from Moonraker's job history.
+- The U1's coded faults: its Moonraker registers
+  snapmaker:exception_notification for API clients
+  (exception_manager.py), so it arrives as notify_exception_notification.
+- The U1's fault texts: the touchscreen app's file isn't published (not in
+  Snapmaker's u1-klipper/u1-moonraker); the harness keeps its own copy,
+  used when the printer's isn't there.
+
+Only on the printer: the Mainsail sidebar link (hidden standalone),
+Zmod's recovery record.
 
 ## Test builds
 

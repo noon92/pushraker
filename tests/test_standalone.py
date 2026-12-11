@@ -123,7 +123,12 @@ class FakeMoonraker:
             return {"config": {"spoolman": {
                 "server": "http://localhost:7912"}}}
         if method == "server.history.list":
-            return {"jobs": []}
+            return {"jobs": [{"job_id": "0001A", "filename":
+                              "sub/benchy.gcode", "status": "klippy_shutdown",
+                              "start_time": 1.0}]}
+        if method == "server.history.get_job":
+            return {"job": {"job_id": params.get("uid"),
+                            "filename": "sub/benchy.gcode"}}
         if method == "server.job_queue.status":
             return {"queued_jobs": []}
         if method == "server.files.metadata":
@@ -286,6 +291,26 @@ async def run_tests():
                   and not os.path.exists("/tmp/pushraker-evil.png"))
             fake.thumb = ".thumbs/benchy-300x300.png"
 
+            # The U1's coded faults reach API clients as
+            # notify_exception_notification
+            faults = []
+            p.shim.register_event_handler(
+                "snapmaker:exception_notification",
+                lambda e: faults.append(e))
+            await fake.push("notify_exception_notification",
+                            [{"id": 523, "index": 0, "code": 1,
+                              "level": 2, "message": "runout"}])
+            ok = await wait_for(lambda: faults)
+            check("the U1's fault event, from Moonraker's notification",
+                  ok and faults[0]["id"] == 523, faults)
+            check("...the component listens for it", any(
+                getattr(fn, "__name__", "") == "_on_exception"
+                for fn in p.shim.handlers.get(
+                    "snapmaker:exception_notification", [])))
+            check("power loss off the printer: the interrupted job's file "
+                  "from Moonraker's history",
+                  await p.component._last_job_file() == "benchy.gcode")
+
             # Klipper macros: only on request
             r = await client.get("/api/printers/u1-martha/macros")
             m = await r.json()
@@ -419,10 +444,77 @@ async def run_tests():
     return _failures
 
 
+async def test_webrtc():
+    """Standalone with a Creality Hi: its camera through the live page's
+    WebRTC (POST /call/webrtc_local, base64 JSON both ways)."""
+    try:
+        from aiortc import (RTCPeerConnection, RTCSessionDescription,
+                            VideoStreamTrack)
+        from av import VideoFrame
+    except ImportError:
+        print("  (aiortc isn't installed: the Hi's WebRTC test skipped)")
+        return
+    import base64
+    from pushraker import extensions as ex
+    print("The Hi's camera over WebRTC, off the printer")
+
+    class Track(VideoStreamTrack):
+        async def recv(self):
+            pts, tb = await self.next_timestamp()
+            f = VideoFrame(320, 240, "yuv420p")
+            for plane in f.planes:
+                plane.update(bytes([128]) * plane.buffer_size)
+            f.pts, f.time_base = pts, tb
+            return f
+
+    pcs = []
+    bodies = []
+
+    async def call(request):
+        raw = await request.read()
+        bodies.append((request.headers.get("Content-Type"), raw))
+        offer = json.loads(base64.b64decode(raw))
+        pc = RTCPeerConnection()
+        pcs.append(pc)
+        await pc.setRemoteDescription(RTCSessionDescription(
+            offer["sdp"], offer["type"]))
+        pc.addTrack(Track())
+        await pc.setLocalDescription(await pc.createAnswer())
+        return web.Response(body=base64.b64encode(json.dumps({
+            "type": "answer", "sdp": pc.localDescription.sdp}).encode()))
+
+    app = web.Application()
+    app.router.add_post("/call/webrtc_local", call)
+    srv = TestServer(app)
+    await srv.start_server()
+    cr = ex.REGISTRY.module("creality")
+    real = cr.WEBRTC_PORT
+    try:
+        cr.WEBRTC_PORT = srv.port
+        p = cr.Creality(["print_stats", "box"])
+        p.remote_host = "127.0.0.1"
+        check("off the printer: the Hi's camera is offered",
+              "printer:camera" in str(p.cameras()))
+        data, why = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: p.snapshot("camera", {}))
+        check("a JPEG from its live stream", bool(data)
+              and data[:2] == b"\xff\xd8", why)
+        check("...asked the way the live page asks (base64 JSON offer)",
+              bodies and bodies[0][0] == "plain/text"
+              and json.loads(base64.b64decode(bodies[0][1]))["type"]
+              == "offer")
+    finally:
+        cr.WEBRTC_PORT = real
+        for pc in pcs:
+            await pc.close()
+        await srv.close()
+
+
 if __name__ == "__main__":
     if web is None:
         print("aiohttp isn't installed: skipped")
         sys.exit(0)
     asyncio.run(run_tests())
+    asyncio.run(test_webrtc())
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

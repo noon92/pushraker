@@ -6742,6 +6742,8 @@ class PushNotifications:
         except Exception as e:
             logging.warning("[pushraker] harnesses and plugins: %s", e)
         self.printer = printers.detect(objs, self._on_printer)
+        if not self._on_printer:
+            self.printer.remote_host = self._host
         if not self._ext_retrying and extensions.REGISTRY.missing(
                 objs, self._on_printer):
             # Not downloaded (no network yet): tried again in the
@@ -7747,6 +7749,10 @@ class PushNotifications:
             except Exception as e:
                 logging.warning("[pushraker] power-loss file "
                                 "unreadable: %s", e)
+        if not filename and not self._on_printer:
+            # Standalone, the record isn't reachable (outside Moonraker's
+            # folders): the print job Moonraker's history last started
+            filename = await self._last_job_file()
         self._pl_file = filename
         details = "Print interrupted by power loss. " \
             "Resume is available on the touchscreen."
@@ -7754,6 +7760,19 @@ class PushNotifications:
                          f"{shown(filename)}\n{details}" if filename else details,
                          camera_wait=PL_CAMERA_WAIT,
                          event={"file": shown(filename)})
+
+    async def _last_job_file(self) -> str:
+        """The file of the print job Moonraker's history started last."""
+        try:
+            hist = self.server.lookup_component("history")
+            ids = list(getattr(hist, "cached_job_ids", []) or [])
+            if not ids:
+                return ""
+            job = await hist.get_job(ids[-1])
+            return os.path.basename(str((job or {}).get("filename") or ""))
+        except Exception as e:
+            logging.info("[pushraker] job history: %s", e)
+            return ""
 
     async def _check_interrupted(self) -> None:
         """Zmod, Kiln OS, the FLSUN T1: the print job a power cut (or a

@@ -18,6 +18,7 @@ The model, in this order:
 """
 
 from __future__ import annotations
+import asyncio
 import json
 import os
 import re
@@ -101,6 +102,14 @@ CAMERA_NAME = "Printer camera"
 # keyframe in 0.07-0.62 s, no frame dropped). It failing (no socket, refused,
 # no keyframe in time): `capture 0`, the fallback, with its own rules.
 H264_UDS = "/var/run/h264_uds"
+# Standalone (pushraker on another machine): the live page's own WebRTC,
+# as a browser plays it: POST the offer to /call/webrtc_local on port 8000,
+# both ways base64 of {"type", "sdp"} JSON (the page's script; go2rtc's
+# "creality" format), then keep the first frame that decodes. Needs
+# aiortc (pip install "pushraker[webrtc]"), never on a printer
+WEBRTC_PORT = 8000
+WEBRTC_PATH = "/call/webrtc_local"
+WEBRTC_LIMIT = 12.
 STREAM_LIMIT = 2.5
 STREAM_MAX = 8 * 1024 * 1024
 
@@ -183,6 +192,9 @@ class Creality(Printer):
     # -- the camera --
 
     def cameras(self) -> Dict[str, Dict[str, str]]:
+        if self.remote_host:
+            return {CAMERA_NAME: {"snapshot": "printer:camera",
+                                  "stream": LIVE_STREAM}}
         if self.ffmpeg and os.path.exists(self.capture_bin):
             live = LIVE_STREAM if os.path.exists(self.webrtc_bin) else ""
             return {CAMERA_NAME: {"snapshot": "printer:camera",
@@ -250,7 +262,8 @@ class Creality(Printer):
             last = getattr(self, "_last_picture", None)
             if last and time.monotonic() - last[0] < REUSE:
                 return last[1], ""
-            data, why = self._snapshot(ctx)
+            data, why = self.webrtc_snapshot() if self.remote_host \
+                else self._snapshot(ctx)
             if data:
                 self._last_picture = (time.monotonic(), data)
             return data, why
@@ -320,6 +333,20 @@ class Creality(Printer):
         if self.capturing():
             return None, "the printer is taking a timelapse frame"
         return self.capture_frame()
+
+    def webrtc_snapshot(self) -> Tuple[Optional[bytes], str]:
+        """Standalone: a JPEG from the live page's WebRTC stream."""
+        try:
+            import aiortc  # noqa: F401
+        except ImportError:
+            return None, ("the Hi's camera off the printer needs aiortc "
+                          "(pip install \"pushraker[webrtc]\")")
+        import asyncio
+        try:
+            return asyncio.run(asyncio.wait_for(
+                webrtc_frame(str(self.remote_host)), WEBRTC_LIMIT)), ""
+        except Exception as e:
+            return None, f"live stream: {type(e).__name__}: {e}"
 
     def stream_frame(self) -> Tuple[Optional[bytes], str]:
         """One complete keyframe from cam_app's live stream (H264_UDS), as
@@ -587,5 +614,63 @@ class Creality(Printer):
             return m.group(1)
         code = self.model_code()
         return MODEL_CODES.get(code or "", self.model_name)
+
+async def webrtc_frame(host: str, port: Optional[int] = None,
+                       quality: int = 85) -> bytes:
+    """One JPEG from Creality's WebRTC live view at host:port: the offer
+    the live page makes (one video transceiver, ICE gathered first), the
+    answer applied, the first frame that decodes kept."""
+    import base64
+    import io
+    import urllib.request
+    from aiortc import (RTCConfiguration, RTCPeerConnection,
+                        RTCSessionDescription)
+    from pushraker import discover
+
+    pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+    got: "asyncio.Future" = asyncio.get_event_loop().create_future()
+
+    @pc.on("track")
+    def on_track(track: Any) -> None:
+        async def read() -> None:
+            try:
+                while not got.done():
+                    frame = await track.recv()
+                    if not got.done():
+                        got.set_result(frame)
+            except Exception as e:
+                if not got.done():
+                    got.set_exception(e)
+        asyncio.ensure_future(read())
+
+    try:
+        pc.addTransceiver("video", direction="sendrecv")
+        await pc.setLocalDescription(await pc.createOffer())
+        body = base64.b64encode(json.dumps({
+            "type": "offer", "sdp": pc.localDescription.sdp}).encode())
+        url = f"http://{discover.netloc(host)}:{port or WEBRTC_PORT}" \
+            f"{WEBRTC_PATH}"
+
+        def post() -> bytes:
+            req = urllib.request.Request(
+                url, data=body, method="POST",
+                headers={"Content-Type": "plain/text"})
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.read()
+        loop = asyncio.get_event_loop()
+        res = json.loads(base64.b64decode(
+            await loop.run_in_executor(None, post)))
+        if res.get("type") != "answer":
+            raise RuntimeError("no answer from the live page")
+        await pc.setRemoteDescription(RTCSessionDescription(
+            sdp=res["sdp"], type="answer"))
+        frame = await got
+        img = frame.to_image()
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=quality)
+        return buf.getvalue()
+    finally:
+        await pc.close()
+
 
 PRINTER = Creality

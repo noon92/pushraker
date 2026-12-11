@@ -445,6 +445,9 @@ class Shim:
             "notify_klippy_disconnected": self._on_disconnected,
             "notify_status_update": self._on_status,
             "notify_gcode_response": self._on_gcode,
+            # The U1's Moonraker passes its coded faults on to API clients
+            # (exception_manager: register_notification)
+            "notify_exception_notification": self._on_exception,
         })
         client.on_connect = self._on_connect
         client.on_disconnect = self._on_lost
@@ -619,6 +622,10 @@ class Shim:
         self.conn.state = KlippyState.DISCONNECTED
         self._ept = None
         await self.emit("server:klippy_disconnect")
+
+    async def _on_exception(self, excep: Any = None, *_a: Any) -> None:
+        if isinstance(excep, dict):
+            await self.emit("snapmaker:exception_notification", excep)
 
     async def _on_gcode(self, line: Any = "", *_a: Any) -> None:
         await self.emit("server:gcode_response", str(line))
