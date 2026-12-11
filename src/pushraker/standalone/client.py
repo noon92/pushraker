@@ -42,9 +42,15 @@ class MoonrakerClient:
     client)."""
 
     def __init__(self, url: str, api_key: str = "",
-                 session: Optional[aiohttp.ClientSession] = None) -> None:
+                 session: Optional[aiohttp.ClientSession] = None,
+                 username: str = "", password: str = "") -> None:
         self.url = url.rstrip("/")
         self.api_key = api_key
+        # Moonraker's own user accounts ([authorization] with users): a
+        # login gives a token (/access/login), renewed when it runs out
+        self.username = username
+        self.password = password
+        self._token = ""
         self._session = session
         self._own_session = session is None
         self._ws: Optional[aiohttp.ClientWebSocketResponse] = None
@@ -74,7 +80,27 @@ class MoonrakerClient:
         return self._session
 
     def headers(self) -> Dict[str, str]:
+        if self._token:
+            return {"Authorization": f"Bearer {self._token}"}
         return {"X-Api-Key": self.api_key} if self.api_key else {}
+
+    async def login(self) -> None:
+        """A user account's token (Moonraker's /access/login)."""
+        if not self.username:
+            return
+        async with self.session.post(
+                self.url + "/access/login",
+                json={"username": self.username, "password": self.password,
+                      "source": "moonraker"},
+                timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)) as r:
+            data = await r.json(content_type=None)
+            if r.status >= 400:
+                msg = ((data or {}).get("error") or {}).get("message") \
+                    if isinstance(data, dict) else None
+                raise RpcError(msg or f"login refused (HTTP {r.status})",
+                               r.status)
+            self._token = str(((data or {}).get("result") or {})
+                              .get("token") or "")
 
     # -- connection --
 
@@ -100,7 +126,9 @@ class MoonrakerClient:
         scheme = "wss" if p.scheme == "https" else "ws"
         url = urllib.parse.urlunsplit((scheme, p.netloc, p.path.rstrip("/")
                                        + "/websocket", "", ""))
-        if self.api_key:
+        if self.username:
+            await self.login()
+        if self.api_key or self._token:
             token = await self.http_json("GET", "/access/oneshot_token")
             url += "?token=" + urllib.parse.quote(str(token))
         return url
@@ -235,6 +263,16 @@ class MoonrakerClient:
             self._pending.pop(rid, None)
 
     async def http_json(self, method: str, path: str, **kw: Any) -> Any:
+        try:
+            return await self._http_json(method, path, **kw)
+        except RpcError as e:
+            if e.code != 401 or not self.username:
+                raise
+        # The login's token ran out: once more with a new one
+        await self.login()
+        return await self._http_json(method, path, **kw)
+
+    async def _http_json(self, method: str, path: str, **kw: Any) -> Any:
         async with self.session.request(
                 method, self.url + path, headers=self.headers(),
                 timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),

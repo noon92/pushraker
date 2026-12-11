@@ -1086,12 +1086,23 @@ docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data \
 ```
 
 or `pip install "pushraker[standalone]"` and `python -m pushraker
-standalone`. Open `http://<that machine>:4665/` and add each printer by
-its Moonraker address (`http://192.168.1.50:7125`; an API key only if
-Moonraker asks for one). Each printer has its own settings page; with
-several, the printer's name in the title switches between them. A
-password (off by default) protects every page except the incoming
-webhooks, which have their own keys.
+standalone`. Open `http://<that machine>:4665/`: the **Pushraker** tab.
+- **Scan** finds the printers on your network; **Add** takes one.
+- Or type a printer's **IP address** (its name often isn't known from
+  there) and **Test connection**: it says what it found (the model, and
+  its harness), or why not (refused, no answer, a login needed).
+- **Login:** if Moonraker doesn't trust that machine, give an API key or
+  a Moonraker user's name and password.
+- **Adding** downloads the printer's harness, and what it needs off the
+  printer (for the Creality Hi's camera, a WebRTC library), showing each
+  step. A printer with no harness for its model still works as a plain
+  Klipper printer; pick a harness by hand if one fits.
+- Each printer is listed under **Printers** in the tab list, with its own
+  settings, push service and notifications. On a phone, the printer's name
+  in the title switches between them.
+- **Port** (4665 by default) and a **password** (off by default) are set
+  on the Pushraker tab. The password protects every page except the
+  incoming webhooks, which have their own keys.
 
 **Klipper macros:** the print-end pictures and print hooks need
 pushraker's macro file on the printer. The printers page offers to add it

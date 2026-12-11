@@ -381,14 +381,18 @@ class Registry:
             raise
 
     def ensure(self, objects: Sequence[str], on_printer: bool = True,
-               log_lines: Optional[List[str]] = None) -> List[str]:
+               log_lines: Optional[List[str]] = None,
+               extra: Sequence[str] = ()) -> List[str]:
         """Install the official extensions this printer needs that aren't
         there (or are from another version). Blocking. Returns the ids
         installed; one that fails is logged and skipped (the printer then
         works as a generic one, without it)."""
         done = []
         with self._lock:
-            for ext_id in self.missing(objects, on_printer):
+            todo = self.missing(objects, on_printer) + [
+                i for i in extra if i in self.catalog
+                and not self.installed(i)]
+            for ext_id in list(dict.fromkeys(todo)):
                 lines: List[str] = []
                 try:
                     self._install(ext_id, lines)
@@ -410,7 +414,8 @@ class Registry:
         return done
 
     def ensure_requirements(self, objects: Sequence[str],
-                            on_printer: bool = True) -> List[str]:
+                            on_printer: bool = True,
+                            extra: Sequence[str] = ()) -> List[str]:
         """Off the printer only: the Python packages the harnesses and
         plugins this printer uses need there (a manifest's
         standalone_requires: [{"pip": spec, "import": module}], e.g. the
@@ -419,44 +424,65 @@ class Registry:
         if on_printer or not self.install_dir:
             return []
         done: List[str] = []
-        for ext_id in self.wanted(objects, on_printer):
-            man = self.manifest(ext_id) or {}
-            for req in man.get("standalone_requires") or []:
-                spec, name = str(req.get("pip") or ""), \
-                    str(req.get("import") or "")
-                if not spec or not name or \
-                        importlib.util.find_spec(name) is not None:
-                    continue
-                if time.time() < self._req_retry.get(spec, 0):
-                    continue
-                lib = self.pylib()
-                os.makedirs(lib, exist_ok=True)
-                cmd = [sys.executable, "-m", "pip", "install", "--quiet",
-                       "--disable-pip-version-check", "--target", lib,
-                       spec]
-                try:
-                    if self.pip is not None:
-                        ok = self.pip(cmd)
-                    else:
-                        from . import lowprio
-                        ok = subprocess.run(
-                            cmd, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.PIPE, timeout=900,
-                            preexec_fn=lowprio.preexec).returncode == 0
-                except Exception as e:
-                    log.warning("[pushraker] installing %s: %s", spec, e)
-                    ok = False
-                if ok:
-                    importlib.invalidate_caches()
-                    if lib not in sys.path:
-                        sys.path.append(lib)
-                    done.append(spec)
-                    log.info("[pushraker] installed %s for %s", spec,
-                             ext_id)
+        for ext_id in list(dict.fromkeys(
+                list(self.wanted(objects, on_printer)) + list(extra))):
+            done += self.requirements_for(ext_id)
+        return done
+
+    def requirements_for(self, ext_id: str,
+                         log_lines: Optional[List[str]] = None,
+                         force: bool = False) -> List[str]:
+        """One extension's off-printer packages (standalone_requires),
+        installed now; part of installing it off the printer. `force`: try
+        again even within the hour after a failure."""
+        lines = log_lines if log_lines is not None else []
+        if not self.install_dir:
+            return []
+        man = self.manifest(ext_id) or {}
+        done: List[str] = []
+        for req in man.get("standalone_requires") or []:
+            spec, name = str(req.get("pip") or ""), \
+                str(req.get("import") or "")
+            if not spec or not name or \
+                    importlib.util.find_spec(name) is not None:
+                continue
+            if not force and time.time() < self._req_retry.get(spec, 0):
+                continue
+            lib = self.pylib()
+            os.makedirs(lib, exist_ok=True)
+            lines.append(f"Installing {spec} (needed off the printer)")
+            cmd = [sys.executable, "-m", "pip", "install",
+                   "--disable-pip-version-check", "--progress-bar", "off",
+                   "--target", lib, spec]
+            try:
+                if self.pip is not None:
+                    ok = self.pip(cmd)
                 else:
-                    self._req_retry[spec] = time.time() + 3600
-                    log.warning("[pushraker] %s (for %s) not installed",
-                                spec, ext_id)
+                    from . import lowprio
+                    r = subprocess.run(
+                        cmd, stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT, timeout=900,
+                        preexec_fn=lowprio.preexec)
+                    out = r.stdout.decode("utf-8", "replace").splitlines()
+                    lines.extend("  " + x for x in out
+                                 if x.strip() and not x.startswith(
+                                     ("  Using cached", "Requirement")))
+                    ok = r.returncode == 0
+            except Exception as e:
+                lines.append(f"Failed: {e}")
+                ok = False
+            if ok:
+                importlib.invalidate_caches()
+                if lib not in sys.path:
+                    sys.path.append(lib)
+                done.append(spec)
+                lines.append(f"Installed {spec}")
+                log.info("[pushraker] installed %s for %s", spec, ext_id)
+            else:
+                self._req_retry[spec] = time.time() + 3600
+                lines.append(f"{spec} not installed")
+                log.warning("[pushraker] %s (for %s) not installed",
+                            spec, ext_id)
         return done
 
     def install_repo(self, url: str, opener: Any = None) -> List[str]:
@@ -552,6 +578,29 @@ class Registry:
             return None
         self._modules[ext_id] = mod
         return mod
+
+    def harness_class(self, ext_id: str) -> Optional[type]:
+        """One installed harness's printer class (chosen by hand)."""
+        man = self.manifest(ext_id) or {}
+        if man.get("kind") != "harness":
+            return None
+        mod = self.module(ext_id)
+        cls = getattr(mod, "PRINTER", None) if mod else None
+        if isinstance(cls, type):
+            cls.key = ext_id
+            return cls
+        return None
+
+    def matching_harness(self, objects: Sequence[str],
+                         on_printer: bool = True) -> Optional[str]:
+        """The id of the harness whose manifest matches this object list
+        (installed or not; third-party first), or None."""
+        third = self.third_party()
+        for ext_id, man in list(third.items()) + list(self.catalog.items()):
+            if man.get("kind") == "harness" and \
+                    matches(man, objects, on_printer):
+                return ext_id
+        return None
 
     def harness_classes(self, objects: Optional[Sequence[str]] = None,
                         on_printer: bool = True) -> List[type]:
