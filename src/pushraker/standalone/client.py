@@ -179,7 +179,10 @@ class MoonrakerClient:
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                self.last_error = f"{type(e).__name__}: {e}"
+                # In words: refused, no answer, a login needed
+                from .scan import _why
+                self.last_error = _why(e)["error"] if not isinstance(
+                    e, RpcError) else str(e)
                 log.info("[pushraker] %s: %s", self.url, self.last_error)
             finally:
                 self._ws = None

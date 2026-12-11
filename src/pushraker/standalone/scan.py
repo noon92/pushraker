@@ -24,13 +24,36 @@ import aiohttp
 
 from .. import discover, extensions
 
-# Moonraker's own port, then a web UI's (nginx passes /server/ on to it)
-MOONRAKER_PORTS = (7125, 80)
+# Moonraker's own port, then the web UIs' (their nginx passes /server/ on
+# to it): 80, and Creality's Fluidd and Mainsail on 4408 and 4409
+MOONRAKER_PORTS = (7125, 80, 4408, 4409)
 PROBE_TIMEOUT = 4.
 SCAN_TIMEOUT = 1.5
 SCAN_PARALLEL = 64
 # A network bigger than this is refused (1022 addresses)
 SCAN_MAX_PREFIX = 22
+
+
+def is_ip_address(address: str) -> bool:
+    """An IP address, maybe with a port (192.168.1.50, 192.168.1.50:7125,
+    [fd00::5]:7125): names aren't accepted, as they often don't resolve
+    from where pushraker runs."""
+    a = address.strip()
+    if a.startswith("["):
+        host, _, rest = a[1:].partition("]")
+        if rest and not (rest.startswith(":") and rest[1:].isdigit()):
+            return False
+    elif a.count(":") == 1:
+        host, port = a.split(":")
+        if not port.isdigit():
+            return False
+    else:
+        host = a
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
 
 
 def base_urls(address: str) -> List[str]:
@@ -81,8 +104,8 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
                     return {"found": True, "protocol": "moonraker",
                             "url": base, "login": True,
                             "error_kind": "login",
-                            "error": "Moonraker asks for a login: an API "
-                                     "key, or a user name and password"}
+                            "error": "Authentication needed: an API key, "
+                                     "or a user name and password"}
                 data = await r.json(content_type=None)
         except Exception as e:
             first = first or _why(e)
