@@ -417,12 +417,16 @@ def cmd_extensions(argv: List[str]) -> int:
                    help="install/remove: an id (list shows them); repo: a "
                         "GitHub repository's address")
     p.add_argument("--data-dir", default=home("printer_data"))
+    p.add_argument("--install-dir", default="",
+                   help="install into this folder instead (a firmware "
+                        "image: /usr/local/share/pushraker/extensions, "
+                        "used with no network)")
     p.add_argument("--from", dest="src", default="",
                    help="install: take the files from this folder (checked "
                         "against the same checksums) instead of GitHub")
     a = p.parse_args(argv)
-    reg = ex.Registry(os.path.join(a.data_dir, "pushraker", "extensions"),
-                      dev=False)
+    reg = ex.Registry(a.install_dir or os.path.join(
+        a.data_dir, "pushraker", "extensions"), dev=False)
     if a.action == "list":
         for row in reg.overview([]):
             print(f"  {row['id']:<20} {row['kind']:<8} "
