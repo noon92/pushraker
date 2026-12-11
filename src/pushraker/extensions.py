@@ -55,6 +55,11 @@ CATALOG_FILE = os.path.join(HERE, "extensions.json")
 REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
 KINDS = {"harness": "harnesses", "plugin": "plugins"}
 MANIFESTS = {"harness": "harness.json", "plugin": "plugin.json"}
+# Official ones a firmware image ships with (installed at build time, see
+# `python -m pushraker extensions install --install-dir`): used when they
+# match this version's checksums, so an image works with no network
+SYSTEM_DIRS = ("/usr/local/share/pushraker/extensions",
+               "/usr/share/pushraker/extensions")
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 RAW_URL = ("https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
            "{folder}/{id}/{file}")
@@ -238,6 +243,10 @@ class Registry:
             for root in (_dev_dirs() if self.dev else []):
                 d = os.path.join(root, folder, ext_id)
                 if os.path.isdir(d):
+                    return d
+            for base in SYSTEM_DIRS:
+                d = os.path.join(base, ext_id)
+                if os.path.isdir(d) and self._verified(entry, d):
                     return d
             d = self._official_dir(ext_id)
             if d and (self._verified(entry, d) or (
