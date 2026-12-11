@@ -107,6 +107,10 @@ def run_tests():
           "(tools/catalog.py --check)", r.returncode == 0,
           r.stdout + r.stderr)
 
+    check("download places: a test build's branch, the release tag, main",
+          ex.refs("1.2.3+t1", "architecture")
+          == ["architecture", "v1.2.3", "main"]
+          and ex.refs("1.2.3") == ["v1.2.3", "main"])
     reg = ex.Registry(dev=False)
     u1 = ["print_stats", "print_task_config", "extruder"]
     hi = ["print_stats", "box", "extruder"]
