@@ -212,6 +212,14 @@
     .nt-ext .nt-i { top: 0; }
     .nt-ext .nt-hint { margin-top: 8px; font-size: 11px; color: var(--muted); line-height: 1.4; }
     .nt-hook { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+    /* Waiting for Save & Apply: dashed, and what goes is struck out with a
+       blue Undo (docs/design.md) */
+    .q-gone > b, .q-gone > code, .q-gone b { text-decoration: line-through; opacity: .6; }
+    .q-tag { font-size: 11px; color: var(--warning); margin-left: 6px; }
+    .px-row.q-wait { border-style: dashed; }
+    .btn-undo { background: var(--accent); color: #000; }
+    .btn-undo:hover { background: #29b6f6; }
+    .pr-unsaved { flex: 0 0 100%; color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 4px; }
     .nt-hook b { color: inherit; font-weight: 600; min-width: 70px; }
     .nt-hook code { flex: 1 1 220px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(127,127,127,.12); padding: 2px 6px; border-radius: 4px; }
     .nt-hook-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -851,6 +859,7 @@
 <div class="nt-public" id="nt-stored-error" style="display:none; margin: 0 0 12px"></div>
 <div class="pr-actions">
     <div class="pr-off-all" id="pr-off-all" style="display:none">Notifications are disabled</div>
+    <div class="pr-unsaved" id="pr-unsaved" style="display:none">Unsaved changes</div>
     <span class="pr-save-wrap">
         <button type="button" class="btn btn-save" id="pr-save">Save &amp; Apply</button>
         <span class="pr-safe" id="pr-safe">✓ Safe to save while printing</span>
@@ -1202,12 +1211,53 @@
     // Incoming webhooks (External notifications): each program's secret
     // URL. Made and deleted at once (kept in pushraker.secrets), not with
     // Save & Apply
+    // Changes that wait for Save & Apply besides the settings: incoming
+    // webhooks added or deleted, macros added or removed, plugins
+    // installed, added or removed. {kind, ...}
+    let queued = [];
+    function queue(item) { queued.push(item); markDirty(); }
+    function unqueue(item) { queued = queued.filter(q => q !== item); markDirty(); }
+    async function runQueued(say) {
+        const todo = queued;
+        queued = [];
+        let ok = true;
+        for (const q of todo) {
+            try {
+                if (q.kind === 'hook-add') { await api('/server/pushraker/hooks', 'POST', { add: q.name }); say(`Incoming webhook added: ${q.name}`); }
+                else if (q.kind === 'hook-del') { await api('/server/pushraker/hooks', 'POST', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
+                else if (q.kind === 'macros') {
+                    const r = await fetch('/api/printers/' + encodeURIComponent(window.PUSHRAKER_PRINTER) + '/macros', { method: q.remove ? 'DELETE' : 'POST' });
+                    const x = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error((x.error && x.error.message) || r.status);
+                    say(q.remove ? 'Macros removed (takes effect when the printer restarts)' : 'Macros added (takes effect when the printer restarts)');
+                } else if (q.kind === 'plugin') {
+                    const d = await api('/server/pushraker/extensions', 'POST', q.action === 'repo' ? { action: 'repo', url: q.id } : { action: q.action, id: q.id });
+                    if (d.error) throw new Error(d.error);
+                    say(`${q.action === 'remove' ? 'Removed' : q.action === 'repo' ? 'Added' : 'Installed'} ${q.name} (takes effect when the printer restarts)`);
+                }
+            } catch (e) { ok = false; say(`!! ${q.name || 'Macros'}: ${e.message}`); }
+        }
+        hooks = null;
+        if (hooksWired) hookCall();
+        mxLoad();
+        if (pxLoaded) loadPlugins();
+        return ok;
+    }
+    const undoBtn = onclick => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-undo nt-hook-btn'; b.textContent = 'Undo'; b.onclick = onclick; return b; };
+
     let hooks = null, hookPath = '/server/pushraker/hook';
     const hookUrl = h => `${base && /^https?:/.test(base) ? base : location.origin + (base || '')}${hookPath}?key=${encodeURIComponent(h.key)}`;
     function drawHooks() {
         const box = el('nt-hooks');
         if (!box) return;
-        box.innerHTML = (hooks || []).map((h, i) => `<span class="nt-hook"><b>${esc(h.name)}</b><code title="${esc(hookUrl(h))}">${esc(hookUrl(h))}</code><button type="button" class="btn btn-secondary nt-hook-btn" data-hook-copy="${i}">Copy</button><button type="button" class="nt-x" data-hook-del="${i}" aria-label="Delete ${esc(h.name)}">✕</button></span>`).join('');
+        box.innerHTML = (hooks || []).map((h, i) => {
+            if (queued.some(q => q.kind === 'hook-del' && q.name === h.name)) return `<span class="nt-hook q-gone"><b>${esc(h.name)}</b><code>${esc(hookUrl(h))}</code><span class="q-tag">Deleted when you save</span><span data-hook-undo="${esc(h.name)}"></span></span>`;
+            return `<span class="nt-hook"><b>${esc(h.name)}</b><code title="${esc(hookUrl(h))}">${esc(hookUrl(h))}</code><button type="button" class="btn btn-secondary nt-hook-btn" data-hook-copy="${i}">Copy</button><button type="button" class="nt-x" data-hook-del="${i}" aria-label="Delete ${esc(h.name)}">✕</button></span>`;
+        }).join('') + queued.filter(q => q.kind === 'hook-add').map(q => `<span class="nt-hook"><b>${esc(q.name)}</b><span class="q-tag">Added when you save (its URL appears then)</span><span data-hook-undo="${esc(q.name)}"></span></span>`).join('');
+        box.querySelectorAll('[data-hook-undo]').forEach(sp => {
+            const item = queued.find(q => (q.kind === 'hook-add' || q.kind === 'hook-del') && q.name === sp.dataset.hookUndo);
+            sp.replaceWith(undoBtn(() => { unqueue(item); drawHooks(); }));
+        });
         box.querySelectorAll('[data-hook-copy]').forEach(b => b.onclick = async () => {
             const url = hookUrl(hooks[+b.dataset.hookCopy]);
             try { await navigator.clipboard.writeText(url); b.textContent = 'Copied'; }
@@ -1216,8 +1266,9 @@
         });
         box.querySelectorAll('[data-hook-del]').forEach(b => b.onclick = async () => {
             const h = hooks[+b.dataset.hookDel];
-            if (!await confirmDanger(`⚠️ Delete ${h.name}'s incoming webhook?`, `${h.name} can't send notifications any more. A new one gets a new URL.`, 'Delete')) return;
-            await hookCall({ delete: h.name });
+            if (!await confirmDanger(`⚠️ Delete ${h.name}'s incoming webhook?`, `${h.name} can't send notifications any more once you save. A new one gets a new URL.`, 'Delete')) return;
+            queue({ kind: 'hook-del', name: h.name });
+            drawHooks();
         });
     }
     async function hookCall(body) {
@@ -1237,7 +1288,11 @@
         el('nt-hook-addbtn').onclick = async () => {
             const name = el('nt-hook-name').value.trim();
             if (!name) { el('nt-hook-msg').textContent = 'Give it a name first, e.g. the program it is for.'; return; }
-            if (await hookCall({ add: name })) el('nt-hook-name').value = '';
+            if ((hooks || []).some(h => h.name.toLowerCase() === name.toLowerCase()) || queued.some(q => q.kind === 'hook-add' && q.name.toLowerCase() === name.toLowerCase())) { el('nt-hook-msg').textContent = `There's already one called ${name}.`; return; }
+            el('nt-hook-msg').textContent = '';
+            queue({ kind: 'hook-add', name });
+            el('nt-hook-name').value = '';
+            drawHooks();
         };
         el('nt-hook-name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el('nt-hook-addbtn').click(); } };
         if (hooks === null) hookCall(); else drawHooks();
@@ -1579,20 +1634,24 @@
         } catch (e) { el('mx-status').textContent = 'Can\'t reach the printer right now.'; return; }
         const on = m.file && m.included;
         const b = el('mx-btn');
+        const wait = queued.find(q => q.kind === 'macros');
+        const wrap = el('mx-wrap').querySelector('.bk-row');
+        wrap.querySelectorAll('.btn-undo, .q-tag').forEach(x => x.remove());
         b.style.display = '';
+        el('mx-status').textContent = '';
+        if (wait) {
+            b.style.display = 'none';
+            const t = document.createElement('span');
+            t.className = 'q-tag';
+            t.textContent = wait.remove ? 'Macros removed when you save' : 'Macros added when you save';
+            wrap.prepend(t, undoBtn(() => { unqueue(wait); mxLoad(); }));
+            return;
+        }
         b.textContent = on ? (m.current ? 'Remove macros' : 'Update macros') : 'Add macros';
         b.onclick = async () => {
             const remove = on && m.current;
-            if (remove && !await confirmDanger('⚠️ Remove the macros?', 'Completed and canceled prints no longer get a picture.', 'Remove macros')) return;
-            b.disabled = true;
-            el('mx-status').textContent = remove ? 'Removing…' : 'Adding…';
-            try {
-                const r = await fetch(url, {method: remove ? 'DELETE' : 'POST'});
-                const x = await r.json().catch(() => ({}));
-                if (!r.ok) throw new Error((x.error && x.error.message) || r.status);
-                el('mx-status').textContent = (remove ? 'Removed' : 'Added') + '. Takes effect when the printer restarts.';
-            } catch (e) { el('mx-status').textContent = e.message; }
-            b.disabled = false;
+            if (remove && !await confirmDanger('⚠️ Remove the macros?', 'Completed and canceled prints no longer get a picture once you save.', 'Remove macros')) return;
+            queue({ kind: 'macros', remove });
             mxLoad();
         };
     }
@@ -1601,12 +1660,17 @@
     // ---- plugins tab --------------------------------------------------------
     // Plugins (extra hardware), from /server/pushraker/extensions. On the
     // printer only: standalone, plugins are global (the Pushraker tab).
+    let pxLast = null, pxLoaded = false;
     function pxRender(d) {
+        pxLast = d; pxLoaded = true;
         const list = el('px-list');
         list.textContent = '';
         // Plugins only: a harness comes with its printer, never on its own
         // (a third-party one is listed, marked, so it can be removed)
         const rows = d.extensions.filter(x => x.kind === 'plugin' || x.third_party);
+        for (const q of queued.filter(q => q.kind === 'plugin' && q.action === 'repo')) {
+            rows.push({ id: q.id, name: q.name, description: '', third_party: true, installed: false, needed: false, pendingRepo: q });
+        }
         if (!rows.length) { list.innerHTML = '<div class="px-empty">None available.</div>'; return; }
         rows.sort((a, b) => (a.third_party - b.third_party) || a.name.localeCompare(b.name));
         for (const x of rows) {
@@ -1636,11 +1700,23 @@
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'btn btn-secondary';
+            const wait = x.pendingRepo || queued.find(q => q.kind === 'plugin' && q.id === x.id);
+            if (wait) {
+                row.classList.add('q-wait');
+                if (wait.action === 'remove') info.classList.add('q-gone');
+                const t = document.createElement('span');
+                t.className = 'q-tag';
+                t.textContent = wait.action === 'remove' ? 'Removed when you save' : wait.action === 'repo' ? 'Added when you save' : 'Installed when you save';
+                name.after(t);
+                row.append(undoBtn(() => { unqueue(wait); pxRender(pxLast); }));
+                list.append(row);
+                continue;
+            }
             btn.textContent = x.installed ? 'Remove' : 'Install';
             btn.onclick = async () => {
-                if (x.installed && !await confirmDanger(`⚠️ Remove ${x.name}?`, x.needed ? 'This printer uses it: it\'s downloaded again when the printer restarts.' : 'It\'s deleted from the printer.', 'Remove')) return;
-                btn.disabled = true;
-                pxAct({ action: x.installed ? 'remove' : 'install', id: x.id });
+                if (x.installed && !await confirmDanger(`⚠️ Remove ${x.name}?`, x.needed ? 'This printer uses it: it\'s downloaded again when the printer restarts.' : 'It\'s deleted from the printer once you save.', 'Remove')) return;
+                queue({ kind: 'plugin', action: x.installed ? 'remove' : 'install', id: x.id, name: x.name });
+                pxRender(pxLast);
             };
             row.append(btn);
             list.append(row);
@@ -1650,18 +1726,13 @@
     async function loadPlugins() {
         try { pxRender(await api('/server/pushraker/extensions')); } catch (e) { el('px-list').innerHTML = ''; pxMsg(String(e.message || e), true); }
     }
-    async function pxAct(body) {
-        pxMsg('Working…');
-        try {
-            const d = await api('/server/pushraker/extensions', 'POST', body);
-            pxRender(d);
-            pxMsg(d.error ? d.error : ((d.log || []).slice(-1)[0] || 'Done') + (d.restart ? '. Takes effect when Klipper next restarts.' : ''), !!d.error);
-        } catch (e) { pxMsg(String(e.message || e), true); loadPlugins(); }
-    }
     el('px-add').onclick = async () => {
         const url = el('px-url').value.trim();
         if (!/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/?$/.test(url)) { pxMsg('A GitHub repository\'s address, like https://github.com/someone/their-plugin', true); return; }
-        pxAct({ action: 'repo', url });
+        pxMsg('');
+        el('px-url').value = '';
+        queue({ kind: 'plugin', action: 'repo', id: url, name: url });
+        pxRender(pxLast);
     };
     el('tb-navin').addEventListener('scroll', tabEdges);
     window.addEventListener('resize', () => { tabEdges(); fitTabs(); });
@@ -3507,11 +3578,17 @@
         runStart('Save & Apply', 'Saving...');
         try {
             const data = await api('/server/pushraker/config', 'POST', payload);
-            const notes = (data.notes || []).slice();
+            const lines = ['Settings saved and applied.'].concat(data.notes || []);
             render(data);
-            showConsole(['Settings saved and applied.'].concat(notes));
-            el('pr-status').textContent = 'Saved and applied';
-            runEnd('Done', true);
+            let ok = true;
+            if (queued.length) {
+                showConsole(lines);
+                ok = await runQueued(l => { lines.push(l); showConsole(lines); });
+            }
+            showConsole(lines);
+            markDirty();
+            el('pr-status').textContent = ok ? 'Saved and applied' : 'Saved, with errors';
+            runEnd(ok ? 'Done' : 'Saved, with errors (see above)', ok);
         } catch (e) {
             showConsole(['!! ' + e.message]);
             el('pr-status').textContent = '';
@@ -3985,8 +4062,13 @@
     // Discard changes: back to the last saved settings, on this page.
     // Only with unsaved changes (the button is greyed out otherwise)
     let closing = false;
-    const dirty = () => !!state && JSON.stringify(collect(false)) !== saved;
-    const markDirty = () => { el('pr-close').disabled = !dirty(); markChanged(); renderTopicWarning(); };
+    const dirty = () => !!state && (queued.length > 0 || JSON.stringify(collect(false)) !== saved);
+    const markDirty = () => {
+        const d = dirty();
+        el('pr-close').disabled = !d;
+        el('pr-unsaved').style.display = d ? '' : 'none';
+        markChanged(); renderTopicWarning();
+    };
     document.addEventListener('input', markDirty);
     document.addEventListener('change', markDirty);
     // Buttons that fill a field in (Fill in, Random, Use public server)
@@ -4020,8 +4102,10 @@
     }
     el('pr-close').onclick = async () => {
         if (!dirty() || !(await confirmDiscard())) return;
+        queued = [];
         render(savedState || state);
-        el('pr-close').disabled = true;
+        drawHooks(); mxLoad(); if (pxLoaded) pxRender(pxLast);
+        markDirty();
         el('pr-status').textContent = 'Changes discarded';
     };
     // Going to another page of pushraker (Pushraker, another printer) with
