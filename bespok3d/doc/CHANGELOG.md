@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4
+
+pushraker 0.4.4: the settings page in tabs, with guides for setting it up; incoming webhooks for
+other programs; a status card on Discord and email; why a print paused; Printer on and Klipper
+restarted notifications.
+
 ## 0.4.3
 
 pushraker 0.4.3: Filament loaded / unloaded is sent only for a load into the extruder and an

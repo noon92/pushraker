@@ -85,7 +85,7 @@ Full chart: [Features by printer](docs/guide.md#features-by-printer) in the guid
 <img width="520" alt="A sample of Not enough filament by email, with the spools the printer would refill from" src="docs/screenshots/email-not-enough-filament.png" /><br>
 <sub>Not enough filament notification, by email</sub>
 
-**Status: 0.4.3.** In use on the Snapmaker U1 since the first release.
+**Status: 0.4.4.** In use on the Snapmaker U1 since the first release.
 Creality Hi support is new in 0.4. Notifications a printer can't send are
 off and hidden; `pushraker.conf` can still turn one on.
 
