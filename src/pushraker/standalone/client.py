@@ -1,0 +1,277 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""A Moonraker API client: its websocket JSON-RPC (requests, notifications,
+remote methods) and plain HTTP (files), with reconnecting.
+
+Moonraker's API: https://moonraker.readthedocs.io/en/latest/web_api/
+"""
+
+from __future__ import annotations
+
+import asyncio
+import itertools
+import logging
+import os
+import urllib.parse
+from typing import Any, Awaitable, Callable, Dict, Optional
+
+import aiohttp
+
+from .. import __version__
+
+log = logging.getLogger(__name__)
+
+Handler = Callable[..., Awaitable[None]]
+RECONNECT = (1, 2, 5, 10, 30)      # seconds between tries, the last repeats
+REQUEST_TIMEOUT = 30.
+
+
+class RpcError(Exception):
+    def __init__(self, message: str, code: int = 0) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class MoonrakerClient:
+    """One printer's Moonraker. `url`: its address (http://printer:7125,
+    or http://printer with Moonraker behind nginx). `api_key`: when
+    Moonraker asks for authorization (this machine isn't a trusted
+    client)."""
+
+    def __init__(self, url: str, api_key: str = "",
+                 session: Optional[aiohttp.ClientSession] = None) -> None:
+        self.url = url.rstrip("/")
+        self.api_key = api_key
+        self._session = session
+        self._own_session = session is None
+        self._ws: Optional[aiohttp.ClientWebSocketResponse] = None
+        self._ids = itertools.count(1)
+        self._pending: Dict[int, asyncio.Future] = {}
+        # notify_* method -> handler(*params); remote method -> handler(**)
+        self.notify: Dict[str, Handler] = {}
+        self.remote: Dict[str, Handler] = {}
+        # Called after each (re)connection, before notifications flow
+        self.on_connect: Optional[Callable[[], Awaitable[None]]] = None
+        self.on_disconnect: Optional[Callable[[], Awaitable[None]]] = None
+        self.connected = asyncio.Event()
+        self.last_error = ""
+        self._task: Optional[asyncio.Task] = None
+        self._closing = False
+
+    @property
+    def host(self) -> str:
+        return urllib.parse.urlsplit(self.url).hostname or "127.0.0.1"
+
+    @property
+    def session(self) -> aiohttp.ClientSession:
+        if self._session is None or self._session.closed:
+            self._session = aiohttp.ClientSession()
+            self._own_session = True
+        return self._session
+
+    def headers(self) -> Dict[str, str]:
+        return {"X-Api-Key": self.api_key} if self.api_key else {}
+
+    # -- connection --
+
+    def start(self) -> None:
+        if self._task is None:
+            self._task = asyncio.ensure_future(self._run())
+
+    async def close(self) -> None:
+        self._closing = True
+        if self._task:
+            self._task.cancel()
+            try:
+                await self._task
+            except BaseException:
+                pass
+        if self._ws is not None:
+            await self._ws.close()
+        if self._own_session and self._session is not None:
+            await self._session.close()
+
+    async def _ws_url(self) -> str:
+        p = urllib.parse.urlsplit(self.url)
+        scheme = "wss" if p.scheme == "https" else "ws"
+        url = urllib.parse.urlunsplit((scheme, p.netloc, p.path.rstrip("/")
+                                       + "/websocket", "", ""))
+        if self.api_key:
+            token = await self.http_json("GET", "/access/oneshot_token")
+            url += "?token=" + urllib.parse.quote(str(token))
+        return url
+
+    async def _run(self) -> None:
+        delays = iter(RECONNECT)
+        delay = 1
+        while not self._closing:
+            try:
+                async with self.session.ws_connect(
+                        await self._ws_url(), heartbeat=30,
+                        max_msg_size=64 * 1024 * 1024) as ws:
+                    self._ws = ws
+                    reader = asyncio.ensure_future(self._read(ws))
+                    try:
+                        await self.call("server.connection.identify", {
+                            "client_name": "pushraker",
+                            "version": __version__, "type": "agent",
+                            "url": "https://github.com/noon92/pushraker",
+                            **({"api_key": self.api_key}
+                               if self.api_key else {})})
+                        for name in self.remote:
+                            await self.call(
+                                "connection.register_remote_method",
+                                {"method_name": name})
+                        self.last_error = ""
+                        self.connected.set()
+                        delays = iter(RECONNECT)
+                        if self.on_connect:
+                            await self.on_connect()
+                        await reader
+                    finally:
+                        reader.cancel()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                self.last_error = f"{type(e).__name__}: {e}"
+                log.info("[pushraker] %s: %s", self.url, self.last_error)
+            finally:
+                self._ws = None
+                was = self.connected.is_set()
+                self.connected.clear()
+                for fut in self._pending.values():
+                    if not fut.done():
+                        fut.set_exception(RpcError("disconnected"))
+                self._pending.clear()
+                if was and self.on_disconnect:
+                    try:
+                        await self.on_disconnect()
+                    except Exception:
+                        log.exception("[pushraker] on_disconnect")
+            if self._closing:
+                break
+            delay = next(delays, delay)
+            await asyncio.sleep(delay)
+
+    async def _read(self, ws: aiohttp.ClientWebSocketResponse) -> None:
+        async for msg in ws:
+            if msg.type != aiohttp.WSMsgType.TEXT:
+                if msg.type in (aiohttp.WSMsgType.ERROR,
+                                aiohttp.WSMsgType.CLOSED):
+                    break
+                continue
+            try:
+                data = msg.json()
+            except ValueError:
+                continue
+            if "id" in data and ("result" in data or "error" in data):
+                fut = self._pending.pop(data["id"], None)
+                if fut is not None and not fut.done():
+                    if "error" in data:
+                        err = data["error"] or {}
+                        fut.set_exception(RpcError(
+                            str(err.get("message")), int(err.get("code")
+                                                         or 0)))
+                    else:
+                        fut.set_result(data["result"])
+                continue
+            method = data.get("method")
+            params = data.get("params")
+            if method in self.notify:
+                args = params if isinstance(params, list) else \
+                    ([] if params is None else [params])
+                asyncio.ensure_future(self._dispatch(
+                    self.notify[method], args, {}))
+            elif method in self.remote:
+                kw = params if isinstance(params, dict) else {}
+                asyncio.ensure_future(self._dispatch(
+                    self.remote[method], [], kw))
+
+    async def _dispatch(self, fn: Handler, args: list, kw: dict) -> None:
+        try:
+            await fn(*args, **kw)
+        except Exception:
+            log.exception("[pushraker] handling a notification")
+
+    # -- requests --
+
+    async def call(self, method: str, params: Optional[Dict[str, Any]] = None,
+                   timeout: float = REQUEST_TIMEOUT) -> Any:
+        ws = self._ws
+        if ws is None or ws.closed:
+            raise RpcError("not connected to Moonraker")
+        rid = next(self._ids)
+        fut = asyncio.get_event_loop().create_future()
+        self._pending[rid] = fut
+        await ws.send_json({"jsonrpc": "2.0", "method": method,
+                            "params": params or {}, "id": rid})
+        try:
+            return await asyncio.wait_for(fut, timeout)
+        finally:
+            self._pending.pop(rid, None)
+
+    async def http_json(self, method: str, path: str, **kw: Any) -> Any:
+        async with self.session.request(
+                method, self.url + path, headers=self.headers(),
+                timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+                **kw) as r:
+            data = await r.json(content_type=None)
+            if r.status >= 400:
+                msg = ((data or {}).get("error") or {}).get("message") \
+                    if isinstance(data, dict) else None
+                raise RpcError(msg or f"HTTP {r.status}", r.status)
+            return data.get("result") if isinstance(data, dict) else data
+
+    async def download(self, path: str, dest: str,
+                       max_bytes: int) -> bool:
+        """A file from Moonraker (/server/files/...) to `dest`; False when
+        it's missing or bigger than max_bytes (nothing kept)."""
+        tmp = dest + ".part"
+        got = 0
+        try:
+            async with self.session.get(
+                    self.url + path, headers=self.headers(),
+                    timeout=aiohttp.ClientTimeout(total=None,
+                                                  sock_read=60)) as r:
+                if r.status != 200:
+                    return False
+                if int(r.headers.get("Content-Length") or 0) > max_bytes:
+                    return False
+                with open(tmp, "wb") as f:
+                    async for chunk in r.content.iter_chunked(65536):
+                        got += len(chunk)
+                        if got > max_bytes:
+                            raise ValueError("too big")
+                        f.write(chunk)
+            os.replace(tmp, dest)
+            return True
+        except Exception:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            return False
+
+    async def upload(self, root: str, name: str, data: bytes) -> Any:
+        """A file into one of Moonraker's roots (config: printer.cfg and
+        the macro file)."""
+        form = aiohttp.FormData()
+        form.add_field("root", root)
+        form.add_field("file", data, filename=name,
+                       content_type="application/octet-stream")
+        return await self.http_json("POST", "/server/files/upload",
+                                    data=form)
+
+    async def fetch_text(self, path: str) -> Optional[str]:
+        try:
+            async with self.session.get(
+                    self.url + path, headers=self.headers(),
+                    timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
+                    ) as r:
+                if r.status != 200:
+                    return None
+                return await r.text()
+        except Exception:
+            return None

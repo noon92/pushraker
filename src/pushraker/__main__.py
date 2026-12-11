@@ -456,10 +456,38 @@ def cmd_extensions(argv: List[str]) -> int:
     return 0
 
 
+def cmd_standalone(argv: List[str]) -> int:
+    """python -m pushraker standalone: pushraker off the printer (Docker,
+    an SBC, a computer that's always on), for one printer or several,
+    through each one's Moonraker API. Needs aiohttp
+    (pip install "pushraker[standalone]")."""
+    p = argparse.ArgumentParser(prog="python -m pushraker standalone")
+    p.add_argument("--data", default=os.environ.get(
+        "PUSHRAKER_DATA", home("pushraker-data")),
+        help="where the settings are kept (default ~/pushraker-data; "
+             "/data in Docker)")
+    p.add_argument("--port", type=int, default=0,
+                   help="the web page's port (default 4665, or the one "
+                        "saved)")
+    p.add_argument("--bind", default="0.0.0.0",
+                   help="the address to listen on (default every one)")
+    a = p.parse_args(argv)
+    try:
+        from .standalone import host
+    except ImportError as e:
+        print(f"Standalone needs aiohttp: pip install "
+              f"\"pushraker[standalone]\" ({e})", file=sys.stderr)
+        return 1
+    host.run(a.data, a.port or None, a.bind)
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["extensions"]:
         return cmd_extensions(argv[1:])
+    if argv[:1] == ["standalone"]:
+        return cmd_standalone(argv[1:])
     a = parse(argv)
     return {"install": cmd_install, "uninstall": cmd_uninstall,
             "status": cmd_status}[a.command](a)

@@ -18,6 +18,9 @@
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
     .container { max-width: 900px; margin: 0 auto; }
+    .pr-switch { appearance: none; -webkit-appearance: none; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%234fc3f7' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 2px center; border: 0; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; padding: 0 20px 0 0; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+    .pr-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .pr-switch option { color: #111; }
     h1 { color: var(--accent); margin-bottom: 16px; font-size: 22px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     h1 small { font-size: 12px; color: var(--muted); font-weight: normal; }
     h1 small a { margin-right: 10px; }
@@ -112,7 +115,7 @@
     .px-row .btn { flex: 0 0 auto; }
     .px-empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
     #px-url { width: 100%; max-width: 420px; }
-    .px-warn { font-size: 13px; color: var(--warn, #e0b341); margin: 0 0 8px; }
+    .px-warn { font-size: 13px; color: var(--warning); margin: 0 0 8px; }
     .tb-tab.on { background: var(--item); color: #fff; font-weight: 600; border-left-color: var(--accent); }
     .tb-less, .tb-more { display: none; }
     .tb-main { flex: 1; min-width: 0; }
@@ -1082,8 +1085,11 @@
     // ---- Moonraker ------------------------------------------------------
     // Same origin first (nginx proxies /server/ to Moonraker, as Fluidd's
     // and Mainsail's setups do), else Moonraker's own port.
-    const bases = [''];
-    if (location.port !== '7125') bases.push(`${location.protocol}//${location.hostname}:7125`);
+    // Standalone (pushraker off the printer, several printers): the host
+    // puts this printer's address prefix in PUSHRAKER_BASE
+    const PB = window.PUSHRAKER_BASE || '';
+    const bases = [PB];
+    if (!PB && location.port !== '7125') bases.push(`${location.protocol}//${location.hostname}:7125`);
     let base = null;
 
     // Moonraker's authorization: a browser outside trusted_clients needs an
@@ -1141,7 +1147,7 @@
     // URL. Made and deleted at once (kept in pushraker.secrets), not with
     // Save & Apply
     let hooks = null, hookPath = '/server/pushraker/hook';
-    const hookUrl = h => `${base || location.origin}${hookPath}?key=${encodeURIComponent(h.key)}`;
+    const hookUrl = h => `${base && /^https?:/.test(base) ? base : location.origin + (base || '')}${hookPath}?key=${encodeURIComponent(h.key)}`;
     function drawHooks() {
         const box = el('nt-hooks');
         if (!box) return;
@@ -2921,11 +2927,33 @@
         // each printer's page is easy to tell apart
         {
             const n = data.name || data.meta.default_name || '';
-            document.querySelector('h1 > span').textContent = 'pushraker' + (n ? ' - ' + n : '');
+            const h = document.querySelector('h1 > span');
+            const all = window.PUSHRAKER_PRINTERS || [];
+            if (all.length > 1) {
+                // Standalone with several printers: the name switches
+                // between them
+                h.textContent = 'pushraker - ';
+                const sel = document.createElement('select');
+                sel.className = 'pr-switch';
+                sel.setAttribute('aria-label', 'Printer');
+                for (const p of all) {
+                    const o = document.createElement('option');
+                    o.value = p.id;
+                    o.textContent = p.id === window.PUSHRAKER_PRINTER ? (n || p.name) : p.name;
+                    o.selected = p.id === window.PUSHRAKER_PRINTER;
+                    sel.append(o);
+                }
+                sel.onchange = () => { location.href = `/p/${encodeURIComponent(sel.value)}/`; };
+                h.append(sel);
+            } else {
+                h.textContent = 'pushraker' + (n ? ' - ' + n : '');
+            }
             document.title = n ? `${n} · pushraker` : 'pushraker';
         }
         el('nt-console').value = data.console || 'all';
         el('nt-mainsail-link').value = data.mainsail_link === 'shown' ? 'shown' : 'hidden';
+        // Standalone: Mainsail's files aren't on this machine
+        if (PB) el('nt-mainsail-link').closest('.nt-field').style.display = 'none';
         el('nt-name').placeholder = data.meta.default_name || 'Printer';
         el('nt-name-info').dataset.info = `Shown by default in every title, e.g. "✅ ${data.name || data.meta.default_name || 'Printer'} complete".`;
         el('nt-printer-url').value = data.printer_url;
