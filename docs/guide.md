@@ -1099,11 +1099,15 @@ pushraker's macro file on the printer. The printers page offers to add it
 `[include pushraker.cfg]` line in printer.cfg. Nothing is changed on a
 printer unless you press Install.
 
-**What needs pushraker on the printer:** anything read from the
-printer's own disk: the Snapmaker U1's power-loss record and its fault
-texts, the Creality Hi's own camera, the Mainsail sidebar link, Zmod's
-recovery record. Snapmaker's coded-fault events aren't sent over the API
-either; faults still arrive through Klipper's state.
+**Off the printer, some things work differently:**
+- **Creality Hi camera:** taken from its live view (WebRTC), which needs
+  `pip install "pushraker[webrtc]"` (already in the Docker image).
+- **Snapmaker U1 power loss:** the interrupted file comes from Moonraker's
+  job history instead of the printer's own record.
+- **Snapmaker U1 fault texts:** pushraker's own copy of the touchscreen's
+  texts (on the printer, the touchscreen's file itself).
+- **Only on the printer:** the Mainsail sidebar link, Zmod's recovery
+  record.
 
 ## Features by printer
 
