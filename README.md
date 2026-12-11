@@ -308,3 +308,5 @@ Then open `http://<printer>/notifications/`.
 ## License
 
 GPL-3.0-or-later.
+
+The goose tab icon is from [Noto Emoji](https://github.com/googlefonts/noto-emoji) (Google, Apache License 2.0).
