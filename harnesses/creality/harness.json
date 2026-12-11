@@ -1,0 +1,6 @@
+{
+  "id": "creality",
+  "name": "Creality",
+  "description": "Creality's own firmware (the Hi): the CFS, the spool holder's RFID reader, its camera and model names.",
+  "match": {"objects_any": ["box", "filament_rack"]}
+}

@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""pushraker.extensions: harnesses and plugins outside the package. What
+a printer needs, downloading the official ones (checksums, the release tag
+then main), third-party ones from a GitHub repository, loading, and that
+the package itself carries none of them.
+
+  python3 tests/test_extensions.py
+"""
+
+import asyncio
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.error
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "src"))
+from pushraker import extensions as ex  # noqa: E402
+from pushraker import printers  # noqa: E402
+
+_passes = 0
+_failures = 0
+
+
+def check(name, ok, detail=""):
+    global _passes, _failures
+    if ok:
+        _passes += 1
+        print(f"  ok    {name}")
+    else:
+        _failures += 1
+        print(f"  FAIL  {name}" + (f": {detail}" if detail else ""))
+
+
+class Resp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def repo_files(folder, ext_id):
+    d = os.path.join(ROOT, folder, ext_id)
+    out = {}
+    for name in ex.load_catalog()[ext_id]["files"]:
+        with open(os.path.join(d, name), "rb") as f:
+            out[name] = f.read()
+    return out
+
+
+class GitHub:
+    """raw.githubusercontent.com: `served` maps (ref, folder, id, file) to
+    bytes; anything else 404s."""
+
+    def __init__(self, served):
+        self.served = served
+        self.asked = []
+
+    def __call__(self, url, timeout=None):
+        self.asked.append(url)
+        parts = url.split("/noon92/pushraker/", 1)[1].split("/")
+        key = tuple(parts)
+        if key in self.served:
+            return Resp(self.served[key])
+        raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+
+
+def tarball(files):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            if data is None:
+                info.type = tarfile.SYMTYPE
+                info.linkname = "/etc/passwd"
+                tar.addfile(info)
+                continue
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def run_tests():
+    print("Harnesses and plugins (pushraker.extensions)")
+    cat = ex.load_catalog()
+    check("the catalogue lists the official ones",
+          {"snapmaker_u1", "creality", "afc", "firmware_recovery"}
+          <= set(cat), sorted(cat))
+    check("each with every file's checksum",
+          all(e["files"] and all(len(h) == 64 for h in e["files"].values())
+              for e in cat.values()))
+    r = subprocess.run([sys.executable,
+                        os.path.join(ROOT, "tools", "catalog.py"), "--check"],
+                       capture_output=True, text=True)
+    check("extensions.json matches harnesses/ and plugins/ "
+          "(tools/catalog.py --check)", r.returncode == 0,
+          r.stdout + r.stderr)
+
+    reg = ex.Registry(dev=False)
+    u1 = ["print_stats", "print_task_config", "extruder"]
+    hi = ["print_stats", "box", "extruder"]
+    voron = ["print_stats", "AFC", "AFC_lane lane1", "save_variables"]
+    check("a U1 needs the U1 harness only", reg.wanted(u1) == ["snapmaker_u1"],
+          reg.wanted(u1))
+    check("a Hi needs the Creality harness", reg.wanted(hi) == ["creality"],
+          reg.wanted(hi))
+    check("a Voron with AFC and save_variables: AFC and the recovery "
+          "plugin, no harness",
+          reg.wanted(voron) == ["afc", "firmware_recovery"],
+          reg.wanted(voron))
+    check("a plain printer needs nothing",
+          reg.wanted(["print_stats", "extruder"]) == [])
+    check("paths_any only counts on the printer itself",
+          not ex.matches({"match": {"paths_any": ["/"]}}, [], False)
+          and ex.matches({"match": {"paths_any": ["/"]}}, [], True))
+    check("no match rules: installed by hand only",
+          not ex.matches({"match": {}}, ["x"]))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        files = repo_files("harnesses", "snapmaker_u1")
+        tag = "v" + ex.__version__.split("+")[0]
+        gh = GitHub({(tag, "harnesses", "snapmaker_u1", n): d
+                     for n, d in files.items()})
+        reg = ex.Registry(os.path.join(tmp, "ext"), dev=False, opener=gh)
+        check("not installed: nothing loads",
+              reg.module("snapmaker_u1") is None
+              and printers.Printer.__name__ == "Printer")
+        reg.forget("snapmaker_u1")
+        lines = []
+        done = reg.ensure(u1, log_lines=lines)
+        check("ensure() downloads what the printer needs, from this "
+              "version's tag", done == ["snapmaker_u1"]
+              and all(f"/{tag}/harnesses/snapmaker_u1/" in u
+                      for u in gh.asked), gh.asked)
+        check("...and checks it", any("Checksums OK" in x for x in lines),
+              lines)
+        mod = reg.module("snapmaker_u1")
+        check("then it loads, its printer class exported",
+              mod is not None and mod.PRINTER.__name__ == "SnapmakerU1")
+        classes = reg.harness_classes()
+        check("harness_classes: the installed ones, keyed by id",
+              [c.key for c in classes] == ["snapmaker_u1"])
+        check("ensure() again: nothing to do", reg.ensure(u1) == [])
+        # A file changed on disk (an older version's, or tampered with)
+        path = os.path.join(tmp, "ext", "snapmaker_u1", "__init__.py")
+        with open(path, "a") as f:
+            f.write("\n# changed\n")
+        reg.forget("snapmaker_u1")
+        check("a file that doesn't match the checksum: not loaded",
+              reg.module("snapmaker_u1") is None
+              and reg.missing(u1) == ["snapmaker_u1"])
+        reg.ensure(u1)
+        check("...and reinstalled", reg.module("snapmaker_u1") is not None)
+
+        # A test build: no tag yet, main has the right files
+        files = repo_files("plugins", "afc")
+        gh2 = GitHub({("main", "plugins", "afc", n): d
+                      for n, d in files.items()})
+        reg2 = ex.Registry(os.path.join(tmp, "ext2"), dev=False,
+                           opener=gh2, version="9.9.9+test1")
+        lines = []
+        reg2.install("afc", lines)
+        check("no release tag: main, checksums still decide",
+              reg2.installed("afc") and any("404" in x for x in lines)
+              and "/v9.9.9/" in gh2.asked[0], lines)
+        # Wrong bytes everywhere: refused, nothing written
+        gh3 = GitHub({("main", "plugins", "firmware_recovery", n): b"evil"
+                      for n in cat["firmware_recovery"]["files"]})
+        reg3 = ex.Registry(os.path.join(tmp, "ext3"), dev=False, opener=gh3)
+        try:
+            reg3.install("firmware_recovery")
+            ok = False
+        except RuntimeError as e:
+            ok = "checksum" in str(e)
+        check("files that don't match: refused", ok
+              and not os.path.exists(os.path.join(tmp, "ext3",
+                                                  "firmware_recovery")))
+        reg3.ensure(voron)
+        check("ensure(): one that can't be had is skipped (the printer "
+              "works without it)", not reg3.installed("firmware_recovery"))
+
+        # Offline: from a folder at hand, same checksums
+        reg4 = ex.Registry(os.path.join(tmp, "ext4"), dev=False)
+        reg4.install_files("creality", os.path.join(ROOT, "harnesses",
+                                                    "creality"))
+        check("install_files: from a folder (a firmware image built "
+              "offline)", reg4.installed("creality"))
+
+        # Third party
+        good = tarball({
+            "repo-main/README.md": b"hi",
+            "repo-main/harnesses/my_printer/harness.json": json.dumps({
+                "id": "my_printer", "name": "My printer",
+                "match": {"objects_any": ["my_object"]}}).encode(),
+            "repo-main/harnesses/my_printer/__init__.py": (
+                b"from pushraker.printers import Printer\n"
+                b"class Mine(Printer):\n"
+                b"    name = 'Mine'\n"
+                b"    @classmethod\n"
+                b"    def matches(cls, o):\n"
+                b"        return 'my_object' in o\n"
+                b"PRINTER = Mine\n"),
+        })
+        gh5 = lambda url, timeout=None: Resp(good)  # noqa: E731
+        reg5 = ex.Registry(os.path.join(tmp, "ext5"), dev=False, opener=gh5)
+        got = reg5.install_repo("https://github.com/someone/repo")
+        check("third party: from a GitHub repository",
+              got == ["my_printer"] and reg5.installed("my_printer"))
+        tp = reg5.third_party()
+        check("...with where it came from",
+              tp["my_printer"]["source"]["url"]
+              == "https://github.com/someone/repo")
+        classes = reg5.harness_classes()
+        check("...its printer recognised", classes
+              and classes[0].key == "my_printer"
+              and classes[0].matches(["my_object"]))
+        reg5.remove("my_printer")
+        check("...and removed", not reg5.installed("my_printer"))
+        for name, blob, word in (
+                ("a ../ path", tarball({"repo/../evil.py": b"x"}), "Unsafe"),
+                ("an official id",
+                 tarball({"r/plugin.json": json.dumps(
+                     {"id": "afc"}).encode(), "r/__init__.py": b""}),
+                 "official"),
+                ("nothing to install", tarball({"r/x": b""}), "No harness")):
+            reg6 = ex.Registry(os.path.join(tmp, "ext6"), dev=False,
+                               opener=lambda u, timeout=None, b=blob: Resp(b))
+            try:
+                reg6.install_repo("https://github.com/a/b")
+                ok = False
+            except RuntimeError as e:
+                ok = word in str(e)
+            check(f"third party refused: {name}", ok)
+        linked = tarball({"r/plugin.json": json.dumps(
+            {"id": "linky"}).encode(), "r/__init__.py": b"",
+            "r/passwd": None})
+        reg7 = ex.Registry(os.path.join(tmp, "ext7"), dev=False,
+                           opener=lambda u, timeout=None: Resp(linked))
+        reg7.install_repo("https://github.com/a/b")
+        check("third party: links are skipped", reg7.installed("linky")
+              and not os.path.lexists(os.path.join(
+                  tmp, "ext7", "third_party", "linky", "passwd")))
+        try:
+            reg7.install_repo("https://example.com/x")
+            ok = False
+        except RuntimeError as e:
+            ok = "GitHub" in str(e)
+        check("only GitHub repositories", ok)
+
+        # detect(): with nothing installed, the generic printer
+        saved = ex.REGISTRY
+        try:
+            ex.REGISTRY = ex.Registry(os.path.join(tmp, "none"), dev=False)
+            p = printers.detect(u1)
+            check("detect(): harness not installed: generic printer",
+                  type(p) is printers.Printer and p.key == "generic")
+            p = printers.Printer(voron)
+            check("...and AFC not installed: no lanes", p.afc_lanes == []
+                  and p.afc is None)
+            ex.REGISTRY = reg
+            p = printers.detect(u1)
+            check("detect(): the installed harness",
+                  type(p).__name__ == "SnapmakerU1"
+                  and p.key == "snapmaker_u1")
+        finally:
+            ex.REGISTRY = saved
+
+    # The package carries none of them
+    with tempfile.TemporaryDirectory() as tmp:
+        r = subprocess.run([sys.executable, "-m", "pip", "wheel", "-q",
+                            "--no-deps", "--no-build-isolation", "-w", tmp,
+                            ROOT], capture_output=True, text=True)
+        names = []
+        if r.returncode == 0:
+            import zipfile
+            whl = [f for f in os.listdir(tmp) if f.endswith(".whl")][0]
+            names = zipfile.ZipFile(os.path.join(tmp, whl)).namelist()
+        check("the wheel has the catalogue but no harness or plugin",
+              "pushraker/extensions.json" in names and not any(
+                  "harnesses/" in n or "plugins/" in n
+                  or "snapmaker_u1" in n or "creality" in n.split("/")[-1]
+                  for n in names), r.stderr[-400:] or names[:5])
+    return _failures
+
+
+if __name__ == "__main__":
+    run_tests()
+    print(f"{_passes} passed, {_failures} failed")
+    sys.exit(1 if _failures else 0)

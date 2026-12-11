@@ -111,8 +111,7 @@ from . import sidebar
 from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
-from . import printers
-from .printers import afc, recovery
+from . import extensions, printers
 from . import templating as tp
 from . import engine as jj
 from . import defaults as dflt
@@ -122,15 +121,13 @@ if TYPE_CHECKING:
     from moonraker.confighelper import ConfigHelper
     from moonraker.components.klippy_apis import KlippyAPI as APIComp
 
-# The printer's own fault event (see printers.py); listened for from the
-# start, it simply never fires on a printer without one
+# The printer's own fault event (a harness's manifest names it); listened
+# for from the start, it simply never fires on a printer without one
 EXCEPTION_EVENTS = printers.EXCEPTION_EVENTS
 REMOTE_METHOD = "pushraker"
 # Camera servers Moonraker doesn't know (the tests swap it)
 FIND_CAMERAS = discover.discover
 FIND_WEB_PAGES = discover.web_pages
-# The printer profiles' keys in values_map (values by printer)
-PROFILE_KEYS = {"Snapmaker U1": "snapmaker_u1", "creality": "creality"}
 PROBE_IMAGE = discover.probe
 # Moonraker webcam services that show a web page, not a picture
 NO_PICTURE_SERVICES = ("iframe",)
@@ -540,10 +537,9 @@ def format_code(ex: Dict[str, Any]) -> str:
 # screen shows its own text per code, from the firmware's exception text
 # file ("<id>-<index>-<code>": "<title>_<details>"); notifications use the
 # same. Faults it doesn't list keep Klipper's message.
-# (exception_text_paths: printers.py; set by the component once the
+# (exception_text_paths: the harness's; set by the component once the
 # printer is known)
-EXCEPTION_TEXT_PATHS: Tuple[str, ...] = tuple(
-    p for cls in printers.PRINTERS for p in cls.exception_text_paths)
+EXCEPTION_TEXT_PATHS: Tuple[str, ...] = ()
 _exception_text: Optional[Dict[str, str]] = None
 
 
@@ -1028,6 +1024,11 @@ class PushNotifications:
             app_args = {}
         data_path = app_args.get("data_path") or os.path.expanduser(
             "~/printer_data")
+        # Harnesses and plugins (pushraker.extensions) go under the data
+        # folder; standalone, the host says this isn't the printer itself
+        self._on_printer = not app_args.get("pushraker_remote")
+        extensions.REGISTRY.configure(
+            os.path.join(data_path, "pushraker", "extensions"))
         # printer_data/config, also when moonraker.conf lives elsewhere
         config_dir = compat.config_dir(app_args, data_path)
         self._low_path = os.path.join(data_path, ".pushraker.json")
@@ -1103,6 +1104,8 @@ class PushNotifications:
                          self._ep_preview_image),
                         ("codemirror", ["GET", "POST"], self._ep_codemirror),
                         ("codemirror_js", ["GET"], self._ep_codemirror_js),
+                        ("extensions", ["GET", "POST"],
+                         self._ep_extensions),
                         ("status", ["GET"], self._ep_status),
                         ("hooks", ["GET", "POST"], self._ep_hooks),
                         ("backup", ["POST"], self._ep_backup)):
@@ -1934,7 +1937,7 @@ class PushNotifications:
                 texts.append("{{ " + str(n["when"]) + " }}")
             missing, unknown = pvalues.check(
                 pvalues.referenced(str(t) for t in texts),
-                PROFILE_KEYS.get(self.printer.name, "generic"),
+                getattr(self.printer, "key", "generic"),
                 self.printer.objects)
             if missing:
                 notes.append(cfgmod.IMPORT_NOTES["missing"].format(
@@ -3648,7 +3651,7 @@ class PushNotifications:
             if self.printer.recovery:
                 # Zmod, Kiln OS, the FLSUN T1: their own recovery
                 return {"file": file, "z": "12.40", "duration": "1h 05m",
-                        "resume": recovery.RESUME[self.printer.recovery]}
+                        "resume": self.printer.recovery_resume()}
             return {"file": file}
         if key == "printer_on":
             return {"uptime": "1 min 12 s"}
@@ -3887,6 +3890,47 @@ class PushNotifications:
         out = self._cm_status()
         out["log"] = log
         return out
+
+    async def _ep_extensions(self, web_request: Any) -> Dict[str, Any]:
+        """The Plugins tab: GET lists the harnesses and plugins and where
+        each stands on this printer. POST action=install|remove (id) or
+        repo (url: a third-party GitHub repository, at the user's risk).
+        What changes takes effect when Klipper next restarts (the printer
+        is worked out at Klipper's ready)."""
+        args = dict(web_request.get_args())
+        action = str(args.get("action") or "")
+        reg = extensions.REGISTRY
+        log: List[str] = []
+        error = ""
+        if action:
+            try:
+                ext_id = str(args.get("id") or "")
+                if action == "install":
+                    await self.eventloop.run_in_thread(reg.install, ext_id,
+                                                       log)
+                elif action == "remove":
+                    if ext_id not in reg.catalog and \
+                            ext_id not in reg.third_party():
+                        raise RuntimeError(f"Not installed: {ext_id}")
+                    await self.eventloop.run_in_thread(reg.remove, ext_id)
+                    log.append(f"Removed {ext_id}")
+                elif action == "repo":
+                    got = await self.eventloop.run_in_thread(
+                        reg.install_repo, str(args.get("url") or ""))
+                    log.append("Installed " + ", ".join(got))
+                else:
+                    raise RuntimeError("Unknown action")
+            except Exception as e:
+                error = str(e)
+        objs = list(self.printer.objects)
+        return {"mode": "printer" if self._on_printer else "standalone",
+                "printer": {"name": self.printer.name,
+                            "harness": getattr(self.printer, "key",
+                                               "generic")},
+                "known": bool(objs),
+                "extensions": reg.overview(objs, self._on_printer),
+                "log": log, "error": error,
+                "restart": bool(action) and not error}
 
     async def _ep_codemirror_js(self, web_request: Any) -> Dict[str, Any]:
         """The installed CodeMirror, for the page to load (None when it
@@ -6671,7 +6715,18 @@ class PushNotifications:
             objs = await kapis.get_object_list(default=[])
         except Exception:
             objs = []
+        # The harness and plugins this printer needs (downloaded once, at
+        # this version: pushraker.extensions), then which printer it is
+        try:
+            await self.eventloop.run_in_thread(
+                extensions.REGISTRY.ensure, objs, self._on_printer)
+        except Exception as e:
+            logging.warning("[pushraker] harnesses and plugins: %s", e)
         self.printer = printers.detect(objs)
+        global EXCEPTION_TEXT_PATHS, _exception_text
+        if tuple(self.printer.exception_text_paths) != EXCEPTION_TEXT_PATHS:
+            EXCEPTION_TEXT_PATHS = tuple(self.printer.exception_text_paths)
+            _exception_text = None
         # Zmod, Kiln OS, the FLSUN T1: their own print recovery (makes the
         # Power loss recovery row available)
         await self.printer.find_recovery(self._query)
@@ -6712,10 +6767,11 @@ class PushNotifications:
         self._runout_state, self._runout_at = {}, {}
         self._afc_on = "AFC" in objs
         self._hh_on = "mmu" in objs
-        # AFC lanes (printers/afc.py): subscribed through the printer's
+        # AFC lanes (plugins/afc): subscribed through the printer's
         # status_fields
         self._afc_lanes = list(self.printer.afc_lanes)
-        for obj in ([afc.OBJECT] if self._afc_lanes else []) + \
+        for obj in ([self.printer.afc_mod.OBJECT] if self._afc_lanes
+                    else []) + \
                 self._afc_lanes:
             self._status.setdefault(obj, {})
         self._feeds = [o for o in objs if o.startswith(FEED_PREFIX)]
@@ -6941,7 +6997,7 @@ class PushNotifications:
                 self._track_runout(obj, data[obj]["filament_detected"])
         if ACE_OBJECT in data:
             self._track_ace()
-        if self.printer.afc and (afc.OBJECT in data or any(
+        if self.printer.afc and (self.printer.afc_mod.OBJECT in data or any(
                 o in data for o in self._afc_lanes)):
             self._track_afc()
         if self._job_active and self._ch:
@@ -8905,6 +8961,7 @@ class PushNotifications:
 
     def _afc_ch(self, obj: str) -> int:
         """The toolhead the lane feeds (its extruder), 0 when not known."""
+        afc = self.printer.afc_mod
         ext = afc.extruder(self._status, obj)
         return self.printer.extruders.index(ext) \
             if ext in self.printer.extruders else 0
@@ -8934,6 +8991,7 @@ class PushNotifications:
 
     def _afc_row(self, obj: str, sp: Dict[str, Any], word: str,
                  status: str) -> Dict[str, Any]:
+        afc = self.printer.afc_mod
         return dict(toolhead=afc.label(self._status, obj), word=word,
                     status=status, needs="", remaining=sp["remaining"],
                     full=sp["full"], colour=sp["colour"], name=sp["name"])
@@ -8955,6 +9013,7 @@ class PushNotifications:
                 self._spawn(self._afc_change_alert(obj, kind == "loaded"))
 
     async def _afc_change_alert(self, obj: str, now: bool) -> None:
+        afc = self.printer.afc_mod
         sp = await self._afc_spool(obj)
         name = sp["name"]
         title = self._title(
@@ -8983,6 +9042,7 @@ class PushNotifications:
                        "spool_id": sp["sid"] or None}})
 
     async def _afc_switch_alert(self, frm: str, to: str) -> None:
+        afc = self.printer.afc_mod
         filename = self._status["print_stats"].get("filename") or ""
         f_sp, t_sp = await self._afc_spool(frm), await self._afc_spool(to)
 
