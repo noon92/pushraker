@@ -83,6 +83,12 @@ sys.path.insert(0, SRC)
 from moonraker.common import JobEvent  # noqa: E402
 import pushraker.component as pn  # noqa: E402
 from pushraker import extensions as _extensions  # noqa: E402
+from pushraker import lowprio as _lowprio  # noqa: E402
+
+# Work "in threads" runs in place here (Loop below), so notifications come
+# out in a set order; the low-priority threads have their own test
+# (test_lowprio.py)
+_lowprio.USE_POOL = False
 
 
 def _ext(ext_id):

@@ -23,6 +23,8 @@ import os
 import subprocess
 from typing import Any, List
 
+from . import lowprio
+
 # The page the link opens (component.PAGE_ENDPOINT); the entry is found
 # again by it
 HREF = "/server/pushraker/page"
@@ -61,7 +63,8 @@ def _tracked(repo: str, rel: str) -> bool:
     try:
         r = subprocess.run(["git", "-C", repo, "ls-files", "--error-unmatch",
                             rel], stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, timeout=10)
+                           stderr=subprocess.PIPE, timeout=10,
+                           preexec_fn=lowprio.preexec)
     except (OSError, subprocess.SubprocessError):
         return False
     return r.returncode == 0
