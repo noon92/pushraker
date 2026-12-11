@@ -107,8 +107,11 @@ component runs unchanged on top, one per printer, its settings in
 
 Reached differently off the printer:
 - The Creality Hi's camera: the live page's WebRTC (POST
-  /call/webrtc_local on port 8000, base64 JSON both ways), with aiortc
-  (the `webrtc` extra). `Printer.remote_host` tells a harness it's off
+  /call/webrtc_local on port 8000, base64 JSON both ways), with aiortc,
+  which pushraker pip-installs into `<data>/extensions/_python` only
+  when a printer using this harness is added off the printer (the
+  manifest's `standalone_requires`; never on a printer, never in the
+  Docker image). `Printer.remote_host` tells a harness it's off
   the printer.
 - The U1's power-loss file is in /home/lava/printer_data/klippy, which
   Moonraker doesn't serve (Snapmaker's u1-klipper, virtual_sdcard.py):
