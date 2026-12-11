@@ -137,6 +137,7 @@ def run_tests():
         gh = GitHub({(tag, "harnesses", "snapmaker_u1", n): d
                      for n, d in files.items()})
         reg = ex.Registry(os.path.join(tmp, "ext"), dev=False, opener=gh)
+        reg.ref = ""   # as a release (a test build names its branch)
         check("not installed: nothing loads",
               reg.module("snapmaker_u1") is None
               and printers.Printer.__name__ == "Printer")
@@ -173,6 +174,7 @@ def run_tests():
                       for n, d in files.items()})
         reg2 = ex.Registry(os.path.join(tmp, "ext2"), dev=False,
                            opener=gh2, version="9.9.9+test1")
+        reg2.ref = ""   # as a release (a test build names its branch)
         lines = []
         reg2.install("afc", lines)
         check("no release tag: main, checksums still decide",
