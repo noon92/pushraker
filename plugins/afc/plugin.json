@@ -1,0 +1,6 @@
+{
+  "id": "afc",
+  "name": "AFC",
+  "description": "AFC (Armored Turtle, Box Turtle and others): filament loaded and unloaded, backup lanes taking over.",
+  "match": {"objects_all": ["AFC"]}
+}

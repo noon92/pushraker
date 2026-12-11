@@ -2,25 +2,24 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""What differs between printers: the harness side of the package.
+"""What differs between printers.
 
 The component works on any Moonraker printer from Klipper's standard
 objects (print_stats, virtual_sdcard, exclude_object, idle_timeout, the
-heater_generic and tmc objects). Everything beyond that is a Printer here,
-chosen from the printer's object list at Klipper's ready: the Snapmaker
-U1's firmware adds objects of its own (print_task_config with the toolhead
-map and the refill rules, machine_state_manager with the touchscreen
-calibrations, its exception manager with coded faults, the purifier's
-chamber wait, power-loss recovery files, the chamber sensor's name).
-Another printer's specifics go in another module of this package (one
-file per printer), listed in PRINTERS below, not in the component.
+heater_generic and tmc objects): that's Printer, below. Everything beyond
+that is a harness, a Printer subclass in the repository's harnesses/<id>/
+(the Snapmaker U1, Creality), downloaded and loaded when a printer needs
+it (pushraker.extensions), and chosen from the printer's object list at
+Klipper's ready. Extra hardware and firmware add-ons (AFC, power-loss
+recovery on Zmod, Kiln OS, the FLSUN T1) are plugins, in plugins/<id>/,
+used from here through extensions.module(). A printer's specifics go in its
+harness, not in the component.
 """
 
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from .. import preprint
-from . import afc, recovery
+from .. import extensions, preprint
 
 
 class Frame(bytes):
@@ -38,6 +37,8 @@ class Frame(bytes):
 class Printer:
     """A plain Moonraker printer."""
     name = "generic"
+    # The harness's id (set when it's loaded; values_map's profile key)
+    key = "generic"
     # The printer maker's page of error codes, linked from fault
     # notifications ("Error Index") unless the harness names another
     error_index_url = ""
@@ -155,10 +156,12 @@ class Printer:
             self.status_fields = fields
             self.rows_unavailable = tuple(
                 r for r in self.rows_unavailable if r != "preprint_done")
-        # AFC (printers/afc.py): loads and unloads, backup lanes (infinite
+        # AFC (plugins/afc): loads and unloads, backup lanes (infinite
         # spool), for a printer without a toolhead map of its own
-        self.afc_lanes = afc.lanes(self.objects) \
-            if not self.toolhead_map else []
+        afc = extensions.active("afc", self.objects) \
+            if not self.toolhead_map else None
+        self.afc_mod = afc
+        self.afc_lanes = afc.lanes(self.objects) if afc else []
         self.afc = afc.Tracker(self.afc_lanes) if self.afc_lanes else None
         if self.afc_lanes:
             fields = dict(self.status_fields)
@@ -176,9 +179,12 @@ class Printer:
         """A profile without power-loss recovery of its own
         (power_loss_env_paths): whether the firmware keeps a record of the
         print job a power cut interrupted (Zmod, Kiln OS, the FLSUN T1;
-        printers/recovery.py), which makes the Power loss recovery row
+        plugins/firmware_recovery), which makes the Power loss recovery row
         available. `query`: Klipper objects -> their status (async)."""
         if self.power_loss_env_paths:
+            return
+        recovery = extensions.module("firmware_recovery")
+        if recovery is None:
             return
         try:
             self.recovery = await recovery.find(self.objects, query)
@@ -193,9 +199,17 @@ class Printer:
         """The print job the last power cut interrupted, from the
         firmware's record (find_recovery): {"file", "z", "duration",
         "resume"}, or None."""
-        if not self.recovery:
+        recovery = extensions.module("firmware_recovery")
+        if not self.recovery or recovery is None:
             return None
         return await recovery.interrupted(self.recovery, query)
+
+    def recovery_resume(self) -> str:
+        """How the firmware's recovery resumes a print (the notification
+        says it), or ""."""
+        recovery = extensions.module("firmware_recovery")
+        return recovery.RESUME.get(self.recovery, "") \
+            if recovery is not None and self.recovery else ""
 
     def cameras(self) -> Dict[str, Dict[str, str]]:
         """The printer's own cameras that neither Moonraker nor the
@@ -329,22 +343,23 @@ class Printer:
         return None
 
 
-from .snapmaker_u1 import SnapmakerU1  # noqa: E402
-from .creality import Creality  # noqa: E402
-
-PRINTERS: Tuple[type, ...] = (SnapmakerU1, Creality)
+def harnesses() -> Tuple[type, ...]:
+    """The printer classes of the installed harnesses."""
+    return tuple(extensions.REGISTRY.harness_classes())
 
 
 def detect(objects: Sequence[str]) -> Printer:
-    """The printer behind a Klipper object list: the first class that
-    recognises it, else the generic one."""
-    for cls in PRINTERS:
-        if cls.matches(objects):
-            return cls(objects)
+    """The printer behind a Klipper object list: the first installed
+    harness that recognises it, else the generic one."""
+    for cls in harnesses():
+        try:
+            if cls.matches(objects):
+                return cls(objects)
+        except Exception:
+            continue
     return Printer(objects)
 
 
-# Events to listen for before the printer is known (a handler for an event
-# that never fires costs nothing)
-EXCEPTION_EVENTS = tuple(p.exception_event for p in PRINTERS
-                         if p.exception_event)
+# Events to listen for before the printer is known, from the harnesses'
+# manifests (a handler for an event that never fires costs nothing)
+EXCEPTION_EVENTS = tuple(extensions.REGISTRY.events())

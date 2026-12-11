@@ -405,8 +405,62 @@ def cmd_status(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_extensions(argv: List[str]) -> int:
+    """python -m pushraker extensions list|install|remove|repo: the
+    harnesses and plugins (pushraker.extensions). Install one ahead of
+    time, e.g. into a firmware image (--from: a copy of the repository's
+    folder, for a build without network)."""
+    from . import extensions as ex
+    p = argparse.ArgumentParser(prog="python -m pushraker extensions")
+    p.add_argument("action", choices=["list", "install", "remove", "repo"])
+    p.add_argument("target", nargs="?", default="",
+                   help="install/remove: an id (list shows them); repo: a "
+                        "GitHub repository's address")
+    p.add_argument("--data-dir", default=home("printer_data"))
+    p.add_argument("--from", dest="src", default="",
+                   help="install: take the files from this folder (checked "
+                        "against the same checksums) instead of GitHub")
+    a = p.parse_args(argv)
+    reg = ex.Registry(os.path.join(a.data_dir, "pushraker", "extensions"),
+                      dev=False)
+    if a.action == "list":
+        for row in reg.overview([]):
+            print(f"  {row['id']:<20} {row['kind']:<8} "
+                  f"{'installed' if row['installed'] else '-':<10} "
+                  f"{'third party ' + str(row['source']) if row['third_party'] else row['name']}")
+        return 0
+    if not a.target:
+        p.error(f"{a.action} needs a target")
+    try:
+        if a.action == "install":
+            lines: List[str] = []
+            if a.src:
+                reg.install_files(a.target, a.src)
+            else:
+                reg.install(a.target, lines)
+            for line in lines:
+                print("  " + line)
+            print(f"Installed {a.target} into {reg.install_dir}")
+        elif a.action == "remove":
+            reg.remove(a.target)
+            print(f"Removed {a.target}")
+        else:
+            print("Third-party harnesses and plugins run with pushraker's "
+                  "access and aren't checked by anyone: install only what "
+                  "you trust.")
+            for ext_id in reg.install_repo(a.target):
+                print(f"Installed {ext_id}")
+    except Exception as e:
+        print(f"Failed: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
-    a = parse(sys.argv[1:] if argv is None else argv)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["extensions"]:
+        return cmd_extensions(argv[1:])
+    a = parse(argv)
     return {"install": cmd_install, "uninstall": cmd_uninstall,
             "status": cmd_status}[a.command](a)
 

@@ -101,6 +101,18 @@
     .tb-navin { display: flex; flex-direction: column; gap: 4px; }
     .tb-tab { text-align: left; background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 8px; cursor: pointer; border-left: 3px solid transparent; }
     .tb-tab:hover { background: var(--item); color: var(--text); }
+    .px-intro { margin: 0 0 12px; }
+    .px-printer { font-size: 14px; margin: 0 0 12px; }
+    .px-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line, #333); border-radius: 8px; margin-bottom: 8px; }
+    .px-row b { font-size: 14px; }
+    .px-row small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+    .px-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--item); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
+    .px-tag.use { background: var(--accent); color: #111; }
+    .px-tag.err { background: var(--error); color: #fff; }
+    .px-row .btn { flex: 0 0 auto; }
+    .px-empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
+    #px-url { width: 100%; max-width: 420px; }
+    .px-warn { font-size: 13px; color: var(--warn, #e0b341); margin: 0 0 8px; }
     .tb-tab.on { background: var(--item); color: #fff; font-weight: 600; border-left-color: var(--accent); }
     .tb-less, .tb-more { display: none; }
     .tb-main { flex: 1; min-width: 0; }
@@ -461,6 +473,7 @@
             <button type="button" class="tb-tab" role="tab" data-tab="email">Email</button>
             <button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button>
             <button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button>
+            <button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button>
         </div>
         <span class="tb-less" aria-hidden="true">‹</span><span class="tb-more" aria-hidden="true">›</span>
     </nav>
@@ -795,6 +808,16 @@
                 <tbody id="nt-crows"></tbody>
             </table>
         </div>
+    </div>
+    <div class="tb-panel" data-panel="plugins" role="tabpanel">
+        <div class="nt-section">Plugins<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-hint px-intro">Support for a printer (a harness) and for extra hardware (a plugin) is downloaded when this printer needs it, so the printer only keeps what it uses. Changes take effect when Klipper next restarts.</div>
+        <div class="px-printer" id="px-printer"></div>
+        <div id="px-list"><div class="px-empty">Loading…</div></div>
+        <div class="nt-section">From a repository</div>
+        <div class="px-warn">⚠️ Third-party harnesses and plugins run with pushraker's access to your printer, and nobody has checked them. Add only ones you trust.</div>
+        <div class="nt-hook-add"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/owner/repository"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button></div>
+        <div class="nt-hook-msg" id="px-msg"></div>
     </div>
     </div>
 </div>
@@ -1419,7 +1442,75 @@
         const panel = bad && bad.closest('.tb-panel');
         if (panel && panel.style.display === 'none') showTab(panel.dataset.panel);
     }
-    document.querySelectorAll('.tb-tab').forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
+    document.querySelectorAll('.tb-tab').forEach(b => { b.onclick = () => { showTab(b.dataset.tab); if (b.dataset.tab === 'plugins') loadPlugins(); }; });
+
+    // ---- plugins tab --------------------------------------------------------
+    // Harnesses (printers) and plugins (extra hardware), from
+    // /server/pushraker/extensions. On a printer, its harness is shown and
+    // only plugins are listed; standalone, harnesses too.
+    function pxRender(d) {
+        const list = el('px-list');
+        list.textContent = '';
+        const standalone = d.mode === 'standalone';
+        const pr = el('px-printer');
+        pr.textContent = '';
+        if (d.known) {
+            const b = document.createElement('b');
+            b.textContent = d.printer.harness === 'generic' ? 'a Klipper printer (no harness needed)' : d.printer.name;
+            pr.append('This printer: ', b);
+        }
+        const rows = d.extensions.filter(x => standalone || x.kind === 'plugin' || (x.third_party && x.kind === 'harness'));
+        if (!rows.length) { list.innerHTML = '<div class="px-empty">None available.</div>'; return; }
+        rows.sort((a, b) => (b.needed - a.needed) || (b.installed - a.installed) || a.name.localeCompare(b.name));
+        for (const x of rows) {
+            const row = document.createElement('div');
+            row.className = 'px-row';
+            const info = document.createElement('div');
+            const name = document.createElement('b');
+            name.textContent = x.name;
+            info.append(name);
+            const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; info.append(s); };
+            if (x.kind === 'harness') tag('printer');
+            if (x.third_party) tag('third party');
+            if (x.error) tag('failed', 'err');
+            else if (x.needed && x.installed) tag('in use', 'use');
+            else if (x.needed) tag('needed');
+            else if (x.installed) tag('installed');
+            const small = document.createElement('small');
+            small.textContent = x.description + (x.third_party && x.source ? ` From ${x.source}.` : '') + (x.error ? ` ${x.error}` : '');
+            info.append(small);
+            row.append(info);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-secondary';
+            btn.textContent = x.installed ? 'Remove' : 'Install';
+            btn.onclick = async () => {
+                if (x.installed && !await confirmModal(`Remove ${x.name}?`, x.needed ? 'This printer uses it: pushraker downloads it again when Klipper next restarts.' : 'It is deleted from the printer.', 'Remove')) return;
+                btn.disabled = true;
+                pxAct({ action: x.installed ? 'remove' : 'install', id: x.id });
+            };
+            if (!(x.installed && !x.third_party && x.needed && !standalone && x.kind === 'harness')) row.append(btn);
+            list.append(row);
+        }
+    }
+    function pxMsg(text, err) { const m = el('px-msg'); m.textContent = text || ''; m.classList.toggle('err', !!err); }
+    async function loadPlugins() {
+        try { pxRender(await api('/server/pushraker/extensions')); } catch (e) { el('px-list').innerHTML = ''; pxMsg(String(e.message || e), true); }
+    }
+    async function pxAct(body) {
+        pxMsg('Working…');
+        try {
+            const d = await api('/server/pushraker/extensions', 'POST', body);
+            pxRender(d);
+            pxMsg(d.error ? d.error : ((d.log || []).slice(-1)[0] || 'Done') + (d.restart ? '. Takes effect when Klipper next restarts.' : ''), !!d.error);
+        } catch (e) { pxMsg(String(e.message || e), true); loadPlugins(); }
+    }
+    el('px-add').onclick = async () => {
+        const url = el('px-url').value.trim();
+        if (!url) { pxMsg('Give the repository\'s address.', true); return; }
+        if (!await confirmModal('Add from a repository?', `${url}: third-party code runs with pushraker's access to your printer, and nobody has checked it. Add it only if you trust where it comes from.`, 'Add')) return;
+        pxAct({ action: 'repo', url });
+    };
     el('tb-navin').addEventListener('scroll', tabEdges);
     window.addEventListener('resize', () => { tabEdges(); fitTabs(); });
     (() => {
@@ -1429,6 +1520,7 @@
             if (t && document.querySelector(`.tb-panel[data-panel="${t}"]`)) first = t;
         } catch (e) { /* private window */ }
         showTab(first);
+        if (first === 'plugins') loadPlugins();
     })();
 
     // The big guide cards: Stock notifications', until anything on that
