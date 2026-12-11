@@ -158,6 +158,13 @@ def _dev_dirs() -> List[str]:
     return out
 
 
+# When pushraker doesn't know where to keep downloads (shouldn't happen:
+# the component or the standalone host sets it on start)
+NO_FOLDER = ("pushraker doesn't know where to save downloaded harnesses and "
+             "plugins. Restart pushraker; if this keeps happening, please "
+             "report it with the log")
+
+
 class Registry:
     """What's installed, what's needed, and the loaded modules. One per
     process: the code is the same whichever printer uses it."""
@@ -304,7 +311,7 @@ class Registry:
         if not entry:
             raise RuntimeError(f"No official harness or plugin {ext_id!r}")
         if not self.install_dir:
-            raise RuntimeError("Nowhere to install to")
+            raise RuntimeError(NO_FOLDER)
         folder = KINDS[entry["kind"]]
         got: Dict[str, bytes] = {}
         for name, digest in sorted((entry.get("files") or {}).items()):
@@ -360,7 +367,7 @@ class Registry:
 
     def _write(self, dest: Optional[str], files: Dict[str, bytes]) -> None:
         if not dest:
-            raise RuntimeError("Nowhere to install to")
+            raise RuntimeError(NO_FOLDER)
         parent = os.path.dirname(dest)
         os.makedirs(parent, exist_ok=True)
         tmp = tempfile.mkdtemp(prefix=".part-", dir=parent)
@@ -506,7 +513,7 @@ class Registry:
             raise RuntimeError("The repository is over 5 MB")
         base = self._third_dir()
         if not base:
-            raise RuntimeError("Nowhere to install to")
+            raise RuntimeError(NO_FOLDER)
         with self._lock, tempfile.TemporaryDirectory() as tmp:
             _safe_extract(blob, tmp)
             tops = os.listdir(tmp)
