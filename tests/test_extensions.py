@@ -194,6 +194,33 @@ def run_tests():
         check("ensure(): one that can't be had is skipped (the printer "
               "works without it)", not reg3.installed("firmware_recovery"))
 
+        # Off the printer only: the Python packages a harness needs there
+        ran = []
+        reg10 = ex.Registry(os.path.join(tmp, "ext10"), dev=True)
+        reg10.pip = lambda cmd: ran.append(cmd) or True
+        reg10.catalog = dict(reg10.catalog)
+        reg10.catalog["creality"] = dict(
+            reg10.catalog["creality"], standalone_requires=[
+                {"pip": "nonexistent-pkg>=1", "import": "nonexistent_mod"},
+                {"pip": "json", "import": "json"}])
+        check("on a printer: never", reg10.ensure_requirements(hi) == []
+              and not ran)
+        got = reg10.ensure_requirements(hi, on_printer=False)
+        check("off the printer: what's missing, into the data folder",
+              got == ["nonexistent-pkg>=1"] and len(ran) == 1
+              and ran[0][-3:] == ["--target", reg10.pylib(),
+                                  "nonexistent-pkg>=1"], ran)
+        check("...only for the harnesses this printer uses",
+              reg10.ensure_requirements(u1, on_printer=False) == [])
+        check("the Creality harness asks for aiortc off the printer",
+              {"pip": "aiortc>=1.6", "import": "aiortc"} in
+              ex.load_catalog()["creality"]["standalone_requires"])
+        reg10.pip = lambda cmd: False
+        reg10.ensure_requirements(hi, on_printer=False)
+        n = len(ran)
+        reg10.ensure_requirements(hi, on_printer=False)
+        check("a failed install isn't retried at every ready", len(ran) == n)
+
         # Offline: from a folder at hand, same checksums
         reg4 = ex.Registry(os.path.join(tmp, "ext4"), dev=False)
         reg4.install_files("creality", os.path.join(ROOT, "harnesses",

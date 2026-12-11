@@ -6740,6 +6740,11 @@ class PushNotifications:
         try:
             await self.eventloop.run_in_thread(
                 extensions.REGISTRY.ensure, objs, self._on_printer)
+            if not self._on_printer:
+                # Off the printer, what a harness needs there (the Hi's
+                # WebRTC library): in the background, it can take a while
+                self._spawn(self.eventloop.run_in_thread(
+                    extensions.REGISTRY.ensure_requirements, objs, False))
         except Exception as e:
             logging.warning("[pushraker] harnesses and plugins: %s", e)
         self.printer = printers.detect(objs, self._on_printer)
