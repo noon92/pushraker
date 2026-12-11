@@ -66,13 +66,55 @@ class FakeMoonraker:
         self.objects = ["print_stats", "virtual_sdcard", "toolhead",
                         "extruder", "heater_bed", "idle_timeout",
                         "webhooks"]
+        self.login = False
 
     def app(self):
         app = web.Application()
         app.router.add_get("/websocket", self.h_ws)
         app.router.add_get("/server/files/{path:.+}", self.h_file)
         app.router.add_post("/server/files/upload", self.h_upload)
+        app.router.add_get("/server/info", self.h_info)
+        app.router.add_get("/printer/objects/list", self.h_objects)
+        app.router.add_get("/printer/info", self.h_pinfo)
+        app.router.add_post("/access/login", self.h_login)
+        app.router.add_get("/access/oneshot_token", self.h_oneshot)
         return app
+
+    def authorised(self, request):
+        if not self.login:
+            return True
+        return request.headers.get("X-Api-Key") == "KEY" or \
+            request.headers.get("Authorization") == "Bearer TOKEN" or \
+            request.query.get("token") == "ONESHOT"
+
+    async def h_info(self, request):
+        if not self.authorised(request):
+            return web.json_response({"error": {"message": "Unauthorized"}},
+                                     status=401)
+        return web.json_response({"result": {
+            "klippy_state": "ready", "moonraker_version": "v0.9.3",
+            "components": ["history"]}})
+
+    async def h_objects(self, request):
+        if not self.authorised(request):
+            return web.json_response({}, status=401)
+        return web.json_response({"result": {"objects": self.objects}})
+
+    async def h_pinfo(self, request):
+        return web.json_response({"result": {"hostname": "u1",
+                                             "software_version": "v0.13"}})
+
+    async def h_login(self, request):
+        body = await request.json()
+        if body.get("username") == "naomi" and body.get("password") == "pw":
+            return web.json_response({"result": {"token": "TOKEN"}})
+        return web.json_response({"error": {"message": "Invalid"}},
+                                 status=401)
+
+    async def h_oneshot(self, request):
+        if not self.authorised(request):
+            return web.json_response({}, status=401)
+        return web.json_response({"result": "ONESHOT"})
 
     async def h_file(self, request):
         data = self.files.get(request.match_info["path"])
@@ -88,6 +130,8 @@ class FakeMoonraker:
         return web.json_response({"result": {"item": {"path": f.filename}}})
 
     async def h_ws(self, request):
+        if not self.authorised(request):
+            return web.Response(status=401)
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         self.ws.append(ws)
@@ -148,6 +192,21 @@ class FakeMoonraker:
                                     "params": params})
 
 
+async def add_printer(client, **body):
+    """POST /api/printers, then the job to its end: (status, job)."""
+    r = await client.post("/api/printers", json=body)
+    d = await r.json()
+    if r.status != 200:
+        return r.status, d
+    for _ in range(200):
+        r2 = await client.get("/api/jobs/" + d["job"])
+        j = await r2.json()
+        if j["done"]:
+            return 200, j
+        await asyncio.sleep(0.1)
+    return 0, {}
+
+
 async def wait_for(cond, timeout=5.0):
     end = asyncio.get_event_loop().time() + timeout
     while asyncio.get_event_loop().time() < end:
@@ -179,12 +238,38 @@ async def run_tests():
             text = await r.text()
             check("the printers page", r.status == 200
                   and "Add a printer" in text)
-            r = await client.post("/api/printers", json={
-                "name": "U1 Martha", "url": murl})
+            r = await client.post("/api/probe", json={"address": murl})
             d = await r.json()
-            check("a printer added: connected",
-                  r.status == 200 and d["printer"]["connected"]
-                  and d["printer"]["id"] == "u1-martha", d)
+            check("Test: Moonraker found, no harness for a plain printer",
+                  d["found"] and d["protocol"] == "moonraker"
+                  and not d["harness"] and d["url"] == murl, d)
+            fake.objects.append("print_task_config")
+            r = await client.post("/api/probe", json={"address": murl})
+            d = await r.json()
+            check("Test: a U1 recognised by its objects",
+                  d["harness"] == "snapmaker_u1"
+                  and d["model"] == "Snapmaker U1", d)
+            fake.objects.remove("print_task_config")
+            r = await client.post("/api/probe",
+                                  json={"address": "127.0.0.1:1"})
+            d = await r.json()
+            check("Test: nothing there says so", not d["found"]
+                  and d["error_kind"] == "refused", d)
+            r = await client.post("/api/probe", json={
+                "address": "no-such-printer.invalid"})
+            d = await r.json()
+            check("Test: a name that isn't known: use the IP address",
+                  not d["found"] and "IP address" in d["error"], d)
+            st, j = await add_printer(client, name="U1 Martha",
+                                      address=murl)
+            d = {"printer": j.get("result") or {}}
+            check("a printer added: connected", st == 200
+                  and d["printer"].get("connected")
+                  and d["printer"].get("id") == "u1-martha", j)
+            check("...the steps shown as it goes",
+                  any("Found a Moonraker printer" in x for x in j["lines"])
+                  and any("Connected" in x for x in j["lines"]),
+                  j["lines"])
             p = host.printers["u1-martha"]
             ok = await wait_for(lambda: p.component._ready_once)
             check("Klipper ready reaches the component", ok)
@@ -369,11 +454,31 @@ async def run_tests():
                   "power loss)", ok and boots[-1] is True, boots)
 
             # A second printer: the title switches between them
-            r = await client.post("/api/printers", json={
-                "name": "U1 Martha", "url": murl})
-            d = await r.json()
+            from pushraker import extensions as exts
+            reg = exts.REGISTRY
+            real = (reg.installed, reg.install, reg.requirements_for)
+            reg.installed = lambda i: False
+            reg.install = lambda i, lines: lines.append(f"Checksums OK ({i})")
+            reg.requirements_for = lambda i, lines, force=False: \
+                lines.append(f"Installed aiortc>=1.6 for {i}")
+            try:
+                st, j = await add_printer(client, name="U1 Martha",
+                                          address=murl, harness="creality")
+            finally:
+                reg.installed, reg.install, reg.requirements_for = real
+            check("adding: the harness downloaded with what it needs off "
+                  "the printer, in the console as it goes",
+                  any("Downloading the creality harness" in x
+                      for x in j["lines"])
+                  and any("Checksums OK" in x for x in j["lines"])
+                  and any("aiortc" in x for x in j["lines"]), j["lines"])
+            d = {"printer": j.get("result") or {}}
             check("two printers of the same name get their own ids",
-                  d["printer"]["id"] == "u1-martha-2")
+                  d["printer"].get("id") == "u1-martha-2", j)
+            check("a harness chosen by hand is kept for it",
+                  host.conf["printers"][-1].get("harness") == "creality"
+                  and host.printers["u1-martha-2"].shim.app_args[
+                      "pushraker_harness"] == "creality")
             r = await client.get("/p/u1-martha/")
             page = await r.text()
             check("the page knows both (the title's printer switch)",
@@ -383,9 +488,84 @@ async def run_tests():
             check("a printer removed", r.status == 200
                   and "u1-martha-2" not in host.printers)
 
+            # Scan: the printers on a network
+            from pushraker.standalone import scan as scanmod
+            real_ports = scanmod.MOONRAKER_PORTS
+            scanmod.MOONRAKER_PORTS = (msrv.port,)
+            try:
+                r = await client.post("/api/scan",
+                                      json={"network": "127.0.0.0/30"})
+                jid = (await r.json())["job"]
+                for _ in range(100):
+                    j = await (await client.get("/api/jobs/" + jid)).json()
+                    if j["done"]:
+                        break
+                    await asyncio.sleep(0.1)
+                found = j.get("result") or []
+                check("Scan finds the printer on the network, already added",
+                      [f["address"] for f in found] == ["127.0.0.1"]
+                      and found[0]["added"]
+                      and any("Found" in x for x in j["lines"]), j)
+                r = await client.post("/api/scan",
+                                      json={"network": "10.0.0.0/8"})
+                check("...not a network too big to scan",
+                      r.status == 400 and "at most" in
+                      (await r.json())["error"]["message"])
+            finally:
+                scanmod.MOONRAKER_PORTS = real_ports
+            check("the network to scan: the browser's own",
+                  scanmod.network_guess("192.168.0.199:4665")
+                  == "192.168.0.0/24"
+                  and scanmod.network_guess("pushraker.local:4665") in (
+                      "", scanmod.network_guess("")))
+
+            # A Moonraker that asks for a login
+            fake.login = True
+            r = await client.post("/api/probe", json={"address": murl})
+            d = await r.json()
+            check("Test: a Moonraker asking for a login says so",
+                  d["login"] and "API key" in d["error"], d)
+            r = await client.post("/api/probe", json={"address": murl,
+                                                      "api_key": "nope"})
+            d = await r.json()
+            check("...a wrong API key: refused", d.get("login")
+                  and "refused" in d["error"], d)
+            r = await client.post("/api/probe", json={"address": murl,
+                                                      "api_key": "KEY"})
+            d = await r.json()
+            check("...the right one: found", d["found"]
+                  and not d["login"], d)
+            r = await client.post("/api/probe", json={
+                "address": murl, "username": "naomi", "password": "bad"})
+            d = await r.json()
+            check("...a wrong password: says so", "wrong" in d["error"], d)
+            st, j = await add_printer(client, name="Locked", address=murl,
+                                      username="naomi", password="pw")
+            ok = await wait_for(lambda: "locked" in host.printers
+                                and host.printers["locked"].client
+                                .connected.is_set(), 8)
+            check("...a user's login: added and connected", st == 200
+                  and ok, j)
+            await client.delete("/api/printers/locked")
+            fake.login = False
+
+            # The port
+            r = await client.post("/api/port", json={"port": 80})
+            check("the port: not below 1024", r.status == 400)
+            r = await client.post("/api/port", json={"port": 4666})
+            with open(os.path.join(data, hostmod.CONFIG)) as f:
+                check("the port saved, for the next start",
+                      r.status == 200 and json.load(f)["port"] == 4666)
+            r = await client.get("/api/printers")
+            d = await r.json()
+            check("the printers page lists the harnesses one can choose",
+                  {"snapmaker_u1", "creality"} <= {h["id"] for h in
+                                                    d["harnesses"]}
+                  and d["port"] == 4666)
+
             # Another site's page posting here (CSRF)
             r = await client.post("/api/printers", json={"name": "x",
-                                  "url": murl},
+                                  "address": murl},
                                   headers={"Origin": "http://evil.example"})
             check("a post from another site's page: refused",
                   r.status == 403)

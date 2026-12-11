@@ -354,9 +354,19 @@ def harnesses(objects: Optional[Sequence[str]] = None,
     return tuple(extensions.REGISTRY.harness_classes(objects, on_printer))
 
 
-def detect(objects: Sequence[str], on_printer: bool = True) -> Printer:
-    """The printer behind a Klipper object list: the first installed
-    harness that recognises it, else the generic one."""
+def detect(objects: Sequence[str], on_printer: bool = True,
+           harness: str = "") -> Printer:
+    """The printer behind a Klipper object list: the harness chosen by
+    hand (standalone's add-printer, when the model wasn't recognised),
+    else the first installed harness that recognises it, else the generic
+    one."""
+    if harness:
+        cls = extensions.REGISTRY.harness_class(harness)
+        if cls is not None:
+            try:
+                return cls(objects)
+            except Exception:
+                pass
     for cls in harnesses(objects, on_printer):
         try:
             if cls.matches(objects):
