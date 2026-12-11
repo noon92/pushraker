@@ -73,6 +73,9 @@ python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubuserco
 What the installer (`install.py`) does:
 
 - Finds the running Moonraker and checks the requirements.
+- Asks which printer this is: **Find out automatically** (recommended),
+  Snapmaker U1, Creality Hi, or **any other Klipper printer** (no printer
+  harness). `--harness` answers it ahead of time.
 - Leaves the printer's own Python packages alone.
 - Downloads pushraker from PyPI (sha256 checked) into
   `/mnt/UDISK/pushraker-install`. It never deletes a folder it didn't make.

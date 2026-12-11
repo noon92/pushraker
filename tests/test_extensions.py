@@ -142,6 +142,11 @@ def run_tests():
               reg.module("snapmaker_u1") is None
               and printers.Printer.__name__ == "Printer")
         reg.forget("snapmaker_u1")
+        check("ensure(harnesses=False), the user's 'no harness' choice: "
+              "no printer harness downloaded",
+              reg.ensure(u1, harnesses=False) == [] and not gh.asked)
+        check("...and 'moonraker' as the choice: a plain Klipper printer",
+              type(printers.detect(u1, True, "moonraker")) is printers.Printer)
         lines = []
         done = reg.ensure(u1, log_lines=lines)
         check("ensure() downloads what the printer needs, from this "
@@ -381,6 +386,18 @@ def run_tests():
                   "harnesses/" in n or "plugins/" in n
                   or "snapmaker_u1" in n or "creality" in n.split("/")[-1]
                   for n in names), r.stderr[-400:] or names[:5])
+        import argparse
+        from pushraker import __main__ as cli
+        check("install --harness writes it into [pushraker]",
+              "harness: moonraker" in cli.section_text(argparse.Namespace(
+                  name="X", error_index_url="", harness="moonraker")))
+        check("the Moonraker connection is in the catalogue, not a printer",
+              ex.load_catalog()["moonraker"].get("connection") == "moonraker"
+              and not ex.load_catalog()["moonraker"].get("match"))
+        check("...nor the Moonraker connection (a harness of its own)",
+              not any(n.endswith(("standalone/client.py",
+                                  "standalone/shim.py")) for n in names),
+              [n for n in names if "standalone" in n])
     return _failures
 
 

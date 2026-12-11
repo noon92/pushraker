@@ -389,14 +389,18 @@ class Registry:
 
     def ensure(self, objects: Sequence[str], on_printer: bool = True,
                log_lines: Optional[List[str]] = None,
-               extra: Sequence[str] = ()) -> List[str]:
+               extra: Sequence[str] = (),
+               harnesses: bool = True) -> List[str]:
         """Install the official extensions this printer needs that aren't
         there (or are from another version). Blocking. Returns the ids
         installed; one that fails is logged and skipped (the printer then
-        works as a generic one, without it)."""
+        works as a generic one, without it). harnesses=False: plugins
+        only (the user chose no printer harness)."""
         done = []
         with self._lock:
-            todo = self.missing(objects, on_printer) + [
+            todo = [i for i in self.missing(objects, on_printer)
+                    if harnesses or self.catalog[i].get("kind") != "harness"
+                    ] + [
                 i for i in extra if i in self.catalog
                 and not self.installed(i)]
             for ext_id in list(dict.fromkeys(todo)):

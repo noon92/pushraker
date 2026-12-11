@@ -82,6 +82,10 @@ def parse(argv: List[str]) -> argparse.Namespace:
                         "venv, when Moonraker's Python can't see it)")
     p.add_argument("--name", default="Printer",
                    help="the printer's default name in notifications")
+    p.add_argument("--harness", default="",
+                   help="the printer harness to use (snapmaker_u1, creality, "
+                        "...), or moonraker for none: a plain Klipper "
+                        "printer; default: found from the printer")
     p.add_argument("--error-index-url", default="",
                    help="the printer maker's error-code index, linked from "
                         "fault notifications")
@@ -267,6 +271,8 @@ def section_text(a: argparse.Namespace) -> str:
              f"name: {a.name}"]
     if a.error_index_url:
         lines.append(f"error_index_url: {a.error_index_url}")
+    if getattr(a, "harness", ""):
+        lines.append(f"harness: {a.harness}")
     return "\n".join(lines) + "\n"
 
 
