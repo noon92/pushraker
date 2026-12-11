@@ -27,6 +27,7 @@ import base64
 import hashlib
 import hmac
 import html
+import ipaddress
 import json
 import logging
 import os
@@ -57,6 +58,14 @@ MACROS = os.path.join(PKG, "klipper", MACRO_FILE)
 # Open without the password: the incoming webhooks (they check their own
 # key) and the login page
 OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/hook)$")
+HOOK = re.compile(r"^/p/[^/]+/server/pushraker/hook$")
+# Where to go after logging in: this host's own pages only
+NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+/?)?$")
+# Names this host answers to without being told (standalone.json's
+# "allowed_hosts" adds others, e.g. a reverse proxy's): another name is a
+# DNS rebinding page, not the user
+LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal")
+LOGIN_TRIES = 5            # wrong passwords per address per minute
 
 
 def slug(name: str) -> str:
@@ -135,6 +144,7 @@ class Host:
             self.conf["port"] = port
         self.session: Any = None
         self.printers: Dict[str, Printer] = {}
+        self._tries: Dict[str, List[float]] = {}
 
     # -- settings --
 
@@ -180,12 +190,34 @@ class Host:
             return True
         return self._valid(request.cookies.get(COOKIE, ""))
 
-    def check_password(self, password: str) -> bool:
+    async def check_password(self, password: str) -> bool:
         pw = self.conf.get("password") or {}
         if not pw:
             return True
-        got = hash_password(password, pw["salt"])["hash"]
+        got = (await asyncio.get_event_loop().run_in_executor(
+            None, hash_password, password, pw["salt"]))["hash"]
         return hmac.compare_digest(got, pw["hash"])
+
+    def host_allowed(self, host: str) -> bool:
+        host = host.strip().lower()
+        if host.startswith("["):             # [IPv6]:port
+            name = host[1:host.index("]")] if "]" in host else ""
+        elif host.count(":") == 1:           # name:port
+            name = host.rsplit(":", 1)[0]
+        else:                                # name, or a bare IPv6
+            name = host
+        if not name:
+            return False
+        try:
+            ipaddress.ip_address(name)
+            return True
+        except ValueError:
+            pass
+        if name == "localhost" or "." not in name or \
+                name.endswith(LOCAL_SUFFIXES):
+            return True
+        return name in [str(h).lower() for h in
+                        self.conf.get("allowed_hosts") or []]
 
     # -- printers --
 
@@ -300,6 +332,20 @@ class Host:
 
     @web.middleware
     async def _auth(self, request: web.Request, handler: Any) -> Any:
+        hook = bool(HOOK.match(request.path))
+        if not hook and not self.host_allowed(request.host or ""):
+            return web.Response(status=421, text="Unknown host name: add "
+                                "it to allowed_hosts in standalone.json")
+        if request.method not in ("GET", "HEAD", "OPTIONS") and not hook:
+            # Another site's page posting here (CSRF): browsers say where
+            # a request comes from; programs (curl) send neither header
+            origin = request.headers.get("Origin")
+            site = request.headers.get("Sec-Fetch-Site", "")
+            if site == "cross-site" or (origin and origin != "null" and
+                                        origin.split("://", 1)[-1]
+                                        != request.host):
+                return web.json_response({"error": {
+                    "message": "Refused: from another site"}}, status=403)
         if OPEN.match(request.path) or self.authorised(request):
             return await handler(request)
         if request.path.startswith("/api/") or (
@@ -326,9 +372,18 @@ class Host:
     async def h_login(self, request: web.Request) -> web.Response:
         form = await request.post()
         nxt = str(request.query.get("next") or "/")
-        if not nxt.startswith("/") or nxt.startswith("//"):
+        if not NEXT_RE.match(nxt):
             nxt = "/"
-        if not self.check_password(str(form.get("password") or "")):
+        who = request.remote or ""
+        now = time.monotonic()
+        tries = [t for t in self._tries.get(who, []) if now - t < 60]
+        self._tries[who] = tries
+        if len(tries) >= LOGIN_TRIES:
+            return web.Response(text=LOGIN_HTML.replace(
+                "<!--err-->", "<p class=err>Too many tries: wait a "
+                "minute.</p>"), content_type="text/html", status=429)
+        if not await self.check_password(str(form.get("password") or "")):
+            tries.append(now)
             await asyncio.sleep(1)
             return web.Response(text=LOGIN_HTML.replace(
                 "<!--err-->", "<p class=err>Wrong password.</p>"),
@@ -409,7 +464,9 @@ class Host:
     async def h_password(self, request: web.Request) -> web.Response:
         body = await request.json()
         pw = str(body.get("password") or "")
-        self.conf["password"] = hash_password(pw) if pw else None
+        self.conf["password"] = (await asyncio.get_event_loop()
+                                 .run_in_executor(None, hash_password, pw)) \
+            if pw else None
         self.conf["secret"] = secrets.token_hex(32)
         self.save()
         resp = web.json_response({"password": bool(pw)})

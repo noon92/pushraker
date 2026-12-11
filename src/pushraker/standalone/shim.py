@@ -39,7 +39,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import aiohttp
 
-from .. import discover
+from .. import compat, discover
 from .client import MoonrakerClient, RpcError
 
 log = logging.getLogger(__name__)
@@ -147,6 +147,17 @@ class KlippyAPIs:
                                             {"objects": objects})
             status = r.get("status") or {}
             self.shim.seen_status(status)
+            ps = status.get("print_stats") or {}
+            if ps.get("filename") and ps.get("state") in ("printing",
+                                                          "paused"):
+                # A print job already running (this host just started, or
+                # reconnected): its file too
+                try:
+                    await asyncio.wait_for(self.shim.files.fetch_metadata(
+                        ps["filename"]), META_WAIT)
+                except Exception:
+                    pass
+                self.shim.files.fetch_file(ps["filename"])
             return status
         except Exception:
             if default is not None:
@@ -269,9 +280,22 @@ class FileManager:
     def get_metadata_storage(self) -> Metadata:
         return self.meta
 
+    def local(self, path: str) -> Optional[str]:
+        """Where a file of the printer's gcodes folder goes here, or None
+        for a path that would land outside it (absolute, ../)."""
+        if not path or path.startswith(("/", "\\")) or "\\" in path or \
+                ".." in path.split("/"):
+            return None
+        root = os.path.realpath(self.gcodes)
+        dest = os.path.realpath(os.path.join(root, path))
+        if os.path.commonpath([root, dest]) != root or dest == root:
+            return None
+        return dest
+
     async def fetch_metadata(self, filename: str) -> None:
-        """The file's metadata and thumbnails (small, waited for)."""
-        if not filename or filename in self.meta:
+        """The file's metadata and thumbnails (small, waited for). Again
+        when the file changed on the printer (sliced again, same name)."""
+        if not filename or self.local(filename) is None:
             return
         try:
             meta = await self.shim.client.call("server.files.metadata",
@@ -279,21 +303,29 @@ class FileManager:
         except Exception as e:
             log.info("[pushraker] metadata of %s: %s", filename, e)
             return
+        old = self.meta.get(filename) or {}
+        changed = (old.get("modified"), old.get("size")) != (
+            meta.get("modified"), meta.get("size"))
         self.meta[filename] = meta
+        if not changed and old:
+            return
+        dest = self.local(filename)
+        if dest and os.path.isfile(dest):
+            os.remove(dest)         # the old file: fetched again
         folder = os.path.dirname(filename)
         for th in meta.get("thumbnails") or []:
             rel = str(th.get("relative_path") or "")
-            if not rel or ".." in rel.split("/"):
-                continue
             path = "/".join(p for p in (folder, rel) if p)
-            dest = os.path.join(self.gcodes, path)
+            dest = self.local(path) if rel else None
+            if dest is None:
+                continue
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             await self.shim.client.download(
                 "/server/files/gcodes/" + _quote(path), dest, 4 * 1024 * 1024)
 
     def fetch_file(self, filename: str) -> None:
         """The G-code itself, in the background (it can be large)."""
-        if not filename or ".." in filename.split("/") or \
+        if not filename or self.local(filename) is None or \
                 filename in self._fetching:
             return
         self._fetching[filename] = asyncio.ensure_future(
@@ -301,8 +333,8 @@ class FileManager:
 
     async def _fetch(self, filename: str) -> None:
         try:
-            dest = os.path.join(self.gcodes, filename)
-            if os.path.isfile(dest):
+            dest = self.local(filename)
+            if dest is None or os.path.isfile(dest):
                 return
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             ok = await self.shim.client.download(
@@ -400,6 +432,11 @@ class Shim:
         # finds it further on is the same Klipper, not a restart
         self._ept: Optional[float] = None
         self.same_klipper = False
+        # Klipper ready after the printer was switched off and on (a new
+        # boot): its first ready, for the component (Printer on, power
+        # loss), though this host saw an earlier one
+        self.new_boot = False
+        self._ps: Dict[str, Any] = {}
         self._ready = False
         self._ept_task: Optional[asyncio.Task] = None
         client.notify.update({
@@ -476,17 +513,23 @@ class Shim:
     def printer_boot_id(self) -> str:
         return self._boot
 
-    async def _read_uptime(self) -> None:
+    async def _read_uptime(self) -> bool:
+        """The printer's uptime; True when it booted since the last look
+        (its boot time moved: no boot id over the API)."""
         try:
             r = await self.client.call("machine.proc_stats")
             up = r.get("system_uptime")
-            if up is not None:
-                self._uptime = float(up)
-                self._uptime_at = time.monotonic()
-                # No boot id over the API: the boot's time stands in
-                self._boot = str(int(time.time() - self._uptime) // 60)
+            if up is None:
+                return False
+            self._uptime = float(up)
+            self._uptime_at = time.monotonic()
+            booted = time.time() - self._uptime
+            new = bool(self._boot) and abs(booted - float(self._boot)) > 30
+            if not self._boot or new:
+                self._boot = str(int(booted))
+            return new
         except Exception:
-            pass
+            return False
 
     # -- the absolute address of something on the printer --
 
@@ -494,7 +537,7 @@ class Shim:
         if not url:
             return url
         if "://" not in url:
-            return f"http://{self.client.host}/" + url.lstrip("/")
+            return f"http://{discover.netloc(self.client.host)}/" + url.lstrip("/")
         return discover.local_url(url, self.client.host)
 
     # -- the connection --
@@ -530,15 +573,20 @@ class Shim:
             except Exception:
                 same = False
         self.conn.state = KlippyState.READY
+        was_ready = self._ready
         self._ready = True
-        await self._read_uptime()
+        new_boot = await self._read_uptime() and was_ready
+        if new_boot:
+            same = False
         await self.history.refresh()
         await self.job_queue.refresh()
         self.same_klipper = same
+        self.new_boot = new_boot
         try:
             await self.emit("server:klippy_ready")
         finally:
             self.same_klipper = False
+            self.new_boot = False
         if self._ept_task is None or self._ept_task.done():
             self._ept_task = asyncio.ensure_future(self._track_ept())
 
@@ -577,6 +625,7 @@ class Shim:
 
     def seen_status(self, status: Dict[str, Any]) -> None:
         ps = status.get("print_stats") or {}
+        self._ps.update(ps)
         if "filename" in ps:
             self._filename = str(ps.get("filename") or "")
         if "state" in ps:
@@ -602,6 +651,7 @@ class Shim:
         if "state" in ps and ps.get("state") != self._state:
             await self.history.refresh()
             await self.job_queue.refresh()
+        prev = dict(self._ps)
         self.seen_status(status)
         if "toolhead" in status and "estimated_print_time" in (
                 status.get("toolhead") or {}):
@@ -612,3 +662,24 @@ class Shim:
                 await r
         else:
             await self.emit("server:status_update", status)
+        await self._job_event(prev, dict(self._ps))
+
+    async def _job_event(self, prev: Dict[str, Any],
+                         new: Dict[str, Any]) -> None:
+        """Moonraker's job_state events (print started, paused, resumed,
+        complete, cancelled, error), from print_stats.state as its
+        job_state component works them out."""
+        old, state = prev.get("state"), new.get("state")
+        if not old or not state or old == state:
+            return
+        JobEvent = compat.JobEvent
+        if state == "printing":
+            event = JobEvent.RESUMED if old == "paused" else JobEvent.STARTED
+        else:
+            event = getattr(JobEvent, str(state).upper(), None)
+            if event is None:
+                return
+        if compat.HAS_JOB_EVENT:
+            await self.emit("job_state:state_changed", event, prev, new)
+        else:
+            await self.emit(f"job_state:{event.name.lower()}", prev, new)

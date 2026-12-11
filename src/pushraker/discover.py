@@ -35,6 +35,12 @@ PNG = b"\x89PNG\r\n\x1a\n"
 # is only tried without a camera on 8080.
 LOOPBACK = "127.0.0.1"
 
+
+def netloc(host: str) -> str:
+    """A host for a URL: an IPv6 address in brackets."""
+    return f"[{host}]" if ":" in host and not host.startswith("[") \
+        else host
+
 CANDIDATES: Tuple[Tuple[str, str, str], ...] = (
     ("Camera (port 8080)", "http://127.0.0.1:8080/?action=snapshot",
      ":8080/?action=stream"),
@@ -101,8 +107,8 @@ def discover(known: Iterable[str] = (),
     the printer's address, when pushraker runs elsewhere (standalone)."""
     known = list(known)
     if host != LOOPBACK:
-        candidates = [(n, u.replace(LOOPBACK, host, 1),
-                       st.replace(LOOPBACK, host, 1))
+        candidates = [(n, u.replace(LOOPBACK, netloc(host), 1),
+                       st.replace(LOOPBACK, netloc(host), 1))
                       for n, u, st in candidates]
     found: Dict[str, Dict[str, str]] = {}
     for name, url, stream in candidates:
@@ -147,8 +153,8 @@ def local_url(url: str, printer: str = "127.0.0.1") -> str:
     if printer != "127.0.0.1":
         if host not in ("127.0.0.1", "::1", "localhost"):
             return url
-        netloc = printer + (f":{p.port}" if p.port else "")
-        return urllib.parse.urlunsplit((p.scheme, netloc, p.path, p.query,
+        loc = netloc(printer) + (f":{p.port}" if p.port else "")
+        return urllib.parse.urlunsplit((p.scheme, loc, p.path, p.query,
                                         p.fragment))
     if p.scheme not in ("http", "https") or not host:
         return url
@@ -162,10 +168,10 @@ def local_url(url: str, printer: str = "127.0.0.1") -> str:
         _LOCAL[host] = bool(ips) and all(is_local_ip(ip) for ip in ips)
     if not _LOCAL[host] or host in ("127.0.0.1", "::1", "localhost"):
         return url
-    netloc = "127.0.0.1" + (f":{p.port}" if p.port else "")
+    loc = "127.0.0.1" + (f":{p.port}" if p.port else "")
     if p.username:
-        netloc = p.netloc.rsplit("@", 1)[0] + "@" + netloc
-    return urllib.parse.urlunsplit((p.scheme, netloc, p.path, p.query,
+        loc = p.netloc.rsplit("@", 1)[0] + "@" + loc
+    return urllib.parse.urlunsplit((p.scheme, loc, p.path, p.query,
                                     p.fragment))
 
 
@@ -216,7 +222,7 @@ def page_title(port: int, timeout: float = GET_TIMEOUT,
                host: str = "127.0.0.1") -> Optional[str]:
     """The title of the HTML page at "/" on this port ("" untitled), or
     None when it isn't one."""
-    url = f"http://{host}:{port}/"
+    url = f"http://{netloc(host)}:{port}/"
     if not port_open(url):
         return None
     try:

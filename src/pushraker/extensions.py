@@ -39,6 +39,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -56,7 +57,11 @@ MANIFESTS = {"harness": "harness.json", "plugin": "plugin.json"}
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 RAW_URL = ("https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
            "{folder}/{id}/{file}")
-TIMEOUT = 60.
+TIMEOUT = 15.
+# Ids that can't be an extension's (folders of the install folder)
+RESERVED = {"third_party"}
+# A third-party repository's files, unpacked, at most
+MAX_UNPACKED = 20 * 1024 * 1024
 # A third-party repository's download, at most
 MAX_REPO_BYTES = 5 * 1024 * 1024
 GITHUB_RE = re.compile(
@@ -166,6 +171,11 @@ class Registry:
         self.ref = catalog_ref() if catalog is None else ""
         self._modules: Dict[str, ModuleType] = {}
         self._failed: Dict[str, str] = {}
+        # Installed for an earlier version, and this version's copy
+        # couldn't be downloaded (offline after an upgrade): used anyway
+        self._stale: Dict[str, bool] = {}
+        # One install at a time (standalone: several printers at once)
+        self._lock = threading.RLock()
 
     # -- where things are --
 
@@ -215,7 +225,9 @@ class Registry:
                 if os.path.isdir(d):
                     return d
             d = self._official_dir(ext_id)
-            if d and self._verified(entry, d):
+            if d and (self._verified(entry, d) or (
+                    self._stale.get(ext_id) and os.path.isfile(
+                        os.path.join(d, "__init__.py")))):
                 return d
             return None
         d = self._third_dir(ext_id)
@@ -258,6 +270,11 @@ class Registry:
         """Download an official extension at this version, check every
         file, put it in place. Blocking (network); a failure leaves what
         was there."""
+        with self._lock:
+            self._install(ext_id, log_lines)
+
+    def _install(self, ext_id: str, log_lines: Optional[List[str]] = None
+                 ) -> None:
         lines = log_lines if log_lines is not None else []
         entry = self.catalog.get(ext_id)
         if not entry:
@@ -296,6 +313,7 @@ class Registry:
         lines.append(f"Checksums OK ({len(got)} files)")
         self._write(self._official_dir(ext_id), got)
         self.forget(ext_id)
+        self._stale.pop(ext_id, None)
         lines.append(f"Installed {entry.get('name', ext_id)}")
 
     def install_files(self, ext_id: str, source_dir: str) -> None:
@@ -345,16 +363,26 @@ class Registry:
         installed; one that fails is logged and skipped (the printer then
         works as a generic one, without it)."""
         done = []
-        for ext_id in self.missing(objects, on_printer):
-            lines: List[str] = []
-            try:
-                self.install(ext_id, lines)
-                done.append(ext_id)
-            except Exception as e:
-                self._failed[ext_id] = str(e)
-                log.warning("[pushraker] %s not installed: %s", ext_id, e)
-            if log_lines is not None:
-                log_lines.extend(lines)
+        with self._lock:
+            for ext_id in self.missing(objects, on_printer):
+                lines: List[str] = []
+                try:
+                    self._install(ext_id, lines)
+                    done.append(ext_id)
+                except Exception as e:
+                    d = self._official_dir(ext_id)
+                    if d and os.path.isfile(os.path.join(d, "__init__.py")):
+                        # An earlier version's copy: better than none
+                        self._stale[ext_id] = True
+                        self.forget(ext_id)
+                        log.warning("[pushraker] %s: this version's copy "
+                                    "couldn't be downloaded (%s); using the "
+                                    "one installed before", ext_id, e)
+                    else:
+                        log.warning("[pushraker] %s not installed: %s",
+                                    ext_id, e)
+                if log_lines is not None:
+                    log_lines.extend(lines)
         return done
 
     def install_repo(self, url: str, opener: Any = None) -> List[str]:
@@ -379,7 +407,7 @@ class Registry:
         base = self._third_dir()
         if not base:
             raise RuntimeError("Nowhere to install to")
-        with tempfile.TemporaryDirectory() as tmp:
+        with self._lock, tempfile.TemporaryDirectory() as tmp:
             _safe_extract(blob, tmp)
             tops = os.listdir(tmp)
             root = os.path.join(tmp, tops[0]) if len(tops) == 1 else tmp
@@ -389,6 +417,8 @@ class Registry:
             installed = []
             for folder, man in found:
                 ext_id = man["id"]
+                if ext_id in RESERVED:
+                    raise RuntimeError(f"{ext_id!r} can't be an id")
                 if ext_id in self.catalog:
                     raise RuntimeError(f"{ext_id!r} is an official one's "
                                        "id; not installed")
@@ -408,6 +438,8 @@ class Registry:
             return installed
 
     def remove(self, ext_id: str) -> None:
+        if ext_id in RESERVED:
+            return
         for d in (self._official_dir(ext_id), self._third_dir(ext_id)):
             if d and ext_id and ID_RE.match(ext_id) and os.path.isdir(d):
                 shutil.rmtree(d)
@@ -447,15 +479,21 @@ class Registry:
         self._modules[ext_id] = mod
         return mod
 
-    def harness_classes(self) -> List[type]:
+    def harness_classes(self, objects: Optional[Sequence[str]] = None,
+                        on_printer: bool = True) -> List[type]:
         """The printers the installed harnesses know: third-party first (put
-        there by hand, for this printer), then the official ones."""
-        ids = list(self.third_party()) + [
+        there by hand, for this printer), then the official ones. With
+        `objects`, only those whose manifest matches this printer are
+        loaded (a third-party one's code runs only where it's meant to)."""
+        third = self.third_party()
+        ids = list(third) + [
             i for i, e in self.catalog.items() if e.get("kind") == "harness"]
         out = []
         for ext_id in ids:
-            man = self.catalog.get(ext_id) or self.third_party().get(ext_id)
+            man = self.catalog.get(ext_id) or third.get(ext_id)
             if (man or {}).get("kind") != "harness":
+                continue
+            if objects is not None and not matches(man, objects, on_printer):
                 continue
             mod = self.module(ext_id)
             cls = getattr(mod, "PRINTER", None) if mod else None
@@ -544,9 +582,13 @@ def _find_manifests(root: str) -> List[Tuple[str, Dict[str, Any]]]:
 def _safe_extract(blob: bytes, dest: str) -> None:
     """A repository's tarball, files and folders only, nothing outside
     `dest` (no links, no absolute or ../ paths)."""
+    total = 0
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
         for member in tar.getmembers():
             name = member.name
+            total += max(0, member.size)
+            if total > MAX_UNPACKED:
+                raise RuntimeError("The repository unpacks to over 20 MB")
             if name.startswith("/") or ".." in name.split("/"):
                 raise RuntimeError(f"Unsafe path in the download: {name}")
             if member.isdir():

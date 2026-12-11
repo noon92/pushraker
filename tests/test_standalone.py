@@ -60,6 +60,9 @@ class FakeMoonraker:
         self.ws = []
         self.state = "standby"
         self.ept = 100.0
+        self.uptime = 120.0
+        self.meta_delay = 0.0
+        self.thumb = ".thumbs/benchy-300x300.png"
         self.objects = ["print_stats", "virtual_sdcard", "toolhead",
                         "extruder", "heater_bed", "idle_timeout",
                         "webhooks"]
@@ -124,12 +127,13 @@ class FakeMoonraker:
         if method == "server.job_queue.status":
             return {"queued_jobs": []}
         if method == "server.files.metadata":
+            await asyncio.sleep(self.meta_delay)
             return {"filename": params["filename"], "estimated_time": 600,
+                    "modified": 1.0, "size": 10,
                     "thumbnails": [{"width": 300, "height": 300,
-                                    "relative_path":
-                                    ".thumbs/benchy-300x300.png"}]}
+                                    "relative_path": self.thumb}]}
         if method == "machine.proc_stats":
-            return {"system_uptime": 120.0}
+            return {"system_uptime": self.uptime}
         return {}
 
     async def push(self, method, params):
@@ -236,6 +240,52 @@ async def run_tests():
             check("...and its metadata", p.shim.files.get_metadata_storage()
                   .get("benchy.gcode", {}).get("estimated_time") == 600)
 
+            started = [e for e in p.shim.handlers if "job_state" in e]
+            check("the component listens for print job events",
+                  bool(started), list(p.shim.handlers))
+            events = []
+            for name in started:
+                p.shim.register_event_handler(
+                    name, lambda *a, n=name: events.append(
+                        (n, str(a[0]) if a and not isinstance(a[0], dict)
+                         else n)))
+            await fake.push("notify_status_update", [{
+                "print_stats": {"state": "paused"}}, 3.0])
+            await fake.push("notify_status_update", [{
+                "print_stats": {"state": "printing"}}, 4.0])
+            await fake.push("notify_status_update", [{
+                "print_stats": {"state": "complete"}}, 5.0])
+            ok = await wait_for(lambda: len(events) >= 3)
+            names = [e[1] for e in events]
+            check("print job events from print_stats: paused, resumed, "
+                  "complete", ok and [n.rsplit(":", 1)[-1].lower().replace(
+                      "jobevent.", "") for n in names]
+                  == ["paused", "resumed", "complete"], names)
+            # Updates in order, even when a new job's metadata is slow
+            fake.meta_delay = 0.5
+            await fake.push("notify_status_update", [{
+                "print_stats": {"state": "printing",
+                                "filename": "second.gcode"}}, 6.0])
+            await fake.push("notify_status_update", [{
+                "print_stats": {"state": "error"}}, 7.0])
+            await wait_for(lambda: p.component._status.get(
+                "print_stats", {}).get("filename") == "second.gcode", 3)
+            await asyncio.sleep(0.3)
+            check("status updates reach the component in order",
+                  p.component._status["print_stats"].get("state")
+                  == "error", p.component._status.get("print_stats"))
+            fake.meta_delay = 0.0
+            # A path that would land outside the cache: never written
+            fake.thumb = "/tmp/pushraker-evil.png"
+            fake.files["gcodes//tmp/pushraker-evil.png"] = b"x"
+            await p.shim.files.fetch_metadata("third.gcode")
+            check("paths outside the G-code cache are refused",
+                  p.shim.files.local("/etc/passwd") is None
+                  and p.shim.files.local("a/../../x") is None
+                  and p.shim.files.local("ok/fine.gcode") is not None
+                  and not os.path.exists("/tmp/pushraker-evil.png"))
+            fake.thumb = ".thumbs/benchy-300x300.png"
+
             # Klipper macros: only on request
             r = await client.get("/api/printers/u1-martha/macros")
             m = await r.json()
@@ -279,8 +329,19 @@ async def run_tests():
             # A real restart: Moonraker says so while connected
             await fake.push("notify_klippy_ready", [])
             ok = await wait_for(lambda: len(seen) >= 2)
-            check("Klipper restarting while connected: a restart",
+            check("Klipper restarting while connected: not the same Klipper",
                   ok and seen[-1] is False, seen)
+            # The printer switched off and on while the host kept running
+            boots = []
+            p.shim.register_event_handler(
+                "server:klippy_ready", lambda: boots.append(p.shim.new_boot))
+            fake.uptime = 30.0
+            fake.ept = 5.0
+            for ws in list(fake.ws):
+                await ws.close()
+            ok = await wait_for(lambda: boots, 8)
+            check("the printer booted again: a first ready (Printer on, "
+                  "power loss)", ok and boots[-1] is True, boots)
 
             # A second printer: the title switches between them
             r = await client.post("/api/printers", json={
@@ -296,6 +357,31 @@ async def run_tests():
             r = await client.delete("/api/printers/u1-martha-2")
             check("a printer removed", r.status == 200
                   and "u1-martha-2" not in host.printers)
+
+            # Another site's page posting here (CSRF)
+            r = await client.post("/api/printers", json={"name": "x",
+                                  "url": murl},
+                                  headers={"Origin": "http://evil.example"})
+            check("a post from another site's page: refused",
+                  r.status == 403)
+            r = await client.post(
+                "/p/u1-martha/server/pushraker/extensions",
+                json={"action": "repo", "url": "https://github.com/a/b"},
+                headers={"Sec-Fetch-Site": "cross-site"})
+            check("...also when the browser only says cross-site",
+                  r.status == 403)
+            r = await client.get("/api/printers",
+                                 headers={"Host": "evil.example"})
+            check("a host name that isn't this machine's (DNS rebinding): "
+                  "refused", r.status == 421)
+            r = await client.get("/api/printers",
+                                 headers={"Host": "pushraker.local:4665"})
+            check("...a local name is fine", r.status == 200)
+            r = await client.post("/p/u1-martha/server/pushraker/hook",
+                                  json={"key": "nope"},
+                                  headers={"Origin": "http://elsewhere"})
+            check("incoming webhooks are for other programs: no site check",
+                  r.status == 401)
 
             # The password
             r = await client.post("/api/password", json={"password": "hunter2"})
@@ -315,7 +401,7 @@ async def run_tests():
             r = await client.post("/login", data={"password": "wrong"},
                                   allow_redirects=False)
             check("a wrong password: refused", r.status == 401)
-            r = await client.post("/login?next=//evil.example",
+            r = await client.post("/login?next=/%5Cevil.example",
                                   data={"password": "hunter2"},
                                   allow_redirects=False)
             check("the right one: logged in, never sent off-site",

@@ -459,6 +459,8 @@ SEND_CONNECT_TIMEOUT = 10.
 # (power_loss_env_paths: printers.py)
 PL_WAIT_TIME = 60.
 BOOT_WINDOW = 600.
+# Seconds between tries at a harness or plugin that couldn't be downloaded
+EXT_RETRY = (60, 120, 300, 600, 1800, 3600, 3600, 3600)
 # Printer on: Klipper's first ready this long after boot at most counts as
 # the printer being switched on (BOOT_WINDOW); the boot's ID makes it once
 # per boot, also when Moonraker restarts soon after (the tests swap both)
@@ -1031,6 +1033,8 @@ class PushNotifications:
         # The printer's address as seen from here: its loopback on the
         # printer; standalone, the address the host reaches it by
         self._host = str(app_args.get("pushraker_host") or "127.0.0.1")
+        self._ext_retrying = False
+        self._quiet_ready = False
         if not self._on_printer:
             # This machine's uptime and boot aren't the printer's: the
             # host asks the printer (standalone/shim.py)
@@ -1572,14 +1576,14 @@ class PushNotifications:
                                 convert_local=False)
                         except Exception:
                             if "://" not in snap:
-                                snap = f"http://{self._host}/" + snap.lstrip("/")
+                                snap = f"http://{discover.netloc(self._host)}/" + snap.lstrip("/")
                         snap = await self.eventloop.run_in_thread(
                             discover.local_url, snap, self._host)
                     if not snap and stream:
                         # No snapshot address: a frame from the stream (an
                         # MJPEG stream; RTSP, HLS and WebRTC say they can't)
                         snap = stream if "://" in stream else \
-                            f"http://{self._host}/" + stream.lstrip("/")
+                            f"http://{discover.netloc(self._host)}/" + stream.lstrip("/")
                     cams[str(name)] = {"snapshot": snap, "stream": stream}
         except Exception as e:
             logging.warning("[pushraker] webcams: %s", e)
@@ -6717,7 +6721,10 @@ class PushNotifications:
     # ---- print progress ------------------------------------------------
 
     async def _on_klippy_ready(self) -> None:
-        first_ready = not self._ready_once
+        # Standalone, the printer was switched off and on while this host
+        # kept running: its first ready all the same (standalone/shim.py)
+        first_ready = not self._ready_once or \
+            bool(getattr(self.server, "new_boot", False))
         self._ready_once = True
         # Klipper restarted: its macro variables are back at their defaults
         self.hook_values = {}
@@ -6734,7 +6741,13 @@ class PushNotifications:
                 extensions.REGISTRY.ensure, objs, self._on_printer)
         except Exception as e:
             logging.warning("[pushraker] harnesses and plugins: %s", e)
-        self.printer = printers.detect(objs)
+        self.printer = printers.detect(objs, self._on_printer)
+        if not self._ext_retrying and extensions.REGISTRY.missing(
+                objs, self._on_printer):
+            # Not downloaded (no network yet): tried again in the
+            # background, and the printer picked again when it arrives
+            self._ext_retrying = True
+            self._spawn(self._retry_extensions(list(objs)))
         global EXCEPTION_TEXT_PATHS, _exception_text
         if tuple(self.printer.exception_text_paths) != EXCEPTION_TEXT_PATHS:
             EXCEPTION_TEXT_PATHS = tuple(self.printer.exception_text_paths)
@@ -6870,14 +6883,40 @@ class PushNotifications:
                 self._spawn(self._check_interrupted())
         if first_ready:
             self._spawn(self._check_printer_on())
-        elif getattr(self.server, "same_klipper", False):
+        elif getattr(self.server, "same_klipper", False) or \
+                self._quiet_ready:
             # Standalone, back after losing the connection: Klipper itself
-            # didn't restart (standalone/shim.py)
+            # didn't restart (standalone/shim.py); or the harness arrived
+            # late (_retry_extensions)
             pass
         elif "klipper_restart" in self.rows:
             self._spawn(self._send(
                 "klipper_restart", self._title("klipper_restart"),
                 "The printer is ready again."))
+
+    async def _retry_extensions(self, objs: List[str]) -> None:
+        """A harness or plugin this printer needs that couldn't be
+        downloaded at Klippy ready: tried again, less and less often; once
+        it's here, Klippy ready runs again (no Klipper restarted sent)."""
+        self._ext_retrying = True
+        try:
+            for delay in EXT_RETRY:
+                await asyncio.sleep(delay)
+                done = await self.eventloop.run_in_thread(
+                    extensions.REGISTRY.ensure, objs, self._on_printer)
+                if done and not compat.klippy_shutdown(self.server):
+                    logging.info("[pushraker] downloaded %s: picking the "
+                                 "printer again", ", ".join(done))
+                    self._quiet_ready = True
+                    try:
+                        await self._on_klippy_ready()
+                    finally:
+                        self._quiet_ready = False
+                    return
+                if not extensions.REGISTRY.missing(objs, self._on_printer):
+                    return
+        finally:
+            self._ext_retrying = False
 
     def _chosen_cameras(self) -> Set[str]:
         """The cameras the settings use (the default and per notification):
@@ -6909,7 +6948,7 @@ class PushNotifications:
                     url = await cam.get_snapshot_url(convert_local=False)
                 except Exception:
                     url = snap if "://" in snap else \
-                        f"http://{self._host}/" + snap.lstrip("/")
+                        f"http://{discover.netloc(self._host)}/" + snap.lstrip("/")
                 url = await self.eventloop.run_in_thread(
                     discover.local_url, url, self._host)
                 if not await self.eventloop.run_in_thread(PROBE_IMAGE, url):
