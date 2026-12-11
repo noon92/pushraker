@@ -12,6 +12,8 @@ COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 RUN pip install --no-cache-dir ".[standalone]"
 ENV PUSHRAKER_DATA=/data
+# The port is the docker run -p's to set, not the page's
+ENV PUSHRAKER_DOCKER=1
 VOLUME /data
 EXPOSE 4665
 CMD ["python", "-m", "pushraker", "standalone"]
