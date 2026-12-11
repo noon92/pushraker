@@ -1816,6 +1816,17 @@ async def test_mainsail_link():
     check("...a theme that ships its own navi.json is left alone",
           "belongs to the theme" in msg
           and open(os.path.join(repo2, "navi.json")).read() == "[]\n", msg)
+    # A config folder backed up with git: its repo is left as it is
+    cfg4 = tempfile.mkdtemp(prefix="sidebar_", dir=WORK)
+    git4 = git[:-1] + [cfg4]
+    _sp.run(git4 + ["init", "-q"], check=True)
+    sb.apply(cfg4, True)
+    ex4 = os.path.join(cfg4, ".git", "info", "exclude")
+    check("...a config folder backed up with git: navi.json written, its "
+          "repo's exclude untouched",
+          os.path.exists(os.path.join(cfg4, ".theme", "navi.json"))
+          and "navi.json" not in (open(ex4).read() if os.path.exists(ex4)
+                                  else ""))
 
     # The component: added at Klippy ready, follows the setting
     reset_world()
