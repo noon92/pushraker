@@ -19,7 +19,7 @@ harness, not in the component.
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from .. import extensions, preprint
+from .. import dryers, extensions, preprint
 
 
 class Frame(bytes):
@@ -191,6 +191,11 @@ class Printer:
                     fields[obj] = list(dict.fromkeys(
                         list(fields.get(obj, [])) + list(f)))
             self.status_fields = fields
+        # A filament dryer (pushraker.dryers): its rows only with one
+        if not dryers.find(self.objects):
+            self.rows_unavailable = tuple(self.rows_unavailable) + tuple(
+                r for r in dryers.DRYER_ROWS
+                if r not in self.rows_unavailable)
 
     @property
     def ace_mod(self) -> Any:
