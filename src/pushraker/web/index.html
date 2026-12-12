@@ -3097,6 +3097,12 @@
     const remoteHost = () => (state && state.meta && state.meta.printer_host) || '';
     const viaMoonraker = () => !!remoteHost() || location.pathname.startsWith('/server/pushraker');
     const hostname = () => { const h = remoteHost() || location.hostname; return h.includes(':') ? '[' + h + ']' : h; };
+    // The page's own nginx server (meta.page_port, install --page-port):
+    // its address isn't a web UI, so it's treated like Moonraker's route
+    let pagePort = null;
+    const onPageServer = () => !!pagePort && String(location.port || (location.protocol === 'https:' ? 443 : 80)) === String(pagePort);
+    // Opened from the web UI's own address (its nginx passes /server/ on)
+    const byWebUi = () => !viaMoonraker() && !onPageServer();
     function pageHost(port) {
         return hostname() + (port && port !== 80 ? ':' + port : '');
     }
@@ -3108,22 +3114,22 @@
     function ownAddress() {
         if (!/^https?:$/.test(location.protocol) || !location.hostname) return '';
         if (profilePage) return profileUrl(hostname());
-        if (!viaMoonraker()) return location.protocol + '//' + location.host;
+        if (byWebUi()) return location.protocol + '//' + location.host;
         return 'http://' + pageHost(webPages.length ? webPages[0].port : 0);
     }
     async function fillOptions() {
         if (fillChoices) return fillChoices;
         const out = [];
-        const port = !profilePage && viaMoonraker() && webPages.length ? webPages[0].port : 0;
+        const port = !profilePage && !byWebUi() && webPages.length ? webPages[0].port : 0;
         if (/^https?:$/.test(location.protocol) && location.hostname) {
             if (profilePage) {
                 const url = profileUrl(hostname());
                 out.push({ url, html: `${esc(profilePage.name)}: <code>${esc(shown(url))}</code><small>This printer's web page</small>` });
                 const mine = location.protocol + '//' + location.host;
-                if (!viaMoonraker() && shown(mine) !== shown(url)) {
+                if (byWebUi() && shown(mine) !== shown(url)) {
                     out.push({ url: mine, html: `This browser's address: <code>${esc(location.host)}</code>` });
                 }
-            } else if (!viaMoonraker()) {
+            } else if (byWebUi()) {
                 out.push({ url: location.protocol + '//' + location.host, html:
                     `This browser's address: <code>${esc(location.host)}</code><small>Works wherever this address works for you</small>` });
             } else if (webPages.length) {
@@ -3741,6 +3747,7 @@
         const firstSetup = !data.enabled && !(data.destinations || []).length;
         webPages = (data.meta && data.meta.web_pages) || [];
         profilePage = (data.meta && data.meta.web_page) || null;
+        pagePort = (data.meta && data.meta.page_port) || null;
         fillChoices = null;
         el('nt-printer-url').placeholder = profilePage && location.hostname ? profileUrl(hostname()) : 'http://u1.home';
         // First setup, or a backup from another printer model restored
