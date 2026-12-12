@@ -12,8 +12,9 @@ component: drying done, a new fault, humidity over the limit, connection
 lost and back. Nothing here talks to Moonraker or Klipper, so the logic is
 tested on its own (tests/test_pushraker.py, test_dryer).
 
-Supported: the Flashforge VDS through ff-vds
-(https://github.com/DIEHARDave/ff-vds), Klipper object ff_vds.
+The adapters come from plugins (find): the Flashforge VDS through ff-vds
+(plugins/ff_vds), the Qidi Box's dryer through Happy Hare
+(plugins/happy_hare).
 """
 
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -41,63 +42,40 @@ def _num(v: Any) -> Optional[float]:
         return None
 
 
-class FFVDS:
-    """The Flashforge VDS through ff-vds: Klipper object ff_vds with
-    connected, comm_fault, bootloader, error and chamber_a / chamber_b
-    (state, drying, paused, remaining_minutes, temperature, humidity,
-    faults, fault_codes)."""
-    object = "ff_vds"
-    name = "VDS"
-    fields = ["connected", "comm_fault", "bootloader", "error",
-              "chamber_a", "chamber_b"]
-    # ff-vds' fault names (VDS status v7..v10), as said in a notification
-    FAULTS = {"humidity_sensor": "humidity sensor fault",
-              "thermistor": "thermistor fault",
-              "over_temperature": "over temperature",
-              "fan": "fan fault"}
-
-    def chambers(self, st: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-        out: Dict[str, Dict[str, Any]] = {}
-        for key, name in (("chamber_a", "A"), ("chamber_b", "B")):
-            ch = st.get(key)
-            if not isinstance(ch, dict):
-                continue
-            names = [str(f) for f in ch.get("faults") or []]
-            codes = [str(c) for c in ch.get("fault_codes") or []]
-            minutes = _num(ch.get("remaining_minutes"))
-            out[name] = {
-                "drying": bool(ch.get("drying")),
-                "paused": bool(ch.get("paused")),
-                "minutes": int(minutes) if minutes is not None else None,
-                "temperature": _num(ch.get("temperature")),
-                "humidity": _num(ch.get("humidity")),
-                "faults": [(self.FAULTS.get(f, f.replace("_", " ")),
-                            codes[i] if i < len(codes) else "")
-                           for i, f in enumerate(names)],
-            }
-        return out
-
-    def connected(self, st: Dict[str, Any]) -> Optional[bool]:
-        """True: answering; False: not; None: not known yet."""
-        if st.get("connected") is None:
-            return None
-        return bool(st.get("connected")) and not st.get("comm_fault") \
-            and not st.get("bootloader")
-
-    def error(self, st: Dict[str, Any]) -> str:
-        if st.get("comm_fault"):
-            return "it reports a communication fault"
-        if st.get("bootloader"):
-            return "it is in its bootloader"
-        return str(st.get("error") or "")
-
-
-ADAPTERS = (FFVDS(),)
-
-
 def find(objects: Sequence[str]) -> List[Any]:
-    """The dryers Klipper has (its object list)."""
-    return [a for a in ADAPTERS if a.object in objects]
+    """The dryers this printer has: each plugin that knows a dryer
+    (dryer_adapters(objects) -> adapters; plugins/ff_vds, the Qidi Box's in
+    plugins/happy_hare) gives one adapter per dryer.
+
+    An adapter: name (said in notifications), object (its main Klipper
+    object), objects ({object: fields} to subscribe to; default {object:
+    fields}), view(status) (what chambers/connected/error read; default
+    the main object's status), chambers(st) -> {chamber name ("" for a
+    dryer with one): {drying, paused, minutes, temperature, humidity,
+    faults: [(fault, code)], finished (True: the dryer says it ended by
+    itself)}}, connected(st) (True / False / None), error(st)."""
+    from . import extensions
+    out: List[Any] = []
+    for ext_id in extensions.REGISTRY.plugin_ids():
+        mod = extensions.active(ext_id, objects)
+        if mod is not None and hasattr(mod, "dryer_adapters"):
+            try:
+                out += list(mod.dryer_adapters(objects))
+            except Exception:
+                continue
+    return out
+
+
+def subscriptions(adapter: Any) -> Dict[str, Any]:
+    return dict(getattr(adapter, "objects", None)
+                or {adapter.object: list(adapter.fields)})
+
+
+def reading(adapter: Any, status: Dict[str, Any]) -> Dict[str, Any]:
+    """What an adapter reads, from every object's status."""
+    if hasattr(adapter, "view"):
+        return adapter.view(status)
+    return status.get(adapter.object) or {}
 
 
 class DryerWatch:
@@ -141,8 +119,9 @@ class DryerWatch:
                     hum is not None and hum >= humid_limit
                 continue
             if was["drying"] and not now["drying"] and not now["paused"] \
-                    and was["minutes"] is not None \
-                    and was["minutes"] <= DONE_MINUTES:
+                    and (now.get("finished") or (
+                        was["minutes"] is not None
+                        and was["minutes"] <= DONE_MINUTES)):
                 events.append(("done", name, now))
             for fault, code in now["faults"]:
                 if fault not in seen:

@@ -5281,7 +5281,8 @@ async def test_dryer():
     finally:
         dr.LOST_WAIT = real_wait
     STATE.pop("ff_vds", None)
-    a = dr.FFVDS()
+    from pushraker import extensions
+    a = extensions.REGISTRY.module("ff_vds").FFVDS()
     check("the adapter: ff-vds' fault names said in words, codes kept",
           a.chambers({"chamber_a": ch(faults=["humidity_sensor", "fan"],
                                       codes=["E002", "E005"])})["A"]
@@ -5289,6 +5290,45 @@ async def test_dryer():
                          ("fan fault", "E005")]
           and a.connected({}) is None and a.connected(
               {"connected": True, "bootloader": True}) is False)
+
+    # The Qidi Box's dryer (Happy Hare): one chamber, done when it says so
+    reset_world()
+    STATE.update({
+        "mmu": {"drying": [None], "drying_state": ["", "", "", ""],
+                "gate": -1, "num_gates": 4},
+        "mmu_machine": {"num_units": 1, "unit_0": {
+            "name": "unit0", "display_name": "QIDI-0", "num_gates": 4,
+            "first_gate": 0,
+            "filament_heater": "heater_generic unit0_heater"}},
+        "heater_generic unit0_heater": {"temperature": 25., "target": 0.},
+        "aht10 unit0_Env": {"temperature": 25., "humidity": 35.}})
+    log.clear()
+    server, c = make({}, {rid: [("ntfy", ntfy, False)]
+                          for rid in dr.DRYER_ROWS})
+    await server.handlers["server:klippy_ready"]()
+    check("Happy Hare's dryer: watched, its rows offered",
+          len(c._dryers) == 1
+          and not set(dr.DRYER_ROWS) & set(c.printer.rows_unavailable),
+          (c._dryers, c.printer.rows_unavailable))
+
+    async def box(**kw):
+        for k, v in kw.items():
+            c._status.setdefault(k, {}).update(v)
+        await c._on_status_update(kw, 0.)
+        await asyncio.sleep(0.3)
+    await box(mmu={"drying": [{"temp": 60., "time": 720.}],
+                   "drying_state": ["active"] * 4},
+              **{"heater_generic unit0_heater": {"temperature": 60.},
+                 "aht10 unit0_Env": {"humidity": 20.}})
+    await box(mmu={"drying": [None], "drying_state": ["complete"] * 4})
+    done = [e for e in log if "done drying" in e["title"]]
+    check("...done drying when Happy Hare says complete, no chamber said",
+          len(done) == 1 and done[0]["title"] == "💨 U1 QIDI-0 done drying"
+          and done[0]["body"] == "60 °C, 20 % humidity.",
+          [(e["title"], e["body"]) for e in log])
+    for t in list(c._tasks):
+        t.cancel()
+    reset_world()
 
 
 async def test_driver_hot():
