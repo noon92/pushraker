@@ -902,40 +902,42 @@ rest_command:
 
 ## Backup
 
-**Backup ▴** at the bottom of the **General** tab puts the saved settings in a file
-(`pushraker-backup-<printer>-<date>.json`): servers, topics, email and
-webhook settings, every notification (on/off, push and email, priority,
-templates) and the custom notifications. Save & Apply first to include
-changes on the page.
+**Pushraker › Backup & Reset**. **Backup ▾** puts saved settings in a
+file: choose the printers (when there's more than one) and what goes in:
 
-- **Download**: to this device.
-- **Send by push**: as a file, by ntfy, Telegram or Discord. Pushover can
-  only send pictures and Gotify no files: greyed out. A self-hosted ntfy
-  server needs attachments turned on (`attachment-cache-dir`).
-- **Send by email**: to the address you enter (the email settings' first
-  address to start with), with the email settings, even with email
-  notifications off.
+- **General settings**: name, camera, time zone and the rest.
+- **Stock notifications**: which are on, where they go, priority,
+  templates and their settings.
+- **Custom notifications**.
+- **Destinations**: all of them.
 
-Never in a backup: tokens, passwords and the webhook URL (what
-`pushraker.secrets` holds; a webhook URL usually has a token in it). They
-never leave the printer. Restoring on another printer, or after a reset,
-needs them entered again.
+Then **Download**, **Send by push** (ntfy, Telegram or Discord; Pushover
+and Gotify can't send files) or **Send by email**. Save & Apply first to
+include changes on the page.
+
+Never in a backup: tokens, passwords and webhook URLs. Restoring on
+another pushraker, or after a reset, needs them entered again.
 A topic on the public ntfy.sh server is in it: anyone with the file can
 read that topic.
 
-**Reset…** puts chosen parts back to how pushraker came, on the page:
-the destinations (all of them, with their logins and tokens; standalone,
-they're every printer's and aren't reset from one printer), stock notifications
-(which are on, push and email, priority, templates and their own
-settings), custom notifications (all deleted), or all settings (those,
-and the main switch, printer name, cameras and time zone). What else you
-changed on the page stays. Nothing is saved until you click Save & Apply;
-that is also when the tokens and passwords are removed.
+**Restore / Import…** opens a backup (any version) and lists the printers
+in it. Choose which printer here each one goes onto, or Don't restore. A
+backup from another model gets a warning: some settings won't work
+there. Restore works after a 5-second countdown and happens at once (no
+Save & Apply). Tokens, passwords and webhook URLs stay as they are; a
+restored destination with none here is switched off until you enter them.
+
+## Reset
+
+**Reset…** puts the chosen parts of the chosen printers (general
+settings, stock notifications, custom notifications), and/or every
+destination with its tokens and passwords, back to how pushraker came.
+It works after a 5-second countdown and happens at once.
 
 **One notification** can go in a file of its own: **Export ▴** in its
 editor (Download, Send by push, Send by email; what's in the editor, with
 a warning when that includes unsaved changes; never addresses, tokens,
-server settings or its topic), and **Restore / Import…** under Backup,
+server settings or its topic), and **Restore / Import…** under Pushraker › Backup & Reset,
 which takes a notification file as well as a backup. Importing says
 what the file is and what doesn't fit this printer (older or newer
 pushraker, another printer model, a notification this printer can't send,
