@@ -108,6 +108,7 @@ except Exception as e:
 from . import compat
 from . import discover
 from . import dryers
+from . import webpage
 from . import thumbs
 from . import gmeta
 from . import preprint
@@ -1085,6 +1086,8 @@ class PushNotifications:
                                           "updates.json")
         # ...and, while it's sent, the updates with links to their changes
         self._update_links: List[Dict[str, Any]] = []
+        # Where `python -m pushraker install` records the page's own server
+        self._page_record_dir = data_path
         # CodeMirror, when installed: <data>/pushraker/codemirror/
         self._cm_dir = os.path.join(data_path, "pushraker", "codemirror")
         # Thumbnails read from G-code headers Moonraker didn't parse
@@ -1869,7 +1872,11 @@ class PushNotifications:
             "url": tpl, "name": str(getattr(self.printer, "web_page_name",
                                             "") or "Web UI")} \
             if "{host}" in tpl else None
-        out["meta"]["web_pages"] = list(self._web_pages)
+        out["meta"]["web_pages"] = [p for p in self._web_pages
+                                    if p.get("port") != self._page_port()]
+        # The page's own nginx server (python -m pushraker install
+        # --page-port): not a web UI, so not the Printer URL
+        out["meta"]["page_port"] = self._page_port()
         # Off the printer: the printer's own address, for Fill in (this
         # page's address is the machine pushraker runs on, not the printer)
         out["meta"]["printer_host"] = "" if self._on_printer else self._host
@@ -1881,6 +1888,13 @@ class PushNotifications:
                 if self.printer is not None else []
         except Exception:
             out["meta"]["plugin_suggest"] = []
+
+    def _page_port(self) -> Optional[int]:
+        """The page's own nginx server (install --page-port), if any."""
+        if not self._on_printer:
+            return None
+        port = webpage.load_record(self._page_record_dir).get("port")
+        return port if isinstance(port, int) else None
 
     async def _refresh(self) -> None:
         """Before answering the page: pick up a hand edit (and apply it,
