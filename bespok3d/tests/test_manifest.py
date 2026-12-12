@@ -31,7 +31,7 @@ def test_every_placed_file_exists():
 
 def test_the_macro_file_is_the_package_s_own():
     assert read(PLUGIN, "files", "cfg", "klipper", "pushraker.cfg") == read(
-        REPO, "src", "pushraker", "klipper", "pushraker.cfg")
+        REPO, "harnesses", "moonraker", "pushraker.cfg")
 
 
 def test_permissions_cover_every_class_and_restart():
@@ -84,7 +84,7 @@ def test_component_and_extra_names():
 
 
 def test_the_hook_macros_match_the_prefixes():
-    macros = read(REPO, "src", "pushraker", "klipper", "pushraker.cfg")
+    macros = read(REPO, "harnesses", "moonraker", "pushraker.cfg")
     extra = read(PLUGIN, "files", "klipper", "pushraker_print_hooks.py")
     for macro, prefix in (("_PRINT_END_NTFY", "_PRINT_END_"),
                           ("_CANCEL_PRINT_NTFY", "_CANCEL_PRINT_")):

@@ -240,6 +240,19 @@ class Registry:
                 out[ext_id] = man
         return out
 
+    def macro_file(self) -> str:
+        """The print-end macros (pushraker.cfg) for a Klipper printer: a
+        file of the Moonraker connector's, which is downloaded first when
+        it isn't here (blocking)."""
+        d = self.location("moonraker")
+        if d is None:
+            self.install("moonraker", [])
+            d = self.location("moonraker")
+        if d is None or not os.path.isfile(os.path.join(d, "pushraker.cfg")):
+            raise RuntimeError("The Moonraker connector isn't here, and "
+                               "couldn't be downloaded")
+        return os.path.join(d, "pushraker.cfg")
+
     def location(self, ext_id: str) -> Optional[str]:
         """The folder an extension loads from, or None when it isn't
         there (or an official one's files don't match this version's
