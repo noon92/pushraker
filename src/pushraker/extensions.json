@@ -31,15 +31,15 @@
    "description": "Klipper printers, through Moonraker: the connection pushraker uses off the printer.",
    "files": {
     "__init__.py": "39fc4bb8233779457208d670e5e90006e0110f3f8531560d4121cc6bf2d4dc19",
-    "client.py": "76cceb3e6dbde9c1b19ee3d2205f83358ef0d6e0435205d96c80714a2549bb67",
+    "client.py": "76d7151746a0593278b5a93fec47b4db08b874dbc3df253aaa355f185bd7a655",
     "harness.json": "0e30cb5279b2d1cc00ed17a2cdbc61511adcb63f80d3ddd326133a9ea35b3944",
-    "shim.py": "3571d47c16874c493a274e1165ce746d875bcdbcea99aac8b73a8014d4afb3e2"
+    "shim.py": "999dd9fc83009163720e354efe865035aa5cce3415743588fd4e8dbb649c7006"
    },
    "id": "moonraker",
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 41045
+   "size": 43023
   },
   {
    "connection": "moonraker",
