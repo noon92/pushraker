@@ -398,6 +398,11 @@ async def start_job(server, filename="Benchy.gcode"):
         JobEvent.STARTED, {}, STATE["print_stats"])
 
 
+def push_dest(provider="ntfy", **kw):
+    """Settings with one push destination (and nothing else to send to)."""
+    return [dict(pn.cfgmod.new_destination(provider, "push"), **kw)]
+
+
 def reset_world():
     STATE.clear()
     STATE.update(print_stats={}, virtual_sdcard={}, print_task_config={},
@@ -2022,16 +2027,23 @@ async def test_file_mode():
     Klippy.get_object_list = real_list
     del STATE["gcode_macro _NTFY_HOOKS"]
     # A hand edit: picked up by the watcher
-    with open(os.path.join(WORK, "data", "config", "pushraker.conf"), "a") as f:
-        f.write("name: Edited\n")
+    conf_path = os.path.join(WORK, "data", "config", "pushraker.conf")
+
+    def hand_edit(line):
+        # Into [pushraker] (the destinations' sections follow it)
+        text = open(conf_path).read()
+        with open(conf_path, "w") as f:
+            f.write(re.sub(r"\nname: .*\n", f"\n{line}\n", text, count=1))
+    hand_edit("name: Edited")
     os.utime(os.path.join(WORK, "data", "config", "pushraker.conf"), None)
     pn.SETTINGS_POLL = 0.1
     await asyncio.sleep(0.5)
     check("a hand edit to pushraker.conf is applied", c.name == "Edited",
           c.name)
     # A hand edit seen first by the page is applied too, not just shown
-    with open(os.path.join(WORK, "data", "config", "pushraker.conf"), "a") as f:
-        f.write("name: Edited2\n")
+    text = open(conf_path).read()
+    with open(conf_path, "w") as f:
+        f.write(text.replace("name: Edited\n", "name: Edited2\n", 1))
     os.utime(os.path.join(WORK, "data", "config", "pushraker.conf"), None)
     pn.SETTINGS_POLL = 20.
     view = await server.endpoints["/server/pushraker/config"](
@@ -2040,7 +2052,8 @@ async def test_file_mode():
           view["name"] == "Edited2" and c.name == "Edited2", c.name)
     pn.SETTINGS_POLL = 0.1
     # A hand edit that doesn't validate keeps the last applied settings
-    with open(os.path.join(WORK, "data", "config", "pushraker.conf"), "a") as f:
+    # (the destination's section is the file's last)
+    with open(conf_path, "a") as f:
         f.write("server: ftp://nope\n")
     await asyncio.sleep(0.4)
     view = await server.endpoints["/server/pushraker/config"](
@@ -2078,16 +2091,22 @@ async def test_file_mode():
                                     topic="u1", camera="")))
         check("test endpoint: sends to the push service, reports lines",
               res["ok"] and sent and sent[0][0] == "🔔 Edited2 test"
-              and any(l.startswith("Sent to https://ntfy.example.com/u1")
+              and any(l.startswith("Sent to ")
+                      and "https://ntfy.example.com/u1" in l
                       for l in res["lines"])
               and res["lines"][-1] == "Test notification sent.", res)
         # Backup: the saved settings, no secrets; downloaded or sent
-        saved_s = dict(c.settings, server="https://ntfy.example.com",
-                       provider="ntfy", topic="u1", secret="tok123", email_password="pw456",
-                       webhook_url="https://hook.example.com/abc789",
-                       secret_for="x", email_host="smtp.example.com",
-                       email_from="u1@example.com",
-                       email_to="me@example.com", email_enabled=False)
+        nd = pn.cfgmod.new_destination
+        saved_s = dict(c.settings, destinations=[
+            dict(nd("ntfy", "push"), server="https://ntfy.example.com", auth="token",
+                 topic="u1", secret="tok123",
+                 secret_for="ntfy|ntfy.example.com"),
+            dict(nd("email", "email"), email_password="pw456",
+                 email_host="smtp.example.com", email_from="u1@example.com",
+                 email_to="me@example.com", enabled=False),
+            dict(nd("webhook", "webhook"),
+                 webhook_url="https://hook.example.com/abc789",
+                 enabled=False)])
         c.settings = saved_s
         c.store.changed = lambda: False
         bk = await server.endpoints["/server/pushraker/backup"](
@@ -2096,7 +2115,8 @@ async def test_file_mode():
         check("backup: the saved settings, without tokens, passwords or "
               "the webhook URL",
               bk["backup"]["pushraker_backup"] == 1
-              and bk["backup"]["settings"]["topic"] == saved_s["topic"]
+              and bk["backup"]["settings"]["destinations"][0]["topic"]
+              == "u1"
               and "custom" in bk["backup"]["settings"]
               and bk["name"].startswith("pushraker-backup-")
               and bk["name"].endswith(".json")
@@ -2134,59 +2154,53 @@ async def test_file_mode():
               in notes["notes"], notes["notes"])
         # Reset…: sections back to a new install's, with their secrets
         rs = await server.endpoints["/server/pushraker/backup"](
-            WebRequest("POST", {"how": "reset", "sections": ["email"]}))
-        check("reset email: its settings and password, nothing else",
-              rs["forget"] == ["email_password"]
-              and rs["view"]["email_host"] == ""
-              and rs["view"]["has_email_password"] is False
-              and rs["view"]["topic"] == saved_s["topic"]
-              and rs["view"]["has_secret"] is True, (rs["forget"],))
+            WebRequest("POST", {"how": "reset", "sections": ["destinations"]}))
+        check("reset destinations: every one, with its secrets, nothing "
+              "else", rs["forget"] == [] and rs["view"]["destinations"] == []
+              and rs["view"]["rows"] == saved_s["rows"], rs["forget"])
         rs = await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "reset", "sections": ["all"]}))
         fresh = pn.cfgmod.defaults(c.store.default_name, c.store.unavailable)
-        check("reset all: a new install's settings, every secret dropped",
-              sorted(rs["forget"]) == sorted(pn.cfgmod.SECRET_FIELDS)
-              and rs["view"]["topic"] == fresh["topic"]
-              and rs["view"]["rows"] == fresh["rows"]
-              and rs["view"]["has_secret"] is False, rs["forget"])
+        check("reset all: a new install's settings, every destination gone",
+              rs["view"]["destinations"] == []
+              and rs["view"]["rows"] == fresh["rows"], rs["forget"])
         out, gone, _keys = pn.cfgmod.reset(
             dict(saved_s, custom=[{"name": "x"}], bed_cool_temp=55), fresh,
-            ["stock", "custom", "webhook"])
-        check("reset stock, custom and webhook",
+            ["stock", "custom"])
+        check("reset stock and custom: the destinations stay",
               out["custom"] == [] and out["bed_cool_temp"] == 40
-              and gone == ["webhook_url"] and out["webhook_url"] == ""
-              and out["secret"] == "tok123"
-              and out["topic"] == saved_s["topic"], gone)
+              and gone == [] and out["destinations"][0]["secret"] == "tok123",
+              gone)
         for bad in ([], ["nope"], "all", None):
             try:
                 pn.cfgmod.reset(saved_s, fresh, bad)
                 check(f"reset refuses {bad!r}", False)
             except pn.cfgmod.ConfigError:
                 pass
-        stored = pn.cfgmod.validate(
-            {"enabled": False, "secret": "tok123", "email_password": "pw456"},
-            dict(saved_s, secret="", email_password="", secret_for="",
-                 email_password_for=""), c.env)
+        stored = pn.cfgmod.validate({"enabled": False}, saved_s, c.env)
         kept = pn.cfgmod.validate({"enabled": False}, stored, c.env)
+        page = [dict(d, secret="", email_password="", webhook_url="")
+                for d in stored["destinations"]]
+        page[1]["forget"] = ["email_password", "nonsense"]
         dropped = pn.cfgmod.validate(
-            {"enabled": False, "forget": ["email_password", "nonsense"]},
-            stored, c.env)
+            {"enabled": False, "destinations": page}, stored, c.env)
+        dd = {d["id"]: d for d in dropped["destinations"]}
         check("saving after a reset drops that secret, not the others",
-              kept["email_password"] == "pw456"
-              and dropped["email_password"] == ""
-              and dropped["email_password_for"] == ""
-              and dropped["secret"] == kept["secret"]
-              and dropped["webhook_url"] == saved_s["webhook_url"],
-              (dropped["email_password"], dropped["secret"]))
+              kept["destinations"][1]["email_password"] == "pw456"
+              and dd["email"]["email_password"] == ""
+              and dd["email"]["email_password_for"] == ""
+              and dd["push"]["secret"] == "tok123"
+              and dd["webhook"]["webhook_url"]
+              == "https://hook.example.com/abc789", dd)
         back = await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "restore", "backup": bk["backup"]}))
         check("restore: the backup's settings, checked, for the page; the "
               "secrets' marks are this printer's",
-              back["view"]["topic"] == saved_s["topic"]
-              and "has_secret" in back["view"]
+              back["view"]["destinations"][0]["topic"] == "u1"
+              and back["view"]["destinations"][0]["has_secret"]
               and not any(x in json.dumps(back["view"]) for x in
                           ("tok123", "pw456", "abc789"))
-              and "meta" in back["view"], back["view"].get("topic"))
+              and "meta" in back["view"], back["view"].get("destinations"))
         evil = json.loads(json.dumps(bk["backup"]))
         evil["settings"]["bed_cool_temp"] = '"><img src=x onerror=alert(1)>'
         try:
@@ -2210,9 +2224,10 @@ async def test_file_mode():
         check("backup by email to the address given, email notifications "
               "off",
               res["sent"] == "other@example.com" and sent, (res, sent))
-        targets = pn.cfgmod.backup_targets(
-            dict(saved_s, provider="gotify",
-                 gotify_server="https://g.example.com"))
+        targets = pn.cfgmod.backup_targets(dict(saved_s, destinations=[
+            dict(saved_s["destinations"][0], type="gotify",
+                 gotify_server="https://g.example.com",
+                 secret="AbCdEf123456789")] + saved_s["destinations"][1:]))
         check("backup: Gotify can't send it",
               targets["push"] == "Gotify can't send files"
               and targets["email"] == ""
@@ -2302,8 +2317,10 @@ async def test_generic_printer():
     STATE["print_stats"] = ps("standby")
     await server.handlers["server:klippy_ready"]()
     check("older settings moved over at first start",
-          c.settings["name"] == "Martha" and c.settings["topic"] == "u1x"
-          and c.settings["secret"] == "tk_x" and "started" in c.rows,
+          c.settings["name"] == "Martha"
+          and c.settings["destinations"][0]["topic"] == "u1x"
+          and c.settings["destinations"][0]["secret"] == "tk_x"
+          and "started" in c.rows,
           (c.settings["name"], sorted(c.rows)[:3]))
     for t in list(c._tasks):
         t.cancel()
@@ -3011,10 +3028,11 @@ async def test_notification_files():
         del c.store.changed
         # Sent by push / email, the backup's way
         pn.apprise.Apprise = FakeAp
-        c.settings = dict(c.settings, server="https://ntfy.example.com",
-                          provider="ntfy", topic="t", email_enabled=False,
-                          email_host="smtp.example.com",
-                          email_from="a@example.com", email_to="b@example.com")
+        c.settings = dict(c.settings, destinations=push_dest(
+            server="https://ntfy.example.com", topic="t") + [dict(
+                pn.cfgmod.new_destination("email", "email"), enabled=False,
+                email_host="smtp.example.com", email_from="a@example.com",
+                email_to="b@example.com")])
         c.store.changed = lambda: False
         res = await call("notification", via="push",
                          notification=stock("complete"))
@@ -3105,15 +3123,18 @@ async def test_review_fixes():
     bk = (await ep(WebRequest("POST", {"how": "download"})))["backup"]
     same = await ep(WebRequest("POST", {"how": "restore", "backup": bk}))
     check("restore, the same host: the token stays",
-          same["view"]["has_secret"] is True, same["view"]["has_secret"])
+          same["view"]["destinations"][0]["has_secret"] is True,
+          same["view"]["destinations"])
     other = json.loads(json.dumps(bk))
-    other["settings"]["server"] = "https://evil.example.net"
+    other["settings"]["destinations"][0]["server"] = \
+        "https://evil.example.net"
     got = await ep(WebRequest("POST", {"how": "restore", "backup": other}))
-    check("restore, another host: its server, without the token",
-          got["view"]["server"] == "https://evil.example.net"
-          and got["view"]["has_secret"] is False, got["view"]["has_secret"])
+    gd = got["view"]["destinations"][0]
+    check("restore, another host: its server, without the token, off",
+          gd["server"] == "https://evil.example.net"
+          and gd["has_secret"] is False and not gd["enabled"], gd)
     check("...and the token here is untouched until Save",
-          c.settings["secret"] == "tk_mine")
+          c.settings["destinations"][0]["secret"] == "tk_mine")
     for t in list(c._tasks):
         t.cancel()
     # JPEG: an EXIF thumbnail has an end marker of its own
@@ -4211,7 +4232,8 @@ async def test_macro_topic():
         sent.append(k.get("sets"))
     c._send = capture
     for srv in ("https://ntfy.sh", "https://ntfy.example.com"):
-        c.settings = dict(c.settings or {}, provider="ntfy", server=srv)
+        c.settings = dict(c.settings or {}, destinations=[dict(
+            pn.cfgmod.new_destination("ntfy", "push"), server=srv)])
         await c._macro("macro_default", "T",
                        "{% set topic = 'elsewhere' %}x", "default")
     check("public ntfy.sh: dropped; a private server: kept",
@@ -5091,8 +5113,8 @@ async def test_pushraker_values():
                           "bed_cooled": [("ntfy", ntfy, False)],
                           "paused": [("ntfy", ntfy, False)]})
     s = pn.cfgmod.defaults("U1")
-    s.update(enabled=True, push_enabled=True, provider="ntfy",
-             server="https://ntfy.sh", topic="u1_test_topic")
+    s.update(enabled=True, destinations=push_dest(
+        server="https://ntfy.sh", topic="u1_test_topic"))
     s["rows"]["bed_cooled"].update(enabled=True, email=False)
     s["custom"] = pn.cfgmod.clean_custom([
         {"name": "benchy", "when": "1 == 1", "title": "b", "contents": ""}])
@@ -5956,8 +5978,8 @@ async def test_templates_sending():
     # Images: the template's choice reaches the destinations
     base = pn.cfgmod.defaults("U1")
     opts = pn.cfgmod.render_options(dict(
-        base, enabled=True, provider="ntfy",
-        server="https://ntfy.example.com", topic="t",
+        base, enabled=True, destinations=push_dest(
+            server="https://ntfy.example.com", topic="t"),
         rows=dict(base["rows"], paused=dict(
             base["rows"]["paused"], enabled=True)),
         templates={"paused": {"image": "render"},
@@ -5968,8 +5990,8 @@ async def test_templates_sending():
           opts.get("paused", "").startswith("render, ")
           and opts.get("complete", "").startswith("none, "), opts)
     opts = pn.cfgmod.render_options(dict(
-        base, enabled=True, provider="ntfy",
-        server="https://ntfy.example.com", topic="t", camera="case",
+        base, enabled=True, destinations=push_dest(
+            server="https://ntfy.example.com", topic="t"), camera="case",
         rows=dict(base["rows"], paused=dict(
             base["rows"]["paused"], enabled=True)),
         templates={"paused": {"camera": "nozzle"}}),
@@ -6086,7 +6108,8 @@ async def test_custom_notifications():
     async def capture(*a, **k):
         sent.append((k.get("sets"), k.get("append")))
     c._send = capture
-    c.settings = dict(c.settings, provider="ntfy", server="https://ntfy.sh")
+    c.settings = dict(c.settings, destinations=push_dest(
+        server="https://ntfy.sh"))
     await c._send_custom(cust[0], "gcode",
                          "{% set topic = 'elsewhere' %}{% set priority = "
                          "'high' %}x")
@@ -6117,8 +6140,8 @@ async def test_custom_notifications():
     back = st.parse_custom(st.read_ini(path))
     check("...and read back the same", back == s["custom"],
           (back, s["custom"]))
-    s.update(enabled=True, provider="ntfy", server="https://ntfy.example.com",
-             topic="t")
+    s.update(enabled=True, destinations=push_dest(
+        server="https://ntfy.example.com", topic="t"))
     opts = st.render_options(s, st.Env())
     check("its destinations, like a row's, at each priority",
           opts["custom_Bed_cool"].startswith("none, ntfys://")

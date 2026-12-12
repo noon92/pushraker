@@ -332,7 +332,7 @@ def cmd_install(a: argparse.Namespace) -> int:
             s = cfgmod.import_ini(a.import_ini[0], a.import_ini[1],
                                   *(a.import_secrets or ("", "")),
                                   name=a.name)
-            if s["enabled"] or s["server"] or s["secret"]:
+            if s["enabled"] or s["destinations"]:
                 print(f"Moving settings from {a.import_ini[0]} "
                       f"[{a.import_ini[1]}] to {store.settings_path}")
             else:

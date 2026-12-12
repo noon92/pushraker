@@ -41,6 +41,24 @@ def fresh():
     return st.defaults("U1")
 
 
+def D(s, kind="push"):
+    """The first destination of a kind (push, email, webhook)."""
+    return next(d for d in s["destinations"] if st.dest_kind(d["type"]) == kind)
+
+
+def with_dest(s, kind="push", **kw):
+    """The settings with the first destination of a kind changed."""
+    out = json.loads(json.dumps(s))
+    D(out, kind).update(kw)
+    return out
+
+
+def P(s, kind="push"):
+    """The settings as the first destination of a kind sees them (what
+    row_url, email_url... take)."""
+    return st.view(s, D(s, kind))
+
+
 def bad(data, what, env=ENV):
     try:
         st.validate(dict(enabled=True, **data), fresh(), env)
@@ -66,7 +84,7 @@ def run_settings_tests():
                          gotify_server="https://g.example.com:8443/gotify/",
                          secret="AbC.dEf-123_xyz", printer_url="http://u1",
                          camera="case"), fresh(), ENV)
-    gurl = st.row_url(g, "error", "max", ENV)
+    gurl = st.row_url(P(g), "error", "max", ENV)
     check("Gotify: URL with port, path, priority and Markdown",
           gurl == "gotifys://g.example.com:8443/gotify/AbC.dEf-123_xyz"
                   "?priority=emergency&format=markdown", gurl)
@@ -217,7 +235,7 @@ def run_settings_tests():
     tok = "12345:" + "TESTTOKEN" + "x" * 26   # format only; GitHub wants 8+ digits
     t = st.validate(dict(enabled=True, provider="telegram", secret=tok,
                          telegram_chat="555"), fresh(), ENV)
-    url = st.row_url(t, "progress_25", "low", ENV)
+    url = st.row_url(P(t), "progress_25", "low", ENV)
     check("Telegram: HTML, no Apprise icon, low priority is silent",
           url.startswith(f"tgram://{tok}/555?") and "format=html" in url
           and "image=no" in url and "silent=yes" in url, url)
@@ -226,8 +244,8 @@ def run_settings_tests():
     d = st.validate(dict(enabled=True, provider="discord", secret=hook,
                          discord_mention="everyone"), fresh(), ENV)
     check("Discord: mention only on high/max",
-          "ping=everyone" in st.row_url(d, "error", "max", ENV)
-          and "ping" not in st.row_url(d, "complete", "default", ENV))
+          "ping=everyone" in st.row_url(P(d), "error", "max", ENV)
+          and "ping" not in st.row_url(P(d), "complete", "default", ENV))
     w = st.validate(dict(enabled=True, provider="ntfy",
                          server="https://ntfy.example.com", topic="u1",
                          webhook_enabled=True,
@@ -235,7 +253,7 @@ def run_settings_tests():
                          printer_url="http://u1", camera="case"), fresh(), ENV)
     w["rows"]["progress"]["enabled"] = False
     wopts = st.render_options(w, ENV)
-    wurl = st.webhook_url(w, "complete", ENV)
+    wurl = st.webhook_url(P(w, "webhook"), "complete", ENV)
     check("webhook: JSON sender, own query kept, event, printer, links",
           wurl.startswith("jsons://u:p@hooks.example.com/x/abc?")
           and "-k=1" in wurl and ":event=complete" in wurl
@@ -291,11 +309,11 @@ def run_settings_tests():
           and "\nstarted: on, default, no_email\n" in cfg_text,
           cfg_text[:300])
     back = store.load()
-    check("everything comes back", back["secret"] == "tk_secret123"
-          and back["secret_for"] == "ntfy|ntfy.example.com"
-          and back["server"] == "https://ntfy.example.com"
-          and back["rows"] == tok["rows"] and back["auth"] == "token",
-          (back["secret_for"], back["auth"]))
+    check("everything comes back", D(back)["secret"] == "tk_secret123"
+          and D(back)["secret_for"] == "ntfy|ntfy.example.com"
+          and D(back)["server"] == "https://ntfy.example.com"
+          and back["rows"] == tok["rows"] and D(back)["auth"] == "token",
+          (D(back)["secret_for"], D(back)["auth"]))
     check("unchanged files: nothing changed", not store.changed())
     old_cfg = open(store.settings_path).read()
     old_sec = open(store.secrets_path).read()
@@ -307,7 +325,7 @@ def run_settings_tests():
     st.Store._write = staticmethod(fail_settings)
     failed = False
     try:
-        changed = dict(tok, secret="tk_replacement")
+        changed = with_dest(tok, secret="tk_replacement")
         store.save(changed)
     except OSError:
         failed = True
@@ -324,7 +342,7 @@ def run_settings_tests():
         return original_write(path, text, mode)
     st.Store._write = staticmethod(fail_both)
     try:
-        store.save(dict(tok, secret="tk_replacement"))
+        store.save(with_dest(tok, secret="tk_replacement"))
         raised = None
     except OSError as e:
         raised = e
@@ -334,15 +352,16 @@ def run_settings_tests():
     check("...not restored: SecretsNotRestored, which says so",
           isinstance(raised, st.SecretsNotRestored)
           and "could not be restored" in str(raised), raised)
-    with open(store.settings_path, "a") as f:
-        f.write("name: Edited\n")
+    text = open(store.settings_path).read()
+    with open(store.settings_path, "w") as f:
+        f.write(text.replace("\nname: U1\n", "\nname: Edited\n", 1))
     os.utime(store.settings_path, None)
     check("a hand edit is noticed and read",
           store.changed() and store.load()["name"] == "Edited")
     sw = st.validate(dict(enabled=False, push_enabled=False,
                           provider="pushover"), back, ENV)
     check("switching services drops the stored secret (never replayed to "
-          "another host)", sw["secret"] == "" and not sw["secret_for"])
+          "another host)", D(sw)["secret"] == "" and not D(sw)["secret_for"])
     try:
         st.validate(dict(provider="pushover", pushover_user="u" * 30), back,
                     ENV)
@@ -353,7 +372,7 @@ def run_settings_tests():
     moved = st.validate(dict(server="http://NTFY.example.com:8080",
                              auth="basic", username="me"), back, ENV)
     check("the same host (port, scheme, path, auth mode changed) keeps it",
-          moved["secret"] == "tk_secret123", moved["secret_for"])
+          D(moved)["secret"] == "tk_secret123", D(moved)["secret_for"])
     try:
         st.validate(dict(server="https://evil.example.net"), back, ENV)
         check("another host: refused, the token is never sent there", False)
@@ -363,29 +382,29 @@ def run_settings_tests():
     off = st.validate(dict(server="https://evil.example.net",
                            enabled=False, push_enabled=False), back, ENV)
     check("...with push off: saved, the token dropped",
-          off["secret"] == "" and not off["secret_for"])
+          D(off)["secret"] == "" and not D(off)["secret_for"])
     typed = st.validate(dict(server="https://new.example.net",
                              secret="tk_new"), back, ENV)
-    check("...a token typed for the new host is kept", typed["secret"] ==
-          "tk_new" and typed["secret_for"] == "ntfy|new.example.net")
-    old = st.validate({}, dict(back, secret_for="ntfy|token|https://"
+    check("...a token typed for the new host is kept", D(typed)["secret"] ==
+          "tk_new" and D(typed)["secret_for"] == "ntfy|new.example.net")
+    old = st.validate({}, with_dest(back, secret_for="ntfy|token|https://"
                                "ntfy.example.com|"), ENV)
     check("...also as saved before (the service with its server)",
-          old["secret"] == "tk_secret123"
-          and old["secret_for"] == "ntfy|ntfy.example.com")
-    bare = st.validate({}, dict(back, secret_for="ntfy"), ENV)
+          D(old)["secret"] == "tk_secret123"
+          and D(old)["secret_for"] == "ntfy|ntfy.example.com")
+    bare = st.validate({}, with_dest(back, secret_for="ntfy"), ENV)
     check("...and as saved by 0.3.x (the service alone): bound to the "
-          "server saved with it", bare["secret_for"] ==
-          "ntfy|ntfy.example.com", bare["secret_for"])
+          "server saved with it", D(bare)["secret_for"] ==
+          "ntfy|ntfy.example.com", D(bare)["secret_for"])
     try:
         st.validate(dict(server="https://evil.example.net"),
-                    dict(back, secret_for="ntfy"), ENV)
+                    with_dest(back, secret_for="ntfy"), ENV)
         check("...which then can't move to another host", False)
     except st.ConfigError as e:
         check("...which then can't move to another host",
               "another service or server" in str(e), str(e))
     try:
-        st.validate({}, dict(back, secret_for="ntfy|token|https://a.example|"),
+        st.validate({}, with_dest(back, secret_for="ntfy|token|https://a.example|"),
                     ENV)
         check("...an old scope for another host isn't carried over", False)
     except st.ConfigError:
@@ -405,15 +424,15 @@ def run_settings_tests():
     with open(store.settings_path, "w") as f:
         f.write(saved_conf)
     check("the server changed by hand in the file: the token isn't used "
-          "for it", by_hand["server"] == "https://evil.example.net"
-          and by_hand["secret"] == "", by_hand["secret_for"])
+          "for it", D(by_hand)["server"] == "https://evil.example.net"
+          and D(by_hand)["secret"] == "", D(by_hand)["secret_for"])
     store.load()
     check("a notification's own topic also on pushraker's ntfy sender "
           "(pntfy://, old Apprise)", st.with_topic(
               "pntfy://ntfy.example.com/main?priority=high", "other")
           == "pntfy://ntfy.example.com/other?priority=high")
     same = st.validate(dict(topic="u2"), back, ENV)
-    check("the same service keeps it", same["secret"] == "tk_secret123")
+    check("the same service keeps it", D(same)["secret"] == "tk_secret123")
     mail = dict(enabled=True, provider="ntfy", auth="none",
                 server="https://ntfy.example.com", topic="u1",
                 email_enabled=True, email_host="smtp.gmail.com",
@@ -423,7 +442,7 @@ def run_settings_tests():
     m = st.validate(mail, fresh(), ENV)
     store.save(m)
     check("email password saved with its scope",
-          store.load()["email_password_for"]
+          D(store.load(), "email")["email_password_for"]
           == "smtp.gmail.com|587|starttls|me@gmail.com")
     for change in (dict(email_host="smtp.evil.example"),
                    dict(email_security="none"),
@@ -442,8 +461,8 @@ def run_settings_tests():
     st.validate(dict(mail, email_password="new-pass",
                      email_host="smtp.other.example"), store.load(), ENV)
     check("a new password for another host is fine", True)
-    store.save(dict(m, enabled=False, secret="", email_password="",
-                    email_username=""))
+    store.save(with_dest(with_dest(dict(m, enabled=False), secret=""),
+                         "email", email_password="", email_username=""))
     check("no secrets left: the secrets file is removed",
           not os.path.exists(store.secrets_path))
 
@@ -464,7 +483,7 @@ def run_settings_tests():
                           name="U1")
     check("extended2.cfg [notifications] + moonraker.secrets are read",
           moved["enabled"] and moved["name"] == "Martha"
-          and moved["secret"] == "tk_old" and moved["camera"] == "case"
+          and D(moved)["secret"] == "tk_old" and moved["camera"] == "case"
           and moved["rows"]["started"] == {"enabled": False, "priority": "low",
                                            "email": True}
           and moved["templates"]["started"] == {"image": "none"}
@@ -518,11 +537,13 @@ def run_settings_tests():
           st.validate(dict(time_left="first_layer"), fresh())["time_left"]
           == "slicer_first_layer")
     check("older settings: provider none means push off",
-          not st.parse_section({"provider": "none"}, fresh())["push_enabled"])
+          not st.migrate_destinations({"provider": "none",
+                                       "server": "https://n.example.com",
+                                       "topic": "u1"})[0]["enabled"])
     view = st.public_view(moved, ENV, False, "0.1.0")
     check("the page never sees a secret",
-          view["secret"] == "" and view["has_secret"]
-          and "secret_for" not in view and view["meta"]["cameras"]["case"]
+          D(view)["secret"] == "" and D(view)["has_secret"]
+          and "secret_for" not in D(view) and view["meta"]["cameras"]["case"]
           == {"snapshot": True, "stream": True}
           and view["meta"]["summary"] == "Enabled: ntfy", view["meta"])
     return _failures
@@ -616,7 +637,9 @@ def run_installer_tests():
           repr(open(moon).read()))
     # The import of older settings: provider none, bad printer URL
     check("provider none (older settings) becomes push off with a valid provider",
-          st.parse_section({"provider": "none"}, fresh())["provider"] == "ntfy")
+          [(d["type"], d["enabled"]) for d in st.migrate_destinations(
+              {"provider": "none", "server": "https://n.example.com",
+               "topic": "u1"})] == [("ntfy", False)])
     for url in ("http://u1:99999", "http://[::1"):
         try:
             st.validate(dict(enabled=True, provider="telegram",
