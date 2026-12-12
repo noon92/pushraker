@@ -67,6 +67,7 @@ class FakeMoonraker:
                         "extruder", "heater_bed", "idle_timeout",
                         "webhooks"]
         self.login = False
+        self.relayed = {}
 
     def app(self):
         app = web.Application()
@@ -118,6 +119,12 @@ class FakeMoonraker:
         return web.json_response({"result": "ONESHOT"})
 
     async def h_file(self, request):
+        if request.match_info["path"] == "directory":
+            prefix = request.query.get("path", "").rstrip("/") + "/"
+            if not any(k.startswith(prefix) for k in self.files):
+                return web.json_response({"error": {"message": "no"}},
+                                         status=404)
+            return web.json_response({"result": {"dirs": [], "files": []}})
         if request.match_info["path"] == "list":
             root = request.query.get("root", "gcodes") + "/"
             return web.json_response({"result": [
@@ -130,6 +137,12 @@ class FakeMoonraker:
         return web.Response(body=data)
 
     async def h_delete(self, request):
+        if request.match_info["path"] == "directory":
+            prefix = request.query.get("path", "").rstrip("/") + "/"
+            gone = [k for k in self.files if k.startswith(prefix)]
+            for k in gone:
+                del self.files[k]
+            return web.json_response({"result": {}})
         if self.files.pop(request.match_info["path"], None) is None:
             return web.json_response({"error": {"message": "no"}},
                                      status=404)
@@ -138,7 +151,9 @@ class FakeMoonraker:
     async def h_upload(self, request):
         form = await request.post()
         f = form["file"]
-        self.files[f"{form['root']}/{f.filename}"] = f.file.read()
+        sub = form.get("path") or ""
+        self.files[f"{form['root']}/{sub + '/' if sub else ''}{f.filename}"] \
+            = f.file.read()
         return web.json_response({"result": {"item": {"path": f.filename}}})
 
     async def h_ws(self, request):
@@ -149,6 +164,10 @@ class FakeMoonraker:
         self.ws.append(ws)
         async for msg in ws:
             d = json.loads(msg.data)
+            if "method" not in d:
+                # pushraker answering a request relayed to it (an agent)
+                self.relayed[d.get("id")] = d
+                continue
             self.calls.append(d["method"])
             if d["method"] == "connection.register_remote_method" and \
                     getattr(self, "no_remote", False):
@@ -987,6 +1006,38 @@ async def test_diagnostics():
                   <= set(names), names)
             check("...never a secrets file",
                   not any("secrets" in n for n in names), names)
+            # HelixScreen's plugin, through Moonraker (pushraker is an
+            # agent): server.extensions.request reaches pushraker's settings
+            for ws in fake.ws:
+                if not ws.closed:
+                    await ws.send_json({"jsonrpc": "2.0", "method":
+                                        "get_config", "params": {}, "id": 77})
+                    await ws.send_json({"jsonrpc": "2.0", "method":
+                                        "nonsense", "params": {}, "id": 78})
+            await wait_for(lambda: 77 in fake.relayed, 5)
+            got = fake.relayed.get(77) or {}
+            check("off the printer, a relayed get_config gets the settings",
+                  "result" in got and "rows" in got["result"]
+                  and "meta" in got["result"], list(got))
+            # HelixScreen: added and removed on the user's say-so
+            url = f"/p/{pid}/server/pushraker/screen"
+            r = await client.get(url)
+            st = (await r.json())["result"]
+            check("no HelixScreen: nothing offered", not st["helixscreen"],
+                  st)
+            fake.files["config/helixscreen/helixscreen.json"] = b"{}"
+            r = await client.post(url, json={"action": "add"})
+            st = (await r.json()).get("result") or {}
+            check("HelixScreen: pushraker's screen plugin added there, "
+                  "with its marker",
+                  st.get("added") and st.get("current")
+                  and "config/helixscreen/plugins/pushraker/main.lua"
+                  in fake.files and "config/helixscreen/plugins/pushraker/"
+                  "ui/pushraker__page.xml" in fake.files, st)
+            r = await client.post(url, json={"action": "remove"})
+            st = (await r.json()).get("result") or {}
+            check("...and removed", not st.get("added") and not any(
+                "plugins/pushraker" in k for k in fake.files), st)
             log = z.read("logs/klippy.log").decode()
             conf = z.read("config/moonraker.conf").decode()
             check("...IP and MAC addresses scrubbed, keys removed",

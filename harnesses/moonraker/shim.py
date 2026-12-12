@@ -405,6 +405,22 @@ class KlippyConnection:
         self.state = KlippyState.DISCONNECTED
 
 
+AGENT_PREFIX = "/server/pushraker/"
+
+
+class _Request:
+    """Moonraker's WebRequest, for a relayed request."""
+
+    def __init__(self, action: str, args: Dict[str, Any]) -> None:
+        self.action, self.args = action, args
+
+    def get_action(self) -> str:
+        return self.action
+
+    def get_args(self) -> Dict[str, Any]:
+        return self.args
+
+
 class Shim:
     """One printer: Moonraker's server API for its component."""
 
@@ -519,6 +535,22 @@ class Shim:
         self.endpoints[path] = (list(methods), handler, kw)
         if self.host is not None:
             self.host.register_endpoint(path, methods, handler, **kw)
+        elif path.startswith(AGENT_PREFIX) and kw.get("wrap_result", True):
+            # Off the printer, other programs on the printer (HelixScreen's
+            # plugin) reach these through Moonraker:
+            # server.extensions.request {agent: "pushraker", method:
+            # "get_config"} as server.pushraker.get_config would on it
+            name = path[len(AGENT_PREFIX):]
+            for m in methods:
+                rpc = name if len(methods) == 1 else f"{m.lower()}_{name}"
+                self.client.requests[rpc] = self._relay(handler, m)
+
+    @staticmethod
+    def _relay(handler: Callable[..., Any], action: str) -> Any:
+        async def call(params: Any) -> Any:
+            args = params if isinstance(params, dict) else {}
+            return await handler(_Request(action, dict(args)))
+        return call
 
     @property
     def console_hooks(self) -> bool:

@@ -1,0 +1,7 @@
+{
+  "id": "helixscreen",
+  "name": "HelixScreen",
+  "description": "pushraker's settings on the printer's screen, for printers with HelixScreen. Added from the printer's General tab.",
+  "match": {},
+  "url": "https://github.com/prestonbrown/helixscreen"
+}
