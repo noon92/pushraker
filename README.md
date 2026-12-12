@@ -150,8 +150,13 @@ Two ways to run it:
   package to the printer and run `<Moonraker's python> check_deps.py <dir
   holding pushraker/>`
 
-## License
+## License and warranty
 
-GPL-3.0-or-later.
+GPL-3.0-or-later ([LICENSE](LICENSE)).
+
+pushraker comes with no warranty. You use it at your own risk: its
+authors aren't responsible for damage to your printer or anything else,
+failed prints, or notifications that don't arrive. Don't rely on it for
+safety.
 
 The goose tab icon is from [Noto Emoji](https://github.com/googlefonts/noto-emoji) (Google, Apache License 2.0).

@@ -1147,7 +1147,8 @@ class PushNotifications:
                          self._ep_extensions),
                         ("status", ["GET"], self._ep_status),
                         ("hooks", ["GET", "POST"], self._ep_hooks),
-                        ("backup", ["POST"], self._ep_backup)):
+                        ("backup", ["POST"], self._ep_backup),
+                        ("diagnostics", ["POST"], self._ep_diagnostics)):
                     try:
                         self.server.register_endpoint(
                             f"{base}/{path}", methods, handler)
@@ -2021,6 +2022,43 @@ class PushNotifications:
             how, name, data, f"💾 {s['name']} settings backup",
             "pushraker settings backup. Not included: tokens, passwords, "
             "webhook URLs.", str(args.get("to") or "").strip(), "backup")
+
+    async def _ep_diagnostics(self, web_request: Any) -> Dict[str, Any]:
+        """Pushraker › About › Download diagnostics: logs, configuration,
+        Klipper's state, the last printed file and an API check, scrubbed,
+        in one .zip (the Moonraker connector's diagnostics.py), for the
+        page to download. Never sent anywhere by pushraker."""
+        client = getattr(self.server, "client", None)
+        mod = extensions.REGISTRY.module(CONNECTOR)
+        if client is None or mod is None:
+            raise self.server.error("Diagnostics need the Moonraker "
+                                    "connector, which isn't here", 400)
+        import importlib
+        diag = importlib.import_module(mod.__name__ + ".diagnostics")
+        s = self.settings or {}
+        extra = {
+            "pushraker": __version__, "on_printer": self._on_printer,
+            "printer": {"name": self.name,
+                        "model": self.printer.model(self._hostname),
+                        "harness": type(self.printer).__name__,
+                        "objects": len(self.printer.objects),
+                        "extruders": self.printer.extruders},
+            "plugins": [getattr(m, "__name__", "") for m in
+                        self.printer.mmu_mods],
+            "mmu": self._mmu_units(),
+            "notifications_not_available_here":
+                sorted(self.printer.missing_rows()),
+            "settings": cfgmod.backup(s, __version__, "")["settings"]
+            if s else None}
+        try:
+            name, data = await diag.collect(
+                client, extra, __version__, self.name,
+                self.eventloop.run_in_thread)
+        except Exception as e:
+            logging.exception("[pushraker] diagnostics")
+            raise self.server.error(f"Diagnostics failed: {e}", 500)
+        return {"name": name, "size": len(data),
+                "data": base64.b64encode(data).decode("ascii")}
 
     async def _ep_notification(self, how: str, args: Dict[str, Any]
                                ) -> Dict[str, Any]:

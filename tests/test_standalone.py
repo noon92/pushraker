@@ -118,6 +118,11 @@ class FakeMoonraker:
         return web.json_response({"result": "ONESHOT"})
 
     async def h_file(self, request):
+        if request.match_info["path"] == "list":
+            root = request.query.get("root", "gcodes") + "/"
+            return web.json_response({"result": [
+                {"path": k[len(root):], "size": len(v), "modified": 1.0}
+                for k, v in self.files.items() if k.startswith(root)]})
         data = self.files.get(request.match_info["path"])
         if data is None:
             return web.json_response({"error": {"message": "no"}},
@@ -938,6 +943,62 @@ async def test_port_move():
             await host.runner.cleanup()
 
 
+async def test_diagnostics():
+    """About › Download diagnostics: logs (rotated ones too), config
+    without secrets, scrubbed, in a zip."""
+    import base64
+    import io
+    import zipfile
+    from pushraker.standalone import host as hostmod
+    from pushraker import extensions as exmod
+    fake = FakeMoonraker()
+    fake.files.update({
+        "logs/klippy.log": b"start\nconnected to 192.168.1.77 aa:bb:cc:dd:ee:ff\n",
+        "logs/klippy.log.1": b"older log\n",
+        "config/moonraker.conf": b"[authorization]\napi_key: SECRET123\n"
+                                 b"# token: example stays\n",
+        "config/pushraker.secrets": b"secret = tok\n"})
+    msrv = TestServer(fake.app())
+    await msrv.start_server()
+    with tempfile.TemporaryDirectory() as data:
+        exmod.REGISTRY.install_dir = None
+        host = hostmod.Host(data)
+        client = TestClient(TestServer(host.app()))
+        await client.start_server()
+        try:
+            st, j = await add_printer(client, address=f"127.0.0.1:{msrv.port}",
+                                      name="Diag")
+            pid = j["result"]["id"]
+            p = host.printers[pid]
+            await wait_for(lambda: p.client.connected.is_set(), 10)
+            await asyncio.sleep(1)
+            r = await client.post(f"/p/{pid}/server/pushraker/diagnostics",
+                                  json={})
+            d = (await r.json()).get("result") or {}
+            check("diagnostics: a zip for the page to download",
+                  r.status == 200 and d.get("name", "").endswith(".zip"),
+                  (r.status, list(d)))
+            z = zipfile.ZipFile(io.BytesIO(base64.b64decode(d["data"])))
+            names = z.namelist()
+            check("...with every log, the rotated ones too, and the config",
+                  {"logs/klippy.log", "logs/klippy.log.1",
+                   "config/moonraker.conf", "config/printer.cfg",
+                   "README.txt", "api-check.txt", "pushraker.json"}
+                  <= set(names), names)
+            check("...never a secrets file",
+                  not any("secrets" in n for n in names), names)
+            log = z.read("logs/klippy.log").decode()
+            conf = z.read("config/moonraker.conf").decode()
+            check("...IP and MAC addresses scrubbed, keys removed",
+                  "192.168.1.77" not in log and "<ip>" in log
+                  and "<mac>" in log and "SECRET123" not in conf
+                  and "api_key: <removed>" in conf
+                  and "# token: example stays" in conf, (log, conf))
+        finally:
+            await client.close()
+            await msrv.close()
+
+
 if __name__ == "__main__":
     if web is None:
         print("aiohttp isn't installed: skipped")
@@ -946,5 +1007,6 @@ if __name__ == "__main__":
     asyncio.run(test_on_printer())
     asyncio.run(test_webrtc())
     asyncio.run(test_port_move())
+    asyncio.run(test_diagnostics())
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
