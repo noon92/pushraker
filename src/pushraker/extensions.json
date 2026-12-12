@@ -194,7 +194,7 @@
   {
    "description": "pushraker's settings on the printer's screen, for printers with HelixScreen. Added from the printer's General tab.",
    "files": {
-    "__init__.py": "8f1be5fad7c4c037aee6b3ecb94f01034db22d048d460a1eb6c258b1df18134f",
+    "__init__.py": "9cce6223c7c6103e9cff7a7c15198b41215a4b091d6fe991d877ad1a2ef21f16",
     "plugin.json": "60be7d05dcde127948b400c08ab95f5a8660d603e948811c6159cba4117cf349",
     "screen/main.lua": "b4537d958f2ef4808eb8f34885a87e708d062fcfd8cd3617a88b5350581f2813",
     "screen/manifest.json": "12b5f2799a64b46854b703839f82e1d84c07bb45bcaf2557de5c2a0c44e60e17",
@@ -207,7 +207,7 @@
    "match": {},
    "name": "HelixScreen",
    "rows": [],
-   "size": 23156,
+   "size": 23165,
    "url": "https://github.com/prestonbrown/helixscreen"
   }
  ],
