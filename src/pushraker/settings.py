@@ -2138,22 +2138,128 @@ def reset(s: Dict[str, Any], fresh: Dict[str, Any],
     ("all": every one, and the rest), the secrets that go with them (to
     drop on saving), and which settings those were."""
     if not isinstance(sections, list) or not sections or any(
-            x != "all" and x not in RESET_SECTIONS for x in sections):
+            x not in ("all", "general") and x not in RESET_SECTIONS
+            for x in sections):
         raise ConfigError("Choose what to reset")
     out = json.loads(json.dumps(s))
     fresh = json.loads(json.dumps(fresh))
     if "all" in sections:
         keys: List[str] = [k for k in fresh if k != "hooks"]
     else:
-        keys = [k for x in sections for k in RESET_SECTIONS[x][0]]
+        keys = [k for x in sections for k in (
+            part_keys(fresh, x) if x == "general" else RESET_SECTIONS[x][0])]
     for key in keys:
         out[key] = fresh[key]
     # The destinations go whole (their secrets with them): nothing to forget
     return out, [], keys
 
 
-# A backup: the settings in a file, without what pushraker.secrets holds
-BACKUP_FORMAT = 1
+# A backup: the settings in a file, without what pushraker.secrets holds.
+# 1: one printer's settings (destinations in them); 2: any printers, each
+# with the parts chosen, and the destinations on their own
+BACKUP_FORMAT = 2
+# A printer's settings in three parts (Backup, Restore and Reset choose)
+BACKUP_PARTS = ("general", "stock", "custom")
+
+
+def part_keys(s: Dict[str, Any], part: str) -> List[str]:
+    """The settings one part is: stock and custom as Reset has them;
+    general, everything else a printer has (not the destinations, which
+    every printer shares, nor the incoming webhooks)."""
+    if part == "stock":
+        return list(RESET_SECTIONS["stock"][0])
+    if part == "custom":
+        return ["custom"]
+    taken = set(RESET_SECTIONS["stock"][0]) | {"custom", "destinations",
+                                                 "hooks"}
+    return [k for k in s if k not in taken]
+
+
+def backup_printer(s: Dict[str, Any], version: str, model: str,
+                   parts: Any) -> Dict[str, Any]:
+    """One printer's chosen parts for a backup file, without secrets."""
+    if not isinstance(parts, list) or any(x not in BACKUP_PARTS
+                                          for x in parts):
+        raise ConfigError("Choose what to back up")
+    out = backup(s, version, "", model)["settings"]
+    keep = {k for x in parts for k in part_keys(out, x)}
+    return {"name": s.get("name") or "Printer", "model": model,
+            "parts": [x for x in BACKUP_PARTS if x in parts],
+            "settings": {k: v for k, v in out.items() if k in keep}}
+
+
+def backup_destinations(s: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The destinations for a backup file, without tokens or passwords."""
+    return backup(s, "", "")["settings"].get("destinations") or []
+
+
+def backup_file(printers: Any, destinations: Any, version: str,
+                created: str) -> Dict[str, Any]:
+    """A backup file: the printers' parts and, if chosen, the
+    destinations."""
+    if not isinstance(printers, list) or not all(
+            isinstance(p, dict) for p in printers):
+        raise ConfigError("Choose what to back up")
+    if not printers and not isinstance(destinations, list):
+        raise ConfigError("Choose what to back up")
+    data: Dict[str, Any] = {
+        "pushraker_backup": BACKUP_FORMAT, "version": version,
+        "created": created, "from": {"pushraker": version},
+        "printers": printers}
+    if isinstance(destinations, list):
+        data["destinations"] = destinations
+    return data
+
+
+def backup_file_name(printers: List[Dict[str, Any]], day: str) -> str:
+    if len(printers) == 1:
+        return backup_name(printers[0], day)
+    return f"pushraker-backup-{day}.json"
+
+
+def backup_read(data: Any) -> Dict[str, Any]:
+    """Any backup file as format 2: its printers (name, model, parts,
+    settings) and destinations (None: not in it). A format 1 file is one
+    printer with every part, its destinations alongside."""
+    if not isinstance(data, dict) or "pushraker_backup" not in data:
+        raise ConfigError("Not a pushraker backup")
+    try:
+        fmt = int(data["pushraker_backup"])
+    except (TypeError, ValueError):
+        raise ConfigError("Not a pushraker backup")
+    if fmt > BACKUP_FORMAT:
+        raise ConfigError("The backup is from a newer pushraker; "
+                          "update this one first")
+    frm = data.get("from") if isinstance(data.get("from"), dict) else {}
+    out: Dict[str, Any] = {
+        "version": str(data.get("version") or frm.get("pushraker") or ""),
+        "created": str(data.get("created") or "")}
+    if fmt < 2:
+        settings = backup_settings(data)
+        dests = settings.pop("destinations", None)
+        out["printers"] = [{
+            "name": str(data.get("printer") or settings.get("name")
+                        or "Printer"),
+            "model": str(frm.get("printer") or ""),
+            "parts": list(BACKUP_PARTS), "settings": settings}]
+        out["destinations"] = dests if isinstance(dests, list) else None
+        return out
+    printers = []
+    for p in data.get("printers") or []:
+        if not isinstance(p, dict) or not isinstance(p.get("settings"),
+                                                     dict):
+            raise ConfigError("The backup is damaged")
+        printers.append({
+            "name": str(p.get("name") or "Printer"),
+            "model": str(p.get("model") or ""),
+            "parts": [x for x in BACKUP_PARTS if x in (p.get("parts") or [])],
+            "settings": dict(p["settings"])})
+    dests = data.get("destinations")
+    out["printers"] = printers
+    out["destinations"] = dests if isinstance(dests, list) else None
+    if not printers and out["destinations"] is None:
+        raise ConfigError("The backup has no settings")
+    return out
 # Push services that can carry a backup file, and why the others can't
 BACKUP_PUSH = {"ntfy": "", "telegram": "", "discord": "", "discord_dm": "",
                "pushover": "Pushover can only send pictures",
@@ -2173,7 +2279,7 @@ def backup(s: Dict[str, Any], version: str, created: str,
             d.pop(key, None)
     if not out.get("camera_none"):
         out.pop("camera_none", None)
-    data = {"pushraker_backup": BACKUP_FORMAT, "version": version,
+    data = {"pushraker_backup": 1, "version": version,
             "printer": s.get("name") or "Printer", "created": created,
             "from": {"pushraker": version, "printer": model},
             "settings": out}
@@ -2488,7 +2594,7 @@ def backup_settings(data: Any) -> Dict[str, Any]:
         fmt = int(data["pushraker_backup"])
     except (TypeError, ValueError):
         raise ConfigError("Not a pushraker backup")
-    if fmt > BACKUP_FORMAT:
+    if fmt > 1:
         raise ConfigError("The backup is from a newer pushraker; "
                           "update this one first")
     out = dict(data["settings"])
