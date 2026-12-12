@@ -95,6 +95,9 @@ instead of these rules.
   saved.
 - Plugins (install, add, remove) and deleting an incoming webhook wait
   for Save & Apply.
+- **Plugins are never downloaded unasked**, even official ones that match
+  the printer's hardware: they're suggested above the buttons instead.
+  Only the harness for the printer the user chose downloads by itself.
 - Exceptions, decided 11 Dec: **adding an incoming webhook** and **adding
   macros** happen at once; **removing macros** happens at once after the
   countdown modal.
