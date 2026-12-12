@@ -1,0 +1,27 @@
+{
+  "id": "pushraker",
+  "name": "pushraker",
+  "version": "1.0.0",
+  "author": "pushraker",
+  "description": "pushraker's settings on the printer screen: which notifications are sent and how loud, notifications on or off, and a test send. The push service, messages and custom notifications are set up on pushraker's web settings page.",
+  "helix_version": ">=1.1.0",
+  "permissions": ["moonraker_write"],
+  "updates": {"entry": "pushraker", "repo": "noon92/pushraker", "path": "src/pushraker/helixscreen/pushraker"},
+  "memory_mb": 2,
+  "widgets": [
+    {
+      "id": "pushraker__tile",
+      "name": "pushraker",
+      "component": "pushraker__tile",
+      "icon": "bell",
+      "description": "Whether notifications are on and where they go; tap to change which are sent",
+      "colspan": 1,
+      "rowspan": 1,
+      "max_colspan": 2,
+      "max_rowspan": 1
+    }
+  ],
+  "settings": [
+    {"key": "open_now", "type": "action", "label": "Open the notification settings", "callback": "pushraker__open"}
+  ]
+}

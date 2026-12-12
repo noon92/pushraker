@@ -145,6 +145,9 @@ Two ways to run it:
   stand-in Moonraker; also runs `test_settings.py`)
 - `tests/test_install.py` — install.py against a fake `/proc` (also run by
   `test_pushraker.py`)
+- `tests/test_helixscreen.py` — the HelixScreen plugin offline: its files,
+  the methods it calls, the copy on install (also run by
+  `test_pushraker.py`)
 - `tests/check_deps.py` — whether pushraker works with the Apprise, Pillow and
   Jinja2 of a printer's Python, without sending anything: copy it and the
   package to the printer and run `<Moonraker's python> check_deps.py <dir
