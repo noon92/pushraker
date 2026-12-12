@@ -56,11 +56,16 @@ instead of these rules.
 - **Tab list:** on the left on desktop; a sideways-scrolling bar on
   phones with ‹ › and fades showing there's more.
 - **Standalone tab list:** **Pushraker** (an accordion with ▸, like the
-  printers: Printers, Plugins), then **Destinations** (an accordion: one
+  printers: Printers, Plugins, Backup & Reset), then **Destinations** (an accordion: one
   tab each, + Add destination), then the printers, alphabetical, each an
   accordion of its own tabs. Anything that applies to all printers
-  (plugins, destinations, port, password) lives at the top, never under a
-  printer. On the printer, Destinations sits after General.
+  (plugins, destinations, backup and reset, port, password) lives at the
+  top, never under a printer. On the printer: Pushraker (Plugins, Backup &
+  Reset), General, Destinations, Stock, Custom.
+- **Backup, Restore, Reset** always assume several printers: choose the
+  printers and the parts (General settings, Stock notifications, Custom
+  notifications) and the destinations. Restoring onto another model is
+  allowed, with a red warning.
 - **Destinations:** each its own tab and settings; any number of each
   kind. A subtle green dot marks one that's set up and on. Removing one
   waits for Save & Apply (struck out, Undo). For now each has one channel
@@ -93,6 +98,8 @@ instead of these rules.
 - Exceptions, decided 11 Dec: **adding an incoming webhook** and **adding
   macros** happen at once; **removing macros** happens at once after the
   countdown modal.
+- **Restore and Reset** (Pushraker › Backup & Reset, decided 12 Dec)
+  happen at once after their countdown, for every printer chosen.
 - While something waits: what's added is marked "Added when you save";
   what's removed stays in place, **struck out**, marked "Removed when you
   save", with a **blue Undo** button. Nothing looks gone before it is.

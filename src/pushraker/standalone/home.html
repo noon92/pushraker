@@ -205,12 +205,17 @@ function destNav() {
         (state.destinations || []).map(d => `<a class="tb-tab" data-go href="${at}${encodeURIComponent(d.id)}">${esc(d.name)}${d.on ? '<span class="tb-dot" title="On"></span>' : ''}</a>`).join('') +
         `<a class="tb-tab ds-add" data-go href="${at}new">+ Add destination</a></div></div>`;
 }
+// Backup & Reset: every printer's, on a printer's page (where the forms are)
+function bkLink() {
+    const first = [...state.printers].sort((a, b) => a.name.localeCompare(b.name))[0];
+    return first ? `<a class="tb-tab" data-go href="/p/${encodeURIComponent(first.id)}/#backup">Backup &amp; Reset</a>` : '';
+}
 function nav() {
     const n = el('tb-navin');
     const on = document.querySelector('.tb-tab.on[data-tab]');
     n.innerHTML = `<div class="tb-acc open here"><a class="tb-acc-head" href="/" id="hm-head">Pushraker</a><div class="tb-acc-body">
 <button type="button" class="tb-tab" role="tab" data-tab="printers">Printers</button>
-<button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button></div></div>` +
+<button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button>${bkLink()}</div></div>` +
         destNav() +
         (state.printers.length ? '<div class="tb-label">Printers</div>' : '') +
         [...state.printers].sort((a, b) => a.name.localeCompare(b.name)).map(p =>
