@@ -310,24 +310,37 @@ class Registry:
 
     def missing(self, objects: Sequence[str],
                 on_printer: bool = True) -> List[str]:
-        """What this printer matches and doesn't have, except plugins the
-        user removed (they're suggested instead, never put back)."""
+        """What this printer matches and doesn't have. Harnesses (the
+        printer the user chose) are downloaded; a plugin only when the user
+        installed it before (this version's copy replaces an older one).
+        Nothing else is put on anyone's machine without their asking: the
+        page suggests it instead."""
         no = self.declined()
-        return [i for i in self.wanted(objects, on_printer)
-                if not self.installed(i) and i not in no]
+        out = []
+        for i in self.wanted(objects, on_printer):
+            if self.installed(i) or i in no:
+                continue
+            if self.catalog[i].get("kind") == "plugin" and not self._had(i):
+                continue
+            out.append(i)
+        return out
+
+    def _had(self, ext_id: str) -> bool:
+        """An earlier version of this official extension is here (the user
+        installed it)."""
+        d = self._official_dir(ext_id)
+        return bool(d) and os.path.isfile(os.path.join(d, "__init__.py"))
 
     def suggested(self, objects: Sequence[str],
                   on_printer: bool = True) -> List[Dict[str, str]]:
-        """Plugins for hardware this printer has that aren't installed (the
-        user removed one, or it couldn't be downloaded): for the page to
-        suggest."""
+        """Plugins for hardware this printer has that aren't installed:
+        for the page to suggest (never downloaded unasked)."""
         return [{"id": i, "name": str(self.catalog[i].get("name") or i)}
                 for i in self.wanted(objects, on_printer)
                 if self.catalog[i].get("kind") == "plugin"
                 and self.catalog[i].get("match")
                 and not self.installed(i)]
 
-    # Plugins the user removed: not downloaded again by themselves
     def _declined_path(self) -> Optional[str]:
         return os.path.join(self.install_dir, "declined.json") \
             if self.install_dir else None
