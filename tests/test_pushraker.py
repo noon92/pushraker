@@ -4403,6 +4403,38 @@ async def test_chamber():
                         "shut off when disconnected from printer.\nPrint job "
                         "continuing, chamber 43 °C…")], out(log))
 
+    # Not printing (drying, a preheat): its faults at any time; losing it
+    # only matters while it heats
+    log, c = await setup({DB: {"temperature": 25, "target": 0},
+                          "dragonbreath": {"connected": True, "fault": False}})
+    c._job_active = False
+    c._status["print_stats"].update(state="standby", filename="")
+
+    async def idle(**objs):
+        names = {"db": DB}
+        await c._on_status_update(
+            {names.get(k, k): v for k, v in objs.items()}, 0)
+    await idle(dragonbreath={"connected": True, "fault": False},
+               db={"temperature": 25, "target": 0})
+    await idle(dragonbreath={"connected": False})
+    await idle(dragonbreath={"connected": True})
+    await idle(db={"temperature": 50, "target": 60})
+    await idle(dragonbreath={"fault": True, "fault_reason": "PTC element "
+                                                            "over-temp"})
+    await idle(dragonbreath={"fault": True, "fault_reason": "PTC element "
+                                                            "over-temp"})
+    await idle(dragonbreath={"connected": False})
+    await asyncio.sleep(0.4)
+    check("not printing: a fault (once), and losing it while it heats; "
+          "not losing it while it's off",
+          out(log) == [("⚠️ U1 chamber heater fault",
+                        "DragonBreath heater fault: PTC element over-temp."
+                        "\nNot printing, heater 50 °C."),
+                       ("⚠️ U1 chamber heater disconnected",
+                        "DragonBreath heater not responding, should shut "
+                        "off when disconnected from printer.\nNot printing, "
+                        "heater 50 °C.")], out(log))
+
     # Waiting: not heating, a fault, and timed out at the first layer
     log, c = await setup({DB: {"temperature": 25, "target": 0},
                           "dragonbreath": {"connected": True, "fault": False}})
