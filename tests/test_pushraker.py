@@ -4220,6 +4220,52 @@ async def test_incoming_webhooks():
     shutil.rmtree(work, ignore_errors=True)
 
 
+async def test_two_destinations():
+    """Two push destinations: two sends for a row, each at its own address
+    for another priority or topic."""
+    print("destinations: several")
+    reset_world()
+    server, c = make({}, {})
+    s = pn.cfgmod.defaults("U1")
+    s.update(enabled=True, destinations=[
+        dict(pn.cfgmod.new_destination("ntfy", "a"),
+             server="https://ntfy.example.com", topic="one"),
+        dict(pn.cfgmod.new_destination("ntfy", "b", "Two"),
+             server="https://n2.example.com", topic="two")])
+    c.settings = s
+    real = pn.apprise.Apprise
+    added = []
+
+    class Ap:
+        def __init__(self):
+            self.urls = []
+
+        def add(self, url):
+            self.urls.append(url)
+            added.append(url)
+            return True
+
+        def __iter__(self):
+            return iter([FakeServer()])
+    pn.apprise.Apprise = Ap
+    try:
+        c._apply_options(pn.cfgmod.render_options(s, c.env))
+        dests = c.rows["complete"][1]
+        check("a row has a destination for each", len(dests) == 2
+              and all(d.channel == "ntfy" for d in dests), dests)
+        hi = c._at_priority("complete", dests, "max", "elsewhere")
+        urls = [d.ap.urls[0] for d in hi]
+        check("another priority and topic: each its own address",
+              len(hi) == 2 and hi[0] is not dests[0]
+              and "ntfy.example.com/elsewhere" in urls[0]
+              and "n2.example.com/elsewhere" in urls[1]
+              and all("priority=max" in u for u in urls), urls)
+    finally:
+        pn.apprise.Apprise = real
+    for t in list(c._tasks):
+        t.cancel()
+
+
 async def test_macro_topic():
     """A topic set in a G-code message: not on the public ntfy server."""
     print("G-code messages: topic")
@@ -7073,7 +7119,7 @@ async def run_component_tests():
               test_fault_dedup, test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
               test_driver_hot, test_printer_on, test_bed_cooled, test_pushraker_values, test_incoming_webhooks,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
@@ -7125,6 +7171,7 @@ def main():
     asyncio.run(run_component_tests())
     import test_settings
     test_settings.run_settings_tests()
+    test_settings.run_destination_tests()
     test_settings.run_hidden_rows_tests()
     test_settings.run_installer_tests()
     test_settings.run_backup_model_tests()

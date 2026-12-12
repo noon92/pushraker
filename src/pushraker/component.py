@@ -1092,10 +1092,19 @@ class PushNotifications:
             config.get(k, None) is not None for rid in ROW_IDS
             for k in (rid, f"{rid}_email", f"{rid}_webhook"))
         if not legacy:
+            # Standalone: the destinations are every printer's (the host's
+            # folder), not this printer's own
+            try:
+                shared_dir = self.server.get_app_args().get(
+                    "pushraker_destinations")
+            except Exception:
+                shared_dir = None
             self.store = cfgmod.Store(
                 config.get("config_dir", config_dir),
                 config.get("data_dir", data_path),
-                name=config.get("name", "Printer"))
+                name=config.get("name", "Printer"),
+                shared=cfgmod.DestinationStore(shared_dir)
+                if shared_dir else None)
         self._apply_options(self._legacy_options(config) if legacy else {})
         self._init_state()
         compat.register_job_events(self.server, self._on_job_event)
@@ -1944,6 +1953,10 @@ class PushNotifications:
                                                  args.get("sections"))
             except cfgmod.ConfigError as e:
                 raise self.server.error(str(e), 400)
+            if self.store.shared is not None and "destinations" in keys:
+                # Standalone: every printer's destinations, not this one's
+                out["destinations"] = s.get("destinations") or []
+                keys = [k for k in keys if k != "destinations"]
             view = cfgmod.public_view(self._own_camera(out), self.env,
                                       self._busy(), __version__)
             view["meta"]["sending"] = (await self._view())["meta"]["sending"]

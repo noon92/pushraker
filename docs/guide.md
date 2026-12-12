@@ -156,6 +156,23 @@ errors by push and email. By default, faults and power loss are also emailed.
   **Error Index** on fault notifications. Emails, Telegram and Discord have
   the same links as ntfy, in the text.
 
+## Destinations
+
+Where notifications go. Add as many as you like under **Destinations**, in
+any mix: push services, email accounts and webhooks (two Discord channels,
+ntfy and email, ...). Each has its own tab: **Type**, **Name**, **Send to
+this destination**, and that service's settings.
+
+- A green dot next to a destination: set up and on.
+- On **Stock notifications**, **Push** sends a notification to every push
+  destination that's on, **Email** to every email destination. Webhooks
+  get every notification.
+- **Send Test** on a destination's tab tests that one. The **Send Test** at
+  the bottom tests every destination that's on.
+- **Remove** waits for **Save & Apply**: the destination is struck out, with
+  **Undo**.
+- Standalone, the destinations are shared by every printer.
+
 ## Choosing a Service
 
 | | Setup | Privacy |
@@ -220,9 +237,9 @@ The image comes with the text under it. Messages longer than Telegram's
 
 ### Webhook
 
-A webhook can be added alongside the push service and email, for Home
-Assistant, Node-RED, n8n or your own scripts. Check **Send every
-notification to a webhook** and paste the URL. It gets every notification,
+A webhook is a destination of its own, for Home Assistant, Node-RED, n8n
+or your own scripts: add a destination of type **Webhook** and paste the
+URL. It gets every notification,
 whatever the Push and Email columns say (the receiver picks by `event`),
 each as an HTTP POST with a JSON body:
 
@@ -907,8 +924,8 @@ A topic on the public ntfy.sh server is in it: anyone with the file can
 read that topic.
 
 **Reset…** puts chosen parts back to how pushraker came, on the page:
-push service settings (with its login and token), email settings (with
-its login and password), the webhook (with its URL), stock notifications
+the destinations (all of them, with their logins and tokens; standalone,
+they're every printer's and aren't reset from one printer), stock notifications
 (which are on, push and email, priority, templates and their own
 settings), custom notifications (all deleted), or all settings (those,
 and the main switch, printer name, cameras and time zone). What else you
@@ -983,11 +1000,11 @@ is sent until you set it up:
    on the Creality Hi, `http://<printer>:7125/server/pushraker/page`.
    (Elsewhere: `/server/pushraker/page` on Moonraker's port, or your own
    nginx alias; see [Installing on the printer](install-on-printer.md#other-printers-pip).)
-   The page has five tabs: **General**, **Push**, **Email**, **Stock
-   notifications** and **Custom notifications**.
-   On **General**, check **Enable notifications**. Push, email and the
-   webhook each have their own checkbox; at least one must be on. For push,
-   choose the **Push service** on the **Push** tab:
+   The page has tabs for **General**, **Destinations**, **Stock
+   notifications**, **Custom notifications** and **Plugins**.
+   On **General**, check **Enable notifications**. Under **Destinations**,
+   click **Add destination** and choose its **Type**
+   ([Destinations](#destinations)):
    - **ntfy**: enter your **Server URL** (e.g. `http://192.168.1.10:8080`), or
      click **Use public server** for ntfy.sh. Keep the default **Topic** (`printer`),
      or enter or generate another, and
@@ -1000,7 +1017,7 @@ is sent until you set it up:
      and optionally a device name.
    - **Telegram**: see [Telegram](#telegram).
    - **Discord**: see [Discord](#discord).
-2. For email, on the **Email** tab, check **Send email notifications**, choose the **Email
+2. For email, add a destination of type **Email**, choose the **Email
    provider**, and enter the username, password, From and To (see
    [Email](#email)).
 3. Optionally set a **Printer URL** for the links (**General**). On first setup it is the
@@ -1023,7 +1040,7 @@ is sent until you set it up:
 4. On **Stock notifications**, choose which notifications you want (**Push**
    and/or **Email**), with priority and image.
 5. Click **Send Test** to check the connection. It sends a test to each
-   service you set up, at **Max** priority. On failure, the log shows the service's response
+   destination that's on, at **Max** priority. On failure, the log shows the service's response
    (e.g. `forbidden, error=40301` for an ntfy token without write access to
    the topic, or `535` for a wrong email password).
 6. Click **Save & Apply**. Settings take effect at once, during a print
@@ -1111,8 +1128,9 @@ Installing it: [Installing standalone](install-standalone.md). Then open
   reports how each went. **Discard changes** drops everything not saved.
 - A printer with no harness for its model still works as a plain Klipper
   printer.
-- Each printer gets its own tabs (settings, push service, notifications)
-  in the list on the left.
+- Each printer gets its own tabs (settings, notifications) in the list on
+  the left. **Destinations** are every printer's: their own accordion,
+  under **Pushraker**.
 
 **pushraker port** (4665) and **pushraker password** (off) are on the same
 tab. In Docker, the port is set by `docker run`: the first number of
@@ -1345,7 +1363,7 @@ reach it from wherever you want notifications: on your home network, over
    `ntfy user add printer`, `ntfy access printer u1 write-only` and
    `ntfy token add printer` instead (each after `docker exec -it ntfy`).
 
-5. **On the settings page**: Push service **ntfy**, Server URL
+5. **On the settings page**: a destination of type **ntfy**, Server URL
    `http://192.168.1.10:8080`, Topic `u1`, Authentication **Access token**,
    and paste the token. **Send Test**.
 
@@ -1403,8 +1421,8 @@ services:
 
 Start it with `docker compose up -d`, sign in to `http://<server>:8081` as
 `admin` with that password (and change it), then **Apps > Create
-Application** and copy the app token. On the settings page: Push service
-**Gotify**, the Server URL and the token. Install the Gotify app on Android
+Application** and copy the app token. On the settings page: a destination
+of type **Gotify**, the Server URL and the token. Install the Gotify app on Android
 and log in to the same server; Gotify has no official iPhone app. Gotify
 notifications are text only (see [Gotify](#gotify)).
 
@@ -1447,17 +1465,6 @@ Moonraker never serves it; see Security).
 ```ini
 [pushraker]
 enabled: true
-push_enabled: true
-provider: ntfy
-server: https://ntfy.example.com
-topic: u1-printer
-auth: token
-username:
-pushover_user:
-pushover_device:
-telegram_chat:
-discord_user:
-discord_mention:
 printer_url: http://100.64.0.10
 camera: case                 # a camera name from the page; none: no camera; empty: the printer's own, if it has one
 name: U1
@@ -1494,10 +1501,35 @@ paused_image: none
 error_card: false
 complete_camera: case
 ...
+
+# Each destination: its type, name, on or off, and its service's settings
+# (its token or password is in pushraker.secrets, as <id>.secret,
+# <id>.email_password or <id>.webhook_url)
+[pushraker destination push]
+type: ntfy                   # ntfy, gotify, pushover, telegram, discord, discord_dm, email, webhook
+name: ntfy
+enabled: true
+server: https://ntfy.example.com
+topic: u1-printer
+auth: token
+
+[pushraker destination d2]
+type: email
+name: Email
+enabled: true
+email_host: smtp.gmail.com
+email_port: 587
+email_security: starttls
+email_username: me@gmail.com
+email_from: me@gmail.com
+email_to: me@gmail.com
 ```
 
+Settings from before destinations (one push service, email and webhook in
+`[pushraker]`) become destinations the first time they're read.
+
 The component builds one [Apprise](https://github.com/caronc/apprise)
-URL per enabled notification and service from this (Discord uses
+URL per enabled notification and destination from this (Discord uses
 pushraker's own `discordwh://` and `discorddm://` senders, and ntfy with an
 access token uses its own `pntfy://` where the installed Apprise can't
 send the token). Where the pieces are: on the U1 firmware, `[pushraker]` in

@@ -1025,6 +1025,18 @@ class Store:
             legacy = parse_legacy(cfg[SECTION])
         s["custom"] = parse_custom(cfg)
         secrets = _read_ini_or_json_section(self.secrets_path, SECRETS_SECTION)
+        if self.shared is not None and not os.path.exists(
+                self.shared.settings_path) and (cfg.sections() or legacy):
+            # The first printer here with settings of its own (from before
+            # destinations were shared): they become everyone's
+            own = parse_destinations(cfg)
+            if not own:
+                legacy.update({k: secrets[k] for k in SECRET_FIELDS
+                               + SECRET_SCOPES if secrets.get(k)})
+                own = migrate_destinations(legacy)
+            fill_secrets(own, secrets, legacy=not parse_destinations(cfg))
+            if own:
+                self.shared.save(own)
         if self.shared is not None:
             s["destinations"] = self.shared.load()
         else:
