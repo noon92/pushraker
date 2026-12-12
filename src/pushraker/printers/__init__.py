@@ -179,6 +179,39 @@ class Printer:
     def has(self, obj: str) -> bool:
         return obj in self.objects
 
+    # Happy Hare (an MMU): its dryer heaters (mmu_machine's filament_heater
+    # for each unit, found by find_mmu at Klippy ready) and its own filament
+    # sensors are neither the chamber's heater nor the printer's runout
+    # sensor
+    mmu_heaters: Tuple[str, ...] = ()
+    MMU_SENSORS = ("mmu_", "filament_tension", "filament_compression")
+
+    async def find_mmu(self, query: Any) -> None:
+        if "mmu_machine" not in self.objects:
+            return
+        try:
+            st = (await query({"mmu_machine": None})).get("mmu_machine") or {}
+        except Exception:
+            return
+        self.mmu_heaters = tuple(sorted({
+            str(v["filament_heater"]) for k, v in st.items()
+            if k.startswith("unit_") and isinstance(v, dict)
+            and v.get("filament_heater")}))
+
+    def chamber_heaters(self) -> List[str]:
+        """The heaters that set a chamber target (M141/M191): every
+        heater_generic but an MMU's dryers."""
+        return [o for o in self.objects if o.startswith("heater_generic ")
+                and o not in self.mmu_heaters]
+
+    def runout_sensors(self) -> List[str]:
+        """The printer's filament sensors: with Happy Hare, not its own
+        (gates, buffer, tension)."""
+        hh = "mmu" in self.objects
+        return [o for o in self.objects if o.startswith(
+            ("filament_switch_sensor ", "filament_motion_sensor "))
+            and not (hh and o.split(" ", 1)[1].startswith(self.MMU_SENSORS))]
+
     async def find_recovery(self, query: Any) -> None:
         """A profile without power-loss recovery of its own
         (power_loss_env_paths): whether the firmware keeps a record of the
@@ -244,7 +277,7 @@ class Printer:
         o = self.objects
         if not o:
             return set()
-        chamber = any(x.startswith("heater_generic ") for x in o) or \
+        chamber = bool(self.chamber_heaters()) or \
             "purifier" in o or "dragonbreath" in o
         needs = {
             # a chamber target: any heater_generic (M141/M191), Snapmaker's
