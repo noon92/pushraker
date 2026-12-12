@@ -47,7 +47,7 @@ import aiohttp
 from pushraker import compat, discover
 from .client import MoonrakerClient, RpcError
 
-# The macros' remote method (klipper/pushraker.cfg, _NTFY_SEND)
+# The macros' remote method (pushraker.cfg here, _NTFY_SEND)
 REMOTE_METHOD = "pushraker"
 
 log = logging.getLogger(__name__)

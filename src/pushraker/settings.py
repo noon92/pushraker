@@ -2818,7 +2818,7 @@ def time_zone(s: Dict[str, Any]) -> str:
 def hook_values(s: Dict[str, Any], env: Env) -> Dict[str, int]:
     """What the Klipper print hooks do, per event: 0 nothing, 1 report, 2
     lift the toolhead for the snapshot and report (SET_GCODE_VARIABLE on
-    _NTFY_HOOKS; see klipper/pushraker.cfg)."""
+    _NTFY_HOOKS; see harnesses/moonraker/pushraker.cfg)."""
     rows = enabled_rows(s, env) if configured(s) else []
 
     def value(rid: Optional[str]) -> int:

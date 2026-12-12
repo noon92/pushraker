@@ -39,4 +39,4 @@ Issues = "https://github.com/noon92/pushraker/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pushraker = ["web/*", "klipper/*", "templates/*", "extensions.json", "standalone/*.html"]
+pushraker = ["web/*", "templates/*", "extensions.json", "standalone/*.html"]
