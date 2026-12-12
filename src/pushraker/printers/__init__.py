@@ -175,6 +175,32 @@ class Printer:
             self.status_fields = fields
             self.rows_unavailable = tuple(
                 r for r in self.rows_unavailable if r not in afc.ROWS)
+        # MMUs (plugins with mmu_units: multiACE, AFC, Happy Hare): their
+        # objects subscribed, for mmus.* and event.mmu (pushraker.mmu)
+        self.mmu_mods: List[Any] = []
+        for ext_id in extensions.REGISTRY.plugin_ids():
+            mod = extensions.active(ext_id, self.objects)
+            if mod is None or not hasattr(mod, "mmu_units"):
+                continue
+            self.mmu_mods.append(mod)
+            fields = dict(self.status_fields)
+            for obj, f in (mod.mmu_fields(self.objects) or {}).items():
+                if f is None or fields.get(obj, []) is None:
+                    fields[obj] = None
+                else:
+                    fields[obj] = list(dict.fromkeys(
+                        list(fields.get(obj, [])) + list(f)))
+            self.status_fields = fields
+
+    def mmu_units(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Every MMU on this printer, in the shared shape (pushraker.mmu)."""
+        out: List[Dict[str, Any]] = []
+        for mod in self.mmu_mods:
+            try:
+                out += mod.mmu_units(status, self.objects)
+            except Exception:
+                continue
+        return out
 
     def has(self, obj: str) -> bool:
         return obj in self.objects

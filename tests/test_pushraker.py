@@ -2776,6 +2776,81 @@ async def test_missing_hardware_rows():
         t.cancel()
 
 
+async def test_mmus():
+    print("MMUs: mmus.* and event.mmu (multiACE, AFC, Happy Hare)")
+    reset_world()
+    STATE.pop("print_task_config", None)
+    # The Qidi Box (Happy Hare), as the Q2 reports it
+    STATE["mmu"] = {"gate": 1, "num_gates": 4, "gate_status": [2, 1, 0, 0],
+                    "gate_material": ["PETG", "PETG", "", ""],
+                    "gate_color": ["000000", "ffffff", "", ""],
+                    "gate_vendor": ["Deeplee", "Deeplee", "", ""],
+                    "gate_filament_name": ["PETG", "PETG", "", ""],
+                    "gate_spool_id": [22, 20, -1, -1],
+                    "gate_remaining_weight": [327, 949, -1, -1]}
+    STATE["mmu_machine"] = {"num_units": 1, "unit_0": {
+        "name": "unit0", "display_name": "QIDI-0", "vendor": "QIDI",
+        "num_gates": 4, "first_gate": 0,
+        "filament_heater": "heater_generic unit0_heater"}}
+    server = Server()
+    c = pn.PushNotifications(Config(server, dict(name="Q", settle_time="0.1")))
+    await server.handlers["server:klippy_ready"]()
+    out = await c._render_template(
+        "{{ mmus.count }}|{{ mmus.happy_hare.unit0.name }}|"
+        "{{ mmus.happy_hare.unit0.slot_count }}|"
+        "{{ mmus.happy_hare.unit0.active_slot }}|"
+        "{% for s in mmus.happy_hare.unit0.slots %}{{ s.label }}:"
+        "{{ s.status }}:{{ s.material }}:{{ s.grams_left }};{% endfor %}")
+    check("Happy Hare: each unit by its own name, slots from 1",
+          out == "1|QIDI-0|4|2|QIDI-0 slot 1:ready:PETG:327;"
+          "QIDI-0 slot 2:loaded:PETG:949;QIDI-0 slot 3:empty::n/a;"
+          "QIDI-0 slot 4:empty::n/a;", out)
+    ev = c._mmu_event("happy_hare", "unit0", 2)
+    check("event.mmu: the unit, with the slot the event is about",
+          ev and ev["slot"]["spool_id"] == 20 and ev["slot"]["name"] == "PETG"
+          and ev["model"] == "QIDI", ev and ev["slot"])
+    for t in list(c._tasks):
+        t.cancel()
+    for k in ("mmu", "mmu_machine"):
+        STATE.pop(k, None)
+    # multiACE
+    STATE["print_task_config"] = dict(ACE_PTC)
+    STATE["ace"] = ace_state([("ready", "PLA", "7A4A1E")] * 4, units=2)
+    server = Server()
+    c = pn.PushNotifications(Config(server, dict(name="U", settle_time="0.1")))
+    await server.handlers["server:klippy_ready"]()
+    out = await c._render_template(
+        "{{ mmus.count }}|{% for u in mmus.list %}{{ u.name }}:"
+        "{{ u.slot_count }};{% endfor %}|{{ mmus.ace['1'].slots[3].status }}"
+        "|{{ mmus.ace['1'].slots[3].label }}")
+    check("multiACE: ACE 1 and 2, the slot feeding a toolhead loaded",
+          out == "2|ACE 1:4;ACE 2:4;|loaded|ACE 1 slot 4", out)
+    for t in list(c._tasks):
+        t.cancel()
+    # AFC
+    reset_world()
+    STATE.pop("print_task_config", None)
+    STATE["AFC"] = {"current_load": "lane2"}
+    for i, (col, w) in enumerate((("ff0000", 500), ("00ff00", 120)), 1):
+        STATE[f"AFC_lane lane{i}"] = {"status": "Ready", "unit": "Turtle_1",
+                                     "material": "PLA", "color": "#" + col,
+                                     "spool_id": i, "weight": w, "map": f"T{i-1}"}
+    server = Server()
+    c = pn.PushNotifications(Config(server, dict(name="V", settle_time="0.1")))
+    await server.handlers["server:klippy_ready"]()
+    out = await c._render_template(
+        "{% for s in mmus.afc.Turtle_1.slots %}{{ s.label }}:{{ s.status }}:"
+        "{{ s.color }}:{{ s.grams_left }};{% endfor %}")
+    check("AFC: each unit, its lanes by their own names",
+          out == "Turtle_1 slot lane1:ready:ff0000:500;"
+          "Turtle_1 slot lane2:loaded:00ff00:120;", out)
+    check("event.mmu for a lane", (c._afc_mmu("AFC_lane lane2") or {})
+          .get("slot", {}).get("number") == "lane2")
+    for t in list(c._tasks):
+        t.cancel()
+    reset_world()
+
+
 async def test_backup_from():
     print("Backups say where they come from; the Restore dialog's notes")
     reset_world()
@@ -7288,7 +7363,7 @@ async def run_component_tests():
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures, test_codemirror,
               test_data, test_old_moonraker, test_page_current_moonraker,
               test_creality_layers, test_missing_hardware_rows,
-              test_backup_from, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes,
+              test_backup_from, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes,
               test_header_thumbnail, test_file_metadata,
               test_printer_camera_route, test_camera_error_line,
               test_print_recovery, test_harness_download):
