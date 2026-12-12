@@ -34,6 +34,9 @@ lines = []
 
 
 QUIET = False      # in pushraker's diagnostics: collected, not printed
+# An API key or login token (pushraker's diagnostics, for a printer that
+# asks for one): sent with every request
+EXTRA_HEADERS = {}
 
 
 def out(s=""):
@@ -45,9 +48,11 @@ def out(s=""):
 def http(base, path, method="GET", body=None, timeout=10):
     """(status, JSON or text) for an HTTP request to Moonraker."""
     data = json.dumps(body).encode() if body is not None else None
+    headers = dict(EXTRA_HEADERS)
+    if data:
+        headers["Content-Type"] = "application/json"
     req = urllib.request.Request(base + path, data=data, method=method,
-                                 headers={"Content-Type": "application/json"}
-                                 if data else {})
+                                 headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read()
@@ -72,8 +77,9 @@ class WS:
         self.sock.sendall((
             f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\n"
             "Upgrade: websocket\r\nConnection: Upgrade\r\n"
-            f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
-        ).encode())
+            f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
+            + "".join(f"{k}: {v}\r\n" for k, v in EXTRA_HEADERS.items())
+            + "\r\n").encode())
         head = b""
         while b"\r\n\r\n" not in head:
             chunk = self.sock.recv(4096)
