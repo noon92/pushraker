@@ -327,6 +327,11 @@ CUSTOM_PREFIX = "notify_custom "
 # pushraker.cfg), just before a macro pauses the print job: why, for the
 # Print paused notification. Used once, by a pause within this long
 PAUSE_PREFIX = "notify_pause "
+# The print hooks on a Moonraker without remote methods (the Creality
+# Hi's): _NTFY_SEND says RESPOND PREFIX=pushraker_hook MSG="<event>"
+HOOK_PREFIX = "pushraker_hook "
+# The printer's API connection (harnesses/moonraker), on and off the printer
+CONNECTION = "moonraker"
 PAUSE_REASON_WAIT = 60.
 # A Klipper error ("!! ...") this recent explains a pause
 PAUSE_CONSOLE_WAIT = 10.
@@ -1179,6 +1184,15 @@ class PushNotifications:
         for task in list(self._tasks):
             task.cancel()
         self._tasks.clear()
+        if self._on_printer and getattr(self.server, "host", None):
+            # On the printer: the API connection load_component opened
+            await self.server.client.close()
+
+    async def component_init(self) -> None:
+        """Moonraker, on the printer, once its components are loaded:
+        start reading the printer over its API (load_component)."""
+        if self._on_printer and getattr(self.server, "host", None):
+            self.server.client.start()
 
     def _legacy_options(self, config: ConfigHelper) -> Dict[str, str]:
         """The options of a [pushraker] section that carries the
@@ -1707,6 +1721,8 @@ class PushNotifications:
             return
         values = cfgmod.hook_values(self.settings, self.env)
         values["lift_ceiling"] = self.printer.lift_ceiling
+        values["via_console"] = int(bool(
+            getattr(self.server, "console_hooks", False)))
         if values == self.hook_values:
             return
         kapis: APIComp = self.server.lookup_component("klippy_apis")
@@ -1726,6 +1742,16 @@ class PushNotifications:
             res = await kapis.query_objects(
                 {f"gcode_macro {HOOKS_MACRO}": None}, default={})
             have = res.get(f"gcode_macro {HOOKS_MACRO}") or {}
+            if "via_console" not in have:
+                # A macro file from before 0.5: no such variable
+                if values["via_console"]:
+                    logging.warning(
+                        "[pushraker] this Moonraker has no remote methods "
+                        "and pushraker.cfg is from an older pushraker: "
+                        "add the macros again for the print-end and "
+                        "cancel snapshots")
+                values = {k: v for k, v in values.items()
+                          if k != "via_console"}
 
             def same(a: Any, b: Any) -> bool:
                 try:
@@ -5646,11 +5672,16 @@ class PushNotifications:
             if line in self._own_lines:
                 self._own_lines.remove(line)
             elif line.strip() and not line.startswith(
-                    (CUSTOM_PREFIX, MACRO_PREFIX, PAUSE_PREFIX)):
+                    (CUSTOM_PREFIX, MACRO_PREFIX, PAUSE_PREFIX,
+                     HOOK_PREFIX)):
                 self._custom_fire("console", {"message": line.strip()})
                 if line.startswith("!! "):
                     self._console_errors.append(
                         (time.monotonic(), line[3:].strip()))
+            if line.startswith(HOOK_PREFIX):
+                self._spawn(self._on_remote(
+                    event=line[len(HOOK_PREFIX):].strip()))
+                continue
             if line.startswith(PAUSE_PREFIX):
                 why = line[len(PAUSE_PREFIX):].strip()
                 self._pause_said = (time.monotonic(), why) if why else None
@@ -9393,5 +9424,52 @@ class PushNotifications:
         return [plain(r) for r in rows]
 
 
+class _HostedConfig:
+    """Moonraker's config for [pushraker], with the stand-in server
+    (harnesses/moonraker/shim.py) as the server."""
+
+    def __init__(self, config: Any, server: Any) -> None:
+        self._config = config
+        self._server = server
+
+    def get_server(self) -> Any:
+        return self._server
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._config, name)
+
+
 def load_component(config: ConfigHelper) -> PushNotifications:
-    return PushNotifications(config)
+    """On the printer: Moonraker hosts the component (its pages, its
+    endpoints, its start), and everything else goes over the printer's
+    own API on 127.0.0.1, as off the printer (harnesses/moonraker)."""
+    server = config.get_server()
+    try:
+        app_args = server.get_app_args()
+    except Exception:
+        app_args = {}
+    if app_args.get("pushraker_remote"):
+        return PushNotifications(config)
+    data_path = app_args.get("data_path") or os.path.expanduser(
+        "~/printer_data")
+    reg = extensions.REGISTRY
+    reg.configure(app_args.get("pushraker_extensions")
+                  or os.path.join(data_path, "pushraker", "extensions"))
+    if not reg.installed(CONNECTION):
+        reg.install(CONNECTION, [])     # once; the firmware may carry it
+    mr = reg.module(CONNECTION)
+    if mr is None:
+        raise config.error(
+            f"pushraker: the {CONNECTION} connection didn't load "
+            f"({reg._failed.get(CONNECTION) or 'see the log'})")
+    info = server.get_host_info()
+    address = str(info.get("address") or "")
+    if address in ("", "0.0.0.0", "::", "all"):
+        address = "127.0.0.1"
+    # Moonraker's API key, for a Moonraker that doesn't trust 127.0.0.1
+    auth = server.lookup_component("authorization", None)
+    key = str(getattr(auth, "api_key", "") or "") if auth else ""
+    client = mr.MoonrakerClient(
+        f"http://{discover.netloc(address)}:{info.get('port') or 7125}", key)
+    shim = mr.Shim("printer", client, data_path, {}, host=server)
+    return PushNotifications(_HostedConfig(config, shim))
