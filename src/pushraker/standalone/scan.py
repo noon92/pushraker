@@ -273,3 +273,13 @@ async def scan(session: aiohttp.ClientSession, network: str,
 
 def host_of(url: str) -> str:
     return urllib.parse.urlsplit(url).hostname or ""
+
+
+def address_of(url: str) -> str:
+    """A printer's address as the user types it: its IP, with :port when
+    Moonraker isn't on its usual 7125."""
+    u = urllib.parse.urlsplit(url)
+    host = u.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    return f"{host}:{u.port}" if u.port and u.port != 7125 else host

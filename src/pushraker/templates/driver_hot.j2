@@ -1,4 +1,5 @@
-{{ job.file }}
+{# The file, while a job is printing or paused (a calibration has none) #}
+{% if job.state in ('printing', 'paused') %}{{ job.file }}{% endif %}
 {# Each stepper driver with a temperature sensor; event.limit is the setting #}
 {% for d in event.drivers %}
 {{ d.name }} driver: {{ d.temperature|round|int }} °C{% if d.hot %} (alert at {{ event.limit|round|int }} °C){% endif %}

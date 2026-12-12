@@ -1300,7 +1300,7 @@ async def test_ace():
     await c._on_status_update({"ace": {"aces": STATE["ace"]["aces"]}}, 0)
     await asyncio.sleep(0.5)
     titles = [e["title"].split(" ", 2)[2] for e in log]
-    check("slot ran empty is reported", titles == ["spool in ACE slot ran out"],
+    check("slot ran empty is reported", titles == ["spool in MMU ran out"],
           titles)
     body = log[0]["body"] if log else ""
     check("...naming the slot, the toolhead and the next slots",
@@ -4973,6 +4973,29 @@ async def test_driver_hot():
     hot = [e for e in log if "driver" in e["title"]]
     check("after a pause it can warn again", len(hot) == 2
           and "X driver: 109 °C (alert" in hot[1]["body"], len(hot))
+    # Not printing (a calibration, a macro): watched all the same; again
+    # only after cooling 10 °C below the limit
+    STATE["print_stats"] = ps("standby")
+    await events(JobEvent.COMPLETE, {}, STATE["print_stats"])
+    c._job_active = False
+    c._status["print_stats"].update(state="standby", filename="")
+    c._driver_hot_sent = False
+    log.clear()
+    await temps(118, 100)
+    await temps(116, 100)
+    await temps(100, 100)
+    await temps(110, 100)
+    await asyncio.sleep(0.4)
+    hot = [e for e in log if "driver" in e["title"]]
+    check("outside a print job too (no file name), once while hot",
+          len(hot) == 1 and "X driver: 118 °C (alert" in hot[0]["body"]
+          and "Benchy" not in hot[0]["body"], [e["body"] for e in hot])
+    await temps(94, 90)
+    await temps(107, 90)
+    await asyncio.sleep(0.4)
+    hot = [e for e in log if "driver" in e["title"]]
+    check("...and again after cooling 10 °C below the limit",
+          len(hot) == 2, len(hot))
 
 
 async def test_printer_on():

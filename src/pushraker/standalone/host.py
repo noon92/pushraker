@@ -79,6 +79,16 @@ INCLUDE = f"[include {MACRO_FILE}]"
 SAVE_CONFIG = "#*# <---------------------- SAVE_CONFIG"
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MACROS = os.path.join(PKG, "klipper", MACRO_FILE)
+# The file's first line once added here (the rest is the package's)
+MACRO_HEAD = "# Added by pushraker"
+# A macro of pushraker's own: Klipper has it when the macros are in
+MACRO_OBJECT = "gcode_macro _NTFY_HOOKS"
+
+
+def _body(text: str) -> str:
+    """The macros without the header added with them."""
+    return "\n".join(line for line in text.strip().splitlines()
+                     if not line.startswith(MACRO_HEAD)).strip()
 # Open without the password: the incoming webhooks (they check their own
 # key) and the login page
 OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/hook)$")
@@ -383,10 +393,20 @@ class Host:
         included = bool(cfg) and any(
             line.strip().startswith(INCLUDE)
             for line in cfg.splitlines())
+        # Klipper has them, not from the file added here: the printer's
+        # own (paxx's U1 firmware, pushraker installed on the printer)
+        try:
+            objs = (await p.client.call("printer.objects.list")).get(
+                "objects") or []
+        except Exception:
+            objs = list(p.component.printer.objects)
+        elsewhere = MACRO_OBJECT in set(objs) \
+            and not (theirs is not None and included)
         return {"model": p.model(), "file": theirs is not None,
                 "current": theirs is not None
-                and theirs.strip() == ours.strip(),
+                and _body(theirs) == _body(ours),
                 "included": included, "printer_cfg": cfg is not None,
+                "elsewhere": elsewhere,
                 "macros": ours, "include": INCLUDE}
 
     async def macro_install(self, p: Printer) -> Dict[str, Any]:
@@ -395,10 +415,20 @@ class Host:
         from the button the user pressed after reading what it adds."""
         with open(MACROS, encoding="utf-8") as f:
             ours = f.read()
+        st = await self.macro_status(p)
+        if st["elsewhere"]:
+            # Never a second copy: Klipper would run whichever came last
+            raise RuntimeError("This printer already has pushraker's macros "
+                               "(its firmware's, or pushraker installed on "
+                               "it): nothing added")
         cfg = await p.client.fetch_text("/server/files/config/printer.cfg")
         if cfg is None:
             raise RuntimeError("Couldn't read printer.cfg")
-        await p.client.upload("config", MACRO_FILE, ours.encode())
+        # An older copy is replaced whole; the header says what added it
+        head = (f"{MACRO_HEAD} {__version__} on "
+                f"{time.strftime('%Y-%m-%d %H:%M')}. Remove them from "
+                "pushraker's page.\n")
+        await p.client.upload("config", MACRO_FILE, (head + ours).encode())
         if not any(line.strip().startswith(INCLUDE)
                    for line in cfg.splitlines()):
             i = cfg.find(SAVE_CONFIG)
@@ -460,6 +490,8 @@ class Host:
         r.add_post("/api/apply", self.h_apply)
         r.add_post("/api/printers/{pid}/restart", self.h_restart)
         r.add_post("/api/password", self.h_password)
+        r.add_post("/api/test", self.h_test)
+        r.add_post("/api/printers/{pid}/address", self.h_address)
         r.add_post("/api/port", self.h_port)
         r.add_post("/api/probe", self.h_probe)
         r.add_post("/api/scan", self.h_scan)
@@ -567,6 +599,48 @@ class Host:
                + list(reg.third_party().items())
                if m.get("kind") == "harness" and not is_connector(i)]
         return sorted(out, key=lambda h: h["name"].lower())
+
+    async def h_address(self, request: web.Request) -> web.Response:
+        """A printer's new address (its General tab, next to the name): it
+        must answer there; then reconnected, its settings unchanged."""
+        p = self._printer(request)
+        body = await request.json()
+        address = str(body.get("address") or "").strip()
+        if not scan.is_ip_address(address):
+            return web.json_response({"error": {"message": (
+                "IP address: like 192.168.1.50 (add :port if its Moonraker "
+                "isn't on a usual one)")}}, status=400)
+        key = p.conf.get("api_key") or ""
+        r = await scan.probe(self.session, address,
+                             {"X-Api-Key": key} if key else {})
+        if not r.get("found") or not r.get("url"):
+            return web.json_response({"error": {"message": r.get("error") or
+                                      f"No printer answers at {address}"}},
+                                     status=400)
+        if r["url"] != p.conf["url"]:
+            p.conf["url"] = r["url"]
+            self.save()
+            await p.close()
+            self.printers.pop(p.id, None)
+            self._add(p.conf)
+        return web.json_response({"address": scan.host_of(r["url"]),
+                                  "url": r["url"]})
+
+    async def h_test(self, request: web.Request) -> web.Response:
+        """Send Test from the Pushraker page: every destination that's on,
+        as saved (through a printer: destinations are every printer's)."""
+        first = sorted(self.printers.values(),
+                       key=lambda p: p.conf.get("name", "").lower())
+        if not first:
+            return web.json_response({"ok": False,
+                                      "lines": ["Add a printer first."]})
+        comp = first[0].component
+        try:
+            res = await comp._run_test(dict(comp.settings, enabled=True,
+                                            name="pushraker"))
+        except cfgmod.ConfigError as e:
+            return web.json_response({"ok": False, "lines": [str(e)]})
+        return web.json_response(res)
 
     async def h_printers(self, request: web.Request) -> web.Response:
         return web.json_response({
@@ -794,10 +868,14 @@ class Host:
                     try:
                         if not p.client.connected.is_set():
                             raise RuntimeError("not connected")
-                        await self.macro_install(p)
-                        item["macros"] = "installed"
-                        say("Macros added (they take effect when the "
-                            "printer restarts)")
+                        if (await self.macro_status(p))["elsewhere"]:
+                            item["macros"] = "present"
+                            say("Macros: already on this printer")
+                        else:
+                            await self.macro_install(p)
+                            item["macros"] = "installed"
+                            say("Macros added (they take effect when the "
+                                "printer restarts)")
                     except Exception as e:
                         item["macros"] = "failed: " + (str(e) or
                                                        type(e).__name__)
@@ -983,7 +1061,8 @@ class Host:
         boot = "<script>window.PUSHRAKER_BASE=%s;window.PUSHRAKER_PRINTER=%s;"\
                "window.PUSHRAKER_PRINTERS=%s;</script>" % (
                    js(f"/p/{p.id}"), js(p.id),
-                   js([{"id": x.id, "name": x.conf.get("name") or x.id}
+                   js([{"id": x.id, "name": x.conf.get("name") or x.id,
+                        "address": scan.address_of(x.conf["url"])}
                        for x in self.printers.values()]))
         page = page.replace("</head>", boot + "</head>", 1) \
             if "</head>" in page else boot + page

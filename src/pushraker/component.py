@@ -249,7 +249,7 @@ TITLES = {
     "filament_low": "🧵 {name} spool running low",
     "filament_lows": "🧵 {name} spools running low on {n} toolheads",
     "spool_switch": "🔄 {name} switched to backup spool",
-    "slot_empty": "🧵 {name} spool in ACE slot ran out",
+    "slot_empty": "🧵 {name} spool in MMU ran out",
 }
 IMAGE_KINDS = ("render", "snapshot", "spool", "none")
 # machine_state_manager.main_state values of the manual calibrations run
@@ -460,6 +460,9 @@ USAGE_GRACE = 0.05
 # Wait this long for the server's answer (Apprise default: 4 s), so a slow
 # upload that the server accepted is not counted as failed and sent twice.
 SEND_READ_TIMEOUT = 60.
+# Driver running hot warns again once they've cooled this far below the
+# limit (°C)
+DRIVER_COOL = 10.
 # Apprise's default (4 s) is short for a slow or relayed connection
 SEND_CONNECT_TIMEOUT = 10.
 # (power_loss_env_paths: printers.py)
@@ -7153,30 +7156,14 @@ class PushNotifications:
             self._track_chamber()
         if self._job_active:
             self._custom_events(data)
+        # Hot drivers: at any time (a calibration or a macro runs them too),
+        # once, then again after they've cooled DRIVER_COOL below the limit
+        if "driver_hot" in self.rows and \
+                any(d in data for d in self.printer.drivers):
+            self._check_drivers(ps)
         if not self._job_active or ps.get("state") != "printing":
             return
         filename = ps.get("filename") or ""
-        if "driver_hot" in self.rows and not self._driver_hot_sent and \
-                any(d in data for d in self.printer.drivers):
-            temps = {axis: (self._status.get(d) or {}).get("temperature")
-                     for d, axis in self.printer.drivers.items()}
-            hot = [a for a, t in temps.items()
-                   if t is not None and float(t) >= self.driver_hot]
-            if hot:
-                self._driver_hot_sent = True
-                self._spawn(self._send(
-                    "driver_hot", self._title("driver_hot"),
-                    self._lines(shown(filename), *(
-                        f"{a} driver: {temps[a]:.0f} °C"
-                        + (f" (alert at {self.driver_hot:.0f} °C)"
-                           if a in hot else "")
-                        for a in self.printer.drivers.values()
-                        if temps[a] is not None)),
-                    event={"limit": self.driver_hot, "drivers": [
-                        {"name": a, "temperature": float(temps[a]),
-                         "hot": a in hot}
-                        for a in self.printer.drivers.values()
-                        if temps[a] is not None]}))
         if "upcoming_pause" in self.rows and self._job_pauses:
             self._upcoming_pause(filename)
         if self._by_object and not self._objects():
@@ -8479,6 +8466,35 @@ class PushNotifications:
             lines.extend(self._ace_none_lines(it["ch"]))
         lines.extend(self._blocker_lines(it))
         return "\n".join(lines)
+
+    def _check_drivers(self, ps: Dict[str, Any]) -> None:
+        temps = {axis: (self._status.get(d) or {}).get("temperature")
+                 for d, axis in self.printer.drivers.items()}
+        known = [float(t) for t in temps.values() if t is not None]
+        if self._driver_hot_sent:
+            if known and max(known) < self.driver_hot - DRIVER_COOL:
+                self._driver_hot_sent = False
+            return
+        hot = [a for a, t in temps.items()
+               if t is not None and float(t) >= self.driver_hot]
+        if not hot:
+            return
+        self._driver_hot_sent = True
+        printing = self._job_active and ps.get("state") == "printing"
+        filename = (ps.get("filename") or "") if printing else ""
+        self._spawn(self._send(
+            "driver_hot", self._title("driver_hot"),
+            self._lines(shown(filename) if filename else "", *(
+                f"{a} driver: {temps[a]:.0f} °C"
+                + (f" (alert at {self.driver_hot:.0f} °C)" if a in hot
+                   else "")
+                for a in self.printer.drivers.values()
+                if temps[a] is not None)),
+            event={"limit": self.driver_hot, "drivers": [
+                {"name": a, "temperature": float(temps[a]),
+                 "hot": a in hot}
+                for a in self.printer.drivers.values()
+                if temps[a] is not None]}))
 
     def _issue_row(self, it: Dict[str, Any]) -> Dict[str, Any]:
         row = dict(toolhead=self._toolhead(it["ch"]),
