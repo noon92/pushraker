@@ -85,17 +85,13 @@ What's in it
 - logs/: every log the printer keeps, older ones included.
 - config/: the printer's configuration files.
 - gcode/: the last file printed{gcode_note}, and its details.
-- api-check.txt: which parts of the printer's API pushraker can use.
+- api-check.txt: which parts of Moonraker's API pushraker can use here.
 
-What was removed
-- Passwords, tokens and keys in the configuration (<removed>), and any
-  file named like a secrets file.
-- IP and MAC addresses (<ip>, <mac>) and Wi-Fi names (<wifi>), as far as
-  they can be recognised.
+Removed: passwords, tokens, keys, IP and MAC addresses, Wi-Fi names
+(and any file named like a secrets file).
 
-What stays: file names, the printer's and its parts' names, and anything
-else in the logs and settings, which can identify you. Check it before
-you send it to anyone.
+It may still contain identifying information. Check it before you send
+it to anyone.
 {notes}"""
 
 
@@ -220,7 +216,7 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
                 gcode = (name, dest if ok else "", meta)
         except Exception as e:
             notes.append(f"Last printed file: {type(e).__name__}: {e}")
-        api = await run_in_thread(_api_check, client.url)
+        api = await run_in_thread(_api_check, client.url, client.headers())
         made = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
         name = re.sub(r"[^A-Za-z0-9._-]+", "-", printer).strip("-") \
@@ -232,10 +228,11 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _api_check(url: str) -> str:
+def _api_check(url: str, headers: Dict[str, str]) -> str:
     from . import api_check as ac
     parts = urllib.parse.urlsplit(url)
     ac.QUIET = True
+    ac.EXTRA_HEADERS = dict(headers or {})
     ac.lines.clear()
     ac.results.clear()
     try:

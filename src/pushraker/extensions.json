@@ -31,9 +31,9 @@
    "description": "Klipper printers, through Moonraker: the connector the printer harnesses run on.",
    "files": {
     "__init__.py": "acc20f135157291c1680300b297ac10425861113b2c309c483f330e0ba249ee3",
-    "api_check.py": "a1c968c257053fe3c93cfc5b299101da77b4ae466dbe8ba53c49ebec07eb5891",
+    "api_check.py": "3b8a68d9803c56d8e17453b79d5276e2d20af0c2dbd531c432e385e864169230",
     "client.py": "76d7151746a0593278b5a93fec47b4db08b874dbc3df253aaa355f185bd7a655",
-    "diagnostics.py": "a0f3b7e85d9f3c3048aee886ca693a86873572e3cc66b1d77fdf13006609f7e8",
+    "diagnostics.py": "b642272030f2ce3975f78383f1f5913be63dbc67df5075f7286ba27cc7d248ed",
     "harness.json": "743420e101da1696f822e242e3be5a2a1ce5194bbadcd66f0ed367460c9f01c3",
     "pushraker.cfg": "ffae62a2c11a9d27a50c9ac5a97d9be5daebcd5aeb9e49f41778567dff49573c",
     "shim.py": "27d7b154be6fd894e4a09e64aebdd8973d095f13ac35a8f69cf07f7ab9c1c1fc"
@@ -42,7 +42,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 76889
+   "size": 77021
   },
   {
    "connector": "moonraker",
