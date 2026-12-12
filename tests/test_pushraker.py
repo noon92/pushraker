@@ -2818,6 +2818,10 @@ async def test_mmus():
     check("event.mmu: the unit, with the slot the event is about",
           ev and ev["slot"]["spool_id"] == 20 and ev["slot"]["name"] == "PETG"
           and ev["model"] == "QIDI", ev and ev["slot"])
+    check("running low: the spool by its MMU slot, not the toolhead",
+          c._low_desc(0, "Deeplee PETG", 20)
+          == "QIDI-0 slot 2 (Deeplee PETG, spool #20)",
+          c._low_desc(0, "Deeplee PETG", 20))
     for t in list(c._tasks):
         t.cancel()
     for k in ("mmu", "mmu_machine"):
