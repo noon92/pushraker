@@ -145,6 +145,13 @@ class FakeMoonraker:
         async for msg in ws:
             d = json.loads(msg.data)
             self.calls.append(d["method"])
+            if d["method"] == "connection.register_remote_method" and \
+                    getattr(self, "no_remote", False):
+                # An old Moonraker (the Creality Hi's): no such method
+                await ws.send_json({"jsonrpc": "2.0", "id": d["id"],
+                                    "error": {"code": -32601, "message":
+                                              "Method not found"}})
+                continue
             res = await self.answer(d["method"], d.get("params") or {})
             await ws.send_json({"jsonrpc": "2.0", "id": d["id"],
                                 "result": res})
@@ -726,6 +733,78 @@ async def run_tests():
     return _failures
 
 
+async def test_on_printer():
+    """On the printer: Moonraker hosts the component, its data comes over
+    the printer's API on 127.0.0.1; a Moonraker without remote methods
+    gets the print hooks as a console line."""
+    print("pushraker on the printer, over the API")
+    from pushraker import component as comp, extensions as ex
+    fake = FakeMoonraker()
+    fake.no_remote = True
+    msrv = TestServer(fake.app())
+    await msrv.start_server()
+    with tempfile.TemporaryDirectory() as data:
+        os.makedirs(os.path.join(data, "gcodes"))
+        with open(os.path.join(data, "gcodes", "keep.gcode"), "w") as f:
+            f.write("G28\n")
+        endpoints = []
+
+        class Host:
+            def get_app_args(self):
+                return {"data_path": data,
+                        "pushraker_extensions": os.path.join(data, "ext")}
+
+            def get_host_info(self):
+                return {"address": "0.0.0.0", "port": msrv.port}
+
+            def register_endpoint(self, path, methods, handler, **kw):
+                endpoints.append(path)
+
+            def lookup_component(self, name, default=KeyError):
+                return default
+
+            def get_event_loop(self):
+                raise AssertionError("not Moonraker's loop")
+
+        ex.REGISTRY.install_dir = None
+        ex.REGISTRY.configure(os.path.join(data, "ext"))
+        mr = ex.REGISTRY.module("moonraker")
+        c = comp.load_component(mr.Config(Host(), {"name": "Hi"}))
+        try:
+            check("on the printer: Moonraker hosts the pages",
+                  "/server/pushraker/config" in endpoints, endpoints[:3])
+            check("on the printer: it is the printer (its own disk, "
+                  "uptime, cameras)", c._on_printer and c._host
+                  == "127.0.0.1" and c.server.client.url
+                  == f"http://127.0.0.1:{msrv.port}")
+            await c.component_init()
+            ok = await wait_for(lambda: c._ready_once, 8)
+            check("on the printer: Klipper ready, over the API", ok)
+            check("a Moonraker without remote methods: the print hooks "
+                  "report in the console",
+                  c.server.console_hooks, c.server.client.remote_missing)
+            seen = []
+
+            async def remote(event="", **_kw):
+                seen.append(event)
+            c._on_remote = remote
+            await fake.push("notify_gcode_response",
+                            ["pushraker_hook complete"])
+            ok = await wait_for(lambda: seen, 5)
+            check("the console line is the print hook", seen == ["complete"],
+                  seen)
+            await c.server.files.fetch_metadata("keep.gcode")
+            c.server.files.fetch_file("keep.gcode")
+            check("on the printer: G-code files are read where they are, "
+                  "never fetched or deleted",
+                  os.path.isfile(os.path.join(data, "gcodes", "keep.gcode"))
+                  and "keep.gcode" in c.server.files.meta
+                  and not c.server.files._fetching)
+        finally:
+            await c.close()
+            await msrv.close()
+
+
 async def test_webrtc():
     """Standalone with a Creality Hi: its camera through the live page's
     WebRTC (POST /call/webrtc_local, base64 JSON both ways)."""
@@ -848,6 +927,7 @@ if __name__ == "__main__":
         print("aiohttp isn't installed: skipped")
         sys.exit(0)
     asyncio.run(run_tests())
+    asyncio.run(test_on_printer())
     asyncio.run(test_webrtc())
     asyncio.run(test_port_move())
     print(f"{_passes} passed, {_failures} failed")

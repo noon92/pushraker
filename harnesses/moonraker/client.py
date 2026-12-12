@@ -59,6 +59,10 @@ class MoonrakerClient:
         # notify_* method -> handler(*params); remote method -> handler(**)
         self.notify: Dict[str, Handler] = {}
         self.remote: Dict[str, Handler] = {}
+        # Remote methods this Moonraker doesn't have at all (its API
+        # predates them, e.g. the Creality Hi's): the macros then report
+        # through a console line instead
+        self.remote_missing: set = set()
         # Called after each (re)connection, before notifications flow
         self.on_connect: Optional[Callable[[], Awaitable[None]]] = None
         self.on_disconnect: Optional[Callable[[], Awaitable[None]]] = None
@@ -162,6 +166,14 @@ class MoonrakerClient:
                                     "connection.register_remote_method",
                                     {"method_name": name})
                             except RpcError as e:
+                                if e.code == -32601 or "not found" in \
+                                        str(e).lower():
+                                    self.remote_missing.add(name)
+                                    log.info("[pushraker] %s: no remote "
+                                             "methods; the print hooks "
+                                             "report in the console",
+                                             self.url)
+                                    continue
                                 # Already taken (pushraker on the printer
                                 # too): the rest still works
                                 log.warning("[pushraker] %s: remote "

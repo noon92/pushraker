@@ -26,6 +26,11 @@ What it stands in for, and how:
 What doesn't work from another machine (it reads the printer's own disk):
 the Snapmaker U1's power-loss record and fault texts, the Creality Hi's
 own camera capture, the Mainsail sidebar link, Zmod's recovery record.
+
+On the printer (host= Moonraker's own server): the same, over the
+printer's API on 127.0.0.1, with Moonraker only hosting the component
+(its pages and endpoints, its start). G-code files are read where they
+are: nothing is copied or deleted.
 """
 
 from __future__ import annotations
@@ -41,6 +46,9 @@ import aiohttp
 
 from pushraker import compat, discover
 from .client import MoonrakerClient, RpcError
+
+# The macros' remote method (klipper/pushraker.cfg, _NTFY_SEND)
+REMOTE_METHOD = "pushraker"
 
 log = logging.getLogger(__name__)
 
@@ -266,11 +274,14 @@ class Metadata(dict):
 
 class FileManager:
     """G-code files: a copy of the print job's file (and its thumbnails)
-    under <data>/gcodes, fetched when a job starts."""
+    under <data>/gcodes, fetched when a job starts. On the printer
+    (local=True) the files are already there: only the metadata is read."""
 
-    def __init__(self, shim: "Shim", gcodes: str) -> None:
+    def __init__(self, shim: "Shim", gcodes: str,
+                 local: bool = False) -> None:
         self.shim = shim
         self.gcodes = gcodes
+        self.on_printer = local
         self.meta = Metadata()
         self._fetching: Dict[str, asyncio.Task] = {}
 
@@ -307,7 +318,7 @@ class FileManager:
         changed = (old.get("modified"), old.get("size")) != (
             meta.get("modified"), meta.get("size"))
         self.meta[filename] = meta
-        if not changed and old:
+        if (not changed and old) or self.on_printer:
             return
         dest = self.local(filename)
         if dest and os.path.isfile(dest):
@@ -326,7 +337,7 @@ class FileManager:
     def fetch_file(self, filename: str) -> None:
         """The G-code itself, in the background (it can be large)."""
         if not filename or self.local(filename) is None or \
-                filename in self._fetching:
+                filename in self._fetching or self.on_printer:
             return
         self._fetching[filename] = asyncio.ensure_future(
             self._fetch(filename))
@@ -400,7 +411,10 @@ class Shim:
     error = ServerError
 
     def __init__(self, pid: str, client: MoonrakerClient, data_dir: str,
-                 app_args: Optional[Dict[str, Any]] = None) -> None:
+                 app_args: Optional[Dict[str, Any]] = None,
+                 host: Any = None) -> None:
+        # host: Moonraker's own server, when this runs on the printer
+        self.host = host
         self.pid = pid
         self.client = client
         self.data_dir = data_dir
@@ -416,7 +430,8 @@ class Shim:
         self.spoolman = Spoolman()
         self.history = History(self)
         self.job_queue = JobQueue(self)
-        self.files = FileManager(self, os.path.join(data_dir, "gcodes"))
+        self.files = FileManager(self, os.path.join(data_dir, "gcodes"),
+                                 local=host is not None)
         self.components: Dict[str, Any] = {
             "klippy_apis": KlippyAPIs(self),
             "webcam": self.webcams, "spoolman": self.spoolman,
@@ -459,10 +474,14 @@ class Shim:
         return self.loop
 
     def get_app_args(self) -> Dict[str, Any]:
+        if self.host is not None:
+            return dict(self.host.get_app_args(), **self.app_args)
         return dict(self.app_args, data_path=self.data_dir,
                     pushraker_remote=True, pushraker_host=self.client.host)
 
     def get_host_info(self) -> Dict[str, Any]:
+        if self.host is not None:
+            return self.host.get_host_info()
         import urllib.parse
         p = urllib.parse.urlsplit(self.client.url)
         return {"hostname": p.hostname, "port": p.port or (
@@ -498,6 +517,14 @@ class Shim:
     def register_endpoint(self, path: str, methods: List[str],
                           handler: Callable[..., Any], **kw: Any) -> None:
         self.endpoints[path] = (list(methods), handler, kw)
+        if self.host is not None:
+            self.host.register_endpoint(path, methods, handler, **kw)
+
+    @property
+    def console_hooks(self) -> bool:
+        """The print hooks report through a console line: this Moonraker
+        has no remote methods (the Creality Hi's)."""
+        return REMOTE_METHOD in self.client.remote_missing
 
     def lookup_component(self, name: str, default: Any = KeyError) -> Any:
         if name in self.components:
