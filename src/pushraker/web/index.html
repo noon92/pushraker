@@ -519,12 +519,16 @@
     </nav>
     <div class="tb-main nt-body">
     <div class="tb-panel" data-panel="general" role="tabpanel">
-        <a class="tb-guide" id="tb-general-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#setup" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>Getting started with pushraker</b><small>Setting it up, step by step: a push service or email, then which notifications you want</small></span><span class="tb-go">Guide ›</span></a>
+        <a class="tb-guide" id="tb-general-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#setup" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>Getting started with pushraker</b><small>Setting it up, step by step: where notifications go, then which ones you want</small></span><span class="tb-go">Guide ›</span></a>
         <label class="nt-enable nt-enable-main"><input type="checkbox" id="nt-enabled"> Enable notifications</label>
         <div class="nt-grid">
             <div class="nt-field">
                 <label for="nt-name">Printer name <button type="button" class="nt-i pr-info" id="nt-name-info" data-info="" aria-label="About">?</button></label>
                 <input class="nt-input" id="nt-name" autocomplete="off">
+            </div>
+            <div class="nt-field" id="nt-addr-field" style="display:none">
+                <label for="nt-addr">IP address <button type="button" class="nt-i pr-info" data-info="Where this printer is on your network. Add :port if its Moonraker isn't on 7125." aria-label="About">?</button></label>
+                <input class="nt-input" id="nt-addr" autocomplete="off" inputmode="decimal" spellcheck="false" placeholder="192.168.1.50">
             </div>
             <div class="nt-field">
                 <label for="nt-camera">Default camera</label>
@@ -941,7 +945,6 @@
 <div class="pr-modal bk-modal" id="rs-modal" role="alertdialog" aria-labelledby="rs-title">
     <div class="pr-modal-box">
         <h3 id="rs-title">⚠️ Reset settings</h3>
-        <p class="bk-note">Choose what goes back to how pushraker came:</p>
         <div class="rs-list">
             <label id="rs-dest-wrap"><input type="checkbox" data-rs="destinations"> <span><b>Destinations</b><small>All of them, with their tokens and passwords</small></span></label>
             <label><input type="checkbox" data-rs="stock"> <span><b>Stock notifications</b><small>Status, priority, title, content, settings</small></span></label>
@@ -1663,6 +1666,12 @@
         } catch (e) { el('mx-status').textContent = 'Can\'t reach the printer right now.'; return; }
         const on = m.file && m.included;
         const b = el('mx-btn');
+        if (m.elsewhere) {
+            // The printer's own (its firmware's): nothing to add or remove here
+            b.style.display = 'none';
+            el('mx-status').textContent = 'Already on this printer (its own setup).';
+            return;
+        }
         b.style.display = '';
         b.textContent = on ? (m.current ? 'Remove macros' : 'Update macros') : 'Add macros';
         b.onclick = async () => {
@@ -3443,6 +3452,10 @@
         el('pr-version').textContent = data.meta.version ? `pushraker ${data.meta.version}` : '';
         el('nt-enabled').checked = data.enabled;
         // The destinations: each its own copy; the form shows one at a time
+        // Standalone: this printer's address (the host's, saved there)
+        const me = Array.isArray(window.PUSHRAKER_PRINTERS) && window.PUSHRAKER_PRINTERS.find(x => x.id === window.PUSHRAKER_PRINTER);
+        el('nt-addr-field').style.display = me ? '' : 'none';
+        if (me) el('nt-addr').value = me.address || '';
         dests = (data.destinations || []).map(d => Object.assign({}, d, { _orig: d._orig || Object.assign({}, d) }));
         if (!dests.some(d => d.id === curId)) curId = dests.length ? dests[0].id : '';
         el('ds-type').innerHTML = (data.meta.dest_types || []).map(t => `<option value="${esc(t.type)}">${esc(t.label)}</option>`).join('');
@@ -3657,7 +3670,7 @@
         const enabled = el('nt-enabled').checked;
         storeDest();
         const live = dests.filter(d => !d._removed);
-        if (enabled && !live.some(d => d.enabled)) fail(live.length ? 'No destinations turned on.' : 'No destinations set up: add one under Destinations.');
+        if (enabled && !live.some(d => d.enabled)) fail(live.length ? 'No destinations enabled.' : 'No destinations set up: add one under Destinations.');
         live.filter(d => d.enabled).forEach(d => {
             const why = destMissing(d);
             if (why && strict) { curId = d.id; loadDest(d); renderDestNav(); showTab('dest'); fail(`${d.name}: ${why}`); }
@@ -3680,6 +3693,7 @@
         const payload = {
             enabled,
             destinations: live.map(destPayload),
+            ...(el('nt-addr-field').style.display !== 'none' ? { _address: el('nt-addr').value.trim() } : {}),
             name: el('nt-name').value.trim() || state.meta.default_name || 'Printer',
             camera: el('nt-camera').value,
             printer_url: el('nt-printer-url').value.trim(),
@@ -3810,7 +3824,20 @@
         try { payload = collect(true); } catch (e) { showError(e.message); return; }
         busy(true, 'Saving…');
         runStart('Save & Apply', 'Saving...');
+        const address = payload._address;
+        delete payload._address;
         try {
+            // Standalone, a new address: the printer must answer there
+            const me = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === window.PUSHRAKER_PRINTER);
+            if (me && address !== undefined && address !== (me.address || '')) {
+                const r = await fetch(`/api/printers/${encodeURIComponent(me.id)}/address`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ address }), credentials: 'same-origin' });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) throw new Error((d.error && d.error.message) || `HTTP ${r.status}`);
+                me.address = d.address || address;
+                await new Promise(res => setTimeout(res, 1500));   // reconnecting
+            }
             const data = await api('/server/pushraker/config', 'POST', payload);
             const lines = ['Settings saved and applied.'].concat(data.notes || []);
             render(data);
@@ -3987,12 +4014,13 @@
         stock: 'stock notifications', custom: 'custom notifications' };
     // Reset works 5 seconds after the dialog opens, with something ticked
     let rsLeft = 0, rsTimer = null;
-    function rsTick() {
-        rsShow();
-        if (rsLeft > 0) rsTimer = setTimeout(() => { rsLeft--; rsTick(); }, 1000);
-    }
+    function rsTick() { rsShow(); }
     function rsShow() {
         const on = rsBoxes().filter(b => b.checked).map(b => b.dataset.rs), all = el('rs-all').checked;
+        // The countdown runs once something is ticked (from the start again
+        // when nothing is)
+        if (!on.length && !all) { clearTimeout(rsTimer); rsTimer = null; rsLeft = 5; }
+        else if (rsTimer === null && rsLeft > 0) rsTimer = setTimeout(() => { rsTimer = null; rsLeft--; rsTick(); }, 1000);
         el('rs-yes').disabled = rsLeft > 0 || (!on.length && !all);
         el('rs-yes').textContent = rsLeft > 0 ? `Reset (${rsLeft})` : 'Reset';
         el('rs-red').style.display = on.length || all ? '' : 'none';
@@ -4010,8 +4038,9 @@
         el('rs-custom-sub').textContent = none ? 'None' : 'All of them are deleted';
         document.querySelectorAll('#rs-modal input[type=checkbox]').forEach(b => { b.checked = false; });
         clearTimeout(rsTimer);
+        rsTimer = null;
         rsLeft = 5;
-        rsTick();
+        rsShow();
         el('rs-modal').classList.add('open');
     };
     el('rs-all').onchange = () => { rsBoxes().forEach(b => { b.checked = el('rs-all').checked; }); rsShow(); };

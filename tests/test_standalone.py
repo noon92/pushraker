@@ -452,6 +452,10 @@ async def run_tests():
             check("installed on request: the file and the include",
                   m["file"] and m["current"] and m["included"]
                   and "config/pushraker.cfg" in fake.files, m)
+            head = fake.files["config/pushraker.cfg"].decode().splitlines()[0]
+            check("...with a first line saying what added it, its version "
+                  "and when", head.startswith("# Added by pushraker ")
+                  and " on 20" in head, head)
             check("...the include before SAVE_CONFIG's block",
                   cfg.index("[include pushraker.cfg]")
                   < cfg.index("#*# <----") and cfg.endswith(
@@ -462,8 +466,20 @@ async def run_tests():
                       "[include pushraker.cfg]") == 1)
             r = await client.delete("/api/printers/u1-martha/macros")
             m = await r.json()
+            removed = m
+            # The printer has them already (its firmware's): never a
+            # second copy
+            fake.objects.append("gcode_macro _NTFY_HOOKS")
+            r = await client.get("/api/printers/u1-martha/macros")
+            m2 = await r.json()
+            r = await client.post("/api/printers/u1-martha/macros")
+            check("macros already on the printer (its own): said so, and "
+                  "adding refused", m2["elsewhere"] and r.status != 200
+                  and "config/pushraker.cfg" not in fake.files, m2)
+            fake.objects.remove("gcode_macro _NTFY_HOOKS")
+            m = removed
             check("removed on request: printer.cfg as it was, file gone",
-                  r.status == 200 and not m["file"] and not m["included"]
+                  not m["file"] and not m["included"]
                   and [x for x in fake.files["config/printer.cfg"]
                        .decode().splitlines() if x.strip()]
                   == [x for x in before.decode().splitlines() if x.strip()]

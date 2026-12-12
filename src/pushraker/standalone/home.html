@@ -20,6 +20,7 @@
     progress { width: 140px; height: 8px; accent-color: var(--accent); }
     .hm-sec { margin-top: 26px; }
     .hm-sec:first-child { margin-top: 0; }
+    .tb-panel { padding-bottom: 16px; }
     .hm-third { margin-top: 26px; }
     .hm-third .px-warn { margin: 10px 0 0; }
     .hm-rep { font-size: 14px; margin: 4px 0; }
@@ -102,6 +103,7 @@
 <div class="pr-actions">
     <div class="pr-unsaved" id="unsaved" style="display:none">Unsaved changes</div>
     <span class="pr-save-wrap"><button type="button" class="btn btn-save" id="save" disabled>Save &amp; Apply</button></span>
+    <button type="button" class="btn btn-secondary" id="test">Send Test</button>
     <button type="button" class="btn btn-secondary" id="discard" disabled>Discard changes</button>
     <span class="pr-status" id="savemsg" role="status"></span>
 </div>
@@ -522,6 +524,23 @@ function askMacros(q) {
         el('mq-yes').focus();
     });
 }
+// Send Test: to every destination that's on (as saved)
+el('test').onclick = async () => {
+    const run = el('run'), con = el('con');
+    el('rep').textContent = '';
+    el('run-close').disabled = true;
+    el('run-title').textContent = 'Send Test';
+    con.textContent = 'Sending a test notification (this can take up to a minute per destination)…';
+    run.classList.add('open');
+    let ok = false;
+    try {
+        const d = await api('/api/test', 'POST', {});
+        con.textContent = (d.lines || []).join('\n');
+        ok = d.ok;
+    } catch (e) { con.textContent = '!! ' + e.message; }
+    el('rep').innerHTML = `<div class="hm-rep ${ok ? 'ok' : 'err'}">${ok ? '✓ Test sent' : '✗ Test failed'}</div>`;
+    el('run-close').disabled = false;
+};
 el('save').onclick = async () => {
     const {portChanged, pwChanged} = settingsChanged();
     const pw = el('pw').value, pwOn = el('pwuse').checked;
@@ -529,6 +548,7 @@ el('save').onclick = async () => {
     el('save').disabled = el('discard').disabled = true;
     for (const q of pending) q.macros = await askMacros(q);
     const run = el('run'), con = el('con'), out = [], report = [];
+    el('run-title').textContent = 'Saving';
     el('rep').textContent = '';
     el('run-close').disabled = true;
     run.classList.add('open');
@@ -575,7 +595,7 @@ el('save').onclick = async () => {
             (j.result || []).forEach((r, i) => {
                 if (!r.ok) { failed.push(Object.assign(pending[i], {error: r.error})); rep('err', `✗ ${esc(r.name)} not added: ${esc(r.error)}`); return; }
                 if (r.macros.startsWith('failed')) rep('warn', `✓ ${esc(r.name)} added · macros not added: ${esc(r.macros.slice(8))} (try again on its General tab)`);
-                else rep('ok', `✓ ${esc(r.name)} added` + (r.macros === 'installed' ? ' · macros added' : ''));
+                else rep('ok', `✓ ${esc(r.name)} added` + (r.macros === 'installed' ? ' · macros added' : r.macros === 'present' ? ' · macros already there' : ''));
             });
             if (j.error) rep('err', '✗ ' + esc(j.error));
         } catch (e) { say(e.message); rep('err', '✗ ' + esc(e.message)); failed.push(...pending); }

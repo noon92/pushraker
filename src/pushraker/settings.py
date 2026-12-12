@@ -99,7 +99,7 @@ ROWS = [
     ("spool_switch", "Switched to backup spool", "🔄", True, "default",
      "spool", "refill", False),
     # multiACE: the slot feeding a toolhead went empty mid-print
-    ("slot_empty", "Spool in ACE slot ran out", "🧵", True, "default",
+    ("slot_empty", "Spool in MMU ran out", "🧵", True, "default",
      "spool", "refill", False),
     # Chamber temperature: only when a print job waits on a chamber target
     # (any chamber heater, or Snapmaker's own chamber wait)
@@ -178,7 +178,7 @@ TEMPLATES = [
      SPOOL_IMAGES),
     ("spool_switch", "spool_switch", "Switched to backup spool", "graphic",
      SPOOL_IMAGES),
-    ("slot_empty", "slot_empty", "Spool in ACE slot ran out", "graphic",
+    ("slot_empty", "slot_empty", "Spool in MMU ran out", "graphic",
      SPOOL_IMAGES),
 ]
 TEMPLATE_KEYS = [t[0] for t in TEMPLATES]
@@ -1334,7 +1334,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         s["destinations"] = [_check_destination(
             d, d, s) for d in s.get("destinations") or []]
     if s["enabled"] and not configured(s):
-        raise ConfigError("No destinations turned on"
+        raise ConfigError("No destinations enabled"
                           if s["destinations"] else
                           "No destinations set up", "destinations")
     return s
