@@ -271,25 +271,42 @@ RX_HOST = re.compile(r"[A-Za-z0-9.\-]{1,253}")
 RX_EMAIL = re.compile(r"[^@\s,;:<>\"'()\[\]\\]{1,64}@[A-Za-z0-9.\-]{1,253}\.[A-Za-z]{2,63}")
 RX_EMAIL_USER = re.compile(r"[^\s]{1,128}")
 MAX_RECIPIENTS = 5
-STRING_FIELDS = ("provider", "server", "topic", "auth", "username",
-                 "pushover_user", "pushover_device", "telegram_chat",
-                 "gotify_server",
-                 "discord_user", "discord_mention", "printer_url",
+# The printer's own settings ([pushraker])
+STRING_FIELDS = ("printer_url",
                  "camera", "name", "timezone", "browser_timezone",
                  "first_layer_objects",
                  "filament_change_events",
                  "complete_objects",
-                 "email_host",
-                 "email_security", "email_username", "email_from",
-                 "email_to", "progress_marks", "time_left", "console",
+                 "progress_marks", "time_left", "console",
                  "mainsail_link")
-# Free text with line breaks (stored with \n escaped)
-SECRET_FIELDS = ("secret", "email_password", "webhook_url")
-INT_FIELDS = ("layers_complete", "email_port", "filament_low_percent",
+INT_FIELDS = ("layers_complete", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers")
-BOOL_FIELDS = ("enabled", "push_enabled", "email_enabled", "webhook_enabled",
-               "filament_unknown", "external_gcode")
+BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode")
+# Destinations: where notifications go, each its own section
+# ([pushraker destination <id>]): a push service, an email account or a
+# webhook. A destination's settings, by kind (the names they had when
+# there was one push service, one email account and one webhook)
+DEST_PUSH_FIELDS = ("server", "topic", "auth", "username", "pushover_user",
+                    "pushover_device", "gotify_server", "telegram_chat",
+                    "discord_user", "discord_mention")
+DEST_EMAIL_FIELDS = ("email_host", "email_security", "email_username",
+                     "email_from", "email_to")
+DEST_STRING_FIELDS = DEST_PUSH_FIELDS + DEST_EMAIL_FIELDS
+# In pushraker.secrets, never in pushraker.conf or a backup
+SECRET_FIELDS = ("secret", "email_password", "webhook_url")
+SECRET_SCOPES = ("secret_for", "email_password_for")
+DEST_FIELDS = DEST_STRING_FIELDS + ("email_port",) + SECRET_FIELDS \
+    + SECRET_SCOPES
+DEST_TYPES = PROVIDERS + ["email", "webhook"]
+DEST_SECTION = "pushraker destination "
+RX_DEST_ID = re.compile(r"[a-z0-9]{1,16}")
+RX_DEST_NAME = re.compile(r"[\w .()@+\-]{1,32}")
+MAX_DESTINATIONS = 20
+# The settings before destinations, in [pushraker] (read once, then
+# written as destinations)
+LEGACY_STRING_FIELDS = ("provider",) + DEST_STRING_FIELDS
+LEGACY_BOOL_FIELDS = ("push_enabled", "email_enabled", "webhook_enabled")
 # Incoming webhooks: each program's secret URL, by the name it was given
 # (in pushraker.secrets as JSON, never in pushraker.conf or a backup)
 HOOKS_KEY = "incoming_webhooks"
@@ -384,26 +401,39 @@ def defaults(name: str = "Printer",
     return s
 
 
+# A new destination's settings (all kinds: the page keeps what was typed
+# when the type changes; pushraker.conf holds its own kind's)
+DEST_DEFAULTS: Dict[str, Any] = {
+    "server": "",
+    "topic": "printer",
+    "auth": "none",
+    "username": "",
+    "pushover_user": "",
+    "pushover_device": "",
+    "gotify_server": "",
+    "telegram_chat": "",
+    "discord_user": "",
+    "discord_mention": "",
+    "secret": "",
+    "secret_for": "",       # the service the push secret belongs to
+    "email_host": "",
+    "email_port": 587,
+    "email_security": "starttls",
+    "email_username": "",
+    "email_password": "",
+    "email_password_for": "",   # the SMTP server and account it's for
+    "email_from": "",
+    "email_to": "",
+    "webhook_url": "",
+}
+
+
 def _defaults(name: str) -> Dict[str, Any]:
     return {
         "format": SETTINGS_FORMAT,
         "enabled": False,
-        # Push, email and the webhook are each behind their own checkbox
-        "push_enabled": True,
-        "provider": "ntfy",
-        "server": "",
-        "topic": "printer",
-        "auth": "none",
-        "username": "",
-        "pushover_user": "",
-        "pushover_device": "",
-        "gotify_server": "",
-        "telegram_chat": "",
-        "discord_user": "",
-        "discord_mention": "",
-        "secret": "",
-        "secret_for": "",       # the service the push secret belongs to
-        "email_password_for": "",   # the SMTP server and account it's for
+        # Where notifications go (new_destination: what each one holds)
+        "destinations": [],
         "printer_url": "",
         "camera": "",           # a camera's name; "": see camera_none
         # "" chosen on purpose (in the file: camera: none); otherwise an
@@ -442,16 +472,6 @@ def _defaults(name: str) -> Dict[str, Any]:
         # layers before a pause in the file (row: upcoming_pause)
         "upcoming_pause_layers": 3,
         "report_interval": 30,  # minutes of print time between status reports
-        "email_enabled": False,
-        "webhook_enabled": False,
-        "webhook_url": "",
-        "email_host": "",
-        "email_port": 587,
-        "email_security": "starttls",
-        "email_username": "",
-        "email_password": "",
-        "email_from": "",
-        "email_to": "",
         "rows": {r[0]: {"enabled": r[3], "priority": r[4],
                         "email": r[7]}
                  for r in ROWS},
@@ -705,7 +725,156 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
                 escape_text(v) if field in ("title", "contents") else v
             lines.append(f"{key}_{field}: {v}")
     lines += custom_lines(s)
+    if not s.get("_shared_destinations"):
+        lines += destination_lines(s.get("destinations") or [])
     return [ln + "\n" for ln in lines]
+
+
+def destination_lines(dests: List[Dict[str, Any]]) -> List[str]:
+    """[pushraker destination <id>] sections: type, name, on|off and its
+    kind's settings (its secrets are in pushraker.secrets)."""
+    lines: List[str] = []
+    for d in dests:
+        kind = dest_kind(d["type"])
+        lines += ["", f"[{DEST_SECTION}{d['id']}]",
+                  f"type: {d['type']}", f"name: {d['name']}",
+                  f"enabled: {'true' if d['enabled'] else 'false'}"]
+        keys = DEST_PUSH_FIELDS if kind == "push" else \
+            DEST_EMAIL_FIELDS + ("email_port",) if kind == "email" else ()
+        for key in keys:
+            lines.append(f"{key}: {d[key]}")
+    return lines
+
+
+def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
+    """The [pushraker destination <id>] sections, in file order."""
+    out: List[Dict[str, Any]] = []
+    for name in cfg.sections():
+        if not name.startswith(DEST_SECTION):
+            continue
+        ident = name[len(DEST_SECTION):].strip()
+        sec = cfg[name]
+        dtype = sec.get("type", "").strip()
+        if not RX_DEST_ID.fullmatch(ident) or dtype not in DEST_TYPES or \
+                any(d["id"] == ident for d in out):
+            continue
+        d = new_destination(dtype, ident, sec.get("name", "").strip())
+        d["enabled"] = sec.get("enabled", "true").strip().lower() == "true"
+        for key in DEST_STRING_FIELDS:
+            if key in sec:
+                d[key] = sec.get(key).strip()
+        try:
+            d["email_port"] = int(sec.get("email_port", "587"))
+        except ValueError:
+            pass
+        out.append(d)
+    return out
+
+
+def parse_legacy(sec: Any) -> Dict[str, Any]:
+    """The push, email and webhook settings [pushraker] held before
+    destinations (migrate_destinations makes them destinations)."""
+    out: Dict[str, Any] = {}
+    for key in LEGACY_STRING_FIELDS + SECRET_FIELDS:
+        if key in sec:
+            out[key] = sec.get(key).strip()
+    for key in LEGACY_BOOL_FIELDS:
+        if key in sec:
+            out[key] = sec.get(key, "").strip().lower() == "true"
+    if "email_port" in sec:
+        try:
+            out["email_port"] = int(sec.get("email_port"))
+        except ValueError:
+            pass
+    return out
+
+
+def dest_secrets(d: Dict[str, Any]) -> Dict[str, str]:
+    """A destination's lines in pushraker.secrets: <id>.<secret>."""
+    out = {f"{d['id']}.{k}": d[k] for k in SECRET_FIELDS if d.get(k)}
+    for key, of in (("secret_for", "secret"),
+                    ("email_password_for", "email_password")):
+        if d.get(key) and d.get(of):
+            out[f"{d['id']}.{key}"] = d[key]
+    return out
+
+
+def fill_secrets(dests: List[Dict[str, Any]], secrets: Dict[str, str],
+                 legacy: bool = False) -> None:
+    """The secrets for each destination; a migrated one (legacy) takes the
+    single ones from before destinations."""
+    for d in dests:
+        for key in SECRET_FIELDS + SECRET_SCOPES:
+            v = secrets.get(f"{d['id']}.{key}")
+            if v is None and legacy:
+                v = secrets.get(key)
+            if v:
+                d[key] = str(v)
+        _check_scopes(d)
+
+
+def _check_scopes(d: Dict[str, Any]) -> None:
+    """A stored secret stays with the service and server it was entered
+    for (a server changed by hand drops it)."""
+    if dest_kind(d["type"]) != "push":
+        d["secret"] = d["secret_for"] = ""
+    if dest_kind(d["type"]) != "email":
+        d["email_password"] = d["email_password_for"] = ""
+    if dest_kind(d["type"]) != "webhook":
+        d["webhook_url"] = ""
+    v = view({}, d)
+    # From before the secrets were scoped: they belong to the service and
+    # server they were saved with
+    if d["secret"] and not stored_scope(d["secret_for"]):
+        if d["secret_for"].split("|")[0] in ("", d["type"]):
+            d["secret_for"] = secret_scope(v)
+    if d["secret"] and stored_scope(d["secret_for"]) != secret_scope(v):
+        d["secret"] = d["secret_for"] = ""
+    if d["email_password"] and not d["email_password_for"]:
+        d["email_password_for"] = email_scope(v)
+
+
+class DestinationStore:
+    """Standalone: the destinations every printer sends to, in their own
+    files (destinations.conf, destinations.secrets) beside the printers'."""
+
+    def __init__(self, data_dir: str) -> None:
+        self.settings_path = os.path.join(data_dir, "destinations.conf")
+        self.secrets_path = os.path.join(data_dir, "destinations.secrets")
+
+    def stamp(self) -> Any:
+        return Store._stamp_of((self.settings_path, self.secrets_path))
+
+    def load(self) -> List[Dict[str, Any]]:
+        dests = parse_destinations(read_ini(self.settings_path))
+        fill_secrets(dests, _read_ini_or_json_section(
+            self.secrets_path, SECRETS_SECTION))
+        return dests
+
+    def save(self, dests: List[Dict[str, Any]]) -> None:
+        secrets: Dict[str, str] = {}
+        for d in dests:
+            secrets.update(dest_secrets(d))
+        os.makedirs(os.path.dirname(self.settings_path), exist_ok=True)
+        Store._write(self.secrets_path, _secrets_text(secrets), 0o600)
+        lines = ["# pushraker: where every printer's notifications go "
+                 "(the tokens and", "# passwords are in "
+                 "destinations.secrets)"] + destination_lines(dests)
+        Store._write(self.settings_path,
+                     "".join(ln + "\n" for ln in lines), 0o644)
+
+
+def _secrets_text(secrets: Dict[str, str]) -> str:
+    if not secrets:
+        return ""
+    cfg = configparser.RawConfigParser(strict=False, interpolation=None)
+    cfg.optionxform = str       # type: ignore[assignment,method-assign]
+    cfg.add_section(SECRETS_SECTION)
+    for k, v in secrets.items():
+        cfg.set(SECRETS_SECTION, k, v)
+    buf = io.StringIO()
+    cfg.write(buf)
+    return buf.getvalue()
 
 
 def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
@@ -713,14 +882,11 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
     for key in BOOL_FIELDS:
         if key in sec:
             s[key] = sec.get(key, "").strip().lower() == "true"
-    for key in STRING_FIELDS + SECRET_FIELDS:
+    for key in STRING_FIELDS:
         if key in sec:
             s[key] = sec.get(key).strip()
     if s["camera"] == "none":
         s["camera"], s["camera_none"] = "", True
-    if s["provider"] == "none":
-        s["push_enabled"] = False    # older settings: no push service
-        s["provider"] = "ntfy"
     for key in INT_FIELDS:
         try:
             s[key] = int(sec.get(key, str(s[key])))
@@ -814,9 +980,12 @@ class Store:
     (0600)."""
 
     def __init__(self, config_dir: str, data_dir: str,
-                 name: str = "Printer") -> None:
+                 name: str = "Printer",
+                 shared: Optional["DestinationStore"] = None) -> None:
         self.settings_path = os.path.join(config_dir, CONF_NAME)
         self.secrets_path = os.path.join(data_dir, SECRETS_NAME)
+        # Standalone: the destinations every printer shares
+        self.shared = shared
         self.default_name = name
         # Rows the printer can't produce (set once it is known): they start
         # off when there is no settings file yet
@@ -827,9 +996,15 @@ class Store:
         return os.path.exists(self.settings_path)
 
     def stamp(self) -> Any:
-        """Changes when either file does (for re-reading edits)."""
+        """Changes when either file does (for re-reading edits), or the
+        shared destinations' (another printer's page saved them)."""
+        own = self._stamp_of((self.settings_path, self.secrets_path))
+        return own + (self.shared.stamp(),) if self.shared else own
+
+    @staticmethod
+    def _stamp_of(paths: Sequence[str]) -> Any:
         out = []
-        for p in (self.settings_path, self.secrets_path):
+        for p in paths:
             try:
                 st = os.stat(p)
                 out.append((st.st_mtime_ns, st.st_size))
@@ -844,50 +1019,50 @@ class Store:
     def load(self) -> Dict[str, Any]:
         s = defaults(self.default_name, self.unavailable)
         cfg = read_ini(self.settings_path)
+        legacy: Dict[str, Any] = {}
         if cfg.has_section(SECTION):
             parse_section(cfg[SECTION], s)
+            legacy = parse_legacy(cfg[SECTION])
         s["custom"] = parse_custom(cfg)
         secrets = _read_ini_or_json_section(self.secrets_path, SECRETS_SECTION)
-        for key in SECRET_FIELDS + ("secret_for", "email_password_for"):
-            if secrets.get(key):
-                s[key] = str(secrets[key])
-        # Settings from before the secrets were scoped: the secrets belong
-        # to the service and server they were saved with
-        if s["secret"] and not stored_scope(s["secret_for"]):
-            if s["secret_for"].split("|")[0] in ("", s["provider"]):
-                s["secret_for"] = secret_scope(s)
-        # The server changed by hand: the token isn't sent to the new host
-        if s["secret"] and stored_scope(s["secret_for"]) != secret_scope(s):
-            s["secret"] = s["secret_for"] = ""
-        if s["email_password"] and not s["email_password_for"]:
-            s["email_password_for"] = email_scope(s)
+        if self.shared is not None:
+            s["destinations"] = self.shared.load()
+        else:
+            dests = parse_destinations(cfg)
+            # From before destinations: the one push service, email
+            # account and webhook become destinations (written as such
+            # on the next save)
+            old = not dests and not any(
+                n.startswith(DEST_SECTION) for n in cfg.sections())
+            if old:
+                legacy.update({k: secrets[k] for k in SECRET_FIELDS
+                               + SECRET_SCOPES if secrets.get(k)})
+                dests = migrate_destinations(legacy)
+            fill_secrets(dests, secrets, legacy=old)
+            s["destinations"] = dests
         s["hooks"] = clean_hooks(secrets.get(HOOKS_KEY))
         self._stamp = self.stamp()
         return s
 
     def save(self, s: Dict[str, Any]) -> None:
-        """Save both files, restoring the old secrets if settings fail."""
-        secrets = {k: s[k] for k in SECRET_FIELDS if s.get(k)}
-        for key, of in (("secret_for", "secret"),
-                        ("email_password_for", "email_password")):
-            if s.get(key) and s.get(of):
-                secrets[key] = s[key]
+        """Save both files, restoring the old secrets if settings fail.
+        Standalone: the destinations go to the shared files."""
+        secrets: Dict[str, str] = {}
+        if self.shared is not None:
+            self.shared.save(s.get("destinations") or [])
+            s = dict(s, _shared_destinations=True)
+        else:
+            for d in s.get("destinations") or []:
+                secrets.update(dest_secrets(d))
         if s.get("hooks"):
             secrets[HOOKS_KEY] = json.dumps(s["hooks"])
-        cfg = configparser.RawConfigParser(strict=False, interpolation=None)
-        if secrets:
-            cfg.add_section(SECRETS_SECTION)
-            for k, v in secrets.items():
-                cfg.set(SECRETS_SECTION, k, v)
-        buf = io.StringIO()
-        cfg.write(buf)
+        text = _secrets_text(secrets)
         try:
             with open(self.secrets_path, encoding="utf-8") as f:
                 old_secrets = f.read()
         except FileNotFoundError:
             old_secrets = ""
-        self._write(self.secrets_path, buf.getvalue() if secrets else "",
-                    0o600)
+        self._write(self.secrets_path, text, 0o600)
         try:
             os.makedirs(os.path.dirname(self.settings_path), exist_ok=True)
             self._write(self.settings_path, "".join(section_lines(s)), 0o644)
@@ -978,15 +1153,14 @@ def import_ini(settings_file: str, section: str,
         return s
     parse_section(cfg[section], s)
     s["camera"] = LEGACY_CAMERAS.get(s["camera"], s["camera"])
+    legacy = parse_legacy(cfg[section])
+    stored: Dict[str, str] = {}
     if secrets_file:
         stored = _read_ini_or_json_section(secrets_file, secrets_section)
-        for key in SECRET_FIELDS + ("secret_for", "email_password_for"):
-            if stored.get(key):
-                s[key] = str(stored[key])
-    if s["secret"] and not s["secret_for"]:
-        s["secret_for"] = secret_scope(s)
-    if s["email_password"] and not s["email_password_for"]:
-        s["email_password_for"] = email_scope(s)
+        legacy.update({k: stored[k] for k in SECRET_FIELDS + SECRET_SCOPES
+                       if stored.get(k)})
+    s["destinations"] = migrate_destinations(legacy)
+    fill_secrets(s["destinations"], stored, legacy=True)
     return s
 
 
@@ -997,29 +1171,17 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     """Merge submitted JSON over current settings and validate."""
     if not isinstance(data, dict):
         raise ConfigError("Invalid request")
+    data = _legacy_data(data, current)
     s = json.loads(json.dumps(current))
     for key in BOOL_FIELDS:
         if key in data:
             s[key] = bool(data[key])
-    # A reset: the stored token, password or webhook URL is dropped (one
-    # typed since is kept, below)
-    forget = data.get("forget")
-    for key in SECRET_FIELDS:
-        if isinstance(forget, list) and key in forget:
-            s[key] = ""
-    if "secret" in data and str(data["secret"]):
-        s["secret_for"] = ""     # set below, once the service is known
-    if "email_password" in data and str(data["email_password"]):
-        s["email_password_for"] = ""
     for key in STRING_FIELDS:
         if key in data:
             s[key] = str(data[key] or "").strip()
     if "camera" in data:
         s["camera_none"] = not s["camera"] and bool(
             data.get("camera_none", True))
-    for key in SECRET_FIELDS:
-        if data.get(key):
-            s[key] = str(data[key])
     for key, lo, hi in (("filament_low_percent", 0, 90),
                         ("filament_low_grams", 0, 5000)):
         if key in data:
@@ -1029,11 +1191,6 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                 raise ConfigError("Filament alert values must be numbers", "filament_low_percent")
         if not lo <= s[key] <= hi:
             raise ConfigError("Filament alert: 0-90 % and 0-5000 g", "filament_low_percent")
-    if "email_port" in data:
-        try:
-            s["email_port"] = int(data["email_port"])
-        except (TypeError, ValueError):
-            raise ConfigError("Email port must be a number", "email_port")
     if "layers_complete" in data:
         try:
             s["layers_complete"] = int(data["layers_complete"])
@@ -1115,33 +1272,9 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     s["progress_marks"] = ",".join(
         str(m) for m in PROGRESS_MARKS if str(m) in marks)
 
-    for key in STRING_FIELDS + SECRET_FIELDS:
+    for key in STRING_FIELDS:
         if RX_CONTROL.search(s[key]):
             raise ConfigError(f"{key}: control characters are not allowed")
-    s["server"] = s["server"].rstrip("/")
-    s["email_password"] = s["email_password"].strip()
-    # The push secret is one field for every service (ntfy token or
-    # password, Pushover app token, Telegram bot token, Discord token or
-    # webhook). A stored one is only reused for the service, and for ntfy
-    # and Gotify the host, it was entered for: never sent anywhere else.
-    # (The port, scheme, path or auth mode can change.)
-    scope = secret_scope(s)
-    was = s.get("secret_for", "")
-    if was:
-        was = stored_scope(was) or (
-            secret_scope(current) if current.get("provider") == was
-            else was)
-    if s["secret"] and was not in ("", scope):
-        s["secret"] = ""
-        if s["push_enabled"]:
-            raise ConfigError(
-                "The saved token or password was entered for another "
-                "service or server. Enter the one for this one.")
-    s["secret_for"] = scope if s["secret"] else ""
-    if s["provider"] not in PROVIDERS:
-        raise ConfigError("Invalid notification service")
-    if s["auth"] not in AUTH_MODES:
-        raise ConfigError("Invalid authentication mode")
     if not RX_CAMERA.fullmatch(s["camera"]):
         raise ConfigError("Invalid camera")
     if s["layers_complete"] not in (1, 2, 3):
@@ -1181,96 +1314,284 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                 raise ValueError("host or port")
         except ValueError:
             raise ConfigError("Printer URL must look like http://100.64.0.1")
-    validate_email(s)
-    if s["webhook_enabled"]:
+    if "destinations" in data:
+        s["destinations"] = validate_destinations(
+            data["destinations"], current.get("destinations") or [], s)
+    else:
+        # The stored ones, checked again (a stored problem shows)
+        s["destinations"] = [_check_destination(
+            d, d, s) for d in s.get("destinations") or []]
+    if s["enabled"] and not configured(s):
+        raise ConfigError("No destinations turned on"
+                          if s["destinations"] else
+                          "No destinations set up", "destinations")
+    return s
+
+
+def _legacy_data(data: Dict[str, Any],
+                 current: Dict[str, Any]) -> Dict[str, Any]:
+    """A request in the shape from before destinations (one push service,
+    one email account, one webhook, as flat settings): applied to the
+    first destination of each kind, made when it isn't there. Scripts
+    that saved settings that way keep working."""
+    keys = set(LEGACY_STRING_FIELDS + LEGACY_BOOL_FIELDS + SECRET_FIELDS
+               + ("email_port",))
+    if "destinations" in data or not keys & set(data):
+        return data
+    data = dict(data)
+    dests = [dict(d) for d in current.get("destinations") or []]
+    for d in dests:
+        for key in SECRET_FIELDS:
+            d[key] = ""             # empty: keep the stored one
+    forget = data.get("forget") if isinstance(data.get("forget"),
+                                              list) else []
+
+    def first(kind: str, make: bool) -> Optional[Dict[str, Any]]:
+        d = next((x for x in dests if dest_kind(x["type"]) == kind), None)
+        if d is None and make:
+            d = new_destination(kind if kind != "push" else str(
+                data.get("provider") or "ntfy"), kind)
+            for key in SECRET_FIELDS:
+                d[key] = ""
+            dests.append(d)
+        return d
+    push_keys = {"provider", "push_enabled", "secret"} | set(DEST_PUSH_FIELDS)
+    if push_keys & set(data):
+        d = first("push", bool(data.get("push_enabled", True)) and any(
+            data.get(k) for k in push_keys - {"push_enabled", "topic",
+                                              "auth"}))
+        if d is not None:
+            if data.get("provider") in PROVIDERS:
+                d["type"] = data["provider"]
+            if "push_enabled" in data:
+                d["enabled"] = bool(data["push_enabled"])
+            for key in DEST_PUSH_FIELDS + ("secret",):
+                if key in data:
+                    d[key] = data[key]
+    email_keys = {"email_enabled", "email_port", "email_password"} | set(
+        DEST_EMAIL_FIELDS)
+    if email_keys & set(data):
+        d = first("email", bool(data.get("email_enabled")))
+        if d is not None:
+            if "email_enabled" in data:
+                d["enabled"] = bool(data["email_enabled"])
+            for key in DEST_EMAIL_FIELDS + ("email_port", "email_password"):
+                if key in data:
+                    d[key] = data[key]
+    if {"webhook_enabled", "webhook_url"} & set(data):
+        d = first("webhook", bool(data.get("webhook_enabled")))
+        if d is not None:
+            if "webhook_enabled" in data:
+                d["enabled"] = bool(data["webhook_enabled"])
+            if "webhook_url" in data:
+                d["webhook_url"] = data["webhook_url"]
+    for d in dests:
+        d["forget"] = [k for k in SECRET_FIELDS if k in forget]
+    for key in keys:
+        data.pop(key, None)
+    data["destinations"] = dests
+    return data
+
+
+def validate_destinations(raw: Any, current: List[Dict[str, Any]],
+                          s: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The page's destinations over the stored ones (by id): a secret left
+    empty keeps the stored one, for the same service and server."""
+    if not isinstance(raw, list) or len(raw) > MAX_DESTINATIONS:
+        raise ConfigError(f"Up to {MAX_DESTINATIONS} destinations")
+    cur = {d["id"]: d for d in current}
+    out: List[Dict[str, Any]] = []
+    names: Set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ConfigError("Invalid destination")
+        ident, dtype = str(item.get("id") or ""), str(item.get("type") or "")
+        if not RX_DEST_ID.fullmatch(ident) or dtype not in DEST_TYPES or \
+                any(d["id"] == ident for d in out):
+            raise ConfigError("Invalid destination")
+        old = cur.get(ident)
+        d = json.loads(json.dumps(old)) if old else \
+            new_destination(dtype, ident)
+        d["type"] = dtype
+        name = str(item.get("name") or "").strip() or \
+            new_destination(dtype, ident)["name"]
+        if not RX_DEST_NAME.fullmatch(name):
+            raise _dest_error(d, "Destination name: up to 32 letters, "
+                              "digits, spaces and . _ - ( ) @ +", "name",
+                              named=False)
+        if name.lower() in names:
+            raise _dest_error(d, f"Two destinations are named {name}",
+                              "name", named=False)
+        names.add(name.lower())
+        d["name"] = name
+        d["enabled"] = bool(item.get("enabled", True))
+        for key in DEST_STRING_FIELDS:
+            if key in item:
+                d[key] = str(item[key] or "").strip()
+        if "email_port" in item:
+            try:
+                d["email_port"] = int(item["email_port"])
+            except (TypeError, ValueError):
+                raise _dest_error(d, "Email port must be a number",
+                                  "email_port")
+        # A reset: the stored token, password or webhook URL dropped (one
+        # typed is kept)
+        for key in item.get("forget") or []:
+            if key in SECRET_FIELDS:
+                d[key] = ""
+        for key in SECRET_FIELDS:
+            if item.get(key):
+                d[key] = str(item[key])
+                if key == "secret":
+                    d["secret_for"] = ""    # set once the service is known
+                if key == "email_password":
+                    d["email_password_for"] = ""
+        out.append(_check_destination(d, old or d, s))
+    return out
+
+
+def _dest_error(d: Dict[str, Any], message: str, field: str = "",
+                named: bool = True) -> "ConfigError":
+    """An error about one destination: its name first (named); the page
+    opens its tab (dest)."""
+    e = ConfigError(f"{d.get('name') or 'Destination'}: {message}"
+                    if named else message, field)
+    e.dest = d.get("id", "")       # type: ignore[attr-defined]
+    return e
+
+
+def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
+                       s: Dict[str, Any]) -> Dict[str, Any]:
+    """One destination's settings checked, as they would be sent (on or
+    off: an empty one that's off is fine)."""
+    d = json.loads(json.dumps(d))
+    try:
+        _check_view(d, view(dict(s, enabled=True), d),
+                    view(dict(s, enabled=True), prev))
+    except ConfigError as e:
+        if getattr(e, "dest", None):
+            raise
+        raise _dest_error(d, str(e), getattr(e, "field", ""))
+    return d
+
+
+def _check_view(d: Dict[str, Any], v: Dict[str, Any],
+                cv: Dict[str, Any]) -> None:
+    """The checks for one destination (v: the settings as it sees them;
+    cv: as it was saved). What it fixes goes back into d."""
+    for key in DEST_STRING_FIELDS + SECRET_FIELDS:
+        if RX_CONTROL.search(str(v[key])):
+            raise ConfigError(f"{key}: control characters are not allowed")
+    v["server"] = v["server"].rstrip("/")
+    v["email_password"] = v["email_password"].strip()
+    # The push secret is one field for every service (ntfy token or
+    # password, Pushover app token, Telegram bot token, Discord token or
+    # webhook). A stored one is only reused for the service, and for ntfy
+    # and Gotify the host, it was entered for: never sent anywhere else.
+    # (The port, scheme, path or auth mode can change.)
+    scope = secret_scope(v)
+    was = v.get("secret_for", "")
+    if was:
+        was = stored_scope(was) or (
+            secret_scope(cv) if cv.get("provider") == was
+            else was)
+    if v["secret"] and was not in ("", scope):
+        v["secret"] = ""
+        if v["push_enabled"]:
+            raise ConfigError(
+                "The saved token or password was entered for another "
+                "service or server. Enter the one for this one.")
+    v["secret_for"] = scope if v["secret"] else ""
+    if v["auth"] not in AUTH_MODES:
+        raise ConfigError("Invalid authentication mode")
+    validate_email(v)
+    if v["webhook_enabled"]:
         try:
-            u = urlparse(s["webhook_url"])
-            ok = bool(RX_WEBHOOK.fullmatch(s["webhook_url"]) and u.hostname
+            u = urlparse(v["webhook_url"])
+            ok = bool(RX_WEBHOOK.fullmatch(v["webhook_url"]) and u.hostname
                       and (u.port is None or 0 < u.port < 65536))
         except ValueError:
             ok = False
         if not ok:
             raise ConfigError("Webhook URL must look like "
                               "https://example.com/hook")
-    if s["enabled"] and not s["push_enabled"] and \
-            not s["email_enabled"] and not s["webhook_enabled"]:
-        raise ConfigError("Enable push notifications, email or a webhook")
-    if not s["push_enabled"]:
+    if not v["push_enabled"]:
         pass
-    elif s["provider"] == "ntfy":
-        if s["enabled"] or s["server"]:
-            if not RX_SERVER.fullmatch(s["server"]):
+    elif v["provider"] == "ntfy":
+        if v["enabled"] or v["server"]:
+            if not RX_SERVER.fullmatch(v["server"]):
                 raise ConfigError(
                     "Server must look like https://ntfy.example.com or "
                     "http://192.168.1.10:8080 (no path)")
-            if not RX_TOPIC.fullmatch(s["topic"]):
+            if not RX_TOPIC.fullmatch(v["topic"]):
                 raise ConfigError("Topic: 1-64 letters, digits, - or _")
-            if is_public(s["server"]) and len(s["topic"]) < 16:
+            if is_public(v["server"]) and len(v["topic"]) < 16:
                 raise ConfigError("On the public ntfy.sh server use a topic "
                                   "of at least 16 characters")
-        if s["auth"] == "token":
-            if not RX_TOKEN.fullmatch(s["secret"]):
+        if v["auth"] == "token":
+            if not RX_TOKEN.fullmatch(v["secret"]):
                 raise ConfigError("Access token is missing or invalid")
-        elif s["auth"] == "basic":
-            if not RX_USER.fullmatch(s["username"]):
+        elif v["auth"] == "basic":
+            if not RX_USER.fullmatch(v["username"]):
                 raise ConfigError("Username is missing or invalid")
-            if not s["secret"] or s["secret"] != s["secret"].strip():
+            if not v["secret"] or v["secret"] != v["secret"].strip():
                 raise ConfigError("Password is missing or has leading or "
                                   "trailing spaces")
-        if s["auth"] != "basic":
-            s["username"] = ""
-        if s["auth"] == "none":
-            s["secret"] = ""
-    elif s["provider"] == "gotify":
-        if s["enabled"] or s["gotify_server"]:
-            if not RX_GOTIFY_SERVER.fullmatch(s["gotify_server"]):
+        if v["auth"] != "basic":
+            v["username"] = ""
+        if v["auth"] == "none":
+            v["secret"] = ""
+    elif v["provider"] == "gotify":
+        if v["enabled"] or v["gotify_server"]:
+            if not RX_GOTIFY_SERVER.fullmatch(v["gotify_server"]):
                 raise ConfigError("Gotify server must look like "
                                   "https://gotify.example.com")
             try:
-                urlparse(s["gotify_server"]).port
+                urlparse(v["gotify_server"]).port
             except ValueError:
                 raise ConfigError("Gotify server: port out of range")
-        if s["enabled"] or s["secret"]:
-            if not RX_GOTIFY_TOKEN.fullmatch(s["secret"]):
+        if v["enabled"] or v["secret"]:
+            if not RX_GOTIFY_TOKEN.fullmatch(v["secret"]):
                 raise ConfigError("Gotify app token is missing or invalid "
                                   "(Gotify web UI > Apps > Create "
                                   "Application)")
-    elif s["provider"] == "telegram":
-        if s["enabled"] or s["secret"]:
-            if not RX_TELEGRAM_TOKEN.fullmatch(s["secret"]):
+    elif v["provider"] == "telegram":
+        if v["enabled"] or v["secret"]:
+            if not RX_TELEGRAM_TOKEN.fullmatch(v["secret"]):
                 raise ConfigError("Telegram bot token is missing or invalid "
                                   "(from @BotFather, like 123456789:ABC...)")
-        if s["telegram_chat"] and \
-                not RX_TELEGRAM_CHAT.fullmatch(s["telegram_chat"]):
+        if v["telegram_chat"] and \
+                not RX_TELEGRAM_CHAT.fullmatch(v["telegram_chat"]):
             raise ConfigError("Telegram chat ID: a number like 123456789 "
                               "(or -100... for a group), or @channelname")
-    elif s["provider"] == "discord":
-        if s["enabled"] or s["secret"]:
-            if not RX_DISCORD_WEBHOOK.fullmatch(s["secret"]):
+    elif v["provider"] == "discord":
+        if v["enabled"] or v["secret"]:
+            if not RX_DISCORD_WEBHOOK.fullmatch(v["secret"]):
                 raise ConfigError("Discord webhook URL is missing or invalid "
                                   "(https://discord.com/api/webhooks/...)")
-        if not RX_DISCORD_MENTION.fullmatch(s["discord_mention"]):
+        if not RX_DISCORD_MENTION.fullmatch(v["discord_mention"]):
             raise ConfigError("Discord mention: a user ID, role:<role ID>, "
                               "everyone or here (or empty)")
-    elif s["provider"] == "discord_dm":
-        if s["enabled"] or s["secret"]:
-            if not RX_DISCORD_TOKEN.fullmatch(s["secret"]):
+    elif v["provider"] == "discord_dm":
+        if v["enabled"] or v["secret"]:
+            if not RX_DISCORD_TOKEN.fullmatch(v["secret"]):
                 raise ConfigError("Discord bot token is missing or invalid "
                                   "(Developer Portal > your app > Bot > "
                                   "Reset Token)")
-        if s["discord_user"] and not RX_DISCORD_ID.fullmatch(
-                s["discord_user"]):
+        if v["discord_user"] and not RX_DISCORD_ID.fullmatch(
+                v["discord_user"]):
             raise ConfigError("Discord user ID: digits only")
     else:
-        if s["enabled"] or s["pushover_user"]:
-            if not RX_PUSHOVER_KEY.fullmatch(s["pushover_user"]):
+        if v["enabled"] or v["pushover_user"]:
+            if not RX_PUSHOVER_KEY.fullmatch(v["pushover_user"]):
                 raise ConfigError("Pushover user key is missing or invalid")
-            if not RX_PUSHOVER_KEY.fullmatch(s["secret"]):
+            if not RX_PUSHOVER_KEY.fullmatch(v["secret"]):
                 raise ConfigError("Pushover API token is missing or invalid")
-        if not RX_PUSHOVER_DEVICE.fullmatch(s["pushover_device"]):
+        if not RX_PUSHOVER_DEVICE.fullmatch(v["pushover_device"]):
             raise ConfigError("Pushover device: up to 25 letters, digits, "
                               "- or _")
-    return s
+    for key in DEST_FIELDS:
+        d[key] = v[key]
 
 
 def clean_text(value: Any, cap: int) -> str:
@@ -1447,6 +1768,113 @@ def stored_scope(stored: str) -> str:
     return f"{parts[0]}|{_hostname(parts[2])}"
 
 
+# ---- destinations ------------------------------------------------------
+
+def dest_kind(dtype: str) -> str:
+    """push, email or webhook."""
+    return dtype if dtype in ("email", "webhook") else "push"
+
+
+def dest_label(dtype: str) -> str:
+    """A destination type's name, as the page lists it."""
+    return {"email": "Email", "webhook": "Webhook",
+            "discord": "Discord (server channel)",
+            "discord_dm": "Discord (direct message)"}.get(
+        dtype, PROVIDER_LABELS.get(dtype, dtype))
+
+
+def new_destination(dtype: str, ident: str, name: str = "") -> Dict[str, Any]:
+    d: Dict[str, Any] = {"id": ident, "type": dtype,
+                         "name": name or PROVIDER_LABELS.get(
+                             dtype, dest_label(dtype)),
+                         "enabled": True}
+    d.update(json.loads(json.dumps(DEST_DEFAULTS)))
+    return d
+
+
+def view(s: Dict[str, Any], d: Dict[str, Any]) -> Dict[str, Any]:
+    """The settings as one destination sees them: the printer's, with that
+    destination's in the names the single push service, email account and
+    webhook had (what row_url, email_url, push_configured... read)."""
+    v = dict(s)
+    for key in DEST_FIELDS:
+        v[key] = d.get(key, DEST_DEFAULTS[key])
+    kind = dest_kind(d["type"])
+    v["provider"] = d["type"] if kind == "push" else "ntfy"
+    v["push_enabled"] = kind == "push" and bool(d["enabled"])
+    v["email_enabled"] = kind == "email" and bool(d["enabled"])
+    v["webhook_enabled"] = kind == "webhook" and bool(d["enabled"])
+    v["dest_id"], v["dest_name"] = d["id"], d["name"]
+    return v
+
+
+def dest_views(s: Dict[str, Any], kind: str = "") -> List[Dict[str, Any]]:
+    return [view(s, d) for d in s.get("destinations") or []
+            if not kind or dest_kind(d["type"]) == kind]
+
+
+def push_views(s: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The push destinations notifications go to (set up and on)."""
+    return [v for v in dest_views(s, "push") if push_configured(v)]
+
+
+def email_views(s: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [v for v in dest_views(s, "email") if email_configured(v)]
+
+
+def webhook_views(s: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [v for v in dest_views(s, "webhook") if webhook_configured(v)]
+
+
+def dest_ready(s: Dict[str, Any], d: Dict[str, Any]) -> bool:
+    """Set up and on (the tab list's dot), with notifications on or off."""
+    v = view(dict(s, enabled=True), d)
+    kind = dest_kind(d["type"])
+    return push_configured(v) if kind == "push" else \
+        email_configured(v) if kind == "email" else webhook_configured(v)
+
+
+def migrate_destinations(legacy: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The settings from before destinations (one push service, one email
+    account, one webhook, in [pushraker] and pushraker.secrets) as
+    destinations: those that were filled in, on or off as they were."""
+    out: List[Dict[str, Any]] = []
+    provider = str(legacy.get("provider") or "ntfy")
+    if provider == "none":
+        provider, legacy["push_enabled"] = "ntfy", False
+    if provider not in PROVIDERS:
+        provider = "ntfy"
+    push = any(legacy.get(k) for k in (
+        "server", "pushover_user", "gotify_server", "telegram_chat",
+        "discord_user", "secret"))
+    if push:
+        d = new_destination(provider, "push")
+        for key in DEST_PUSH_FIELDS + ("secret", "secret_for"):
+            if key in legacy:
+                d[key] = legacy[key]
+        d["enabled"] = bool(legacy.get("push_enabled", True))
+        out.append(d)
+    if legacy.get("email_host"):
+        d = new_destination("email", "email")
+        for key in DEST_EMAIL_FIELDS + ("email_port", "email_password",
+                                        "email_password_for"):
+            if key in legacy:
+                d[key] = legacy[key]
+        d["enabled"] = bool(legacy.get("email_enabled", False))
+        out.append(d)
+    if legacy.get("webhook_url"):
+        d = new_destination("webhook", "webhook")
+        d["webhook_url"] = legacy["webhook_url"]
+        d["enabled"] = bool(legacy.get("webhook_enabled", False))
+        out.append(d)
+    # One left half filled in (notifications were off, so it was never
+    # checked) starts off, not as a problem to fix
+    for d in out:
+        if d["enabled"] and not dest_ready({}, d):
+            d["enabled"] = False
+    return out
+
+
 def push_configured(s: Dict[str, Any]) -> bool:
     if not s["enabled"] or not s["push_enabled"]:
         return False
@@ -1475,7 +1903,8 @@ def webhook_configured(s: Dict[str, Any]) -> bool:
 
 
 def configured(s: Dict[str, Any]) -> bool:
-    return push_configured(s) or email_configured(s) or webhook_configured(s)
+    """Some destination to send to."""
+    return bool(push_views(s) or email_views(s) or webhook_views(s))
 
 
 def stored_error(s: Dict[str, Any], env: Optional[Env] = None) -> str:
@@ -1492,12 +1921,15 @@ def stored_problem(s: Dict[str, Any], env: Optional[Env] = None
         validate({}, s, env)
     except ConfigError as e:
         field = getattr(e, "field", "")
+        dest = getattr(e, "dest", "")
+        where = next((d for d in s.get("destinations") or []
+                      if d["id"] == dest), s) if dest else s
         # Never a token or password: the page shows the value
-        value = s.get(field) if field and field in s \
+        value = where.get(field) if field and field in where \
             and field not in SECRET_FIELDS else None
-        return {"message": str(e), "field": field,
+        return {"message": str(e), "field": field, "dest": dest,
                 "value": "" if value is None else str(value)}
-    return {"message": "", "field": "", "value": ""}
+    return {"message": "", "field": "", "dest": "", "value": ""}
 
 
 # ---- the printer's address and cameras --------------------------------
@@ -1676,14 +2108,8 @@ PROVIDER_LABELS = {"ntfy": "ntfy", "gotify": "Gotify", "pushover": "Pushover",
 # Reset…: the page's sections, in its order, with the settings each one
 # puts back to a new install's and the secret it drops
 RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
-    "push": (("push_enabled", "provider", "server", "topic", "auth",
-              "username", "pushover_user", "pushover_device",
-              "gotify_server", "telegram_chat", "discord_user",
-              "discord_mention"), ("secret",)),
-    "email": (("email_enabled", "email_host", "email_port",
-               "email_security", "email_username", "email_from",
-               "email_to"), ("email_password",)),
-    "webhook": (("webhook_enabled",), ("webhook_url",)),
+    # Every destination, with its tokens and passwords
+    "destinations": (("destinations",), ()),
     "stock": (("rows", "templates", "layers_complete", "first_layer_objects",
                "filament_change_events", "complete_objects",
                "filament_low_percent", "filament_low_grams",
@@ -1705,21 +2131,13 @@ def reset(s: Dict[str, Any], fresh: Dict[str, Any],
     out = json.loads(json.dumps(s))
     fresh = json.loads(json.dumps(fresh))
     if "all" in sections:
-        keys: List[str] = [k for k in fresh if k not in SECRET_FIELDS
-                           + ("secret_for", "email_password_for", "hooks")]
-        forget = list(SECRET_FIELDS)
+        keys: List[str] = [k for k in fresh if k != "hooks"]
     else:
         keys = [k for x in sections for k in RESET_SECTIONS[x][0]]
-        forget = [k for x in sections for k in RESET_SECTIONS[x][1]]
     for key in keys:
         out[key] = fresh[key]
-    for key in forget:
-        out[key] = ""
-    if "secret" in forget:
-        out["secret_for"] = ""
-    if "email_password" in forget:
-        out["email_password_for"] = ""
-    return out, forget, keys
+    # The destinations go whole (their secrets with them): nothing to forget
+    return out, [], keys
 
 
 # A backup: the settings in a file, without what pushraker.secrets holds
@@ -1737,9 +2155,10 @@ def backup(s: Dict[str, Any], version: str, created: str,
     "from": the pushraker and the printer model it was made on (what
     Restore compares)."""
     out = json.loads(json.dumps(s))
-    for key in SECRET_FIELDS + ("secret_for", "email_password_for",
-                                "hooks"):
-        out.pop(key, None)
+    out.pop("hooks", None)
+    for d in out.get("destinations") or []:
+        for key in SECRET_FIELDS + SECRET_SCOPES:
+            d.pop(key, None)
     if not out.get("camera_none"):
         out.pop("camera_none", None)
     data = {"pushraker_backup": BACKUP_FORMAT, "version": version,
@@ -1806,8 +2225,10 @@ def restore_notes(data: Any, version: str, model: str,
     if hidden:
         out.append(RESTORE_NOTES["hidden"].format(rows=", ".join(hidden)))
     fresh = _defaults("Printer")
-    known = set(fresh) | set(SECRET_FIELDS) | {
-        "secret_for", "email_password_for", "meta"}
+    # From before destinations: made destinations on restore
+    known = set(fresh) | set(SECRET_FIELDS) | set(SECRET_SCOPES) | set(
+        LEGACY_STRING_FIELDS) | set(LEGACY_BOOL_FIELDS) | {
+        "email_port", "meta"}
     unused = sorted(k for k in settings
                     if k not in known and not k.startswith("has_"))
     # A row this version doesn't have: a notification of a newer one
@@ -1999,16 +2420,25 @@ def backup_name(s: Dict[str, Any], day: str) -> str:
 def backup_targets(s: Dict[str, Any]) -> Dict[str, Any]:
     """Where a backup can be sent with the saved settings, even with
     notifications off: the push service (or why not), and email."""
-    on = dict(s, enabled=True, push_enabled=True, email_enabled=True)
-    label = PROVIDER_LABELS.get(s["provider"], s["provider"])
-    if not push_configured(on):
-        push = "Set up a push service first"
+    on = dict(s, enabled=True)
+    pv = [v for v in (view(on, dict(d, enabled=True))
+                      for d in s.get("destinations") or []
+                      if dest_kind(d["type"]) == "push")
+          if push_configured(v)]
+    # The first push destination that can carry a file, else the first
+    v = next((v for v in pv if not BACKUP_PUSH.get(v["provider"], "x")),
+             pv[0] if pv else None)
+    if v is None:
+        push, label, dest = "Set up a push destination first", "", ""
     else:
-        push = BACKUP_PUSH.get(s["provider"], "This service can't send files")
-    email = "" if on["email_host"] and on["email_from"] else \
-        "Set up email first"
-    return {"push": push, "push_label": label, "email": email,
-            "email_to": (recipients(s) or [""])[0]}
+        label, dest = v["dest_name"], v["dest_id"]
+        push = BACKUP_PUSH.get(v["provider"], "This service can't send files")
+    ev = [view(on, d) for d in s.get("destinations") or []
+          if d["type"] == "email" and d["email_host"] and d["email_from"]]
+    return {"push": push, "push_label": label, "push_dest": dest,
+            "email": "" if ev else "Set up an email destination first",
+            "email_dest": ev[0]["dest_id"] if ev else "",
+            "email_to": (recipients(ev[0]) or [""])[0] if ev else ""}
 
 
 # Before backups said where they were made ("from"), pushraker ran only on
@@ -2049,7 +2479,15 @@ def backup_settings(data: Any) -> Dict[str, Any]:
     if fmt > BACKUP_FORMAT:
         raise ConfigError("The backup is from a newer pushraker; "
                           "update this one first")
-    return data["settings"]
+    out = dict(data["settings"])
+    if "destinations" not in out:
+        # From before destinations: its push service, email account and
+        # webhook as destinations (their secrets weren't in it)
+        legacy = {k: out.pop(k) for k in list(out) if k in (
+            LEGACY_STRING_FIELDS + LEGACY_BOOL_FIELDS + SECRET_FIELDS
+            + SECRET_SCOPES + ("email_port",))}
+        out["destinations"] = migrate_destinations(legacy)
+    return out
 
 
 def available_rows(env: Env) -> List[str]:
@@ -2061,13 +2499,13 @@ def available_rows(env: Env) -> List[str]:
 
 
 def push_rows(s: Dict[str, Any], env: Env) -> List[str]:
-    if not push_configured(s):
+    if not push_views(s):
         return []
     return [rid for rid in available_rows(env) if s["rows"][rid]["enabled"]]
 
 
 def email_rows(s: Dict[str, Any], env: Env) -> List[str]:
-    if not email_configured(s):
+    if not email_views(s):
         return []
     return [rid for rid in available_rows(env) if s["rows"][rid]["email"]]
 
@@ -2075,7 +2513,7 @@ def email_rows(s: Dict[str, Any], env: Env) -> List[str]:
 def webhook_rows(s: Dict[str, Any], env: Env) -> List[str]:
     """The webhook gets every notification (the receiver picks by
     "event"), whatever the push and email choices."""
-    if not webhook_configured(s):
+    if not webhook_views(s):
         return []
     return available_rows(env)
 
@@ -2126,8 +2564,6 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     if not rows:
         return {}
     cam = camera(s, env)
-    push, email, hook = push_rows(s, env), email_rows(s, env), \
-        webhook_rows(s, env)
     out: Dict[str, str] = {"name": s["name"]}
     if cam and cam.get("snapshot"):
         out["snapshot_url"] = cam["snapshot"]
@@ -2157,9 +2593,10 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["filament_low_percent"] = str(s["filament_low_percent"])
         out["filament_low_grams"] = str(s["filament_low_grams"])
         out["filament_unknown"] = "true" if s["filament_unknown"] else "false"
+    pv, ev, wv = push_views(s), email_views(s), webhook_views(s)
     # Links in the text: email and Telegram have no buttons
-    text_links = email or (push and s["provider"] in (
-        "gotify", "telegram", "discord", "discord_dm"))
+    text_links = ev or any(v["provider"] in (
+        "gotify", "telegram", "discord", "discord_dm") for v in pv)
     if text_links and s["printer_url"]:
         out["web_ui_url"] = printer_root(s, env) + "/"
         live = camera_live_url(s, env)
@@ -2171,6 +2608,24 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         cam = template_camera(s, key, env)
         if cam and cam.get("snapshot") and template(s, key)["camera"]:
             out[f"snapshot_url_{key}"] = cam["snapshot"]
+
+    # Each destination is a line of its own ("<image>, <url>"), push
+    # destinations in the same order at every priority
+    def push(rid: str, prio: str, kind: str) -> str:
+        return "\n".join(
+            f"{'none' if v['provider'] == 'gotify' else kind}, "
+            f"{row_url(v, rid, prio, env)}" for v in pv)
+
+    def push_urls(rid: str, prio: str) -> str:
+        return "\n".join(row_url(v, rid, prio, env) for v in pv)
+
+    def mail(kind: str) -> str:
+        return "\n".join(f"{kind}, {email_url(v)}" for v in ev)
+
+    def hook(kind: str, name: str) -> str:
+        return "\n".join(f"{kind}, {webhook_url(v, name, env)}" for v in wv)
+    push_on, email_on, hook_on = push_rows(s, env), email_rows(s, env), \
+        webhook_rows(s, env)
     # Custom notifications: like a row
     for c in s.get("custom") or []:
         rid = custom_rid(c["name"])
@@ -2182,34 +2637,31 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         if c["camera"] and (env.cameras.get(c["camera"]) or {}).get(
                 "snapshot"):
             out[f"snapshot_url_{rid}"] = env.cameras[c["camera"]]["snapshot"]
-        if c["enabled"] and push_configured(s):
-            pkind = "none" if s["provider"] == "gotify" else kind
-            out[rid] = f"{pkind}, {row_url(s, rid, c['priority'], env)}"
+        if c["enabled"] and pv:
+            out[rid] = push(rid, c["priority"], kind)
             for p in PRIORITIES:
                 if p != c["priority"]:
-                    out[f"{rid}@{p}"] = row_url(s, rid, p, env)
-        if c["email"] and email_configured(s):
-            out[f"{rid}_email"] = f"{kind}, {email_url(s)}"
-        if webhook_configured(s):
-            out[f"{rid}_webhook"] = f"{kind}, {webhook_url(s, rid, env)}"
+                    out[f"{rid}@{p}"] = push_urls(rid, p)
+        if c["email"] and ev:
+            out[f"{rid}_email"] = mail(kind)
+        if wv:
+            out[f"{rid}_webhook"] = hook(kind, rid)
     for rid in rows:
         kind = image_kind(s, rid, env)
         if rid == "progress":
             # The component has a row per mark
             for m in progress_marks(s):
                 name = PROGRESS_ROWS[m]
-                if rid in push:
-                    pkind = "none" if s["provider"] == "gotify" else kind
-                    out[name] = f"{pkind}, " \
-                        f"{row_url(s, rid, s['rows'][rid]['priority'], env)}"
+                if rid in push_on:
+                    prio = s["rows"][rid]["priority"]
+                    out[name] = push(rid, prio, kind)
                     for pr in PRIORITIES:
-                        if pr != s["rows"][rid]["priority"]:
-                            out[f"{name}@{pr}"] = row_url(s, rid, pr, env)
-                if rid in email:
-                    out[f"{name}_email"] = f"{kind}, {email_url(s)}"
-                if rid in hook:
-                    out[f"{name}_webhook"] = \
-                        f"{kind}, {webhook_url(s, name, env)}"
+                        if pr != prio:
+                            out[f"{name}@{pr}"] = push_urls(rid, pr)
+                if rid in email_on:
+                    out[f"{name}_email"] = mail(kind)
+                if rid in hook_on:
+                    out[f"{name}_webhook"] = hook(kind, name)
             continue
         if rid == "macro":
             # One set of destinations per priority: a RESPOND PREFIX=notify
@@ -2217,29 +2669,25 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
             out["macro_priority"] = s["rows"][rid]["priority"]
             for p in PRIORITIES:
                 name = f"macro_{p}"
-                if rid in push:
-                    pkind = "none" if s["provider"] == "gotify" else kind
-                    out[name] = f"{pkind}, {row_url(s, rid, p, env)}"
-                if rid in email:
-                    out[f"{name}_email"] = f"{kind}, {email_url(s)}"
-                if rid in hook:
-                    out[f"{name}_webhook"] = \
-                        f"{kind}, {webhook_url(s, 'macro', env)}"
+                if rid in push_on:
+                    out[name] = push(rid, p, kind)
+                if rid in email_on:
+                    out[f"{name}_email"] = mail(kind)
+                if rid in hook_on:
+                    out[f"{name}_webhook"] = hook(kind, "macro")
             continue
-        kind = image_kind(s, rid, env)
-        if rid in push:
+        if rid in push_on:
             prio = s["rows"][rid]["priority"]
-            pkind = "none" if s["provider"] == "gotify" else kind
-            out[rid] = f"{pkind}, {row_url(s, rid, prio, env)}"
+            out[rid] = push(rid, prio, kind)
             # A template may set its own priority ({% set priority =
-            # "max" %}): the row's push address at each other priority
+            # "max" %}): the row's push addresses at each other priority
             for p in PRIORITIES:
                 if p != prio:
-                    out[f"{rid}@{p}"] = row_url(s, rid, p, env)
-        if rid in email:
-            out[f"{rid}_email"] = f"{kind}, {email_url(s)}"
-        if rid in hook:
-            out[f"{rid}_webhook"] = f"{kind}, {webhook_url(s, rid, env)}"
+                    out[f"{rid}@{p}"] = push_urls(rid, p)
+        if rid in email_on:
+            out[f"{rid}_email"] = mail(kind)
+        if rid in hook_on:
+            out[f"{rid}_webhook"] = hook(kind, rid)
     return out
 
 
@@ -2329,6 +2777,25 @@ def discord_find_user(s: Dict[str, Any]) -> str:
     return line
 
 
+def dest_lookups(s: Dict[str, Any]) -> List[str]:
+    """What the page can't fill in, for each destination that's on: the
+    Telegram chat, the Discord bot's owner. Lines for the user."""
+    lines = []
+    for d in s.get("destinations") or []:
+        if not d["enabled"] or d["type"] not in ("telegram", "discord_dm"):
+            continue
+        v = view(s, d)
+        try:
+            line = telegram_find_chat(v) or discord_find_user(v)
+        except ConfigError as e:
+            raise _dest_error(d, str(e))
+        d["telegram_chat"], d["discord_user"] = v["telegram_chat"], \
+            v["discord_user"]
+        if line:
+            lines.append(line)
+    return lines
+
+
 # ---- what the page sees ---------------------------------------------------
 
 def summary(s: Dict[str, Any], env: Optional[Env] = None) -> str:
@@ -2337,15 +2804,8 @@ def summary(s: Dict[str, Any], env: Optional[Env] = None) -> str:
         return "Needs attention"
     if not s["enabled"]:
         return "Notifications disabled"
-    on = []
-    if push_configured(s):
-        on.append({"discord_dm": "Discord"}.get(
-            s["provider"], s["provider"].capitalize()
-            if s["provider"] != "ntfy" else "ntfy"))
-    if email_configured(s):
-        on.append("email")
-    if webhook_configured(s):
-        on.append("webhook")
+    on = [v["dest_name"] for v in push_views(s) + email_views(s)
+          + webhook_views(s)]
     return "Enabled: " + ", ".join(on) if on else "Enabled (not set up)"
 
 
@@ -2355,11 +2815,18 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
     whether one is stored), plus what the page needs to know about the
     printer."""
     out = json.loads(json.dumps(s))
-    for key in SECRET_FIELDS:
-        out[f"has_{key}"] = bool(out[key])
-        out[key] = ""
-    out.pop("secret_for", None)
-    out.pop("email_password_for", None)
+    for d in out.get("destinations") or []:
+        orig = next(x for x in s["destinations"] if x["id"] == d["id"])
+        d["ready"] = dest_ready(s, orig)
+        # Which service and server the stored secret is for (the page
+        # keeps it only while those stay)
+        d["secret_scope"] = stored_scope(d["secret_for"]) if d["secret"] \
+            else ""
+        for key in SECRET_FIELDS:
+            d[f"has_{key}"] = bool(d[key])
+            d[key] = ""
+        d.pop("secret_for", None)
+        d.pop("email_password_for", None)
     out.pop("camera_none", None)
     # The incoming webhooks' keys: only through /server/pushraker/hooks
     out.pop("hooks", None)
@@ -2401,6 +2868,10 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "backup": backup_targets(s),
         "priorities": PRIORITIES,
         "providers": PROVIDERS,
+        "dest_types": [{"type": t, "label": dest_label(t),
+                        "kind": dest_kind(t)} for t in DEST_TYPES],
+        "dest_defaults": dict(DEST_DEFAULTS, **{k: "" for k in SECRET_FIELDS}),
+        "max_destinations": MAX_DESTINATIONS,
         "cameras": {name: {"snapshot": bool(c.get("snapshot")),
                            "stream": bool(c.get("stream"))}
                     for name, c in env.cameras.items()},
