@@ -392,7 +392,7 @@ def run_tests():
               "harness: moonraker" in cli.section_text(argparse.Namespace(
                   name="X", error_index_url="", harness="moonraker")))
         check("the Moonraker connection is in the catalogue, not a printer",
-              ex.load_catalog()["moonraker"].get("connection") == "moonraker"
+              ex.load_catalog()["moonraker"].get("connector") == "moonraker"
               and not ex.load_catalog()["moonraker"].get("match"))
         check("...nor the Moonraker connection (a harness of its own)",
               not any(n.endswith(("standalone/client.py",

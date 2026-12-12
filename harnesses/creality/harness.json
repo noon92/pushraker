@@ -14,5 +14,5 @@
       "import": "aiortc"
     }
   ],
-  "connection": "moonraker"
+  "connector": "moonraker"
 }

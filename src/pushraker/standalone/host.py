@@ -41,13 +41,13 @@ from .. import __version__, extensions, lowprio
 from . import scan
 
 # How pushraker reaches a printer from here is a harness of its own (a
-# connection: harnesses/moonraker/), downloaded when the first printer
+# connector: harnesses/moonraker/), downloaded when the first printer
 # that uses it is added and removed with the last (docs/architecture.md)
-CONNECTION = "moonraker"
+CONNECTOR = "moonraker"
 
 
-def connection(name: str = CONNECTION) -> Any:
-    """The connection harness's module, downloaded first when it isn't
+def connector(name: str = CONNECTOR) -> Any:
+    """The connector's module, downloaded first when it isn't
     here yet (blocking: call it from a worker thread). Raises when it
     can't be had."""
     reg = extensions.REGISTRY
@@ -56,14 +56,14 @@ def connection(name: str = CONNECTION) -> Any:
         reg.install(name, lines)
     mod = reg.module(name)
     if mod is None:
-        raise RuntimeError(f"The {name} connection didn't load: "
+        raise RuntimeError(f"The {name} connector didn't load: "
                            f"{reg._failed.get(name) or 'see the log'}")
     return mod
 
 
-def is_connection(ext_id: str) -> bool:
+def is_connector(ext_id: str) -> bool:
     man = extensions.REGISTRY.manifest(ext_id) or {}
-    return bool(man.get("connection")) and man.get("connection") == ext_id
+    return bool(man.get("connector")) and man.get("connector") == ext_id
 
 log = logging.getLogger(__name__)
 
@@ -118,14 +118,15 @@ class Request:
 
 
 class Printer:
-    """One printer: its Moonraker connection, the stand-in server, its
+    """One printer: its Moonraker client, the stand-in server, its
     component."""
 
     def __init__(self, host: "Host", conf: Dict[str, Any]) -> None:
         self.host = host
         self.conf = conf
         self.id = conf["id"]
-        mr = connection(conf.get("connection") or CONNECTION)
+        mr = connector(conf.get("connector") or conf.get("connection")
+                         or CONNECTOR)
         self.client = mr.MoonrakerClient(
             conf["url"], conf.get("api_key", ""), host.session,
             conf.get("username", ""), conf.get("password", ""))
@@ -298,14 +299,14 @@ class Host:
         p.start()
         return p
 
-    async def ensure_connection(self, say: Any = None) -> None:
-        """The connection harness here before a printer needs it (its
+    async def ensure_connector(self, say: Any = None) -> None:
+        """The connector here before a printer needs it (its
         download in a worker thread, never on the event loop)."""
         reg = extensions.REGISTRY
-        if not reg.installed(CONNECTION) and say:
-            say("Downloading the Moonraker connection…")
+        if not reg.installed(CONNECTOR) and say:
+            say("Downloading the Moonraker connector…")
         await asyncio.get_event_loop().run_in_executor(lowprio.POOL,
-                                                       connection)
+                                                       connector)
 
     async def add_printer(self, name: str, url: str,
                           api_key: str = "", username: str = "",
@@ -319,7 +320,7 @@ class Host:
             raise ValueError("Give the printer a name")
         if harness and not extensions.REGISTRY.manifest(harness):
             raise ValueError(f"No harness {harness!r}")
-        await self.ensure_connection()
+        await self.ensure_connector()
         base = slug(name)
         pid, n = base, 2
         while pid in self.printers:
@@ -359,12 +360,12 @@ class Host:
                 await asyncio.get_event_loop().run_in_executor(
                     lowprio.POOL, reg.remove, key)
                 gone = key
-        # The connection goes with the last printer that uses it
-        if not self.printers and reg.installed(CONNECTION):
-            loc = reg.location(CONNECTION) or ""
+        # The Moonraker connector goes with the last printer that uses it
+        if not self.printers and reg.installed(CONNECTOR):
+            loc = reg.location(CONNECTOR) or ""
             if reg.install_dir and loc.startswith(reg.install_dir):
                 await asyncio.get_event_loop().run_in_executor(
-                    lowprio.POOL, reg.remove, CONNECTION)
+                    lowprio.POOL, reg.remove, CONNECTOR)
         self.save()
         return gone
 
@@ -473,9 +474,9 @@ class Host:
         self.session = aiohttp.ClientSession()
         if self.conf["printers"]:
             try:
-                await self.ensure_connection()
+                await self.ensure_connector()
             except Exception:
-                log.exception("[pushraker] the Moonraker connection")
+                log.exception("[pushraker] the Moonraker connector")
         for conf in self.conf["printers"]:
             try:
                 self._add(conf)
@@ -561,7 +562,7 @@ class Host:
         out = [{"id": i, "name": m.get("name") or i}
                for i, m in list(reg.catalog.items())
                + list(reg.third_party().items())
-               if m.get("kind") == "harness" and not is_connection(i)]
+               if m.get("kind") == "harness" and not is_connector(i)]
         return sorted(out, key=lambda h: h["name"].lower())
 
     async def h_printers(self, request: web.Request) -> web.Response:
@@ -610,7 +611,7 @@ class Host:
         if user:
             urls = scan.base_urls(str(body.get("address") or ""))
             mr = await asyncio.get_event_loop().run_in_executor(
-                lowprio.POOL, connection)
+                lowprio.POOL, connector)
             for base in urls:
                 c = mr.MoonrakerClient(base, "", self.session, user,
                                        str(body.get("password") or ""))
@@ -698,7 +699,7 @@ class Host:
         if r.get("login") and not headers:
             raise RuntimeError(r.get("error"))
         url = r["url"]
-        await self.ensure_connection(say)
+        await self.ensure_connector(say)
         found = r.get("harness") or ""
         harness = chosen or found
         if found:
