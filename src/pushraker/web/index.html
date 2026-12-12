@@ -253,7 +253,10 @@
     label.nt-enable.nt-chg { box-shadow: inset 3px 0 0 var(--accent); }
     tr.nt-chg td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
     .nt-field .nt-hint a { color: var(--accent); }
-    .nt-disabled .tb-panel > :not(.nt-enable-main):not(.bk-wrap) { opacity: 0.55; }
+    .pr-off-all a { color: var(--accent); margin-left: 8px; cursor: pointer; }
+    /* A setting to look at: a brief glow (the first visit's Enable notifications) */
+    @keyframes pr-flash { 0%, 50%, 100% { box-shadow: 0 0 0 0 transparent; } 25%, 75% { box-shadow: 0 0 0 4px var(--accent); } }
+    .pr-flash { animation: pr-flash 1.6s ease-in-out 2; border-radius: 6px; }
     .nt-unit { align-items: center; }
     .nt-unit .nt-input { width: 80px; flex: none; }
     .nt-unit span { color: var(--muted); font-size: 13px; }
@@ -859,7 +862,7 @@
 <div class="pr-error" id="pr-error" style="display:none"></div>
 <div class="nt-public" id="nt-stored-error" style="display:none; margin: 0 0 12px"></div>
 <div class="pr-actions">
-    <div class="pr-off-all" id="pr-off-all" style="display:none">Notifications are disabled</div>
+    <div class="pr-off-all" id="pr-off-all" style="display:none">Notifications are disabled<a id="pr-enable" role="button" tabindex="0">Enable</a></div>
     <div class="pr-unsaved" id="pr-unsaved" style="display:none">Unsaved changes</div>
     <span class="pr-save-wrap">
         <button type="button" class="btn btn-save" id="pr-save">Save &amp; Apply</button>
@@ -1737,13 +1740,24 @@
     el('tb-navin').addEventListener('scroll', tabEdges);
     window.addEventListener('resize', () => { tabEdges(); fitTabs(); });
     (() => {
-        let first = 'general';
+        let first = 'general', fresh = false;
         try {
             const t = localStorage.getItem(TAB_KEY);
             if (t && document.querySelector(`.tb-panel[data-panel="${t}"]`)) first = t;
+            // This printer's first visit in this browser: General, with
+            // Enable notifications glowing
+            const seen = 'pushraker-seen-' + location.pathname;
+            if (!localStorage.getItem(seen)) { localStorage.setItem(seen, '1'); fresh = true; }
         } catch (e) { /* private window */ }
+        if (fresh) first = 'general';
         showTab(first);
         if (first === 'plugins') loadPlugins();
+        if (fresh) {
+            const lab = el('nt-enabled').closest('label');
+            lab.scrollIntoView({ block: 'center' });
+            lab.classList.add('pr-flash');
+            lab.addEventListener('animationend', () => lab.classList.remove('pr-flash'), { once: true });
+        }
     })();
 
     // The big guide cards: Stock notifications', until anything on that
@@ -3302,6 +3316,15 @@
         el('nt-topic-random').onclick = () => { el('nt-topic').value = randomTopic(); };
         el('nt-camera').onchange = updateCamera;
         el('nt-enabled').onchange = updateEnabled;
+        // "Notifications are disabled · Enable": ticks the box and saves
+        el('pr-enable').onclick = el('pr-enable').onkeydown = e => {
+            if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            const box = el('nt-enabled');
+            box.checked = true;
+            box.dispatchEvent(new Event('change', { bubbles: true }));
+            save();
+        };
         document.querySelectorAll('[data-toggle]').forEach(btn => {
             btn.onclick = () => {
                 const input = el(btn.dataset.toggle);
