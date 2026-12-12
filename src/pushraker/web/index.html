@@ -4198,7 +4198,6 @@
     // Restore works 5 seconds after the dialog opens, with something chosen;
     // another model gets a warning of its own
     let bkLeft = 0, bkTimer = null;
-    const article = m => /^[aeiou]/i.test(m) ? 'an' : 'a';
     function bkMapShow() {
         if (!bkIn) return;
         const { rd, here } = bkIn;
@@ -4208,7 +4207,7 @@
             const warn = document.querySelector(`#bk-map [data-mw="${i}"]`);
             if (t) any = true;
             warn.textContent = t && p.model && t.model && p.model.toLowerCase() !== t.model.toLowerCase()
-                ? `⚠️ Different printer: this backup is from ${article(p.model)} ${p.model}, and ${t.name} is ${article(t.model)} ${t.model}. Some settings won't work there.` : '';
+                ? `⚠️ Backup from a different printer model (${p.model})` : '';
         });
         if (bkLeft > 0 && bkTimer === null) bkTimer = setTimeout(() => { bkTimer = null; bkLeft--; bkMapShow(); }, 1000);
         el('bk-yes').disabled = bkLeft > 0 || !any;
