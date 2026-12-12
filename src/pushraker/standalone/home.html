@@ -47,7 +47,8 @@
         </div>
 
         <div class="hm-sec">
-            <div class="nt-section">Add a printer<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#standalone-off-the-printer" target="_blank" rel="noopener">Guide</a></div>
+            <div class="nt-section">Add a printer<a class="nt-guide" id="ad-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/install-standalone.md#adding-your-printers" target="_blank" rel="noopener">Guide</a></div>
+            <a class="tb-guide" id="ad-guide" href="https://github.com/noon92/pushraker/blob/main/docs/install-standalone.md#adding-your-printers" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Adding a printer</b></span><span class="tb-go">Guide ›</span></a>
             <div class="hm-row">
                 <select class="nt-input hm-narrow" id="pick" aria-label="Printer"><option value="manual">Manually enter IP address</option></select>
                 <button type="button" class="btn btn-secondary" id="scan">Scan</button>
@@ -276,6 +277,10 @@ const harnessOf = p => p.harness && p.harness !== 'generic' ? p.harness : '';
 const shortUrl = u => (u || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
 function render() {
     const list = el('list');
+    // First time (no printers yet): the big guide link; after, the small one
+    const first = !state.printers.length;
+    el('ad-guide').style.display = first ? '' : 'none';
+    el('ad-guide-small').style.display = first ? 'none' : '';
     if (!state.printers.length && !pending.length) { list.innerHTML = '<div class="px-empty">None yet.</div>'; return; }
     list.textContent = '';
     for (const p of state.printers) {
