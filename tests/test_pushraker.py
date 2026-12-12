@@ -2192,6 +2192,74 @@ async def test_file_mode():
               and dd["push"]["secret"] == "tok123"
               and dd["webhook"]["webhook_url"]
               == "https://hook.example.com/abc789", dd)
+        # Backup & Reset under Pushraker: several printers, chosen parts,
+        # restored or reset at once (no Save & Apply)
+        snap = json.loads(json.dumps(c.settings))
+        ep = server.endpoints["/server/pushraker/backup"]
+        who = await ep(WebRequest("POST", {"how": "who"}))
+        check("who: this printer's name and model", who["name"]
+              == c.settings["name"] and "model" in who, who)
+        ex = await ep(WebRequest("POST", {"how": "export", "parts": [
+            "stock", "custom"], "destinations": True}))
+        check("export: only the parts chosen, destinations without "
+              "secrets", "rows" in ex["printer"]["settings"]
+              and "name" not in ex["printer"]["settings"]
+              and ex["printer"]["parts"] == ["stock", "custom"]
+              and len(ex["destinations"]) == 3
+              and not any(x in json.dumps(ex) for x in
+                          ("tok123", "pw456", "abc789")), ex["printer"])
+        exg = await ep(WebRequest("POST", {"how": "export",
+                                           "parts": ["general"]}))
+        check("export general: the rest, not the destinations or rows",
+              "name" in exg["printer"]["settings"]
+              and "rows" not in exg["printer"]["settings"]
+              and "destinations" not in exg["printer"]["settings"]
+              and "destinations" not in exg, exg["printer"]["settings"])
+        two = dict(ex["printer"], name="Other")
+        bun = await ep(WebRequest("POST", {
+            "how": "bundle", "printers": [ex["printer"], two],
+            "destinations": ex["destinations"]}))
+        check("bundle: one file, format 2, both printers",
+              bun["backup"]["pushraker_backup"] == 2
+              and len(bun["backup"]["printers"]) == 2
+              and bun["name"].startswith("pushraker-backup-"), bun["name"])
+        rd = await ep(WebRequest("POST", {"how": "read",
+                                          "backup": bun["backup"]}))
+        check("read: format 2 as is", [p["name"] for p in rd["printers"]]
+              == [c.settings["name"], "Other"]
+              and len(rd["destinations"]) == 3, rd["printers"][1]["parts"])
+        rd1 = await ep(WebRequest("POST", {"how": "read",
+                                           "backup": bk["backup"]}))
+        check("read: a format 1 file is one printer with every part",
+              len(rd1["printers"]) == 1 and rd1["printers"][0]["parts"]
+              == ["general", "stock", "custom"]
+              and "destinations" not in rd1["printers"][0]["settings"]
+              and len(rd1["destinations"]) == 3, rd1["printers"][0]["parts"])
+        mine = json.loads(json.dumps(ex["printer"]))
+        mine["settings"]["bed_cool_temp"] = 51
+        mine["settings"]["name"] = "Not restored"
+        await ep(WebRequest("POST", {"how": "apply", "printer": mine,
+                                     "parts": ["stock"]}))
+        check("apply: restored and saved at once, only the parts chosen",
+              c.settings["bed_cool_temp"] == 51
+              and c.settings["name"] == snap["name"]
+              and c.store.load()["bed_cool_temp"] == 51
+              and c.settings["destinations"][0]["secret"] == "tok123",
+              c.settings["bed_cool_temp"])
+        gone = [dict(d, id="new" + d["id"]) for d in ex["destinations"]]
+        r = await ep(WebRequest("POST", {"how": "apply",
+                                         "destinations": gone}))
+        check("apply destinations without tokens here: restored, switched "
+              "off, and said so", all(not d["enabled"] for d in
+                                      c.settings["destinations"])
+              and any("switched off" in n for n in r["notes"]), r["notes"])
+        await ep(WebRequest("POST", {"how": "reset_now",
+                                     "sections": ["general"]}))
+        fresh = pn.cfgmod.defaults(c.store.default_name, c.store.unavailable)
+        check("reset now: general back to new, saved at once, rows kept",
+              c.settings["name"] == fresh["name"]
+              and c.settings["bed_cool_temp"] == 51, c.settings["name"])
+        await c._save(snap)
         back = await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "restore", "backup": bk["backup"]}))
         check("restore: the backup's settings, checked, for the page; the "
