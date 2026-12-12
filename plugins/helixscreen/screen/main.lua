@@ -9,26 +9,29 @@
 --
 --   Notifications  every notification this printer can send (print
 --                  started, paused, complete, errors, ...), in the web
---                  page's groups: off, or on with a priority, and e-mail
---                  on or off when e-mail is set up. The list is whatever
+--                  page's groups: off, or on with a priority, and email
+--                  on or off when an email destination is set up. The
+--                  list is whatever
 --                  server.pushraker.get_config says (meta.rows), so
 --                  notifications added in later releases show up here
 --                  without a change to this plugin. Saved with
 --                  server.pushraker.post_config, which merges a partial
 --                  update ({rows = {<id> = {enabled, priority, email}}})
 --                  over the stored settings.
---   General        notifications on or off as a whole, the push service,
---                  e-mail and webhook on or off, and a test send
+--   General        notifications on or off as a whole, each destination
+--                  (where notifications go: a push service, an email
+--                  account, a webhook) on or off, and a test send
 --                  (server.pushraker.test).
 --
--- What needs typing (the service and its credentials, message templates,
--- custom notifications) stays on the web settings page.
+-- pushraker on the printer answers on Moonraker as server.pushraker.*;
+-- pushraker on another computer (standalone) answers through Moonraker as
+-- an agent: server.extensions.request {agent = "pushraker", method =
+-- "get_config"}. call() tries the first, then the second.
+--
+-- What needs typing (destinations and their credentials, message
+-- templates, custom notifications) stays on the web settings page.
 
 local PRIORITIES = {"min", "low", "default", "high", "max"}
-local PROVIDERS = {
-    ntfy = "ntfy", gotify = "Gotify", pushover = "Pushover",
-    telegram = "Telegram", discord = "Discord", discord_dm = "Discord (direct message)",
-}
 -- The web page's group names; a group not listed here shows its own name
 local GROUP_LABELS = {
     print = "Print", fault = "Faults", chamber = "Chamber temperature",
@@ -36,7 +39,7 @@ local GROUP_LABELS = {
 }
 -- Spoolman's rows and the backup spools' rows: one group, as on the web page
 local FILAMENT_GROUPS = {spoolman = true, refill = true, filament = true}
-local WEB_HINT = "Services, messages and custom notifications: pushraker's web settings page."
+local WEB_HINT = "Destinations, messages and custom notifications: pushraker's web settings page."
 
 local s_tab = helix.subject.int("tab", 0)
 local s_status = helix.subject.string("status", "")
@@ -70,12 +73,34 @@ local function rpc(method, params)
     return unwrap(res)
 end
 
+-- pushraker's own call: on the printer (server.pushraker.<name>), else
+-- relayed to pushraker on another computer (Moonraker's agents)
+local relayed = nil   -- which worked last: nil (try both), false, true
+local function call(name, params)
+    if relayed ~= true then
+        local res, err = rpc("server.pushraker." .. name, params)
+        if res ~= nil then relayed = false return res end
+        if relayed == false then return nil, err end
+    end
+    local res, err = rpc("server.extensions.request",
+        {agent = "pushraker", method = name, arguments = params or {}})
+    if res ~= nil then relayed = true end
+    return res, err
+end
+
 local function on_off(v) return v and "On" or "Off" end
+
+local function has_email()
+    for _, d in ipairs((cfg or {}).destinations or {}) do
+        if d.type == "email" then return true end
+    end
+    return false
+end
 
 -- ---------- tables ----------
 
 local events = helix.ui.table("events", {
-    columns = {{title = "Notification", width = 50}, {title = "Push", width = 30}, {title = "E-mail"}},
+    columns = {{title = "Notification", width = 50}, {title = "Push", width = 30}, {title = "Email"}},
     on_activate = function(key) open_event(key) end,
 })
 local general = helix.ui.table("general", {
@@ -103,7 +128,7 @@ local function fill_events()
     local rows = {}
     if cfg then
         local meta = cfg.meta or {}
-        local email = cfg.email_enabled
+        local email = has_email()
         local group = nil
         for _, r in ipairs(meta.rows or {}) do
             local row = (cfg.rows or {})[r.id]
@@ -126,19 +151,21 @@ local function fill_events()
     events:set_rows(rows)
 end
 
-local function provider_text()
-    local name = PROVIDERS[cfg.provider]
-    if not name or name == "" then return "Not set up" end
-    return name .. (cfg.push_enabled and "" or " (off)")
+local function dest_text(d)
+    if not d.ready then return "Not set up" end
+    return on_off(d.enabled)
 end
 
 local function fill_general()
     local rows = {}
     if cfg then
         rows[#rows + 1] = {key = "enabled", "Notifications", on_off(cfg.enabled)}
-        rows[#rows + 1] = {key = "push", "Push service", provider_text()}
-        rows[#rows + 1] = {key = "email", "E-mail", on_off(cfg.email_enabled)}
-        rows[#rows + 1] = {key = "webhook", "Webhook", on_off(cfg.webhook_enabled)}
+        for _, d in ipairs(cfg.destinations or {}) do
+            rows[#rows + 1] = {key = "dest:" .. tostring(d.id), tostring(d.name or d.id), dest_text(d)}
+        end
+        if #(cfg.destinations or {}) == 0 then
+            rows[#rows + 1] = {key = "nodest", "Destinations", "None yet"}
+        end
         rows[#rows + 1] = {key = "test", "Send a test notification", "Tap to send"}
     end
     general:set_rows(rows)
@@ -161,7 +188,7 @@ end
 -- ---------- loading ----------
 
 local function load()
-    local c, err = rpc("server.pushraker.get_config")
+    local c, err = call("get_config")
     if c == nil then
         s_status:set("pushraker did not answer: " .. err)
         s_tile:set("-")
@@ -184,7 +211,7 @@ local function save(method, params, after)
     end
     saving = true
     s_status:set("Saving...")
-    local res, err = rpc(method, params)
+    local res, err = call(method, params)
     saving = false
     if res == nil then
         s_status:set("Not saved")
@@ -203,7 +230,7 @@ local function save(method, params, after)
 end
 
 local function save_config(data)
-    save("server.pushraker.post_config", data, function(res) cfg = res end)
+    save("post_config", data, function(res) cfg = res end)
 end
 
 -- ---------- the options overlay ----------
@@ -246,17 +273,17 @@ function open_event(id)
     for _, p in ipairs(PRIORITIES) do
         opts[#opts + 1] = {"p:" .. p, "Push on, " .. p .. " priority"}
     end
-    local email = cfg.email_enabled
+    local email = has_email()
     if email then
-        opts[#opts + 1] = {"email:on", "E-mail on"}
-        opts[#opts + 1] = {"email:off", "E-mail off"}
+        opts[#opts + 1] = {"email:on", "Email on"}
+        opts[#opts + 1] = {"email:off", "Email off"}
     end
     local current = row.enabled and ("p:" .. tostring(row.priority)) or "off"
     open_chooser({
         title = label,
         text = "Push now: " .. push_text(row)
-            .. (email and (". E-mail: " .. on_off(row.email)) or "")
-            .. ". Priority: how loud the push service delivers it (min and low arrive silently).",
+            .. (email and (". Email: " .. on_off(row.email)) or "")
+            .. ". Priority: how loud a push destination delivers it (min and low arrive silently).",
         options = opts,
         current = current,
         apply = function(key)
@@ -281,7 +308,7 @@ local function send_test()
     end
     saving = true
     s_status:set("Sending a test notification...")
-    local res, err = rpc("server.pushraker.test")
+    local res, err = call("test")
     saving = false
     if res == nil then
         s_status:set("Test not sent")
@@ -305,30 +332,39 @@ function open_general(key)
             current = cfg.enabled and "on" or "off",
             apply = function(v) save_config({enabled = v == "on"}) end,
         })
-    elseif key == "push" then
-        if not PROVIDERS[cfg.provider] then
-            helix.ui.toast("Set up a push service on the web settings page", "info")
+    elseif key:sub(1, 5) == "dest:" then
+        local id = key:sub(6)
+        local d = nil
+        for _, x in ipairs(cfg.destinations or {}) do
+            if tostring(x.id) == id then d = x end
+        end
+        if not d then return end
+        if not d.ready then
+            helix.ui.toast("Set up " .. tostring(d.name or "this destination") .. " on the web settings page", "info")
             return
         end
         open_chooser({
-            title = "Push service: " .. PROVIDERS[cfg.provider],
-            text = "The service, its address and its credentials are set on the web settings page.",
+            title = tostring(d.name or id),
+            text = "Its address and credentials are set on the web settings page.",
             options = on_off_options(),
-            current = cfg.push_enabled and "on" or "off",
-            apply = function(v) save_config({push_enabled = v == "on"}) end,
+            current = d.enabled and "on" or "off",
+            apply = function(v)
+                -- Every destination goes back as it is, this one switched
+                local list = {}
+                for _, x in ipairs(cfg.destinations or {}) do
+                    local copy = {}
+                    for k, val in pairs(x) do copy[k] = val end
+                    if tostring(x.id) == id then copy.enabled = v == "on" end
+                    list[#list + 1] = copy
+                end
+                save_config({destinations = list})
+            end,
         })
-    elseif key == "email" or key == "webhook" then
-        local field = key .. "_enabled"
-        open_chooser({
-            title = key == "email" and "E-mail" or "Webhook",
-            text = "Set up its server and address on the web settings page first; pushraker refuses to turn it on without them.",
-            options = on_off_options(),
-            current = cfg[field] and "on" or "off",
-            apply = function(v) save_config({[field] = v == "on"}) end,
-        })
+    elseif key == "nodest" then
+        helix.ui.toast("Add a destination on the web settings page", "info")
     elseif key == "test" then
         helix.ui.confirm("Send a test notification?",
-            "pushraker sends one to every service that is on, with a camera snapshot if it has one.", {
+            "pushraker sends one to every destination that is on, with a camera picture if it has one.", {
             confirm_text = "Send",
             on_confirm = function() send_test() end,
         })

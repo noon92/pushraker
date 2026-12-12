@@ -3,17 +3,19 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""The HelixScreen screen plugin (src/pushraker/helixscreen/pushraker),
-offline: no screen, no printer.
+"""The HelixScreen screen plugin (plugins/helixscreen/screen), offline: no
+screen, no printer.
 
 - manifest.json parses and names the plugin, its permission and its source
 - every ui/*.xml parses; each table, bound subject and event the XML uses
   is defined in main.lua
-- main.lua calls only JSON-RPC methods the component registers, and lists
-  the notifications from get_config's meta.rows (so new ones show up)
+- main.lua calls only pushraker methods the component registers (on the
+  printer as server.pushraker.*, off it relayed through Moonraker), and
+  lists the notifications from get_config's meta.rows (so new ones show up)
 - main.lua compiles (when luac5.4 is on the PATH)
-- python -m pushraker install copies the plugin when HelixScreen is there,
-  leaves a hand-made folder alone, and uninstall takes the copy out
+- plugins/helixscreen lists the screen plugin's files (what the settings
+  page adds to the printer); install never adds it by itself; uninstall
+  takes pushraker's copy out and leaves a hand-made folder alone
 
   python3 tests/test_helixscreen.py
 """
@@ -35,7 +37,7 @@ SRC = os.path.join(ROOT, "src")
 sys.path.insert(0, SRC)
 from pushraker import __main__ as cli  # noqa: E402
 
-PLUGIN = os.path.join(SRC, "pushraker", "helixscreen", "pushraker")
+PLUGIN = os.path.join(ROOT, "plugins", "helixscreen", "screen")
 
 _passes = 0
 _failures = 0
@@ -131,10 +133,16 @@ def registered_methods():
 
 def test_methods():
     lua = read(PLUGIN, "main.lua")
-    called = set(re.findall(r'"(server\.[a-z_]+\.[a-z_]+)"', lua))
+    called = {f"server.pushraker.{m}" for m in
+              re.findall(r'call\("([a-z_]+)"', lua)} | \
+        {f"server.pushraker.{m}" for m in
+         re.findall(r'save\("([a-z_]+)"', lua)}
     known = registered_methods()
     check("main.lua calls only methods the component registers",
           called and called <= known, sorted(called - known))
+    check("...off the printer, through Moonraker to pushraker as an agent",
+          '"server.extensions.request"' in lua and 'agent = "pushraker"'
+          in lua)
     check("...get_config, post_config and test among them",
           {"server.pushraker.get_config", "server.pushraker.post_config",
            "server.pushraker.test"} <= called, sorted(called))
@@ -169,54 +177,39 @@ def run(*args):
 
 
 def test_install():
+    sys.path.insert(0, ROOT)
+    import importlib
+    mod = importlib.import_module("plugins.helixscreen")
+    files = mod.files()
+    check("the plugin lists the screen files the page adds",
+          {"main.lua", "manifest.json", "ui/pushraker__page.xml"}
+          <= set(files) and mod.TARGET == "helixscreen/plugins/pushraker",
+          sorted(files))
     work = tempfile.mkdtemp(prefix="helix_")
     try:
         moon = os.path.join(work, "moonraker")
         data = os.path.join(work, "printer_data")
         os.makedirs(os.path.join(moon, "moonraker", "components"))
-        os.makedirs(os.path.join(data, "config"))
+        os.makedirs(os.path.join(data, "config", "helixscreen"))
         base = ["--moonraker-dir", moon, "--data-dir", data, "--no-klipper"]
         target = os.path.join(data, "config", "helixscreen", "plugins",
                               "pushraker")
         rc, out = run("install", *base)
-        check("install without HelixScreen: no plugin folder",
-              rc == 0 and not os.path.exists(target), out)
-        os.makedirs(os.path.join(data, "config", "helixscreen"))
-        rc, out = run("install", *base)
-        want = sorted(cli.helix_files(PLUGIN))
-        check("install with HelixScreen: the plugin copied, with the "
-              "installer's marker",
-              rc == 0 and sorted(cli.helix_files(target)) == want
-              and os.path.isfile(os.path.join(target, cli.HELIX_MARKER))
-              and "Settings > Plugins" in out, out)
-        with open(os.path.join(target, "old.lua"), "w") as f:
-            f.write("-- from an older release\n")
-        rc, out = run("install", *base)
-        check("install again: a file the release no longer has is removed",
-              not os.path.exists(os.path.join(target, "old.lua")), out)
-        rc, out = run("install", *base)
-        check("...and nothing changes after that",
-              "Already installed" in out, out)
-        rc, out = run("status", *base)
-        check("status names the HelixScreen plugin",
-              "HelixScreen plugin" in out and "present" in out, out)
+        check("install never adds it by itself (that's asked for on the "
+              "settings page)", rc == 0 and not os.path.exists(target), out)
+        os.makedirs(target)
+        for name in ("main.lua", cli.HELIX_MARKER):
+            with open(os.path.join(target, name), "w") as f:
+                f.write("x\n")
         rc, out = run("uninstall", *base)
-        check("uninstall removes the installer's copy",
+        check("uninstall removes pushraker's copy",
               not os.path.exists(target) and target in out, out)
         os.makedirs(target)
         with open(os.path.join(target, "main.lua"), "w") as f:
             f.write("-- by hand\n")
-        rc, out = run("install", *base)
-        check("a folder put there by hand is left alone on install",
-              read(target, "main.lua") == "-- by hand\n"
-              and "by hand" in out, out)
         rc, out = run("uninstall", *base)
-        check("...and on uninstall", os.path.isfile(
+        check("...and leaves a folder put there by hand", os.path.isfile(
             os.path.join(target, "main.lua")), out)
-        shutil.rmtree(target)
-        rc, out = run("install", *base, "--no-helixscreen")
-        check("--no-helixscreen leaves it out", not os.path.exists(target),
-              out)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
