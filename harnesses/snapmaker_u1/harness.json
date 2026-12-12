@@ -10,5 +10,5 @@
   "events": [
     "snapmaker:exception_notification"
   ],
-  "connection": "moonraker"
+  "connector": "moonraker"
 }

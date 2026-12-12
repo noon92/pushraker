@@ -330,8 +330,9 @@ PAUSE_PREFIX = "notify_pause "
 # The print hooks on a Moonraker without remote methods (the Creality
 # Hi's): _NTFY_SEND says RESPOND PREFIX=pushraker_hook MSG="<event>"
 HOOK_PREFIX = "pushraker_hook "
-# The printer's API connection (harnesses/moonraker), on and off the printer
-CONNECTION = "moonraker"
+# The Moonraker connector (harnesses/moonraker): what the printer
+# harnesses run on, on and off the printer
+CONNECTOR = "moonraker"
 PAUSE_REASON_WAIT = 60.
 # A Klipper error ("!! ...") this recent explains a pause
 PAUSE_CONSOLE_WAIT = 10.
@@ -9455,13 +9456,13 @@ def load_component(config: ConfigHelper) -> PushNotifications:
     reg = extensions.REGISTRY
     reg.configure(app_args.get("pushraker_extensions")
                   or os.path.join(data_path, "pushraker", "extensions"))
-    if not reg.installed(CONNECTION):
-        reg.install(CONNECTION, [])     # once; the firmware may carry it
-    mr = reg.module(CONNECTION)
+    if not reg.installed(CONNECTOR):
+        reg.install(CONNECTOR, [])     # once; the firmware may carry it
+    mr = reg.module(CONNECTOR)
     if mr is None:
         raise config.error(
-            f"pushraker: the {CONNECTION} connection didn't load "
-            f"({reg._failed.get(CONNECTION) or 'see the log'})")
+            f"pushraker: the {CONNECTOR} connector didn't load "
+            f"({reg._failed.get(CONNECTOR) or 'see the log'})")
     info = server.get_host_info()
     address = str(info.get("address") or "")
     if address in ("", "0.0.0.0", "::", "all"):
