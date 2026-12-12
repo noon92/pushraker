@@ -414,8 +414,12 @@ def run_tests():
         reg = ex.Registry(os.path.join(tmp, "ext"), dev=False, opener=gh)
         reg.ref = ""
         voron = ["print_stats", "AFC", "AFC_lane lane1"]
-        check("AFC on the printer: downloaded, nothing suggested",
-              "afc" in reg.ensure(voron) and reg.suggested(voron) == [])
+        check("AFC on the printer: not downloaded unasked, suggested",
+              reg.ensure(voron) == [] and not reg.installed("afc")
+              and [x["id"] for x in reg.suggested(voron)] == ["afc"])
+        reg.install("afc")
+        check("installed when asked: nothing suggested",
+              reg.installed("afc") and reg.suggested(voron) == [])
         reg.remove("afc")
         check("removed by the user: not downloaded again, suggested",
               reg.ensure(voron) == [] and not reg.installed("afc")
