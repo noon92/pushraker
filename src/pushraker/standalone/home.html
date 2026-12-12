@@ -204,7 +204,9 @@ function nav() {
     el('hm-head').onclick = e => { e.preventDefault(); e.target.parentNode.classList.toggle('open'); };
     n.querySelectorAll('.tb-tab[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
     let first = on ? on.dataset.tab : 'printers';
-    if (!on) { try { first = localStorage.getItem(TAB_KEY) || 'printers'; } catch (e) { /* private */ } }
+    // The last tab this browser used, once there's a printer: with none,
+    // adding one comes first
+    if (!on && state.printers.length) { try { first = localStorage.getItem(TAB_KEY) || 'printers'; } catch (e) { /* private */ } }
     if (location.hash === '#plugins') first = 'plugins';
     showTab(first === 'plugins' ? 'plugins' : 'printers');
 }
