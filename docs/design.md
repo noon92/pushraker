@@ -42,6 +42,8 @@ instead of these rules.
   - Harnesses are for printers; plugins are for extra hardware (later
     software). A harness is never called a plugin, or the reverse.
   - Toolheads are numbered from 1 in anything a user sees.
+  - **Destinations**: where notifications go (a push service, an email
+    account, a webhook). Not "services".
 - Notification text: "continuing", not "continues"; drop "is" ("Printer
   still waiting"); file names without the G-code extension.
 
@@ -54,9 +56,15 @@ instead of these rules.
 - **Tab list:** on the left on desktop; a sideways-scrolling bar on
   phones with ‹ › and fades showing there's more.
 - **Standalone tab list:** **Pushraker** (an accordion with ▸, like the
-  printers: Printers, Plugins), then the printers, alphabetical, each an
+  printers: Printers, Plugins), then **Destinations** (an accordion: one
+  tab each, + Add destination), then the printers, alphabetical, each an
   accordion of its own tabs. Anything that applies to all printers
-  (plugins, port, password) lives under Pushraker, never under a printer.
+  (plugins, destinations, port, password) lives at the top, never under a
+  printer. On the printer, Destinations sits after General.
+- **Destinations:** each its own tab and settings; any number of each
+  kind. A subtle green dot marks one that's set up and on. Removing one
+  waits for Save & Apply (struck out, Undo). For now each has one channel
+  (topic, chat) for every notification; per-printer choices come later.
 - **Guide links:** small "Guide" text next to a section's title (class
   `nt-guide`), linking to the matching guide section. Every section a
   user might not understand gets one. A tab a new user hasn't set up yet

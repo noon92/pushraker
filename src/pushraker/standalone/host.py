@@ -38,6 +38,7 @@ from typing import Any, Dict, List, Optional
 from aiohttp import web
 
 from .. import __version__, extensions, lowprio
+from .. import settings as cfgmod
 from . import scan
 
 # How pushraker reaches a printer from here is a harness of its own (a
@@ -135,6 +136,8 @@ class Printer:
         self.shim = mr.Shim(self.id, self.client, data, {
             "pushraker_extensions": os.path.join(host.data_dir,
                                                  "extensions"),
+            # Where notifications go: shared by every printer
+            "pushraker_destinations": host.data_dir,
             # A harness chosen when the printer was added (its model
             # wasn't recognised); "" = by what it reports
             "pushraker_harness": conf.get("harness", "")})
@@ -574,6 +577,12 @@ class Host:
             "docker": in_docker(),
             "harnesses": self.harnesses(),
             "network": scan.network_guess(request.host or ""),
+            # Where every printer's notifications go (edited on a printer's
+            # page): names and whether each is set up and on
+            "destinations": [
+                {"id": d["id"], "name": d["name"],
+                 "on": bool(d["enabled"]) and cfgmod.dest_ready({}, d)}
+                for d in cfgmod.DestinationStore(self.data_dir).load()],
             "version": __version__})
 
     # -- long steps, followed by the page --

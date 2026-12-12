@@ -549,6 +549,80 @@ def run_settings_tests():
     return _failures
 
 
+def run_destination_tests():
+    """Destinations: several of each kind, each its own line; stored in
+    their own sections; shared in standalone; the old request shape."""
+    print("destinations")
+    nd = st.new_destination
+    s = dict(fresh(), enabled=True, destinations=[
+        dict(nd("ntfy", "a"), server="https://ntfy.example.com", topic="u1"),
+        dict(nd("telegram", "b", "Phone"), secret="12345:" + "A" * 35,
+             telegram_chat="7"),
+        dict(nd("ntfy", "c", "Off"), server="https://n2.example.com",
+             topic="u2", enabled=False),
+        dict(nd("email", "m"), email_host="smtp.x.com", email_from="a@x.com",
+             email_to="b@x.com"),
+        dict(nd("email", "m2", "Email 2"), email_host="smtp.y.com",
+             email_from="a@y.com", email_to="c@y.com")])
+    opts = st.render_options(s, ENV)
+    lines = opts["complete"].split("\n")
+    check("each push destination that's on is a line of the row's, in order",
+          len(lines) == 2 and "ntfys://ntfy.example.com/u1" in lines[0]
+          and lines[1].split(", ", 1)[1].startswith("tgram://"), lines)
+    check("...and at each other priority, in the same order",
+          len(opts["complete@max"].split("\n")) == 2
+          and opts["complete@max"].split("\n")[0].startswith("ntfys://"))
+    check("each email destination too", len(
+        opts["error_email"].split("\n")) == 2, opts.get("error_email"))
+    check("one that's off sends nothing", "n2.example.com" not in
+          json.dumps(opts))
+    check("the summary names them", st.summary(s, ENV)
+          == "Enabled: ntfy, Phone, Email, Email 2", st.summary(s, ENV))
+    work = tempfile.mkdtemp(prefix="pushraker_dest_")
+    store = st.Store(os.path.join(work, "config"), work, name="U1")
+    store.save(s)
+    text = open(store.settings_path).read()
+    back = store.load()
+    check("stored as [pushraker destination <id>] sections, read back",
+          "[pushraker destination b]\ntype: telegram\nname: Phone\n" in text
+          and [d["id"] for d in back["destinations"]]
+          == ["a", "b", "c", "m", "m2"]
+          and back["destinations"][1]["secret"] == "12345:" + "A" * 35
+          and "12345:" not in text, text[-400:])
+    shared = st.DestinationStore(os.path.join(work, "shared"))
+    one = st.Store(os.path.join(work, "p1"), os.path.join(work, "p1"),
+                   shared=shared)
+    two = st.Store(os.path.join(work, "p2"), os.path.join(work, "p2"),
+                   shared=shared)
+    os.makedirs(os.path.join(work, "p1"))
+    os.makedirs(os.path.join(work, "p2"))
+    os.makedirs(os.path.join(work, "shared"))
+    one.save(dict(fresh(), destinations=s["destinations"][:2]))
+    seen = two.load()
+    check("standalone: the destinations are every printer's",
+          [d["id"] for d in seen["destinations"]] == ["a", "b"]
+          and "[pushraker destination" not in open(
+              one.settings_path).read(), seen["destinations"])
+    two.load()
+    one.save(dict(fresh(), destinations=s["destinations"][:1]))
+    check("...seen by the others", two.changed()
+          and len(two.load()["destinations"]) == 1)
+    old = st.validate(dict(enabled=True, provider="ntfy",
+                           server="https://ntfy.example.com", topic="u1",
+                           email_enabled=True, email_host="smtp.x.com",
+                           email_from="a@x.com", email_to="b@x.com"),
+                      fresh(), ENV)
+    check("the old request shape: one push service and one email account "
+          "as destinations", [(d["type"], d["enabled"]) for d in
+                              old["destinations"]]
+          == [("ntfy", True), ("email", True)], old["destinations"])
+    again = st.validate(dict(topic="u9"), old, ENV)
+    check("...and applied to the first of each kind after",
+          len(again["destinations"]) == 2
+          and again["destinations"][0]["topic"] == "u9")
+    return _failures
+
+
 def run_hidden_rows_tests():
     """Rows a printer can't produce: off by default and left off the page,
     unless turned on in pushraker.conf; a save from the page keeps them."""
@@ -847,6 +921,7 @@ if __name__ == "__main__":
     run_restore_notes_tests()
     run_secret_guard_tests()
     run_settings_tests()
+    run_destination_tests()
     run_hidden_rows_tests()
     run_installer_tests()
     print(f"\n{_passes} passed, {_failures} failed")
