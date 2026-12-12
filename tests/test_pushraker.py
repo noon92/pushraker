@@ -1243,6 +1243,15 @@ def ace_state(slots, head=3, src_slot=3, mode="head", quad=True,
             "swap_in_progress": False}
 
 
+def ace_plugin(c):
+    """A printer set up without an ACE that the test gives one: its
+    plugin (plugins/ace), as Klippy ready would have."""
+    from pushraker import extensions
+    mod = extensions.REGISTRY.module("ace")
+    if mod not in c.printer.mmu_mods:
+        c.printer.mmu_mods.append(mod)
+
+
 ACE_PTC = {
     "extruder_map_table": [3, 0, 1, 2], "filament_spool_id": [0, 0, 0, 10],
     "extruders_used": [False, False, False, True],
@@ -6126,6 +6135,7 @@ async def test_template_variants():
                              src_slot=1, quad=False)
     c._status["ace"] = STATE["ace"]
     c._ace_on = True
+    ace_plugin(c)
     log.clear()
     await c._short_alert("Big.gcode", [
         issue(0, backups=[back], unknown_backup=True, together="orange"),
