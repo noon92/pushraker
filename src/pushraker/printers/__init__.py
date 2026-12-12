@@ -192,6 +192,12 @@ class Printer:
                         list(fields.get(obj, [])) + list(f)))
             self.status_fields = fields
 
+    @property
+    def ace_mod(self) -> Any:
+        """multiACE's plugin (plugins/ace), when this printer has one."""
+        return next((m for m in getattr(self, "mmu_mods", [])
+                     if getattr(m, "MMU_TYPE", "") == "ace"), None)
+
     def mmu_units(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Every MMU on this printer, in the shared shape (pushraker.mmu)."""
         out: List[Dict[str, Any]] = []

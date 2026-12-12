@@ -93,7 +93,7 @@
   {
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
    "files": {
-    "__init__.py": "7e86987820be355db696e91e89227158ef3b14b17de8705e4d0d9588e8bc7af2",
+    "__init__.py": "9ed2ebbd2be4a6f8f41eca098b0a6abb2087bd67654720e19866d2bdef0cd0ba",
     "plugin.json": "b7321b7210f0a6e9284af12eacb76d674c593b214f631af3c2b2970a86f89a3e"
    },
    "id": "ace",
@@ -105,7 +105,7 @@
    },
    "name": "multiACE",
    "rows": [],
-   "size": 2280
+   "size": 7012
   },
   {
    "description": "",

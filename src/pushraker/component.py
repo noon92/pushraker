@@ -318,8 +318,6 @@ REFILL_WAIT = 25.
 # this long instead. Status fields read from the `ace` object; indices in
 # it are 0-based, shown 1-based like multiACE's own messages.
 ACE_OBJECT = "ace"
-ACE_FIELDS = ["head_source", "aces", "mode", "head_ace",
-              "quad_replenish", "quad_first", "swap_in_progress"]
 ACE_REFILL_WAIT = 180.
 MACRO_PREFIX = "notify "
 # RESPOND PREFIX=notify_custom MSG=pushraker.<name>: send a custom
@@ -7047,7 +7045,8 @@ class PushNotifications:
                 logging.error("[pushraker] settings: %s", e)
         for obj in list(self.printer.drivers) + self.printer.extruders:
             self._status.setdefault(obj, {})
-        self._ace_on = ACE_OBJECT in objs
+        # multiACE: its plugin (plugins/ace) reads it
+        self._ace_on = self.printer.ace_mod is not None
         await self.printer.find_mmu(self._query)
         self._runout_sensors = self.printer.runout_sensors()
         for obj in self._runout_sensors:
@@ -7106,7 +7105,6 @@ class PushNotifications:
                         if "machine_state_manager" in objs else {}),
                      **{"idle_timeout": ["state"]},
                      **{"toolhead": ["extruder"]},
-                     **({ACE_OBJECT: ACE_FIELDS} if self._ace_on else {}),
                      **{f: None for f in self._feeds},
                      **{r: ["filament_detected", "enabled"]
                         for r in self._runout_sensors},
@@ -9044,112 +9042,43 @@ class PushNotifications:
     # says "refilled": head_source changing while the runout is held is
     # the signal. Indices are 0-based, shown 1-based as multiACE does.
 
+    # multiACE (plugins/ace): what the ACE says; the notifications are
+    # made here (Spoolman, the settings)
     def _ace(self) -> Dict[str, Any]:
         return self._status.get(ACE_OBJECT) or {}
 
     def _ace_sources(self) -> Dict[str, Tuple[int, int]]:
-        """head_source as {head: (ace, slot)} for the heads an ACE feeds."""
-        out: Dict[str, Tuple[int, int]] = {}
-        for h, src in (self._ace().get("head_source") or {}).items():
-            if isinstance(src, dict) and src.get("ace_index") is not None \
-                    and src.get("slot") is not None:
-                out[str(h)] = (int(src["ace_index"]), int(src["slot"]))
-        return out
+        m = self.printer.ace_mod
+        return m.sources(self._ace()) if m else {}
 
     def _ace_head(self, ch: int) -> Optional[Tuple[int, int]]:
         return self._ace_sources().get(str(ch))
 
     def _ace_slot(self, a: int, s: int) -> Dict[str, Any]:
-        for i, unit in enumerate(self._ace().get("aces") or []):
-            if int(unit.get("idx", i)) == a:
-                slots = list(unit.get("slots") or [])
-                return slots[s] if 0 <= s < len(slots) else {}
-        return {}
+        m = self.printer.ace_mod
+        return m.slot_of(self._ace(), a, s) if m else {}
 
     def _ace_ident(self, a: int, s: int) -> Optional[Tuple[str, str]]:
-        """A slot's declared identity, (material, colour): material in
-        lower case, colour as 6 hex digits or "" when not declared; None
-        when the slot declares no material."""
-        slot = self._ace_slot(a, s)
-        mat = str(slot.get("material") or "").strip().lower()
-        if not mat:
-            return None
-        col = slot.get("color")
-        if isinstance(col, (list, tuple)) and len(col) == 3:
-            try:
-                hexcol = "%02X%02X%02X" % tuple(int(c) for c in col)
-            except (TypeError, ValueError):
-                hexcol = ""
-        else:
-            hexcol = str(col or "").strip().lstrip("#").upper()[:6]
-        return mat, hexcol
+        m = self.printer.ace_mod
+        return m.ident(self._ace(), a, s) if m else None
 
     def _ace_candidates(self, ch: int) -> List[Tuple[int, int]]:
-        """The slots Quad Replenish would reload head `ch` from, in the
-        order it tries them (ace.py _quad_replenish_candidate)."""
-        ace = self._ace()
-        if not ace.get("quad_replenish"):
-            return []
-        src = (ace.get("head_source") or {}).get(str(ch))
-        if not isinstance(src, dict) or src.get("ace_index") is None \
-                or src.get("slot") is None:
-            return []
-        sa, ss = int(src["ace_index"]), int(src["slot"])
-        want_t = str(src.get("type") or "").strip().lower()
-        want_c = str(src.get("color") or "").strip().lstrip("#").upper()[:6]
-        if not want_t:
-            ident = self._ace_ident(sa, ss)
-            if ident is None:
-                return []
-            want_t, want_c = ident
-        if ace.get("mode") == "head":
-            try:
-                wired = int((ace.get("head_ace") or {}).get(str(ch), ch))
-            except (TypeError, ValueError):
-                wired = ch
-            lanes = [(wired, s) for s in range(4)
-                     if not (wired == sa and s == ss)]
-        else:
-            idxs = sorted(int(u.get("idx", i)) for i, u in
-                          enumerate(ace.get("aces") or []))
-            lanes = [(a, ch) for a in idxs if a != sa]
-        out = []
-        for a, s in lanes:
-            if self._ace_slot(a, s).get("status") != "ready":
-                continue    # gate empty, or busy
-            ident = self._ace_ident(a, s)
-            if ident is None:
-                continue
-            mat, col = ident
-            if mat != want_t or (want_c and col and col != want_c):
-                continue
-            out.append((a, s))
-        return out
+        m = self.printer.ace_mod
+        return m.candidates(self._ace(), ch) if m else []
 
     @staticmethod
     def _ace_label(a: int, s: int) -> str:
         return f"ACE {a + 1} slot {s + 1}"
 
     def _ace_name(self, a: int, s: int, ch: int) -> str:
-        """Brand and material of a slot ("Generic PLA"), falling back to
-        what head `ch` captured when it loaded from it."""
-        slot = self._ace_slot(a, s)
-        parts = [str(slot.get(k) or "").strip() for k in ("brand", "material")]
-        name = " ".join(x for x in parts if x)
-        if name:
-            return name
-        src = (self._ace().get("head_source") or {}).get(str(ch)) or {}
-        parts = [str(src.get(k) or "").strip() for k in ("brand", "type")]
-        return " ".join(x for x in parts if x)
+        m = self.printer.ace_mod
+        return m.name(self._ace(), a, s, ch) if m else ""
 
     def _ace_colour(self, a: int, s: int, ch: int) -> Any:
-        if images is None:
+        m = self.printer.ace_mod
+        if images is None or not m:
             return None
-        ident = self._ace_ident(a, s)
-        if ident and ident[1]:
-            return images.parse_hex(ident[1])
-        src = (self._ace().get("head_source") or {}).get(str(ch)) or {}
-        return images.parse_hex(src.get("color"))
+        return images.parse_hex(m.colour_hex(self._ace(), a, s, ch))
 
     def _ace_backups(self, ch: int) -> List[Dict[str, Any]]:
         """Quad Replenish's slots for head `ch` as backup entries (like
@@ -9162,25 +9091,18 @@ class PushNotifications:
     def _ace_none_lines(self, ch: int) -> List[str]:
         """Why Quad Replenish has nothing for head `ch` (an ACE-fed head
         only)."""
-        src = self._ace_head(ch)
-        if src is None:
+        qr = self._qr_event(ch)
+        if qr is None:
             return []
-        if not self._ace().get("quad_replenish"):
+        if not qr["on"]:
             return ["Quad Replenish is off."]
-        where = f"ACE {src[0] + 1}" if self._ace().get("mode") == "head" \
-            else "the other ACEs"
-        return ["Quad Replenish is on.",
-                f"No matching slot on {where}."]
+        return ["Quad Replenish is on.", f"No matching slot on {qr['where']}."]
 
     def _qr_event(self, ch: int) -> Optional[Dict[str, Any]]:
         """event.*.quad_replenish for an ACE-fed head: on, and where it
         looks for a matching slot ("ACE 1", or "the other ACEs")."""
-        src = self._ace_head(ch)
-        if src is None:
-            return None
-        return {"on": bool(self._ace().get("quad_replenish")),
-                "where": f"ACE {src[0] + 1}"
-                if self._ace().get("mode") == "head" else "the other ACEs"}
+        m = self.printer.ace_mod
+        return m.quad_replenish(self._ace(), ch) if m else None
 
     def _next_event(self, ch: int) -> List[Dict[str, Any]]:
         """The slots Quad Replenish would load next for head `ch`."""
