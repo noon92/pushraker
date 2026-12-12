@@ -2736,6 +2736,45 @@ async def test_missing_hardware_rows():
     for t in list(c._tasks):
         t.cancel()
 
+    # Happy Hare (the Qidi Box): its dryer isn't a chamber heater, its own
+    # sensors aren't the printer's runout sensor
+    hh = {"mmu": {}, "mmu_machine": {"num_units": 1, "unit_0": {
+              "name": "unit0", "filament_heater":
+              "heater_generic unit0_heater"}},
+          "heater_generic unit0_heater": {"temperature": 25, "target": 0},
+          "filament_switch_sensor extruder": {"filament_detected": True},
+          "filament_switch_sensor mmu_entry_0": {"filament_detected": True},
+          "filament_switch_sensor filament_tension": {
+              "filament_detected": True}}
+    STATE.update(hh)
+    server = Server()
+    c = pn.PushNotifications(Config(server, dict(name="Q", settle_time="0.1")))
+    await server.handlers["server:klippy_ready"]()
+    m, _ = await meta()
+    check("Happy Hare's dryer alone: no chamber rows",
+          c._ch_heaters == [] and m["chamber_waiting"]["hidden"],
+          c._ch_heaters)
+    check("...and only the printer's own runout sensor",
+          c._runout_sensors == ["filament_switch_sensor extruder"],
+          c._runout_sensors)
+    for t in list(c._tasks):
+        t.cancel()
+    STATE["heater_generic chamber"] = {"temperature": 30, "target": 0}
+    STATE["multi_color_controller"] = {}
+    STATE["load_cell_probe"] = {}
+    server = Server()
+    c = pn.PushNotifications(Config(server, dict(name="Q", settle_time="0.1")))
+    await server.handlers["server:klippy_ready"]()
+    check("a Qidi Q2: its harness, the chamber heater named chamber",
+          c.printer.name == "Qidi Q2"
+          and c._ch_heaters == ["heater_generic chamber"],
+          (c.printer.name, c._ch_heaters))
+    for k in list(hh) + ["heater_generic chamber", "multi_color_controller",
+                         "load_cell_probe"]:
+        STATE.pop(k, None)
+    for t in list(c._tasks):
+        t.cancel()
+
 
 async def test_backup_from():
     print("Backups say where they come from; the Restore dialog's notes")

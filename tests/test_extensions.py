@@ -123,6 +123,10 @@ def run_tests():
           "plugin, no harness",
           reg.wanted(voron) == ["afc", "firmware_recovery"],
           reg.wanted(voron))
+    q2 = ["print_stats", "extruder", "multi_color_controller",
+          "load_cell_probe", "mmu", "mmu_machine"]
+    check("a Qidi Q2 needs the Qidi harness", reg.wanted(q2) == ["qidi"],
+          reg.wanted(q2))
     check("a plain printer needs nothing",
           reg.wanted(["print_stats", "extruder"]) == [])
     check("paths_any only counts on the printer itself",

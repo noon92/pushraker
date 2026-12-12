@@ -43,6 +43,25 @@
   },
   {
    "connector": "moonraker",
+   "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare).",
+   "files": {
+    "__init__.py": "a3b2ec8062e5e06a2c262a58da04a3f00310a64eb262a5cae63bcf4b633f8309",
+    "harness.json": "225bfa6e9d1b9a632faf0fa0a8081fc2e0dc24813c92cd0fa0c2d11d36c21c66"
+   },
+   "id": "qidi",
+   "kind": "harness",
+   "match": {
+    "objects_all": [
+     "multi_color_controller",
+     "load_cell_probe"
+    ]
+   },
+   "name": "Qidi Q2",
+   "rows": [],
+   "size": 1225
+  },
+  {
+   "connector": "moonraker",
    "description": "Snapmaker U1 with the extended firmware.",
    "events": [
     "snapmaker:exception_notification"

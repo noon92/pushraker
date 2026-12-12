@@ -342,7 +342,6 @@ PAUSE_CONSOLE_WAIT = 10.
 # after its spool ran out and a backup took over, a buffer's)
 RUNOUT_PAUSE_WINDOW = 30.
 PAUSE_REASON_MAX = 200
-RUNOUT_SENSORS = ("filament_switch_sensor ", "filament_motion_sensor ")
 # (the pushraker. keeps a plain word from setting one off by chance)
 CUSTOM_CALL = "pushraker."
 RX_CUSTOM_CALL = re.compile(r"pushraker\.([A-Za-z0-9_]+)(?:\s+(.*))?",
@@ -7025,8 +7024,8 @@ class PushNotifications:
         for obj in list(self.printer.drivers) + self.printer.extruders:
             self._status.setdefault(obj, {})
         self._ace_on = ACE_OBJECT in objs
-        self._runout_sensors = [o for o in objs
-                                if o.startswith(RUNOUT_SENSORS)]
+        await self.printer.find_mmu(self._query)
+        self._runout_sensors = self.printer.runout_sensors()
         for obj in self._runout_sensors:
             self._status.setdefault(obj, {})
         self._runout_state, self._runout_at = {}, {}
@@ -7045,8 +7044,7 @@ class PushNotifications:
         # Subscribed whether or not their rows are on: the rows can be
         # turned on from the page at any time (the objects are cheap)
         if True:
-            self._ch_heaters = [o for o in objs
-                                if o.startswith("heater_generic ")]
+            self._ch_heaters = self.printer.chamber_heaters()
             self._ch_sensor = bool(self.printer.chamber_sensor) and \
                 self.printer.chamber_sensor in objs
             self._ch_purifier = "purifier" in objs
