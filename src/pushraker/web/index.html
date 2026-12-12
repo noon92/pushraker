@@ -254,6 +254,14 @@
     tr.nt-chg td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
     .nt-field .nt-hint a { color: var(--accent); }
     .pr-off-all a { color: var(--accent); margin-left: 8px; cursor: pointer; }
+    /* Destinations: a green dot on the ones set up and on; one removed is
+       struck out until saved */
+    .tb-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #4caf50; margin-left: 8px; vertical-align: 1px; }
+    .tb-tab.ds-gone { text-decoration: line-through; opacity: .6; }
+    .tb-tab.ds-add { color: var(--accent); }
+    .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
+    .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
+    .ds-gone-note .btn-undo { margin-left: 10px; }
     /* A setting to look at: a brief glow (the first visit's Enable notifications) */
     @keyframes pr-flash { 0%, 50%, 100% { box-shadow: 0 0 0 0 transparent; } 25%, 75% { box-shadow: 0 0 0 4px var(--accent); } }
     .pr-flash { animation: pr-flash 1.6s ease-in-out 2; border-radius: 6px; }
@@ -502,8 +510,7 @@
     <nav class="tb-nav" id="tb-nav" aria-label="Settings">
         <div class="tb-navin" id="tb-navin" role="tablist">
             <button type="button" class="tb-tab" role="tab" data-tab="general">General</button>
-            <button type="button" class="tb-tab" role="tab" data-tab="push">Push</button>
-            <button type="button" class="tb-tab" role="tab" data-tab="email">Email</button>
+            <div class="tb-acc tb-dests here open" id="ds-acc"><a class="tb-acc-head" href="#" id="ds-head">Destinations</a><div class="tb-acc-body" id="ds-body"></div></div>
             <button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button>
             <button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button>
             <button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button>
@@ -592,15 +599,32 @@
         </div>
         </div>
     </div>
-    <div class="tb-panel" data-panel="push" role="tabpanel">
-        <div class="nt-section">Push notifications<a class="nt-guide" id="tb-push-link" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#choosing-a-service" target="_blank" rel="noopener">Guide</a></div>
-        <a class="tb-guide" id="tb-push-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#choosing-a-service" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>Setting up push notifications</b><small>Choosing a service (ntfy, Pushover, Telegram, Discord…) and filling in its details</small></span><span class="tb-go">Guide ›</span></a>
-        <label class="nt-enable nt-sec"><input type="checkbox" id="nt-push-enabled"> Send push notifications</label>
+    <div class="tb-panel" data-panel="dest" role="tabpanel">
+        <div class="nt-section"><span id="ds-heading">Destinations</span><a class="nt-guide" id="ds-guide-link" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#destinations" target="_blank" rel="noopener">Guide</a></div>
+        <div id="ds-none">
+            <a class="tb-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#destinations" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>Adding your first destination</b><small>Where notifications go: a push service, email or a webhook</small></span><span class="tb-go">Guide ›</span></a>
+            <button type="button" class="btn btn-secondary" id="ds-add-first">Add destination</button>
+        </div>
+        <div id="ds-form">
+        <div class="ds-gone-note" id="ds-gone-note" hidden>Removed when you save <button type="button" class="btn btn-undo" id="ds-undo">Undo</button></div>
+        <div class="nt-grid">
+            <div class="nt-field">
+                <label for="ds-type">Type</label>
+                <select class="nt-input" id="ds-type"></select>
+            </div>
+            <div class="nt-field">
+                <label for="ds-name">Name <button type="button" class="nt-i pr-info" data-info="How this destination is listed on these pages and in the console." aria-label="About">?</button></label>
+                <input class="nt-input" id="ds-name" maxlength="32" autocomplete="off" style="font-family:inherit">
+            </div>
+        </div>
+        <label class="nt-enable nt-sec"><input type="checkbox" id="ds-enabled"> Send to this destination</label>
+        <div id="ds-push">
+        <input type="checkbox" id="nt-push-enabled" hidden>
         <div id="nt-push">
         <div class="nt-grid">
             <div class="nt-field">
-                <label for="nt-provider">Push service</label>
-                <select class="nt-input" id="nt-provider">
+                <label for="nt-provider" style="display:none">Push service</label>
+                <select class="nt-input" id="nt-provider" hidden>
                     <option value="discord_dm">Discord (direct message)</option>
                     <option value="discord">Discord (server channel)</option>
                     <option value="gotify">Gotify</option>
@@ -733,8 +757,9 @@
         </div>
         </div>
 
-        <div class="nt-section">Webhook<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#webhook" target="_blank">Guide</a></div>
-        <label class="nt-enable nt-sec"><input type="checkbox" id="nt-wh-enabled"> Send every notification to a webhook</label>
+        </div>
+        <div id="ds-webhook">
+        <input type="checkbox" id="nt-wh-enabled" hidden>
         <div class="nt-grid" id="nt-webhook">
             <div class="nt-field">
                 <label for="nt-wh-url">Webhook URL</label>
@@ -749,12 +774,9 @@
                 <div class="nt-hint" style="margin-top:0">Each notification is POSTed as JSON: <code>title</code>, <code>message</code>, <code>type</code> (info, success, warning, failure), <code>event</code> (e.g. complete; use it to pick), <code>printer</code>, the links, and the image in <code>attachments</code> (base64).</div>
             </div>
         </div>
-
-    </div>
-    <div class="tb-panel" data-panel="email" role="tabpanel">
-        <div class="nt-section">Email<a class="nt-guide" id="tb-email-link" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#email" target="_blank">Guide</a></div>
-        <a class="tb-guide" id="tb-email-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#email" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>Setting up email</b><small>Your provider&#39;s mail server, port and login, and an app password where it needs one</small></span><span class="tb-go">Guide ›</span></a>
-        <label class="nt-enable nt-sec"><input type="checkbox" id="nt-email-enabled"> Send email notifications</label>
+        </div>
+        <div id="ds-email">
+        <input type="checkbox" id="nt-email-enabled" hidden>
         <div class="nt-grid" id="nt-email">
             <div class="nt-field">
                 <label for="nt-email-preset">Email provider</label>
@@ -798,7 +820,9 @@
                 <div class="nt-hint">Up to 5 addresses, separated by commas.</div>
             </div>
         </div>
-
+        </div>
+        <div class="ds-actions"><button type="button" class="btn btn-secondary" id="ds-test">Send Test</button><button type="button" class="btn btn-secondary" id="ds-remove">Remove</button></div>
+        </div>
     </div>
     <div class="tb-panel" data-panel="stock" role="tabpanel">
         <div class="nt-section">Stock notifications<a class="nt-guide" id="tb-stock-link" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#templates" target="_blank">Guide</a></div>
@@ -806,7 +830,7 @@
         <div class="nt-table-wrap">
             <table class="nt-table" id="nt-table">
                 <thead>
-                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-email">Email <button type="button" class="nt-i pr-info" id="nt-email-info" data-info="Email notifications are off. Turn on &quot;Send email notifications&quot; on the Email tab to use this column." aria-label="About">?</button></th></tr>
+                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-email">Email <button type="button" class="nt-i pr-info" id="nt-email-info" data-info="No email destination is on. Add one under Destinations." aria-label="About">?</button></th></tr>
                 </thead>
                 <tbody id="nt-rows"></tbody>
             </table>
@@ -840,7 +864,7 @@
         <div class="nt-table-wrap">
             <table class="nt-table" id="nt-ctable">
                 <thead>
-                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-cemail">Email <button type="button" class="nt-i pr-info" id="nt-cemail-info" data-info="Email notifications are off. Turn on &quot;Send email notifications&quot; on the Email tab to use this column." aria-label="About">?</button></th></tr>
+                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-cemail">Email <button type="button" class="nt-i pr-info" id="nt-cemail-info" data-info="No email destination is on. Add one under Destinations." aria-label="About">?</button></th></tr>
                 </thead>
                 <tbody id="nt-crows"></tbody>
             </table>
@@ -919,9 +943,7 @@
         <h3 id="rs-title">⚠️ Reset settings</h3>
         <p class="bk-note">Choose what goes back to how pushraker came:</p>
         <div class="rs-list">
-            <label><input type="checkbox" data-rs="push"> <span><b>Push service settings</b><small>Service, server and topic, login, password, token</small></span></label>
-            <label><input type="checkbox" data-rs="email"> <span><b>Email settings</b><small>Server, sender and addresses, login and password</small></span></label>
-            <label><input type="checkbox" data-rs="webhook"> <span><b>Webhook</b><small>Status, URL</small></span></label>
+            <label id="rs-dest-wrap"><input type="checkbox" data-rs="destinations"> <span><b>Destinations</b><small>All of them, with their tokens and passwords</small></span></label>
             <label><input type="checkbox" data-rs="stock"> <span><b>Stock notifications</b><small>Status, priority, title, content, settings</small></span></label>
             <label id="rs-custom-wrap"><input type="checkbox" data-rs="custom"> <span><b>Custom notifications</b><small id="rs-custom-sub">All of them are deleted</small></span></label>
             <label class="rs-all"><input type="checkbox" id="rs-all"> <span><b>All settings</b><small>Everything above and all other settings</small></span></label>
@@ -1124,6 +1146,8 @@
     // The spool settings, moved under the filaments' rows on each render
     const flBox = el('nt-filament');
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    // The destinations (see "destinations" below) and the one open
+    let dests = [], curId = '';
     let state = null;
     let saved = '';             // the payload as last loaded or saved
 
@@ -1508,14 +1532,14 @@
     const TAB_KEY = 'pushraker-tab';
     function showTab(k) {
         document.querySelectorAll('.tb-tab[data-tab]').forEach(b => {
-            const on = b.dataset.tab === k;
+            const on = b.dataset.tab === k && (k !== 'dest' || b.dataset.dest === curId);
             b.classList.toggle('on', on);
             b.setAttribute('aria-selected', on ? 'true' : 'false');
         });
         document.querySelectorAll('.tb-panel').forEach(p => { p.style.display = p.dataset.panel === k ? '' : 'none'; });
         try { localStorage.setItem(TAB_KEY, k); } catch (e) { /* private window */ }
         // On a phone, bring the tab into view in its bar
-        const b = document.querySelector(`.tb-tab[data-tab="${k}"]`);
+        const b = document.querySelector(k === 'dest' ? `.tb-tab[data-dest="${curId}"]` : `.tb-tab[data-tab="${k}"]`);
         const bar = el('tb-navin');
         if (b && bar.scrollWidth > bar.clientWidth) {
             bar.scrollLeft = Math.max(0, b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2);
@@ -1527,18 +1551,18 @@
     // Every tab at least as tall as the Email tab
     function fitTabs() {
         const main = document.querySelector('.tb-main');
-        const mail = document.querySelector('.tb-panel[data-panel="email"]');
+        const mail = document.querySelector('.tb-panel[data-panel="dest"]');
         const shown = [...document.querySelectorAll('.tb-panel')].filter(p => p !== mail && p.style.display !== 'none');
         const was = mail.style.display;
-        // Measured with the email fields showing, also when email is off:
-        // otherwise the Email tab is a single line and every tab stubby
-        const fields = el('nt-email'), fieldsWas = fields.style.display;
+        // Measured as an email destination, whatever is open: every tab is
+        // at least that tall, never stubby
+        const parts = ['ds-none', 'ds-form', 'ds-push', 'ds-webhook', 'ds-email', 'nt-email'].map(id => [el(id), el(id).hidden, el(id).style.display]);
         shown.forEach(p => { p.style.display = 'none'; });
         mail.style.display = '';
-        fields.style.display = '';
+        parts.forEach(([e]) => { e.hidden = ['ds-none', 'ds-push', 'ds-webhook'].includes(e.id); e.style.display = ''; });
         main.style.minHeight = '';
         const h = main.offsetHeight;
-        fields.style.display = fieldsWas;
+        parts.forEach(([e, hid, disp]) => { e.hidden = hid; e.style.display = disp; });
         mail.style.display = was;
         shown.forEach(p => { p.style.display = ''; });
         if (h) {
@@ -1569,8 +1593,10 @@
         const all = window.PUSHRAKER_PRINTERS;
         if (!Array.isArray(all)) return;
         const navin = el('tb-navin');
-        // Plugins are global: under Pushraker, not under a printer
-        const tabs = [...navin.querySelectorAll('.tb-tab')].filter(t => t.dataset.tab !== 'plugins');
+        // Plugins are global: under Pushraker, not under a printer; so are
+        // the destinations (every printer sends to them)
+        const destAcc = el('ds-acc');
+        const tabs = [...navin.querySelectorAll('.tb-tab')].filter(t => t.dataset.tab !== 'plugins' && !destAcc.contains(t));
         navin.textContent = '';
         // Pushraker: an accordion like the printers' (Printers, Plugins:
         // what applies to every printer)
@@ -1597,7 +1623,7 @@
         home.className = 'tb-tab tb-home';
         home.href = '/';
         home.textContent = 'Pushraker';
-        navin.append(home);
+        navin.append(home, destAcc);
         const label = document.createElement('div');
         label.className = 'tb-label';
         label.textContent = 'Printers';
@@ -1777,29 +1803,7 @@
             || String(f.filament_low_grams) !== el('nt-fl-grams').value
             || !!f.filament_unknown !== el('nt-fl-unknown').checked);
     }
-    // Push: a service with what it needs filled in (or saved), or a webhook
-    function pushReady() {
-        const v = id => el(id).value.trim();
-        const saved = p => state.has_secret && state.provider === p;
-        if (v('nt-wh-url') || state.has_webhook_url) return true;
-        switch (el('nt-provider').value) {
-            case 'ntfy': return (el('nt-use-public').checked || !!v('nt-server')) && !!v('nt-topic');
-            case 'gotify': return !!v('nt-gt-server') && (!!v('nt-gt-token') || saved('gotify'));
-            case 'pushover': return !!v('nt-po-user') && (!!v('nt-po-token') || saved('pushover'));
-            case 'telegram': return (!!v('nt-tg-token') || saved('telegram')) && !!v('nt-tg-chat');
-            case 'discord': return !!v('nt-dc-hook') || saved('discord');
-            case 'discord_dm': return (!!v('nt-dc-token') || saved('discord_dm')) && !!v('nt-dc-user');
-        }
-        return false;
-    }
-    // Email: the mail server, port, sender and recipient
-    const emailReady = () => ['nt-email-host', 'nt-email-port', 'nt-email-from', 'nt-email-to'].every(id => el(id).value.trim());
     function updateGuides() {
-        const ready = pushReady(), mail = emailReady();
-        el('tb-push-guide').style.display = ready ? 'none' : '';
-        el('tb-push-link').style.display = ready ? '' : 'none';
-        el('tb-email-guide').style.display = mail ? 'none' : '';
-        el('tb-email-link').style.display = mail ? '' : 'none';
         const touched = stockTouched();
         el('tb-stock-guide').style.display = touched ? 'none' : '';
         el('tb-stock-link').style.display = touched ? '' : 'none';
@@ -1811,7 +1815,11 @@
         document.querySelector('.tb-panel[data-panel="stock"]').addEventListener(ev, e => {
             if (e.target.closest('#nt-rows, #nt-filament')) { stockChanged = true; updateGuides(); }
         });
-        ['push', 'email'].forEach(k => document.querySelector(`.tb-panel[data-panel="${k}"]`).addEventListener(ev, updateGuides));
+        // A destination's fields: its tab's name, dot and the rows' columns
+        document.querySelector('.tb-panel[data-panel="dest"]').addEventListener(ev, e => {
+            // (The type has its own handler: it keeps what was typed)
+            if (e.target.closest('#ds-form') && e.target.id !== 'ds-type') { storeDest(); renderDestNav(); updateRowDimming(); }
+        });
     });
 
     // -- the picker: a tree, named as Klipper (or pushraker) names things.
@@ -2212,7 +2220,7 @@
             add(f, `${f === 'title' ? 'Title' : f === 'when' ? 'When' : 'Contents'}, ${esc(r.error.message)}`);
         }
         if (editing && editing.topic && !/^[A-Za-z0-9_-]{1,64}$/.test(editing.topic)) add('topic', 'Topic: up to 64 letters, digits, - and _.');
-        else if (editing && editing.topic && el('nt-provider').value === 'telegram' && !/^\d+$/.test(editing.topic)) add('topic', 'Topic ID: a number (the topic\'s ID).');
+        else if (editing && editing.topic && onTypes().has('telegram') && !onTypes().has('ntfy') && !/^\d+$/.test(editing.topic)) add('topic', 'Topic ID: a number (the topic\'s ID).');
         if (editing && isCustom(editing.key)) {
             const c = customById(Number(editing.key.slice(7)));
             const nameBad = !RX_CUSTOM_NAME.test(editing.name) ? 'Name: up to 32 letters, digits and _, starting with a letter.'
@@ -2303,8 +2311,9 @@
     }
     // The topic: ntfy and Telegram only, with push on; empty: the default
     function renderTopic() {
-        const provider = el('nt-provider').value;
-        const on = el('nt-push-enabled').checked && (provider === 'ntfy' || provider === 'telegram');
+        const types = onTypes();
+        const provider = types.has('ntfy') ? 'ntfy' : 'telegram';
+        const on = types.has('ntfy') || types.has('telegram');
         const wrap = el('pr-topicwrap'), input = el('pr-topic'), info = el('pr-topic-info');
         wrap.classList.toggle('off', !on);
         input.disabled = !on;
@@ -2313,11 +2322,12 @@
         if (!on) {
             el('pr-topic-lbl').textContent = 'Topic';
             input.placeholder = '';
-            info.dataset.info = 'Supported by ntfy and Telegram only (push notifications on).';
+            info.dataset.info = 'Supported by ntfy and Telegram only (a destination that is on).';
         } else if (provider === 'ntfy') {
             el('pr-topic-lbl').textContent = 'Topic';
-            input.placeholder = `${el('nt-topic').value || 'printer'} (default)`;
-            info.dataset.info = 'Sends this notification to another topic on the same ntfy server. Leave empty for default.' + set;
+            const first = dests.find(d => !d._removed && d.enabled && d.type === 'ntfy');
+            input.placeholder = `${(first && first.topic) || 'printer'} (default)`;
+            info.dataset.info = 'Sends this notification to another topic on the same ntfy server' + (types.has('telegram') ? ' (and a Telegram topic, when it is a number)' : '') + '. Leave empty for default.' + set;
         } else {
             el('pr-topic-lbl').textContent = 'Topic ID';
             input.placeholder = 'the chat (default)';
@@ -2336,20 +2346,20 @@
     // The notification's priority (push only); a template can change it
     // for one notification
     function renderPriority() {
-        const on = el('nt-push-enabled').checked;
+        const types = onTypes();
+        const on = [...types].some(t => destKind(t) === 'push');
         const wrap = el('pr-priowrap'), sel = el('pr-prio');
         sel.innerHTML = state.meta.priorities.map(p =>
             `<option value="${p}"${p === editing.priority ? ' selected' : ''}>${PRIORITY_LABELS[p] || p}</option>`).join('');
         wrap.classList.toggle('off', !on);
         sel.disabled = !on;
-        const provider = el('nt-provider').value;
-        const how = {
+        const how = [...types].map(t => ({
             telegram: 'Telegram: Min and Low arrive silently; the others are the same.',
             discord: 'Discord: Min and Low arrive silently; High and Max mention whoever is set in Mention.',
             discord_dm: 'Discord: Min and Low arrive silently; the others are the same.',
             pushover: 'Pushover: High and Max are both Pushover\'s high priority.'
-        }[provider] || '';
-        el('pr-prio-info').dataset.info = (on ? 'The priority this notification is sent at. ' + how : 'Not used: push notifications are off.') +
+        }[t])).filter((x, i, a) => x && a.indexOf(x) === i).join(' ');
+        el('pr-prio-info').dataset.info = (on ? 'The priority this notification is sent at. ' + how : 'Not used: no push destination is on.') +
             ' A template can change it for one notification: {% set priority = "high" %} (min, low, default, high, max).';
     }
     el('pr-prio').onchange = () => { if (editing) editing.priority = el('pr-prio').value; };
@@ -2358,9 +2368,9 @@
     // The status card (Discord and email): the printer's state under the
     // text. On by default; a template can change it for one notification
     function renderCard() {
-        const provider = el('nt-provider').value;
-        const discord = el('nt-push-enabled').checked && (provider === 'discord' || provider === 'discord_dm');
-        const email = el('nt-email-enabled').checked;
+        const types = onTypes();
+        const discord = types.has('discord') || types.has('discord_dm');
+        const email = types.has('email');
         const on = discord || email;
         const wrap = el('pr-cardwrap'), box = el('pr-card');
         wrap.classList.toggle('off', !on);
@@ -2767,9 +2777,10 @@
     // A row is dimmed where it sends nothing: priority without push, image
     // without push or email
     function updateRowDimming() {
-        const push = el('nt-push-enabled').checked;
-        const email = el('nt-email-enabled').checked;
-        const hook = el('nt-wh-enabled').checked;   // gets every row
+        // Some destination of each kind that's on (the webhook gets every
+        // row)
+        const on = k => dests.some(d => !d._removed && d.enabled && destKind(d.type) === k);
+        const push = on('push'), email = on('email'), hook = on('webhook');
         el('nt-rows').querySelectorAll('tr[data-row]').forEach(tr => {
             const id = tr.dataset.row;
             const p = push && tr.querySelector(`[data-enabled="${id}"]`).checked;
@@ -2844,7 +2855,7 @@
         const key = el('nt-email-preset').value;
         el('nt-email-hint').innerHTML = EMAIL_HINTS[key] || '';
         el('nt-email-password-label').textContent = key === 'brevo' ? 'SMTP key' : (key === 'gmail' ? 'App password' : 'Password');
-        el('nt-email-password').placeholder = state.has_email_password ? 'Saved (leave empty to keep)' : '';
+        el('nt-email-password').placeholder = cur().has_email_password ? 'Saved (leave empty to keep)' : '';
         updateRowDimming();
     }
 
@@ -2886,14 +2897,16 @@
     function updatePrinterUrl() {
         const url = el('nt-printer-url').value.trim();
         el('nt-local-warn').style.display = url && isLanOnly(url) ? '' : 'none';
-        const prov = el('nt-provider').value;
-        el('nt-printer-url-hint').innerHTML = prov === 'pushover'
-            ? 'Adds a <b>Web UI</b> link. Without it, fault notifications link to the Error Index.'
-            : ['gotify', 'telegram', 'discord', 'discord_dm'].includes(prov)
-                ? 'Adds <b>Web UI</b> and <b>Live Camera</b> links. Leave empty for no links.'
+        // As the destinations that are on show them: buttons (ntfy), links
+        // in the text, or Pushover's one link
+        const types = onTypes(), has = t => types.has(t);
+        el('nt-printer-url-hint').innerHTML = !has('ntfy') && ['gotify', 'telegram', 'discord', 'discord_dm', 'email'].some(has)
+            ? 'Adds <b>Web UI</b> and <b>Live Camera</b> links. Leave empty for no links.'
+            : !has('ntfy') && has('pushover')
+                ? 'Adds a <b>Web UI</b> link. Without it, fault notifications link to the Error Index.'
                 : 'Adds <b>Web UI</b> and <b>Live Camera</b> buttons. Leave empty for no buttons.';
         const host = hostOf(url);
-        const tg = prov === 'telegram' && el('nt-push-enabled').checked && !!host && !host.includes('.') && !host.includes(':');
+        const tg = has('telegram') && !!host && !host.includes('.') && !host.includes(':');
         el('nt-tg-warn').style.display = tg ? '' : 'none';
         if (tg) el('nt-tg-warn').innerHTML = TG_WARNING;
     }
@@ -3029,7 +3042,10 @@
 
     // Telegram's topics are IDs: the notifications whose topic isn't one
     function badTopicRows() {
-        if (el('nt-provider').value !== 'telegram') return { tpls: [], customs: [] };
+        // Topics go to ntfy and Telegram; with Telegram the only one, a
+        // topic that isn't a number can't be used
+        const on = t => dests.some(d => !d._removed && d.enabled && d.type === t);
+        if (!on('telegram') || on('ntfy')) return { tpls: [], customs: [] };
         return {
             tpls: (state.meta.templates || []).filter(t => {
                 const v = (tplEdits[t.key] || {}).topic;
@@ -3067,14 +3083,14 @@
         el('nt-provider-hint').innerHTML = (PROVIDER_HINTS[provider] || '') + (g ? guideLink(g[0], g[1]) : '');
         el('nt-pushover').style.display = provider === 'pushover' ? '' : 'none';
         el('nt-gotify').style.display = provider === 'gotify' ? '' : 'none';
-        el('nt-gt-token').placeholder = state.has_secret && state.provider === 'gotify' ? 'Saved (leave empty to keep)' : '';
-        el('nt-po-token').placeholder = state.has_secret && state.provider === 'pushover' ? 'Saved (leave empty to keep)' : '';
+        el('nt-gt-token').placeholder = savedSecret('gotify') ? 'Saved (leave empty to keep)' : '';
+        el('nt-po-token').placeholder = savedSecret('pushover') ? 'Saved (leave empty to keep)' : '';
         el('nt-telegram').style.display = provider === 'telegram' ? '' : 'none';
         el('nt-discord').style.display = provider === 'discord' ? '' : 'none';
         el('nt-discord-dm').style.display = provider === 'discord_dm' ? '' : 'none';
-        el('nt-dc-hook').placeholder = state.has_secret && state.provider === 'discord' ? 'Saved (leave empty to keep)' : 'https://discord.com/api/webhooks/...';
-        el('nt-dc-token').placeholder = state.has_secret && state.provider === 'discord_dm' ? 'Saved (leave empty to keep)' : '';
-        el('nt-tg-token').placeholder = state.has_secret && state.provider === 'telegram' ? 'Saved (leave empty to keep)' : '123456789:ABC...';
+        el('nt-dc-hook').placeholder = savedSecret('discord') ? 'Saved (leave empty to keep)' : 'https://discord.com/api/webhooks/...';
+        el('nt-dc-token').placeholder = savedSecret('discord_dm') ? 'Saved (leave empty to keep)' : '';
+        el('nt-tg-token').placeholder = savedSecret('telegram') ? 'Saved (leave empty to keep)' : '123456789:ABC...';
         updatePublicWarning();
         updateAuth();
         updatePrinterUrl();
@@ -3086,7 +3102,7 @@
         el('nt-username-field').style.display = auth === 'basic' ? '' : 'none';
         el('nt-secret-field').style.display = auth === 'none' ? 'none' : '';
         el('nt-secret-label').textContent = auth === 'basic' ? 'Password' : 'Access token';
-        el('nt-secret').placeholder = state.has_secret && state.provider === 'ntfy' && auth === state.auth
+        el('nt-secret').placeholder = savedSecret('ntfy') && auth === (curDest() && curDest()._orig ? curDest()._orig.auth : '')
             ? 'Saved (leave empty to keep)' : (auth === 'token' ? 'tk_...' : '');
     }
 
@@ -3131,34 +3147,305 @@
         if (!on && el('pr-status').textContent === 'Notifications disabled') el('pr-status').textContent = '';
     }
 
+    // ---- destinations: where notifications go --------------------------------
+    // Each one is a push service, an email account or a webhook, with its
+    // own tab; the form shows the open one (curId). Removing waits for Save
+    // & Apply (struck out, Undo); one added and not saved yet just goes.
+    const destKind = t => t === 'email' ? 'email' : t === 'webhook' ? 'webhook' : 'push';
+    const curDest = () => dests.find(d => d.id === curId) || null;
+    // The types of the destinations that are on
+    const onTypes = () => new Set(dests.filter(d => !d._removed && d.enabled).map(d => d.type));
+    const cur = () => curDest() || {};
+    // The push services' token or password field
+    const SECRET_BOX = { ntfy: 'nt-secret', pushover: 'nt-po-token', gotify: 'nt-gt-token', telegram: 'nt-tg-token',
+        discord: 'nt-dc-hook', discord_dm: 'nt-dc-token' };
+    // A token saved for this destination, still for the same service
+    const savedSecret = t => { const d = curDest(); return !!d && !!d.has_secret && !!d._orig && d._orig.type === t && d.type === t; };
+    const DEST_NAMES = { ntfy: 'ntfy', gotify: 'Gotify', pushover: 'Pushover', telegram: 'Telegram', discord: 'Discord',
+        discord_dm: 'Discord', email: 'Email', webhook: 'Webhook' };
+    const defaultDestName = t => DEST_NAMES[t] || t;
+    function uniqueName(base, self) {
+        const taken = n => dests.some(d => d.id !== self && !d._removed && (d.name || '').toLowerCase() === n.toLowerCase());
+        if (!taken(base)) return base;
+        let i = 2;
+        while (taken(`${base} ${i}`)) i++;
+        return `${base} ${i}`;
+    }
+    // What a destination that's on still needs ("" when nothing)
+    function destMissing(d) {
+        const t = d._typed || {};
+        const saved = d.has_secret && d._orig && d._orig.type === d.type;
+        const secret = !!t.secret || saved;
+        const has = k => !!String(d[k] || '').trim();
+        switch (d.type) {
+            case 'ntfy':
+                if (!has('server')) return 'Enter the ntfy server URL.';
+                if (!has('topic')) return 'Enter a topic.';
+                if (isPublic(d.server) && d.topic.length < 16) return 'On the public ntfy.sh server use a topic of at least 16 characters (Random creates one).';
+                if (d.auth !== 'none' && !t.secret && !(saved && d.auth === d._orig.auth)) return d.auth === 'token' ? 'Enter the access token.' : 'Enter the password.';
+                return '';
+            case 'pushover':
+                if (!has('pushover_user')) return 'Enter your Pushover user key.';
+                return secret ? '' : 'Enter the Pushover application API token.';
+            case 'gotify':
+                if (!has('gotify_server')) return 'Enter the Gotify server URL.';
+                return secret ? '' : 'Enter the Gotify app token.';
+            case 'telegram': return secret ? '' : 'Enter the Telegram bot token from @BotFather.';
+            case 'discord': return secret ? '' : 'Enter the Discord webhook URL.';
+            case 'discord_dm': return secret ? '' : 'Enter the Discord bot token.';
+            case 'email':
+                if (!has('email_host')) return 'Enter the SMTP server.';
+                if (has('email_username') && !t.email_password && !d.has_email_password) return 'Enter the email password.';
+                if (!has('email_from')) return 'Enter the From address.';
+                return has('email_to') ? '' : 'Enter the To address.';
+            case 'webhook': return t.webhook_url || d.has_webhook_url ? '' : 'Enter the webhook URL.';
+        }
+        return '';
+    }
+    const PUSH_KEYS = ['server', 'topic', 'auth', 'username', 'pushover_user', 'pushover_device', 'gotify_server',
+        'telegram_chat', 'discord_user', 'discord_mention'];
+    const EMAIL_KEYS = ['email_host', 'email_port', 'email_security', 'email_username', 'email_from', 'email_to'];
+    // What Save & Apply sends for one: its kind's settings, a token only
+    // when typed (empty keeps the saved one)
+    function destPayload(d) {
+        const k = destKind(d.type), t = d._typed || {};
+        const o = { id: d.id, type: d.type, name: d.name || defaultDestName(d.type), enabled: !!d.enabled };
+        (k === 'push' ? PUSH_KEYS : k === 'email' ? EMAIL_KEYS : []).forEach(key => { o[key] = d[key]; });
+        if (k === 'push' && t.secret) o.secret = t.secret;
+        if (k === 'email' && t.email_password) o.email_password = t.email_password;
+        if (k === 'webhook' && t.webhook_url) o.webhook_url = t.webhook_url;
+        return o;
+    }
+    // The form from a destination (sets values only: no events)
+    function fillDest(d) {
+        const k = destKind(d.type), t = d._typed || {};
+        el('ds-type').value = d.type;
+        el('ds-name').value = d.name || '';
+        el('ds-enabled').checked = !!d.enabled;
+        el('ds-push').hidden = k !== 'push';
+        el('ds-email').hidden = k !== 'email';
+        el('ds-webhook').hidden = k !== 'webhook';
+        el('nt-push-enabled').checked = k === 'push';
+        el('nt-email-enabled').checked = k === 'email';
+        el('nt-wh-enabled').checked = k === 'webhook';
+        el('nt-push').style.display = '';
+        el('nt-webhook').style.display = '';
+        el('nt-provider').value = k === 'push' ? d.type : 'ntfy';
+        el('nt-po-user').value = d.pushover_user || '';
+        el('nt-po-device').value = d.pushover_device || '';
+        el('nt-gt-server').value = d.gotify_server || '';
+        el('nt-tg-chat').value = d.telegram_chat || '';
+        el('nt-dc-user').value = d.discord_user || '';
+        el('nt-dc-mention').value = d.discord_mention || '';
+        el('nt-server').value = d.server || '';
+        el('nt-topic').value = d.topic || '';
+        el('nt-auth').value = d.auth || 'none';
+        el('nt-username').value = d.username || '';
+        Object.values(SECRET_BOX).forEach(id => { el(id).value = ''; });
+        if (k === 'push' && t.secret) el(SECRET_BOX[d.type]).value = t.secret;
+        el('nt-email-password').value = t.email_password || '';
+        el('nt-wh-url').value = t.webhook_url || '';
+        el('nt-wh-url').placeholder = d.has_webhook_url ? 'Saved (leave empty to keep)' : 'https://example.com/hook';
+        el('nt-email-host').value = d.email_host || '';
+        el('nt-email-port').value = d.email_port || 587;
+        el('nt-email-security').value = d.email_security || 'starttls';
+        el('nt-email-username').value = d.email_username || '';
+        el('nt-email-from').value = d.email_from || '';
+        el('nt-email-to').value = d.email_to || '';
+        el('nt-email-preset').value = presetFor(d.email_host || '');
+        if (!d.email_host && k === 'email') {
+            const p = state.meta.email_presets[el('nt-email-preset').value];
+            if (p) {
+                el('nt-email-host').value = p.host;
+                el('nt-email-port').value = p.port;
+                el('nt-email-security').value = p.security;
+            }
+        }
+    }
+    // Open a destination in the form (null: none yet, the first-time card)
+    function loadDest(d) {
+        el('ds-none').hidden = !!d;
+        el('ds-form').hidden = !d;
+        el('ds-heading').textContent = d ? (d.name || defaultDestName(d.type)) : 'Destinations';
+        if (!d) return;
+        // The changed marks: against what's saved (a new one has none)
+        const ctls = [...el('ds-form').querySelectorAll('input, select, textarea')];
+        fillDest(d._orig || d);
+        ctls.forEach(c => fieldSnap.set(c, ctlValue(c)));
+        fillDest(d);
+        el('ds-gone-note').hidden = !d._removed;
+        el('ds-remove').hidden = !!d._removed;
+        el('ds-test').disabled = !!d._removed;
+        updateProvider();
+        updateAuth();
+        updateEmail();
+        updatePublicWarning();
+        markChanged();
+    }
+    // The form back into the open destination
+    function storeDest() {
+        const d = curDest();
+        if (!d || el('ds-form').hidden) return;
+        const v = id => el(id).value.trim();
+        // (The type changes only in its own handler, which keeps the name
+        // following it)
+        d.name = v('ds-name');
+        d.enabled = el('ds-enabled').checked;
+        const k = destKind(d.type);
+        if (k === 'push') {
+            Object.assign(d, {
+                server: v('nt-server'), topic: v('nt-topic'), auth: el('nt-auth').value, username: v('nt-username'),
+                pushover_user: v('nt-po-user'), pushover_device: v('nt-po-device'),
+                gotify_server: v('nt-gt-server').replace(/\/+$/, ''), telegram_chat: v('nt-tg-chat'),
+                discord_user: v('nt-dc-user'), discord_mention: v('nt-dc-mention').replace(/^@/, '')
+            });
+        } else if (k === 'email') {
+            Object.assign(d, {
+                email_host: v('nt-email-host'), email_port: parseInt(el('nt-email-port').value, 10) || 0,
+                email_security: el('nt-email-security').value, email_username: v('nt-email-username'),
+                email_from: v('nt-email-from'), email_to: v('nt-email-to')
+            });
+        }
+        d._typed = {
+            secret: k === 'push' ? v(SECRET_BOX[d.type]) : '',
+            email_password: k === 'email' ? el('nt-email-password').value : '',
+            webhook_url: k === 'webhook' ? v('nt-wh-url') : ''
+        };
+        el('ds-heading').textContent = d.name || defaultDestName(d.type);
+    }
+    // The Destinations tabs: one each (a green dot when set up and on),
+    // then Add destination
+    function renderDestNav() {
+        // Updated in place, never rebuilt: a field left by clicking a tab
+        // changes, and the tab must still be there for the click
+        const body = el('ds-body');
+        const here = document.querySelector('.tb-panel[data-panel="dest"]').style.display !== 'none';
+        let add = body.querySelector('.ds-add');
+        if (!add) {
+            add = document.createElement('button');
+            add.type = 'button';
+            add.className = 'tb-tab ds-add';
+            add.textContent = '+ Add destination';
+            add.onclick = addDest;
+            body.append(add);
+        }
+        const have = new Map([...body.querySelectorAll('[data-dest]')].map(b => [b.dataset.dest, b]));
+        dests.forEach(d => {
+            let b = have.get(d.id);
+            have.delete(d.id);
+            if (!b) {
+                b = document.createElement('button');
+                b.type = 'button';
+                b.setAttribute('role', 'tab');
+                b.dataset.tab = 'dest';
+                b.dataset.dest = d.id;
+                b.onclick = () => openDest(d.id);
+            }
+            body.insertBefore(b, add);
+            b.className = 'tb-tab' + (d._removed ? ' ds-gone' : '') + (here && d.id === curId ? ' on' : '');
+            b.setAttribute('aria-selected', here && d.id === curId ? 'true' : 'false');
+            const name = d.name || defaultDestName(d.type);
+            const dot = !d._removed && d.enabled && !destMissing(d);
+            if (b.dataset.name !== name || b.dataset.dot !== String(dot)) {
+                b.dataset.name = name;
+                b.dataset.dot = String(dot);
+                b.textContent = name;
+                if (dot) {
+                    const s = document.createElement('span');
+                    s.className = 'tb-dot';
+                    s.title = 'On';
+                    b.append(s);
+                }
+            }
+        });
+        have.forEach(b => b.remove());
+        add.disabled = dests.length >= ((state.meta && state.meta.max_destinations) || 20);
+    }
+    function openDest(id) {
+        storeDest();
+        curId = id;
+        loadDest(curDest());
+        showTab('dest');
+        renderDestNav();
+    }
+    function addDest() {
+        storeDest();
+        const d = Object.assign(JSON.parse(JSON.stringify(state.meta.dest_defaults || {})), { type: 'ntfy', enabled: true });
+        let i = 1;
+        while (dests.some(x => x.id === 'd' + i)) i++;
+        d.id = 'd' + i;
+        d.name = uniqueName(defaultDestName('ntfy'), d.id);
+        dests.push(d);
+        curId = d.id;
+        loadDest(d);
+        showTab('dest');
+        renderDestNav();
+        updateRowDimming();
+        markDirty();
+        el('ds-type').focus();
+    }
+    el('ds-add-first').onclick = addDest;
+    el('ds-head').onclick = e => {
+        e.preventDefault();
+        if (!dests.length) { loadDest(null); showTab('dest'); return; }
+        el('ds-acc').classList.toggle('open');
+    };
+    el('ds-type').onchange = () => {
+        const d = curDest();
+        if (!d) return;
+        const to = el('ds-type').value;
+        storeDest();
+        // A name that was the old type's default follows the new type
+        const base = defaultDestName(d.type);
+        if (!d.name || d.name === base || new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\d+$`).test(d.name)) d.name = uniqueName(defaultDestName(to), d.id);
+        d.type = to;
+        loadDest(d);
+        renderDestNav();
+        updateRowDimming();
+        markDirty();
+    };
+    el('ds-remove').onclick = () => {
+        const d = curDest();
+        if (!d) return;
+        if (!d._orig) {
+            // Never saved: nothing to wait for
+            dests = dests.filter(x => x !== d);
+            curId = dests.length ? dests[0].id : '';
+            loadDest(curDest());
+        } else {
+            storeDest();
+            d._removed = true;
+            loadDest(d);
+        }
+        renderDestNav();
+        updateRowDimming();
+        markDirty();
+    };
+    el('ds-undo').onclick = () => {
+        const d = curDest();
+        if (!d) return;
+        d._removed = false;
+        loadDest(d);
+        renderDestNav();
+        updateRowDimming();
+        markDirty();
+    };
+    el('ds-test').onclick = () => test(curId);
+
     // ---- load / collect ----------------------------------------------------
     // What's saved (Discard changes goes back to it; a restore or reset
     // puts something else on the page), and the stored secrets a reset
     // drops on saving
-    let savedState = null, forget = [];
+    let savedState = null;
     function render(data) {
         state = data;
         savedState = data;
-        forget = [];
         el('pr-version').textContent = data.meta.version ? `pushraker ${data.meta.version}` : '';
         el('nt-enabled').checked = data.enabled;
-        el('nt-push-enabled').checked = data.push_enabled !== false;
-        el('nt-push').style.display = el('nt-push-enabled').checked ? '' : 'none';
-        el('nt-push-enabled').onchange = () => {
-            el('nt-push').style.display = el('nt-push-enabled').checked ? '' : 'none';
-            updateRowDimming();
-        };
-        el('nt-provider').value = data.provider;
-        el('nt-po-user').value = data.pushover_user;
-        el('nt-gt-server').value = data.gotify_server || '';
-        el('nt-po-device').value = data.pushover_device;
-        el('nt-tg-chat').value = data.telegram_chat || '';
-        el('nt-dc-user').value = data.discord_user || '';
-        el('nt-dc-mention').value = data.discord_mention || '';
-        el('nt-server').value = data.server;
-        el('nt-topic').value = data.topic;
-        el('nt-auth').value = data.auth;
-        el('nt-username').value = data.username;
+        // The destinations: each its own copy; the form shows one at a time
+        dests = (data.destinations || []).map(d => Object.assign({}, d, { _orig: d._orig || Object.assign({}, d) }));
+        if (!dests.some(d => d.id === curId)) curId = dests.length ? dests[0].id : '';
+        el('ds-type').innerHTML = (data.meta.dest_types || []).map(t => `<option value="${esc(t.type)}">${esc(t.label)}</option>`).join('');
         el('nt-name').value = data.name;
         // The printer's name in the page header and the browser tab, so
         // each printer's page is easy to tell apart
@@ -3204,14 +3491,6 @@
         el('nt-name').placeholder = data.meta.default_name || 'Printer';
         el('nt-name-info').dataset.info = `Shown by default in every title, e.g. "✅ ${data.name || data.meta.default_name || 'Printer'} complete".`;
         el('nt-printer-url').value = data.printer_url;
-        el('nt-email-enabled').checked = data.email_enabled;
-        el('nt-wh-enabled').checked = !!data.webhook_enabled;
-        el('nt-wh-url').placeholder = data.has_webhook_url ? 'Saved (leave empty to keep)' : 'https://example.com/hook';
-        const updateWebhook = () => {
-            el('nt-webhook').style.display = el('nt-wh-enabled').checked ? '' : 'none';
-        };
-        el('nt-wh-enabled').onchange = () => { updateWebhook(); updateRowDimming(); };
-        updateWebhook();
         // pushraker.conf has a setting that can't be used: what is (not)
         // being sent, which setting, what it must be; outlined in red
         const pb = data.meta.stored_problem || { message: data.meta.stored_error || '' };
@@ -3245,19 +3524,6 @@
         // Without Spoolman: shown, greyed out; its ? says what it needs
         el('nt-filament').classList.toggle('nt-greyed', !data.meta.spoolman);
         el('nt-filament').querySelectorAll('input').forEach(i => { i.disabled = !data.meta.spoolman; });
-        el('nt-email-host').value = data.email_host;
-        el('nt-email-port').value = data.email_port;
-        el('nt-email-security').value = data.email_security;
-        el('nt-email-username').value = data.email_username;
-        el('nt-email-from').value = data.email_from;
-        el('nt-email-to').value = data.email_to;
-        el('nt-email-preset').value = presetFor(data.email_host);
-        if (!data.email_host) {
-            const p = data.meta.email_presets[el('nt-email-preset').value];
-            el('nt-email-host').value = p.host;
-            el('nt-email-port').value = p.port;
-            el('nt-email-security').value = p.security;
-        }
         tplEdits = JSON.parse(JSON.stringify(data.templates || {}));
         customs = (data.custom || []).map(c => Object.assign({ _id: ++customSeq, _saved: c.name }, c));
         renderCustomRows();
@@ -3266,9 +3532,8 @@
         renderCameras();
         renderTimezones();
         renderRows();
-        updateProvider();
-        updateEmail();
-        el('nt-email-enabled').onchange = updateEmail;
+        loadDest(curDest());
+        renderDestNav();
         el('nt-email-preset').onchange = applyPreset;
         el('nt-email-from').onchange = () => {
             const from = el('nt-email-from').value.trim();
@@ -3292,7 +3557,7 @@
         };
         // First setup only: the address this page was opened with. Once
         // saved, an empty field means "no buttons" and is left alone.
-        const firstSetup = !data.enabled && !data.server && !data.pushover_user && !data.has_secret;
+        const firstSetup = !data.enabled && !(data.destinations || []).length;
         webPages = (data.meta && data.meta.web_pages) || [];
         profilePage = (data.meta && data.meta.web_page) || null;
         fillChoices = null;
@@ -3390,49 +3655,13 @@
     function collect(strict) {
         const fail = msg => { if (strict) throw new Error(msg); };
         const enabled = el('nt-enabled').checked;
-        const pushEnabled = el('nt-push-enabled').checked;
-        const provider = el('nt-provider').value;
-        const emailEnabled = el('nt-email-enabled').checked;
-        const emailPassword = el('nt-email-password').value;
-        const webhookEnabled = el('nt-wh-enabled').checked;
-        const webhookUrl = el('nt-wh-url').value.trim();
-        if (enabled && !pushEnabled && !emailEnabled && !webhookEnabled) fail('Enable push notifications, email or a webhook.');
-        if (webhookEnabled && !webhookUrl && !state.has_webhook_url) fail('Enter the webhook URL.');
-        if (emailEnabled) {
-            if (!el('nt-email-host').value.trim()) fail('Enter the SMTP server.');
-            if (el('nt-email-username').value.trim() && !emailPassword && !state.has_email_password) fail('Enter the email password.');
-            if (!el('nt-email-from').value.trim()) fail('Enter the From address.');
-            if (!el('nt-email-to').value.trim()) fail('Enter the To address.');
-        }
-        const server = el('nt-server').value.trim();
-        const topic = el('nt-topic').value.trim();
-        const auth = el('nt-auth').value;
-        const keepSecret = state.has_secret && state.provider === provider;
-        let secret;
-        if (provider === 'ntfy') {
-            if (enabled && !server) fail('Enter the ntfy server URL.');
-            if (enabled && isPublic(server) && topic.length < 16) fail('On the public ntfy.sh server use a topic of at least 16 characters (Random creates one).');
-            if (enabled && !topic) fail('Enter a topic.');
-            secret = el('nt-secret').value.trim();
-            if (auth !== 'none' && !secret && !(keepSecret && auth === state.auth)) fail(auth === 'token' ? 'Enter the access token.' : 'Enter the password.');
-        } else if (provider === 'pushover') {
-            if (enabled && !el('nt-po-user').value.trim()) fail('Enter your Pushover user key.');
-            secret = el('nt-po-token').value.trim();
-            if (enabled && !secret && !keepSecret) fail('Enter the Pushover application API token.');
-        } else if (provider === 'gotify') {
-            if (enabled && !el('nt-gt-server').value.trim()) fail('Enter the Gotify server URL.');
-            secret = el('nt-gt-token').value.trim();
-            if (enabled && !secret && !keepSecret) fail('Enter the Gotify app token.');
-        } else if (provider === 'telegram') {
-            secret = el('nt-tg-token').value.trim();
-            if (enabled && !secret && !keepSecret) fail('Enter the Telegram bot token from @BotFather.');
-        } else if (provider === 'discord') {
-            secret = el('nt-dc-hook').value.trim();
-            if (enabled && !secret && !keepSecret) fail('Enter the Discord webhook URL.');
-        } else if (provider === 'discord_dm') {
-            secret = el('nt-dc-token').value.trim();
-            if (enabled && !secret && !keepSecret) fail('Enter the Discord bot token.');
-        }
+        storeDest();
+        const live = dests.filter(d => !d._removed);
+        if (enabled && !live.some(d => d.enabled)) fail(live.length ? 'No destinations turned on.' : 'No destinations set up: add one under Destinations.');
+        live.filter(d => d.enabled).forEach(d => {
+            const why = destMissing(d);
+            if (why && strict) { curId = d.id; loadDest(d); renderDestNav(); showTab('dest'); fail(`${d.name}: ${why}`); }
+        });
         const rows = {};
         state.meta.rows.forEach(meta => {
             if (!document.querySelector(`[data-enabled="${meta.id}"]`)) return;
@@ -3449,14 +3678,8 @@
             templates[t.key] = isEdited(t.key) ? effective(t.key) : null;
         });
         const payload = {
-            enabled, push_enabled: pushEnabled, provider, server, topic, auth,
-            pushover_user: el('nt-po-user').value.trim(),
-            pushover_device: el('nt-po-device').value.trim(),
-            gotify_server: el('nt-gt-server').value.trim().replace(/\/+$/, ''),
-            telegram_chat: el('nt-tg-chat').value.trim(),
-            discord_user: el('nt-dc-user').value.trim(),
-            discord_mention: el('nt-dc-mention').value.trim().replace(/^@/, ''),
-            username: el('nt-username').value.trim(),
+            enabled,
+            destinations: live.map(destPayload),
             name: el('nt-name').value.trim() || state.meta.default_name || 'Printer',
             camera: el('nt-camera').value,
             printer_url: el('nt-printer-url').value.trim(),
@@ -3479,14 +3702,6 @@
             progress_marks: (state.meta.progress_marks || [25, 50, 75]).some(m => el('nt-pm-' + m))
                 ? (state.meta.progress_marks || [25, 50, 75]).filter(m => el('nt-pm-' + m) && el('nt-pm-' + m).checked).join(',')
                 : progressMarks().join(','),
-            email_enabled: emailEnabled,
-            email_host: el('nt-email-host').value.trim(),
-            email_port: parseInt(el('nt-email-port').value, 10) || 0,
-            email_security: el('nt-email-security').value,
-            email_username: el('nt-email-username').value.trim(),
-            email_from: el('nt-email-from').value.trim(),
-            email_to: el('nt-email-to').value.trim(),
-            webhook_enabled: webhookEnabled,
             // The printer's clock may be UTC: ETAs are shown in this browser's time zone
             timezone: el('nt-tz').value || 'browser',
             mainsail_link: el('nt-mainsail-link').value,
@@ -3495,10 +3710,6 @@
             rows, templates,
             custom: customs.map(pickCustom)
         };
-        if (secret) payload.secret = secret;
-        if (emailPassword) payload.email_password = emailPassword;
-        if (webhookUrl) payload.webhook_url = webhookUrl;
-        if (forget.length) payload.forget = forget.slice();
         return payload;
     }
 
@@ -3616,15 +3827,26 @@
             showConsole(['!! ' + e.message]);
             el('pr-status').textContent = '';
             runEnd('Not saved', false);
+            // "<destination>: why": that destination's tab
+            const d = dests.find(x => !x._removed && x.name && e.message.startsWith(x.name + ': '));
+            if (d) openDest(d.id);
         } finally {
             busy(false);
         }
     }
 
-    async function test() {
+    // Every destination that's on, or one (its tab's Send Test)
+    async function test(only) {
         showError('');
         let payload;
-        try { payload = collect(true); } catch (e) { showError(e.message); return; }
+        if (typeof only === 'string' && only) {
+            payload = collect(false);
+            const d = curDest(), why = d && destMissing(d);
+            if (why) { showError(`${d.name || defaultDestName(d.type)}: ${why}`); return; }
+            payload.dest = only;
+        } else {
+            try { payload = collect(true); } catch (e) { showError(e.message); return; }
+        }
         busy(true, 'Sending a test notification…');
         runStart('Send Test', 'Sending a test notification (this can take up to a minute per destination)…');
         const failed = 'Test failed.' + guideLink('troubleshooting', 'Troubleshooting');
@@ -3646,6 +3868,15 @@
     async function load() {
         try {
             render(await api('/server/pushraker/config'));
+            // From the Pushraker page (standalone): a destination, or a new one
+            const m = /^#dest=(.*)$/.exec(location.hash);
+            if (m) {
+                history.replaceState(null, '', location.pathname + location.search);
+                const id = decodeURIComponent(m[1]);
+                if (id === 'new') addDest();
+                else if (dests.some(d => d.id === id)) openDest(id);
+                else { loadDest(curDest()); showTab('dest'); renderDestNav(); }
+            }
         } catch (e) {
             if (e.auth) {
                 el('pr-loading').innerHTML = 'Moonraker\'s authorization is on and this browser isn\'t a trusted client. ' +
@@ -3752,7 +3983,7 @@
     // a new install has them, on this page; Save & Apply saves it and
     // drops their tokens and passwords
     const rsBoxes = () => [...document.querySelectorAll('#rs-modal [data-rs]')].filter(b => !b.disabled);
-    const RS_WHAT = { push: 'push service settings', email: 'email settings', webhook: 'webhook',
+    const RS_WHAT = { destinations: 'every destination',
         stock: 'stock notifications', custom: 'custom notifications' };
     // Reset works 5 seconds after the dialog opens, with something ticked
     let rsLeft = 0, rsTimer = null;
@@ -3772,6 +4003,9 @@
         if (!state) return;
         const none = !customs.length, box = document.querySelector('#rs-modal [data-rs="custom"]');
         box.disabled = none;
+        // Standalone: the destinations are every printer's (reset there, not
+        // with one printer's settings)
+        el('rs-dest-wrap').hidden = Array.isArray(window.PUSHRAKER_PRINTERS);
         el('rs-custom-wrap').classList.toggle('rs-off', none);
         el('rs-custom-sub').textContent = none ? 'None' : 'All of them are deleted';
         document.querySelectorAll('#rs-modal input[type=checkbox]').forEach(b => { b.checked = false; });
@@ -3794,22 +4028,15 @@
             const res = await api('/server/pushraker/backup', 'POST', { how: 'reset', sections });
             // Only those sections: what else was changed on this page and
             // not saved stays (a token typed in, too)
-            const page = collect(false), gone = [...new Set(forget.concat(res.forget || []))];
-            const typed = { secret: page.secret, email_password: page.email_password, webhook_url: page.webhook_url };
+            const page = collect(false);
+            // The destinations as they are on the page (edits and typed
+            // tokens kept), unless they were reset
+            const kept = dests.map(d => Object.assign({}, d));
             const merged = Object.assign({}, state, page);
             (res.keys || []).forEach(k => { merged[k] = res.view[k]; });
-            ['secret', 'email_password', 'webhook_url'].forEach(k => {
-                delete merged[k];
-                if (gone.includes(k)) merged['has_' + k] = false;
-            });
+            merged.destinations = (res.keys || []).includes('destinations') ? res.view.destinations : kept;
             merged.meta = state.meta;
             render(merged);
-            forget = gone;
-            const box = { ntfy: 'nt-secret', pushover: 'nt-po-token', gotify: 'nt-gt-token', telegram: 'nt-tg-token',
-                discord: 'nt-dc-hook', discord_dm: 'nt-dc-token' }[merged.provider];
-            if (typed.secret && box && !(res.forget || []).includes('secret')) el(box).value = typed.secret;
-            if (typed.email_password && !(res.forget || []).includes('email_password')) el('nt-email-password').value = typed.email_password;
-            if (typed.webhook_url && !(res.forget || []).includes('webhook_url')) el('nt-wh-url').value = typed.webhook_url;
         } catch (e) {
             bkSay('⚠️ ' + e.message);
             return;
