@@ -1532,6 +1532,8 @@ class PushNotifications:
         self._ch_sensor = False
         self._ch_purifier = False
         self._ch_device = False
+        # The DragonBreath heater outside a print job (_idle_heater_faults)
+        self._db_idle: Dict[str, Any] = {}
         self._ch: Dict[str, Any] = {}
         self._calibrating: Optional[int] = None  # main_state of a running one
         self._refills = 0      # refills from a backup spool seen so far
@@ -6571,6 +6573,42 @@ class PushNotifications:
                            f"{ch['target']:.0f} °C.", "Printer waiting…",
                            event=dict(temperature=temp, target=ch["target"]))
 
+    def _idle_heater_faults(self) -> None:
+        """The DragonBreath heater outside a print job: a fault, or losing it
+        while it was heating, are safety notices at any time."""
+        idle = self._db_idle
+        dev = self._status.get(DRAGONBREATH) or {}
+        heater = self._status.get(f"heater_generic {DRAGONBREATH}") or {}
+        t = heater.get("temperature")
+        target = float(heater.get("target") or 0.)
+        deg = lambda x: f"{x:.0f} °C"
+        now_line = "Not printing" + (f", heater {deg(float(t))}." if t
+                                     is not None else ".")
+        connected = dev.get("connected")
+        if idle.get("connected") and connected is False and \
+                idle.get("target", 0.) > 0:
+            self._chamber_send(
+                "chamber_fault", "chamber_disconnected", "",
+                "DragonBreath heater not responding, should shut off when "
+                "disconnected from printer.", now_line,
+                event=dict(kind="disconnected", waiting=False, idle=True,
+                           target=idle.get("target"), temperature=None,
+                           heater_temperature=t))
+        idle["connected"], idle["target"] = connected, target
+        reason = str(dev.get("fault_reason") or "fault").strip()
+        if dev.get("fault"):
+            if reason not in idle.setdefault("faults", set()):
+                idle["faults"].add(reason)
+                self._chamber_send(
+                    "chamber_fault", "chamber_fault", "",
+                    f"DragonBreath heater fault: {reason}.", now_line,
+                    event=dict(kind="fault", reason=reason, waiting=False,
+                               idle=True,
+                               target=target, temperature=None,
+                               heater_temperature=t))
+        else:
+            idle["faults"] = set()
+
     def _chamber_send(self, rid: str, title: str, filename: str,
                       *lines: str,
                       event: Optional[Dict[str, Any]] = None) -> None:
@@ -7154,6 +7192,10 @@ class PushNotifications:
             self._track_afc()
         if self._job_active and self._ch:
             self._track_chamber()
+        elif self._ch_device and (DRAGONBREATH in data or
+                                  f"heater_generic {DRAGONBREATH}" in data):
+            # Not printing (drying, a preheat): its faults all the same
+            self._idle_heater_faults()
         if self._job_active:
             self._custom_events(data)
         # Hot drivers: at any time (a calibration or a macro runs them too),

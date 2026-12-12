@@ -1,5 +1,5 @@
 {{ event.file }}
-{# kind: timeout, stalled, disconnected or fault (the last two: DragonBreath) #}
+{# kind: timeout, stalled, disconnected or fault (the last two: DragonBreath; idle: not printing) #}
 {% if event.chamber.kind == "timeout" %}
 Chamber {{ event.chamber.temperature|round|int }} °C, target {{ event.chamber.target|round|int }} °C.
 Printing below target chamber temperature…
@@ -12,7 +12,9 @@ DragonBreath heater not responding, should shut off when disconnected from print
 {% else %}
 DragonBreath heater fault: {{ event.chamber.reason }}.
 {% endif %}
-{% if event.chamber.waiting %}
+{% if event.chamber.idle is defined and event.chamber.idle %}
+Not printing{% if event.chamber.heater_temperature is not none %}, heater {{ event.chamber.heater_temperature|round|int }} °C.{% else %}.{% endif %}
+{% elif event.chamber.waiting %}
 Printer still waiting for {{ event.chamber.target|round|int }} °C{% if event.chamber.heater_temperature is defined %} (currently {{ event.chamber.heater_temperature|round|int }} °C)…{% else %}…{% endif %}
 {% else %}
 Print job continuing{% if event.chamber.heater_temperature is defined %}, chamber {{ event.chamber.heater_temperature|round|int }} °C…{% else %}…{% endif %}
