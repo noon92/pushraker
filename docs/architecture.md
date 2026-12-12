@@ -84,6 +84,33 @@ tools/catalog.py          regenerates extensions.json from the folders
 - Offline printers and firmware images: `python -m pushraker extensions
   install <id>` at build time.
 
+## On the printer: the API too (0.5)
+
+One data path on and off the printer. On the printer pushraker is still a
+Moonraker component, but Moonraker only **hosts** it: `load_component`
+registers its endpoints and page through Moonraker and starts with it.
+Everything else (Klipper's objects and status, console lines, the
+macros' remote method, cameras, history, the job queue, Spoolman, file
+metadata) goes over the printer's own API on 127.0.0.1, through the same
+`MoonrakerClient` and `Shim` as standalone (`Shim(..., host=server)`).
+The connection harness is downloaded at the first start (a firmware
+image may carry it). What reads the printer's own disk still does
+(`_on_printer`): G-code files are read where they are, never copied or
+deleted; uptime, the U1's power-loss record and fault texts, the Hi's
+camera, the Mainsail sidebar link.
+
+**Moonrakers without remote methods** (the Creality Hi's, API 1.0.5:
+`connection.register_remote_method` is "Method not found"): the client
+records it (`remote_missing`), pushraker sets `_NTFY_HOOKS.via_console`
+to 1, and `_NTFY_SEND` then says `RESPOND PREFIX=pushraker_hook
+MSG="<event>"`, which pushraker reads from the console. Same timing as
+the remote method (both fire and forget). A macro file from before 0.5
+has no `via_console`: pushraker logs that the macros need adding again.
+
+Why: the public API is stable between Moonraker versions; its internal
+component API is what changes. Rejected: a separate process on the
+printer (Bespok3d, a new firmware service, its own port, more memory).
+
 ## Standalone
 
 `python -m pushraker standalone` (or the Dockerfile): an aiohttp server on
