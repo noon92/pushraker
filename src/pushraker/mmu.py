@@ -3,12 +3,12 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
 """MMUs (multi-material units: an ACE, an AFC unit, a Happy Hare unit...),
-one shape for all of them, for templates (mmus.*, event.mmu).
+one shape for all of them, for templates (mmu.*, event.mmu).
 
 Each MMU is read by its plugin (plugins/ace, plugins/afc,
 plugins/happy_hare): a plugin that knows one has
 
-    MMU_TYPE = "happy_hare"                      # mmus.happy_hare.*
+    MMU_TYPE = "happy_hare"                      # mmu.happy_hare.*
     def mmu_fields(objects) -> {object: [fields]}  # what to subscribe to
     def mmu_units(status, objects) -> [unit]     # each unit, as below
 
@@ -76,9 +76,9 @@ def unit(type_: str, id_: str, name: str, model: str,
 
 
 def values(units: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """mmus.*: every MMU by type and its own identifier
-    (mmus.happy_hare.unit0), all of them as a list (mmus.list), and how
-    many (mmus.count)."""
+    """mmu.*: every MMU by type and its own identifier
+    (mmu.happy_hare.unit0), all of them as a list (mmu.list), and how
+    many (mmu.count)."""
     out: Dict[str, Any] = {"count": len(units), "list": units}
     for u in units:
         out.setdefault(u["type"], {})[u["id"]] = u
