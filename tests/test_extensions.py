@@ -404,6 +404,29 @@ def run_tests():
               not any(n.endswith(("standalone/client.py",
                                   "standalone/shim.py")) for n in names),
               [n for n in names if "standalone" in n])
+
+    # A plugin the user removed isn't downloaded again by itself; the page
+    # suggests it instead
+    with tempfile.TemporaryDirectory() as tmp:
+        files = repo_files("plugins", "afc")
+        tag = "v" + ex.__version__.split("+")[0]
+        gh = GitHub({(tag, "plugins", "afc", n): d for n, d in files.items()})
+        reg = ex.Registry(os.path.join(tmp, "ext"), dev=False, opener=gh)
+        reg.ref = ""
+        voron = ["print_stats", "AFC", "AFC_lane lane1"]
+        check("AFC on the printer: downloaded, nothing suggested",
+              "afc" in reg.ensure(voron) and reg.suggested(voron) == [])
+        reg.remove("afc")
+        check("removed by the user: not downloaded again, suggested",
+              reg.ensure(voron) == [] and not reg.installed("afc")
+              and [x["id"] for x in reg.suggested(voron)] == ["afc"],
+              reg.suggested(voron))
+        reg.install("afc")
+        check("installed again (asked for): no longer declined",
+              reg.declined() == [] and reg.suggested(voron) == [])
+        check("a plugin added by hand only (HelixScreen) is never suggested",
+              not any(x["id"] == "helixscreen"
+                      for x in reg.suggested(voron + ["helixscreen"])))
     return _failures
 
 

@@ -231,6 +231,8 @@
     .px-row.q-wait { border-style: dashed; }
     .btn-undo { background: var(--accent); color: #000; }
     .btn-undo:hover { background: #29b6f6; }
+    .pr-suggest { flex: 0 0 100%; font-size: 14px; margin: 0 0 4px; color: var(--text); }
+    .pr-suggest a { color: var(--accent); cursor: pointer; margin-left: 6px; font-weight: 600; }
     .pr-unsaved { flex: 0 0 100%; color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 4px; }
     .nt-hook b { color: inherit; font-weight: 600; min-width: 70px; }
     .nt-hook code { flex: 1 1 220px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(127,127,127,.12); padding: 2px 6px; border-radius: 4px; }
@@ -927,6 +929,7 @@
 <div class="nt-public" id="nt-stored-error" style="display:none; margin: 0 0 12px"></div>
 <div class="pr-actions">
     <div class="pr-off-all" id="pr-off-all" style="display:none">Notifications are disabled<a id="pr-enable" role="button" tabindex="0">Enable</a></div>
+    <div class="pr-suggest" id="pr-suggest" style="display:none"></div>
     <div class="pr-unsaved" id="pr-unsaved" style="display:none">Unsaved changes</div>
     <span class="pr-save-wrap">
         <button type="button" class="btn btn-save" id="pr-save">Save &amp; Apply</button>
@@ -3593,6 +3596,19 @@
         savedState = data;
         el('pr-version').textContent = data.meta.version ? `pushraker ${data.meta.version}` : '';
         el('ab-ver').textContent = data.meta.version || '';
+        // Hardware here whose plugin isn't installed: a line above the
+        // buttons, linking to Plugins (Pushraker's, standalone)
+        {
+            const sug = (data.meta.plugin_suggest || []);
+            const box = el('pr-suggest');
+            box.style.display = sug.length ? '' : 'none';
+            box.innerHTML = sug.map(p => `🧩 ${esc(p.name)} found: add its plugin<a data-suggest>Plugins</a>`).join('<br>');
+            box.querySelectorAll('[data-suggest]').forEach(a => a.onclick = () => {
+                const t = window.PushrakerHome ? 'hm-plugins' : 'plugins';
+                showTab(t);
+                if (t === 'hm-plugins') window.PushrakerHome.loadPlugins(); else loadPlugins();
+            });
+        }
         document.querySelectorAll('.ab-pname').forEach(x => { x.textContent = data.name || 'this printer'; });
         el('nt-enabled').checked = data.enabled;
         // The destinations: each its own copy; the form shows one at a time

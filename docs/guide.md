@@ -1231,7 +1231,7 @@ in HelixScreen's plugins folder. Then turn it on in HelixScreen:
 screen's edit mode if you want it. **Remove from HelixScreen** takes it out
 again. It works with pushraker on the printer and standalone. Needs
 HelixScreen 1.1.0 or newer. The screen plugin was first written by
-DIEHARDave.
+[DIEHARDave](https://projects.die-hard.net).
 
 ## Features by printer
 

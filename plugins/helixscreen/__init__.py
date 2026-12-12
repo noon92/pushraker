@@ -4,7 +4,7 @@
 
 """HelixScreen (https://github.com/prestonbrown/helixscreen): pushraker's
 settings on the printer's screen. Its screen plugin (screen/: main.lua,
-manifest.json, ui/*.xml; first written by DIEHARDave for diehard-pushraker)
+manifest.json, ui/*.xml; first written by DIEHARDave, https://projects.die-hard.net)
 goes into HelixScreen's plugins folder on the printer,
 config/helixscreen/plugins/pushraker, through Moonraker's file API, only
 when the user adds it (the printer's General tab: Add to the printer's

@@ -310,8 +310,51 @@ class Registry:
 
     def missing(self, objects: Sequence[str],
                 on_printer: bool = True) -> List[str]:
+        """What this printer matches and doesn't have, except plugins the
+        user removed (they're suggested instead, never put back)."""
+        no = self.declined()
         return [i for i in self.wanted(objects, on_printer)
-                if not self.installed(i)]
+                if not self.installed(i) and i not in no]
+
+    def suggested(self, objects: Sequence[str],
+                  on_printer: bool = True) -> List[Dict[str, str]]:
+        """Plugins for hardware this printer has that aren't installed (the
+        user removed one, or it couldn't be downloaded): for the page to
+        suggest."""
+        return [{"id": i, "name": str(self.catalog[i].get("name") or i)}
+                for i in self.wanted(objects, on_printer)
+                if self.catalog[i].get("kind") == "plugin"
+                and self.catalog[i].get("match")
+                and not self.installed(i)]
+
+    # Plugins the user removed: not downloaded again by themselves
+    def _declined_path(self) -> Optional[str]:
+        return os.path.join(self.install_dir, "declined.json") \
+            if self.install_dir else None
+
+    def declined(self) -> List[str]:
+        p = self._declined_path()
+        try:
+            with open(p) as f:          # type: ignore[arg-type]
+                got = json.load(f)
+            return [str(x) for x in got] if isinstance(got, list) else []
+        except (OSError, TypeError, ValueError):
+            return []
+
+    def _set_declined(self, ext_id: str, on: bool) -> None:
+        p = self._declined_path()
+        if not p:
+            return
+        now = set(self.declined())
+        if (ext_id in now) == on:
+            return
+        now = now | {ext_id} if on else now - {ext_id}
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w") as f:
+                json.dump(sorted(now), f)
+        except OSError as e:
+            log.warning("[pushraker] %s: %s", p, e)
 
     # -- getting them --
 
@@ -319,7 +362,8 @@ class Registry:
                 ) -> None:
         """Download an official extension at this version, check every
         file, put it in place. Blocking (network); a failure leaves what
-        was there."""
+        was there. (Asked for: no longer declined.)"""
+        self._set_declined(ext_id, False)
         with self._lock:
             self._install(ext_id, log_lines)
 
@@ -570,6 +614,8 @@ class Registry:
     def remove(self, ext_id: str) -> None:
         if ext_id in RESERVED:
             return
+        if (self.catalog.get(ext_id) or {}).get("kind") == "plugin":
+            self._set_declined(ext_id, True)
         for d in (self._official_dir(ext_id), self._third_dir(ext_id)):
             if d and ext_id and ID_RE.match(ext_id) and os.path.isdir(d):
                 shutil.rmtree(d)
