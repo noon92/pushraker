@@ -203,7 +203,14 @@ class FakeMoonraker:
                                  "service": "mjpegstreamer"}]}
         if method == "server.config":
             return {"config": {"spoolman": {
-                "server": "http://localhost:7912"}}}
+                "server": "http://localhost:7912"},
+                "update_manager": {}, "update_manager mainsail": {}}}
+        if method == "machine.update.refresh":
+            return {}
+        if method == "machine.update.status":
+            return {"busy": False, "version_info": {"klipper": {
+                "configured_type": "git_repo", "version": "v1",
+                "remote_version": "v2", "commits_behind": [{}]}}}
         if method == "server.history.list":
             return {"jobs": [{"job_id": "0001A", "filename":
                               "sub/benchy.gcode", "status": "klippy_shutdown",
@@ -362,6 +369,15 @@ async def run_tests():
                   and discover.local_url("http://localhost:7912",
                                          "10.0.0.5")
                   == "http://10.0.0.5:7912")
+            from pushraker import compat as pn_compat
+            vi = await pn_compat.update_status(p.shim, refresh=True)
+            check("Software updates: [update_manager] seen, checked over "
+                  "the API (refresh, then status)",
+                  p.shim.update_manager.present
+                  and not p.component._missing_services()
+                  and (vi or {}).get("klipper", {}).get("remote_version")
+                  == "v2" and "machine.update.refresh" in fake.calls
+                  and "machine.update.status" in fake.calls, vi)
             check("the printer's uptime, from Moonraker",
                   110 < (p.component._uptime() or 0) < 200)
             r = await client.get("/p/u1-martha/")
