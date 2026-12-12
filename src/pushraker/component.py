@@ -1940,6 +1940,52 @@ class PushNotifications:
         name = cfgmod.backup_name(s, now.strftime("%Y-%m-%d"))
         if how == "download":
             return {"name": name, "backup": data}
+        model = self.printer.model(self._hostname)
+        try:
+            if how == "who":
+                return {"name": s.get("name") or "", "model": model}
+            if how == "export":
+                # This printer's chosen parts (and the destinations), for
+                # the page to put in one file with the other printers'
+                parts = args.get("parts") or []
+                out: Dict[str, Any] = {"printer": cfgmod.backup_printer(
+                    s, __version__, model, parts) if parts else None}
+                if args.get("destinations"):
+                    out["destinations"] = cfgmod.backup_destinations(s)
+                return out
+            if how == "bundle":
+                printers = args.get("printers") or []
+                data = cfgmod.backup_file(
+                    printers, args.get("destinations"), __version__,
+                    now.isoformat(timespec="seconds"))
+                name = cfgmod.backup_file_name(printers,
+                                               now.strftime("%Y-%m-%d"))
+                via = str(args.get("via") or "download")
+                if via == "download":
+                    return {"name": name, "backup": data}
+                if via not in ("push", "email"):
+                    raise cfgmod.ConfigError("Invalid request")
+                return await self._send_file(
+                    via, name, data, "💾 pushraker settings backup",
+                    "pushraker settings backup. Not included: tokens, "
+                    "passwords, webhook URLs.",
+                    str(args.get("to") or "").strip(), "backup")
+            if how == "read":
+                return cfgmod.backup_read(args.get("backup"))
+            if how == "apply":
+                # Restore, at once: one printer's parts from a file, and/or
+                # the destinations
+                return {"notes": await self._apply_backup(
+                    args.get("printer"), args.get("parts") or [],
+                    args.get("destinations"))}
+            if how == "reset_now":
+                fresh = cfgmod.defaults(self.store.default_name,
+                                        self.store.unavailable)
+                out2, _, _ = cfgmod.reset(
+                    json.loads(json.dumps(s)), fresh, args.get("sections"))
+                return {"notes": await self._save(out2)}
+        except cfgmod.ConfigError as e:
+            raise self.server.error(str(e), 400)
         if how == "restore":
             return await self._restore_view(args.get("backup"))
         if how == "inspect":
@@ -2106,32 +2152,9 @@ class PushNotifications:
                     if k not in cfgmod.SECRET_FIELDS
                     + ("secret_for", "email_password_for", "meta")
                     and not k.startswith("has_")}
-            # Cameras this printer doesn't have (the backup is from another
-            # one): the camera chosen here stays, default and per row
-            cams = set(self.env.cameras)
-            try:
-                own = bool(self.printer.cameras())
-            except Exception:
-                own = False
-            if (data.get("camera") and data["camera"] not in cams) or (
-                    own and not data.get("camera")
-                    and not data.get("camera_none")):
-                # (Empty and not chosen as none: nothing to restore)
-                data["camera"] = self.settings.get("camera", "")
-                data["camera_none"] = bool(self.settings.get("camera_none"))
-            here_tpl = self.settings.get("templates") or {}
-            for key, tpl in (data.get("templates") or {}).items():
-                if isinstance(tpl, dict) and tpl.get("camera") \
-                        and tpl["camera"] not in cams:
-                    mine = here_tpl.get(key) if isinstance(
-                        here_tpl.get(key), dict) else {}
-                    tpl["camera"] = mine.get("camera", "")
-            # Another printer model's backup: its Printer URL is that
-            # printer's address; the one here stays (same model: restored)
-            other = cfgmod.other_model(backup,
-                                       self.printer.model(self._hostname))
-            if other:
-                data["printer_url"] = self.settings.get("printer_url", "")
+            data = self._restore_clean(
+                data, bool(cfgmod.other_model(
+                    backup, self.printer.model(self._hostname))))
             if self.store.shared is not None:
                 # Standalone: the destinations are every printer's, not
                 # one printer's backup's
@@ -2161,8 +2184,95 @@ class PushNotifications:
         self._page_meta(out)
         # Another model's backup and no Printer URL here: the page fills in
         # this printer's own web page (Printer.web_page)
-        out["meta"]["other_model"] = bool(other)
+        out["meta"]["other_model"] = bool(cfgmod.other_model(
+            backup, self.printer.model(self._hostname)))
         return {"view": out}
+
+    def _restore_clean(self, data: Dict[str, Any],
+                       other: bool) -> Dict[str, Any]:
+        """A backup's settings made to fit here: cameras this printer
+        doesn't have, and another model's Printer URL, stay as here."""
+        # Cameras this printer doesn't have (the backup is from another
+        # one): the camera chosen here stays, default and per row
+        cams = set(self.env.cameras)
+        try:
+            own = bool(self.printer.cameras())
+        except Exception:
+            own = False
+        if (data.get("camera") and data["camera"] not in cams) or (
+                own and not data.get("camera")
+                and not data.get("camera_none")):
+            # (Empty and not chosen as none: nothing to restore)
+            data["camera"] = self.settings.get("camera", "")
+            data["camera_none"] = bool(self.settings.get("camera_none"))
+        here_tpl = self.settings.get("templates") or {}
+        for key, tpl in (data.get("templates") or {}).items():
+            if isinstance(tpl, dict) and tpl.get("camera") \
+                    and tpl["camera"] not in cams:
+                mine = here_tpl.get(key) if isinstance(
+                    here_tpl.get(key), dict) else {}
+                tpl["camera"] = mine.get("camera", "")
+        # Another printer model's backup: its Printer URL is that
+        # printer's address; the one here stays (same model: restored)
+        if other:
+            data["printer_url"] = self.settings.get("printer_url", "")
+        return data
+
+    async def _apply_backup(self, printer: Any, parts: Any,
+                            dests: Any) -> List[str]:
+        """Restore now (no Save & Apply): the chosen parts of one printer
+        from a backup file onto this one, and/or the destinations. Tokens
+        and passwords stay the ones here; a restored destination with
+        none here is switched off, and the notes say so."""
+        assert self.store is not None
+        data = json.loads(json.dumps(self.settings))
+        notes: List[str] = []
+        if printer is not None:
+            if not isinstance(printer, dict) or not isinstance(
+                    printer.get("settings"), dict) or not isinstance(
+                    parts, list) or not parts or any(
+                    x not in cfgmod.BACKUP_PARTS for x in parts):
+                raise cfgmod.ConfigError("Choose what to restore")
+            src = {k: v for k, v in printer["settings"].items()
+                   if k not in cfgmod.SECRET_FIELDS + (
+                       "secret_for", "email_password_for", "meta",
+                       "destinations", "hooks")
+                   and not k.startswith("has_")}
+            for k in {k for x in parts for k in cfgmod.part_keys(src, x)}:
+                if k in src:
+                    data[k] = src[k]
+            here = self.printer.model(self._hostname)
+            theirs = str(printer.get("model") or "")
+            data = self._restore_clean(data, bool(
+                theirs and here and theirs.lower() != here.lower()))
+        if dests is not None:
+            if not isinstance(dests, list):
+                raise cfgmod.ConfigError("The backup is damaged")
+            data["destinations"] = [
+                {k: v for k, v in d.items() if k not in cfgmod.SECRET_FIELDS
+                 + cfgmod.SECRET_SCOPES} for d in dests if isinstance(d, dict)]
+        tries = [data]
+        if dests is not None:
+            # Their tokens aren't in the file: one that has none here goes
+            # in switched off
+            tries.append(dict(data, destinations=[
+                dict(d, enabled=False) for d in data["destinations"]]))
+        tries.append(dict(tries[-1], enabled=False))
+        for n, d in enumerate(tries):
+            try:
+                notes += await self._save(d)
+                if n == 1 and dests is not None:
+                    notes.append("Destinations restored switched off: "
+                                 "enter their tokens and passwords.")
+                elif n:
+                    notes.append("Notifications restored switched off: "
+                                 "a destination needs its token or "
+                                 "password.")
+                break
+            except cfgmod.ConfigError:
+                if n == len(tries) - 1:
+                    raise
+        return notes
 
     async def _ep_test(self, web_request: Any) -> Dict[str, Any]:
         """Send a test notification with the settings the page holds (not
