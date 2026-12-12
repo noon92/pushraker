@@ -994,12 +994,10 @@ Save & Apply.
 needs to fix a problem, or to add support for a printer, in one .zip:
 every log (older rotated ones too), the configuration files, the last
 file printed, Klipper's and Moonraker's state (every object's values,
-versions, print history, system info), pushraker's settings, and a check
-of which parts of the printer's API pushraker can use.
+versions, print history, system info) and pushraker's settings.
 
-Removed: passwords, tokens and keys; IP and MAC addresses; Wi-Fi names.
-What's left (file names, names, anything in the logs) can still identify
-you: check it before you send it. pushraker never sends it anywhere; it's
+Removed: passwords, tokens, keys, IP and MAC addresses, Wi-Fi names. It
+may still contain identifying information: check it before you send it. pushraker never sends it anywhere; it's
 only downloaded (Share… appears where the device can share files).
 ## Requirements
 
