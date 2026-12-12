@@ -2777,7 +2777,7 @@ async def test_missing_hardware_rows():
 
 
 async def test_mmus():
-    print("MMUs: mmus.* and event.mmu (multiACE, AFC, Happy Hare)")
+    print("MMU: mmu.* and event.mmu (multiACE, AFC, Happy Hare)")
     reset_world()
     STATE.pop("print_task_config", None)
     # The Qidi Box (Happy Hare), as the Q2 reports it
@@ -2796,10 +2796,10 @@ async def test_mmus():
     c = pn.PushNotifications(Config(server, dict(name="Q", settle_time="0.1")))
     await server.handlers["server:klippy_ready"]()
     out = await c._render_template(
-        "{{ mmus.count }}|{{ mmus.happy_hare.unit0.name }}|"
-        "{{ mmus.happy_hare.unit0.slot_count }}|"
-        "{{ mmus.happy_hare.unit0.active_slot }}|"
-        "{% for s in mmus.happy_hare.unit0.slots %}{{ s.label }}:"
+        "{{ mmu.count }}|{{ mmu.happy_hare.unit0.name }}|"
+        "{{ mmu.happy_hare.unit0.slot_count }}|"
+        "{{ mmu.happy_hare.unit0.active_slot }}|"
+        "{% for s in mmu.happy_hare.unit0.slots %}{{ s.label }}:"
         "{{ s.status }}:{{ s.material }}:{{ s.grams_left }};{% endfor %}")
     check("Happy Hare: each unit by its own name, slots from 1",
           out == "1|QIDI-0|4|2|QIDI-0 slot 1:ready:PETG:327;"
@@ -2820,9 +2820,9 @@ async def test_mmus():
     c = pn.PushNotifications(Config(server, dict(name="U", settle_time="0.1")))
     await server.handlers["server:klippy_ready"]()
     out = await c._render_template(
-        "{{ mmus.count }}|{% for u in mmus.list %}{{ u.name }}:"
-        "{{ u.slot_count }};{% endfor %}|{{ mmus.ace['1'].slots[3].status }}"
-        "|{{ mmus.ace['1'].slots[3].label }}")
+        "{{ mmu.count }}|{% for u in mmu.list %}{{ u.name }}:"
+        "{{ u.slot_count }};{% endfor %}|{{ mmu.ace['1'].slots[3].status }}"
+        "|{{ mmu.ace['1'].slots[3].label }}")
     check("multiACE: ACE 1 and 2, the slot feeding a toolhead loaded",
           out == "2|ACE 1:4;ACE 2:4;|loaded|ACE 1 slot 4", out)
     for t in list(c._tasks):
@@ -2839,7 +2839,7 @@ async def test_mmus():
     c = pn.PushNotifications(Config(server, dict(name="V", settle_time="0.1")))
     await server.handlers["server:klippy_ready"]()
     out = await c._render_template(
-        "{% for s in mmus.afc.Turtle_1.slots %}{{ s.label }}:{{ s.status }}:"
+        "{% for s in mmu.afc.Turtle_1.slots %}{{ s.label }}:{{ s.status }}:"
         "{{ s.color }}:{{ s.grams_left }};{% endfor %}")
     check("AFC: each unit, its lanes by their own names",
           out == "Turtle_1 slot lane1:ready:ff0000:500;"

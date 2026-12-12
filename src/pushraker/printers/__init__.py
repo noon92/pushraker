@@ -176,7 +176,7 @@ class Printer:
             self.rows_unavailable = tuple(
                 r for r in self.rows_unavailable if r not in afc.ROWS)
         # MMUs (plugins with mmu_units: multiACE, AFC, Happy Hare): their
-        # objects subscribed, for mmus.* and event.mmu (pushraker.mmu)
+        # objects subscribed, for mmu.* and event.mmu (pushraker.mmu)
         self.mmu_mods: List[Any] = []
         for ext_id in extensions.REGISTRY.plugin_ids():
             mod = extensions.active(ext_id, self.objects)
