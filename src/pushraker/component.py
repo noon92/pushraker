@@ -1157,7 +1157,8 @@ class PushNotifications:
                         ("status", ["GET"], self._ep_status),
                         ("hooks", ["GET", "POST"], self._ep_hooks),
                         ("backup", ["POST"], self._ep_backup),
-                        ("diagnostics", ["POST"], self._ep_diagnostics)):
+                        ("diagnostics", ["POST"], self._ep_diagnostics),
+                        ("screen", ["GET", "POST"], self._ep_screen)):
                     try:
                         self.server.register_endpoint(
                             f"{base}/{path}", methods, handler)
@@ -2036,6 +2037,70 @@ class PushNotifications:
             how, name, data, f"💾 {s['name']} settings backup",
             "pushraker settings backup. Not included: tokens, passwords, "
             "webhook URLs.", str(args.get("to") or "").strip(), "backup")
+
+    async def _ep_screen(self, web_request: Any) -> Dict[str, Any]:
+        """HelixScreen (plugins/helixscreen): whether the printer has it,
+        and whether pushraker's screen plugin is on it (GET); add or remove
+        it (POST action: add | remove), at once, only when asked."""
+        client = getattr(self.server, "client", None)
+        if client is None:
+            raise self.server.error("Needs the Moonraker connector", 400)
+
+        async def exists(path: str) -> bool:
+            try:
+                await client.http_json(
+                    "GET", "/server/files/directory?path=config/"
+                    + urllib.parse.quote(path))
+                return True
+            except Exception:
+                return False
+
+        async def state() -> Dict[str, Any]:
+            have = await exists("helixscreen")
+            mark = await client.fetch_text(
+                "/server/files/config/helixscreen/plugins/pushraker/"
+                ".installed-by-pushraker") if have else None
+            here = await exists("helixscreen/plugins/pushraker") \
+                if have else False
+            return {"helixscreen": have, "added": mark is not None,
+                    "by_hand": here and mark is None,
+                    "current": bool(mark) and mark.strip()
+                    == f"pushraker {__version__}"}
+        if web_request.get_action() == "GET":
+            return await state()
+        action = str(web_request.get_args().get("action") or "")
+        st = await state()
+        if action == "add":
+            if not st["helixscreen"]:
+                raise self.server.error("This printer has no HelixScreen", 400)
+            if st["by_hand"]:
+                raise self.server.error(
+                    "HelixScreen already has a pushraker plugin put there by "
+                    "hand: remove it first", 400)
+            reg = extensions.REGISTRY
+            if not reg.installed("helixscreen"):
+                await self.eventloop.run_in_thread(reg.install,
+                                                   "helixscreen", [])
+            mod = reg.module("helixscreen")
+            if mod is None:
+                raise self.server.error("The HelixScreen plugin couldn't be "
+                                        "downloaded", 500)
+            for rel, data in mod.files().items():
+                folder, _, name = (mod.TARGET + "/" + rel).rpartition("/")
+                await client.upload("config", name, data, folder)
+            await client.upload("config", mod.MARKER,
+                                f"pushraker {__version__}\n".encode(),
+                                mod.TARGET)
+        elif action == "remove":
+            if not st["added"]:
+                raise self.server.error("Nothing of pushraker's to remove",
+                                        400)
+            await client.http_json(
+                "DELETE", "/server/files/directory?path=config/helixscreen/"
+                "plugins/pushraker&force=true")
+        else:
+            raise self.server.error("Invalid request", 400)
+        return await state()
 
     async def _ep_diagnostics(self, web_request: Any) -> Dict[str, Any]:
         """Pushraker › About › Download diagnostics: logs, configuration,

@@ -135,6 +135,8 @@ Two ways to run it:
 - `src/pushraker/email_html.py`, `src/pushraker/discord.py` — email card,
   Discord senders
 - `src/pushraker/web/index.html` — the settings page
+- `plugins/helixscreen/screen/` — the HelixScreen screen plugin (Lua and
+  XML), added to the printer from its General tab
 - `harnesses/moonraker/pushraker.cfg` — the Klipper macro file (part of the Moonraker connector)
 - `src/pushraker/__main__.py` — `python -m pushraker install|uninstall|status`
 - `install.py` — the one-line install over SSH (standard library only; not

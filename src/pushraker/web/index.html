@@ -597,6 +597,10 @@
         <div class="nt-section">Macros<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a></div>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="mx-btn" style="display:none"></button><span class="bk-status" id="mx-status"></span></div>
         </div>
+        <div id="hx-wrap" style="display:none">
+        <div class="nt-section">Printer screen <button type="button" class="nt-i pr-info" data-info="pushraker's settings on the printer's screen: a Notifications page and a home tile. Adding puts pushraker's plugin in HelixScreen's plugins folder; then turn it on in HelixScreen: Settings › Plugins." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#on-the-printer-screen-helixscreen" target="_blank" rel="noopener">Learn more</a></div>
+        <div class="bk-row"><button type="button" class="btn btn-secondary" id="hx-btn" style="display:none"></button><span class="bk-status" id="hx-status"></span></div>
+        </div>
     </div>
     <div class="tb-panel" data-panel="dest" role="tabpanel">
         <div class="nt-section"><span id="ds-heading">Destinations</span><a class="nt-guide" id="ds-guide-link" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#destinations" target="_blank" rel="noopener">Guide</a></div>
@@ -1724,6 +1728,32 @@
     }; });
 
     // ---- print-end macros (standalone): add or remove them any time ------
+    // ---- HelixScreen: pushraker's settings on the printer's screen -------
+    // Added or removed at once, only when asked (plugins/helixscreen)
+    async function hxLoad() {
+        let st;
+        try { st = await api('/server/pushraker/screen'); } catch (e) { el('hx-wrap').style.display = 'none'; return; }
+        el('hx-wrap').style.display = st.helixscreen ? '' : 'none';
+        if (!st.helixscreen) return;
+        const b = el('hx-btn');
+        el('hx-status').textContent = st.by_hand ? 'HelixScreen already has a pushraker plugin put there by hand.' : '';
+        b.style.display = st.by_hand ? 'none' : '';
+        b.textContent = st.added ? (st.current ? 'Remove from HelixScreen' : 'Update on HelixScreen') : 'Add to HelixScreen';
+        b.onclick = async () => {
+            const remove = st.added && st.current;
+            if (remove && !await confirmDanger('⚠️ Remove from HelixScreen?', 'The printer\'s screen no longer shows pushraker\'s settings.', 'Remove')) return;
+            b.disabled = true;
+            el('hx-status').textContent = remove ? 'Removing…' : 'Adding…';
+            try {
+                await api('/server/pushraker/screen', 'POST', { action: remove ? 'remove' : 'add' });
+                el('hx-status').textContent = remove ? '✓ Removed' : '✓ Added. Turn it on in HelixScreen: Settings › Plugins.';
+            } catch (e) { el('hx-status').textContent = '⚠️ ' + e.message; }
+            b.disabled = false;
+            const keep = el('hx-status').textContent;
+            await hxLoad();
+            el('hx-status').textContent = keep;
+        };
+    }
     async function mxLoad() {
         const pid = window.PUSHRAKER_PRINTER;
         if (!pid) return;
@@ -1761,6 +1791,7 @@
         };
     }
     mxLoad();
+    hxLoad();
 
     // ---- plugins tab --------------------------------------------------------
     // Plugins (extra hardware), from /server/pushraker/extensions. On the
@@ -3991,6 +4022,7 @@
         renderDestNav();
         if (hooksWired) hookCall();
         mxLoad();
+        hxLoad();
         const tab = toTab || (kept ? kept.tab : (document.querySelector('.tb-tab.on[data-tab]') || { dataset: { tab: 'general' } }).dataset.tab);
         showTab(tab === 'dest' && !dests.length ? 'general' : tab);
         markDirty();

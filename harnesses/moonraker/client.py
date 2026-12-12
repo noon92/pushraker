@@ -59,6 +59,10 @@ class MoonrakerClient:
         # notify_* method -> handler(*params); remote method -> handler(**)
         self.notify: Dict[str, Handler] = {}
         self.remote: Dict[str, Handler] = {}
+        # Requests other programs send pushraker through Moonraker
+        # (server.extensions.request, agent "pushraker"): method ->
+        # handler(params) -> result
+        self.requests: Dict[str, Callable[[Any], Awaitable[Any]]] = {}
         # Remote methods this Moonraker doesn't have at all (its API
         # predates them, e.g. the Creality Hi's): the macros then report
         # through a console line instead
@@ -238,6 +242,11 @@ class MoonrakerClient:
                 continue
             method = data.get("method")
             params = data.get("params")
+            if "id" in data and method in self.requests:
+                asyncio.ensure_future(self._answer(ws, data["id"],
+                                                   self.requests[method],
+                                                   params))
+                continue
             if method in self.notify:
                 # In order: a later status update must never overtake an
                 # earlier one
@@ -248,6 +257,23 @@ class MoonrakerClient:
                 kw = params if isinstance(params, dict) else {}
                 asyncio.ensure_future(self._dispatch(
                     self.remote[method], [], kw))
+
+    async def _answer(self, ws: aiohttp.ClientWebSocketResponse, rid: Any,
+                      fn: Callable[[Any], Awaitable[Any]],
+                      params: Any) -> None:
+        """A request relayed by Moonraker from another program: its answer
+        (or the error) goes back with its id."""
+        try:
+            out: Dict[str, Any] = {"jsonrpc": "2.0", "id": rid,
+                                   "result": await fn(params)}
+        except Exception as e:
+            out = {"jsonrpc": "2.0", "id": rid, "error": {
+                "code": int(getattr(e, "status_code", 0) or -32000),
+                "message": str(e)}}
+        try:
+            await ws.send_json(out)
+        except Exception:
+            log.warning("[pushraker] couldn't answer a relayed request")
 
     async def _work(self, queue: "asyncio.Queue") -> None:
         while True:
@@ -329,11 +355,14 @@ class MoonrakerClient:
                 pass
             return False
 
-    async def upload(self, root: str, name: str, data: bytes) -> Any:
+    async def upload(self, root: str, name: str, data: bytes,
+                     path: str = "") -> Any:
         """A file into one of Moonraker's roots (config: printer.cfg and
-        the macro file)."""
+        the macro file), in folder `path` under it."""
         form = aiohttp.FormData()
         form.add_field("root", root)
+        if path:
+            form.add_field("path", path)
         form.add_field("file", data, filename=name,
                        content_type="application/octet-stream")
         return await self.http_json("POST", "/server/files/upload",
