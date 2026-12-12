@@ -176,6 +176,10 @@
     .rs-list small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
     .rs-list .rs-all { border-top: 1px solid #444; padding-top: 10px; }
     .rs-list label.rs-off { opacity: 0.45; cursor: default; }
+    .pr-objhead { display: flex; align-items: center; gap: 6px; }
+    .pr-mode { margin-left: auto; display: inline-flex; border: 1px solid #555; border-radius: 6px; overflow: hidden; }
+    .pr-mode button { background: none; border: none; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; text-transform: none; letter-spacing: 0; }
+    .pr-mode button.on { background: var(--accent); color: #111; }
     .rs-sub { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; }
     .bk-mrow { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 8px 0; border-top: 1px solid #333; font-size: 14px; }
     .bk-mrow small { display: block; color: var(--muted); font-size: 12px; }
@@ -1022,7 +1026,7 @@
                         <button type="button" class="pr-j" data-op=" == ">==</button><button type="button" class="pr-j" data-op=" != ">!=</button><button type="button" class="pr-j" data-op=" > ">&gt;</button><button type="button" class="pr-j" data-op=" < ">&lt;</button><button type="button" class="pr-j" data-op=" >= ">&gt;=</button><button type="button" class="pr-j" data-op=" <= ">&lt;=</button><button type="button" class="pr-j" data-op="not ">not</button><button type="button" class="pr-j" data-op=" and ">and</button><button type="button" class="pr-j" data-op=" or ">or</button><button type="button" class="pr-j" data-op=" in ">in</button><button type="button" class="pr-j" data-op=" is defined">is defined</button><button type="button" class="pr-j" data-op='""'>"string"</button>
                     </div>
                 </div>
-                <div class="pr-lbl">Objects</div>
+                <div class="pr-lbl pr-objhead">Objects <button type="button" class="nt-i pr-info" data-info="Simple: grouped by what things are (temperatures, fans, toolheads). Advanced: grouped the way a template names them (printer.*, job.*, event.*…)." aria-label="About">?</button><span class="pr-mode" role="group" aria-label="Objects view"><button type="button" data-omode="simple">Simple</button><button type="button" data-omode="advanced">Advanced</button></span></div>
                 <div class="pr-pick" id="pr-pick"><div class="pr-any">Loading the printer's objects…</div></div>
             </div>
             <div class="pr-imgwrap">
@@ -1972,7 +1976,41 @@
             LOOP_INFO.map(([k, h]) => `<div class="pr-row pr-leaf" style="padding-left:26px" data-loop="${k}"><span class="pr-ar"></span><code>${k}</code> <small>${h}</small></div>`).join('');
         box.querySelectorAll('[data-loop]').forEach(r => { r.onclick = () => insertValue(r.dataset.loop, ''); });
     }
+    // Simple (by what things are) or Advanced (by domain: printer.*,
+    // job.*...); kept in this browser
+    const OMODE_KEY = 'pushraker-objects-mode';
+    let omode = 'simple', lastCats = [];
+    try { omode = localStorage.getItem(OMODE_KEY) === 'advanced' ? 'advanced' : 'simple'; } catch (e) { /* private window */ }
+    const DOMAINS = ['printer', 'job', 'extruders', 'event', 'mmu', 'machine', 'pushraker'];
+    const DOMAIN_INFO = { printer: "Klipper's objects, as macros name them", job: 'the print job', extruders: 'every toolhead',
+        event: 'this notification', mmu: 'each MMU and its slots', machine: 'the printer itself', pushraker: "pushraker's settings and counts" };
+    function rootOf(n) {
+        if (n.expr) { const m = /^[A-Za-z_]\w*/.exec(n.expr); return m ? m[0] : ''; }
+        for (const k of n.children || []) { const r = rootOf(k); if (r) return r; }
+        return '';
+    }
+    function byDomain(cats) {
+        const out = {};
+        for (const c of cats) for (const n of c.children) {
+            const r = DOMAINS.includes(rootOf(n)) ? rootOf(n) : 'printer';
+            (out[r] = out[r] || []).push(n);
+        }
+        if (out.printer) out.printer.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+        return DOMAINS.filter(d => out[d]).map(d => ({ id: d, label: d + '.*', hint: DOMAIN_INFO[d], children: out[d] }));
+    }
+    function showOmode() {
+        document.querySelectorAll('[data-omode]').forEach(b => b.classList.toggle('on', b.dataset.omode === omode));
+    }
+    document.querySelectorAll('[data-omode]').forEach(b => b.onclick = () => {
+        omode = b.dataset.omode;
+        try { localStorage.setItem(OMODE_KEY, omode); } catch (e) { /* private window */ }
+        showOmode();
+        renderPicker(lastCats);
+    });
+    showOmode();
     function renderPicker(cats) {
+        lastCats = cats;
+        if (omode === 'advanced' && cats.length) cats = byDomain(cats);
         const pick = el('pr-pick');
         if (!cats.length) {
             pick.innerHTML = '<div class="pr-any">The printer\'s objects could not be listed (is Klipper running?). Type any <code>{{ printer.object.field }}</code>.</div>';

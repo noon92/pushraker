@@ -249,7 +249,7 @@ TITLES = {
     "filament_unknown": "🧵 {name} filament amount unknown",
     "filament_problems": "🧵 {name} filament problems on {n} toolheads",
     "filament_low": "🧵 {name} spool running low",
-    "filament_lows": "🧵 {name} spools running low on {n} toolheads",
+    "filament_lows": "🧵 {name} {n} spools running low",
     "spool_switch": "🔄 {name} switched to backup spool",
     "slot_empty": "🧵 {name} spool in MMU ran out",
 }
@@ -8189,6 +8189,42 @@ class PushNotifications:
                 parts.append(val)
         return " ".join(parts)
 
+    def _feeding(self, ch: int) -> Optional[Dict[str, Any]]:
+        """The MMU slot feeding toolhead `ch` (event.mmu's shape, its slot
+        as "slot"), or None: multiACE's head_source, AFC's loaded lane for
+        that extruder, Happy Hare's loaded gate (one extruder)."""
+        src = self._ace_head(ch)
+        if src is not None:
+            return self._mmu_event("ace", src[0] + 1, src[1] + 1)
+        afc = self.printer.afc_mod if self.printer else None
+        if afc and self._afc_lanes:
+            load = (self._status.get(afc.OBJECT) or {}).get("current_load")
+            obj = afc.lane_object(self._afc_lanes, load) if load else ""
+            ext = afc.extruder(self._status, obj) if obj else ""
+            if obj and (ext == self._ext_name(ch) or (not ext and ch == 0)):
+                return self._afc_mmu(obj)
+        if ch == 0:
+            for u in self._mmu_units():
+                if u["type"] == "happy_hare" and u["active_slot"] is not None:
+                    return mmumod.find([u], u["type"], u["id"],
+                                       u["active_slot"])
+        return None
+
+    def _low_desc(self, ch: int, name: str, sid: int,
+                  cap: Optional[int] = None) -> str:
+        """A running-low spool by where it is: its MMU slot ("QIDI-0 slot
+        2", with the toolhead when there are several), else the
+        toolhead."""
+        f = self._feeding(ch)
+        if not f or not f.get("slot"):
+            return self._desc(ch, name, sid, cap)
+        inner = ", ".join(x for x in (self._cap(name, cap),
+                                      f"spool #{sid}" if sid else "") if x)
+        where = f["slot"]["label"]
+        if len(self.printer.extruders) > 1:
+            where += f" on {self._toolhead(ch)}"
+        return f"{where} ({inner})" if inner else where
+
     def _desc(self, ch: int, name: str, sid: int,
               cap: Optional[int] = None) -> str:
         inner = ", ".join(x for x in (self._cap(name, cap),
@@ -8480,7 +8516,7 @@ class PushNotifications:
     def _low_text(self, it: Dict[str, Any], cap: Optional[int]) -> str:
         left = (f"{it['rem']:.0f} of {it['full']:.0f} g left" if it["full"]
                 else f"{it['rem']:.0f} g left")
-        lines = [f"{self._desc(it['ch'], it['name'], it['sid'], cap)}: "
+        lines = [f"{self._low_desc(it['ch'], it['name'], it['sid'], cap)}: "
                  f"{left}.",
                  self._low_need_line(it) if it["need"] else ""]
         for b in it["backups"]:
@@ -8598,7 +8634,7 @@ class PushNotifications:
         return it
 
     def _issue_text(self, it: Dict[str, Any], cap: Optional[int]) -> str:
-        desc = self._desc(it['ch'], it['name'], it['sid'], cap)
+        desc = self._low_desc(it['ch'], it['name'], it['sid'], cap)
         if it["status"] == "unknown":
             lines = [f"{desc}: amount of filament left is unknown (Spoolman "
                      f"shows {it['rem']:.0f} g). Needs ~{it['need']:.0f} g."]
@@ -8707,9 +8743,13 @@ class PushNotifications:
         """One toolhead in event.issues: the spool, what the print job
         needs, the backups the printer would refill from (in order) and
         what together they hold. label: as the notification writes it."""
+        feeding = self._feeding(it["ch"])
         return {
-            "label": self._desc(it["ch"], it["name"], it["sid"], cap),
+            "label": self._low_desc(it["ch"], it["name"], it["sid"], cap),
             "extruder": self._ext_name(it["ch"]),
+            "slot": feeding["slot"]["label"]
+            if feeding and feeding.get("slot") else None,
+            "mmu": feeding,
             "name": it["name"] or None, "spool_id": it["sid"] or None,
             "status": it["status"], "grams_left": it["rem"],
             "grams_full": it.get("full"), "grams_needed": it.get("need"),
