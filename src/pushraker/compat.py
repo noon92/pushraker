@@ -16,9 +16,10 @@ server:status_update, and the Klippy connection isn't a component.
 from __future__ import annotations
 import importlib.util
 import inspect
+import logging
 import os
 from enum import Enum
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, Optional
 
 def _common() -> Any:
     # Only when `moonraker` is a package: on a flat Moonraker the name is
@@ -193,3 +194,21 @@ def register_open(server: Any, path: str, callback: Callable[..., Any]
     if "auth_required" in params:
         kw["auth_required"] = False
     server.register_endpoint(path, ["POST"], callback, **kw)
+
+
+async def update_status(server: Any, refresh: bool) -> Optional[Dict[str, Any]]:
+    """Moonraker's update manager's version_info (what
+    /machine/update/status answers), over its API through the Moonraker
+    connector: None when Moonraker has no [update_manager]. refresh: it
+    looks for updates first (as Check for updates does)."""
+    try:
+        um = server.lookup_component("update_manager", None)
+    except Exception:
+        um = None
+    if um is None or not hasattr(um, "status"):
+        return None
+    try:
+        return await um.status(refresh)
+    except Exception as e:
+        logging.info("[pushraker] update status: %s", e)
+        return None
