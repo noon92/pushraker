@@ -235,11 +235,11 @@ TITLES = {
     "chamber_stalled": "⚠️ {name} chamber not heating",
     "chamber_fault": "⚠️ {name} chamber heater fault",
     "chamber_disconnected": "⚠️ {name} chamber heater disconnected",
-    "dryer_done": "💨 {name} {dryer} chamber {chamber} done drying",
+    "dryer_done": "💨 {name} {where} done drying",
     "dryer_fault": "⚠️ {name} {dryer} fault",
     "dryer_lost": "🔌 {name} {dryer} not responding",
     "dryer_back": "🔌 {name} {dryer} responding again",
-    "dryer_humid": "💧 {name} {dryer} chamber {chamber} humidity {humidity} %",
+    "dryer_humid": "💧 {name} {where} humidity {humidity} %",
     "error": "⚠️ {name} Error: {kind}",
     "warning": "⚠️ {name} Warning",
     "shutdown": "🛑 {name} Error: shutdown",
@@ -7152,7 +7152,8 @@ class PushNotifications:
                 self._status.setdefault(obj, {})
         self._dryers = [dryers.DryerWatch(a) for a in dryers.find(objs)]
         for w in self._dryers:
-            self._status.setdefault(w.adapter.object, {})
+            for obj in dryers.subscriptions(w.adapter):
+                self._status.setdefault(obj, {})
         try:
             status = await kapis.subscribe_objects(self._with_printer_fields(
                 dict({"print_stats": ["state", "filename", "info",
@@ -7176,8 +7177,8 @@ class PushNotifications:
                      **{f: None for f in self._feeds},
                      **{r: ["filament_detected", "enabled"]
                         for r in self._runout_sensors},
-                     **{w.adapter.object: list(w.adapter.fields)
-                        for w in self._dryers},
+                     **{o: f for w in self._dryers
+                        for o, f in dryers.subscriptions(w.adapter).items()},
                      **chamber)),
                 *((self._on_status_update,) if self._status_cb else ()),
                 default={})
@@ -7196,7 +7197,8 @@ class PushNotifications:
         self._track_filament_change()
         # What the dryers say now isn't news (their first reading)
         for w in self._dryers:
-            w.update(self._status[w.adapter.object], self.dryer_humidity)
+            w.update(dryers.reading(w.adapter, self._status),
+                     self.dryer_humidity)
         self._feed_state.clear()
         for obj in self._feeds:
             self._track_feed(obj, self._status[obj])
@@ -7397,7 +7399,7 @@ class PushNotifications:
                 o in data for o in self._afc_lanes)):
             self._track_afc()
         for w in self._dryers:
-            if w.adapter.object in data:
+            if any(o in data for o in dryers.subscriptions(w.adapter)):
                 self._track_dryer(w)
         if self._job_active and self._ch:
             self._track_chamber()
@@ -9250,7 +9252,7 @@ class PushNotifications:
         """A dryer's status changed: drying done, a new fault, humidity
         over the limit, the connection lost (after dryers.LOST_WAIT) and
         back."""
-        st = self._status.get(w.adapter.object) or {}
+        st = dryers.reading(w.adapter, self._status)
         gen = w.offline_gen
         events = w.update(st, self.dryer_humidity)
         if w.offline_gen != gen and "dryer_lost" in self.rows:
@@ -9282,26 +9284,29 @@ class PushNotifications:
             if info.get(k) is not None:
                 event[k] = info[k]
         reading = self._dryer_reading(info)
+        # A dryer with one chamber (the Qidi Box's): no chamber said
+        where = f"{name} chamber {chamber}" if chamber else name
         if kind == "done":
+            text = (f"Chamber {chamber}" + (f": {reading}" if reading
+                                            else "") if chamber else reading)
             await self._send(
-                "dryer_done", self._title("dryer_done", dryer=name,
-                                          chamber=chamber),
-                f"Chamber {chamber}" + (f": {reading}" if reading else "")
-                + ".", event=event)
+                "dryer_done", self._title("dryer_done", where=where),
+                text + "." if text else "", event=event)
         elif kind == "fault":
             fault, code = info.get("fault") or "fault", \
                 info.get("fault_code") or ""
             event.update(fault=fault, fault_code=code)
             await self._send(
                 "dryer_fault", self._title("dryer_fault", dryer=name),
-                f"Chamber {chamber}: {fault}" + (f" ({code})" if code
-                                                  else "") + ".",
+                (f"Chamber {chamber}: {fault}" if chamber
+                 else fault[:1].upper() + fault[1:])
+                + (f" ({code})" if code else "") + ".",
                 event=event)
         elif kind == "humid":
             event["limit"] = round(self.dryer_humidity)
             await self._send(
                 "dryer_humid", self._title(
-                    "dryer_humid", dryer=name, chamber=chamber,
+                    "dryer_humid", where=where,
                     humidity=f"{info['humidity']:.0f}"),
                 f"At or over the {self.dryer_humidity:.0f} % limit, not "
                 "drying.", event=event)
@@ -9318,7 +9323,7 @@ class PushNotifications:
         if not w.still_offline(gen) or "dryer_lost" not in self.rows:
             return
         w.lost_sent = True
-        why = w.adapter.error(self._status.get(w.adapter.object) or {})
+        why = w.adapter.error(dryers.reading(w.adapter, self._status))
         name = w.adapter.name
         event: Dict[str, Any] = {"dryer": name, "kind": "lost",
                                  "seconds": round(dryers.LOST_WAIT)}

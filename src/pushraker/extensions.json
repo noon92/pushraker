@@ -131,6 +131,24 @@
    "url": "https://github.com/ArmoredTurtle/AFC-Klipper-Add-On"
   },
   {
+   "description": "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high.",
+   "files": {
+    "__init__.py": "56291d005586f0afc1ca9bc75fc73f76ab76735233b668a10860f3e64e9a18fb",
+    "plugin.json": "af5e1dbc97fe852f38d94d7dc21b1f77fe52f50f82f09db74780aba169265afe"
+   },
+   "id": "ff_vds",
+   "kind": "plugin",
+   "match": {
+    "objects_all": [
+     "ff_vds"
+    ]
+   },
+   "name": "Flashforge VDS",
+   "rows": [],
+   "size": 3121,
+   "url": "https://github.com/DIEHARDave/ff-vds"
+  },
+  {
    "description": "A notification when a print stopped by a power cut can be resumed.",
    "files": {
     "__init__.py": "9d4125e4decee1a53d2a87bfe2f0e8f524f057be82ccd8876f8103d12b1c3889",
@@ -155,10 +173,10 @@
    "size": 4512
   },
   {
-   "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots in notifications.",
+   "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "files": {
-    "__init__.py": "3e487794a930fedd7df76d2621d2f5cda60dc3955e34ba8651d0b5e9833a3802",
-    "plugin.json": "14a62d7bfdcdd5da41d02a65142be955f51d55ceb7e532ff7c9407c9e59c4c98"
+    "__init__.py": "aaff3a7a18626b4a816c452753aab4e1e08ddd9fe3dddb34f9dc28bc3a04c1b7",
+    "plugin.json": "a286887dbe3fa98277fed59b0d8b1d6998ab67f5ad04da7bf09c5b5239832215"
    },
    "id": "happy_hare",
    "kind": "plugin",
@@ -170,7 +188,7 @@
    },
    "name": "Happy Hare",
    "rows": [],
-   "size": 3501,
+   "size": 7262,
    "url": "https://github.com/moggieuk/Happy-Hare"
   }
  ],

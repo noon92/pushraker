@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
 """Happy Hare (https://github.com/moggieuk/Happy-Hare): its units and
-gates as MMUs (pushraker.mmu).
+gates as MMUs (pushraker.mmu), and a unit's dryer for the Dryer
+notifications (pushraker.dryers; the Qidi Box has one).
 
 mmu_machine says what the units are (unit_0: name unit0, display_name
 QIDI-0, vendor, num_gates, first_gate); the mmu object has one list per
@@ -15,7 +16,8 @@ users count them (Happy Hare's own gate 0 is slot 1)."""
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Sequence
+import re
+from typing import Any, Dict, List, Optional, Sequence
 
 from pushraker import mmu
 
@@ -79,3 +81,82 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
         out.append(mmu.unit(MMU_TYPE, str(u.get("name") or key[5:]), name,
                             str(u.get("vendor") or ""), slots))
     return out
+
+
+# ---- the unit's dryer (the Qidi Box's): the Dryer notifications ----------
+# Happy Hare with filament heaters: mmu.drying (one entry per unit: its
+# temp, time, humidity_target... while drying, else null) and
+# mmu.drying_state (per gate: "active", then "complete" when it ended by
+# itself, "" before). The unit's heater (mmu_machine's filament_heater,
+# heater_generic unitN_heater) and its environment sensor (unitN_Env:
+# humidity) give the readings.
+HUMIDITY = ("aht10 ", "aht20 ", "bme280 ", "htu21d ", "sht3x ", "sht4x ")
+
+
+class Dryer:
+    """One Happy Hare unit's dryer (pushraker.dryers' adapter): one
+    chamber (no chamber name), always connected (it is the MMU)."""
+    object = "mmu"
+    fields = ["drying", "drying_state"]
+
+    def __init__(self, index: int, unit: str, heater: str, env: str) -> None:
+        self.index, self.unit, self.heater, self.env = index, unit, heater, env
+        self.name = unit
+        self.objects: Dict[str, Any] = {"mmu": list(self.fields),
+                                        "mmu_machine": None,
+                                        heater: ["temperature", "target"]}
+        if env:
+            self.objects[env] = ["temperature", "humidity"]
+
+    def view(self, status: Dict[str, Any]) -> Dict[str, Any]:
+        m = status.get("mmu") or {}
+        u = (status.get("mmu_machine") or {}).get(f"unit_{self.index}") or {}
+        # Its own name once Happy Hare says it (QIDI-0)
+        self.name = str(u.get("display_name") or u.get("name") or self.unit)
+        first = int(u.get("first_gate") or 0)
+        n = int(u.get("num_gates") or 0)
+        states = list(m.get("drying_state") or [])
+        states = states[first:first + n] if n else states
+        dry = _at(m.get("drying"), self.index)
+        return {"states": [str(x or "") for x in states],
+                "drying": dry if isinstance(dry, dict) else None,
+                "heater": status.get(self.heater) or {},
+                "env": status.get(self.env) or {} if self.env else {}}
+
+    def chambers(self, st: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+        states = [x for x in st.get("states") or [] if x]
+        drying = bool(st.get("drying")) or "active" in states
+        env, heater = st.get("env") or {}, st.get("heater") or {}
+        temp = heater.get("temperature")
+        if temp is None:
+            temp = env.get("temperature")
+        hum = env.get("humidity")
+        return {"": {"drying": drying, "paused": False, "minutes": None,
+                     "temperature": float(temp) if temp is not None else None,
+                     "humidity": float(hum) if hum is not None else None,
+                     "faults": [],
+                     "finished": bool(states)
+                     and all(x == "complete" for x in states)}}
+
+    def connected(self, st: Dict[str, Any]) -> Optional[bool]:
+        return True
+
+    def error(self, st: Dict[str, Any]) -> str:
+        return ""
+
+
+def dryer_adapters(objects: Sequence[str]) -> List[Any]:
+    """A dryer per unit with a heater of its own (heater_generic
+    unitN_heater; the Qidi Box's), with its humidity sensor (…unitN_Env)."""
+    if "mmu" not in objects:
+        return []
+    out = []
+    for o in objects:
+        m = re.fullmatch(r"heater_generic ((unit(\d+))_heater)", o)
+        if not m:
+            continue
+        unit, idx = m.group(2), int(m.group(3))
+        env = next((x for x in objects if x.startswith(HUMIDITY)
+                    and x.split(" ", 1)[1].lower() == f"{unit}_env"), "")
+        out.append(Dryer(idx, unit, o, env))
+    return sorted(out, key=lambda d: d.index)
