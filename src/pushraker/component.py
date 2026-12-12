@@ -1236,9 +1236,12 @@ class PushNotifications:
         for rid in list(ROW_IDS) + customs:
             image = ""
             dests: List[Destination] = []
-            for key, email in ((rid, False), (f"{rid}_email", True),
-                               (f"{rid}_webhook", False)):
-                value = opts.get(key)
+            # Each destination a line of its own ("<image>, <url>")
+            for key, email, value in (
+                    (k, e, line) for k, e in (
+                        (rid, False), (f"{rid}_email", True),
+                        (f"{rid}_webhook", False))
+                    for line in (opts.get(k) or "").split("\n")):
                 if not value:
                     continue
                 kind, _, url = value.partition(",")
@@ -1266,7 +1269,8 @@ class PushNotifications:
                 image = image or kind
                 dests.append(Destination(channel, ap, email))
                 if key == rid:
-                    push_base[rid] = url
+                    push_base[rid] = "\n".join(
+                        x for x in (push_base.get(rid), url) if x)
             if dests:
                 rows[rid] = (image, dests)
         self.rows = rows
@@ -1284,8 +1288,9 @@ class PushNotifications:
         self.console_mode: str = get("console", "all")
         # Print-by-object: Print complete for each object, or once
         self.complete_objects: str = get("complete_objects", "each")
-        # A row's push address at another priority, for a template that
-        # sets its own ({% set priority = "max" %}): "<row>@<priority>"
+        # A row's push addresses (one a line, a push destination each) at
+        # another priority, for a template that sets its own ({% set
+        # priority = "max" %}): "<row>@<priority>"
         self.priority_urls: Dict[str, str] = {
             k: v for k, v in opts.items() if "@" in k and v}
         # ...and each row's own (for a topic a template or the editor sets)
@@ -1542,7 +1547,7 @@ class PushNotifications:
                 s = cfgmod.import_ini(self.import_settings[0],
                                       self.import_settings[1], sec[0], sec[1],
                                       name=self.store.default_name)
-                if s["enabled"] or s["server"] or s["secret"]:
+                if s["enabled"] or s["destinations"]:
                     logging.info("[pushraker] settings moved over "
                                  "from %s [%s]", *self.import_settings)
                     return s
@@ -1850,11 +1855,8 @@ class PushNotifications:
         s = cfgmod.validate(data, self.settings, self.env)
         notes: List[str] = []
         if s["enabled"]:
-            for lookup in (cfgmod.telegram_find_chat,
-                           cfgmod.discord_find_user):
-                line = await self.eventloop.run_in_thread(lookup, s)
-                if line:
-                    notes.append(line)
+            notes += await self.eventloop.run_in_thread(
+                cfgmod.dest_lookups, s)
         try:
             opts = cfgmod.render_options(s, self.env)
         except ValueError as e:
@@ -1864,14 +1866,15 @@ class PushNotifications:
                 continue
             if key in ROW_IDS or key.endswith(("_email", "_webhook")) \
                     or key.startswith(("macro_", "custom_")):
-                url = value.split(",", 1)[1].strip()
-                if not apprise.Apprise().add(url):
-                    what = ("email" if key.endswith("_email") else
-                            "webhook" if key.endswith("_webhook") else
-                            "push service")
-                    raise cfgmod.ConfigError(
-                        f"The {what} settings don't make a valid address; "
-                        "check them (server, user name, addresses)")
+                if all(apprise.Apprise().add(line.split(",", 1)[1].strip())
+                       for line in value.split("\n") if "," in line):
+                    continue
+                what = ("email" if key.endswith("_email") else
+                        "webhook" if key.endswith("_webhook") else
+                        "push service")
+                raise cfgmod.ConfigError(
+                    f"The {what} settings don't make a valid address; "
+                    "check them (server, user name, addresses)")
         try:
             self.store.save(s)
         except cfgmod.SecretsNotRestored as e:
@@ -1884,9 +1887,10 @@ class PushNotifications:
         self._apply_options(opts)
         await self._push_hooks()
         await self._mainsail_link()
-        if cfgmod.push_configured(s) and s["provider"] == "gotify":
-            notes.append("Text only: picture attachments not supported by "
-                         "Gotify.")
+        for v in cfgmod.push_views(s):
+            if v["provider"] == "gotify":
+                notes.append(f"{v['dest_name']}: text only (Gotify doesn't "
+                             "take pictures).")
         if cfgmod.configured(s) and s["camera"] and \
                 not cfgmod.camera(s, self.env):
             notes.append(f'No webcam named "{s["camera"]}" in Moonraker; '
@@ -2024,15 +2028,19 @@ class PushNotifications:
         s = self.settings
         now = datetime.datetime.now(self.tz)
         targets = cfgmod.backup_targets(s)
-        on = dict(s, enabled=True, push_enabled=True, email_enabled=True)
+        dest = {d["id"]: d for d in s.get("destinations") or []}
         if how == "push":
             if targets["push"]:
                 raise self.server.error(targets["push"], 400)
+            on = cfgmod.view(dict(s, enabled=True),
+                             dict(dest[targets["push_dest"]], enabled=True))
             url = cfgmod.row_url(on, "test", "default", self.env)
             what = targets["push_label"]
         else:
             if targets["email"]:
                 raise self.server.error(targets["email"], 400)
+            on = cfgmod.view(dict(s, enabled=True),
+                             dict(dest[targets["email_dest"]], enabled=True))
             if not cfgmod.RX_EMAIL.fullmatch(to):
                 raise self.server.error("Enter an email address to send "
                                         f"the {what_kind} to", 400)
@@ -2106,25 +2114,28 @@ class PushNotifications:
                                        self.printer.model(self._hostname))
             if other:
                 data["printer_url"] = self.settings.get("printer_url", "")
+            if self.store.shared is not None:
+                # Standalone: the destinations are every printer's, not
+                # one printer's backup's
+                data.pop("destinations", None)
             off = dict(data, enabled=False)
-            bare = dict(self.settings, secret_for="", email_password_for="",
-                        **{k: "" for k in cfgmod.SECRET_FIELDS})
             s = None
-            # Last: its push service without a token here (none, or the
-            # one here is for another host): the page asks for it on saving
-            for d, cur in ((data, self.settings), (off, self.settings),
-                           (off, bare),
-                           (dict(off, push_enabled=False), bare)):
+            # Last: its destinations off (one whose token isn't here, or is
+            # for another host): the page asks for them on saving
+            tries = [data, off]
+            if isinstance(off.get("destinations"), list):
+                tries.append(dict(off, destinations=[
+                    dict(x, enabled=False) for x in off["destinations"]
+                    if isinstance(x, dict)]))
+            for n, d in enumerate(tries):
                 try:
-                    s = cfgmod.validate(d, cur, self.env)
+                    s = cfgmod.validate(d, self.settings, self.env)
                     break
                 except cfgmod.ConfigError:
-                    if d.get("push_enabled", True) is False and cur is bare:
+                    if n == len(tries) - 1:
                         raise
             assert s is not None
             s["enabled"] = bool(data.get("enabled", s["enabled"]))
-            s["push_enabled"] = bool(data.get("push_enabled",
-                                              s["push_enabled"]))
         except cfgmod.ConfigError as e:
             raise self.server.error(f"Can't restore this backup: {e}", 400)
         out = cfgmod.public_view(s, self.env, self._busy(), __version__)
@@ -2141,12 +2152,17 @@ class PushNotifications:
         assert self.store is not None
         data = dict(web_request.get_args())
         data["enabled"] = True
+        # One destination (its tab's Send Test), on or off; else every one
+        # that's on
+        only = str(data.pop("dest", "") or "")
+        if only and isinstance(data.get("destinations"), list):
+            data["destinations"] = [
+                dict(d, enabled=True) for d in data["destinations"]
+                if isinstance(d, dict) and d.get("id") == only]
         await self._refresh()
         try:
             s = cfgmod.validate(data, self.settings, self.env)
-            for lookup in (cfgmod.telegram_find_chat,
-                           cfgmod.discord_find_user):
-                await self.eventloop.run_in_thread(lookup, s)
+            await self.eventloop.run_in_thread(cfgmod.dest_lookups, s)
             return await self._run_test(s)
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
@@ -2158,41 +2174,41 @@ class PushNotifications:
         body = "Test notification from pushraker."
         dests: List[Tuple[str, str, Optional[str]]] = []
         btns = cfgmod.links(s, "test", env)
-        if cfgmod.push_configured(s):
-            target = {"ntfy": f"{s['server']}/{s['topic']}",
-                      "gotify": s["gotify_server"],
+        for v in cfgmod.push_views(s):
+            target = {"ntfy": f"{v['server']}/{v['topic']}",
+                      "gotify": v["gotify_server"],
                       "pushover": "Pushover",
-                      "telegram": f"Telegram chat {s['telegram_chat']}",
+                      "telegram": f"Telegram chat {v['telegram_chat']}",
                       "discord": "the Discord channel",
-                      "discord_dm": f"Discord user {s['discord_user']}"}[
-                          s["provider"]]
+                      "discord_dm": f"Discord user {v['discord_user']}"}[
+                          v["provider"]]
+            if target != v["dest_name"]:
+                target = f"{v['dest_name']} ({target})"
             text = body
-            if s["provider"] == "telegram":
+            if v["provider"] == "telegram":
                 text = body + "\n \n" + " · ".join(
                     f'<a href="{html.escape(u)}">{html.escape(t)}</a>'
                     for t, u in btns)
-            elif s["provider"] in ("discord", "discord_dm") and discord:
+            elif v["provider"] in ("discord", "discord_dm") and discord:
                 text = body + "\n\n" + " · ".join(
                     discord.link(t, u) for t, u in btns)
-            elif s["provider"] == "gotify":
+            elif v["provider"] == "gotify":
                 text = body + "\n\n" + " · ".join(
                     f"[{t}]({u})" for t, u in btns)
+                lines.append(f"{v['dest_name']}: text only (Gotify doesn't "
+                             "take pictures).")
             # Max priority: the test must come through however the phone's
             # notification settings treat lower priorities
-            dests.append((target, cfgmod.row_url(s, "test", "max", env),
+            dests.append((target, cfgmod.row_url(v, "test", "max", env),
                           text.strip()))
-        if cfgmod.email_configured(s):
-            dests.append((f"email ({s['email_to']}) via {s['email_host']}",
-                          cfgmod.email_url(s), None))
-        if cfgmod.webhook_configured(s):
-            dests.append(("the webhook", cfgmod.webhook_url(s, "test", env),
+        for v in cfgmod.email_views(s):
+            dests.append((f"{v['dest_name']} ({v['email_to']}) via "
+                          f"{v['email_host']}", cfgmod.email_url(v), None))
+        for v in cfgmod.webhook_views(s):
+            dests.append((v["dest_name"], cfgmod.webhook_url(v, "test", env),
                           body))
         if not dests:
-            raise cfgmod.ConfigError(
-                "Set up a push service, email or a webhook first")
-        if cfgmod.push_configured(s) and s["provider"] == "gotify":
-            lines.append("Text only: picture attachments not supported by "
-                         "Gotify.")
+            raise cfgmod.ConfigError("No destinations set up")
         cam = cfgmod.camera(s, env)
         path = None
         problem: Optional[str] = None     # the camera's line (error, age)
@@ -4468,27 +4484,32 @@ class PushNotifications:
         url = url or base
         if not url:
             return dests
+        # One address a push destination, in their order
+        urls = url.split("\n")
         if topic:
-            moved = cfgmod.with_topic(url, topic)
-            if moved is None:
-                logging.info("[pushraker] %s: topic %r isn't one this "
-                             "service takes; sent to the default", rid,
+            moved = [cfgmod.with_topic(u, topic) for u in urls]
+            if None in moved:
+                logging.info("[pushraker] %s: topic %r isn't one every "
+                             "service takes; those send to their own", rid,
                              topic)
-            else:
-                url = moved
-        if url == base:
+            urls = [m or u for m, u in zip(moved, urls)]
+        if "\n".join(urls) == base:
             return dests
-        ap = apprise.Apprise()
-        if not ap.add(url):
+        push = [d for d in dests if not d.email and d.channel != "webhook"]
+        if len(urls) != len(push):
             return dests
-        for srv in ap:
-            srv.socket_read_timeout = max(srv.socket_read_timeout,
-                                          SEND_READ_TIMEOUT)
-            srv.socket_connect_timeout = max(srv.socket_connect_timeout,
-                                             SEND_CONNECT_TIMEOUT)
-        return [Destination(d.channel, ap, d.email)
-                if not d.email and d.channel != "webhook" else d
-                for d in dests]
+        swap: Dict[int, Destination] = {}
+        for d, u in zip(push, urls):
+            ap = apprise.Apprise()
+            if not ap.add(u):
+                continue
+            for srv in ap:
+                srv.socket_read_timeout = max(srv.socket_read_timeout,
+                                              SEND_READ_TIMEOUT)
+                srv.socket_connect_timeout = max(
+                    srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
+            swap[id(d)] = Destination(d.channel, ap, d.email)
+        return [swap.get(id(d), d) for d in dests]
 
     @staticmethod
     def _outcomes(rid: str, dests: List[Destination],
@@ -5927,20 +5948,20 @@ class PushNotifications:
                 return f(s)
             except (KeyError, TypeError):
                 return default
+        pv, ev = safe(cfgmod.push_views, []), safe(cfgmod.email_views, [])
         out.update({
             "enabled": on,
             "version": __version__,
             "started": {"": self._time_values(self._boot_at)["clock"],
                         "ago": int(now - self._boot_at)},
-            "push": {"enabled": on and bool(s.get("push_enabled"))
-                     and safe(cfgmod.push_configured, False),
+            # The first push and email destinations that are on
+            "push": {"enabled": on and bool(pv),
                      "service": cfgmod.PROVIDER_LABELS.get(
-                         s.get("provider") or "") or None,
-                     "server": s.get("server") or None,
-                     "topic": s.get("topic") or None},
-            "email": {"enabled": on and safe(cfgmod.email_configured,
-                                             False),
-                      "to": safe(cfgmod.recipients, [])},
+                         pv[0]["provider"]) if pv else None,
+                     "server": (pv[0]["server"] or None) if pv else None,
+                     "topic": (pv[0]["topic"] or None) if pv else None},
+            "email": {"enabled": on and bool(ev),
+                      "to": cfgmod.recipients(ev[0]) if ev else []},
             "last": dict({"": last, "name": last},
                          **sent(last_st, "pushraker.last"))
             if last else None,
@@ -6103,8 +6124,9 @@ class PushNotifications:
         read any topic, so it can't send the printer's details elsewhere."""
         sets = dict(sets)
         st = self.settings or {}
-        if sets.get("topic") and st.get("provider") == "ntfy" and \
-                cfgmod.is_public(str(st.get("server") or "")):
+        if sets.get("topic") and any(
+                d["type"] == "ntfy" and cfgmod.is_public(str(d["server"]))
+                for d in st.get("destinations") or []):
             logging.warning("[pushraker] ⚠️ %s: topic %r not used: on the "
                             "public ntfy server G-code can't choose the "
                             "topic", what, sets.pop("topic"))
