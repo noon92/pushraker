@@ -8,7 +8,7 @@ websocket), from the printer itself (127.0.0.1) and from the network?
 
 Run it on the printer, over SSH:
 
-  python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/architecture/tools/api_check.py').read())"
+  python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/architecture/harnesses/moonraker/api_check.py').read())"
 
 or from another computer: python3 api_check.py <printer's IP>[:port]
 
@@ -33,8 +33,12 @@ REPORT = "/tmp/pushraker-api-check.txt"
 lines = []
 
 
+QUIET = False      # in pushraker's diagnostics: collected, not printed
+
+
 def out(s=""):
-    print(s)
+    if not QUIET:
+        print(s)
     lines.append(s)
 
 
@@ -374,4 +378,5 @@ def main():
         pass
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -180,6 +180,8 @@
     .pr-mode { margin-left: auto; display: inline-flex; border: 1px solid #555; border-radius: 6px; overflow: hidden; }
     .pr-mode button { background: none; border: none; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; text-transform: none; letter-spacing: 0; }
     .pr-mode button.on { background: var(--accent); color: #111; }
+    .ab-p { font-size: 14px; line-height: 1.55; margin: 0 0 10px; }
+    .ab-list { font-size: 14px; line-height: 1.6; margin: 0 0 10px 18px; padding: 0; }
     .rs-sub { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; }
     .bk-mrow { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 8px 0; border-top: 1px solid #333; font-size: 14px; }
     .bk-mrow small { display: block; color: var(--muted); font-size: 12px; }
@@ -519,7 +521,7 @@
 <div class="tb-shell">
     <nav class="tb-nav" id="tb-nav" aria-label="Settings">
         <div class="tb-navin" id="tb-navin" role="tablist">
-            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button><button type="button" class="tb-tab" role="tab" data-tab="backup">Backup &amp; Reset</button></div></div>
+            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button><button type="button" class="tb-tab" role="tab" data-tab="backup">Backup &amp; Reset</button><button type="button" class="tb-tab" role="tab" data-tab="about">About</button></div></div>
             <button type="button" class="tb-tab" role="tab" data-tab="general">General</button>
             <div class="tb-acc tb-dests here open" id="ds-acc"><a class="tb-acc-head" href="#" id="ds-head">Destinations</a><div class="tb-acc-body" id="ds-body"></div></div>
             <button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button>
@@ -884,6 +886,25 @@
         </div>
         <div class="nt-section" style="margin-top:24px">Reset<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#reset" target="_blank" rel="noopener">Guide</a></div>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="rs-open">Reset…</button><span class="bk-status" id="rs-status"></span></div>
+    </div>
+    <div class="tb-panel" data-panel="about" role="tabpanel">
+        <div class="nt-section">About</div>
+        <p class="ab-p"><b>pushraker</b> <span id="ab-ver"></span> · <a href="https://github.com/noon92/pushraker" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">Guide</a></p>
+        <p class="ab-p">Free software under the <a href="https://github.com/noon92/pushraker/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License</a>, version 3 or later.</p>
+        <div class="nt-section" style="margin-top:24px">No warranty</div>
+        <p class="ab-p">pushraker comes with no warranty. You use it at your own risk: its authors aren't responsible for damage to your printer or anything else, failed prints, or notifications that don't arrive. Don't rely on it for safety.</p>
+        <div class="nt-section" style="margin-top:24px">Diagnostics<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">Guide</a></div>
+        <p class="ab-p">Everything a developer needs to fix a problem or add support for <span class="ab-pname">this printer</span>, in one file for you to send.</p>
+        <ul class="ab-list">
+            <li><b>Logs:</b> all of them, older ones too</li>
+            <li><b>Configuration files</b></li>
+            <li><b>The last file printed</b></li>
+            <li><b>The printer's state:</b> every Klipper value, versions, print history, system info</li>
+            <li><b>pushraker's settings</b>, and a check of what works on this printer</li>
+        </ul>
+        <p class="ab-p">Removed: passwords, tokens and keys; IP and MAC addresses; Wi-Fi names.</p>
+        <p class="ab-p bk-red">⚠️ What's left (file names, names, anything in the logs) can still identify you. Check it before you send it to anyone.</p>
+        <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><button type="button" class="btn btn-secondary" id="ab-share" style="display:none">Share…</button><span class="bk-status" id="ab-status"></span></div>
     </div>
     <div class="tb-panel" data-panel="plugins" role="tabpanel">
         <div class="nt-section">Plugins<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
@@ -1629,7 +1650,7 @@
         // Plugins are global: under Pushraker, not under a printer; so are
         // the destinations (every printer sends to them)
         const destAcc = el('ds-acc');
-        const pkAcc = el('pk-acc'), bkTab = pkAcc.querySelector('[data-tab="backup"]');
+        const pkAcc = el('pk-acc'), bkTab = pkAcc.querySelector('[data-tab="backup"]'), abTab = pkAcc.querySelector('[data-tab="about"]');
         const tabs = [...navin.querySelectorAll('.tb-tab')].filter(t => !pkAcc.contains(t) && !destAcc.contains(t));
         navin.textContent = '';
         // Pushraker: an accordion like the printers' (Printers, Plugins:
@@ -1653,7 +1674,7 @@
             return a;
         };
         pbody.append(saTab('Printers', 'printers', '/'), saTab('Plugins', 'hm-plugins', '/#plugins'));
-        pbody.append(bkTab);
+        pbody.append(bkTab, abTab);
         pacc.append(phead, pbody);
         if (/^#(backup|printers|plugins)$/.test(location.hash)) pacc.classList.add('open');
         navin.append(pacc);
@@ -3533,6 +3554,8 @@
         state = data;
         savedState = data;
         el('pr-version').textContent = data.meta.version ? `pushraker ${data.meta.version}` : '';
+        el('ab-ver').textContent = data.meta.version || '';
+        document.querySelectorAll('.ab-pname').forEach(x => { x.textContent = data.name || 'this printer'; });
         el('nt-enabled').checked = data.enabled;
         // The destinations: each its own copy; the form shows one at a time
         // Standalone: this printer's address (the host's, saved there)
@@ -4264,6 +4287,37 @@
             bkFile();
         }
     };
+    // About › Diagnostics: made by this printer's pushraker, downloaded
+    // here (and shared through the device, where it can); never sent
+    let abFile = null;
+    el('ab-diag').onclick = async () => {
+        const b = el('ab-diag');
+        if (b.disabled) return;
+        b.disabled = true;
+        el('ab-share').style.display = 'none';
+        el('ab-status').textContent = 'Gathering… (this can take a minute)';
+        try {
+            const d = await api('/server/pushraker/diagnostics', 'POST', {});
+            const bin = atob(d.data), bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const blob = new Blob([bytes], { type: 'application/zip' });
+            abFile = new File([blob], d.name, { type: 'application/zip' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = d.name;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            el('ab-status').textContent = `✓ Downloaded ${d.name} (${(d.size / 1048576).toFixed(1)} MB)`;
+            try { if (navigator.canShare && navigator.canShare({ files: [abFile] })) el('ab-share').style.display = ''; } catch (e) { /* no sharing here */ }
+        } catch (e) {
+            el('ab-status').textContent = '⚠️ ' + e.message;
+        } finally { b.disabled = false; }
+    };
+    el('ab-share').onclick = async () => {
+        if (!abFile) return;
+        try { await navigator.share({ files: [abFile], title: abFile.name }); } catch (e) { /* cancelled */ }
+    };
+
     // After Restore or Reset: what happened to each printer; OK reloads
     // the page (this printer's settings may have changed under it)
     function bkDone(title, lines) {
