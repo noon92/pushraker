@@ -1835,6 +1835,14 @@ class PushNotifications:
         # Off the printer: the printer's own address, for Fill in (this
         # page's address is the machine pushraker runs on, not the printer)
         out["meta"]["printer_host"] = "" if self._on_printer else self._host
+        # Hardware this printer has, whose plugin isn't installed (removed,
+        # or not downloaded): the page suggests it
+        try:
+            out["meta"]["plugin_suggest"] = extensions.REGISTRY.suggested(
+                list(self.printer.objects), self._on_printer) \
+                if self.printer is not None else []
+        except Exception:
+            out["meta"]["plugin_suggest"] = []
 
     async def _refresh(self) -> None:
         """Before answering the page: pick up a hand edit (and apply it,
@@ -2044,7 +2052,9 @@ class PushNotifications:
         it (POST action: add | remove), at once, only when asked."""
         client = getattr(self.server, "client", None)
         if client is None:
-            raise self.server.error("Needs the Moonraker connector", 400)
+            # Without the Moonraker connector: nothing to offer
+            return {"helixscreen": False, "added": False, "by_hand": False,
+                    "current": False}
 
         async def exists(path: str) -> bool:
             try:
