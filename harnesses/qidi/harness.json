@@ -1,0 +1,12 @@
+{
+  "id": "qidi",
+  "name": "Qidi Q2",
+  "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare).",
+  "match": {
+    "objects_all": [
+      "multi_color_controller",
+      "load_cell_probe"
+    ]
+  },
+  "connector": "moonraker"
+}
