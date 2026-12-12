@@ -230,7 +230,9 @@ def drop_section(conf: str, section: str, owner: str) -> bool:
 
 
 def macro_file() -> str:
-    return os.path.join(os.path.dirname(__file__), "klipper", KLIPPER_INCLUDE)
+    # The Moonraker connector's (harnesses/moonraker/pushraker.cfg)
+    from . import extensions
+    return extensions.REGISTRY.macro_file()
 
 
 def components_dir(a: argparse.Namespace) -> str:

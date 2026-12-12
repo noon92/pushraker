@@ -107,9 +107,12 @@ instead of these rules.
   buttons, like "Notifications are disabled".
 - Save & Apply runs in one console window and ends with a short report of
   what worked and what didn't, per item.
-- Each printer's settings are their own page with their own Save & Apply
-  (for now: one save across several printers was considered and left for
-  later).
+- **One Save & Apply for everything** (decided 12 Dec): on standalone,
+  the Pushraker tabs (printers, plugins, port, password) are on every
+  printer's page, and another printer opens without leaving the page.
+  Every printer's unsaved changes are kept; "Unsaved changes (U1 Martha,
+  Pushraker)" names them; Save & Apply saves them all, each line of the
+  report naming its printer; Discard changes discards them all.
 - **Anything destructive** (remove, delete, reset, discard, leaving with
   unsaved changes, overwriting on import):
   - a modal (never the browser's `confirm()`/`alert()`/"Leave site?"

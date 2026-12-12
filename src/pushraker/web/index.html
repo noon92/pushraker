@@ -1086,6 +1086,7 @@
     <div class="pr-modal-box">
         <h3 id="pr-danger-title"></h3>
         <p id="pr-danger-text"></p>
+        <div id="pr-danger-extra"></div>
         <div class="pr-buttons">
             <button type="button" class="btn btn-discard" id="pr-danger-yes" disabled></button>
             <button type="button" class="btn btn-keep" id="pr-danger-no">Keep</button>
@@ -1214,11 +1215,13 @@
     // ---- small modal ----------------------------------------------------
     // Anything destructive: ⚠️, and a red button that works after 5
     // seconds; Keep has the focus (docs/design.md)
-    function confirmDanger(title, text, yesLabel) {
+    function confirmDanger(title, text, yesLabel, extra) {
         return new Promise(resolve => {
             const box = el('pr-danger'), yes = el('pr-danger-yes'), no = el('pr-danger-no');
             el('pr-danger-title').textContent = title;
             el('pr-danger-text').textContent = text;
+            el('pr-danger-extra').textContent = '';
+            if (extra) el('pr-danger-extra').append(extra);
             let left = 5, timer = null;
             const tick = () => {
                 yes.disabled = left > 0;
@@ -1258,15 +1261,16 @@
     let queued = [];
     function queue(item) { queued.push(item); markDirty(); }
     function unqueue(item) { queued = queued.filter(q => q !== item); markDirty(); }
-    async function runQueued(say) {
-        const todo = queued;
-        queued = [];
+    async function runQueued(say, at, list) {
+        const todo = list || queued;
+        if (!list) queued = [];
+        const call = (path, body) => apiAt(at || '', path, 'POST', body);
         let ok = true;
         for (const q of todo) {
             try {
-                if (q.kind === 'hook-del') { await api('/server/pushraker/hooks', 'POST', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
+                if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
                 else if (q.kind === 'plugin') {
-                    const d = await api('/server/pushraker/extensions', 'POST', q.action === 'repo' ? { action: 'repo', url: q.id } : { action: q.action, id: q.id });
+                    const d = await call('/server/pushraker/extensions', q.action === 'repo' ? { action: 'repo', url: q.id } : { action: q.action, id: q.id });
                     if (d.error) throw new Error(d.error);
                     say(`${q.action === 'remove' ? 'Removed' : q.action === 'repo' ? 'Added' : 'Installed'} ${q.name} (takes effect when the printer restarts)`);
                 }
@@ -1599,6 +1603,18 @@
         const panel = bad && bad.closest('.tb-panel');
         if (panel && panel.style.display === 'none') showTab(panel.dataset.panel);
     }
+    // Standalone: each printer's accordion, and the one body of tabs
+    let saBody = null;
+    const saAccs = {};
+    function saPlace(id) {
+        if (!saBody) return;
+        for (const [pid, acc] of Object.entries(saAccs)) {
+            const here = pid === id;
+            acc.classList.toggle('here', here);
+            acc.classList.toggle('open', here);
+            if (here) acc.append(saBody);
+        }
+    }
     // Standalone (pushraker off the printer): the tab list is Pushraker
     // (the printers page) on top, then every printer alphabetically, each
     // opening its own tabs; this printer's are its own, open
@@ -1623,30 +1639,34 @@
         phead.onclick = e => { if (matchMedia('(min-width: 701px)').matches) { e.preventDefault(); pacc.classList.toggle('open'); } };
         const pbody = document.createElement('div');
         pbody.className = 'tb-acc-body';
-        for (const [t, href] of [['Printers', '/'], ['Plugins', '/#plugins']]) {
-            const a = document.createElement('a');
+        const EMB = !!window.PUSHRAKER_EMBED;
+        const saTab = (t, tab, href) => {
+            let a;
+            if (EMB) { a = document.createElement('button'); a.type = 'button'; a.setAttribute('role', 'tab'); a.dataset.tab = tab; }
+            else { a = document.createElement('a'); a.href = href; }
             a.className = 'tb-tab';
-            a.href = href;
             a.textContent = t;
-            pbody.append(a);
-        }
+            return a;
+        };
+        pbody.append(saTab('Printers', 'printers', '/'), saTab('Plugins', 'hm-plugins', '/#plugins'));
         pbody.append(bkTab);
         pacc.append(phead, pbody);
-        if (location.hash === '#backup') pacc.classList.add('open');
+        if (/^#(backup|printers|plugins)$/.test(location.hash)) pacc.classList.add('open');
         navin.append(pacc);
-        // On a phone, Pushraker is one tab in the bar
-        const home = document.createElement('a');
-        home.className = 'tb-tab tb-home';
-        home.href = '/';
-        home.textContent = 'Pushraker';
-        // ...and Backup & Reset next to it
-        const bkPhone = bkTab.cloneNode(true);
-        bkPhone.classList.add('tb-phone');
-        navin.append(home, bkPhone, destAcc);
+        // On a phone, Pushraker's tabs are in the bar
+        const phone = [...pbody.children].map(t => { const c = t.cloneNode(true); c.classList.add('tb-phone'); return c; });
+        if (EMB) phone[0].textContent = 'Pushraker';
+        navin.append(...phone, destAcc);
         const label = document.createElement('div');
         label.className = 'tb-label';
         label.textContent = 'Printers';
         navin.append(label);
+        // One body of tabs, in the open printer's accordion; another
+        // printer's opens on this page (switchPrinter), its unsaved changes
+        // and this one's kept for one Save & Apply
+        saBody = document.createElement('div');
+        saBody.className = 'tb-acc-body';
+        tabs.forEach(t => saBody.append(t));
         for (const p of [...all].sort((a, b) => a.name.localeCompare(b.name))) {
             const acc = document.createElement('div');
             acc.className = 'tb-acc';
@@ -1654,19 +1674,22 @@
             head.className = 'tb-acc-head';
             head.textContent = p.name;
             head.href = `/p/${encodeURIComponent(p.id)}/`;
+            head.onclick = e => {
+                e.preventDefault();
+                if (p.id === window.PUSHRAKER_PRINTER) acc.classList.toggle('open');
+                else switchPrinter(p.id);
+            };
             acc.append(head);
-            if (p.id === window.PUSHRAKER_PRINTER) {
-                acc.classList.add('open', 'here');
-                head.onclick = e => { e.preventDefault(); acc.classList.toggle('open'); };
-                const body = document.createElement('div');
-                body.className = 'tb-acc-body';
-                tabs.forEach(t => body.append(t));
-                acc.append(body);
-            }
+            saAccs[p.id] = acc;
             navin.append(acc);
         }
+        saPlace(window.PUSHRAKER_PRINTER);
     })();
-    document.querySelectorAll('.tb-tab[data-tab]').forEach(b => { b.onclick = () => { showTab(b.dataset.tab); if (b.dataset.tab === 'plugins') loadPlugins(); }; });
+    document.querySelectorAll('.tb-tab[data-tab]').forEach(b => { b.onclick = () => {
+        showTab(b.dataset.tab);
+        if (b.dataset.tab === 'plugins') loadPlugins();
+        if (b.dataset.tab === 'hm-plugins' && window.PushrakerHome) window.PushrakerHome.loadPlugins();
+    }; });
 
     // ---- print-end macros (standalone): add or remove them any time ------
     async function mxLoad() {
@@ -1802,7 +1825,9 @@
         } catch (e) { /* private window */ }
         if (fresh) first = 'general';
         // From the Pushraker page's Backup & Reset link (standalone)
-        if (location.hash === '#backup') { first = 'backup'; history.replaceState(null, '', location.pathname); }
+        const hashTab = { '#backup': 'backup', '#printers': 'printers', '#plugins': 'hm-plugins' }[location.hash];
+        if (hashTab && document.querySelector(`.tb-panel[data-panel="${hashTab}"]`)) { first = hashTab; history.replaceState(null, '', location.pathname); }
+        if (first === 'hm-plugins' && window.PushrakerHome) window.PushrakerHome.loadPlugins();
         showTab(first);
         if (first === 'plugins') loadPlugins();
         if (fresh) {
@@ -3500,12 +3525,7 @@
                     o.selected = p.id === window.PUSHRAKER_PRINTER;
                     sel.append(o);
                 }
-                sel.onchange = async () => {
-                    const to = `/p/${encodeURIComponent(sel.value)}/`;
-                    if (dirty() && !(await confirmDiscard())) { sel.value = window.PUSHRAKER_PRINTER; return; }
-                    closing = true;
-                    location.href = to;
-                };
+                sel.onchange = () => switchPrinter(sel.value);
                 // On a desktop the tab list switches printers: the name
                 // plain there, the switch on phones
                 const plain = document.createElement('span');
@@ -3812,7 +3832,8 @@
         if (msg) { msg.textContent = bad ? '⚠️ ' + bad : ''; msg.style.display = bad ? '' : 'none'; }
         return !bad;
     }
-    const LIVE = 'input[type="number"][min][max], #nt-name';
+    // (Not the Pushraker panels' own fields: they check their own)
+    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]), #nt-name';
     document.addEventListener('input', e => {
         if (e.target.matches && e.target.matches(LIVE) && !e.target.closest('.pr-modal')) liveCheck(e.target);
     });
@@ -3821,16 +3842,109 @@
             .map(liveCheck).every(Boolean);
     }
 
+    // ---- several printers on one page (standalone) ----------------------
+    // Another printer opens here without a page load: this one's unsaved
+    // page is kept (ctxs), and Save & Apply saves every printer changed
+    const ctxs = {};
+    const printerName = id => {
+        if (id === 'pushraker') return 'Pushraker';
+        if (!id || id === window.PUSHRAKER_PRINTER) return (state && (el('nt-name').value || state.name)) || '';
+        const c = ctxs[id];
+        const p = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === id);
+        return (c && (c.page.name || c.server.name)) || (p && p.name) || id;
+    };
+    // A control's place in the page, to find it again after a redraw
+    function nodePath(n) {
+        const root = el('nt-root'), p = [];
+        while (n && n !== root) { if (!n.parentNode) return null; p.unshift([...n.parentNode.children].indexOf(n)); n = n.parentNode; }
+        return n ? p : null;
+    }
+    function nodeAt(p) {
+        let n = el('nt-root');
+        for (const i of p) { n = n && n.children[i]; }
+        return n || null;
+    }
+    // Any printer's pushraker (standalone: each its own address)
+    async function apiAt(id, path, method, body) {
+        if (!id || id === window.PUSHRAKER_PRINTER) return api(path, method, body);
+        const headers = body ? { 'Content-Type': 'application/json' } : {};
+        const r = await fetch(`/p/${encodeURIComponent(id)}${path}`, { method: method || 'GET', headers, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+        let d = null;
+        try { d = JSON.parse(await r.text()); } catch (e) { d = null; }
+        if (!r.ok) throw new Error(d && d.error && d.error.message ? d.error.message : `HTTP ${r.status}`);
+        return d ? d.result : null;
+    }
+    let switching = false;
+    // For the Pushraker panels (standalone/home.html, embedded)
+    window.PushrakerPage = { confirmDanger: (...a) => confirmDanger(...a), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
+    async function switchPrinter(id, toTab) {
+        if (id === window.PUSHRAKER_PRINTER) { if (toTab) showTab(toTab); return; }
+        if (switching || !state) return;
+        switching = true;
+        const from = window.PUSHRAKER_PRINTER;
+        const live = dests;
+        // This printer's page as it is, to come back to
+        storeDest();
+        ctxs[from] = {
+            server: savedState, page: collect(false), saved, savedTpl, savedCustoms,
+            customs, queued,
+            snap: [...fieldSnap].filter(([c]) => c.isConnected).map(([c, v]) => [nodePath(c), v]).filter(x => x[0]),
+            tab: (document.querySelector('.tb-tab.on[data-tab]') || {}).dataset ? document.querySelector('.tb-tab.on[data-tab]').dataset.tab : 'general'
+        };
+        const kept = ctxs[id];
+        let data = null;
+        if (!kept) {
+            busy(true, 'Loading…');
+            try { data = await apiAt(id, '/server/pushraker/config'); }
+            catch (e) { busy(false); delete ctxs[from]; switching = false; showError(`${printerName(id)}: ${e.message}`); return; }
+            busy(false);
+        }
+        window.PUSHRAKER_PRINTER = id;
+        base = `/p/${encodeURIComponent(id)}`;
+        history.replaceState(null, '', `/p/${encodeURIComponent(id)}/`);
+        saPlace(id);
+        hooks = null;
+        for (const k of Object.keys(imgCache)) delete imgCache[k];
+        if (kept) {
+            delete ctxs[id];
+            render(Object.assign({}, kept.server, kept.page, { meta: kept.server.meta, destinations: live }));
+            saved = kept.saved; savedTpl = kept.savedTpl; savedCustoms = kept.savedCustoms; savedState = kept.server;
+            customs = kept.customs; renderCustomRows();
+            queued = kept.queued;
+            fieldSnap = new Map(kept.snap.map(([p, v]) => [nodeAt(p), v]).filter(x => x[0]));
+        } else {
+            render(data);
+            queued = [];
+        }
+        // The destinations are every printer's: as they are on the page
+        dests = live;
+        loadDest(curDest());
+        renderDestNav();
+        if (hooksWired) hookCall();
+        mxLoad();
+        const tab = toTab || (kept ? kept.tab : (document.querySelector('.tb-tab.on[data-tab]') || { dataset: { tab: 'general' } }).dataset.tab);
+        showTab(tab === 'dest' && !dests.length ? 'general' : tab);
+        markDirty();
+        switching = false;
+    }
+
     async function save() {
         showError('');
         let payload;
-        if (!liveCheckAll()) {
+        // Pushraker's own changes (standalone: printers, plugins, port,
+        // password), this printer's, and every other printer's kept
+        const H = window.PushrakerHome;
+        const home = !!(H && H.anyChange());
+        const gone = H ? H.removing() : new Set();
+        const me = window.PUSHRAKER_PRINTER || '';
+        const meDirty = !gone.has(me) && (queued.length > 0 || JSON.stringify(collect(false)) !== saved);
+        if (meDirty && !liveCheckAll()) {
             runStart('Save & Apply', 'Checking the settings…');
             showConsole(['!! ⚠️ Not saved.', '!! A setting outlined in red can\'t be used: it says what it must be. Change it, then save again.']);
             runEnd('Not saved', false);
             return;
         }
-        const bad = badTopics();
+        const bad = meDirty ? badTopics() : [];
         if (bad.length) {
             runStart('Save & Apply', 'Checking the settings…');
             showConsole([
@@ -3841,45 +3955,88 @@
             runEnd('Not saved', false);
             return;
         }
-        try { payload = collect(true); } catch (e) { showError(e.message); return; }
+        try { payload = collect(meDirty); } catch (e) { showError(e.message); return; }
+        // This printer, then every other one with changes (the same
+        // destinations for all: they're shared)
+        const jobs = meDirty ? [{ id: me, payload, queued }] : [];
+        for (const [id, c] of Object.entries(ctxs)) {
+            if (gone.has(id)) continue;
+            const p = Object.assign({}, c.page, { destinations: payload.destinations });
+            if (c.queued.length || JSON.stringify(p) !== c.saved) jobs.push({ id, payload: p, queued: c.queued });
+        }
+        if (!home && !jobs.length) return;
+        if (home && !await H.ready(showError)) return;
+        const many = jobs.length > 1 || home;
         busy(true, 'Saving…');
         runStart('Save & Apply', 'Saving...');
-        const address = payload._address;
-        delete payload._address;
-        try {
-            // Standalone, a new address: the printer must answer there
-            const me = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === window.PUSHRAKER_PRINTER);
-            if (me && address !== undefined && address !== (me.address || '')) {
-                const r = await fetch(`/api/printers/${encodeURIComponent(me.id)}/address`, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ address }), credentials: 'same-origin' });
-                const d = await r.json().catch(() => ({}));
-                if (!r.ok) throw new Error((d.error && d.error.message) || `HTTP ${r.status}`);
-                me.address = d.address || address;
-                await new Promise(res => setTimeout(res, 1500));   // reconnecting
-            }
-            const data = await api('/server/pushraker/config', 'POST', payload);
-            const lines = ['Settings saved and applied.'].concat(data.notes || []);
-            render(data);
-            let ok = true;
-            if (queued.length) {
+        const lines = [];
+        let ok = true, after = null;
+        if (home) {
+            const repH = (cls, html) => {
+                const t = html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/^[✓✗] /, '');
+                if (cls === 'err') ok = false;
+                lines.push(cls === 'err' ? '!! ' + t : t);
                 showConsole(lines);
-                ok = await runQueued(l => { lines.push(l); showConsole(lines); });
-            }
-            showConsole(lines);
-            markDirty();
-            el('pr-status').textContent = ok ? 'Saved and applied' : 'Saved, with errors';
-            runEnd(ok ? 'Done' : 'Saved, with errors (see above)', ok);
-        } catch (e) {
-            showConsole(['!! ' + e.message]);
-            el('pr-status').textContent = '';
-            runEnd('Not saved', false);
-            // "<destination>: why": that destination's tab
-            const d = dests.find(x => !x._removed && x.name && e.message.startsWith(x.name + ': '));
-            if (d) openDest(d.id);
-        } finally {
-            busy(false);
+            };
+            // The report's lines (the add job's own lines show while it runs)
+            const r = await H.apply(() => {}, repH, l => showConsole(lines.concat(l)));
+            // Printers added or removed, or a new port: the page again
+            if (r.moveTo) after = `${location.protocol}//${location.hostname}:${r.moveTo}/`;
+            else if (r.changed) after = gone.has(me) ? '/' : location.pathname;
         }
+        for (const job of jobs) {
+            const name = printerName(job.id);
+            const say = l => { lines.push(many && !l.startsWith('!! ') ? `${name}: ${l}` : l); showConsole(lines); };
+            const address = job.payload._address;
+            const body = Object.assign({}, job.payload);
+            delete body._address;
+            try {
+                // Standalone, a new address: the printer must answer there
+                const pr = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === job.id);
+                if (pr && address !== undefined && address !== (pr.address || '')) {
+                    const r = await fetch(`/api/printers/${encodeURIComponent(pr.id)}/address`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ address }), credentials: 'same-origin' });
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error((d.error && d.error.message) || `HTTP ${r.status}`);
+                    pr.address = d.address || address;
+                    await new Promise(res => setTimeout(res, 1500));   // reconnecting
+                }
+                const data = await apiAt(job.id, '/server/pushraker/config', 'POST', body);
+                say('Settings saved and applied.');
+                // Renamed: the tab list says so at once
+                const pn = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === job.id);
+                if (pn && data.name) {
+                    pn.name = data.name;
+                    if (saAccs[job.id]) saAccs[job.id].querySelector('.tb-acc-head').textContent = data.name;
+                }
+                (data.notes || []).forEach(say);
+                if (job.id === me) render(data);
+                else delete ctxs[job.id];
+                if (job.queued.length) {
+                    const left = await runQueued(say, job.id, job.queued);
+                    ok = ok && left;
+                }
+                if (job.id === me) queued = [];
+            } catch (e) {
+                ok = false;
+                say(`!! ${many ? name + ': ' : ''}${e.message}`);
+                if (job.id === me) {
+                    // "<destination>: why": that destination's tab
+                    const d = dests.find(x => !x._removed && x.name && e.message.startsWith(x.name + ': '));
+                    if (d) openDest(d.id);
+                }
+            }
+        }
+        showConsole(lines);
+        if (H && !after) H.reload();
+        if (after) {
+            el('pr-run-close').onclick = () => { closing = true; location.href = after; };
+        }
+        markDirty();
+        el('pr-status').textContent = ok ? 'Saved and applied' : (lines.some(l => !l.startsWith('!! ')) ? 'Saved, with errors' : '');
+        runEnd(ok ? 'Done' : (lines.some(l => !l.startsWith('!! ')) ? 'Saved, with errors (see above)' : 'Not saved'), ok);
+        busy(false);
     }
 
     // Every destination that's on, or one (its tab's Send Test)
@@ -4442,11 +4599,25 @@
     // Discard changes: back to the last saved settings, on this page.
     // Only with unsaved changes (the button is greyed out otherwise)
     let closing = false;
-    const dirty = () => !!state && (queued.length > 0 || JSON.stringify(collect(false)) !== saved);
+    const dirty = () => !!state && dirtyPrinters().length > 0;
+    // The printers with unsaved changes (this one, and others kept)
+    function dirtyPrinters() {
+        if (!state) return [];
+        const page = collect(false), out = [];
+        if (window.PushrakerHome && window.PushrakerHome.anyChange()) out.push('pushraker');
+        if (queued.length > 0 || JSON.stringify(page) !== saved) out.push(window.PUSHRAKER_PRINTER || '');
+        for (const [id, c] of Object.entries(ctxs)) {
+            if (c.queued.length || JSON.stringify(Object.assign({}, c.page, { destinations: page.destinations })) !== c.saved) out.push(id);
+        }
+        return out;
+    }
     const markDirty = () => {
-        const d = dirty();
+        const which = dirtyPrinters(), d = which.length > 0;
         el('pr-close').disabled = !d;
         el('pr-unsaved').style.display = d ? '' : 'none';
+        const names = which.map(printerName).filter(Boolean);
+        const several = Object.keys(ctxs).length || which.includes('pushraker');
+        el('pr-unsaved').textContent = 'Unsaved changes' + (several && names.length ? ` (${names.join(', ')})` : '');
         markChanged(); renderTopicWarning();
     };
     document.addEventListener('input', markDirty);
@@ -4483,6 +4654,8 @@
     el('pr-close').onclick = async () => {
         if (!dirty() || !(await confirmDiscard())) return;
         queued = [];
+        for (const k of Object.keys(ctxs)) delete ctxs[k];
+        if (window.PushrakerHome) window.PushrakerHome.discard();
         render(savedState || state);
         drawHooks(); if (pxLoaded) pxRender(pxLast);
         markDirty();

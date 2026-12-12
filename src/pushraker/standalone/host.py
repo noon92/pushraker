@@ -78,7 +78,6 @@ MACRO_FILE = "pushraker.cfg"
 INCLUDE = f"[include {MACRO_FILE}]"
 SAVE_CONFIG = "#*# <---------------------- SAVE_CONFIG"
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MACROS = os.path.join(PKG, "klipper", MACRO_FILE)
 # The file's first line once added here (the rest is the package's)
 MACRO_HEAD = "# Added by pushraker"
 # A macro of pushraker's own: Klipper has it when the macros are in
@@ -155,6 +154,13 @@ class Printer:
         self.component = PushNotifications(mr.Config(self.shim, {
             "name": conf.get("name") or self.id}))
 
+    def display_name(self) -> str:
+        """The name the user gave it: its Printer name setting once its
+        settings are loaded (renamed on its General tab), else the name it
+        was added with."""
+        s = getattr(self.component, "settings", None) or {}
+        return str(s.get("name") or self.conf.get("name") or self.id)
+
     def start(self) -> None:
         self.client.start()
 
@@ -172,7 +178,7 @@ class Printer:
             # Kept, so removing it while it's offline still knows
             self.conf["detected"] = key
             self.host.save()
-        return {"id": self.id, "name": self.conf.get("name") or self.id,
+        return {"id": self.id, "name": self.display_name(),
                 "url": self.conf["url"],
                 "login": bool(self.conf.get("api_key")
                               or self.conf.get("username")),
@@ -385,7 +391,7 @@ class Host:
     # -- the Klipper macros (with the user's consent only) --
 
     async def macro_status(self, p: Printer) -> Dict[str, Any]:
-        with open(MACROS, encoding="utf-8") as f:
+        with open(extensions.REGISTRY.macro_file(), encoding="utf-8") as f:
             ours = f.read()
         theirs = await p.client.fetch_text(
             "/server/files/config/" + MACRO_FILE)
@@ -413,7 +419,7 @@ class Host:
         """Put pushraker.cfg in the printer's config folder and include it
         from printer.cfg (before SAVE_CONFIG's block). Only ever called
         from the button the user pressed after reading what it adds."""
-        with open(MACROS, encoding="utf-8") as f:
+        with open(extensions.REGISTRY.macro_file(), encoding="utf-8") as f:
             ours = f.read()
         st = await self.macro_status(p)
         if st["elsewhere"]:
@@ -556,6 +562,12 @@ class Host:
         return p
 
     async def h_index(self, request: web.Request) -> web.Response:
+        # With printers, the Pushraker tabs are in every printer's page (one
+        # Save & Apply for everything): the first one's, at Printers
+        if self.printers:
+            first = sorted(self.printers.values(), key=lambda x: str(
+                x.display_name()).lower())[0]
+            raise web.HTTPFound(f"/p/{first.id}/#printers")
         return web.Response(text=INDEX_HTML, content_type="text/html")
 
     async def h_login_page(self, request: web.Request) -> web.Response:
@@ -953,7 +965,7 @@ class Host:
 
     async def h_macros_text(self, request: web.Request) -> web.Response:
         """What installing the macros adds (shown before asking)."""
-        with open(MACROS, encoding="utf-8") as f:
+        with open(extensions.REGISTRY.macro_file(), encoding="utf-8") as f:
             return web.json_response({"macros": f.read(),
                                       "include": INCLUDE})
 
@@ -969,7 +981,7 @@ class Host:
                 continue
             man = reg.manifest(x["id"]) or {}
             users = sorted(
-                p.conf.get("name") or p.id for p in self.printers.values()
+                p.display_name() for p in self.printers.values()
                 if extensions.matches(man, list(p.component.printer.objects),
                                       False)
                 or p.harness() == x["id"])
@@ -1061,11 +1073,18 @@ class Host:
         boot = "<script>window.PUSHRAKER_BASE=%s;window.PUSHRAKER_PRINTER=%s;"\
                "window.PUSHRAKER_PRINTERS=%s;</script>" % (
                    js(f"/p/{p.id}"), js(p.id),
-                   js([{"id": x.id, "name": x.conf.get("name") or x.id,
+                   js([{"id": x.id, "name": x.display_name(),
                         "address": scan.address_of(x.conf["url"])}
                        for x in self.printers.values()]))
-        page = page.replace("</head>", boot + "</head>", 1) \
+        boot += "<script>window.PUSHRAKER_EMBED=true;</script>"
+        page = page.replace("</head>", boot + _HOME_STYLE + "</head>", 1) \
             if "</head>" in page else boot + page
+        # The Pushraker panels with the printer's tabs, their script after
+        # the page's (it uses window.PushrakerPage)
+        page = page.replace('<div class="tb-main nt-body">',
+                            '<div class="tb-main nt-body">' + _HOME_PANELS, 1)
+        i = page.rindex("</body>")
+        page = page[:i] + _HOME_MODALS + _HOME_SCRIPT + page[i:]
         return web.Response(text=page, content_type="text/html")
 
     async def h_system_info(self, request: web.Request) -> web.Response:
@@ -1188,6 +1207,16 @@ with open(os.path.join(_HERE, "..", "web", "index.html"),
           encoding="utf-8") as _f:
     _page = _f.read()
 _STYLE = _page[_page.index("<style>"):_page.index("</style>") + 8]
+# The Pushraker panels (printers, plugins, port, password) in every
+# printer's page, so one Save & Apply covers them and every printer
+_HOME_STYLE = INDEX_HTML[INDEX_HTML.index("<style>"):
+                         INDEX_HTML.index("</style>") + 8]
+_HOME_PANELS = INDEX_HTML[INDEX_HTML.index("<!--panels-->"):
+                          INDEX_HTML.index("<!--/panels-->")]
+_HOME_MODALS = INDEX_HTML[INDEX_HTML.index("<!--modals-->"):
+                          INDEX_HTML.index("<!--/modals-->")]
+_s = INDEX_HTML.rindex("<script>")
+_HOME_SCRIPT = INDEX_HTML[_s:INDEX_HTML.index("</script>", _s) + 9]
 INDEX_HTML = INDEX_HTML.replace("<!--icon-->", ICON_LINK, 1).replace(
     "<!--styles: the printer settings page's own, put in by the host (one "
     "look everywhere, docs/design.md)-->", _STYLE, 1)

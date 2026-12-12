@@ -135,7 +135,7 @@ Two ways to run it:
 - `src/pushraker/email_html.py`, `src/pushraker/discord.py` — email card,
   Discord senders
 - `src/pushraker/web/index.html` — the settings page
-- `src/pushraker/klipper/pushraker.cfg` — the Klipper macro file
+- `harnesses/moonraker/pushraker.cfg` — the Klipper macro file (part of the Moonraker connector)
 - `src/pushraker/__main__.py` — `python -m pushraker install|uninstall|status`
 - `install.py` — the one-line install over SSH (standard library only; not
   part of the package)

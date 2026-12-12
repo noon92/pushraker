@@ -296,7 +296,7 @@ CHAMBER_WAIT_MIN = 30.
 DRAGONBREATH = "dragonbreath"
 # The settings file is re-read this often for edits made by hand
 SETTINGS_POLL = 20.
-# The Klipper macro holding what the print hooks do (klipper/pushraker.cfg)
+# The Klipper macro holding what the print hooks do (harnesses/moonraker/pushraker.cfg)
 HOOKS_MACRO = "_NTFY_HOOKS"
 ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
 SNAPSHOT_TIMEOUT = 5.
@@ -1733,7 +1733,7 @@ class PushNotifications:
 
     async def _push_hooks(self) -> None:
         """Tell the Klipper print hooks what to do (SET_GCODE_VARIABLE on
-        _NTFY_HOOKS, see klipper/pushraker.cfg): 0 nothing, 1 report, 2
+        _NTFY_HOOKS, see harnesses/moonraker/pushraker.cfg): 0 nothing, 1 report, 2
         lift for the snapshot and report. Nothing to do when the macro
         file isn't included."""
         if self.store is None or not self._ready_once:
