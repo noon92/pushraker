@@ -24,7 +24,7 @@ import jinja2
 from jinja2 import nodes
 
 # pushraker's own roots (printer.* is Klipper's: any object it has)
-OWN_ROOTS = ("job", "extruders", "event", "machine", "pushraker")
+OWN_ROOTS = ("job", "extruders", "event", "machine", "mmus", "pushraker")
 ROOTS = ("printer",) + OWN_ROOTS
 _ENV = jinja2.Environment(extensions=["jinja2.ext.loopcontrols"])
 

@@ -95,7 +95,8 @@ def run_tests():
     print("Harnesses and plugins (pushraker.extensions)")
     cat = ex.load_catalog()
     check("the catalogue lists the official ones",
-          {"snapmaker_u1", "creality", "afc", "firmware_recovery"}
+          {"snapmaker_u1", "creality", "afc", "firmware_recovery", "ace",
+           "happy_hare", "qidi"}
           <= set(cat), sorted(cat))
     check("each with every file's checksum",
           all(e["files"] and all(len(h) == 64 for h in e["files"].values())
@@ -125,7 +126,8 @@ def run_tests():
           reg.wanted(voron))
     q2 = ["print_stats", "extruder", "multi_color_controller",
           "load_cell_probe", "mmu", "mmu_machine"]
-    check("a Qidi Q2 needs the Qidi harness", reg.wanted(q2) == ["qidi"],
+    check("a Qidi Q2 needs the Qidi harness and the Happy Hare plugin",
+          reg.wanted(q2) == ["qidi", "happy_hare"],
           reg.wanted(q2))
     check("a plain printer needs nothing",
           reg.wanted(["print_stats", "extruder"]) == [])
