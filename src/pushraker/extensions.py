@@ -240,6 +240,12 @@ class Registry:
                 out[ext_id] = man
         return out
 
+    def plugin_ids(self) -> List[str]:
+        """Every plugin's id, official and third-party."""
+        return sorted({i for i, e in self.catalog.items()
+                       if e.get("kind") == "plugin"}
+                      | set(self.third_party()))
+
     def macro_file(self) -> str:
         """The print-end macros (pushraker.cfg) for a Klipper printer: a
         file of the Moonraker connector's, which is downloaded first when

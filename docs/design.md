@@ -110,8 +110,8 @@ instead of these rules.
 - **One Save & Apply for everything** (decided 12 Dec): on standalone,
   the Pushraker tabs (printers, plugins, port, password) are on every
   printer's page, and another printer opens without leaving the page.
-  Every printer's unsaved changes are kept; "Unsaved changes (U1 Martha,
-  Pushraker)" names them; Save & Apply saves them all, each line of the
+  Every printer's unsaved changes are kept (just "Unsaved changes", no
+  names); Save & Apply saves them all, each line of the
   report naming its printer; Discard changes discards them all.
 - **Anything destructive** (remove, delete, reset, discard, leaving with
   unsaved changes, overwriting on import):

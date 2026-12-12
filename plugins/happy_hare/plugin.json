@@ -1,0 +1,12 @@
+{
+  "id": "happy_hare",
+  "name": "Happy Hare",
+  "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots in notifications.",
+  "match": {
+    "objects_all": [
+      "mmu",
+      "mmu_machine"
+    ]
+  },
+  "url": "https://github.com/moggieuk/Happy-Hare"
+}

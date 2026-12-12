@@ -76,6 +76,8 @@ from typing import (
 
 import apprise
 
+from . import mmu as mmumod
+
 try:
     from . import images
 except Exception as e:      # no Pillow: Spoolman notifications without images
@@ -2513,6 +2515,7 @@ class PushNotifications:
                                                   current),
                 "event": ev,
                 "machine": self._machine(),
+                "mmus": self._mmus(),
                 "pushraker": self._pushraker_view()}
 
     # event.time: when the notification was set off, in its time zone;
@@ -2649,6 +2652,19 @@ class PushNotifications:
                 out.append(d)
             return out
         return self._live_view(look, branch, items, "extruders")
+
+    def _mmu_units(self) -> List[Dict[str, Any]]:
+        return self.printer.mmu_units(self._status) \
+            if self.printer is not None else []
+
+    def _mmus(self) -> Dict[str, Any]:
+        """mmus.*: every MMU by type and its own identifier (pushraker.mmu)."""
+        return mmumod.values(self._mmu_units())
+
+    def _mmu_event(self, type_: str, id_: Any, number: Any = None
+                   ) -> Optional[Dict[str, Any]]:
+        """event.mmu: the MMU an event is about, with that slot."""
+        return mmumod.find(self._mmu_units(), type_, id_, number)
 
     def _machine(self) -> Dict[str, Any]:
         import socket
@@ -3465,6 +3481,11 @@ class PushNotifications:
             "info": "pushraker's settings, and what each notification sent "
             "since pushraker started (Moonraker restarting resets them).",
             "guide": "pushraker-values", "children": self._pushraker_tree()})
+        mm = self._mmus()
+        if mm["count"]:
+            cats.insert(len(cats) - 1, {
+                "id": "mmus", "label": "🎛️ MMUs", "guide": "mmus",
+                "children": self._value_tree("mmus", jj.prune(mm))})
         cats.insert(len(cats) - 1, {"id": "machine", "label": "🖥️ Machine",
                      "children": self._value_tree(
                          "machine", jj.prune(self._machine()))})
@@ -4244,6 +4265,9 @@ class PushNotifications:
             have = out.get(obj, [])
             if obj in out and have is None:
                 continue            # already the whole object
+            if fields is None:
+                out[obj] = None
+                continue
             out[obj] = list(dict.fromkeys(list(have or []) + list(fields)))
         return out
 
@@ -7041,6 +7065,9 @@ class PushNotifications:
         self._feeds = [o for o in objs if o.startswith(FEED_PREFIX)]
         for obj in self._feeds:
             self._status.setdefault(obj, {})
+        # MMUs' objects (plugins: pushraker.mmu)
+        for obj in self.printer.status_fields:
+            self._status.setdefault(obj, {})
         # Subscribed whether or not their rows are on: the rows can be
         # turned on from the page at any time (the objects are cheap)
         if True:
@@ -9252,6 +9279,7 @@ class PushNotifications:
                 "file": shown(filename), "extruder": self._ext_name(ch),
                 "slot": {"label": self._ace_label(a, s),
                          "name": self._ace_name(a, s, ch) or None},
+                "mmu": self._mmu_event("ace", a + 1, s + 1),
                 "next": self._next_event(ch),
                 "quad_replenish": self._qr_event(ch)})
 
@@ -9282,6 +9310,7 @@ class PushNotifications:
                                 f"({self._ace_name(*new, ch)})",
                        "slot": self._ace_label(*new),
                        "name": self._ace_name(*new, ch) or None},
+                "mmu": self._mmu_event("ace", new[0] + 1, new[1] + 1),
                 "next": self._next_event(ch),
                 "quad_replenish": self._qr_event(ch)})
 
@@ -9343,6 +9372,15 @@ class PushNotifications:
                     kind in self.filament_change_events:
                 self._spawn(self._afc_change_alert(obj, kind == "loaded"))
 
+    def _afc_mmu(self, obj: str) -> Optional[Dict[str, Any]]:
+        """event.mmu for a lane: its AFC unit, with the lane as the slot."""
+        name = self.printer.afc_mod.short(obj) if obj else ""
+        for u in self._mmu_units():
+            if u["type"] == "afc" and any(
+                    x["number"] == name for x in u["slots"]):
+                return mmumod.find([u], "afc", u["id"], name)
+        return None
+
     async def _afc_change_alert(self, obj: str, now: bool) -> None:
         afc = self.printer.afc_mod
         sp = await self._afc_spool(obj)
@@ -9364,6 +9402,7 @@ class PushNotifications:
                        self._afc_ch(obj)),
                    "lane": {"label": label,
                             "name": afc.short(obj) or None},
+                   "mmu": self._afc_mmu(obj),
                    "filament": {
                        "name": name or None,
                        "grams_left": sp["remaining"]
@@ -9405,6 +9444,7 @@ class PushNotifications:
         await self._send_parts("spool_switch", [(
             self._title("spool_switch"), body, [row])], event={
                 "ace": False, "afc": True, "file": shown(filename),
+                "mmu": self._afc_mmu(to),
                 "from": {"label": desc(frm, f_sp),
                          "extruder": self._ext_name(self._afc_ch(frm)),
                          "lane": afc.short(frm) or None,

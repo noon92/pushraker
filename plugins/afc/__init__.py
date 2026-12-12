@@ -19,11 +19,13 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from pushraker import mmu
+
 OBJECT = "AFC"
 LANE_PREFIXES = ("AFC_lane ", "AFC_stepper ")
 FIELDS = ["current_load"]
 LANE_FIELDS = ["status", "map", "extruder", "material", "color",
-               "spool_id", "weight"]
+               "spool_id", "weight", "unit", "load", "prep"]
 INFINITE = "Infinite Runout"
 # The rows AFC makes available
 ROWS = ("filament_change", "spool_switch")
@@ -109,3 +111,35 @@ class Tracker:
                        if load is not None else
                        ("unloaded", lane_object(self.lanes, old), ""))
         return out
+
+
+# ---- as MMUs (pushraker.mmu): each AFC unit, its lanes as slots ----------
+MMU_TYPE = "afc"
+
+
+def mmu_fields(objects: Sequence[str]) -> Dict[str, List[str]]:
+    lane_objs = lanes(objects)
+    return status_fields(lane_objs) if lane_objs else {}
+
+
+def mmu_units(status: Status, objects: Sequence[str]
+              ) -> List[Dict[str, Any]]:
+    """Each unit AFC names (a lane's unit; "AFC" when it doesn't say),
+    its lanes as slots, numbered by their own names (lane1, black)."""
+    load = (status.get(OBJECT) or {}).get("current_load") or None
+    by_unit: Dict[str, List[Dict[str, Any]]] = {}
+    for obj in lanes(objects):
+        st = status.get(obj) or {}
+        name = short(obj)
+        unit_name = str(st.get("unit") or "AFC").split(":")[0]
+        on = load is not None and load in (obj, name)
+        raw = str(st.get("status") or "").lower()
+        state = "loaded" if on else "empty" if raw in ("none", "empty") \
+            or st.get("load") is False and st.get("prep") is False \
+            else "ready" if raw or st.get("prep") else "unknown"
+        by_unit.setdefault(unit_name, []).append(mmu.slot(
+            unit_name, name, state, material=st.get("material"),
+            color=st.get("color"), spool_id=st.get("spool_id"),
+            grams_left=st.get("weight"), active=on))
+    return [mmu.unit(MMU_TYPE, u, u, "AFC", slots)
+            for u, slots in by_unit.items()]

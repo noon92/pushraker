@@ -2678,7 +2678,7 @@
     }
     // Every name a template can start from, for autocomplete
     function completionNames() {
-        const out = new Set(['printer', 'job', 'extruders', 'event', 'machine', 'loop.index', 'loop.first', 'loop.last']);
+        const out = new Set(['printer', 'job', 'extruders', 'event', 'machine', 'mmus', 'loop.index', 'loop.first', 'loop.last']);
         const walk = n => { if (n.expr) out.add(n.expr.replace(/#/g, '1')); (n.children || []).forEach(walk); };
         const ck = editing ? catKey(editing.key) : '';
         (catalogues[ck] || []).forEach(c => (c.children || []).forEach(walk));
@@ -4615,9 +4615,7 @@
         const which = dirtyPrinters(), d = which.length > 0;
         el('pr-close').disabled = !d;
         el('pr-unsaved').style.display = d ? '' : 'none';
-        const names = which.map(printerName).filter(Boolean);
-        const several = Object.keys(ctxs).length || which.includes('pushraker');
-        el('pr-unsaved').textContent = 'Unsaved changes' + (several && names.length ? ` (${names.join(', ')})` : '');
+        el('pr-unsaved').textContent = 'Unsaved changes';
         markChanged(); renderTopicWarning();
     };
     document.addEventListener('input', markDirty);

@@ -91,9 +91,26 @@
    "size": 10260
   },
   {
+   "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
+   "files": {
+    "__init__.py": "7e86987820be355db696e91e89227158ef3b14b17de8705e4d0d9588e8bc7af2",
+    "plugin.json": "b7321b7210f0a6e9284af12eacb76d674c593b214f631af3c2b2970a86f89a3e"
+   },
+   "id": "ace",
+   "kind": "plugin",
+   "match": {
+    "objects_all": [
+     "ace"
+    ]
+   },
+   "name": "multiACE",
+   "rows": [],
+   "size": 2280
+  },
+  {
    "description": "",
    "files": {
-    "__init__.py": "d85b06027641f2ea6bdae58786cfda38d08bdd5a724027a6a7ec836febd8cd1c",
+    "__init__.py": "399a662078426fc01e2f1546a79a06c70ecaea99da6964d487d67355d1d2c0ec",
     "plugin.json": "56e9466495058f550d2f1e0cff82a9bbc081022bf186d2d374a60eae9c7c8379"
    },
    "id": "afc",
@@ -108,7 +125,7 @@
     "filament_change",
     "spool_switch"
    ],
-   "size": 4562,
+   "size": 6021,
    "url": "https://github.com/ArmoredTurtle/AFC-Klipper-Add-On"
   },
   {
@@ -134,6 +151,25 @@
     "power_loss"
    ],
    "size": 4512
+  },
+  {
+   "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots in notifications.",
+   "files": {
+    "__init__.py": "3e487794a930fedd7df76d2621d2f5cda60dc3955e34ba8651d0b5e9833a3802",
+    "plugin.json": "14a62d7bfdcdd5da41d02a65142be955f51d55ceb7e532ff7c9407c9e59c4c98"
+   },
+   "id": "happy_hare",
+   "kind": "plugin",
+   "match": {
+    "objects_all": [
+     "mmu",
+     "mmu_machine"
+    ]
+   },
+   "name": "Happy Hare",
+   "rows": [],
+   "size": 3501,
+   "url": "https://github.com/moggieuk/Happy-Hare"
   }
  ],
  "ref": "architecture"

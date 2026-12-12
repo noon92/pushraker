@@ -441,6 +441,7 @@ Bed {{ printer.heater_bed.temperature|round|int }}°C, cavity {{ printer["temper
 | `extruders.*` | every toolhead ([Toolheads](#toolheads)) |
 | `event.*` | what this notification is about ([event](#event)) |
 | `machine.*` | the printer ([machine](#machine)) |
+| `mmus.*` | each MMU and its slots ([MMUs](#mmus)) |
 | `pushraker.*` | pushraker's settings, and what each notification sent ([pushraker values](#pushraker-values)) |
 
 Numbers start at 1: `job.filament1` is the slicer's first filament,
@@ -665,6 +666,30 @@ Notification will be sent via {% if pushraker.push.enabled and pushraker.bed_coo
 `machine.name` (the page's printer name), `.model`, `.hostname`, `.ip`,
 `.pushraker_version`, `.moonraker_version`, `.klipper_version`,
 `.links.web_ui` `.camera` `.errors`.
+
+### MMUs
+
+Each MMU (multi-material unit) the printer has, with its plugin
+installed: multiACE (`ace`), AFC (`afc`), Happy Hare (`happy_hare`, the
+Qidi Box among others).
+
+- `mmus.<type>.<id>`: one MMU, by its own identifier: `mmus.happy_hare.unit0`,
+  `mmus.afc.Turtle_1`, `mmus.ace['1']` (ACE 1).
+- `mmus.list`: all of them, to loop over; `mmus.count`.
+- Each: `.name`, `.model`, `.slot_count`, `.active_slot`, `.slots`.
+- Each slot: `.number` (from 1; AFC: the lane's name), `.label`
+  (`QIDI-0 slot 2`), `.status` (`loaded`, `ready`, `empty`, `unknown`),
+  `.material`, `.color`, `.vendor`, `.name`, `.spool_id`, `.grams_left`,
+  `.active`.
+
+`event.mmu`: the MMU a notification is about (a spool ran out, a backup
+took over, filament loaded on AFC), with `.slot` the slot it's about.
+
+```jinja
+{% for s in mmus.happy_hare.unit0.slots %}
+{{ s.label }}: {{ s.material or "empty" }}
+{% endfor %}
+```
 
 ### event.time
 
