@@ -267,6 +267,40 @@ class JobQueue:
                             for j in r.get("queued_jobs") or []}
 
 
+class UpdateManager:
+    """Moonraker's update manager over its API (machine.update.*): what
+    the Software updates notification checks. present: Moonraker's config
+    has [update_manager] (read at each connection)."""
+
+    def __init__(self, shim: "Shim") -> None:
+        self.shim = shim
+        self.present = False
+
+    async def status(self, refresh: bool) -> Optional[Dict[str, Any]]:
+        """version_info, entry name -> its status (what
+        /machine/update/status answers); None without [update_manager].
+        refresh: Moonraker looks for updates first (as Check for updates
+        does); it refuses while printing or updating, and the status is
+        read anyway."""
+        if not self.present:
+            return None
+        if refresh:
+            try:
+                await self.shim.client.call("machine.update.refresh",
+                                            timeout=300.)
+            except Exception as e:
+                log.info("[pushraker] update check: %s", e)
+        try:
+            r = await self.shim.client.call("machine.update.status")
+        except RpcError as e:
+            if e.code in (404, -32601):
+                self.present = False
+                return None
+            raise
+        info = (r or {}).get("version_info")
+        return info if isinstance(info, dict) else None
+
+
 class Metadata(dict):
     def get(self, key: Any, default: Any = None) -> Any:
         return super().get(key, default)
@@ -446,12 +480,14 @@ class Shim:
         self.spoolman = Spoolman()
         self.history = History(self)
         self.job_queue = JobQueue(self)
+        self.update_manager = UpdateManager(self)
         self.files = FileManager(self, os.path.join(data_dir, "gcodes"),
                                  local=host is not None)
         self.components: Dict[str, Any] = {
             "klippy_apis": KlippyAPIs(self),
             "webcam": self.webcams, "spoolman": self.spoolman,
             "history": self.history, "job_queue": self.job_queue,
+            "update_manager": self.update_manager,
             "file_manager": self.files, "http_client": HttpClient(self),
             "klippy_connection": self.conn}
         self._filename = ""
@@ -607,6 +643,10 @@ class Shim:
     async def _on_connect(self) -> None:
         try:
             cfg = await self.client.call("server.config")
+            names = ((cfg or {}).get("config") or {}).keys()
+            self.update_manager.present = any(
+                n == "update_manager" or n.startswith("update_manager ")
+                for n in names)
             server = (((cfg or {}).get("config") or {}).get("spoolman")
                       or {}).get("server") or ""
             self.spoolman.spoolman_url = self.absolute(str(server)) \
