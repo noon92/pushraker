@@ -2515,7 +2515,7 @@ class PushNotifications:
                                                   current),
                 "event": ev,
                 "machine": self._machine(),
-                "mmus": self._mmus(),
+                "mmu": self._mmus(),
                 "pushraker": self._pushraker_view()}
 
     # event.time: when the notification was set off, in its time zone;
@@ -2658,7 +2658,7 @@ class PushNotifications:
             if self.printer is not None else []
 
     def _mmus(self) -> Dict[str, Any]:
-        """mmus.*: every MMU by type and its own identifier (pushraker.mmu)."""
+        """mmu.*: every MMU by type and its own identifier (pushraker.mmu)."""
         return mmumod.values(self._mmu_units())
 
     def _mmu_event(self, type_: str, id_: Any, number: Any = None
@@ -3484,8 +3484,8 @@ class PushNotifications:
         mm = self._mmus()
         if mm["count"]:
             cats.insert(len(cats) - 1, {
-                "id": "mmus", "label": "🎛️ MMUs", "guide": "mmus",
-                "children": self._value_tree("mmus", jj.prune(mm))})
+                "id": "mmu", "label": "🎛️ MMU", "guide": "mmu",
+                "children": self._value_tree("mmu", jj.prune(mm))})
         cats.insert(len(cats) - 1, {"id": "machine", "label": "🖥️ Machine",
                      "children": self._value_tree(
                          "machine", jj.prune(self._machine()))})

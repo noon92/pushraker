@@ -2678,7 +2678,7 @@
     }
     // Every name a template can start from, for autocomplete
     function completionNames() {
-        const out = new Set(['printer', 'job', 'extruders', 'event', 'machine', 'mmus', 'loop.index', 'loop.first', 'loop.last']);
+        const out = new Set(['printer', 'job', 'extruders', 'event', 'machine', 'mmu', 'loop.index', 'loop.first', 'loop.last']);
         const walk = n => { if (n.expr) out.add(n.expr.replace(/#/g, '1')); (n.children || []).forEach(walk); };
         const ck = editing ? catKey(editing.key) : '';
         (catalogues[ck] || []).forEach(c => (c.children || []).forEach(walk));
