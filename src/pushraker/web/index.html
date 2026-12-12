@@ -130,7 +130,7 @@
     .tb-acc.here > .tb-acc-head { color: var(--text); font-weight: 600; }
     .tb-acc-body { display: none; flex-direction: column; gap: 4px; padding: 2px 0 6px 10px; }
     .tb-acc.open > .tb-acc-body { display: flex; }
-    @media (min-width: 701px) { a.tb-home { display: none; } }
+    @media (min-width: 701px) { a.tb-home, .tb-phone { display: none; } }
     .pr-name { display: none; }
     @media (min-width: 701px) { .pr-switch { display: none; } .pr-name { display: inline; } }
     .tb-main { flex: 1; min-width: 0; }
@@ -176,6 +176,12 @@
     .rs-list small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
     .rs-list .rs-all { border-top: 1px solid #444; padding-top: 10px; }
     .rs-list label.rs-off { opacity: 0.45; cursor: default; }
+    .rs-sub { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; }
+    .bk-mrow { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 8px 0; border-top: 1px solid #333; font-size: 14px; }
+    .bk-mrow small { display: block; color: var(--muted); font-size: 12px; }
+    .bk-mrow .bk-red { grid-column: 1 / -1; margin: 0; font-size: 13px; }
+    .bk-mrow select { max-width: 200px; }
+    .nt-fill-menu.bk-menu.bk-down { top: calc(100% + 4px); bottom: auto; }
     .bk-to { margin: 4px 0 8px; }
     .bk-to label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
     .nt-section { font-size: 16px; color: #fff; font-weight: 600; margin: 8px 0 10px; }
@@ -509,11 +515,11 @@
 <div class="tb-shell">
     <nav class="tb-nav" id="tb-nav" aria-label="Settings">
         <div class="tb-navin" id="tb-navin" role="tablist">
+            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button><button type="button" class="tb-tab" role="tab" data-tab="backup">Backup &amp; Reset</button></div></div>
             <button type="button" class="tb-tab" role="tab" data-tab="general">General</button>
             <div class="tb-acc tb-dests here open" id="ds-acc"><a class="tb-acc-head" href="#" id="ds-head">Destinations</a><div class="tb-acc-body" id="ds-body"></div></div>
             <button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button>
             <button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button>
-            <button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button>
         </div>
         <span class="tb-less" aria-hidden="true">‹</span><span class="tb-more" aria-hidden="true">›</span>
     </nav>
@@ -584,23 +590,6 @@
         <div id="mx-wrap" style="display:none">
         <div class="nt-section">Macros<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a></div>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="mx-btn" style="display:none"></button><span class="bk-status" id="mx-status"></span></div>
-        </div>
-        <div class="bk-wrap">
-        <div class="nt-section">Backup</div>
-        <div class="bk-row">
-            <span class="nt-fill-wrap bk-send-wrap">
-                <button type="button" class="btn btn-secondary" id="bk-send" aria-haspopup="true" aria-expanded="false">Backup ▴</button>
-                <div class="nt-fill-menu bk-menu" id="bk-menu" role="menu">
-                    <button type="button" role="menuitem" data-bk="download">Download</button>
-                    <button type="button" role="menuitem" data-bk="push" id="bk-push">Send by push</button>
-                    <button type="button" role="menuitem" data-bk="email" id="bk-email">Send by email</button>
-                </div>
-            </span>
-            <button type="button" class="btn btn-secondary" id="bk-restore">Restore / Import…</button>
-            <button type="button" class="btn btn-secondary" id="rs-open">Reset…</button>
-            <input type="file" id="bk-file" accept=".json,application/json" style="display:none">
-            <span class="bk-status" id="bk-status"></span>
-        </div>
         </div>
     </div>
     <div class="tb-panel" data-panel="dest" role="tabpanel">
@@ -874,6 +863,24 @@
             </table>
         </div>
     </div>
+    <div class="tb-panel" data-panel="backup" role="tabpanel">
+        <div class="nt-section">Backup<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#backup" target="_blank" rel="noopener">Guide</a></div>
+        <div class="bk-row">
+            <span class="nt-fill-wrap bk-send-wrap">
+                <button type="button" class="btn btn-secondary" id="bk-send" aria-haspopup="true" aria-expanded="false">Backup ▾</button>
+                <div class="nt-fill-menu bk-menu bk-down" id="bk-menu" role="menu">
+                    <button type="button" role="menuitem" data-bk="download">Download</button>
+                    <button type="button" role="menuitem" data-bk="push" id="bk-push">Send by push</button>
+                    <button type="button" role="menuitem" data-bk="email" id="bk-email">Send by email</button>
+                </div>
+            </span>
+            <button type="button" class="btn btn-secondary" id="bk-restore">Restore / Import…</button>
+            <input type="file" id="bk-file" accept=".json,application/json" style="display:none">
+            <span class="bk-status" id="bk-status"></span>
+        </div>
+        <div class="nt-section" style="margin-top:24px">Reset<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#reset" target="_blank" rel="noopener">Guide</a></div>
+        <div class="bk-row"><button type="button" class="btn btn-secondary" id="rs-open">Reset…</button><span class="bk-status" id="rs-status"></span></div>
+    </div>
     <div class="tb-panel" data-panel="plugins" role="tabpanel">
         <div class="nt-section">Plugins<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
         <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
@@ -927,7 +934,7 @@
     <div class="pr-modal-box">
         <h3 id="bk-out-title">Back up settings</h3>
         <div class="bk-file" id="bk-out-file"></div>
-        <ul class="bk-list" id="bk-out-list"></ul>
+        <div class="rs-list" id="bk-what"></div>
         <p class="bk-note" id="bk-out-never"></p>
         <p class="bk-note">The last saved settings: Save &amp; Apply first to include changes on this page.</p>
         <div class="bk-to" id="bk-to-wrap">
@@ -945,14 +952,8 @@
 <div class="pr-modal bk-modal" id="rs-modal" role="alertdialog" aria-labelledby="rs-title">
     <div class="pr-modal-box">
         <h3 id="rs-title">⚠️ Reset settings</h3>
-        <div class="rs-list">
-            <label id="rs-dest-wrap"><input type="checkbox" data-rs="destinations"> <span><b>Destinations</b><small>All of them, with their tokens and passwords</small></span></label>
-            <label><input type="checkbox" data-rs="stock"> <span><b>Stock notifications</b><small>Status, priority, title, content, settings</small></span></label>
-            <label id="rs-custom-wrap"><input type="checkbox" data-rs="custom"> <span><b>Custom notifications</b><small id="rs-custom-sub">All of them are deleted</small></span></label>
-            <label class="rs-all"><input type="checkbox" id="rs-all"> <span><b>All settings</b><small>Everything above and all other settings</small></span></label>
-        </div>
+        <div class="rs-list" id="rs-what"></div>
         <p class="bk-red" id="rs-red" style="display:none"></p>
-        <p class="bk-note">Nothing is saved until you click Save &amp; Apply.</p>
         <div class="pr-buttons">
             <button type="button" class="btn btn-discard" id="rs-yes" disabled>Reset</button>
             <button type="button" class="btn btn-secondary" id="rs-no">Cancel</button>
@@ -965,12 +966,21 @@
         <h3 id="bk-title">Restore this backup?</h3>
         <div class="bk-file" id="bk-in-file"></div>
         <ul class="bk-list" id="bk-in-list"></ul>
-        <ul class="bk-list bk-fit" id="bk-in-fit"></ul>
+        <div id="bk-map"></div>
         <p class="bk-red" id="bk-in-red"></p>
-        <p class="bk-note" id="bk-in-note"></p>
         <div class="pr-buttons">
             <button type="button" class="btn btn-save" id="bk-yes">Restore</button>
             <button type="button" class="btn btn-secondary" id="bk-no">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<div class="pr-modal bk-modal" id="bk-done" role="dialog" aria-labelledby="bk-done-title">
+    <div class="pr-modal-box">
+        <h3 id="bk-done-title"></h3>
+        <ul class="bk-list" id="bk-done-list"></ul>
+        <div class="pr-buttons">
+            <button type="button" class="btn btn-save" id="bk-done-ok">OK</button>
         </div>
     </div>
 </div>
@@ -1599,7 +1609,8 @@
         // Plugins are global: under Pushraker, not under a printer; so are
         // the destinations (every printer sends to them)
         const destAcc = el('ds-acc');
-        const tabs = [...navin.querySelectorAll('.tb-tab')].filter(t => t.dataset.tab !== 'plugins' && !destAcc.contains(t));
+        const pkAcc = el('pk-acc'), bkTab = pkAcc.querySelector('[data-tab="backup"]');
+        const tabs = [...navin.querySelectorAll('.tb-tab')].filter(t => !pkAcc.contains(t) && !destAcc.contains(t));
         navin.textContent = '';
         // Pushraker: an accordion like the printers' (Printers, Plugins:
         // what applies to every printer)
@@ -1619,14 +1630,19 @@
             a.textContent = t;
             pbody.append(a);
         }
+        pbody.append(bkTab);
         pacc.append(phead, pbody);
+        if (location.hash === '#backup') pacc.classList.add('open');
         navin.append(pacc);
         // On a phone, Pushraker is one tab in the bar
         const home = document.createElement('a');
         home.className = 'tb-tab tb-home';
         home.href = '/';
         home.textContent = 'Pushraker';
-        navin.append(home, destAcc);
+        // ...and Backup & Reset next to it
+        const bkPhone = bkTab.cloneNode(true);
+        bkPhone.classList.add('tb-phone');
+        navin.append(home, bkPhone, destAcc);
         const label = document.createElement('div');
         label.className = 'tb-label';
         label.textContent = 'Printers';
@@ -1785,6 +1801,8 @@
             if (!localStorage.getItem(seen)) { localStorage.setItem(seen, '1'); fresh = true; }
         } catch (e) { /* private window */ }
         if (fresh) first = 'general';
+        // From the Pushraker page's Backup & Reset link (standalone)
+        if (location.hash === '#backup') { first = 'backup'; history.replaceState(null, '', location.pathname); }
         showTab(first);
         if (first === 'plugins') loadPlugins();
         if (fresh) {
@@ -3394,6 +3412,8 @@
         el('ds-type').focus();
     }
     el('ds-add-first').onclick = addDest;
+    // (Standalone builds its own Pushraker accordion)
+    if (el('pk-head')) el('pk-head').onclick = e => { e.preventDefault(); el('pk-acc').classList.toggle('open'); };
     el('ds-head').onclick = e => {
         e.preventDefault();
         if (!dests.length) { loadDest(null); showTab('dest'); return; }
@@ -3925,18 +3945,52 @@
     el('pr-save').onclick = save;
     el('pr-test').onclick = test;
 
-    // Backup: the saved settings in a file (no tokens, passwords or webhook
-    // URL), downloaded or sent; Restore: a backup's settings onto this page
-    // (the secrets stay as they are), saved with Save & Apply
+    // Backup & Reset (under Pushraker): every printer's settings, by part,
+    // and the destinations. Backup: the saved settings in a file (no
+    // tokens, passwords or webhook URLs), downloaded or sent. Restore and
+    // Reset happen at once, after a 5-second countdown
     const bkMenu = el('bk-menu');
     let bkHow = '', bkIn = null;
     const bkSay = t => { el('bk-status').textContent = t; };
-    const bkContents = st => {
-        const custom = (st.custom || []).map(c => c.name);
-        return '<li>Servers, topics, email and webhook settings</li>' +
-            '<li>Every notification: on/off, push and email, priority, templates</li>' +
-            `<li>${custom.length ? `${custom.length} custom notification${custom.length > 1 ? 's' : ''}: ${esc(custom.join(', '))}` : 'No custom notifications'}</li>`;
-    };
+    const BK_SA = Array.isArray(window.PUSHRAKER_PRINTERS);
+    const BK_PARTS = [['general', 'General settings', 'Name, camera, time zone and the rest'],
+        ['stock', 'Stock notifications', 'Status, priority, title, content, settings'],
+        ['custom', 'Custom notifications', 'All of them']];
+    const bkMe = () => BK_SA ? window.PUSHRAKER_PRINTER : '';
+    const bkPrinters = () => BK_SA
+        ? [...window.PUSHRAKER_PRINTERS].sort((a, b) => a.name.localeCompare(b.name)).map(p => ({ id: p.id, name: p.name }))
+        : [{ id: '', name: (state && state.name) || 'This printer' }];
+    // The backup endpoint of any printer (standalone: each its own)
+    async function bkApi(id, body) {
+        if (!BK_SA || id === window.PUSHRAKER_PRINTER) return api('/server/pushraker/backup', 'POST', body);
+        const headers = { 'Content-Type': 'application/json' };
+        const r = await fetch(`/p/${encodeURIComponent(id)}/server/pushraker/backup`, { method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin' });
+        let d = null;
+        try { d = JSON.parse(await r.text()); } catch (e) { d = null; }
+        if (!r.ok) throw new Error(d && d.error && d.error.message ? d.error.message : `HTTP ${r.status}`);
+        return d ? d.result : null;
+    }
+    // Which printers (when there's more than one) and which parts
+    function bkWhatHtml(on, red) {
+        const ps = bkPrinters(), c = on ? ' checked' : '';
+        let h = '';
+        if (ps.length > 1) {
+            h += '<div class="rs-sub">Printers</div>' + ps.map(p => `<label><input type="checkbox" data-wp="${esc(p.id)}"${c}> <span><b>${esc(p.name)}</b></span></label>`).join('');
+            h += '<div class="rs-sub">Settings</div>';
+        }
+        h += BK_PARTS.map(([k, t, sub]) => `<label><input type="checkbox" data-wk="${k}"${c}> <span><b>${t}</b><small>${red && k === 'custom' ? 'All of them are deleted' : sub}</small></span></label>`).join('');
+        h += `<label><input type="checkbox" data-wk="destinations"${c}> <span><b>Destinations</b><small>All of them${red ? ', with their tokens and passwords' : ''}</small></span></label>`;
+        return h;
+    }
+    function bkWhat(root) {
+        const ps = bkPrinters();
+        const ids = ps.length > 1 ? [...root.querySelectorAll('[data-wp]:checked')].map(b => b.dataset.wp) : ps.map(p => p.id);
+        const keys = [...root.querySelectorAll('[data-wk]:checked')].map(b => b.dataset.wk);
+        const parts = keys.filter(k => k !== 'destinations');
+        return { ids: parts.length ? ids : [], parts, dest: keys.includes('destinations'),
+            ok: (ids.length > 0 && parts.length > 0) || keys.includes('destinations') };
+    }
+    const bkName = id => (bkPrinters().find(p => p.id === id) || {}).name || 'Printer';
     function bkShowMenu() {
         const t = (state && state.meta.backup) || {};
         const push = el('bk-push'), mail = el('bk-email');
@@ -3961,10 +4015,9 @@
         const t = state.meta.backup || {};
         el('bk-out-title').textContent = bkHow === 'download' ? 'Download a backup' :
             bkHow === 'push' ? `Send a backup by push (${t.push_label})` : 'Send a backup by email';
-        el('bk-out-list').innerHTML = bkContents(state);
+        el('bk-what').innerHTML = bkWhatHtml(true, false);
         bkFile();
         el('bk-go').textContent = bkHow === 'download' ? 'Download' : 'Send';
-        el('bk-go').disabled = false;
         el('bk-to-wrap').style.display = bkHow === 'email' ? '' : 'none';
         el('bk-to').value = t.email_to || '';
         el('bk-err').style.display = 'none';
@@ -3972,21 +4025,31 @@
         if (bkHow === 'email') el('bk-to').focus();
     };
     function bkFile() {
-        const day = new Date().toISOString().slice(0, 10);
-        el('bk-out-file').textContent = `📄 pushraker-backup-${(state.name || 'Printer').replace(/[^A-Za-z0-9._-]+/g, '-')}-${day}.json`;
-        el('bk-out-never').textContent = 'Not included: tokens, passwords and the webhook URL.';
+        const day = new Date().toISOString().slice(0, 10), w = bkWhat(el('bk-what'));
+        const one = w.ids.length === 1 ? bkName(w.ids[0]).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'Printer' : '';
+        el('bk-out-file').textContent = `📄 pushraker-backup-${one ? one + '-' : ''}${day}.json`;
+        el('bk-out-never').textContent = 'Not included: tokens, passwords and webhook URLs.';
+        el('bk-go').disabled = !w.ok;
     }
+    el('bk-what').addEventListener('change', bkFile);
     el('bk-cancel').onclick = () => el('bk-out').classList.remove('open');
     el('bk-go').onclick = async () => {
         if (el('bk-go').disabled) return;
-        const go = el('bk-go'), label = go.textContent;
+        const go = el('bk-go'), label = go.textContent, w = bkWhat(el('bk-what'));
         el('bk-err').style.display = 'none';
         go.disabled = true;
         go.textContent = bkHow === 'download' ? 'Downloading…' : 'Sending…';
         try {
-            const data = await api('/server/pushraker/backup', 'POST',
-                bkHow === 'email' ? { how: 'email', to: el('bk-to').value.trim() }
-                    : { how: bkHow });
+            const printers = [];
+            let dests;
+            for (const id of w.ids) {
+                const r = await bkApi(id, { how: 'export', parts: w.parts, destinations: w.dest && dests === undefined });
+                printers.push(r.printer);
+                if (r.destinations) dests = r.destinations;
+            }
+            if (w.dest && dests === undefined) dests = (await bkApi(bkMe(), { how: 'export', parts: [], destinations: true })).destinations;
+            const data = await bkApi(bkMe(), { how: 'bundle', printers, destinations: w.dest ? dests : null,
+                via: bkHow, to: bkHow === 'email' ? el('bk-to').value.trim() : '' });
             if (bkHow === 'download') {
                 const url = URL.createObjectURL(new Blob([JSON.stringify(data.backup, null, 2)], { type: 'application/json' }));
                 const a = document.createElement('a');
@@ -4002,81 +4065,70 @@
             el('bk-err').textContent = '⚠️ ' + e.message;
             el('bk-err').style.display = '';
         } finally {
-            go.disabled = false;
             go.textContent = label;
+            bkFile();
         }
     };
-    // Reset…, by section (All settings ticks the rest): the chosen ones as
-    // a new install has them, on this page; Save & Apply saves it and
-    // drops their tokens and passwords
-    const rsBoxes = () => [...document.querySelectorAll('#rs-modal [data-rs]')].filter(b => !b.disabled);
-    const RS_WHAT = { destinations: 'every destination',
-        stock: 'stock notifications', custom: 'custom notifications' };
-    // Reset works 5 seconds after the dialog opens, with something ticked
+    // After Restore or Reset: what happened to each printer; OK reloads
+    // the page (this printer's settings may have changed under it)
+    function bkDone(title, lines) {
+        el('bk-done-title').textContent = title;
+        el('bk-done-list').innerHTML = lines.map(l => `<li>${esc(l)}</li>`).join('');
+        el('bk-done').classList.add('open');
+        el('bk-done-ok').focus();
+    }
+    el('bk-done-ok').onclick = () => { closing = true; location.reload(); };
+    // Reset…: the chosen parts of the chosen printers, and/or the
+    // destinations, as a new install has them, at once
     let rsLeft = 0, rsTimer = null;
-    function rsTick() { rsShow(); }
+    const RS_WHAT = { general: 'general settings', stock: 'stock notifications', custom: 'custom notifications' };
     function rsShow() {
-        const on = rsBoxes().filter(b => b.checked).map(b => b.dataset.rs), all = el('rs-all').checked;
+        const w = bkWhat(el('rs-what'));
         // The countdown runs once something is ticked (from the start again
         // when nothing is)
-        if (!on.length && !all) { clearTimeout(rsTimer); rsTimer = null; rsLeft = 5; }
-        else if (rsTimer === null && rsLeft > 0) rsTimer = setTimeout(() => { rsTimer = null; rsLeft--; rsTick(); }, 1000);
-        el('rs-yes').disabled = rsLeft > 0 || (!on.length && !all);
+        if (!w.ok) { clearTimeout(rsTimer); rsTimer = null; rsLeft = 5; }
+        else if (rsTimer === null && rsLeft > 0) rsTimer = setTimeout(() => { rsTimer = null; rsLeft--; rsShow(); }, 1000);
+        el('rs-yes').disabled = rsLeft > 0 || !w.ok;
         el('rs-yes').textContent = rsLeft > 0 ? `Reset (${rsLeft})` : 'Reset';
-        el('rs-red').style.display = on.length || all ? '' : 'none';
-        el('rs-red').textContent = all ? '⚠️ All settings will be reset.'
-            : '⚠️ Will be reset: ' + on.map(k => RS_WHAT[k]).join(', ') + '.';
+        el('rs-red').style.display = w.ok ? '' : 'none';
+        const what = w.parts.map(k => RS_WHAT[k]);
+        const who = bkPrinters().length > 1 && w.ids.length ? ' on ' + w.ids.map(bkName).join(', ') : '';
+        if (w.dest) what.push('every destination');
+        el('rs-red').textContent = '⚠️ Reset now: ' + what.join(', ') + (w.parts.length ? who : '') + '.';
     }
     el('rs-open').onclick = () => {
         if (!state) return;
-        const none = !customs.length, box = document.querySelector('#rs-modal [data-rs="custom"]');
-        box.disabled = none;
-        // Standalone: the destinations are every printer's (reset there, not
-        // with one printer's settings)
-        el('rs-dest-wrap').hidden = Array.isArray(window.PUSHRAKER_PRINTERS);
-        el('rs-custom-wrap').classList.toggle('rs-off', none);
-        el('rs-custom-sub').textContent = none ? 'None' : 'All of them are deleted';
-        document.querySelectorAll('#rs-modal input[type=checkbox]').forEach(b => { b.checked = false; });
+        el('rs-what').innerHTML = bkWhatHtml(false, true);
         clearTimeout(rsTimer);
         rsTimer = null;
         rsLeft = 5;
         rsShow();
         el('rs-modal').classList.add('open');
+        el('rs-no').focus();
     };
-    el('rs-all').onchange = () => { rsBoxes().forEach(b => { b.checked = el('rs-all').checked; }); rsShow(); };
-    document.querySelector('#rs-modal .rs-list').addEventListener('change', e => {
-        if (e.target.dataset.rs) { el('rs-all').checked = false; rsShow(); }
-    });
+    el('rs-what').addEventListener('change', rsShow);
     el('rs-no').onclick = () => { clearTimeout(rsTimer); el('rs-modal').classList.remove('open'); };
     el('rs-yes').onclick = async () => {
         if (el('rs-yes').disabled) return;
-        const sections = el('rs-all').checked ? ['all'] : rsBoxes().filter(b => b.checked).map(b => b.dataset.rs);
-        el('rs-modal').classList.remove('open');
-        const keep = saved, was = savedState;
-        try {
-            const res = await api('/server/pushraker/backup', 'POST', { how: 'reset', sections });
-            // Only those sections: what else was changed on this page and
-            // not saved stays (a token typed in, too)
-            const page = collect(false);
-            // The destinations as they are on the page (edits and typed
-            // tokens kept), unless they were reset
-            const kept = dests.map(d => Object.assign({}, d));
-            const merged = Object.assign({}, state, page);
-            (res.keys || []).forEach(k => { merged[k] = res.view[k]; });
-            merged.destinations = (res.keys || []).includes('destinations') ? res.view.destinations : kept;
-            merged.meta = state.meta;
-            render(merged);
-        } catch (e) {
-            bkSay('⚠️ ' + e.message);
-            return;
+        const w = bkWhat(el('rs-what'));
+        el('rs-yes').disabled = true;
+        const lines = [];
+        for (const id of w.ids) {
+            try {
+                const r = await bkApi(id, { how: 'reset_now', sections: w.parts });
+                lines.push(`✓ ${bkName(id)}: reset`, ...(r.notes || []));
+            } catch (e) { lines.push(`⚠️ ${bkName(id)}: ${e.message}`); }
         }
-        saved = keep; savedState = was;
-        markDirty();
-        bkSay('✓ Reset on this page: check it, then Save & Apply');
+        if (w.dest) {
+            try {
+                const r = await bkApi(bkMe(), { how: 'reset_now', sections: ['destinations'] });
+                lines.push('✓ Destinations: reset', ...(r.notes || []));
+            } catch (e) { lines.push('⚠️ Destinations: ' + e.message); }
+        }
+        el('rs-modal').classList.remove('open');
+        bkDone('Reset', lines);
     };
     el('bk-restore').onclick = () => { if (state) { el('bk-file').value = ''; el('bk-file').click(); } };
-    // Restore / Import…: one file picker for both; what the file is
-    // decides: a notification file opens Import, a backup opens Restore
     el('bk-file').onchange = async () => {
         const f = el('bk-file').files[0];
         if (!f) return;
@@ -4092,51 +4144,101 @@
             await nxOpen(f, data);
             return;
         }
+        if (!data || typeof data !== 'object' || !('pushraker_backup' in data)) {
+            bkSay('⚠️ Can\'t open ' + f.name + ': not a pushraker backup or notification file');
+            return;
+        }
+        let rd;
         try {
-            if (!data || typeof data !== 'object' || !('pushraker_backup' in data)) {
-                bkSay('⚠️ Can\'t open ' + f.name + ': not a pushraker backup or notification file');
-                return;
-            }
-            if (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) throw new Error('the backup has no settings');
-            if (Number(data.pushraker_backup) > 1) throw new Error('the backup is from a newer pushraker; update this one first');
+            rd = await bkApi(bkMe(), { how: 'read', backup: data });
         } catch (e) {
             bkSay('⚠️ Can\'t restore ' + f.name + ': ' + e.message);
             return;
         }
-        bkIn = data;
-        let when = '';
-        try { when = new Date(data.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { when = ''; }
-        el('bk-in-file').textContent = '📄 ' + f.name;
-        el('bk-in-list').innerHTML = `<li>From <b>${esc(data.printer || '?')}</b>${when ? ', ' + esc(when) : ''}${data.version ? ', pushraker ' + esc(data.version) : ''}</li>` + bkContents(data.settings);
-        el('bk-in-red').textContent = '⚠️ All settings will be replaced by the backup (excluding tokens, passwords, webhook URLs).';
-        el('bk-in-note').textContent = 'Tokens, passwords and webhook URLs stay as they are. Nothing is saved until you click Save & Apply.';
-        // What doesn't fit this printer or this pushraker (pushraker's
-        // wording, settings.RESTORE_NOTES): only the lines that apply
-        el('bk-in-fit').innerHTML = '';
-        el('bk-modal').classList.add('open');
-        try {
-            const r = await api('/server/pushraker/backup', 'POST', { how: 'inspect', backup: data });
-            if (bkIn === data) el('bk-in-fit').innerHTML = (r.notes || []).map(n => `<li>${esc(n)}</li>`).join('');
-        } catch (e) { /* an older component: nothing to add */ }
-    };
-    el('bk-no').onclick = () => { el('bk-modal').classList.remove('open'); bkIn = null; };
-    el('bk-yes').onclick = async () => {
-        el('bk-modal').classList.remove('open');
-        if (!bkIn) return;
-        const data = bkIn, keep = saved, was = savedState;
-        bkIn = null;
-        try {
-            // Checked by pushraker like a save: nothing from a file gets
-            // onto the page as it came; the secrets stay the ones here
-            const res = await api('/server/pushraker/backup', 'POST', { how: 'restore', backup: data });
-            render(res.view);
-        } catch (e) {
-            bkSay('⚠️ ' + (/^Can't restore/.test(e.message) ? e.message : 'Can\'t restore this backup: ' + e.message));
-            return;
+        // Each printer here: its name and model (to match, and warn)
+        const here = [];
+        for (const p of bkPrinters()) {
+            let who = { name: p.name, model: '' };
+            try { who = await bkApi(p.id, { how: 'who' }); } catch (e) { /* offline: no model */ }
+            here.push({ id: p.id, name: p.name, model: who.model || '' });
         }
-        saved = keep; savedState = was;
-        markDirty();
-        bkSay('✓ Restored on this page: check it, then Save & Apply');
+        bkIn = { rd, here };
+        let when = '';
+        try { when = rd.created ? new Date(rd.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''; } catch (e) { when = ''; }
+        el('bk-in-file').textContent = '📄 ' + f.name;
+        el('bk-in-list').innerHTML = (when || rd.version) ? `<li>${[when, rd.version ? 'pushraker ' + rd.version.split('+')[0] : ''].filter(Boolean).map(esc).join(', ')}</li>` : '';
+        const lc = x => String(x || '').toLowerCase();
+        const pick = (p, n) => {
+            const byName = here.find(h => lc(h.name) === lc(p.name));
+            if (byName) return byName.id;
+            if (n === 1 && here.length === 1) return here[0].id;
+            const same = here.filter(h => h.model && lc(h.model) === lc(p.model));
+            return n === 1 && same.length === 1 ? same[0].id : null;
+        };
+        const partNames = ps => ps.map(k => (BK_PARTS.find(x => x[0] === k) || [k, k])[1]).join(', ');
+        let h = rd.printers.map((p, i) => {
+            const t = pick(p, rd.printers.length);
+            return `<div class="bk-mrow"><div><b>${esc(p.name)}</b>${p.model ? ' (' + esc(p.model) + ')' : ''}<small>${esc(partNames(p.parts))}</small></div>` +
+                `<select class="nt-input" data-mi="${i}" aria-label="Restore onto"><option value="-">Don't restore</option>` +
+                here.map(x => `<option value="${esc(x.id)}"${x.id === t ? ' selected' : ''}>Onto ${esc(x.name)}</option>`).join('') +
+                `</select><p class="bk-red" data-mw="${i}"></p></div>`;
+        }).join('');
+        if (rd.destinations && rd.destinations.length) {
+            h += `<div class="bk-mrow rs-list"><label><input type="checkbox" id="bk-dest" checked> <span><b>Destinations (${rd.destinations.length})</b><small>Replaces every destination</small></span></label></div>`;
+        }
+        el('bk-map').innerHTML = h;
+        el('bk-in-red').textContent = '⚠️ Restored now, replacing what\'s there. Tokens, passwords and webhook URLs stay as they are.';
+        clearTimeout(bkTimer);
+        bkTimer = null;
+        bkLeft = 5;
+        bkMapShow();
+        el('bk-modal').classList.add('open');
+        el('bk-no').focus();
+    };
+    // Restore works 5 seconds after the dialog opens, with something chosen;
+    // another model gets a warning of its own
+    let bkLeft = 0, bkTimer = null;
+    const article = m => /^[aeiou]/i.test(m) ? 'an' : 'a';
+    function bkMapShow() {
+        if (!bkIn) return;
+        const { rd, here } = bkIn;
+        let any = !!(el('bk-dest') && el('bk-dest').checked);
+        document.querySelectorAll('#bk-map [data-mi]').forEach(sel => {
+            const i = +sel.dataset.mi, p = rd.printers[i], t = here.find(x => x.id === sel.value);
+            const warn = document.querySelector(`#bk-map [data-mw="${i}"]`);
+            if (t) any = true;
+            warn.textContent = t && p.model && t.model && p.model.toLowerCase() !== t.model.toLowerCase()
+                ? `⚠️ Different printer: this backup is from ${article(p.model)} ${p.model}, and ${t.name} is ${article(t.model)} ${t.model}. Some settings won't work there.` : '';
+        });
+        if (bkLeft > 0 && bkTimer === null) bkTimer = setTimeout(() => { bkTimer = null; bkLeft--; bkMapShow(); }, 1000);
+        el('bk-yes').disabled = bkLeft > 0 || !any;
+        el('bk-yes').textContent = bkLeft > 0 ? `Restore (${bkLeft})` : 'Restore';
+    }
+    el('bk-map').addEventListener('change', bkMapShow);
+    el('bk-no').onclick = () => { clearTimeout(bkTimer); el('bk-modal').classList.remove('open'); bkIn = null; };
+    el('bk-yes').onclick = async () => {
+        if (el('bk-yes').disabled || !bkIn) return;
+        const { rd, here } = bkIn;
+        el('bk-yes').disabled = true;
+        const lines = [];
+        for (const sel of document.querySelectorAll('#bk-map [data-mi]')) {
+            const p = rd.printers[+sel.dataset.mi], t = here.find(x => x.id === sel.value);
+            if (!t) continue;
+            try {
+                const r = await bkApi(t.id, { how: 'apply', printer: p, parts: p.parts });
+                lines.push(`✓ ${t.name}: restored from ${p.name}`, ...(r.notes || []));
+            } catch (e) { lines.push(`⚠️ ${t.name}: ${e.message}`); }
+        }
+        if (el('bk-dest') && el('bk-dest').checked) {
+            try {
+                const r = await bkApi(bkMe(), { how: 'apply', destinations: rd.destinations });
+                lines.push('✓ Destinations: restored', ...(r.notes || []));
+            } catch (e) { lines.push('⚠️ Destinations: ' + e.message); }
+        }
+        clearTimeout(bkTimer);
+        el('bk-modal').classList.remove('open');
+        bkIn = null;
+        bkDone('Restore', lines);
     };
     // ---- one notification in a file: Export (from its editor) and Import
     // The file: {pushraker_notification, from, kind, id | name,
