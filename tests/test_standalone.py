@@ -378,6 +378,48 @@ async def run_tests():
                   and (vi or {}).get("klipper", {}).get("remote_version")
                   == "v2" and "machine.update.refresh" in fake.calls
                   and "machine.update.status" in fake.calls, vi)
+            # The Mainsail sidebar link: this printer's page here
+            from pushraker.standalone import host as _h
+            check("pushraker address: an address, never a port",
+                  _h.address_error("192.168.1.20") == ""
+                  and _h.address_error("pi.local") == ""
+                  and _h.address_error("[fe80::1]") == ""
+                  and "port" in _h.address_error("192.168.1.20:4665")
+                  and "port" in _h.address_error("[fe80::1]:80")
+                  and _h.address_error("http://x") != "")
+            check("...guessed from the browser's Host, never a loopback",
+                  _h.browser_host("192.168.1.20:4665") == "192.168.1.20"
+                  and _h.browser_host("127.0.0.1:4665") == ""
+                  and _h.browser_host("localhost:4665") == "")
+            p.component.page_url = lambda: ""
+            msg = await p.component._sidebar_remote(True)
+            check("sidebar link: not added without the pushraker address",
+                  "address" in msg
+                  and "config/.theme/navi.json" not in fake.files, msg)
+            p.component.page_url = lambda: "http://10.0.0.9:4665/p/x/"
+            fake.files["config/.theme/navi.json"] = json.dumps(
+                [{"title": "Theirs", "href": "/x"}]).encode()
+            await p.component._sidebar_remote(True)
+            navi = json.loads(fake.files["config/.theme/navi.json"])
+            check("...added to the printer's navi.json through the file "
+                  "API, opening this printer's page here; theirs kept",
+                  [e.get("href") for e in navi]
+                  == ["/x", "http://10.0.0.9:4665/p/x/"], navi)
+            p.component.page_url = lambda: "http://10.0.0.7:4665/p/x/"
+            await p.component._sidebar_remote(True)
+            navi = json.loads(fake.files["config/.theme/navi.json"])
+            check("...a new address replaces it, not doubled",
+                  [e.get("href") for e in navi]
+                  == ["/x", "http://10.0.0.7:4665/p/x/"], navi)
+            await p.component._sidebar_remote(False)
+            navi = json.loads(fake.files["config/.theme/navi.json"])
+            check("...taken out again", navi == [{"title": "Theirs",
+                                                  "href": "/x"}], navi)
+            fake.files.pop("config/.theme/navi.json")
+            await p.component._sidebar_remote(True)
+            await p.component._sidebar_remote(False)
+            check("...a navi.json pushraker made alone is deleted",
+                  "config/.theme/navi.json" not in fake.files)
             # The U1's power-loss record, in Moonraker's config folder
             real_pl = p.component.printer.power_loss_env_paths
             p.component.printer.power_loss_env_paths = (
