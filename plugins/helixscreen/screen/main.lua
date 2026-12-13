@@ -73,9 +73,16 @@ local function rpc(method, params)
     return unwrap(res)
 end
 
+-- Which pushraker this screen talks to: the one that added this plugin
+-- (written in when it was added). "pushraker" is the printer's own, tried
+-- on the printer first; any other name is a standalone one, reached
+-- through Moonraker's agents only.
+local AGENT = "pushraker"
+
 -- pushraker's own call: on the printer (server.pushraker.<name>), else
 -- relayed to pushraker on another computer (Moonraker's agents)
 local relayed = nil   -- which worked last: nil (try both), false, true
+if AGENT ~= "pushraker" then relayed = true end
 local function call(name, params)
     if relayed ~= true then
         local res, err = rpc("server.pushraker." .. name, params)
@@ -83,7 +90,7 @@ local function call(name, params)
         if relayed == false then return nil, err end
     end
     local res, err = rpc("server.extensions.request",
-        {agent = "pushraker", method = name, arguments = params or {}})
+        {agent = AGENT, method = name, arguments = params or {}})
     if res ~= nil then relayed = true end
     return res, err
 end

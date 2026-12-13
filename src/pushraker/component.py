@@ -1847,7 +1847,14 @@ class PushNotifications:
         values["lift_ceiling"] = self.printer.lift_ceiling
         values["via_console"] = int(bool(
             getattr(self.server, "console_hooks", False)))
-        if values == self.hook_values:
+        # Another pushraker on this printer (its own and a standalone one):
+        # the hooks report through the console line, which both read, and
+        # what they do is never lowered here, only raised (the other may
+        # want a report or a lift this one doesn't)
+        others = await self._other_pushrakers()
+        if others:
+            values["via_console"] = 1
+        elif values == self.hook_values:
             return
         kapis: APIComp = self.server.lookup_component("klippy_apis")
         try:
@@ -1882,6 +1889,13 @@ class PushNotifications:
                     return float(a) == float(b)
                 except (TypeError, ValueError):
                     return False
+            if others:
+                for k in ("complete", "cancelled", "fault", "lift_mm"):
+                    try:
+                        values[k] = max(int(values.get(k) or 0),
+                                        int(float(have.get(k) or 0)))
+                    except (TypeError, ValueError):
+                        pass
             todo = {k: v for k, v in values.items()
                     if not same(have.get(k), v)}
             if todo and f"gcode_macro {HOOKS_MACRO}_SET" in objs:
@@ -1895,6 +1909,21 @@ class PushNotifications:
             self.hook_values = values
         except Exception as e:
             logging.warning("[pushraker] print hooks not set: %s", e)
+
+    async def _other_pushrakers(self) -> List[str]:
+        """Other pushrakers connected to this printer's Moonraker (its own,
+        or standalone ones): their agent names."""
+        client = getattr(self.server, "client", None)
+        if client is None:
+            return []
+        mine = getattr(client, "agent", "pushraker")
+        try:
+            res = await client.call("server.extensions.list")
+        except Exception:
+            return []
+        return [str(a.get("name")) for a in (res or {}).get("agents") or []
+                if str(a.get("name") or "").startswith("pushraker")
+                and a.get("name") != mine]
 
     def _busy(self) -> bool:
         return self._status["print_stats"].get("state") in (
@@ -2187,6 +2216,8 @@ class PushNotifications:
             except Exception:
                 return False
 
+        me = getattr(client, "agent", "pushraker")
+
         async def state() -> Dict[str, Any]:
             # HelixScreen's folder in the printer's config, which a fresh
             # HelixScreen may not have made yet: the plugin installed by
@@ -2199,10 +2230,15 @@ class PushNotifications:
                 ".installed-by-pushraker") if folder else None
             here = await exists("helixscreen/plugins/pushraker") \
                 if folder else False
-            return {"helixscreen": have, "added": mark is not None,
+            # The marker: "pushraker <version> [<agent>]" (no agent: the
+            # printer's own, from before standalone could add it)
+            words = (mark or "").split()
+            by = words[2] if len(words) > 2 else "pushraker"
+            mine = mark is not None and by == me
+            return {"helixscreen": have, "added": mine,
+                    "other": mark is not None and not mine,
                     "by_hand": here and mark is None,
-                    "current": bool(mark) and mark.strip()
-                    == f"pushraker {__version__}"}
+                    "current": mine and words[1:2] == [__version__]}
         if web_request.get_action() == "GET":
             return await state()
         action = str(web_request.get_args().get("action") or "")
@@ -2222,11 +2258,15 @@ class PushNotifications:
             if mod is None:
                 raise self.server.error("The HelixScreen plugin couldn't be "
                                         "downloaded", 500)
-            for rel, data in mod.files().items():
+            try:
+                data_files = mod.files(me)
+            except TypeError:
+                data_files = mod.files()
+            for rel, data in data_files.items():
                 folder, _, name = (mod.TARGET + "/" + rel).rpartition("/")
                 await client.upload("config", name, data, folder)
             await client.upload("config", mod.MARKER,
-                                f"pushraker {__version__}\n".encode(),
+                                f"pushraker {__version__} {me}\n".encode(),
                                 mod.TARGET)
         elif action == "remove":
             if not st["added"]:

@@ -214,10 +214,27 @@ def test_install():
         shutil.rmtree(work, ignore_errors=True)
 
 
+def test_agent():
+    """Added by a standalone pushraker: the screen talks to that one."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "hx", os.path.join(PLUGIN, "..", "__init__.py"))
+    hx = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hx)
+    own = hx.files()["main.lua"]
+    sa = hx.files("pushraker-3fa9c1")["main.lua"]
+    check("the printer's own pushraker: main.lua as it is",
+          own == read(PLUGIN, "main.lua").encode()
+          and hx.AGENT_LINE in own)
+    check("a standalone one: its name written in, once",
+          b'local AGENT = "pushraker-3fa9c1"' in sa
+          and hx.AGENT_LINE not in sa and sa.count(b"pushraker-3fa9c1") == 1)
+
+
 def run_helixscreen_tests():
     print("HelixScreen plugin")
     for t in (test_manifest, test_ui, test_methods, test_lua_compiles,
-              test_install):
+              test_install, test_agent):
         t()
 
 
