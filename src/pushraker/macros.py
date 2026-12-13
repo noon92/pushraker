@@ -63,6 +63,18 @@ async def status(client: Any, objects: Sequence[str] = (),
         objs = list(objects)
     elsewhere = MACRO_OBJECT in set(objs) \
         and not (theirs is not None and included)
+    # Macros Klipper has that report through the console line (version
+    # 2, pushraker 0.4.6 and newer: they have via_console); older ones
+    # only reach a pushraker installed on the printer
+    console = True
+    if MACRO_OBJECT in set(objs):
+        try:
+            res = await client.call("printer.objects.query",
+                                    {"objects": {MACRO_OBJECT: None}})
+            have = ((res or {}).get("status") or {}).get(MACRO_OBJECT) or {}
+            console = "via_console" in have
+        except Exception:
+            pass
     current = theirs is not None and _body(theirs) == _body(ours)
     mine, there = macro_version(ours), macro_version(theirs)
     # Not the same: older or newer by their versions (a copy without
@@ -75,6 +87,7 @@ async def status(client: Any, objects: Sequence[str] = (),
             "version": mine, "printer_version": there,
             "included": included, "printer_cfg": cfg is not None,
             "elsewhere": elsewhere,
+        "console": console,
         # A pushraker installed on the printer too (it holds the remote
         # method): it shares these macros
         "printer_pushraker": "pushraker" in getattr(client, "remote_taken",
