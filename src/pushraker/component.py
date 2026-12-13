@@ -115,6 +115,7 @@ from . import preprint
 from . import macros
 from . import sidebar
 from . import updates as updmod
+from . import selfupdate
 from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
@@ -1185,6 +1186,8 @@ class PushNotifications:
                         ("diagnostics", ["POST"], self._ep_diagnostics),
                         ("screen", ["GET", "POST"], self._ep_screen),
                         ("macros", ["GET", "POST"], self._ep_macros),
+                        ("selfupdate", ["GET", "POST"],
+                         self._ep_selfupdate),
                         ("updates_check", ["POST"],
                          self._ep_updates_check)):
                     try:
@@ -2209,6 +2212,46 @@ class PushNotifications:
         except RuntimeError as e:
             raise self.server.error(str(e), 400)
         raise self.server.error("Invalid request", 400)
+
+    async def _ep_selfupdate(self, web_request: Any) -> Dict[str, Any]:
+        """Updating pushraker itself (pushraker.selfupdate), on the
+        printer: how it was installed and the newest release (GET); the
+        update (POST), only from the user's button, never while printing.
+        Standalone, the host does this (/api/selfupdate)."""
+        if not self._on_printer:
+            raise self.server.error("Updated by standalone pushraker", 400)
+        try:
+            new = await selfupdate.latest()
+            err = ""
+        except Exception as e:
+            new, err = "", f"Couldn't reach PyPI: {e}"
+        if web_request.get_action() == "GET":
+            return selfupdate.status(new, err)
+        how = selfupdate.method()
+        if how not in ("pip", "installer"):
+            raise self.server.error("Not updated from here", 400)
+        if not new or not selfupdate.newer(new):
+            raise self.server.error(err or "Already up to date", 400)
+        if self._busy():
+            raise self.server.error("Not while printing", 409)
+        if how == "installer":
+            await selfupdate.start_installer(new)
+            return {"version": new, "restarting": True}
+        await selfupdate.pip_install(new)
+        client = getattr(self.server, "client", None)
+        if client is None:
+            return {"version": new, "restarting": False}
+        # Answered first: Moonraker restarts right after
+        asyncio.get_event_loop().call_later(
+            1., lambda: asyncio.ensure_future(
+                self._restart_moonraker(client)))
+        return {"version": new, "restarting": True}
+
+    async def _restart_moonraker(self, client: Any) -> None:
+        try:
+            await client.call("server.restart")
+        except Exception as e:
+            logging.info("[pushraker] restarting Moonraker: %s", e)
 
     async def _ep_screen(self, web_request: Any) -> Dict[str, Any]:
         """HelixScreen (plugins/helixscreen): whether the printer has it,

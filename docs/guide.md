@@ -26,7 +26,8 @@ The tabs:
 [Camera](#camera) · [Time left and ETA](#time-left-and-eta) ·
 [Plugins](#plugins) · [Print-end macros](#print-end-macros) ·
 [Standalone](#standalone-off-the-printer) ·
-[Backup](#backup) · [Reset](#reset) · [Diagnostics](#diagnostics) ·
+[Backup](#backup) · [Reset](#reset) · [Updates](#updates) ·
+[Diagnostics](#diagnostics) ·
 [Troubleshooting](#troubleshooting)
 
 ## Other pages
@@ -177,6 +178,20 @@ onto. It happens at once, after a 5-second countdown.
 printer's settings, every destination, every plugin (uninstalled), and
 the macros pushraker added to a printer. **Everything** ticks it all. At
 once, after a 5-second countdown.
+
+## Updates
+
+**Pushraker › About › Updates** shows whether a new version is out.
+
+| Installed with | Update |
+|---|---|
+| pip, or the one-command installer | **Update to …** on the page. Not while printing. |
+| The Snapmaker U1's extended firmware | Comes with the firmware. |
+| Bespok3d | In the Bespok3d app. |
+| Docker | The commands shown on the page. |
+
+Updating restarts pushraker. On the printer, its web interface
+reconnects in about a minute. Settings are kept.
 
 ## Diagnostics
 

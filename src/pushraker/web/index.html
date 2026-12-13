@@ -175,6 +175,8 @@
     .pr-mode button { background: none; border: none; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; text-transform: none; letter-spacing: 0; }
     .pr-mode button.on { background: var(--accent); color: #111; }
     .ab-p { font-size: 14px; line-height: 1.55; margin: 0 0 10px; }
+    .up-cmd { background: var(--item); border-radius: 6px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 0 0 10px; }
+    #up-bar { width: 140px; height: 8px; accent-color: var(--accent); }
     .ab-list { font-size: 14px; line-height: 1.6; margin: 0 0 10px 18px; padding: 0; }
     .rs-sub { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; }
     .bk-mrow { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 8px 0; border-top: 1px solid #333; font-size: 14px; }
@@ -904,6 +906,11 @@
     <div class="tb-panel" data-panel="about" role="tabpanel">
         <div class="nt-section">About</div>
         <p class="ab-p"><b>pushraker</b> <span id="ab-ver"></span> · <a href="https://github.com/noon92/pushraker" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">Guide</a></p>
+        <div class="nt-section" style="margin-top:24px">Updates<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#updates" target="_blank" rel="noopener">Guide</a></div>
+        <p class="ab-p" id="up-text">Checking…</p>
+        <pre class="up-cmd" id="up-cmd" hidden></pre>
+        <div class="bk-row" id="up-row" hidden><button type="button" class="btn btn-secondary" id="up-go"></button><span class="bk-status" id="up-status"></span><progress id="up-bar" max="100" value="0" hidden></progress></div>
+        <div class="nt-section" style="margin-top:24px">License</div>
         <p class="ab-p">Free software under the <a href="https://github.com/noon92/pushraker/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License</a>, version 3 or later.</p>
         <div class="nt-section" style="margin-top:24px">No warranty</div>
         <p class="ab-p">pushraker comes with no warranty. You use it at your own risk: its authors aren't responsible for damage to your printer or anything else, failed prints, or notifications that don't arrive. Don't rely on it for safety.</p>
@@ -1604,7 +1611,69 @@
     // ---- tabs --------------------------------------------------------------
     // One tab at a time; the last one opened comes back (this browser only)
     const TAB_KEY = 'pushraker-tab';
+    // ---- Updates (Pushraker › About) --------------------------------------
+    // On the printer: its own pushraker; standalone: the host's
+    const upPath = () => window.PUSHRAKER_PRINTER ? null : '/server/pushraker/selfupdate';
+    async function upGet() {
+        const p = upPath();
+        if (!p) { const r = await fetch('/api/selfupdate'); return r.json(); }
+        return api(p);
+    }
+    async function upPost() {
+        const p = upPath();
+        if (!p) {
+            const r = await fetch('/api/selfupdate', { method: 'POST' });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error((d.error && d.error.message) || 'HTTP ' + r.status);
+            return d;
+        }
+        return api(p, 'POST', {});
+    }
+    const UP_TEXT = {
+        firmware: 'Updates via firmware.',
+        bespok3d: 'Update via Bespok3d.',
+        source: 'Update with git.',
+        docker: 'Update with these commands:'
+    };
+    let upLoaded = false, upBusy = false;
+    async function upLoad() {
+        if (upBusy) return;
+        upLoaded = true;
+        const t = el('up-text');
+        let d;
+        try { d = await upGet(); } catch (e) { t.textContent = 'Couldn\'t check for updates.'; return; }
+        const out = d.newer ? `${d.latest} is out. ` : d.latest ? 'Up to date. ' : '';
+        t.textContent = (d.error && !d.latest ? 'Couldn\'t check for updates. ' : out) + (d.can_update ? '' : UP_TEXT[d.method] || '');
+        el('up-cmd').hidden = !d.commands;
+        el('up-cmd').textContent = d.commands || '';
+        el('up-row').hidden = !(d.can_update && d.newer);
+        el('up-go').textContent = `Update to ${d.latest}`;
+        el('up-go').onclick = () => upRun(d.latest);
+    }
+    async function upRun(v) {
+        if (!await confirmModal(`Update to ${v}?`, 'pushraker restarts. The printer\'s web interface reconnects in about a minute.', 'Update', 'Cancel')) return;
+        upBusy = true;
+        const bar = el('up-bar'), st = el('up-status'), go = el('up-go');
+        const step = (pct, text) => { bar.hidden = false; bar.value = pct; st.classList.remove('bk-red'); st.textContent = `${text} ${pct}%`; };
+        go.disabled = true;
+        step(10, 'Installing');
+        try { await upPost(); } catch (e) {
+            upBusy = false; go.disabled = false; bar.hidden = true;
+            st.classList.add('bk-red'); st.textContent = String(e.message || e); return;
+        }
+        // Restarting: back when it answers with the new version
+        const t0 = Date.now(), wait = 300000;
+        while (Date.now() - t0 < wait) {
+            step(Math.min(95, 50 + Math.round((Date.now() - t0) / wait * 45)), 'Restarting');
+            await new Promise(r => setTimeout(r, 3000));
+            try { const d = await upGet(); if (d.version === v) { step(100, 'Updated'); location.reload(); return; } } catch (e) { /* restarting */ }
+        }
+        upBusy = false; go.disabled = false; bar.hidden = true;
+        st.classList.add('bk-red'); st.textContent = 'Not back with the new version yet. Reload in a minute, or download diagnostics.';
+    }
+
     function showTab(k) {
+        if (k === 'about' && !upLoaded) upLoad();
         document.querySelectorAll('.tb-tab[data-tab]').forEach(b => {
             const on = b.dataset.tab === k && (k !== 'dest' || b.dataset.dest === curId);
             b.classList.toggle('on', on);
