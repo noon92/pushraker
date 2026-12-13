@@ -440,7 +440,7 @@ function fillPick() {
     const live = scanned.map((f, i) => [f, i]).filter(([f]) => !taken(f));
     el('hm-pick').innerHTML = live.length
         ? '<option value="" disabled selected hidden>Found printers…</option>' +
-          live.map(([f, i]) => `<option value="${i}">${esc(f.hostname || f.address)} (${esc(f.model || (f.login ? 'needs authentication' : 'Klipper printer'))})</option>`).join('') +
+          live.map(([f, i]) => `<option value="${i}">${esc(f.hostname || f.address)} (${esc(f.model || (f.login ? 'needs authentication' : f.objects ? 'Klipper printer' : 'Klipper not running: model unknown'))})</option>`).join('') +
           '<option value="manual">Manually enter IP address</option>'
         : '<option value="manual">Manually enter IP address</option>';
     pickChanged(false);
