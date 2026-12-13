@@ -1053,6 +1053,7 @@ class Host:
                         "kind": x["kind"], "installed": x["installed"],
                         "matchable": x["matchable"],
                         "note": x.get("note") or "",
+                        "docs": x.get("docs") or "",
                         "in_use": users, "error": x["error"]})
         return sorted(out, key=lambda x: (x["third_party"],
                                           x["name"].lower()))

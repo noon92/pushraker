@@ -1,0 +1,120 @@
+# Writing a plugin
+
+A plugin adds hardware pushraker doesn't know: an MMU, a dryer. It lives
+in your own GitHub repository. Users add it under **Pushraker › Plugins ›
+Third-party plugins**.
+
+For a new printer, write a harness instead: see the
+[porting guide](porting-guide.md).
+
+## The repository
+
+```
+my-dryer/
+├── plugin.json
+└── __init__.py
+```
+
+`plugin.json` and `__init__.py` go at the top of the repository, or one
+folder down (`plugins/my_dryer/`) for a repository with several. The
+whole download must be under 5 MB.
+
+pushraker downloads the default branch.
+
+## plugin.json
+
+```json
+{
+  "id": "my_dryer",
+  "name": "My dryer",
+  "description": "My dryer: drying done, faults.",
+  "match": {"objects_all": ["my_dryer"]},
+  "url": "https://github.com/you/my-dryer",
+  "docs": "https://github.com/you/my-dryer#readme",
+  "installed_note": "Optional: what to do after installing"
+}
+```
+
+- **id:** lowercase letters, digits and `_`, 2 to 41 characters. Not an
+  official plugin's id.
+- **match:** when the plugin is used, from Klipper's object list:
+  `objects_all` (all of these), `objects_any` (one of these). Without it,
+  the plugin is never used on its own and never shows **Detected**.
+- **url:** your project page. **docs:** your guide, a full `https://`
+  address. Both are optional.
+
+## \_\_init\_\_.py
+
+pushraker loads the module and looks for these names. Use only absolute
+imports (`from pushraker import mmu`).
+
+### A dryer
+
+```python
+class Dryer:
+    object = "my_dryer"            # its Klipper object
+    name = "My dryer"              # said in notifications
+    fields = ["drying", "humidity", "connected"]
+
+    def chambers(self, st):
+        # st: the object's status. "" for a dryer with one chamber.
+        return {"": {"drying": bool(st.get("drying")),
+                     "humidity": st.get("humidity"),
+                     "faults": []}}          # [(fault, code)]
+
+    def connected(self, st):
+        return st.get("connected")           # True, False or None
+
+    def error(self, st):
+        return ""
+
+def dryer_adapters(objects):
+    return [Dryer()] if "my_dryer" in objects else []
+```
+
+A chamber can also have `paused`, `minutes` (left), `temperature`, and
+`finished` (True when the dryer says it ended by itself). Notifications:
+drying done, fault, humidity high, not responding, back.
+
+### An MMU
+
+```python
+from pushraker import mmu
+
+MMU_TYPE = "my_mmu"                        # templates: mmu.my_mmu.*
+
+def mmu_fields(objects):
+    return {"my_mmu": ["slots", "current"]}  # what to subscribe to
+
+def mmu_units(status, objects):
+    st = status.get("my_mmu") or {}
+    slots = [mmu.slot("My MMU", i + 1, status=s.get("state", "unknown"),
+                      material=s.get("material"), color=s.get("color"),
+                      active=(i == st.get("current")))
+             for i, s in enumerate(st.get("slots") or [])]
+    return [{"type": MMU_TYPE, "id": "0", "name": "My MMU",
+             "model": "", "slot_count": len(slots),
+             "active_slot": st.get("current"), "slots": slots}]
+```
+
+A slot's status is `loaded`, `ready`, `empty` or `unknown`. Name units
+and slots the way the MMU names them, never by their place in a list.
+The full shape: `src/pushraker/mmu.py`.
+
+## Testing
+
+1. Push to GitHub.
+2. **Pushraker › Plugins › Third-party plugins**: paste its address,
+   **Add**, then **Save & Apply**.
+3. The plugin is listed as **Third party**. With the hardware connected,
+   its notifications and `mmu.*` values work on the next status update.
+
+To update it, remove it and add it again.
+
+## Rules
+
+- No network calls, no threads, no blocking work: the plugin runs inside
+  pushraker, on the printer, next to Klipper.
+- Read only your own settings. A plugin can see everything pushraker
+  can; users trust you with it.
+- Don't write files outside your plugin's folder.
