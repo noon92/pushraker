@@ -76,14 +76,14 @@
     "client.py": "da5cd407429413f84c94a4a6a9b6256988147563ece9481446823aa33603a98a",
     "diagnostics.py": "c09a7d2f2abe2a5e4441c28eec82482644da94423aff9031cda260653604cc60",
     "harness.json": "743420e101da1696f822e242e3be5a2a1ce5194bbadcd66f0ed367460c9f01c3",
-    "pushraker.cfg": "2919a7c8260c51dcfddecde752589a1e2c8acbe2bb849e510f911458bf36a48e",
+    "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
     "shim.py": "f1e63b7f9553c7868b96c49caf2ed088d34dc0ad7b01bcad4205a248a3ab7e83"
    },
    "id": "moonraker",
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 84362
+   "size": 84370
   },
   {
    "connector": "moonraker",

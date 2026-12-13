@@ -957,6 +957,8 @@ async def test_on_printer():
                   st["file"] and st["included"] and st["current"]
                   and b"[include pushraker.cfg]"
                   in fake.files["config/printer.cfg"], st)
+            check("...version 2: they report through the console line",
+                  st["console"], st)
             st = await mac.remove(c.server.client, [])
             check("...and removed, nothing left", not st["file"]
                   and not st["included"] and b"pushraker"

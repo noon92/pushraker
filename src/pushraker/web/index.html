@@ -1798,7 +1798,10 @@
             // On the printer itself, not even a section
             if (!window.PUSHRAKER_PRINTER) { el('mx-wrap').style.display = 'none'; return; }
             b.style.display = 'none';
-            el('mx-status').textContent = 'Already on this printer (its own setup).';
+            // Older than 0.4.6: they only reach the pushraker on the printer
+            el('mx-status').textContent = m.console === false
+                ? 'This printer\'s pushraker is older than 0.4.6. Update it to get pictures before the printer parks here too.'
+                : 'Already on this printer (its own setup).';
             return;
         }
         b.style.display = '';
