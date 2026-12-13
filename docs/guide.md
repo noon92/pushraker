@@ -92,15 +92,8 @@ notifications** to Mainsail's sidebar.
 
 ## Plugins
 
-Plugins add support for extra hardware: MMUs (multiACE, AFC, Happy Hare),
-dryers, HelixScreen.
-
-- When pushraker detects hardware with a plugin, it says so above the
-  buttons: "🧩 multiACE found: add its plugin".
-- **Not detected** under a plugin: pushraker doesn't see its hardware.
-  You can install it anyway.
-- **Third-party plugins:** add one by its GitHub address. ⚠️ Only add
-  plugins you trust.
+Plugins add extra hardware: MMUs (multiACE, AFC, Happy Hare), dryers,
+HelixScreen. See [Plugins](plugins.md).
 
 Your printer's own support (its *harness*) comes with the printer and
 isn't listed.
@@ -154,15 +147,7 @@ What differs standalone: [Features by printer](printers.md#standalone-and-on-the
 
 ## On the printer screen (HelixScreen)
 
-With [HelixScreen ↗](https://github.com/prestonbrown/helixscreen),
-pushraker's settings can be on the touchscreen too: which notifications
-are on, their priority, each destination on or off, and a test.
-
-1. On the printer's **General** tab: **Add to HelixScreen**.
-2. In HelixScreen: **Settings › Plugins › pushraker**.
-
-Needs HelixScreen 1.1.0 or newer. First written by
-[DIEHARDave ↗](https://projects.die-hard.net).
+See [Plugins › HelixScreen](plugins.md#helixscreen).
 
 ## Backup
 

@@ -317,7 +317,7 @@ this script):
 
 A harness is a subclass of `pushraker.printers.Printer` in the repository's `harnesses/<id>/__init__.py`, exported as `PRINTER`, with a `harness.json` beside it. Harnesses are **not** in the PyPI package: pushraker downloads the one a printer needs at Klippy ready, from the repository at its release tag, checked against `src/pushraker/extensions.json` (regenerate it with `python3 tools/catalog.py` after any change in `harnesses/` or `plugins/`; CI fails otherwise). Keep it to what can't be detected.
 
-Extra hardware or a firmware add-on that isn't one printer (an MMU, a dryer, a firmware's own recovery) is a **plugin**: `plugins/<id>/` with `plugin.json`, used by the core through `pushraker.extensions.active(id, objects)`.
+Extra hardware or a firmware add-on that isn't one printer (an MMU, a dryer, a firmware's own recovery) is a **plugin**: `plugins/<id>/` with `plugin.json`, used by the core through `pushraker.extensions.active(id, objects)`. A plugin in its own repository, added by users from the Plugins tab: [Writing a plugin](writing-plugins.md).
 
 ```python
 # harnesses/acme/__init__.py

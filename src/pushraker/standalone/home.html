@@ -107,8 +107,8 @@
     </div>
 
     <div class="tb-panel" data-panel="hm-plugins" style="display:none">
-        <div class="nt-section">Plugins<a class="nt-guide" id="hm-px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
-        <a class="tb-guide" id="hm-px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
+        <div class="nt-section">Plugins<a class="nt-guide" id="hm-px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></div>
+        <a class="tb-guide" id="hm-px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
         <div id="hm-px-list"><div class="pr-loading">Loading…</div></div>
         <div class="hm-third">
             <div class="nt-section">Third-party plugins</div>
@@ -549,13 +549,16 @@ function renderPlugins() {
         const row = document.createElement('div');
         row.className = 'px-row' + (w ? ' hm-pending' : '') + (w && w.action === 'remove' ? ' hm-gone' : '');
         const tags = (x.third_party ? '<span class="px-tag">Third party</span>' : '') +
-            (x.error ? '<span class="px-tag err">Failed</span>' : x.installed ? `<span class="px-tag on">Installed</span>${x.note ? `<span class="px-note">${esc(x.note)}</span>` : ''}` : '') +
+            (x.error ? '<span class="px-tag err">Failed</span>' : x.installed ? '<span class="px-tag on">Installed</span>' : '') +
             (w ? `<span class="px-tag">${w.action === 'remove' ? 'Removed' : 'Added'} when you save</span>` : '');
         // None of the printers shows its hardware: said, never blocked
         const notHere = !x.installed && !x.third_party && !x.repo && x.matchable && !x.in_use.length;
+        const here = !x.installed && !x.repo && x.in_use.length > 0;
         const sub = [x.description, x.in_use.length ? 'For ' + x.in_use.join(', ') : '', x.error || ''].filter(Boolean).map(esc).join(' · ');
         const link = x.url && !x.repo ? `${sub ? ' · ' : ''}<a href="${esc(x.url)}" target="_blank" rel="noopener">Project page</a>` : '';
-        row.innerHTML = `<div><b>${esc(x.name)}</b>${tags}<small>${sub}${link}</small></div>`;
+        const guide = x.docs && !x.repo ? `${sub || link ? ' · ' : ''}<a href="${esc(x.docs)}" target="_blank" rel="noopener">Guide</a>` : '';
+        const note = x.installed && x.note ? `<span class="px-note">${esc(x.note)}</span>` : '';
+        row.innerHTML = `<div><b>${esc(x.name)}</b>${tags}<small>${sub}${link}${guide}</small>${note}</div>`;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'btn ' + (w ? 'btn-undo' : 'btn-secondary');
@@ -566,11 +569,12 @@ function renderPlugins() {
             pxPending.push({action: x.installed ? 'remove' : 'install', id: x.id, name: x.name});
             renderPlugins(); dirty();
         };
-        if (notHere && !w) {
+        if ((notHere || here) && !w) {
             const act = document.createElement('div');
             act.className = 'px-act';
             const n = document.createElement('small');
-            n.textContent = 'Not detected';
+            n.textContent = here ? 'Detected' : 'Not detected';
+            if (here) n.className = 'found';
             act.append(b, n);
             row.append(act);
         } else row.append(b);
