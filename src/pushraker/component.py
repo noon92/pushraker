@@ -1116,6 +1116,10 @@ class PushNotifications:
         self._hooks_warned = False
         # Mainsail's sidebar link as last applied (None: not yet)
         self._sidebar_want: Optional[bool] = None
+        # Standalone: this printer's page on the machine pushraker runs on,
+        # for the sidebar link (set by the host; "" until the pushraker
+        # address is set)
+        self.page_url: Callable[[], str] = lambda: ""
         legacy = config.get("settings", "file") == "options" or any(
             config.get(k, None) is not None for rid in ROW_IDS
             for k in (rid, f"{rid}_email", f"{rid}_webhook"))
@@ -1759,6 +1763,12 @@ class PushNotifications:
         want = (self.settings or {}).get("mainsail_link") == sidebar.SHOWN
         if want == self._sidebar_want:
             return
+        if not self._on_printer:
+            msg = await self._sidebar_remote(want)
+            self._sidebar_want = want
+            if msg:
+                logging.info("[pushraker] %s", msg)
+            return
         root = ""
         try:
             root = self.server.lookup_component("file_manager") \
@@ -1774,6 +1784,39 @@ class PushNotifications:
         self._sidebar_want = want
         if msg:
             logging.info("[pushraker] %s", msg)
+
+    async def _sidebar_remote(self, want: bool) -> str:
+        """Standalone: the entry in the printer's navi.json, through
+        Moonraker's file API (its config root), opening this printer's
+        page here (page_url)."""
+        client = getattr(self.server, "client", None)
+        if client is None:
+            return ""
+        href = self.page_url()
+        if want and not href:
+            return ("Mainsail sidebar link not added: set the pushraker "
+                    "address first")
+        path = "config/.theme/navi.json"
+        try:
+            status, text = await client.fetch("/server/files/" + path)
+            if status == 200:
+                entries = json.loads(text) if text.strip() else []
+            elif status == 404:
+                entries = []
+            else:
+                return f"Mainsail sidebar link not changed: HTTP {status}"
+            new = sidebar.merged(entries, want, href or sidebar.HREF)
+            if new == entries:
+                return ""
+            if new:
+                await client.upload("config", "navi.json", (json.dumps(
+                    new, indent=2) + "\n").encode(), path=".theme")
+            else:
+                await client.delete_file(path)
+            return ("Mainsail sidebar link added" if want
+                    else "Mainsail sidebar link removed")
+        except Exception as e:
+            return f"Mainsail sidebar link not changed: {e}"
 
     async def _watch_settings(self) -> None:
         """Re-read the settings file when it is edited by hand."""

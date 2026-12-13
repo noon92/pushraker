@@ -1110,6 +1110,11 @@ it works whatever the printer's address or port.
   of that theme's git status (`.git/info/exclude`). A theme that ships its
   own `navi.json` is left alone, without the link.
 - Uninstalling pushraker takes the link out.
+- **Standalone:** the link opens this printer's page on the computer
+  pushraker runs on, `http://<pushraker address>:<port>/p/<printer>/`. The
+  **pushraker address** is on the Pushraker tab (by default, the address
+  your browser used; no port). A theme's own git checkout isn't checked
+  standalone.
 - Fluidd has no custom sidebar links, so there is nothing to add there.
 
 To stop all notifications, uncheck **Enable notifications**. On the U1
@@ -1203,12 +1208,12 @@ again.
 - **Creality Hi camera:** taken from its live view (WebRTC). The library
   for it (about 50 MB) is downloaded the first time a Hi is added; the
   camera works once it's there.
-- **Snapmaker U1 power loss:** the interrupted file comes from Moonraker's
-  job history instead of the printer's own record.
+- **Snapmaker U1 power loss:** the interrupted file comes from the
+  printer's record when it's in the config folder, else from Moonraker's
+  job history.
 - **Snapmaker U1 fault texts:** pushraker's own copy of the touchscreen's
   texts (on the printer, the touchscreen's file itself).
-- **Only on the printer:** the Mainsail sidebar link, Zmod's recovery
-  record.
+- **Only on the printer:** Zmod's recovery record.
 
 ## On the printer screen (HelixScreen)
 

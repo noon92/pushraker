@@ -376,6 +376,10 @@ class MoonrakerClient:
                 timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)) as r:
             return r.status, (await r.text() if r.status == 200 else "")
 
+    async def delete_file(self, path: str) -> Any:
+        """DELETE /server/files/<root>/<path>."""
+        return await self.http_json("DELETE", "/server/files/" + path)
+
     async def fetch_text(self, path: str) -> Optional[str]:
         try:
             async with self.session.get(

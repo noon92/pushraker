@@ -12,6 +12,12 @@
     .hm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .hm-row .nt-input { flex: 1 1 220px; }
     .hm-narrow { max-width: 320px; }
+    .hm-addrport { align-items: flex-start; }
+    .hm-addrport #hm-own-addr { width: 200px; }
+    .hm-addrport #hm-port { width: 110px; }
+    .hm-addrport.hm-row { gap: 4px; }
+    .hm-colon { align-self: flex-end; font-size: 20px; font-weight: 600; padding: 0 2px 6px; }
+    .hm-err { color: var(--danger, #d64545); font-size: 13px; margin-top: 4px; }
     select.hm-found { color: var(--accent); }
     select.hm-found option { color: var(--text); }
     .nt-input[readonly] { color: var(--muted); border-style: dashed; }
@@ -73,10 +79,18 @@
             <div id="hm-addout"></div>
         </div>
 
-        <div class="hm-sec">
-            <div class="nt-section">pushraker port <button type="button" class="nt-i pr-info" id="hm-porttip" data-info="The port these pages and the incoming webhooks are on." aria-label="About">?</button></div>
-            <input class="nt-input hm-narrow" id="hm-port" type="number" min="1024" max="65535" aria-label="pushraker port">
+        <div class="hm-sec hm-row hm-addrport">
+            <div>
+                <div class="nt-section">pushraker address <button type="button" class="nt-i pr-info" data-info="This computer's address as your printers' web UIs reach it, for Mainsail's sidebar link. No port." aria-label="About">?</button></div>
+                <input class="nt-input" id="hm-own-addr" type="text" placeholder="192.168.1.20" aria-label="pushraker address" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="hm-colon">:</div>
+            <div>
+                <div class="nt-section">port <button type="button" class="nt-i pr-info" id="hm-porttip" data-info="The port these pages and the incoming webhooks are on." aria-label="About">?</button></div>
+                <input class="nt-input" id="hm-port" type="number" min="1024" max="65535" aria-label="port">
+            </div>
         </div>
+        <div class="hm-err" id="hm-own-addr-err" hidden></div>
 
         <div class="hm-sec">
             <div class="nt-section">pushraker password</div>
@@ -284,6 +298,8 @@ async function load() {
     render();
 }
 function resetSettings() {
+    el('hm-own-addr').value = state.address || '';
+    addrCheck();
     el('hm-port').value = state.port;
     el('hm-port').disabled = state.docker;
     el('hm-porttip').dataset.info = state.docker
@@ -295,6 +311,22 @@ function resetSettings() {
     el('hm-logout').hidden = !state.password;
     dirty();
 }
+// The pushraker address: an address only, no port (or scheme, or path)
+function addrError(v) {
+    v = v.trim();
+    if (!v) return '';
+    if (/:\/\/|\//.test(v)) return 'Enter the address only, like 192.168.1.20';
+    if (/^\[.*\]$/.test(v)) return '';
+    if (/^\[/.test(v) || (v.split(':').length === 2)) return 'Enter the address without a port';
+    return '';
+}
+function addrCheck() {
+    const e = addrError(el('hm-own-addr').value);
+    el('hm-own-addr-err').textContent = e;
+    el('hm-own-addr-err').hidden = !e;
+    return !e;
+}
+el('hm-own-addr').addEventListener('input', () => { addrCheck(); dirty(); });
 function pwField() {
     const on = el('hm-pwuse').checked;
     el('hm-pw').disabled = !on;
@@ -507,11 +539,12 @@ el('hm-px-add').onclick = () => {
 function settingsChanged() {
     const portChanged = !el('hm-port').disabled && el('hm-port').value !== String(state.port);
     const pwChanged = el('hm-pwuse').checked !== state.password || !!el('hm-pw').value;
-    return {portChanged, pwChanged};
+    const addrChanged = el('hm-own-addr').value.trim() !== (state.address || '');
+    return {portChanged, pwChanged, addrChanged};
 }
 function anyChange() {
-    const {portChanged, pwChanged} = settingsChanged();
-    return portChanged || pwChanged || pending.length > 0 || removing.size > 0 || pxPending.length > 0;
+    const {portChanged, pwChanged, addrChanged} = settingsChanged();
+    return portChanged || pwChanged || addrChanged || pending.length > 0 || removing.size > 0 || pxPending.length > 0;
 }
 function dirty() {
     if (EMBED) { P.markDirty(); return; }
@@ -565,9 +598,16 @@ if (!EMBED) el('test').onclick = async () => {
 // console line; rep(kind, html): a report line; lines(all): the add job's
 // console so far. Returns {moveTo, changed: printers added or removed}
 async function apply(say, rep, lines) {
-    const {portChanged, pwChanged} = settingsChanged();
+    const {portChanged, pwChanged, addrChanged} = settingsChanged();
     const pw = el('hm-pw').value, pwOn = el('hm-pwuse').checked;
     let changed = false;
+    if (addrChanged) {
+        try {
+            const d = await api('/api/address', 'POST', {address: el('hm-own-addr').value.trim()});
+            state.address = d.address;
+            rep('ok', '✓ Address ' + esc(d.address || 'cleared'));
+        } catch (e) { rep('err', '✗ Address: ' + esc(e.message)); }
+    }
     if (pwChanged) {
         try {
             await api('/api/password', 'POST', {password: pwOn ? pw : ''});
@@ -630,6 +670,7 @@ async function apply(say, rep, lines) {
 // being added asks about its macros. false: not ready ("why" said)
 async function ready(why) {
     const {pwChanged} = settingsChanged();
+    if (!addrCheck()) { why(el('hm-own-addr-err').textContent); return false; }
     if (pwChanged && el('hm-pwuse').checked && !state.password && !el('hm-pw').value) { why('Enter a password, or untick Use a password'); return false; }
     for (const q of pending) q.macros = await askMacros(q);
     return true;
