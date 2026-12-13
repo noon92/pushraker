@@ -3183,7 +3183,9 @@
         if (/^https?:$/.test(location.protocol) && location.hostname) {
             if (profilePage) {
                 const url = profileUrl(hostname());
-                out.push({ url, html: `${esc(profilePage.name)}: <code>${esc(shown(url))}</code><small>This printer's web page</small>` });
+                // Standalone: the address pushraker links to the printer on
+                // ("Link IP"); on the printer, the one this page was opened on
+                out.push({ url, html: `${remoteHost() ? 'Link IP' : 'This browser\'s address'}: <code>${esc(shown(url))}</code>` });
                 const mine = location.protocol + '//' + location.host;
                 if (byWebUi() && shown(mine) !== shown(url)) {
                     out.push({ url: mine, html: `This browser's address: <code>${esc(location.host)}</code>` });
@@ -3198,7 +3200,7 @@
                 }
             } else if (remoteHost()) {
                 out.push({ url: 'http://' + hostname(), html:
-                    `The printer's address: <code>${esc(hostname())}</code>` });
+                    `Link IP: <code>${esc(hostname())}</code>` });
             } else {
                 out.push({ url: 'http://' + location.hostname, html:
                     `This browser's address: <code>${esc(location.hostname)}</code>` });
