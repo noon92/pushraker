@@ -2220,14 +2220,21 @@ class PushNotifications:
         Standalone, the host does this (/api/selfupdate)."""
         if not self._on_printer:
             raise self.server.error("Updated by standalone pushraker", 400)
+        # Never looked up unasked: GET says how it's updated; POST
+        # action=check asks PyPI; action=update updates
+        if web_request.get_action() == "GET":
+            return selfupdate.status()
+        how = selfupdate.method()
+        action = str(web_request.get_args().get("action") or "")
+        if how not in selfupdate.CHECKABLE or \
+                action not in ("check", "update"):
+            raise self.server.error("Invalid request", 400)
         try:
-            new = await selfupdate.latest()
-            err = ""
+            new, err = await selfupdate.latest(), ""
         except Exception as e:
             new, err = "", f"Couldn't reach PyPI: {e}"
-        if web_request.get_action() == "GET":
+        if action == "check":
             return selfupdate.status(new, err)
-        how = selfupdate.method()
         if how not in ("pip", "installer"):
             raise self.server.error("Not updated from here", 400)
         if not new or not selfupdate.newer(new):

@@ -181,14 +181,15 @@ once, after a 5-second countdown.
 
 ## Updates
 
-**Pushraker › About › Updates** shows whether a new version is out.
+**Pushraker › About › Updates**. pushraker never checks by itself:
+press **Check for updates**.
 
 | Installed with | Update |
 |---|---|
 | pip, or the one-command installer | **Update to …** on the page. Not while printing. |
-| The Snapmaker U1's extended firmware | Comes with the firmware. |
 | Bespok3d | In the Bespok3d app. |
 | Docker | The commands shown on the page. |
+| The Snapmaker U1's extended firmware | Comes with the firmware (no check). |
 
 Updating restarts pushraker. On the printer, its web interface
 reconnects in about a minute. Settings are kept.

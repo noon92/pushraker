@@ -101,6 +101,8 @@ def main():
     check("status: pip can update, and sees the newer release",
           st["can_update"] and st["newer"] and st["latest"] == "99.0.0"
           and st["version"] == su.__version__)
+    check("...and is checkable; a checkout isn't",
+          st["checkable"] and not su.status("", "", src)["checkable"])
     os.environ["PUSHRAKER_DOCKER"] = "1"
     try:
         st = su.status("99.0.0", "", plain)
