@@ -1112,8 +1112,9 @@ it works whatever the printer's address or port.
 - Uninstalling pushraker takes the link out.
 - **Standalone:** the link opens this printer's page on the computer
   pushraker runs on, `http://<pushraker address>:<port>/p/<printer>/`. The
-  **pushraker address** is on the Pushraker tab (by default, the address
-  your browser used; no port). A theme's own git checkout isn't checked
+  **pushraker address** is on the Pushraker tab: the address you open
+  pushraker with, without the port (by default, the one your browser
+  used). A theme's own git checkout isn't checked
   standalone.
 - Fluidd has no custom sidebar links, so there is nothing to add there.
 
