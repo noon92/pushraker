@@ -1931,7 +1931,7 @@ async def test_file_mode():
                         "preview_image", "codemirror", "codemirror_js",
                         "extensions",
                         "status", "backup", "diagnostics", "screen", "macros",
-                        "updates_check")}
+                        "updates_check", "selfupdate")}
           | {"/server/pushraker/page", "/server/pushraker/hook"}
           and c.rows == {} and c.store is not None)
     STATE["print_stats"] = ps("standby")

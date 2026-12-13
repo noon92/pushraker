@@ -37,7 +37,7 @@ from typing import Any, Dict, List, Optional
 
 from aiohttp import web
 
-from .. import __version__, extensions, lowprio, macros
+from .. import __version__, extensions, lowprio, macros, selfupdate
 from .. import settings as cfgmod
 from . import scan
 
@@ -528,6 +528,8 @@ class Host:
         r.add_post("/api/apply", self.h_apply)
         r.add_post("/api/printers/{pid}/restart", self.h_restart)
         r.add_post("/api/password", self.h_password)
+        r.add_get("/api/selfupdate", self.h_selfupdate)
+        r.add_post("/api/selfupdate", self.h_selfupdate)
         r.add_post("/api/test", self.h_test)
         r.add_post("/api/printers/{pid}/address", self.h_address)
         r.add_post("/api/port", self.h_port)
@@ -1152,6 +1154,35 @@ class Host:
         self.save()
         asyncio.ensure_future(self._relink())
         return web.json_response({"address": addr})
+
+    async def h_selfupdate(self, request: web.Request) -> web.Response:
+        """Updating standalone pushraker (pushraker.selfupdate): how it was
+        installed and the newest release (GET); with pip, the update and a
+        restart (POST), not while any printer is printing."""
+        try:
+            new, err = await selfupdate.latest(), ""
+        except Exception as e:
+            new, err = "", f"Couldn't reach PyPI: {e}"
+        if request.method == "GET":
+            return web.json_response(selfupdate.status(new, err))
+        how = selfupdate.method()
+        if how != "pip":
+            return web.json_response({"error": {
+                "message": "Not updated from here"}}, status=400)
+        if not new or not selfupdate.newer(new):
+            return web.json_response({"error": {
+                "message": err or "Already up to date"}}, status=400)
+        if any(p.component._busy() for p in self.printers.values()
+               if getattr(p, "component", None) is not None):
+            return web.json_response({"error": {
+                "message": "Not while printing"}}, status=409)
+        try:
+            await selfupdate.pip_install(new)
+        except Exception as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=502)
+        asyncio.get_event_loop().call_later(1., selfupdate.restart_self)
+        return web.json_response({"version": new, "restarting": True})
 
     async def h_password(self, request: web.Request) -> web.Response:
         body = await request.json()
