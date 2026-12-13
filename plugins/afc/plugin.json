@@ -1,7 +1,7 @@
 {
   "id": "afc",
-  "name": "AFC support",
-  "description": "",
+  "name": "AFC",
+  "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
   "match": {
     "objects_all": [
       "AFC"

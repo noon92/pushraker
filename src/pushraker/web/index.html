@@ -521,6 +521,7 @@
         .nt-table select.nt-input { width: auto; padding: 5px 2px; font-size: 12px; }
         .nt-icon { width: 20px; }
     }
+    #ab-bar { width: 140px; height: 8px; accent-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -532,11 +533,10 @@
 <div class="tb-shell">
     <nav class="tb-nav" id="tb-nav" aria-label="Settings">
         <div class="tb-navin" id="tb-navin" role="tablist">
-            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button><button type="button" class="tb-tab" role="tab" data-tab="backup">Backup &amp; Reset</button><button type="button" class="tb-tab" role="tab" data-tab="about">About</button></div></div>
-            <button type="button" class="tb-tab" role="tab" data-tab="general">General</button>
+            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="backup">General</button><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button><button type="button" class="tb-tab" role="tab" data-tab="about">About</button></div></div>
             <div class="tb-acc tb-dests here open" id="ds-acc"><a class="tb-acc-head" href="#" id="ds-head">Destinations</a><div class="tb-acc-body" id="ds-body"></div></div>
-            <button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button>
-            <button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button>
+            <div class="tb-label">Printers</div>
+            <div class="tb-acc here open" id="me-acc"><a class="tb-acc-head" href="#" id="me-head">Printer</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="general">General</button><button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button><button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button></div></div>
         </div>
         <span class="tb-less" aria-hidden="true">‹</span><span class="tb-more" aria-hidden="true">›</span>
     </nav>
@@ -885,6 +885,7 @@
         </div>
     </div>
     <div class="tb-panel" data-panel="backup" role="tabpanel">
+        <div id="ab-own"></div>
         <div class="nt-section">Backup<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#backup" target="_blank" rel="noopener">Guide</a></div>
         <div class="bk-row">
             <span class="nt-fill-wrap bk-send-wrap">
@@ -909,7 +910,7 @@
         <div class="nt-section" style="margin-top:24px">No warranty</div>
         <p class="ab-p">pushraker comes with no warranty. You use it at your own risk: its authors aren't responsible for damage to your printer or anything else, failed prints, or notifications that don't arrive. Don't rely on it for safety.</p>
         <div class="nt-section" style="margin-top:24px">Diagnostics<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">Guide</a></div>
-        <p class="ab-p">Everything a developer needs to fix a problem or add support for <span class="ab-pname">this printer</span>, in one file for you to send.</p>
+        <p class="ab-p">Download printer diagnostics and logs.</p>
         <ul class="ab-list">
             <li><b>Logs:</b> all of them, older ones too</li>
             <li><b>Configuration files</b></li>
@@ -918,8 +919,8 @@
             <li><b>pushraker's settings</b></li>
         </ul>
         <p class="ab-p">Removed: passwords, tokens, keys, IP and MAC addresses, Wi-Fi names.</p>
-        <p class="ab-p bk-red">⚠️ May still contain identifying information. Check it before you send it to anyone.</p>
-        <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><button type="button" class="btn btn-secondary" id="ab-share" style="display:none">Share…</button><span class="bk-status" id="ab-status"></span></div>
+        <p class="ab-p bk-red">⚠️ May still contain identifying information.</p>
+        <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><button type="button" class="btn btn-secondary" id="ab-share" style="display:none">Share…</button><progress id="ab-bar" max="100" value="0" style="display:none"></progress><span class="bk-status" id="ab-status"></span></div>
     </div>
     <div class="tb-panel" data-panel="plugins" role="tabpanel">
         <div class="nt-section">Plugins<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
@@ -1705,14 +1706,15 @@
             a.textContent = t;
             return a;
         };
-        pbody.append(saTab('Printers', 'printers', '/'), saTab('Plugins', 'hm-plugins', '/#plugins'));
-        pbody.append(bkTab, abTab);
+        // General (address, port, password, backup and reset) first; a new
+        // install still opens on Printers
+        pbody.append(bkTab, saTab('Printers', 'printers', '/'), saTab('Plugins', 'hm-plugins', '/#plugins'), abTab);
         pacc.append(phead, pbody);
         if (/^#(backup|printers|plugins)$/.test(location.hash)) pacc.classList.add('open');
         navin.append(pacc);
         // On a phone, Pushraker's tabs are in the bar
         const phone = [...pbody.children].map(t => { const c = t.cloneNode(true); c.classList.add('tb-phone'); return c; });
-        if (EMB) phone[0].textContent = 'Pushraker';
+        if (EMB) phone.filter(t => t.dataset.tab === 'printers').forEach(t => { t.textContent = 'Pushraker'; });
         navin.append(...phone, destAcc);
         const label = document.createElement('div');
         label.className = 'tb-label';
@@ -1848,8 +1850,10 @@
             const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; info.append(s); };
             if (x.third_party) tag('Third party');
             if (x.error) tag('Failed', 'err');
-            else if (x.needed && x.installed) tag('In use', 'use');
-            else if (x.installed) tag('Installed');
+            else if (x.installed) tag('Installed', x.needed ? 'use' : '');
+            // Its hardware isn't on this printer: nothing to install it for
+            const notHere = !x.installed && !x.third_party && x.matchable && !x.needed;
+            if (notHere) tag('Not for this printer');
             const small = document.createElement('small');
             small.textContent = [x.description, x.error].filter(Boolean).join(' · ');
             const url = x.url || (x.third_party && x.source) || '';
@@ -1878,8 +1882,9 @@
                 continue;
             }
             btn.textContent = x.installed ? 'Remove' : 'Install';
+            btn.disabled = notHere;
             btn.onclick = async () => {
-                if (x.installed && !await confirmDanger(`⚠️ Remove ${x.name}?`, x.needed ? 'This printer uses it: it\'s downloaded again when the printer restarts.' : 'It\'s deleted from the printer once you save.', 'Remove')) return;
+                if (x.installed && !await confirmDanger(`⚠️ Remove ${x.name}?`, x.needed ? 'This printer uses it: its notifications stop.' : 'It\'s deleted from the printer once you save.', 'Remove')) return;
                 queue({ kind: 'plugin', action: x.installed ? 'remove' : 'install', id: x.id, name: x.name });
                 pxRender(pxLast);
             };
@@ -3567,6 +3572,7 @@
     el('ds-add-first').onclick = addDest;
     // (Standalone builds its own Pushraker accordion)
     if (el('pk-head')) el('pk-head').onclick = e => { e.preventDefault(); el('pk-acc').classList.toggle('open'); };
+    if (el('me-head')) el('me-head').onclick = e => { e.preventDefault(); el('me-acc').classList.toggle('open'); };
     el('ds-head').onclick = e => {
         e.preventDefault();
         if (!dests.length) { loadDest(null); showTab('dest'); return; }
@@ -3637,7 +3643,7 @@
                 if (t === 'hm-plugins') window.PushrakerHome.loadPlugins(); else loadPlugins();
             });
         }
-        document.querySelectorAll('.ab-pname').forEach(x => { x.textContent = data.name || 'this printer'; });
+        if (el('me-head')) el('me-head').textContent = data.name || 'Printer';
         el('nt-enabled').checked = data.enabled;
         if (flashEnable) {
             flashEnable = false;
@@ -4414,9 +4420,16 @@
         if (b.disabled) return;
         b.disabled = true;
         el('ab-share').style.display = 'none';
-        el('ab-status').textContent = 'Gathering… (this can take a minute)';
+        const bar = el('ab-bar');
+        const show = pct => { bar.value = pct; bar.style.display = ''; el('ab-status').textContent = `Gathering ${pct}%`; };
+        show(0);
+        const poll = setInterval(async () => {
+            try { show((await api('/server/pushraker/diagnostics', 'POST', { action: 'progress' })).percent || 0); } catch (e) { /* the download itself reports */ }
+        }, 700);
+        const stop = () => { clearInterval(poll); bar.style.display = 'none'; };
         try {
             const d = await api('/server/pushraker/diagnostics', 'POST', {});
+            stop();
             const bin = atob(d.data), bytes = new Uint8Array(bin.length);
             for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
             const blob = new Blob([bytes], { type: 'application/zip' });
@@ -4429,6 +4442,7 @@
             el('ab-status').textContent = `✓ Downloaded ${d.name} (${(d.size / 1048576).toFixed(1)} MB)`;
             try { if (navigator.canShare && navigator.canShare({ files: [abFile] })) el('ab-share').style.display = ''; } catch (e) { /* no sharing here */ }
         } catch (e) {
+            stop();
             el('ab-status').textContent = '⚠️ ' + e.message;
         } finally { b.disabled = false; }
     };
@@ -4823,6 +4837,9 @@
         return out;
     }
     const markDirty = () => {
+        // Before this printer's settings have loaded (the Pushraker
+        // panels load first): nothing to compare yet
+        if (!state || !state.meta) return;
         const which = dirtyPrinters(), d = which.length > 0;
         el('pr-close').disabled = !d;
         el('pr-unsaved').style.display = d ? '' : 'none';
