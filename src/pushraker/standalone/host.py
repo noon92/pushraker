@@ -37,7 +37,7 @@ from typing import Any, Dict, List, Optional
 
 from aiohttp import web
 
-from .. import __version__, extensions, lowprio
+from .. import __version__, extensions, lowprio, macros
 from .. import settings as cfgmod
 from . import scan
 
@@ -74,30 +74,13 @@ COOKIE = "pushraker_session"
 SESSION_DAYS = 30
 PBKDF2_ROUNDS = 200_000
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
-MACRO_FILE = "pushraker.cfg"
-INCLUDE = f"[include {MACRO_FILE}]"
-SAVE_CONFIG = "#*# <---------------------- SAVE_CONFIG"
+MACRO_FILE = macros.MACRO_FILE
+INCLUDE = macros.INCLUDE
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The file's first line once added here (the rest is the package's)
-MACRO_HEAD = "# Added by pushraker"
-# A macro of pushraker's own: Klipper has it when the macros are in
-MACRO_OBJECT = "gcode_macro _NTFY_HOOKS"
-
-
-RX_MACRO_VERSION = re.compile(r"^# pushraker macros version: (\d+)\s*$", re.M)
-
-
-def macro_version(text: Optional[str]) -> int:
-    """The macros' own version (its "# pushraker macros version: N"
-    line); 0 for a copy from before they had one."""
-    m = RX_MACRO_VERSION.search(text or "")
-    return int(m.group(1)) if m else 0
-
-
-def _body(text: str) -> str:
-    """The macros without the header added with them."""
-    return "\n".join(line for line in text.strip().splitlines()
-                     if not line.startswith(MACRO_HEAD)).strip()
+# The macros themselves: pushraker.macros (the same on the printer)
+MACRO_OBJECT = macros.MACRO_OBJECT
+macro_version = macros.macro_version
+_body = macros._body
 # Open without the password: the incoming webhooks (they check their own
 # key) and the login page
 OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/hook)$")
@@ -495,95 +478,16 @@ class Host:
     # -- the Klipper macros (with the user's consent only) --
 
     async def macro_status(self, p: Printer) -> Dict[str, Any]:
-        with open(extensions.REGISTRY.macro_file(), encoding="utf-8") as f:
-            ours = f.read()
-        theirs = await p.client.fetch_text(
-            "/server/files/config/" + MACRO_FILE)
-        cfg = await p.client.fetch_text("/server/files/config/printer.cfg")
-        included = bool(cfg) and any(
-            line.strip().startswith(INCLUDE)
-            for line in cfg.splitlines())
-        # Klipper has them, not from the file added here: the printer's
-        # own (paxx's U1 firmware, pushraker installed on the printer)
-        try:
-            objs = (await p.client.call("printer.objects.list")).get(
-                "objects") or []
-        except Exception:
-            objs = list(p.component.printer.objects)
-        elsewhere = MACRO_OBJECT in set(objs) \
-            and not (theirs is not None and included)
-        current = theirs is not None and _body(theirs) == _body(ours)
-        mine, there = macro_version(ours), macro_version(theirs)
-        # Not the same: older or newer by their versions (a copy without
-        # one is older); the same version with other text, "different"
-        compare = "" if theirs is None or current else (
-            "older" if there < mine else "newer" if there > mine
-            else "different")
-        return {"model": p.model(), "file": theirs is not None,
-                "current": current, "compare": compare,
-                "version": mine, "printer_version": there,
-                "included": included, "printer_cfg": cfg is not None,
-                "elsewhere": elsewhere,
-                "macros": ours, "include": INCLUDE}
+        return await macros.status(p.client, p.component.printer.objects,
+                                   p.model())
 
     async def macro_install(self, p: Printer) -> Dict[str, Any]:
-        """Put pushraker.cfg in the printer's config folder and include it
-        from printer.cfg (before SAVE_CONFIG's block). Only ever called
-        from the button the user pressed after reading what it adds."""
-        with open(extensions.REGISTRY.macro_file(), encoding="utf-8") as f:
-            ours = f.read()
-        st = await self.macro_status(p)
-        if st["elsewhere"]:
-            # Never a second copy: Klipper would run whichever came last
-            raise RuntimeError("This printer already has pushraker's macros "
-                               "(its firmware's, or pushraker installed on "
-                               "it): nothing added")
-        cfg = await p.client.fetch_text("/server/files/config/printer.cfg")
-        if cfg is None:
-            raise RuntimeError("Couldn't read printer.cfg")
-        # An older copy is replaced whole; the header says what added it
-        head = (f"{MACRO_HEAD} {__version__} on "
-                f"{time.strftime('%Y-%m-%d %H:%M')}. Remove them from "
-                "pushraker's page.\n")
-        await p.client.upload("config", MACRO_FILE, (head + ours).encode())
-        if not any(line.strip().startswith(INCLUDE)
-                   for line in cfg.splitlines()):
-            i = cfg.find(SAVE_CONFIG)
-            add = f"\n# pushraker's macros (added from pushraker, "\
-                  f"{time.strftime('%Y-%m-%d')})\n{INCLUDE}\n"
-            cfg = (cfg[:i].rstrip("\n") + "\n" + add + "\n" + cfg[i:]) \
-                if i >= 0 else cfg.rstrip("\n") + "\n" + add
-            await p.client.upload("config", "printer.cfg", cfg.encode())
-        return await self.macro_status(p)
+        return await macros.install(p.client, p.component.printer.objects,
+                                    p.model())
 
     async def macro_remove(self, p: Printer) -> Dict[str, Any]:
-        """Undo macro_install: the include line (and the comment above it)
-        out of printer.cfg, then the file. Only from the user's button."""
-        cfg = await p.client.fetch_text("/server/files/config/printer.cfg")
-        if cfg is None:
-            raise RuntimeError("Couldn't read printer.cfg")
-        lines = cfg.splitlines(keepends=True)
-        drop = set()
-        for i, line in enumerate(lines):
-            if not line.strip().startswith(INCLUDE):
-                continue
-            drop.add(i)
-            j = i - 1
-            if j >= 0 and lines[j].startswith("# pushraker's macros"):
-                drop.add(j)
-                # and the blank lines install put around them
-                if j - 1 >= 0 and not lines[j - 1].strip():
-                    drop.add(j - 1)
-                if i + 1 < len(lines) and not lines[i + 1].strip():
-                    drop.add(i + 1)
-        new = "".join(x for k, x in enumerate(lines) if k not in drop)
-        if new != cfg:
-            await p.client.upload("config", "printer.cfg", new.encode())
-        if await p.client.fetch_text("/server/files/config/" + MACRO_FILE) \
-                is not None:
-            await p.client.http_json(
-                "DELETE", "/server/files/config/" + MACRO_FILE)
-        return await self.macro_status(p)
+        return await macros.remove(p.client, p.component.printer.objects,
+                                   p.model())
 
     # -- the web server --
 
