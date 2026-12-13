@@ -45,6 +45,12 @@ _failures = 0
 os.environ["PUSHRAKER_PARITY"] = "1"
 
 
+def _no_to(rows):
+    """Rows without their destinations (the page's view fills them in)."""
+    return {k: {f: x for f, x in v.items() if f != "to"}
+            for k, v in rows.items()}
+
+
 def check(name, ok, detail=""):
     global _passes, _failures
     if ok:
@@ -2195,13 +2201,15 @@ async def test_file_mode():
             WebRequest("POST", {"how": "reset", "sections": ["destinations"]}))
         check("reset destinations: every one, with its secrets, nothing "
               "else", rs["forget"] == [] and rs["view"]["destinations"] == []
-              and rs["view"]["rows"] == saved_s["rows"], rs["forget"])
+              and _no_to(rs["view"]["rows"]) == _no_to(saved_s["rows"]),
+              rs["forget"])
         rs = await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "reset", "sections": ["all"]}))
         fresh = pn.cfgmod.defaults(c.store.default_name, c.store.unavailable)
         check("reset all: a new install's settings, every destination gone",
               rs["view"]["destinations"] == []
-              and rs["view"]["rows"] == fresh["rows"], rs["forget"])
+              and _no_to(rs["view"]["rows"]) == _no_to(fresh["rows"]),
+              rs["forget"])
         out, gone, _keys = pn.cfgmod.reset(
             dict(saved_s, custom=[{"name": "x"}], bed_cool_temp=55), fresh,
             ["stock", "custom"])
@@ -3030,8 +3038,10 @@ async def test_notification_files():
         for rid in pn.cfgmod.TEMPLATE:
             row = c.settings["rows"][rid]
             out = await call("notification", via="download",
-                             notification=stock(rid, **row))
+                             notification=stock(rid, **{
+                                 k: v for k, v in row.items() if k != "to"}))
             back = await call("notification_import", file=out["file"])
+            row = {k: v for k, v in row.items() if k != "to"}
             if back["row"] != row or back["template"] is not None or \
                     out["name"] != f"pushraker-{rid}.json":
                 bad.append(rid)
@@ -8016,9 +8026,27 @@ def parity_report():
                   f"      template: {got!r}")
 
 
+def run_pick_tests():
+    """{% set destinations = [...] %} / {% set skip = [...] %}: by name."""
+    print("templates pick destinations")
+    D = pn.Destination
+    ds = [D("ntfy", None, False, "ntfy"), D("ntfy", None, False, "ntfy 2"),
+          D("email", None, True, "Email")]
+    pick = pn.PushNotifications._picked
+    names = lambda got: [d.name for d in got]  # noqa: E731
+    check("neither set: all of them", pick(ds, {}) is None)
+    check("destinations: only those, any case",
+          names(pick(ds, {"destinations": "NTFY 2\nemail"}))
+          == ["ntfy 2", "Email"])
+    check("skip: all but those", names(pick(ds, {"skip": "ntfy 2"}))
+          == ["ntfy", "Email"])
+    check("an empty list: none", pick(ds, {"destinations": ""}) == [])
+
+
 def main():
     global _passes, _failures
     print("Testing pushraker.component")
+    run_pick_tests()
     asyncio.run(run_component_tests())
     import test_settings
     test_settings.run_settings_tests()

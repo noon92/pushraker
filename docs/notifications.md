@@ -1,7 +1,8 @@
 # Notifications
 
-Every notification pushraker can send. Each has its own push and email
-checkboxes, priority, picture and [templates](templates.md).
+Every notification pushraker can send. Each has its own
+[destinations](destinations.md#which-notifications-go-where), priority,
+picture and [templates](templates.md).
 
 - A printer only lists what it can send:
   [features by printer](printers.md).

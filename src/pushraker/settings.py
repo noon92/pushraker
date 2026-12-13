@@ -334,6 +334,16 @@ DEST_SECTION = "pushraker destination "
 RX_DEST_ID = re.compile(r"[a-z0-9]{1,16}")
 RX_DEST_NAME = re.compile(r"[\w .()@+\-]{1,32}")
 MAX_DESTINATIONS = 20
+# Where each kind of destination sends a printer's notifications: set per
+# printer (dest_channels); the kinds not here have none of their own
+CHANNEL_FIELD = {"ntfy": "topic", "telegram": "telegram_chat",
+                 "discord_dm": "discord_user", "email": "email_to"}
+CHANNEL_LABEL = {"ntfy": "Topic", "telegram": "Chat ID",
+                 "discord_dm": "User ID", "email": "Recipients"}
+CHANNEL_MAX = 600
+# Those a notification can't go without (Telegram finds its chat, and a
+# Discord bot messages its owner, when left empty)
+CHANNEL_REQUIRED = ("ntfy", "email")
 # The settings before destinations, in [pushraker] (read once, then
 # written as destinations)
 LEGACY_STRING_FIELDS = ("provider",) + DEST_STRING_FIELDS
@@ -513,8 +523,12 @@ def _defaults(name: str) -> Dict[str, Any]:
         "update_notify": updmod.DEFAULT_NOTIFY,
         "update_ignore": "",
         "rows": {r[0]: {"enabled": r[3], "priority": r[4],
-                        "email": r[7]}
+                        "email": r[7], "to": None}
                  for r in ROWS},
+        # Each destination's channel for this printer (ntfy topic, email
+        # recipients, Telegram chat, Discord user), by destination id; a
+        # destination missing here uses its own (settings from before)
+        "dest_channels": {},
         # Each notification's template and image, where they differ from
         # the default: {key: {title, contents, image, camera, remaining}}.
         # What isn't here follows the default, also after an upgrade.
@@ -557,7 +571,7 @@ CUSTOM_EVALUATES = ("poll", "layer", "tool", "object", "excluded",
                     "progress", "console")
 WHEN_MAX = 1000
 CUSTOM_DEFAULT = {
-    "enabled": True, "priority": "default", "email": False,
+    "enabled": True, "priority": "default", "email": False, "to": None,
     "when": "",
     "title": "🔔 {{ machine.name }} {{ event.name }}",
     # Empty: the editor shows an example; sent empty, the title stands alone
@@ -570,6 +584,25 @@ CUSTOM_DEFAULT = {
 def custom_rid(name: str) -> str:
     """The component's name for a custom notification."""
     return f"custom_{name}"
+
+
+def clean_to(raw: Any) -> Optional[List[str]]:
+    """A notification's destinations (ids), or None: chosen the old way
+    (push on, email on)."""
+    if raw is None:
+        return None
+    if not isinstance(raw, list):
+        raise ConfigError("Invalid request")
+    out: List[str] = []
+    for x in raw:
+        x = str(x)
+        if RX_DEST_ID.fullmatch(x) and x not in out:
+            out.append(x)
+    return out
+
+
+def _to_part(r: Dict[str, Any]) -> str:
+    return "" if r.get("to") is None else ", to=" + "+".join(r["to"])
 
 
 def when_template(when: str) -> str:
@@ -609,6 +642,9 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
             c["name"] = name
             c["enabled"] = bool(raw.get("enabled", c["enabled"]))
             c["email"] = bool(raw.get("email", c["email"]))
+            c["to"] = clean_to(raw.get("to"))
+            if c["to"] is not None:
+                c["enabled"] = bool(c["to"])
             if raw.get("priority") in PRIORITIES:
                 c["priority"] = raw["priority"]
             c["when"] = clean_text(raw.get("when", ""), WHEN_MAX).strip()
@@ -672,7 +708,8 @@ def custom_lines(s: Dict[str, Any]) -> List[str]:
     for c in s.get("custom") or []:
         lines += ["", f"[{CUSTOM_SECTION}{c['name']}]",
                   f"notification: {'on' if c['enabled'] else 'off'}, "
-                  f"{c['priority']}, {'email' if c['email'] else 'no_email'}",
+                  f"{c['priority']}, {'email' if c['email'] else 'no_email'}"
+                  + _to_part(c),
                   f"evaluate: {c['evaluate']}",
                   f"when: {escape_text(c['when'])}",
                   f"title: {escape_text(c['title'])}",
@@ -695,7 +732,8 @@ def parse_custom(cfg: Any) -> List[Dict[str, Any]]:
             continue
         sec = cfg[sec_name]
         c: Dict[str, Any] = {"name": sec_name[len(CUSTOM_SECTION):].strip()}
-        row = {"enabled": True, "priority": "default", "email": False}
+        row = {"enabled": True, "priority": "default", "email": False,
+               "to": None}
         if sec.get("notification"):
             _parse_row(row, sec.get("notification"))
         c.update(row)
@@ -741,12 +779,17 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
     for key in INT_FIELDS:
         lines.append(f"{key}: {s[key]}")
     lines.append("# <notification>: on|off (push), <priority>, "
-                 "email|no_email")
+                 "email|no_email, to=<destination ids, joined by +>")
     for rid in ROW_IDS:
         r = s["rows"][rid]
         lines.append(f"{rid}: {'on' if r['enabled'] else 'off'}, "
                      f"{r['priority']}, "
-                     f"{'email' if r['email'] else 'no_email'}")
+                     f"{'email' if r['email'] else 'no_email'}"
+                     + _to_part(r))
+    lines.append("# Each destination's channel for this printer (topic, "
+                 "recipients, chat), by id")
+    lines.append("dest_channels: " + json.dumps(
+        s.get("dest_channels") or {}, ensure_ascii=False))
     lines.append("# Templates (Jinja; \\n for a line break) and images, "
                  "where they differ from the")
     lines.append("# defaults: <notification>_title, _contents, _image "
@@ -932,6 +975,12 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
             s[key] = int(sec.get(key, str(s[key])))
         except ValueError:
             pass
+    if sec.get("dest_channels"):
+        try:
+            s["dest_channels"] = clean_channels(json.loads(
+                sec.get("dest_channels")))
+        except (ValueError, ConfigError):
+            pass
     if "timezone" in sec and "browser_timezone" not in sec:
         # Before the setting: the page saved the browser's time zone
         s["browser_timezone"] = s["timezone"] if s["timezone"] not in (
@@ -1003,6 +1052,8 @@ def _parse_row(row: Dict[str, Any], raw: str) -> Any:
             row["email"] = p == "email"
         elif p in ("image", "no_image"):
             image = p == "image"
+        elif p.startswith("to="):
+            row["to"] = [x for x in p[3:].split("+") if RX_DEST_ID.fullmatch(x)]
     return False if image is False else row
 
 
@@ -1319,6 +1370,10 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         if row.get("priority") in PRIORITIES:
             r["priority"] = row["priority"]
         r["email"] = bool(row.get("email", r["email"]))
+        if "to" in row:
+            r["to"] = clean_to(row["to"])
+    if "dest_channels" in data:
+        s["dest_channels"] = clean_channels(data["dest_channels"])
     if "templates" in data:
         tpls = data["templates"]
         if not isinstance(tpls, dict):
@@ -1404,6 +1459,15 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         # The stored ones, checked again (a stored problem shows)
         s["destinations"] = [_check_destination(
             d, d, s) for d in s.get("destinations") or []]
+    _sync_to(s)
+    # A destination a notification sends to needs this printer's channel
+    for d in s["destinations"]:
+        field = CHANNEL_FIELD.get(d["type"]) \
+            if d["type"] in CHANNEL_REQUIRED else None
+        if field and dest_in_use(s, d["id"]) and \
+                not str(view(s, d).get(field) or "").strip():
+            raise _dest_error(d, f"{CHANNEL_LABEL[d['type']]} for "
+                                 f"{s['name']} is missing", field)
     if s["enabled"] and not configured(s):
         raise ConfigError("No destinations enabled"
                           if s["destinations"] else
@@ -1548,13 +1612,22 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
     """One destination's settings checked, as they would be sent (on or
     off: an empty one that's off is fine)."""
     d = json.loads(json.dumps(d))
+    field = CHANNEL_FIELD.get(d["type"])
+    own = d.get(field) if field else None
+    v = view(dict(s, enabled=True), d)
+    # An empty channel is checked later (where a notification uses it)
+    if field and not str(v.get(field) or "").strip():
+        v[field] = {"topic": "unused-channel-check",
+                    "email_to": "unused@example.com"}.get(field, "")
     try:
-        _check_view(d, view(dict(s, enabled=True), d),
-                    view(dict(s, enabled=True), prev))
+        _check_view(d, v, view(dict(s, enabled=True), prev))
     except ConfigError as e:
         if getattr(e, "dest", None):
             raise
         raise _dest_error(d, str(e), getattr(e, "field", ""))
+    if field:
+        # The printer's channel stays the printer's
+        d[field] = own if own is not None else DEST_DEFAULTS[field]
     return d
 
 
@@ -1875,13 +1948,47 @@ def new_destination(dtype: str, ident: str, name: str = "") -> Dict[str, Any]:
     return d
 
 
+def clean_channels(raw: Any) -> Dict[str, str]:
+    """Each destination's channel for this printer, checked lightly (the
+    destination's checks say what's wrong with one)."""
+    if not isinstance(raw, dict):
+        raise ConfigError("Invalid request")
+    out: Dict[str, str] = {}
+    for k, v in raw.items():
+        k, v = str(k), str(v if v is not None else "").strip()
+        if not RX_DEST_ID.fullmatch(k):
+            continue
+        if RX_CONTROL.search(v) or len(v) > CHANNEL_MAX:
+            raise ConfigError("Destinations: a channel is too long or has "
+                              "control characters", "destinations")
+        out[k] = v
+    return out
+
+
+def channel(s: Dict[str, Any], d: Dict[str, Any]) -> Optional[str]:
+    """A destination's channel for this printer (None: it has none, or
+    the printer's settings predate channels: its own is used)."""
+    field = CHANNEL_FIELD.get(d["type"])
+    if not field:
+        return None
+    ch = s.get("dest_channels") or {}
+    if d["id"] not in ch or (not ch[d["id"]]
+                             and d["type"] not in CHANNEL_REQUIRED):
+        return None
+    return ch[d["id"]]
+
+
 def view(s: Dict[str, Any], d: Dict[str, Any]) -> Dict[str, Any]:
     """The settings as one destination sees them: the printer's, with that
     destination's in the names the single push service, email account and
-    webhook had (what row_url, email_url, push_configured... read)."""
+    webhook had (what row_url, email_url, push_configured... read), and
+    the printer's own channel for it (topic, recipients...)."""
     v = dict(s)
     for key in DEST_FIELDS:
         v[key] = d.get(key, DEST_DEFAULTS[key])
+    ch = channel(s, d)
+    if ch is not None:
+        v[CHANNEL_FIELD[d["type"]]] = ch
     kind = dest_kind(d["type"])
     v["provider"] = d["type"] if kind == "push" else "ntfy"
     v["push_enabled"] = kind == "push" and bool(d["enabled"])
@@ -1912,6 +2019,11 @@ def webhook_views(s: Dict[str, Any]) -> List[Dict[str, Any]]:
 def dest_ready(s: Dict[str, Any], d: Dict[str, Any]) -> bool:
     """Set up and on (the tab list's dot), with notifications on or off."""
     v = view(dict(s, enabled=True), d)
+    field = CHANNEL_FIELD.get(d["type"])
+    if field and not str(v.get(field) or "").strip():
+        # Its channel is each printer's: not what "set up" means
+        v[field] = {"topic": "unused-channel-check",
+                    "email_to": "unused@example.com"}.get(field, "0")
     kind = dest_kind(d["type"])
     return push_configured(v) if kind == "push" else \
         email_configured(v) if kind == "email" else webhook_configured(v)
@@ -2557,7 +2669,8 @@ def notification_values(s: Dict[str, Any], kind: str, ident: str,
     base = json.loads(json.dumps(s))
     base.setdefault("templates", {}).pop(rid, None)
     checked = validate(data, base, env)
-    return {"row": checked["rows"][rid],
+    return {"row": {k: v for k, v in checked["rows"][rid].items()
+                    if k != "to"},
             "template": (checked.get("templates") or {}).get(rid) or None,
             "options": {o: checked[o] for o in ROW_OPTIONS.get(rid, ())}}
 
@@ -2574,6 +2687,8 @@ def notification_export(values: Dict[str, Any], kind: str, ident: str,
         head: Dict[str, Any] = {"kind": "custom", "name": c["name"]}
     else:
         n = dict(values["row"])
+        # Destinations are each install's own: push and email on or off
+        n.pop("to", None)
         tpl = dict(template_default(ident), **(values["template"] or {}))
         n.update({k: tpl[k] for k in FILE_TEMPLATE_FIELDS})
         n.update(values["options"])
@@ -2691,25 +2806,74 @@ def available_rows(env: Env) -> List[str]:
             and (env.preprint or rid != PREPRINT_ROW)]
 
 
+def row_to(s: Dict[str, Any], r: Dict[str, Any],
+           rid: str = "") -> List[str]:
+    """The destinations (ids) a notification goes to: its own list, or
+    for settings from before (push on, email on): every push destination
+    when push is on, every email account when email is on, and the
+    webhooks (every notification but the opt-in ones, unless on)."""
+    if r.get("to") is not None:
+        return list(r["to"])
+    out: List[str] = []
+    for d in s.get("destinations") or []:
+        kind = dest_kind(d["type"])
+        if (kind == "push" and r.get("enabled")) or \
+                (kind == "email" and r.get("email")) or \
+                (kind == "webhook" and (rid not in OPT_IN_ROWS
+                                        or r.get("enabled")
+                                        or r.get("email"))):
+            out.append(d["id"])
+    return out
+
+
+def all_to(s: Dict[str, Any]) -> List[Tuple[str, List[str]]]:
+    """Every notification's destinations: (rid, ids), built-in rows by
+    id, custom ones by their component name."""
+    out = [(rid, row_to(s, s["rows"][rid], rid)) for rid in ROW_IDS]
+    out += [(custom_rid(c["name"]), row_to(s, c))
+            for c in s.get("custom") or []]
+    return out
+
+
+def _sync_to(s: Dict[str, Any]) -> None:
+    """A notification with its own destinations: on when it has some;
+    "email" when one is an email account (what older code reads)."""
+    kinds = {d["id"]: dest_kind(d["type"])
+             for d in s.get("destinations") or []}
+    ids = set(kinds)
+    for r in list(s["rows"].values()) + list(s.get("custom") or []):
+        if r.get("to") is None:
+            continue
+        r["to"] = [x for x in r["to"] if x in ids]
+        r["enabled"] = bool(r["to"])
+        r["email"] = any(kinds.get(x) == "email" for x in r["to"])
+
+
+def dest_in_use(s: Dict[str, Any], dest_id: str) -> bool:
+    return any(dest_id in ids for _, ids in all_to(s))
+
+
+def _views_to(views: List[Dict[str, Any]],
+              ids: List[str]) -> List[Dict[str, Any]]:
+    return [v for v in views if v["dest_id"] in ids]
+
+
 def push_rows(s: Dict[str, Any], env: Env) -> List[str]:
-    if not push_views(s):
-        return []
-    return [rid for rid in available_rows(env) if s["rows"][rid]["enabled"]]
+    pv = push_views(s)
+    return [rid for rid in available_rows(env)
+            if _views_to(pv, row_to(s, s["rows"][rid], rid))]
 
 
 def email_rows(s: Dict[str, Any], env: Env) -> List[str]:
-    if not email_views(s):
-        return []
-    return [rid for rid in available_rows(env) if s["rows"][rid]["email"]]
+    ev = email_views(s)
+    return [rid for rid in available_rows(env)
+            if _views_to(ev, row_to(s, s["rows"][rid], rid))]
 
 
 def webhook_rows(s: Dict[str, Any], env: Env) -> List[str]:
-    """The webhook gets every notification (the receiver picks by
-    "event"), whatever the push and email choices."""
-    if not webhook_views(s):
-        return []
-    return [rid for rid in available_rows(env) if rid not in OPT_IN_ROWS
-            or s["rows"][rid]["enabled"] or s["rows"][rid]["email"]]
+    wv = webhook_views(s)
+    return [rid for rid in available_rows(env)
+            if _views_to(wv, row_to(s, s["rows"][rid], rid))]
 
 
 def enabled_rows(s: Dict[str, Any], env: Env) -> List[str]:
@@ -2809,20 +2973,34 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
             out[f"snapshot_url_{key}"] = cam["snapshot"]
 
     # Each destination is a line of its own ("<image>, <url>"), push
-    # destinations in the same order at every priority
+    # destinations in the same order at every priority; <key>_names: their
+    # names, line for line (a template can pick by name)
+    to: List[str] = []
+
     def push(rid: str, prio: str, kind: str) -> str:
         return "\n".join(
             f"{'none' if v['provider'] == 'gotify' else kind}, "
-            f"{row_url(v, rid, prio, env)}" for v in pv)
+            f"{row_url(v, rid, prio, env)}" for v in _views_to(pv, to))
 
     def push_urls(rid: str, prio: str) -> str:
-        return "\n".join(row_url(v, rid, prio, env) for v in pv)
+        return "\n".join(row_url(v, rid, prio, env)
+                         for v in _views_to(pv, to))
 
     def mail(kind: str) -> str:
-        return "\n".join(f"{kind}, {email_url(v)}" for v in ev)
+        return "\n".join(f"{kind}, {email_url(v)}"
+                         for v in _views_to(ev, to))
 
     def hook(kind: str, name: str) -> str:
-        return "\n".join(f"{kind}, {webhook_url(v, name, env)}" for v in wv)
+        return "\n".join(f"{kind}, {webhook_url(v, name, env)}"
+                         for v in _views_to(wv, to))
+
+    def names(views: List[Dict[str, Any]]) -> str:
+        return "\n".join(v["dest_name"] for v in _views_to(views, to))
+
+    def put(name: str, value: str, views: List[Dict[str, Any]]) -> None:
+        if value:
+            out[name] = value
+            out[f"{name}_names"] = names(views)
     push_on, email_on, hook_on = push_rows(s, env), email_rows(s, env), \
         webhook_rows(s, env)
     # Custom notifications: like a row
@@ -2836,31 +3014,31 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         if c["camera"] and (env.cameras.get(c["camera"]) or {}).get(
                 "snapshot"):
             out[f"snapshot_url_{rid}"] = env.cameras[c["camera"]]["snapshot"]
-        if c["enabled"] and pv:
-            out[rid] = push(rid, c["priority"], kind)
+        to[:] = row_to(s, c)
+        if _views_to(pv, to):
+            put(rid, push(rid, c["priority"], kind), pv)
             for p in PRIORITIES:
                 if p != c["priority"]:
                     out[f"{rid}@{p}"] = push_urls(rid, p)
-        if c["email"] and ev:
-            out[f"{rid}_email"] = mail(kind)
-        if wv:
-            out[f"{rid}_webhook"] = hook(kind, rid)
+        put(f"{rid}_email", mail(kind), ev)
+        put(f"{rid}_webhook", hook(kind, rid), wv)
     for rid in rows:
         kind = image_kind(s, rid, env)
+        to[:] = row_to(s, s["rows"][rid], rid)
         if rid == "progress":
             # The component has a row per mark
             for m in progress_marks(s):
                 name = PROGRESS_ROWS[m]
                 if rid in push_on:
                     prio = s["rows"][rid]["priority"]
-                    out[name] = push(rid, prio, kind)
+                    put(name, push(rid, prio, kind), pv)
                     for pr in PRIORITIES:
                         if pr != prio:
                             out[f"{name}@{pr}"] = push_urls(rid, pr)
                 if rid in email_on:
-                    out[f"{name}_email"] = mail(kind)
+                    put(f"{name}_email", mail(kind), ev)
                 if rid in hook_on:
-                    out[f"{name}_webhook"] = hook(kind, name)
+                    put(f"{name}_webhook", hook(kind, name), wv)
             continue
         if rid == "macro":
             # One set of destinations per priority: a RESPOND PREFIX=notify
@@ -2869,24 +3047,24 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
             for p in PRIORITIES:
                 name = f"macro_{p}"
                 if rid in push_on:
-                    out[name] = push(rid, p, kind)
+                    put(name, push(rid, p, kind), pv)
                 if rid in email_on:
-                    out[f"{name}_email"] = mail(kind)
+                    put(f"{name}_email", mail(kind), ev)
                 if rid in hook_on:
-                    out[f"{name}_webhook"] = hook(kind, "macro")
+                    put(f"{name}_webhook", hook(kind, "macro"), wv)
             continue
         if rid in push_on:
             prio = s["rows"][rid]["priority"]
-            out[rid] = push(rid, prio, kind)
+            put(rid, push(rid, prio, kind), pv)
             # A template may set its own priority ({% set priority =
             # "max" %}): the row's push addresses at each other priority
             for p in PRIORITIES:
                 if p != prio:
                     out[f"{rid}@{p}"] = push_urls(rid, p)
         if rid in email_on:
-            out[f"{rid}_email"] = mail(kind)
+            put(f"{rid}_email", mail(kind), ev)
         if rid in hook_on:
-            out[f"{rid}_webhook"] = hook(kind, rid)
+            put(f"{rid}_webhook", hook(kind, rid), wv)
     return out
 
 
@@ -3027,6 +3205,20 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         d.pop("secret_for", None)
         d.pop("email_password_for", None)
     out.pop("camera_none", None)
+    # Each notification's destinations as they are now (settings from
+    # before: worked out from push and email on), and each destination's
+    # channel for this printer (its own, where the printer has none yet)
+    for rid in ROW_IDS:
+        out["rows"][rid]["to"] = row_to(s, s["rows"][rid], rid)
+    for c, oc in zip(s.get("custom") or [], out.get("custom") or []):
+        oc["to"] = row_to(s, c)
+    chans: Dict[str, str] = {}
+    for d in s.get("destinations") or []:
+        field = CHANNEL_FIELD.get(d["type"])
+        if field:
+            ch = channel(s, d)
+            chans[d["id"]] = ch if ch is not None else str(d.get(field) or "")
+    out["dest_channels"] = chans
     # The incoming webhooks' keys: only through /server/pushraker/hooks
     out.pop("hooks", None)
     out["meta"] = {
@@ -3071,6 +3263,7 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
                         "kind": dest_kind(t)} for t in DEST_TYPES],
         "dest_defaults": dict(DEST_DEFAULTS, **{k: "" for k in SECRET_FIELDS}),
         "max_destinations": MAX_DESTINATIONS,
+        "channel_labels": CHANNEL_LABEL,
         "cameras": {name: {"snapshot": bool(c.get("snapshot")),
                            "stream": bool(c.get("stream"))}
                     for name, c in env.cameras.items()},

@@ -74,11 +74,21 @@ instead of these rules.
   notifications) and the destinations. Restoring onto another model is
   allowed, with a red warning.
 - **Destinations:** each its own tab and settings; any number of each
-  kind. A subtle dot marks one that's set up: green when on, red when
-  off (none until it's set up). The docs don't explain the dots.
-  Removing one
-  waits for Save & Apply (struck out, Undo). For now each has one channel
-  (topic, chat) for every notification; per-printer choices come later.
+  kind. A subtle dot: green, some notification goes there; amber, set up
+  but none does; red, not set up. Removing one waits for Save & Apply
+  (struck out, Undo).
+- **Which notifications go where** (decided 13 Dec): each notification
+  has its own destinations (a **Destinations ▾** drop-down of checkboxes;
+  with one destination, a checkbox headed by its name). A printer's
+  General › Destinations and a destination's Printers are the same table
+  from both ends: **All / 5 of 18 / None ▾** (Add to all, Remove from all;
+  no separate "default") and the channel (ntfy topic, email recipients,
+  Telegram chat, Discord user) for that printer. A destination has no
+  channel of its own and no on/off box. A new custom notification starts
+  with the destinations on all of them. Templates pick by name:
+  `{% set destinations = [...] %}`, `{% set skip = [...] %}`.
+- Column headers line up whether or not they have a **?**; on phones the
+  channel column's header is centred over its boxes.
 - **Guide links:** small "Guide" text next to a section's title (class
   `nt-guide`), linking to the matching guide section. Every section a
   user might not understand gets one. A tab a new user hasn't set up yet
