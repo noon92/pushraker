@@ -131,7 +131,7 @@ that isn't there reads `n/a` and is false in `{% if %}`. Filters of
 pushraker's own: `|duration` (`1h 12m`), `|clock` (`09:05`), `|toolhead`
 (`Toolhead 2`), `|pct`. A template can set the image or priority for one
 notification: `{% set image = "render" %}`, `{% set priority = "high" %}`.
-More: the guide's [Templates](guide.md#templates).
+More: the guide's [Templates](templates.md).
 
 ## Examples
 

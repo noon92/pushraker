@@ -1,0 +1,256 @@
+# Destinations
+
+Where notifications go: push services, email accounts and webhooks. Add as
+many as you like under **Destinations**, in any mix.
+
+- Each has its own tab: **Type**, **Name**, **Send to this destination**,
+  and that service's settings.
+- A green dot: set up and on.
+- **Push** on a notification sends it to every push destination that's on;
+  **Email** to every email destination. Webhooks get everything.
+- **Send Test** on a tab tests that one. **Send Test** at the bottom tests
+  all that are on.
+- Standalone, every printer shares them.
+
+## Choosing a service
+
+| Service | Setup | Who can read it |
+|---|---|---|
+| [ntfy](#ntfy), public server | None: pick a topic, subscribe in the app | **Anyone** who knows or guesses the topic |
+| [ntfy](#ntfy-server), your own server | Host it yourself | Only you |
+| [Gotify](#gotify) | Host it yourself. Text only | Only you |
+| [Pushover](#pushover) | An account and the app (one-time purchase after a 30-day trial) | Only you |
+| [Telegram](#telegram) | A bot of your own, made in a minute | You, or a group you choose |
+| [Discord](#discord), direct message | A bot of your own | You |
+| [Discord](#discord), server channel | A webhook for the channel | Everyone in the channel |
+| [Email](#email) | Any email account (SMTP) | The addresses you enter |
+| [Webhook](#webhook) | A URL of yours | Your own software |
+
+<img width="340" alt="Print complete in the ntfy app, with the snapshot taken before the printer parks" src="screenshots/ntfy-complete.png" /><br>
+<sub>Print complete, in ntfy</sub>
+
+## ntfy
+
+1. Add a destination of type **ntfy**.
+2. **Server URL:** your server (e.g. `http://192.168.1.10:8080`), or
+   **Use public server** for ntfy.sh.
+3. **Topic:** keep `printer`, or enter or generate another.
+4. On your own server, choose **Authentication**: none, an access token
+   (`tk_...`), or username and password.
+5. Subscribe to the topic in the
+   [ntfy app ↗](https://docs.ntfy.sh/subscribe/phone/).
+
+⚠️ **The public server is public.** Anyone with the topic name can read
+your notifications, pictures and file names included. Use it for testing,
+with a long topic (**Random** makes one; under 16 characters is refused).
+For everyday use, [host your own](#ntfy-server).
+
+**Pictures on your own server** need attachments turned on: `base-url`
+and `attachment-cache-dir` in its `server.yml` ([below](#ntfy-server)).
+
+### ntfy server
+
+Runs anywhere Docker runs. The printer and your phone both need to reach
+it.
+
+1. A folder (e.g. `ntfy/`) with this `docker-compose.yml`:
+
+   ```yaml
+   services:
+     ntfy:
+       image: binwiederhier/ntfy
+       container_name: ntfy
+       command: serve
+       environment:
+         - TZ=Etc/UTC
+       volumes:
+         - ./cache:/var/cache/ntfy
+         - ./etc:/etc/ntfy
+       ports:
+         - 8080:80
+       restart: unless-stopped
+   ```
+
+2. `etc/server.yml`:
+
+   ```yaml
+   base-url: "http://192.168.1.10:8080"   # your ntfy server's address
+   cache-file: "/var/cache/ntfy/cache.db"
+   auth-file: "/var/cache/ntfy/user.db"
+   auth-default-access: "deny-all"        # no reading or writing without a login
+   attachment-cache-dir: "/var/cache/ntfy/attachments"
+   # upstream-base-url: "https://ntfy.sh" # iPhone: see step 7
+   ```
+
+   Behind a reverse proxy: `base-url` is the public HTTPS address, plus
+   `behind-proxy: true`.
+
+3. `docker compose up -d`
+
+4. A user and a token for the printer:
+
+   ```
+   docker exec -it ntfy ntfy user add --role=admin you
+   docker exec -it ntfy ntfy token add you
+   ```
+
+   The second prints the token (`tk_...`). Safer: a printer account that
+   can only post, with `ntfy user add printer`,
+   `ntfy access printer u1 write-only` and `ntfy token add printer`.
+
+5. On the settings page: Server URL `http://192.168.1.10:8080`, Topic
+   `u1`, Authentication **Access token**, paste the token. **Send Test**.
+
+6. On your phone: add your server in the ntfy app (Settings > Manage
+   users) and subscribe to the topic. Android: turn on *instant delivery*
+   for it.
+
+7. **iPhone:** add `upstream-base-url: "https://ntfy.sh"` to `server.yml`
+   and restart the server, or notifications arrive silently. `base-url`
+   must be exactly the address you added in the app. ntfy.sh only gets the
+   message's ID, never the message.
+   ([ntfy's docs ↗](https://docs.ntfy.sh/config/#ios-instant-notifications))
+
+**Away from home:** [Tailscale ↗](https://tailscale.com/), or a reverse
+proxy with HTTPS (Caddy, nginx, Cloudflare Tunnel).
+
+## Gotify
+
+1. In Gotify's web UI: **Apps > Create Application**. Copy the app token.
+2. Add a destination of type **Gotify**: the **Server URL** and the token.
+
+⚠️ Gotify can't carry pictures: text only.
+
+### Gotify server
+
+```yaml
+services:
+  gotify:
+    image: gotify/server
+    container_name: gotify
+    environment:
+      - GOTIFY_DEFAULTUSER_PASS=change-me
+    volumes:
+      - ./data:/app/data
+    ports:
+      - 8081:80
+    restart: unless-stopped
+```
+
+`docker compose up -d`, then sign in at `http://<server>:8081` as `admin`
+and change the password. The Gotify app is Android only.
+
+## Pushover
+
+Add a destination of type **Pushover**: your **User key** and an
+**Application API token** from [pushover.net ↗](https://pushover.net),
+and optionally a device name.
+
+## Telegram
+
+1. In Telegram, open [@BotFather ↗](https://t.me/BotFather) and send
+   `/newbot`. Choose a name and a username ending in `bot`.
+2. Paste the **token** it replies with into **Bot token**.
+3. Open your new bot and press **Start**.
+4. Leave **Chat ID** empty and click **Send Test**: the chat is found from
+   your Start message.
+
+**A group instead:** add the bot to the group, send a message there, then
+save with **Chat ID** empty.
+
+## Discord
+
+Both ways need a server your bot or webhook lives in. An empty one you
+create for this works.
+
+**Direct message**
+
+1. In the [Discord Developer Portal ↗](https://discord.com/developers/applications):
+   **New Application**.
+2. **Bot > Reset Token > Copy**. Paste it into **Bot token**.
+3. **Save & Apply**. If the bot isn't in a server yet, the error has a
+   link: open it, pick your server, **Authorize**, and save again.
+4. **Send to (user ID)** can stay empty: messages go to you.
+
+Bot can't message you? The server must allow direct messages from its
+members (server name > **Privacy Settings**).
+
+**Server channel**
+
+1. **Edit Channel > Integrations > Webhooks > New Webhook**.
+2. **Copy Webhook URL** and paste it into **Webhook URL**.
+3. Optional: a **Mention** for high and max priority (your user ID,
+   `role:` and a role ID, `everyone` or `here`).
+
+## Email
+
+Any email account works, through its SMTP server. Up to 5 addresses.
+
+<img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
+<sub>Not enough filament, by email</sub>
+
+| Provider | Server | Username | Password |
+|---|---|---|---|
+| **Gmail** | `smtp.gmail.com:587`, STARTTLS | Your Gmail address | An [app password ↗](https://myaccount.google.com/apppasswords), not your Google password |
+| **Brevo** (has a free plan) | `smtp-relay.brevo.com:587`, STARTTLS | Your SMTP login (`…@smtp-brevo.com`) | An [SMTP key ↗](https://app.brevo.com/settings/keys/smtp) |
+| **Other** | Your provider's; usually port 587 (STARTTLS) or 465 (SSL/TLS) | | |
+
+- **Brevo** rejects unknown IP addresses (`525 Unauthorized IP address`)
+  when its IP blocking is on: allow yours, or turn it off, under
+  [Authorised IPs ↗](https://app.brevo.com/security/authorised_ips).
+- Emails about one print job stay in one conversation.
+
+## Webhook
+
+For Home Assistant, Node-RED, n8n or your own scripts. Add a destination
+of type **Webhook** and paste the URL. It gets every notification as a
+POST with JSON:
+
+```json
+{
+  "version": "1.0",
+  "title": "✅ U1 complete",
+  "message": "Benchy\nPrint time: 1h 12m",
+  "type": "success",
+  "event": "complete",
+  "printer": "U1",
+  "web_ui": "http://u1/",
+  "live_camera": "http://u1/webcam/webrtc",
+  "attachments": [{"filename": "snapshot.jpg", "mimetype": "image/jpeg", "base64": "..."}]
+}
+```
+
+- `type`: `info`, `success`, `warning` or `failure`.
+- `event`: the notification (`started`, `paused`, `complete`, `error`, ...;
+  `test` for Send Test).
+- *Software updates* only when push or email is on for it.
+
+To send notifications **into** pushraker: [Incoming](incoming.md).
+
+## Priority
+
+**Min** to **Max**, set per notification.
+
+- **Gotify:** its priorities 0, 3, 5, 8 and 10.
+- **Pushover:** High and Max are both its high priority.
+- **Telegram, Discord:** Min and Low arrive silently.
+
+## Status card
+
+Discord and email also show the printer's state under the text: status,
+temperatures, progress, print time, ETA, layer and file.
+
+- On for every notification. Turn it off for one under **Status card** in
+  its editor.
+- The text then leaves out what the card shows.
+
+## Keeping it safe
+
+- Give the printer its own ntfy user with **write-only** access.
+- For email, use an app password or SMTP key, not your account password.
+- A leaked bot token or webhook URL lets anyone post as it: reset it.
+- Tokens and passwords are kept in `pushraker.secrets`, never in
+  `pushraker.conf` or a backup, and the page never shows them again.
+- Anyone who can open the settings page can change where notifications
+  go. On an untrusted network, turn on Moonraker's authorization (U1:
+  **Web Authentication** under **Settings > Remote Access**).
