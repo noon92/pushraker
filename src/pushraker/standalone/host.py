@@ -127,6 +127,53 @@ class Request:
         return self.args
 
 
+RX_HOSTNAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?"
+                         r"(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*")
+
+
+def address_error(addr: str) -> str:
+    """Why this isn't a pushraker address (a host name or IP address, no
+    port, scheme or path), or ""."""
+    if not addr:
+        return ""
+    if "://" in addr or "/" in addr:
+        return "Enter the address only, like 192.168.1.20"
+    if addr.startswith("["):
+        return "" if addr.endswith("]") and _ip(addr[1:-1]) else \
+            "Enter the address without a port"
+    if ":" in addr:
+        return "" if _ip(addr) and addr.count(":") > 1 else \
+            "Enter the address without a port"
+    if _ip(addr) or RX_HOSTNAME.fullmatch(addr):
+        return ""
+    return "Not an address"
+
+
+def browser_host(host_header: str) -> str:
+    """The address in a Host header, without its port; "" for a loopback
+    or anything that isn't an address."""
+    h = host_header.strip()
+    if h.startswith("["):
+        h = h[1:h.find("]")] if "]" in h else ""
+    elif h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    if not h or h == "localhost" or address_error(h):
+        return ""
+    try:
+        if ipaddress.ip_address(h).is_loopback:
+            return ""
+    except ValueError:
+        pass
+    return h
+
+def _ip(s: str) -> bool:
+    try:
+        ipaddress.ip_address(s)
+        return True
+    except ValueError:
+        return False
+
+
 class Printer:
     """One printer: its Moonraker client, the stand-in server, its
     component."""
@@ -314,6 +361,7 @@ class Host:
 
     def _add(self, conf: Dict[str, Any]) -> Printer:
         p = Printer(self, conf)
+        p.component.page_url = lambda pid=p.id: self.page_url(pid)
         self.printers[p.id] = p
         p.start()
         return p
@@ -499,6 +547,7 @@ class Host:
         r.add_post("/api/test", self.h_test)
         r.add_post("/api/printers/{pid}/address", self.h_address)
         r.add_post("/api/port", self.h_port)
+        r.add_post("/api/address", self.h_own_address)
         r.add_post("/api/probe", self.h_probe)
         r.add_post("/api/scan", self.h_scan)
         r.add_get("/api/jobs/{jid}", self.h_job)
@@ -655,11 +704,19 @@ class Host:
         return web.json_response(res)
 
     async def h_printers(self, request: web.Request) -> web.Response:
+        if not self.conf.get("address"):
+            # The pushraker address, by default: the one this browser used
+            # (not a loopback: a printer can't reach that)
+            guess = browser_host(request.host or "")
+            if guess:
+                self.conf["address"] = guess
+                self.save()
         return web.json_response({
             "printers": sorted((p.summary() for p in self.printers.values()),
                                key=lambda x: x["name"].lower()),
             "password": bool(self.conf.get("password")),
             "port": int(self.conf.get("port") or PORT),
+            "address": str(self.conf.get("address") or ""),
             "docker": in_docker(),
             "harnesses": self.harnesses(),
             "network": scan.network_guess(request.host or ""),
@@ -930,6 +987,7 @@ class Host:
                 asyncio.ensure_future(close())
         self.conf["port"] = port
         self.save()
+        asyncio.ensure_future(self._relink())
         return web.json_response({"port": port, "moved": moved})
 
     async def h_remove(self, request: web.Request) -> web.Response:
@@ -1046,6 +1104,39 @@ class Host:
             return web.json_response({"error": {"message": str(e)}},
                                      status=502)
         return web.json_response({"restarted": True})
+
+    def page_url(self, printer_id: str) -> str:
+        """A printer's page here as the printers' web UIs reach it (the
+        Mainsail sidebar link): "" until the pushraker address is set."""
+        addr = str(self.conf.get("address") or "")
+        if not addr:
+            return ""
+        port = int(self.conf.get("port") or PORT)
+        return f"http://{addr}:{port}/p/{printer_id}/"
+
+    async def _relink(self) -> None:
+        """The address or port changed: each printer's sidebar link is
+        written again."""
+        for p in list(self.printers.values()):
+            c = p.component
+            if c._sidebar_want:
+                c._sidebar_want = None
+                try:
+                    await c._mainsail_link()
+                except Exception as e:
+                    log.info("[pushraker] %s: sidebar link: %s", p.id, e)
+
+    async def h_own_address(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        addr = str(body.get("address") or "").strip()
+        err = address_error(addr)
+        if err:
+            return web.json_response({"error": {"message": err}},
+                                     status=400)
+        self.conf["address"] = addr
+        self.save()
+        asyncio.ensure_future(self._relink())
+        return web.json_response({"address": addr})
 
     async def h_password(self, request: web.Request) -> web.Response:
         body = await request.json()

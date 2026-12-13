@@ -3673,8 +3673,6 @@
         }
         el('nt-console').value = data.console || 'all';
         el('nt-mainsail-link').value = data.mainsail_link === 'shown' ? 'shown' : 'hidden';
-        // Standalone: Mainsail's files aren't on this machine
-        if (PB) el('nt-mainsail-link').closest('.nt-field').style.display = 'none';
         el('nt-name').placeholder = data.meta.default_name || 'Printer';
         el('nt-name-info').dataset.info = `Shown by default in every title, e.g. "✅ ${data.name || data.meta.default_name || 'Printer'} complete".`;
         el('nt-printer-url').value = data.printer_url;

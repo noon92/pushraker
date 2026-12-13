@@ -40,13 +40,29 @@ SHOWN, HIDDEN = "shown", "hidden"
 CHOICES = (SHOWN, HIDDEN)
 
 
-def entry() -> dict:
-    return {"title": TITLE, "href": HREF, "target": "_blank",
+def entry(href: str = HREF) -> dict:
+    """Pushraker's entry. href: the page Moonraker serves on the printer,
+    or standalone the printer's page on the machine pushraker runs on
+    (http://<address>:<port>/p/<id>/)."""
+    return {"title": TITLE, "href": href, "target": "_blank",
             "position": POSITION, "icon": ICON}
 
 
 def _ours(e: Any) -> bool:
-    return isinstance(e, dict) and str(e.get("href", "")).startswith(HREF)
+    if not isinstance(e, dict):
+        return False
+    href = str(e.get("href", ""))
+    return href.startswith(HREF) or (e.get("title") == TITLE
+                                     and "/p/" in href)
+
+
+def merged(entries: Any, want: bool, href: str = HREF) -> Any:
+    """navi.json's entries with pushraker's added (want) or taken out.
+    Raises ValueError for a file that isn't a list."""
+    if not isinstance(entries, list):
+        raise ValueError("navi.json isn't a list")
+    return [e for e in entries if not _ours(e)] + (
+        [entry(href)] if want else [])
 
 
 def _repo(path: str) -> str:
