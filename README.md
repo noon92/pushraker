@@ -54,10 +54,13 @@ Tested on two printers:
 | Snapmaker U1, stock firmware | With [Bespok3d](https://bespok3d.app/) ([how](docs/install-on-printer.md#bespok3d-snapmaker-u1-on-stock-firmware)) | `http://<printer>/server/pushraker/page` |
 | Creality Hi | Stock firmware; one command over SSH ([how](docs/install-on-printer.md#creality-hi)) | `http://<printer>:7125/server/pushraker/page` |
 
+**Run by contributors on their own printers:** Flashforge AD5X (Zmod
+and Kiln OS), Flashforge Creator 5 (Zmod), FLSUN T1 Pro, Qidi Q2. They
+have harnesses, but haven't been tested by this project.
+
 **Other printers are untested.** They get the generic profile, written
-for stock Klipper. What differs between printers lives in
-`src/pushraker/printers/`. To add a printer, see the
-[porting guide](docs/porting-guide.md).
+for stock Klipper. What differs between printers lives in `harnesses/`.
+To add a printer, see the [porting guide](docs/porting-guide.md).
 
 ### Features by printer
 
