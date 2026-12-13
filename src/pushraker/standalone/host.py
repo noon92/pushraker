@@ -84,6 +84,16 @@ MACRO_HEAD = "# Added by pushraker"
 MACRO_OBJECT = "gcode_macro _NTFY_HOOKS"
 
 
+RX_MACRO_VERSION = re.compile(r"^# pushraker macros version: (\d+)\s*$", re.M)
+
+
+def macro_version(text: Optional[str]) -> int:
+    """The macros' own version (its "# pushraker macros version: N"
+    line); 0 for a copy from before they had one."""
+    m = RX_MACRO_VERSION.search(text or "")
+    return int(m.group(1)) if m else 0
+
+
 def _body(text: str) -> str:
     """The macros without the header added with them."""
     return "\n".join(line for line in text.strip().splitlines()
@@ -456,9 +466,16 @@ class Host:
             objs = list(p.component.printer.objects)
         elsewhere = MACRO_OBJECT in set(objs) \
             and not (theirs is not None and included)
+        current = theirs is not None and _body(theirs) == _body(ours)
+        mine, there = macro_version(ours), macro_version(theirs)
+        # Not the same: older or newer by their versions (a copy without
+        # one is older); the same version with other text, "different"
+        compare = "" if theirs is None or current else (
+            "older" if there < mine else "newer" if there > mine
+            else "different")
         return {"model": p.model(), "file": theirs is not None,
-                "current": theirs is not None
-                and _body(theirs) == _body(ours),
+                "current": current, "compare": compare,
+                "version": mine, "printer_version": there,
                 "included": included, "printer_cfg": cfg is not None,
                 "elsewhere": elsewhere,
                 "macros": ours, "include": INCLUDE}
@@ -937,9 +954,17 @@ class Host:
                     try:
                         if not p.client.connected.is_set():
                             raise RuntimeError("not connected")
-                        if (await self.macro_status(p))["elsewhere"]:
+                        st = await self.macro_status(p)
+                        if st["elsewhere"] or st["current"]:
                             item["macros"] = "present"
                             say("Macros: already on this printer")
+                        elif st["file"]:
+                            # Never replaced without being asked: the
+                            # General tab offers it
+                            item["macros"] = st["compare"]
+                            say(f"Macros not replaced: this printer has "
+                                f"{st['compare']} ones (replace them from "
+                                "its General tab)")
                         else:
                             await self.macro_install(p)
                             item["macros"] = "installed"

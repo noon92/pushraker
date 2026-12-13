@@ -650,7 +650,7 @@ async function apply(say, rep, lines) {
                 if (!r.ok) { failed.push(Object.assign(pending[i], {error: r.error})); rep('err', `✗ ${esc(r.name)} not added: ${esc(r.error)}`); return; }
                 changed = true;
                 if (r.macros.startsWith('failed')) rep('warn', `✓ ${esc(r.name)} added · macros not added: ${esc(r.macros.slice(8))} (try again on its General tab)`);
-                else rep('ok', `✓ ${esc(r.name)} added` + (r.macros === 'installed' ? ' · macros added' : r.macros === 'present' ? ' · macros already there' : ''));
+                else rep('ok', `✓ ${esc(r.name)} added` + (r.macros === 'installed' ? ' · macros added' : r.macros === 'present' ? ' · macros already there' : ['older', 'newer', 'different'].includes(r.macros) ? ` · ${r.macros} macros on the printer, not replaced (General tab)` : ''));
             });
             if (j.error) rep('err', '✗ ' + esc(j.error));
         } catch (e) { say('!! ' + e.message); rep('err', '✗ ' + esc(e.message)); failed.push(...pending); }
