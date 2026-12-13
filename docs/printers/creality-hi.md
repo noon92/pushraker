@@ -1,4 +1,6 @@
-# Installing on the Creality Hi
+# Creality Hi
+
+## Install
 
 On the Hi's stock firmware. Turn on root access in the printer's
 settings, log in over SSH as `root`, and run:
@@ -11,9 +13,11 @@ It installs pushraker, restarts Moonraker (never while printing) and
 prints the settings page's address:
 `http://<printer>:7125/server/pushraker/page`.
 
-Next: [set it up](guide.md#setup).
+**On another computer:** [standalone](../install-standalone.md).
 
-## What it changes
+Next: [set it up](../guide.md).
+
+### What it changes
 
 - `/usr/share/moonraker/components/pushraker.py`: one small file that
   loads pushraker.
@@ -25,13 +29,23 @@ Next: [set it up](guide.md#setup).
 Klipper's configuration, Creality's macros and the printer's own Python
 packages are left alone.
 
-## Updating and removing
+### Updating and removing
 
 - **After a firmware update, or to update pushraker:** run the same
   command again. Settings are kept.
 - **Remove:** add `--uninstall` after the command. `--purge` also removes
   the settings.
 - `--help` lists the other options.
+
+## What works
+
+The print job, progress, layers, pre-print calibrations, bed cooled,
+errors, camera pictures, model preview, time left:
+[Features by printer](../printers.md).
+
+Not on the Hi: filament loaded and unloaded, error codes, manual
+calibrations, power loss recovery, drivers running hot, chamber
+temperature.
 
 ## Good to know
 
@@ -44,3 +58,5 @@ packages are left alone.
   Print, OrcaSlicer and Snapmaker Orca.
 - If the camera fails, the Hi's last per-layer timelapse picture is sent,
   and the text says how old it is.
+- Standalone, the camera needs a library (about 50 MB), downloaded with
+  the first Hi you add.
