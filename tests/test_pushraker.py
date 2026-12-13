@@ -6144,7 +6144,8 @@ async def test_print_recovery():
     interrupted print job: Kiln OS (ad5x_resume), the FLSUN T1
     (save_variables), Zmod (klipper_data.json)."""
     print("Print recovery: Kiln OS, FLSUN T1, Zmod")
-    rc = _ext("firmware_recovery")
+    rc = _ext("flashforge")
+    Flashforge, FlsunT1 = rc.Flashforge, _ext("flsun_t1").FlsunT1
     reset_world()
     log = []
     ntfy = FakeService(log, "ntfy")
@@ -6163,7 +6164,8 @@ async def test_print_recovery():
               and "power_loss" in c.printer.rows_unavailable,
               c.printer.recovery)
         # Kiln OS
-        c.printer = pn.printers.Printer(["print_stats", "ad5x_resume"])
+        c.printer = Flashforge(["print_stats", "ad5x_resume",
+                                "ad5x_config"])
         await c.printer.find_recovery(c._query)
         check("Kiln OS: found by its ad5x_resume object, the row available",
               c.printer.recovery == "kiln"
@@ -6184,7 +6186,8 @@ async def test_print_recovery():
               "toolhead first.", log and log[-1])
         STATE.pop("ad5x_resume")
         # The FLSUN T1: was_interrupted in save_variables
-        c.printer = pn.printers.Printer(["print_stats", "save_variables"])
+        c.printer = FlsunT1(["print_stats", "save_variables",
+                             "t1_power_loss"])
         STATE["save_variables"] = {"variables": {
             "was_interrupted": False, "sd_filename": "", "z_pos": 0}}
         await c.printer.find_recovery(c._query)
@@ -6205,7 +6208,7 @@ async def test_print_recovery():
         STATE.pop("save_variables")
         # Zmod: its mod_data folder, the record only after a cut-off print
         os.makedirs(zdir, exist_ok=True)
-        c.printer = pn.printers.Printer(["print_stats"])
+        c.printer = Flashforge(["print_stats", "zmod_color"])
         await c.printer.find_recovery(c._query)
         check("Zmod: found by its mod_data folder",
               c.printer.recovery == "zmod", c.printer.recovery)

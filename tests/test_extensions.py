@@ -95,7 +95,7 @@ def run_tests():
     print("Harnesses and plugins (pushraker.extensions)")
     cat = ex.load_catalog()
     check("the catalogue lists the official ones",
-          {"snapmaker_u1", "creality", "afc", "firmware_recovery", "ace",
+          {"snapmaker_u1", "creality", "afc", "flashforge", "ace",
            "happy_hare", "qidi"}
           <= set(cat), sorted(cat))
     check("each with every file's checksum",
@@ -120,10 +120,8 @@ def run_tests():
           reg.wanted(u1))
     check("a Hi needs the Creality harness", reg.wanted(hi) == ["creality"],
           reg.wanted(hi))
-    check("a Voron with AFC and save_variables: AFC and the recovery "
-          "plugin, no harness",
-          reg.wanted(voron) == ["afc", "firmware_recovery"],
-          reg.wanted(voron))
+    check("a Voron with AFC and save_variables: AFC, no harness",
+          reg.wanted(voron) == ["afc"], reg.wanted(voron))
     q2 = ["print_stats", "extruder", "multi_color_controller",
           "load_cell_probe", "mmu", "mmu_machine"]
     check("a Qidi Q2 needs the Qidi harness and the Happy Hare plugin",
@@ -135,13 +133,10 @@ def run_tests():
                                "fixtures", f"objects-{name}.json")) as f:
             return json.load(f)
     for fixture, want in (
-            ("flashforge-ad5x-zmod", ["flashforge", "afc",
-                                      "firmware_recovery"]),
-            ("flashforge-ad5x-kiln", ["flashforge", "afc",
-                                      "firmware_recovery", "ff_vds"]),
-            ("flashforge-creator5-zmod", ["flashforge", "afc",
-                                          "firmware_recovery"]),
-            ("flsun-t1-pro", ["flsun_t1", "firmware_recovery"])):
+            ("flashforge-ad5x-zmod", ["flashforge", "afc"]),
+            ("flashforge-ad5x-kiln", ["flashforge", "afc", "ff_vds"]),
+            ("flashforge-creator5-zmod", ["flashforge", "afc"]),
+            ("flsun-t1-pro", ["flsun_t1"])):
         got = reg.wanted(fx(fixture))
         check(f"{fixture}: its harness first, then its plugins",
               got[0] == want[0] and set(got) == set(want), got)
@@ -231,20 +226,20 @@ def run_tests():
               reg2.installed("afc") and any("404" in x for x in lines)
               and "/v9.9.9/" in gh2.asked[0], lines)
         # Wrong bytes everywhere: refused, nothing written
-        gh3 = GitHub({("main", "plugins", "firmware_recovery", n): b"evil"
-                      for n in cat["firmware_recovery"]["files"]})
+        gh3 = GitHub({("main", "plugins", "ff_vds", n): b"evil"
+                      for n in cat["ff_vds"]["files"]})
         reg3 = ex.Registry(os.path.join(tmp, "ext3"), dev=False, opener=gh3)
         try:
-            reg3.install("firmware_recovery")
+            reg3.install("ff_vds")
             ok = False
         except RuntimeError as e:
             ok = "checksum" in str(e)
         check("files that don't match: refused", ok
               and not os.path.exists(os.path.join(tmp, "ext3",
-                                                  "firmware_recovery")))
+                                                  "ff_vds")))
         reg3.ensure(voron)
         check("ensure(): one that can't be had is skipped (the printer "
-              "works without it)", not reg3.installed("firmware_recovery"))
+              "works without it)", not reg3.installed("ff_vds"))
 
         # Off the printer only: the Python packages a harness needs there
         ran = []

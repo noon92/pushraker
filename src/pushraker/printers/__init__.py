@@ -78,9 +78,11 @@ class Printer:
     # Power-loss recovery: where the interrupted print's record is kept
     power_loss_env_paths: Sequence[str] = ()
     # Without that: the firmware's own print recovery, found at Klippy
-    # ready (find_recovery; printers/recovery.py): "zmod", "kiln", "flsun",
-    # or "" for none
+    # ready (find_recovery; the harness's recovery_kind), or "" for none
     recovery = ""
+    # How each of the harness's recoveries is resumed (the notification
+    # says it)
+    RESUME: Dict[str, str] = {}
     # The extruder objects, in toolhead order (nozzle checks for refills)
     extruders: List[str] = ["extruder"]
     # The printer's own toolhead map and refill (print_task_config): with
@@ -251,19 +253,22 @@ class Printer:
             ("filament_switch_sensor ", "filament_motion_sensor "))
             and not (hh and o.split(" ", 1)[1].startswith(self.MMU_SENSORS))]
 
+    async def recovery_kind(self, query: Any) -> str:
+        """A harness whose firmware keeps its own record of the print job
+        a power cut interrupted says which it has here (a name of its own,
+        a key of RESUME), or "" for none. `query`: Klipper objects -> their
+        status (async)."""
+        return ""
+
     async def find_recovery(self, query: Any) -> None:
-        """A profile without power-loss recovery of its own
-        (power_loss_env_paths): whether the firmware keeps a record of the
-        print job a power cut interrupted (Zmod, Kiln OS, the FLSUN T1;
-        plugins/firmware_recovery), which makes the Power loss recovery row
-        available. `query`: Klipper objects -> their status (async)."""
+        """A profile without power_loss_env_paths: whether the firmware
+        keeps a record of the interrupted print job (recovery_kind: the
+        Flashforge and FLSUN T1 harnesses), which makes the Power loss
+        recovery row available."""
         if self.power_loss_env_paths:
             return
-        recovery = extensions.module("firmware_recovery")
-        if recovery is None:
-            return
         try:
-            self.recovery = await recovery.find(self.objects, query)
+            self.recovery = await self.recovery_kind(query)
         except Exception:
             self.recovery = ""
         if self.recovery:
@@ -273,19 +278,14 @@ class Printer:
     async def interrupted_print(self, query: Any
                                 ) -> Optional[Dict[str, Any]]:
         """The print job the last power cut interrupted, from the
-        firmware's record (find_recovery): {"file", "z", "duration",
+        firmware's record (the harness's): {"file", "z", "duration",
         "resume"}, or None."""
-        recovery = extensions.module("firmware_recovery")
-        if not self.recovery or recovery is None:
-            return None
-        return await recovery.interrupted(self.recovery, query)
+        return None
 
     def recovery_resume(self) -> str:
         """How the firmware's recovery resumes a print (the notification
         says it), or ""."""
-        recovery = extensions.module("firmware_recovery")
-        return recovery.RESUME.get(self.recovery, "") \
-            if recovery is not None and self.recovery else ""
+        return self.RESUME.get(self.recovery, "")
 
     def cameras(self) -> Dict[str, Dict[str, str]]:
         """The printer's own cameras that neither Moonraker nor the

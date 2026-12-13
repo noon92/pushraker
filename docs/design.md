@@ -55,13 +55,17 @@ instead of these rules.
   Switching tabs or pages never changes the page width.
 - **Tab list:** on the left on desktop; a sideways-scrolling bar on
   phones with ‹ › and fades showing there's more.
-- **Standalone tab list:** **Pushraker** (an accordion with ▸, like the
-  printers: Printers, Plugins, Backup & Reset), then **Destinations** (an accordion: one
-  tab each, + Add destination), then the printers, alphabetical, each an
-  accordion of its own tabs. Anything that applies to all printers
-  (plugins, destinations, backup and reset, port, password) lives at the
-  top, never under a printer. On the printer: Pushraker (Plugins, Backup &
-  Reset), General, Destinations, Stock, Custom.
+- **Tab list, the same on the printer and standalone** (decided 13 Dec):
+  **Pushraker** (an accordion: General, Printers, Plugins, About), then
+  **Destinations** (an accordion: one tab each, + Add destination), then
+  under a "Printers" label each printer, alphabetical, an accordion of its
+  own tabs (General, Stock notifications, Custom notifications). On the
+  printer there's one printer and no Printers tab; nothing else differs.
+- **Pushraker › General:** address, port and password (standalone only;
+  labelled just Address, Port, Password), then Backup and Reset. First in
+  the list; a new standalone install still opens on Printers.
+- Anything that applies to all printers (plugins, destinations, backup
+  and reset, port, password) lives at the top, never under a printer.
 - **Backup, Restore, Reset** always assume several printers: choose the
   printers and the parts (General settings, Stock notifications, Custom
   notifications) and the destinations. Restoring onto another model is
@@ -84,6 +88,13 @@ instead of these rules.
   disabled") sit above the buttons, not below.
 - Loading: a placeholder of the final size with a spinning wheel, never
   a page that appears in pieces.
+- Anything that takes more than a few seconds (a scan, gathering
+  diagnostics) shows a progress bar and a percentage, never "this can
+  take a minute".
+- A text box and a drop-down side by side are the same height and level.
+- What's ready to press next may glow once (Enable notifications on a
+  first visit, only while it's off; Add printer once a found printer is
+  picked).
 - Many screenshots/mockups (desktop and phone) before anything is
   published; check every page as a user would, clicking through it.
 
@@ -155,7 +166,11 @@ instead of these rules.
   harness comes with the printer that needs it, and goes when the last
   printer using it is removed (after telling the user).
 - **Plugins** (extra hardware) are global: listed and managed under
-  Pushraker. Official ones download when a printer needs them.
+  Pushraker. Never downloaded unasked: suggested, then installed by the
+  user. One whose hardware no printer here has can't be installed ("Not
+  for this printer"). A plugin's tag is **Installed**, never "In use".
+- What only one firmware has (Zmod's, Kiln OS's and the FLSUN T1's
+  power-loss records) belongs in that printer's harness, not in a plugin.
 - **Third-party plugins** (from a repository) are added under
   Pushraker › Plugins, at the user's own risk ("Only add plugins you
   trust."), and then appear in the plugin list marked "Third party", with

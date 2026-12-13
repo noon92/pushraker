@@ -11,18 +11,37 @@ an AD5X on Zmod 1.7.7, an AD5X on Kiln OS 1.3.0 and a Creator 5 on Zmod
 The generic printer covers the rest: the Creator 5's four extruders and
 its chamber heater (heater_generic chamber_heater), the webcams Moonraker
 lists, and AFC (Zmod's IFS, through its AFC object; the AFC plugin).
-Power-loss recovery is the firmware_recovery plugin's (Zmod's and Kiln
-OS's own records). The VDS dryer is the ff_vds plugin's.
+The VDS dryer is the ff_vds plugin's.
 
-Here: which model it is, and Flashforge's ADC readings that Klipper
-lists as temperature sensors (the filament scale, the cutter, motor and
-current readings) kept out of the Objects picker: they aren't
-temperatures.
+Here: which model it is; Flashforge's ADC readings that Klipper lists as
+temperature sensors (the filament scale, the cutter, motor and current
+readings) kept out of the Objects picker: they aren't temperatures; and
+power-loss recovery, from the firmware's own record of the interrupted
+print job:
+
+  zmod   Zmod: while printing it keeps
+         /opt/config/mod_data/klipper_data.json, deleted when the print
+         job ends; ZRESTORE resumes it. A file on the printer, so only
+         with pushraker on the printer
+  kiln   Kiln OS: the ad5x_resume Klipper object (available, file, z);
+         RESUME_INTERRUPTED CONFIRM=1 resumes it
 """
 from __future__ import annotations
-from typing import Sequence
+import json
+import os
+from typing import Any, Dict, Optional, Sequence
 
 from pushraker.printers import Printer
+
+# Zmod's recovery record: written while printing, removed when a print ends
+ZMOD_RESTORE = "/opt/config/mod_data/klipper_data.json"
+
+
+def _number(value: Any) -> Optional[float]:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 # Zmod's own objects, and Kiln OS's (ad5x_*); the Creator 5's heater
 # board
@@ -56,6 +75,45 @@ class Flashforge(Printer):
             self.model_name = "Flashforge AD5X"
         else:
             self.model_name = "Flashforge Adventurer 5M"
+
+
+    RESUME = {"zmod": "Resume it with ZRESTORE (or the prompt on the "
+                      "screen).",
+              "kiln": "Resume it with RESUME_INTERRUPTED CONFIRM=1."}
+
+    async def recovery_kind(self, query: Any) -> str:
+        if "ad5x_resume" in self.objects:
+            return "kiln"
+        if os.path.isdir(os.path.dirname(ZMOD_RESTORE)):
+            return "zmod"
+        return ""
+
+    async def interrupted_print(self, query: Any
+                                ) -> Optional[Dict[str, Any]]:
+        info: Optional[Dict[str, Any]] = None
+        if self.recovery == "kiln":
+            res = await query({"ad5x_resume": None})
+            st = res.get("ad5x_resume") or {}
+            if st.get("available"):
+                info = {"file": str(st.get("file") or ""),
+                        "z": _number(st.get("z")), "duration": None}
+        elif self.recovery == "zmod":
+            # A small file, read here
+            try:
+                with open(ZMOD_RESTORE) as f:
+                    d = json.load(f)
+            except (OSError, ValueError):
+                d = None
+            if isinstance(d, dict):
+                pos = d.get("position") or []
+                info = {"file": str((d.get("file_params") or {})
+                                    .get("file_path") or ""),
+                        "z": _number(pos[2]) if isinstance(pos, list)
+                        and len(pos) > 2 else None, "duration": None}
+        if info is not None:
+            info["file"] = os.path.basename(info["file"])
+            info["resume"] = self.recovery_resume()
+        return info
 
 
 PRINTER = Flashforge

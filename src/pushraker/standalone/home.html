@@ -79,24 +79,29 @@
             <div id="hm-addout"></div>
         </div>
 
+    </div>
+
+    <div class="tb-panel" data-panel="hm-about" style="display:none">
+        <div id="hm-own">
         <div class="hm-sec hm-row hm-addrport">
             <div>
-                <div class="nt-section">pushraker address <button type="button" class="nt-i pr-info" data-info="The address you open pushraker with, without the port. Mainsail's sidebar link opens it." aria-label="About">?</button></div>
-                <input class="nt-input" id="hm-own-addr" type="text" placeholder="192.168.1.20" aria-label="pushraker address" autocomplete="off" spellcheck="false">
+                <div class="nt-section">Address <button type="button" class="nt-i pr-info" data-info="The address you open pushraker with, without the port. Mainsail's sidebar link opens it." aria-label="About">?</button></div>
+                <input class="nt-input" id="hm-own-addr" type="text" placeholder="192.168.1.20" aria-label="Address" autocomplete="off" spellcheck="false">
             </div>
             <div class="hm-colon">:</div>
             <div>
-                <div class="nt-section">port <button type="button" class="nt-i pr-info" id="hm-porttip" data-info="The port these pages and the incoming webhooks are on." aria-label="About">?</button></div>
-                <input class="nt-input" id="hm-port" type="number" min="1024" max="65535" aria-label="port">
+                <div class="nt-section">Port <button type="button" class="nt-i pr-info" id="hm-porttip" data-info="The port these pages and the incoming webhooks are on." aria-label="About">?</button></div>
+                <input class="nt-input" id="hm-port" type="number" min="1024" max="65535" aria-label="Port">
             </div>
         </div>
         <div class="hm-err" id="hm-own-addr-err" hidden></div>
 
         <div class="hm-sec">
-            <div class="nt-section">pushraker password</div>
+            <div class="nt-section">Password <button type="button" class="nt-i pr-info" data-info="Password to open pushraker's web UI." aria-label="About">?</button></div>
             <label class="hm-chk"><input type="checkbox" id="hm-pwuse"> Use a password</label>
-            <input class="nt-input hm-narrow" id="hm-pw" type="password" autocomplete="new-password" aria-label="pushraker password">
+            <input class="nt-input hm-narrow" id="hm-pw" type="password" autocomplete="new-password" aria-label="Password">
             <form method="post" action="/logout" id="hm-logout" style="margin:10px 0 0" hidden><button class="btn btn-secondary">Log out</button></form>
+        </div>
         </div>
     </div>
 
@@ -168,6 +173,12 @@
 // which has the tab list, the buttons and Save & Apply for everything
 // (PushrakerPage); else this page on its own (no printers yet)
 const EMBED = !!window.PUSHRAKER_EMBED;
+// Embedded, pushraker's own address, port and password go on top of the
+// printer page's About tab (one About everywhere)
+if (EMBED && document.getElementById('ab-own')) {
+    document.getElementById('ab-own').append(document.getElementById('hm-own'));
+    document.querySelector('.tb-panel[data-panel="hm-about"]').remove();
+}
 const P = window.PushrakerPage || null;
 const el = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -237,8 +248,9 @@ function nav() {
     const n = el('tb-navin');
     const on = document.querySelector('.tb-tab.on[data-tab]');
     n.innerHTML = `<div class="tb-acc open here"><a class="tb-acc-head" href="/" id="hm-head">Pushraker</a><div class="tb-acc-body">
+<button type="button" class="tb-tab" role="tab" data-tab="hm-about">General</button>
 <button type="button" class="tb-tab" role="tab" data-tab="printers">Printers</button>
-<button type="button" class="tb-tab" role="tab" data-tab="hm-plugins">Plugins</button>${bkLink()}</div></div>` +
+<button type="button" class="tb-tab" role="tab" data-tab="hm-plugins">Plugins</button></div></div>` +
         destNav() +
         (state.printers.length ? '<div class="tb-label">Printers</div>' : '') +
         [...state.printers].sort((a, b) => a.name.localeCompare(b.name)).map(p =>
@@ -251,7 +263,7 @@ function nav() {
     // adding one comes first
     if (!on && state.printers.length) { try { first = localStorage.getItem(TAB_KEY) || 'printers'; } catch (e) { /* private */ } }
     if (location.hash === '#plugins') first = 'hm-plugins';
-    showTab(first === 'hm-plugins' ? 'hm-plugins' : 'printers');
+    showTab(['hm-plugins', 'hm-about'].includes(first) ? first : 'printers');
 }
 // Leaving with unsaved changes: the house modal, not the browser's prompt
 let leaving = false;
@@ -459,6 +471,14 @@ function pickChanged(user) {
     addr.readOnly = true;
     el('hm-name').value = f.model || f.hostname || '';
     if (f.login) el('hm-auth').open = true;
+    // Ready to add: the button glows
+    if (user) {
+        const b = el('hm-add');
+        b.classList.remove('pr-flash');
+        void b.offsetWidth;
+        b.classList.add('pr-flash');
+        b.addEventListener('animationend', () => b.classList.remove('pr-flash'), { once: true });
+    }
 }
 el('hm-pick').onchange = () => pickChanged(true);
 el('hm-scan').onclick = async () => {
@@ -507,18 +527,21 @@ function renderPlugins() {
         const row = document.createElement('div');
         row.className = 'px-row' + (w ? ' hm-pending' : '') + (w && w.action === 'remove' ? ' hm-gone' : '');
         const tags = (x.third_party ? '<span class="px-tag">Third party</span>' : '') +
-            (x.error ? '<span class="px-tag err">Failed</span>' : x.in_use.length ? '<span class="px-tag use">In use</span>' : x.installed ? '<span class="px-tag">Installed</span>' : '') +
+            (x.error ? '<span class="px-tag err">Failed</span>' : x.installed ? `<span class="px-tag${x.in_use.length ? ' use' : ''}">Installed</span>` : '') +
             (w ? `<span class="px-tag">${w.action === 'remove' ? 'Removed' : 'Added'} when you save</span>` : '');
-        const sub = [x.description, x.in_use.length ? 'Used by ' + x.in_use.join(', ') : '', x.error || ''].filter(Boolean).map(esc).join(' · ');
+        // None of the printers has its hardware: nothing to install it for
+        const notHere = !x.installed && !x.third_party && !x.repo && x.matchable && !x.in_use.length;
+        const sub = [x.description, x.in_use.length ? 'For ' + x.in_use.join(', ') : notHere ? 'Not for your printers' : '', x.error || ''].filter(Boolean).map(esc).join(' · ');
         const link = x.url && !x.repo ? `${sub ? ' · ' : ''}<a href="${esc(x.url)}" target="_blank" rel="noopener">Project page</a>` : '';
         row.innerHTML = `<div><b>${esc(x.name)}</b>${tags}<small>${sub}${link}</small></div>`;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'btn ' + (w ? 'btn-undo' : 'btn-secondary');
         b.textContent = w ? 'Undo' : x.installed ? 'Remove' : 'Install';
+        b.disabled = !w && notHere;
         b.onclick = async () => {
             if (w) { pxPending = pxPending.filter(a => a !== w); renderPlugins(); dirty(); return; }
-            if (x.installed && !await confirmBox(`⚠️ Remove ${x.name}?`, x.in_use.length ? `${x.in_use.join(', ')} use${x.in_use.length > 1 ? '' : 's'} it: it's downloaded again when ${x.in_use.length > 1 ? 'they reconnect' : 'it reconnects'}.` : 'It\'s deleted from this computer.', 'Remove')) return;
+            if (x.installed && !await confirmBox(`⚠️ Remove ${x.name}?`, x.in_use.length ? `${x.in_use.join(', ')}: its notifications stop.` : 'It\'s deleted from this computer.', 'Remove')) return;
             pxPending.push({action: x.installed ? 'remove' : 'install', id: x.id, name: x.name});
             renderPlugins(); dirty();
         };

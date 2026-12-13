@@ -656,12 +656,12 @@ async def run_tests():
             px = (await r.json())["plugins"]
             ids = {x["id"] for x in px}
             check("Plugins lists the plugins, never an official harness",
-                  "afc" in ids and "firmware_recovery" in ids
+                  "afc" in ids and "ace" in ids
                   and "snapmaker_u1" not in ids and "creality" not in ids,
                   ids)
             afc = [x for x in px if x["id"] == "afc"][0]
             check("...AFC with its project page",
-                  afc["name"] == "AFC support"
+                  afc["name"] == "AFC"
                   and afc["url"].startswith("https://github.com/"), afc)
             check("the Pushraker tab has the printer page's styles and icon",
                   ".tb-nav {" in hostmod.INDEX_HTML

@@ -30,7 +30,7 @@
    "connector": "moonraker",
    "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
    "files": {
-    "__init__.py": "bbdb7c0337caba67f227fac2823704cf5350d0565c71d09bf5422782f802f822",
+    "__init__.py": "c5d187235e4f38eba82b0e68b5579b7d1a423c4a5050059c0ee508be26ecee35",
     "harness.json": "6e29f30ff9eb8e40024a89f0fdc92eea70ba5153f64e4b3a99eb9ab4979df423"
    },
    "id": "flashforge",
@@ -46,13 +46,13 @@
    },
    "name": "Flashforge AD5X / Creator 5",
    "rows": [],
-   "size": 2764
+   "size": 5023
   },
   {
    "connector": "moonraker",
    "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
    "files": {
-    "__init__.py": "d78a30ba31a0ff80d6aecf4b427ca81231912d23867f22475536f99ef2778e78",
+    "__init__.py": "3f2fb0ffd716768020b0f003133328975fc414af8c6db8869515b2b53a0250aa",
     "harness.json": "d8db1337ad49089d901e58759053a68045394df67e4a8ec266d6e48ecde4e6d5"
    },
    "id": "flsun_t1",
@@ -65,7 +65,7 @@
    },
    "name": "FLSUN T1",
    "rows": [],
-   "size": 1475
+   "size": 2805
   },
   {
    "connector": "moonraker",
@@ -74,7 +74,7 @@
     "__init__.py": "acc20f135157291c1680300b297ac10425861113b2c309c483f330e0ba249ee3",
     "api_check.py": "3b8a68d9803c56d8e17453b79d5276e2d20af0c2dbd531c432e385e864169230",
     "client.py": "793e7e73b037e1a56a0cca8943c2adcbbd31806e7a6caa82eb4a6babd5b54b90",
-    "diagnostics.py": "b642272030f2ce3975f78383f1f5913be63dbc67df5075f7286ba27cc7d248ed",
+    "diagnostics.py": "c09a7d2f2abe2a5e4441c28eec82482644da94423aff9031cda260653604cc60",
     "harness.json": "743420e101da1696f822e242e3be5a2a1ce5194bbadcd66f0ed367460c9f01c3",
     "pushraker.cfg": "160ed54c2b208e452f5305c18072c93adcb6c0ab5e3da339ee9e35efba645ed6",
     "shim.py": "f1e63b7f9553c7868b96c49caf2ed088d34dc0ad7b01bcad4205a248a3ab7e83"
@@ -83,7 +83,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 82062
+   "size": 82561
   },
   {
    "connector": "moonraker",
@@ -138,7 +138,7 @@
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
    "files": {
     "__init__.py": "9ed2ebbd2be4a6f8f41eca098b0a6abb2087bd67654720e19866d2bdef0cd0ba",
-    "plugin.json": "b7321b7210f0a6e9284af12eacb76d674c593b214f631af3c2b2970a86f89a3e"
+    "plugin.json": "9efea42e1c91ef380f31ddc509f7480a2a526e4fd6429a8aade953da0e09f5ae"
    },
    "id": "ace",
    "kind": "plugin",
@@ -149,13 +149,14 @@
    },
    "name": "multiACE",
    "rows": [],
-   "size": 7012
+   "size": 7061,
+   "url": "https://github.com/multiace/multiace"
   },
   {
-   "description": "",
+   "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
    "files": {
     "__init__.py": "399a662078426fc01e2f1546a79a06c70ecaea99da6964d487d67355d1d2c0ec",
-    "plugin.json": "56e9466495058f550d2f1e0cff82a9bbc081022bf186d2d374a60eae9c7c8379"
+    "plugin.json": "da3d7b3923e100ec7831d419a762755906b27e3f1058640a0b3d9dd8c3813476"
    },
    "id": "afc",
    "kind": "plugin",
@@ -164,12 +165,12 @@
      "AFC"
     ]
    },
-   "name": "AFC support",
+   "name": "AFC",
    "rows": [
     "filament_change",
     "spool_switch"
    ],
-   "size": 6021,
+   "size": 6116,
    "url": "https://github.com/ArmoredTurtle/AFC-Klipper-Add-On"
   },
   {
@@ -189,30 +190,6 @@
    "rows": [],
    "size": 3121,
    "url": "https://github.com/DIEHARDave/ff-vds"
-  },
-  {
-   "description": "A notification when a print stopped by a power cut can be resumed.",
-   "files": {
-    "__init__.py": "9d4125e4decee1a53d2a87bfe2f0e8f524f057be82ccd8876f8103d12b1c3889",
-    "plugin.json": "dc2882a093056aa5c29911ed5f34b09893faad0bb0316930e060f3d684e30e03"
-   },
-   "id": "firmware_recovery",
-   "kind": "plugin",
-   "match": {
-    "any": true,
-    "objects_any": [
-     "ad5x_resume",
-     "save_variables"
-    ],
-    "paths_any": [
-     "/opt/config/mod_data"
-    ]
-   },
-   "name": "Power loss recovery: Zmod, Kiln OS, FLSUN T1",
-   "rows": [
-    "power_loss"
-   ],
-   "size": 4512
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",

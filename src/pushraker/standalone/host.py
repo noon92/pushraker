@@ -1094,6 +1094,7 @@ class Host:
                         "url": man.get("url") or x.get("source") or "",
                         "third_party": x["third_party"],
                         "kind": x["kind"], "installed": x["installed"],
+                        "matchable": x["matchable"],
                         "in_use": users, "error": x["error"]})
         return sorted(out, key=lambda x: (x["third_party"],
                                           x["name"].lower()))

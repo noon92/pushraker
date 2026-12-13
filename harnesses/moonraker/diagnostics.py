@@ -137,14 +137,21 @@ def _ssids(state: Dict[str, Any]) -> List[str]:
 
 
 async def collect(client: Any, extra: Dict[str, Any], version: str,
-                  printer: str, run_in_thread: Callable[..., Any]
+                  printer: str, run_in_thread: Callable[..., Any],
+                  progress: Optional[Callable[[int], None]] = None,
                   ) -> Tuple[str, bytes]:
     """(file name, the .zip). `client`: the connector's MoonrakerClient;
     `extra`: pushraker.json; `run_in_thread`: the work that isn't I/O
-    (unzipping, scrubbing, zipping) at the lowest priority."""
+    (unzipping, scrubbing, zipping) at the lowest priority; `progress`:
+    told how far along it is, 0 to 100 (the page's progress bar)."""
     tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
     notes: List[str] = []
+
+    def at(pct: float) -> None:
+        if progress:
+            progress(int(pct))
     try:
+        at(2)
         state: Dict[str, Any] = {}
         for path in STATE:
             try:
@@ -158,14 +165,17 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
                 await client.http_json("GET", "/printer/objects/query?" + q)
         except Exception as e:
             state["/printer/objects/query (every object)"] = f"({e})"
+        at(10)
         # Logs, newest first, up to LOGS_MAX
         logs: List[Tuple[str, str]] = []
         try:
             files = await client.http_json("GET",
                                            "/server/files/list?root=logs")
             total = 0
-            for f in sorted(files or [], key=lambda x: -float(
-                    x.get("modified") or 0)):
+            ordered = sorted(files or [], key=lambda x: -float(
+                x.get("modified") or 0))
+            for i, f in enumerate(ordered):
+                at(10 + 45 * i / max(1, len(ordered)))
                 size = int(f.get("size") or 0)
                 if total + size > LOGS_MAX:
                     notes.append(f"Left out (over the size limit): "
@@ -179,12 +189,14 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
                     logs.append((f["path"], dest))
         except Exception as e:
             notes.append(f"Logs: {type(e).__name__}: {e}")
+        at(55)
         # Config files (never one named like a secrets file)
         configs: List[Tuple[str, str]] = []
         try:
             files = await client.http_json("GET",
                                            "/server/files/list?root=config")
-            for f in files or []:
+            for i, f in enumerate(files or []):
+                at(55 + 20 * i / max(1, len(files)))
                 p = str(f.get("path") or "")
                 base = os.path.basename(p).lower()
                 if "secret" in base or base.startswith(".") or \
@@ -198,6 +210,7 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
                     configs.append((p, dest))
         except Exception as e:
             notes.append(f"Configuration: {type(e).__name__}: {e}")
+        at(75)
         # The last file printed
         gcode: Optional[Tuple[str, str, Any]] = None
         try:
@@ -216,13 +229,16 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
                 gcode = (name, dest if ok else "", meta)
         except Exception as e:
             notes.append(f"Last printed file: {type(e).__name__}: {e}")
+        at(85)
         api = await run_in_thread(_api_check, client.url, client.headers())
+        at(92)
         made = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
         name = re.sub(r"[^A-Za-z0-9._-]+", "-", printer).strip("-") \
             or "printer"
         data = await run_in_thread(_zip, state, logs, configs, gcode, api,
                                    extra, notes, made, version, printer)
+        at(100)
         return f"pushraker-diagnostics-{name}-{stamp}.zip", data
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
