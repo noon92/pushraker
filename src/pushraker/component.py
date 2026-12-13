@@ -1845,16 +1845,14 @@ class PushNotifications:
             return
         values = cfgmod.hook_values(self.settings, self.env)
         values["lift_ceiling"] = self.printer.lift_ceiling
-        values["via_console"] = int(bool(
-            getattr(self.server, "console_hooks", False)))
+        # The hooks report through the console line (macros version 2 do
+        # nothing else; an earlier copy is told to)
+        values["via_console"] = 1
         # Another pushraker on this printer (its own and a standalone one):
-        # the hooks report through the console line, which both read, and
-        # what they do is never lowered here, only raised (the other may
-        # want a report or a lift this one doesn't)
+        # what the hooks do is never lowered here, only raised (the other
+        # may want a report or a lift this one doesn't)
         others = await self._other_pushrakers()
-        if others:
-            values["via_console"] = 1
-        elif values == self.hook_values:
+        if not others and values == self.hook_values:
             return
         kapis: APIComp = self.server.lookup_component("klippy_apis")
         try:
@@ -1874,13 +1872,14 @@ class PushNotifications:
                 {f"gcode_macro {HOOKS_MACRO}": None}, default={})
             have = res.get(f"gcode_macro {HOOKS_MACRO}") or {}
             if "via_console" not in have:
-                # A macro file from before 0.5: no such variable
-                if values["via_console"]:
+                # A macro file from before 0.5: no such variable, and its
+                # hooks only reach the printer's own pushraker (the remote
+                # method, still registered for it)
+                if getattr(self.server, "console_hooks", False):
                     logging.warning(
-                        "[pushraker] this Moonraker has no remote methods "
-                        "and pushraker.cfg is from an older pushraker: "
-                        "add the macros again for the print-end and "
-                        "cancel snapshots")
+                        "[pushraker] pushraker.cfg is from an older "
+                        "pushraker: add the macros again for the "
+                        "print-end and cancel snapshots")
                 values = {k: v for k, v in values.items()
                           if k != "via_console"}
 

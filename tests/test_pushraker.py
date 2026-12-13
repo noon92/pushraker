@@ -2038,6 +2038,13 @@ async def test_file_mode():
     await c._push_hooks()
     check("...nothing at all when Klipper has every value", GCODE == [],
           GCODE)
+    macros = open(os.path.join(HERE, "..", "harnesses", "moonraker",
+                               "pushraker.cfg")).read()
+    send = macros[macros.index("[gcode_macro _NTFY_SEND]"):]
+    send = send[:send.index("\n[", 1)]
+    check("the hooks report only through the console line",
+          'RESPOND PREFIX=pushraker_hook MSG="{params.EVENT}"' in send
+          and "action_call_remote_method" not in macros, send)
     # Another pushraker on the printer (a standalone one): the console
     # line for both, and what the other set is never lowered
     async def others():

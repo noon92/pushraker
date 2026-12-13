@@ -1808,8 +1808,11 @@
         b.textContent = replace ? 'Replace macros' : on ? 'Remove macros' : 'Add macros';
         b.onclick = async () => {
             const remove = on && m.current;
-            if (remove && !await confirmDanger('⚠️ Remove the macros?', 'Completed and canceled prints no longer get a picture.', 'Remove macros')) return;
-            if (replace && !await confirmModal('Replace the macros?', `The printer's ${which} are replaced with this pushraker's (v${m.version}).`, 'Replace macros', 'Keep')) return;
+            // A pushraker installed on the printer too: it uses the same
+            // macros (and reads version 2's console line from 0.5 on)
+            const shared = m.printer_pushraker ? ' The pushraker installed on this printer uses them too.' : '';
+            if (remove && !await confirmDanger('⚠️ Remove the macros?', 'Completed and canceled prints no longer get a picture.' + shared, 'Remove macros')) return;
+            if (replace && !await confirmModal('Replace the macros?', `The printer's ${which} are replaced with this pushraker's (v${m.version}).` + (m.printer_pushraker ? ' The pushraker installed on this printer needs version 0.5 or newer to use them.' : ''), 'Replace macros', 'Keep')) return;
             b.disabled = true;
             el('mx-status').textContent = remove ? 'Removing…' : 'Adding…';
             try {

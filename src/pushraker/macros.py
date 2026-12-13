@@ -75,6 +75,10 @@ async def status(client: Any, objects: Sequence[str] = (),
             "version": mine, "printer_version": there,
             "included": included, "printer_cfg": cfg is not None,
             "elsewhere": elsewhere,
+        # A pushraker installed on the printer too (it holds the remote
+        # method): it shares these macros
+        "printer_pushraker": "pushraker" in getattr(client, "remote_taken",
+                                                    ()),
             "macros": ours, "include": INCLUDE}
 
 

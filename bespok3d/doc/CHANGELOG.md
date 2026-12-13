@@ -13,6 +13,11 @@ notifications, the macros' own version (older or newer on a printer is
 said, never replaced unasked), Happy Hare and dryer plugins, HelixScreen,
 diagnostics on the About tab.
 
+The print-end macros (version 2) report through a console line,
+`pushraker_hook complete`, which every pushraker on the printer reads. A
+pushraker 0.4 installed on a printer doesn't read it: update it before
+replacing its macros with these.
+
 ## 0.4.4.1
 
 pushraker 0.4.4.1: the settings page in tabs, with guides for setting it up; incoming webhooks for

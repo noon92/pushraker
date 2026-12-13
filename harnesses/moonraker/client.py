@@ -77,6 +77,9 @@ class MoonrakerClient:
         # predates them, e.g. the Creality Hi's): the macros then report
         # through a console line instead
         self.remote_missing: set = set()
+        # Remote methods another connection holds (a pushraker installed
+        # on the printer): this one gets the print hooks from the console
+        self.remote_taken: set = set()
         # Called after each (re)connection, before notifications flow
         self.on_connect: Optional[Callable[[], Awaitable[None]]] = None
         self.on_disconnect: Optional[Callable[[], Awaitable[None]]] = None
@@ -207,6 +210,7 @@ class MoonrakerClient:
                                 # too): the print hooks come through
                                 # their console line instead
                                 self.remote_missing.add(name)
+                                self.remote_taken.add(name)
                                 log.info("[pushraker] %s: remote method "
                                          "%s is another pushraker's (%s); "
                                          "using the console line",
