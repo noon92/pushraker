@@ -1,4 +1,4 @@
-# pushraker guide
+# Beginner's guide
 
 **Start here:** [Setup](#setup)
 
@@ -88,7 +88,7 @@ printer picks the default.
 **Mainsail sidebar link** (General tab) set to **Shown** adds **Push
 notifications** to Mainsail's sidebar.
 
-- Standalone, set **Address** under Pushraker › General first.
+- Set **Address** under Pushraker › General first (standalone only).
 - Fluidd has no custom sidebar links.
 
 ## Plugins
@@ -135,7 +135,7 @@ pushraker on another computer, watching one printer or several. Nothing
 is installed on the printers.
 [Installing standalone](install-standalone.md).
 
-**Adding printers** (Pushraker › Printers)
+**Adding printers** (Pushraker › Printers, standalone only)
 
 1. **Scan**, and pick one under **Found printers…**. Or choose **Manually
    enter IP address**.
@@ -145,7 +145,7 @@ is installed on the printers.
 
 Each printer gets its own tabs. Destinations are shared.
 
-**Pushraker › General**
+**Pushraker › General** (Address, Port and Password: standalone only)
 
 - **Address:** the address you open pushraker with. Mainsail's sidebar
   link uses it.

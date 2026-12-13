@@ -1,6 +1,9 @@
 # pushraker's values
 
-What a [template](templates.md) can use beyond Klipper's own `printer.*`.
+A [template](templates.md) is Jinja: everything Jinja does works
+(`if`, `for`, filters, maths), and so does everything Klipper reports
+(`printer.*`). This page is what pushraker adds on top.
+
 Every single value, with examples: [full list](values.md). Which printers
 have which: [by printer](values-by-printer.md).
 

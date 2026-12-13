@@ -43,7 +43,7 @@ from . import scan
 
 # How pushraker reaches a printer from here is a harness of its own (a
 # connector: harnesses/moonraker/), downloaded when the first printer
-# that uses it is added and removed with the last (docs/architecture.md)
+# that uses it is added and removed with the last (docs/design.md)
 CONNECTOR = "moonraker"
 
 
@@ -757,10 +757,12 @@ class Host:
             "harnesses": self.harnesses(),
             "network": scan.network_guess(request.host or ""),
             # Where every printer's notifications go (edited on a printer's
-            # page): names and whether each is set up and on
+            # page): names and whether each is set up and on (green
+            # dot) or set up and off (red dot)
             "destinations": [
                 {"id": d["id"], "name": d["name"],
-                 "on": bool(d["enabled"]) and cfgmod.dest_ready({}, d)}
+                 "on": bool(d["enabled"]) and cfgmod.dest_ready({}, d),
+                 "off": not d["enabled"] and cfgmod.dest_ready({}, d)}
                 for d in cfgmod.DestinationStore(self.data_dir).load()],
             "version": __version__})
 

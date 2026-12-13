@@ -53,14 +53,17 @@ instead of these rules.
   tabs, the login page) uses the printer settings page's styles: the same
   container width (900 px), card, tab list, buttons, fonts and modals.
   Switching tabs or pages never changes the page width.
-- **Tab list:** on the left on desktop; a sideways-scrolling bar on
-  phones with ‹ › and fades showing there's more.
+- **Tab list:** on the left on desktop. On phones (decided 13 Dec) a
+  menu button, ☰ and where you are ("Martha › General"), opens the same
+  list; picking a tab closes it. Only the section holding the open tab
+  has a bold heading.
 - **Tab list, the same on the printer and standalone** (decided 13 Dec):
   **Pushraker** (an accordion: General, Printers, Plugins, About), then
   **Destinations** (an accordion: one tab each, + Add destination), then
   under a "Printers" label each printer, alphabetical, an accordion of its
-  own tabs (General, Stock notifications, Custom notifications). On the
-  printer there's one printer and no Printers tab; nothing else differs.
+  own tabs (General, Stock notifications, Custom notifications). The
+  "Printers" label is always there. On the printer there's one printer
+  and no Printers tab; nothing else differs.
 - **Pushraker › General:** address, port and password (standalone only;
   labelled just Address, Port, Password), then Backup and Reset. First in
   the list; a new standalone install still opens on Printers.
@@ -71,7 +74,9 @@ instead of these rules.
   notifications) and the destinations. Restoring onto another model is
   allowed, with a red warning.
 - **Destinations:** each its own tab and settings; any number of each
-  kind. A subtle green dot marks one that's set up and on. Removing one
+  kind. A subtle dot marks one that's set up: green when on, red when
+  off (none until it's set up). The docs don't explain the dots.
+  Removing one
   waits for Save & Apply (struck out, Undo). For now each has one channel
   (topic, chat) for every notification; per-printer choices come later.
 - **Guide links:** small "Guide" text next to a section's title (class
@@ -181,6 +186,11 @@ instead of these rules.
 
 ## Docs
 
+- Nothing about the project's own process in public docs: no branch
+  names, plans, dated decisions or who decided what (this file excepted).
+- A setting only standalone has says so in brackets: "(standalone only)".
+- The term is "self-hosted", not "host it yourself". A printer is
+  "tested" whoever tested it.
 - Human docs (README, guide): short, scannable, screenshots spread through
   them (never several in a row; the README has 2–3, the template editor
   one high up). Captions of a few words.

@@ -2,15 +2,14 @@
 
 ✅ yes · ➖ with the hardware or add-on named · ❌ no
 
-- **Tested by this project:** Snapmaker U1, Creality Hi.
-- **Run by contributors:** Qidi Q2, Flashforge AD5X and Creator 5 (on Zmod
-  or Kiln OS), FLSUN T1.
-- **Other Klipper:** any printer with Klipper and Moonraker. Untested.
+- **Tested:** Snapmaker U1, Creality Hi, Qidi Q2, Flashforge AD5X and
+  Creator 5 (on Zmod or Kiln OS), FLSUN T1.
+- **Other Klipper:** any other printer with Klipper and Moonraker.
 
 | | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge | FLSUN T1 | Other Klipper |
 |---|---|---|---|---|---|---|
 | **Where pushraker runs** | | | | | | |
-| On the printer | ✅ | ✅ | ➖ pip | ➖ pip | ➖ pip | ➖ pip |
+| On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Standalone | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Print job** | | | | | | |
 | Started, paused, resumed, complete, cancelled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

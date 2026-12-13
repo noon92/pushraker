@@ -8,7 +8,7 @@ computer instead: [Installing standalone](install-standalone.md).
 | Snapmaker U1, extended firmware | [Built in](install-snapmaker-u1.md#extended-firmware) |
 | Snapmaker U1, stock firmware | [Bespok3d](install-snapmaker-u1.md#stock-firmware-bespok3d) |
 | Creality Hi | [One command over SSH](install-creality-hi.md) |
-| Other Klipper printers | [pip](install-other-printers.md) |
+| Other Klipper printers | [pip, or one command over SSH](install-other-printers.md) |
 
 Then: [set it up](guide.md#setup).
 
