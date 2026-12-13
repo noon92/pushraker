@@ -330,6 +330,7 @@ function upShow(d, checked) {
     if (d.error && !d.latest) { st.classList.add('bk-red'); st.textContent = 'Couldn\'t check for updates.'; return; }
     if (!d.newer) { st.textContent = 'Up to date.'; return; }
     st.textContent = `${d.latest} is out.` + (d.can_update ? '' : ' ' + (UP_TEXT[d.method] || ''));
+    st.insertAdjacentHTML('beforeend', ` <a href="https://github.com/noon92/pushraker/releases/tag/v${esc(d.latest)}" target="_blank" rel="noopener">What's new</a>`);
     if (d.can_update) { el('hm-up-go').hidden = false; el('hm-up-go').textContent = `Update to ${d.latest}`; el('hm-up-go').onclick = () => upRun(d.latest); }
     if (d.commands) { el('hm-up-cmd').hidden = false; el('hm-up-cmd').textContent = d.commands; }
 }
