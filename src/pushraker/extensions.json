@@ -111,7 +111,7 @@
     "snapmaker:exception_notification"
    ],
    "files": {
-    "__init__.py": "e620fe4a6676887f871e33b9f83385bd3323a3a55049d3713ee833b84eed3150",
+    "__init__.py": "ebee1e0ce34c3e11f40e49673cbe6abccebc24063282fe0c5d37b871a4cce12a",
     "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
     "harness.json": "82d95ce5b9d3b8d86524102fc7615ad768480c527f236c68d5d371e05c959654"
    },
@@ -132,7 +132,7 @@
     "spool_switch",
     "warning"
    ],
-   "size": 89990
+   "size": 91209
   },
   {
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",

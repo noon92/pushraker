@@ -292,6 +292,14 @@ class Printer:
         says it), or ""."""
         return self.RESUME.get(self.recovery, "")
 
+    def own_addresses(self) -> List[Dict[str, str]]:
+        """With pushraker on the printer: network addresses the printer
+        has that Moonraker leaves out of its list (it lists only Ethernet
+        adapters that say they're up, so never Tailscale), as [{"name":
+        interface, "address": IPv4}], for the Printer URL's Fill in.
+        Blocking (called in a thread). None on a plain printer."""
+        return []
+
     def cameras(self) -> Dict[str, Dict[str, str]]:
         """The printer's own cameras that neither Moonraker nor the
         generic discovery (pushraker.discover) can find: {name:

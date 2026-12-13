@@ -101,6 +101,33 @@ class SnapmakerU1(Printer):
         super().__init__(objects)
         self.extruders = ["extruder", "extruder1", "extruder2", "extruder3"]
 
+    def own_addresses(self) -> List[Dict[str, str]]:
+        """Every IPv4 address the U1 has (ip -json -4 address), Tailscale's
+        and Ethernet's too: Moonraker's list on the U1 holds only wlan0.
+        Only with pushraker on the printer (the component asks only
+        then)."""
+        import json
+        import subprocess
+        from pushraker import lowprio
+        try:
+            r = subprocess.run(["ip", "-json", "-4", "address"],
+                               stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, timeout=5,
+                               preexec_fn=lowprio.preexec)
+            data = json.loads(r.stdout.decode() or "[]")
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return []
+        out = []
+        for iface in data if isinstance(data, list) else []:
+            name = str(iface.get("ifname") or "")
+            if not name or name == "lo":
+                continue
+            for a in iface.get("addr_info") or []:
+                ip = str(a.get("local") or "")
+                if ip and not ip.startswith(("127.", "169.254.")):
+                    out.append({"name": name, "address": ip})
+        return out
+
     def hint(self, obj: str) -> Optional[str]:
         return self.HINTS.get(obj)
 

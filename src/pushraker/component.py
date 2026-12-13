@@ -1936,6 +1936,10 @@ class PushNotifications:
         # before a change that can't be applied, or nothing (it couldn't
         # be applied since the start)
         self._page_meta(out)
+        # On the printer: addresses Moonraker leaves out (Tailscale's), for
+        # Fill in; the harness reads them (Printer.own_addresses)
+        out["meta"]["own_addresses"] = await self.eventloop.run_in_thread(
+            self.printer.own_addresses) if self._on_printer else []
         out["meta"]["sending"] = "nothing" if not self.rows else \
             "previous" if out["meta"].get("stored_error") else "current"
         return out
