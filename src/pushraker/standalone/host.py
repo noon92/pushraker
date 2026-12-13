@@ -192,7 +192,8 @@ class Printer:
                          or CONNECTOR)
         self.client = mr.MoonrakerClient(
             conf["url"], conf.get("api_key", ""), host.session,
-            conf.get("username", ""), conf.get("password", ""))
+            conf.get("username", ""), conf.get("password", ""),
+            agent=host.agent())
         data = os.path.join(host.data_dir, "printers", self.id)
         os.makedirs(os.path.join(data, "config"), exist_ok=True)
         self.shim = mr.Shim(self.id, self.client, data, {
@@ -409,6 +410,20 @@ class Host:
         self.save()
         return self._add(conf)
 
+    def agent(self) -> str:
+        """This install's name on every printer's Moonraker: pushraker-
+        and six characters, made once and kept (standalone.json). Never
+        plain "pushraker": that's the printer's own pushraker's."""
+        name = str(self.conf.get("agent") or "")
+        if not re.fullmatch(r"pushraker-[0-9a-f]{6}", name):
+            name = "pushraker-" + secrets.token_hex(3)
+            self.conf["agent"] = name
+            try:
+                self.save()
+            except Exception:
+                pass
+        return name
+
     async def unhook(self, p: Printer) -> List[str]:
         """Everything pushraker put on a printer, taken off again (no
         orphans): the macros added from here, Mainsail's sidebar link,
@@ -430,9 +445,11 @@ class Host:
             left.append("Mainsail sidebar link")
         try:
             folder = "config/helixscreen/plugins/pushraker"
-            if await p.client.fetch_text(
-                    f"/server/files/{folder}/.installed-by-pushraker") \
-                    is not None:
+            mark = await p.client.fetch_text(
+                f"/server/files/{folder}/.installed-by-pushraker")
+            # Only when this install put it there (another pushraker's
+            # stays)
+            if mark is not None and mark.split()[2:3] == [p.client.agent]:
                 await p.client.http_json(
                     "DELETE", f"/server/files/directory?path={folder}"
                     "&force=true")

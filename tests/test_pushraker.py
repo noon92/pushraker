@@ -2038,6 +2038,23 @@ async def test_file_mode():
     await c._push_hooks()
     check("...nothing at all when Klipper has every value", GCODE == [],
           GCODE)
+    # Another pushraker on the printer (a standalone one): the console
+    # line for both, and what the other set is never lowered
+    async def others():
+        return ["pushraker-3fa9c1"]
+    c._other_pushrakers = others
+    STATE["gcode_macro _NTFY_HOOKS"] = dict(have, complete=2, cancelled=2,
+                                            via_console=0)
+    mine = pn.cfgmod.hook_values(c.settings, c.env)
+    GCODE.clear()
+    c.hook_values = {}
+    await c._push_hooks()
+    check("two pushrakers: hooks through the console line, the other's "
+          "lift kept", GCODE and "VIA_CONSOLE=1" in GCODE[0]
+          and "CANCELLED=" not in GCODE[0] and "COMPLETE=" not in GCODE[0],
+          (GCODE, mine))
+    del c._other_pushrakers
+    STATE["gcode_macro _NTFY_HOOKS"] = have
     Klippy.get_object_list = real_list
     del STATE["gcode_macro _NTFY_HOOKS"]
     # A hand edit: picked up by the watcher
