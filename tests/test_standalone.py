@@ -558,6 +558,41 @@ async def run_tests():
             check("...installing again adds no second include",
                   fake.files["config/printer.cfg"].decode().count(
                       "[include pushraker.cfg]") == 1)
+            # A different copy already there: older, newer, never replaced
+            # unasked
+            from pushraker.standalone import host as _hm
+            ours = fake.files["config/pushraker.cfg"].decode()
+            v = _hm.macro_version(ours)
+            check("the macros carry their own version", v >= 1, v)
+            fake.files["config/pushraker.cfg"] = ours.replace(
+                f"macros version: {v}", f"macros version: {v + 1}").replace(
+                "[gcode_macro _NTFY_HOOKS]", "[gcode_macro _NTFY_HOOKS]\n# x"
+            ).encode()
+            m = await (await client.get(
+                "/api/printers/u1-martha/macros")).json()
+            check("...a newer copy on the printer: said so",
+                  m["compare"] == "newer" and m["printer_version"] == v + 1
+                  and not m["current"], m)
+            old = ("# Added by pushraker 0.4 on 2026-01-01\n[gcode_macro "
+                   "_NTFY_HOOKS]\ngcode:\n")
+            fake.files["config/pushraker.cfg"] = old.encode()
+            m = await (await client.get(
+                "/api/printers/u1-martha/macros")).json()
+            check("...one from before versions: older",
+                  m["compare"] == "older" and m["printer_version"] == 0, m)
+            fake.files["config/pushraker.cfg"] = (
+                "# Added by pushraker 0.3.0 on 2025-01-01\n"
+                + _hm._body(ours) + "\n").encode()
+            m = await (await client.get(
+                "/api/printers/u1-martha/macros")).json()
+            check("...identical macros added by an older pushraker: the "
+                  "same, nothing to do", m["current"] and m["compare"] == "",
+                  m)
+            fake.files["config/pushraker.cfg"] = old.encode()
+            r = await client.post("/api/printers/u1-martha/macros")
+            check("...Replace (the button): replaced with this pushraker's",
+                  _hm.macro_version(fake.files["config/pushraker.cfg"]
+                                    .decode()) == v)
             r = await client.delete("/api/printers/u1-martha/macros")
             m = await r.json()
             removed = m
@@ -579,7 +614,9 @@ async def run_tests():
                   == [x for x in before.decode().splitlines() if x.strip()]
                   and "config/pushraker.cfg" not in fake.files, m)
 
-            # Save & Apply: several printers in one go, with a report
+            # Save & Apply: several printers in one go, with a report (the
+            # printer already has older macros: not replaced unasked)
+            fake.files["config/pushraker.cfg"] = old.encode()
             r = await client.post("/api/apply", json={"printers": [
                 {"name": "Apply One", "address": maddr, "macros": True},
                 {"name": "Nope", "address": "127.0.0.1:1"}]})
@@ -592,10 +629,11 @@ async def run_tests():
             rep_ = j["result"] or []
             check("apply: each printer reported; a failure doesn't stop "
                   "the rest", len(rep_) == 2 and rep_[0]["ok"]
-                  and rep_[0]["macros"] == "installed"
+                  and rep_[0]["macros"] == "older"
                   and not rep_[1]["ok"] and rep_[1]["error"], rep_)
-            check("...the macros added where asked",
-                  "config/pushraker.cfg" in fake.files)
+            check("...the printer's older macros left alone (said so, "
+                  "replaced only from its General tab)",
+                  fake.files["config/pushraker.cfg"].decode() == old)
             check("...and only the one that answered is added",
                   "apply-one" in host.printers and "nope" not in
                   host.printers)
