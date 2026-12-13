@@ -378,6 +378,18 @@ async def run_tests():
                   and (vi or {}).get("klipper", {}).get("remote_version")
                   == "v2" and "machine.update.refresh" in fake.calls
                   and "machine.update.status" in fake.calls, vi)
+            # The U1's power-loss record, in Moonraker's config folder
+            real_pl = p.component.printer.power_loss_env_paths
+            p.component.printer.power_loss_env_paths = (
+                "/home/lava/printer_data/config/snapmaker/"
+                "pl_print_file_env.json",)
+            fake.files["config/snapmaker/pl_print_file_env.json"] = \
+                json.dumps({"file_path": "/home/lava/printer_data/gcodes/"
+                            "box.gcode"}).encode()
+            got = await p.component._remote_pl_file()
+            p.component.printer.power_loss_env_paths = real_pl
+            check("power loss: the record's file read through the file API",
+                  got == "box.gcode", got)
             check("the printer's uptime, from Moonraker",
                   110 < (p.component._uptime() or 0) < 200)
             r = await client.get("/p/u1-martha/")

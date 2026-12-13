@@ -15,7 +15,7 @@ import itertools
 import logging
 import os
 import urllib.parse
-from typing import Any, Awaitable, Callable, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 
 import aiohttp
 
@@ -367,6 +367,14 @@ class MoonrakerClient:
                        content_type="application/octet-stream")
         return await self.http_json("POST", "/server/files/upload",
                                     data=form)
+
+    async def fetch(self, path: str) -> Tuple[int, str]:
+        """(HTTP status, text) of a GET on Moonraker; raises when it
+        can't be reached (so a missing file, 404, is told apart)."""
+        async with self.session.get(
+                self.url + path, headers=self.headers(),
+                timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)) as r:
+            return r.status, (await r.text() if r.status == 200 else "")
 
     async def fetch_text(self, path: str) -> Optional[str]:
         try:
