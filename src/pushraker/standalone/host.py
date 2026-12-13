@@ -1097,6 +1097,7 @@ class Host:
                         "third_party": x["third_party"],
                         "kind": x["kind"], "installed": x["installed"],
                         "matchable": x["matchable"],
+                        "note": x.get("note") or "",
                         "in_use": users, "error": x["error"]})
         return sorted(out, key=lambda x: (x["third_party"],
                                           x["name"].lower()))
@@ -1133,6 +1134,14 @@ class Host:
                     raise RuntimeError("Unknown action")
             except Exception as e:
                 error = str(e) or type(e).__name__
+            if not error:
+                # At once, on every printer that's connected
+                for p in list(self.printers.values()):
+                    try:
+                        await p.component._repick()
+                    except Exception as e:
+                        log.warning("[pushraker] %s: plugins: %s",
+                                    p.conf.get("name"), e)
         return web.json_response({"plugins": self.plugins(), "done": done,
                                   "error": error})
 

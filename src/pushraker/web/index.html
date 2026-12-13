@@ -110,8 +110,12 @@
     .px-row small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
     .px-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--item); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
     .px-tag.use { background: var(--accent); color: #111; }
+    .px-tag.on { background: var(--success); color: #111; }
+    .px-note { color: var(--text); font-size: 12px; margin-left: 8px; }
     .px-tag.err { background: var(--error); color: #fff; }
     .px-row .btn { flex: 0 0 auto; }
+    .px-act { flex: 0 0 auto; text-align: center; }
+    .px-act small { margin-top: 4px; }
     .px-empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
     #px-url { width: 100%; max-width: 420px; }
     .px-warn { font-size: 13px; color: var(--warning); margin: 0 0 8px; }
@@ -832,7 +836,7 @@
         <div class="nt-table-wrap">
             <table class="nt-table" id="nt-table">
                 <thead>
-                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-email">Email <button type="button" class="nt-i pr-info" id="nt-email-info" data-info="No email destination is on. Add one under Destinations." aria-label="About">?</button></th></tr>
+                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-email">Email</th></tr>
                 </thead>
                 <tbody id="nt-rows"></tbody>
             </table>
@@ -866,7 +870,7 @@
         <div class="nt-table-wrap">
             <table class="nt-table" id="nt-ctable">
                 <thead>
-                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-cemail">Email <button type="button" class="nt-i pr-info" id="nt-cemail-info" data-info="No email destination is on. Add one under Destinations." aria-label="About">?</button></th></tr>
+                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-cemail">Email</th></tr>
                 </thead>
                 <tbody id="nt-crows"></tbody>
             </table>
@@ -1269,11 +1273,12 @@
             tick();
         });
     }
-    function confirmModal(title, text, yesLabel) {
+    function confirmModal(title, text, yesLabel, noLabel) {
         return new Promise(resolve => {
             el('pr-modal-title').textContent = title;
             el('pr-modal-text').textContent = text;
             el('pr-modal-yes').textContent = yesLabel || 'OK';
+            el('pr-modal-no').textContent = noLabel || 'Cancel';
             el('pr-modal').classList.add('open');
             const done = v => { el('pr-modal').classList.remove('open'); resolve(v); };
             el('pr-modal-yes').onclick = () => done(true);
@@ -1302,13 +1307,14 @@
                 else if (q.kind === 'plugin') {
                     const d = await call('/server/pushraker/extensions', q.action === 'repo' ? { action: 'repo', url: q.id } : { action: q.action, id: q.id });
                     if (d.error) throw new Error(d.error);
-                    say(`${q.action === 'remove' ? 'Removed' : q.action === 'repo' ? 'Added' : 'Installed'} ${q.name} (takes effect when the printer restarts)`);
+                    say(`${q.action === 'remove' ? 'Removed' : q.action === 'repo' ? 'Added' : 'Installed'} ${q.name}${d.restart ? ' (takes effect when Klipper starts)' : ''}`);
                 }
             } catch (e) { ok = false; say(`!! ${q.name}: ${e.message}`); }
         }
         hooks = null;
         if (hooksWired) hookCall();
         if (pxLoaded) loadPlugins();
+        if (todo.some(q => q.kind === 'plugin')) hxLoad();
         return ok;
     }
     const undoBtn = onclick => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-undo nt-hook-btn'; b.textContent = 'Undo'; b.onclick = onclick; return b; };
@@ -1793,7 +1799,7 @@
         b.onclick = async () => {
             const remove = on && m.current;
             if (remove && !await confirmDanger('⚠️ Remove the macros?', 'Completed and canceled prints no longer get a picture.', 'Remove macros')) return;
-            if (replace && !await confirmDanger('⚠️ Replace the macros?', `The printer's ${which} are replaced with this pushraker's (v${m.version}).`, 'Replace macros')) return;
+            if (replace && !await confirmModal('Replace the macros?', `The printer's ${which} are replaced with this pushraker's (v${m.version}).`, 'Replace macros', 'Keep')) return;
             b.disabled = true;
             el('mx-status').textContent = remove ? 'Removing…' : 'Adding…';
             try {
@@ -1839,10 +1845,13 @@
             const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; info.append(s); };
             if (x.third_party) tag('Third party');
             if (x.error) tag('Failed', 'err');
-            else if (x.installed) tag('Installed', x.needed ? 'use' : '');
-            // Its hardware isn't on this printer: nothing to install it for
+            else if (x.installed) {
+                tag('Installed', 'on');
+                if (x.note) { const n = document.createElement('span'); n.className = 'px-note'; n.textContent = x.note; info.append(n); }
+            }
+            // Its hardware isn't seen on this printer: said, never blocked
+            // (it may be on its way, or not show itself to Klipper)
             const notHere = !x.installed && !x.third_party && x.matchable && !x.needed;
-            if (notHere) tag('Not for this printer');
             const small = document.createElement('small');
             small.textContent = [x.description, x.error].filter(Boolean).join(' · ');
             const url = x.url || (x.third_party && x.source) || '';
@@ -1871,13 +1880,19 @@
                 continue;
             }
             btn.textContent = x.installed ? 'Remove' : 'Install';
-            btn.disabled = notHere;
             btn.onclick = async () => {
                 if (x.installed && !await confirmDanger(`⚠️ Remove ${x.name}?`, x.needed ? 'This printer uses it: its notifications stop.' : 'It\'s deleted from the printer once you save.', 'Remove')) return;
                 queue({ kind: 'plugin', action: x.installed ? 'remove' : 'install', id: x.id, name: x.name });
                 pxRender(pxLast);
             };
-            row.append(btn);
+            if (notHere) {
+                const act = document.createElement('div');
+                act.className = 'px-act';
+                const n = document.createElement('small');
+                n.textContent = 'Not detected';
+                act.append(btn, n);
+                row.append(act);
+            } else row.append(btn);
             list.append(row);
         }
     }
@@ -2967,8 +2982,6 @@
             t.classList.toggle('nt-no-email', !email);
             t.querySelectorAll('[data-email], [data-cemail]').forEach(cb => { cb.disabled = !email; });
         });
-        el('nt-email-info').style.display = email ? 'none' : '';
-        el('nt-cemail-info').style.display = email ? 'none' : '';
     }
 
     // The user guide, and the section of it for each push service
@@ -4019,7 +4032,7 @@
     }
     let switching = false;
     // For the Pushraker panels (standalone/home.html, embedded)
-    window.PushrakerPage = { confirmDanger: (...a) => confirmDanger(...a), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
+    window.PushrakerPage = { hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
     async function switchPrinter(id, toTab) {
         if (id === window.PUSHRAKER_PRINTER) { if (toTab) showTab(toTab); return; }
         if (switching || !state) return;

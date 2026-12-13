@@ -345,6 +345,10 @@ class Registry:
         d = self._official_dir(ext_id)
         return bool(d) and os.path.isfile(os.path.join(d, "__init__.py"))
 
+    def user_installed(self, ext_id: str) -> bool:
+        """Installed here by the user (a checkout's own copy isn't)."""
+        return self._had(ext_id)
+
     def suggested(self, objects: Sequence[str],
                   on_printer: bool = True) -> List[Dict[str, str]]:
         """Plugins for hardware this printer has that aren't installed:
@@ -763,8 +767,11 @@ class Registry:
                 "loaded": ext_id in self._modules,
                 "needed": matches(man, objects, on_printer),
                 # Says which hardware it's for (its manifest's "match"):
-                # the page won't install it where no printer has that
+                # the page says "Not detected" where no printer has that
                 "matchable": bool(man.get("match")),
+                # What's left to do once it's installed (shown next to
+                # "Installed")
+                "note": str(man.get("installed_note") or ""),
                 "error": self._failed.get(ext_id),
                 "size": man.get("size"),
                 "printer_changes": list(man.get("printer_changes") or []),

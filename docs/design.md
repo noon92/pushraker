@@ -140,6 +140,8 @@ instead of these rules.
   - a red button that only works after a **5-second countdown**
     ("Remove (5)"), and a green **Keep editing**/**Keep** button that has
     the focus.
+- Exception: **Replace macros** is a plain dialog, green Replace macros,
+  grey Keep, no countdown.
 - Removing a printer: first offer to download a backup of its settings;
   say plainly what goes with it (its settings, and its harness when no
   other printer uses it).
@@ -172,8 +174,11 @@ instead of these rules.
   printer using it is removed (after telling the user).
 - **Plugins** (extra hardware) are global: listed and managed under
   Pushraker. Never downloaded unasked: suggested, then installed by the
-  user. One whose hardware no printer here has can't be installed ("Not
-  for this printer"). A plugin's tag is **Installed**, never "In use".
+  user. Every plugin is always listed and can always be installed
+  (decided 13 Dec): one whose hardware isn't seen gets "Not detected"
+  under its button, nothing more. Installing or removing one takes
+  effect at once, without restarting Klipper. A plugin's tag is
+  **Installed**, never "In use".
 - What only one firmware has (Zmod's, Kiln OS's and the FLSUN T1's
   power-loss records) belongs in that printer's harness, not in a plugin.
 - **Third-party plugins** (from a repository) are added under
@@ -191,6 +196,9 @@ instead of these rules.
 - A setting only standalone has says so in brackets: "(standalone only)".
 - The term is "self-hosted", not "host it yourself". A printer is
   "tested" whoever tested it.
+- Every printer with a harness has one page, `docs/printers/<printer>.md`:
+  Install (every way), What works, Good to know. `docs/installation.md`
+  lists them. The Beginner's guide opens with Setup.
 - Human docs (README, guide): short, scannable, screenshots spread through
   them (never several in a row; the README has 2–3, the template editor
   one high up). Captions of a few words.

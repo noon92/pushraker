@@ -1,33 +1,11 @@
 # Beginner's guide
 
-**Start here:** [Setup](#setup)
-
-**On this page:** [Setup](#setup) · [Printer URL](#printer-url) ·
-[Camera](#camera) · [Time left and ETA](#time-left-and-eta) ·
-[Plugins](#plugins) · [Print-end macros](#print-end-macros) ·
-[Standalone](#standalone-off-the-printer) ·
-[Backup](#backup) · [Reset](#reset) · [Diagnostics](#diagnostics) ·
-[Troubleshooting](#troubleshooting)
-
-**Other pages**
-
-| | |
-|---|---|
-| [Installing](install-on-printer.md) | On the printer, or [standalone](install-standalone.md) |
-| [Notifications](notifications.md) | Every notification, and when it's sent |
-| [Destinations](destinations.md) | ntfy, Gotify, Pushover, Telegram, Discord, email, webhooks |
-| [Templates](templates.md) | Editing notifications, and writing your own |
-| [pushraker's values](pushraker-values.md) | What a template can use |
-| [Incoming](incoming.md) | Notifications from G-code, macros and other programs |
-| [Features by printer](printers.md) | What works on which printer |
-| [Configuration file](configuration-file.md) | `pushraker.conf` |
-
 ## Setup
 
 Nothing is sent until you set it up.
 
 1. Open the settings page. Its address depends on how you
-   [installed](install-on-printer.md) it.
+   [installed](installation.md) it.
 2. Under **Destinations**, click **+ Add destination** and choose where
    notifications go: [Destinations](destinations.md).
 3. On the printer's **General** tab, tick **Enable notifications**.
@@ -39,9 +17,30 @@ Nothing is sent until you set it up.
 
 The tabs:
 
-- **Pushraker:** General (backup and reset), Plugins, About.
+- **Pushraker:** General (backup and reset), Printers (standalone
+  only), Plugins, About.
 - **Destinations:** one tab each.
 - **Your printer:** General, Stock notifications, Custom notifications.
+
+**Further down:** [Printer URL](#printer-url) ·
+[Camera](#camera) · [Time left and ETA](#time-left-and-eta) ·
+[Plugins](#plugins) · [Print-end macros](#print-end-macros) ·
+[Standalone](#standalone-off-the-printer) ·
+[Backup](#backup) · [Reset](#reset) · [Diagnostics](#diagnostics) ·
+[Troubleshooting](#troubleshooting)
+
+## Other pages
+
+| | |
+|---|---|
+| [Installation](installation.md) | Each printer, and [standalone](install-standalone.md) |
+| [Notifications](notifications.md) | Every notification, and when it's sent |
+| [Destinations](destinations.md) | ntfy, Gotify, Pushover, Telegram, Discord, email, webhooks |
+| [Templates](templates.md) | Editing notifications, and writing your own |
+| [pushraker's values](pushraker-values.md) | What a template can use |
+| [Incoming](incoming.md) | Notifications from G-code, macros and other programs |
+| [Features by printer](printers.md) | What works on which printer |
+| [Configuration file](configuration-file.md) | `pushraker.conf` |
 
 ## Printer URL
 
@@ -94,13 +93,12 @@ notifications** to Mainsail's sidebar.
 ## Plugins
 
 Plugins add support for extra hardware: MMUs (multiACE, AFC, Happy Hare),
-dryers, HelixScreen. **Pushraker › Plugins** lists them.
+dryers, HelixScreen.
 
-- When a printer has hardware a plugin covers, the page says so above the
+- When pushraker detects hardware with a plugin, it says so above the
   buttons: "🧩 multiACE found: add its plugin".
-- Nothing is downloaded until you press **Install**.
-- A plugin for hardware you don't have can't be installed.
-- Changes take effect when Klipper next restarts.
+- **Not detected** under a plugin: pushraker doesn't see its hardware.
+  You can install it anyway.
 - **Third-party plugins:** add one by its GitHub address. ⚠️ Only add
   plugins you trust.
 

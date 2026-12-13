@@ -1,8 +1,8 @@
-# Installing on the Snapmaker U1
+# Snapmaker U1
 
-## Extended firmware
+## Install
 
-pushraker is part of the
+**Extended firmware:** pushraker is part of the
 [Snapmaker U1 Extended Firmware ↗](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware).
 Nothing to install.
 
@@ -11,10 +11,8 @@ Nothing to install.
   or `http://<printer>/notifications/`.
 - It updates with the firmware.
 
-## Stock firmware (Bespok3d)
-
-[Bespok3d ↗](https://bespok3d.app/) adds plugins to a printer on stock
-firmware. Nothing is flashed.
+**Stock firmware:** with [Bespok3d ↗](https://bespok3d.app/), which adds
+plugins to a printer on stock firmware. Nothing is flashed.
 
 1. Set up the Bespok3d app with your printer. Turn on **Advanced mode** on
    the printer's screen (Settings > Maintenance > Advanced Mode).
@@ -28,4 +26,26 @@ firmware. Nothing is flashed.
   [latest release ↗](https://github.com/noon92/pushraker/releases/latest)
   on the app window. It shows as "unknown publisher".
 
-Next: [set it up](guide.md#setup).
+**On another computer:** [standalone](../install-standalone.md).
+
+Next: [set it up](../guide.md).
+
+## What works
+
+Everything in [Features by printer](../printers.md), including what only
+the U1 has:
+
+- The touchscreen's error codes and warnings, with its own texts.
+- Manual calibrations.
+- Filament loaded and unloaded, per toolhead; switching to a backup spool.
+- Power loss recovery.
+- Drivers running hot.
+- Chamber temperature, with a chamber heater.
+- **Plugins:** multiACE.
+
+## Good to know
+
+- On the extended firmware the [print-end macros](../guide.md#print-end-macros)
+  are built in.
+- Standalone, error texts come from pushraker's copy of the
+  touchscreen's.

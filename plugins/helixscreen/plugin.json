@@ -1,7 +1,8 @@
 {
   "id": "helixscreen",
   "name": "HelixScreen",
-  "description": "pushraker's settings on the printer's screen, for printers with HelixScreen. Added from the printer's General tab.",
+  "description": "pushraker's settings on the printer's screen, for printers with HelixScreen.",
   "match": {},
-  "url": "https://github.com/prestonbrown/helixscreen"
+  "url": "https://github.com/prestonbrown/helixscreen",
+  "installed_note": "In printer settings, click Add to HelixScreen"
 }

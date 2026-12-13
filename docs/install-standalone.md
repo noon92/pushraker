@@ -12,8 +12,7 @@ several printers, of any mix of models.
 - It downloads only what your printers need: the Moonraker connector
   with the first printer you add, and each printer's harness with it.
 
-(To run it on the printer itself instead, see
-[Installing on the printer](install-on-printer.md).)
+On the printer itself instead: [Installation](installation.md).
 
 ## With Docker
 
@@ -43,7 +42,7 @@ python -m pushraker standalone
 - `standalone` is what makes it standalone: a web server of its own that
   watches printers over the network. (`python -m pushraker install` would
   instead put it inside this machine's Moonraker, for when this machine is
-  the printer: [Installing on the printer](install-on-printer.md).)
+  the printer: [Installation](installation.md).)
 - Settings live in `~/pushraker-data` (`--data` to change it).
 - `--port` sets the port (4665 by default).
 - To keep it running after you log out, run it as a service (systemd on

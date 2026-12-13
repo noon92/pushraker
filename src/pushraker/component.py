@@ -2164,12 +2164,17 @@ class PushNotifications:
                 return False
 
         async def state() -> Dict[str, Any]:
-            have = await exists("helixscreen")
+            # HelixScreen's folder in the printer's config, which a fresh
+            # HelixScreen may not have made yet: the plugin installed by
+            # the user says they have it just as well
+            folder = await exists("helixscreen")
+            have = folder or extensions.REGISTRY.user_installed(
+                "helixscreen")
             mark = await client.fetch_text(
                 "/server/files/config/helixscreen/plugins/pushraker/"
-                ".installed-by-pushraker") if have else None
+                ".installed-by-pushraker") if folder else None
             here = await exists("helixscreen/plugins/pushraker") \
-                if have else False
+                if folder else False
             return {"helixscreen": have, "added": mark is not None,
                     "by_hand": here and mark is None,
                     "current": bool(mark) and mark.strip()
@@ -4366,8 +4371,8 @@ class PushNotifications:
         """The Plugins tab: GET lists the harnesses and plugins and where
         each stands on this printer. POST action=install|remove (id) or
         repo (url: a third-party GitHub repository, at the user's risk).
-        What changes takes effect when Klipper next restarts (the printer
-        is worked out at Klipper's ready)."""
+        What changes takes effect at once: the printer and its plugins
+        are worked out again (_repick)."""
         args = dict(web_request.get_args())
         action = str(args.get("action") or "")
         reg = extensions.REGISTRY
@@ -4393,6 +4398,7 @@ class PushNotifications:
                     raise RuntimeError("Unknown action")
             except Exception as e:
                 error = str(e)
+        applied = bool(action) and not error and await self._repick()
         objs = list(self.printer.objects)
         return {"mode": "printer" if self._on_printer else "standalone",
                 "printer": {"name": self.printer.name,
@@ -4401,7 +4407,7 @@ class PushNotifications:
                 "known": bool(objs),
                 "extensions": reg.overview(objs, self._on_printer),
                 "log": log, "error": error,
-                "restart": bool(action) and not error}
+                "restart": bool(action) and not error and not applied}
 
     async def _ep_codemirror_js(self, web_request: Any) -> Dict[str, Any]:
         """The installed CodeMirror, for the page to load (None when it
@@ -7466,6 +7472,23 @@ class PushNotifications:
             self._spawn(self._send(
                 "klipper_restart", self._title("klipper_restart"),
                 "The printer is ready again."))
+
+    async def _repick(self) -> bool:
+        """A plugin installed or removed: the printer and its plugins
+        worked out again now, as at Klipper's ready but quietly (no
+        "Klipper restarted"). False when Klipper isn't running: its next
+        start does it."""
+        if not self.printer.objects or compat.klippy_shutdown(self.server):
+            return False
+        self._quiet_ready = True
+        try:
+            await self._on_klippy_ready()
+        except Exception as e:
+            logging.warning("[pushraker] plugins: %s", e)
+            return False
+        finally:
+            self._quiet_ready = False
+        return True
 
     async def _retry_extensions(self, objs: List[str]) -> None:
         """A harness or plugin this printer needs that couldn't be
