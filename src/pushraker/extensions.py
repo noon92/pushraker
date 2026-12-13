@@ -87,6 +87,20 @@ def refs(version: str = __version__, first: str = "") -> List[str]:
     return out + ["v" + version.split("+")[0], "main"]
 
 
+DOCS_MAIN = "https://github.com/noon92/pushraker/blob/main/"
+
+
+def docs_links(html: str) -> str:
+    """The pages' guide links for this build: main's docs, or on a test
+    build from a branch (catalogue "ref") that branch's, so a guide only
+    the branch has doesn't 404."""
+    ref = catalog_ref()
+    if not ref or ref == "main":
+        return html
+    return html.replace(DOCS_MAIN,
+                        f"https://github.com/noon92/pushraker/blob/{ref}/")
+
+
 def catalog_ref(path: str = CATALOG_FILE) -> str:
     try:
         with open(path, encoding="utf-8") as f:
