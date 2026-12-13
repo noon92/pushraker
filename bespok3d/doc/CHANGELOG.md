@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0 (not released yet)
+
+⚠️ **Breaking:** multiACE and AFC support are now plugins, and plugins are
+never downloaded without asking. After upgrading, their notifications stop
+until you install the plugin: the printer's page shows "🧩 multiACE found:
+add its plugin" (or AFC), and **Plugins** installs it.
+
+pushraker 0.5.0 runs on the printer or standalone (another computer,
+several printers), always through Moonraker's API. Also: Software updates
+notifications, the macros' own version (older or newer on a printer is
+said, never replaced unasked), Happy Hare and dryer plugins, HelixScreen,
+diagnostics on the About tab.
+
 ## 0.4.4.1
 
 pushraker 0.4.4.1: the settings page in tabs, with guides for setting it up; incoming webhooks for
