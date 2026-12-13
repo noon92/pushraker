@@ -20,9 +20,6 @@
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
     .container { max-width: 900px; margin: 0 auto; }
-    .pr-switch { appearance: none; -webkit-appearance: none; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%234fc3f7' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 2px center; border: 0; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; padding: 0 20px 0 0; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
-    .pr-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .pr-switch option { color: #111; }
     h1 { color: var(--accent); margin-bottom: 16px; font-size: 22px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     h1 small { font-size: 12px; color: var(--muted); font-weight: normal; }
     h1 small a { margin-right: 10px; }
@@ -119,7 +116,7 @@
     #px-url { width: 100%; max-width: 420px; }
     .px-warn { font-size: 13px; color: var(--warning); margin: 0 0 8px; }
     .tb-tab.on { background: var(--item); color: #fff; font-weight: 600; border-left-color: var(--accent); }
-    .tb-less, .tb-more { display: none; }
+    .tb-menu { display: none; }
     /* Standalone: Pushraker, then the printers as accordions */
     a.tb-tab { text-decoration: none; display: block; }
     .tb-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin: 12px 12px 2px; }
@@ -127,12 +124,9 @@
     .tb-acc-head:hover { background: var(--item); color: var(--text); }
     .tb-acc-head::after { content: "▸"; float: right; }
     .tb-acc.open > .tb-acc-head::after { content: "▾"; }
-    .tb-acc.here > .tb-acc-head { color: var(--text); font-weight: 600; }
+    .tb-acc.cur > .tb-acc-head { color: var(--text); font-weight: 600; }
     .tb-acc-body { display: none; flex-direction: column; gap: 4px; padding: 2px 0 6px 10px; }
     .tb-acc.open > .tb-acc-body { display: flex; }
-    @media (min-width: 701px) { a.tb-home, .tb-phone { display: none; } }
-    .pr-name { display: none; }
-    @media (min-width: 701px) { .pr-switch { display: none; } .pr-name { display: inline; } }
     .tb-main { flex: 1; min-width: 0; }
     .tb-panel > .nt-section:first-child { margin-top: 0; }
     .tb-guide { display: flex; align-items: center; gap: 12px; background: var(--item); border: 1px solid var(--accent); border-radius: 8px; padding: 12px 14px; margin: 8px 0 14px; text-decoration: none; color: var(--text); }
@@ -143,20 +137,14 @@
     .pr-off-all { flex: 0 0 100%; color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 4px; }
     @media (max-width: 700px) {
         .tb-shell { display: block; }
-        .tb-nav { position: sticky; top: 0; z-index: 4; margin: -10px -10px 12px; padding-top: 4px; border-radius: 8px 8px 0 0; background: var(--card); }
-        .tb-navin { flex-direction: row; overflow-x: auto; gap: 6px; padding: 8px 34px 8px 14px; scrollbar-width: none; }
-        .tb-navin::-webkit-scrollbar { display: none; }
-        .tb-tab { flex: 0 0 auto; border-left: 0; border-radius: 18px; padding: 7px 14px; background: var(--item); white-space: nowrap; }
-        .tb-tab.on { background: var(--accent); color: #111; }
-        /* Phones: Pushraker and this printer's tabs in the bar; the title
-           switches printers */
-        .tb-label, .tb-acc:not(.here), .tb-acc.here > .tb-acc-head { display: none; }
-        .tb-acc.here, .tb-acc.here > .tb-acc-body { display: contents; }
-        .tb-nav::after, .tb-nav::before { content: ''; position: absolute; top: 0; bottom: 0; width: 34px; pointer-events: none; z-index: 1; }
-        .tb-nav::after { right: 0; background: linear-gradient(to right, transparent, var(--card) 70%); opacity: var(--tb-right, 1); }
-        .tb-nav::before { left: 0; background: linear-gradient(to left, transparent, var(--card) 70%); opacity: var(--tb-left, 0); }
-        .tb-less, .tb-more { display: block; position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; color: #fff; font-size: 18px; pointer-events: none; }
-        .tb-more { right: 6px; } .tb-less { left: 6px; }
+        /* Phones: a menu button (☰ and where you are) that opens the
+           same tab list as on a desktop */
+        .tb-nav { position: sticky; top: 0; z-index: 6; flex: none; margin: -10px -10px 12px; border-radius: 8px 8px 0 0; background: var(--card); }
+        .tb-menu { display: flex; align-items: center; gap: 10px; width: 100%; position: relative; background: var(--card); border: 0; border-bottom: 1px solid var(--item); border-radius: 8px 8px 0 0; color: var(--text); font: inherit; font-size: 15px; font-weight: 600; padding: 12px 14px; cursor: pointer; text-align: left; }
+        .tb-burger { font-size: 20px; line-height: 1; color: var(--accent); }
+        .tb-navin { display: none; position: absolute; left: 0; right: 0; top: 100%; max-height: 70vh; overflow-y: auto; background: var(--card); padding: 8px 10px 12px; border-radius: 0 0 8px 8px; box-shadow: 0 14px 24px rgba(0,0,0,.55); }
+        .tb-nav.open .tb-navin { display: flex; }
+        .tb-nav.open::before { content: ''; position: fixed; inset: 0; z-index: -1; background: rgba(0,0,0,.5); }
     }
     .bk-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .bk-send-wrap { position: relative; }
@@ -277,9 +265,11 @@
     tr.nt-chg td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
     .nt-field .nt-hint a { color: var(--accent); }
     .pr-off-all a { color: var(--accent); margin-left: 8px; cursor: pointer; }
-    /* Destinations: a green dot on the ones set up and on; one removed is
+    /* Destinations: a green dot on the ones set up and on, a red one on
+       those set up but off; one removed is
        struck out until saved */
     .tb-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #4caf50; margin-left: 8px; vertical-align: 1px; }
+    .tb-dot.off { background: #e5484d; }
     .tb-tab.ds-gone { text-decoration: line-through; opacity: .6; }
     .tb-tab.ds-add { color: var(--accent); }
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
@@ -532,13 +522,13 @@
 <div class="nt pr-hidden" id="nt-root">
 <div class="tb-shell">
     <nav class="tb-nav" id="tb-nav" aria-label="Settings">
+        <button type="button" class="tb-menu" id="tb-menu" aria-expanded="false" aria-controls="tb-navin"><span class="tb-burger" aria-hidden="true">☰</span><span id="tb-where">Menu</span></button>
         <div class="tb-navin" id="tb-navin" role="tablist">
             <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="backup">General</button><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button><button type="button" class="tb-tab" role="tab" data-tab="about">About</button></div></div>
             <div class="tb-acc tb-dests here open" id="ds-acc"><a class="tb-acc-head" href="#" id="ds-head">Destinations</a><div class="tb-acc-body" id="ds-body"></div></div>
             <div class="tb-label">Printers</div>
             <div class="tb-acc here open" id="me-acc"><a class="tb-acc-head" href="#" id="me-head">Printer</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="general">General</button><button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button><button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button></div></div>
         </div>
-        <span class="tb-less" aria-hidden="true">‹</span><span class="tb-more" aria-hidden="true">›</span>
     </nav>
     <div class="tb-main nt-body">
     <div class="tb-panel" data-panel="general" role="tabpanel">
@@ -1611,16 +1601,28 @@
         });
         document.querySelectorAll('.tb-panel').forEach(p => { p.style.display = p.dataset.panel === k ? '' : 'none'; });
         try { localStorage.setItem(TAB_KEY, k); } catch (e) { /* private window */ }
-        // On a phone, bring the tab into view in its bar
-        const b = document.querySelector(k === 'dest' ? `.tb-tab[data-dest="${curId}"]` : `.tb-tab[data-tab="${k}"]`);
-        const bar = el('tb-navin');
-        if (b && bar.scrollWidth > bar.clientWidth) {
-            bar.scrollLeft = Math.max(0, b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2);
-        }
-        tabEdges();
+        navWhere();
         fitTabs();
     }
-    // The phone bar's ‹ › and fades: shown where there's more to scroll to
+    // The section holding the open tab is the bold one; on a phone the
+    // menu button says where you are
+    function navWhere() {
+        const on = document.querySelector('#tb-navin .tb-tab.on');
+        const acc = on && on.closest('.tb-acc');
+        document.querySelectorAll('#tb-navin .tb-acc').forEach(a => a.classList.toggle('cur', a === acc));
+        const head = acc && acc.querySelector('.tb-acc-head');
+        const name = on ? (on.dataset.name || on.textContent) : '';
+        el('tb-where').textContent = on ? (head ? head.textContent + ' › ' : '') + name : 'Menu';
+    }
+    function navOpen(open) {
+        el('tb-nav').classList.toggle('open', open);
+        el('tb-menu').setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    el('tb-menu').onclick = () => navOpen(!el('tb-nav').classList.contains('open'));
+    // Picking a tab closes the menu; so does a tap outside it, or Escape
+    el('tb-navin').addEventListener('click', e => { if (e.target.closest('.tb-tab')) navOpen(false); });
+    document.addEventListener('click', e => { if (!e.target.closest('#tb-nav')) navOpen(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') navOpen(false); });
     // Every tab at least as tall as the Email tab
     function fitTabs() {
         const main = document.querySelector('.tb-main');
@@ -1644,15 +1646,6 @@
             try { localStorage.setItem('pushraker-tab-min-' + (innerWidth > 700 ? 'wide' : 'narrow'), String(h)); } catch (e) { /* private window */ }
         }
     }
-    function tabEdges() {
-        const bar = el('tb-navin'), nav = el('tb-nav');
-        const x = bar.scrollLeft, max = bar.scrollWidth - bar.clientWidth;
-        const left = x > 2, right = x < max - 2;
-        nav.querySelector('.tb-less').style.visibility = left ? 'visible' : 'hidden';
-        nav.querySelector('.tb-more').style.visibility = right ? 'visible' : 'hidden';
-        nav.style.setProperty('--tb-left', left ? 1 : 0);
-        nav.style.setProperty('--tb-right', right ? 1 : 0);
-    }
     // A problem in a field on another tab: show that tab
     function revealBad() {
         const bad = document.querySelector('.tb-panel .nt-bad');
@@ -1670,6 +1663,7 @@
             acc.classList.toggle('open', here);
             if (here) acc.append(saBody);
         }
+        navWhere();
     }
     // Standalone (pushraker off the printer): the tab list is Pushraker
     // (the printers page) on top, then every printer alphabetically, each
@@ -1692,7 +1686,7 @@
         phead.className = 'tb-acc-head';
         phead.href = '/';
         phead.textContent = 'Pushraker';
-        phead.onclick = e => { if (matchMedia('(min-width: 701px)').matches) { e.preventDefault(); pacc.classList.toggle('open'); } };
+        phead.onclick = e => { e.preventDefault(); pacc.classList.toggle('open'); };
         const pbody = document.createElement('div');
         pbody.className = 'tb-acc-body';
         const EMB = !!window.PUSHRAKER_EMBED;
@@ -1710,10 +1704,7 @@
         pacc.append(phead, pbody);
         if (/^#(backup|printers|plugins)$/.test(location.hash)) pacc.classList.add('open');
         navin.append(pacc);
-        // On a phone, Pushraker's tabs are in the bar
-        const phone = [...pbody.children].map(t => { const c = t.cloneNode(true); c.classList.add('tb-phone'); return c; });
-        if (EMB) phone.filter(t => t.dataset.tab === 'printers').forEach(t => { t.textContent = 'Pushraker'; });
-        navin.append(...phone, destAcc);
+        navin.append(destAcc);
         const label = document.createElement('div');
         label.className = 'tb-label';
         label.textContent = 'Printers';
@@ -1902,8 +1893,7 @@
         queue({ kind: 'plugin', action: 'repo', id: url, name: url });
         pxRender(pxLast);
     };
-    el('tb-navin').addEventListener('scroll', tabEdges);
-    window.addEventListener('resize', () => { tabEdges(); fitTabs(); });
+    window.addEventListener('resize', fitTabs);
     // A printer's first visit: Enable notifications glows, if it's off
     let flashEnable = false;
     (() => {
@@ -3543,21 +3533,23 @@
             b.className = 'tb-tab' + (d._removed ? ' ds-gone' : '') + (here && d.id === curId ? ' on' : '');
             b.setAttribute('aria-selected', here && d.id === curId ? 'true' : 'false');
             const name = d.name || defaultDestName(d.type);
-            const dot = !d._removed && d.enabled && !destMissing(d);
+            // Set up and on: green; set up but off: red
+            const dot = d._removed || destMissing(d) ? '' : d.enabled ? 'on' : 'off';
             if (b.dataset.name !== name || b.dataset.dot !== String(dot)) {
                 b.dataset.name = name;
                 b.dataset.dot = String(dot);
                 b.textContent = name;
                 if (dot) {
                     const s = document.createElement('span');
-                    s.className = 'tb-dot';
-                    s.title = 'On';
+                    s.className = 'tb-dot' + (dot === 'off' ? ' off' : '');
+                    s.title = dot === 'off' ? 'Off' : 'On';
                     b.append(s);
                 }
             }
         });
         have.forEach(b => b.remove());
         add.disabled = dests.length >= ((state.meta && state.meta.max_destinations) || 20);
+        navWhere();
     }
     function openDest(id) {
         storeDest();
@@ -3681,31 +3673,7 @@
         {
             const n = data.name || data.meta.default_name || '';
             const h = document.querySelector('h1 > span');
-            const all = window.PUSHRAKER_PRINTERS || [];
-            if (all.length > 1) {
-                // Standalone with several printers: the name switches
-                // between them
-                h.textContent = 'pushraker - ';
-                const sel = document.createElement('select');
-                sel.className = 'pr-switch';
-                sel.setAttribute('aria-label', 'Printer');
-                for (const p of all) {
-                    const o = document.createElement('option');
-                    o.value = p.id;
-                    o.textContent = p.id === window.PUSHRAKER_PRINTER ? (n || p.name) : p.name;
-                    o.selected = p.id === window.PUSHRAKER_PRINTER;
-                    sel.append(o);
-                }
-                sel.onchange = () => switchPrinter(sel.value);
-                // On a desktop the tab list switches printers: the name
-                // plain there, the switch on phones
-                const plain = document.createElement('span');
-                plain.className = 'pr-name';
-                plain.textContent = n || '';
-                h.append(sel, plain);
-            } else {
-                h.textContent = 'pushraker' + (n ? ' - ' + n : '');
-            }
+            h.textContent = 'pushraker' + (n ? ' - ' + n : '');
             document.title = n ? `${n} · pushraker` : 'pushraker';
         }
         el('nt-console').value = data.console || 'all';

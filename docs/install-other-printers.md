@@ -1,6 +1,8 @@
 # Installing on other Klipper printers
 
-For a printer where you installed Moonraker yourself. Untested.
+Two ways. Both end the same.
+
+**With pip** (a printer where you installed Moonraker yourself):
 
 ```sh
 pip install pushraker            # into the Python Moonraker runs with
@@ -8,6 +10,10 @@ python -m pushraker install      # ~/moonraker and ~/printer_data by default
 ```
 
 Then restart Moonraker and Klipper.
+
+**Without pip** (Moonraker came with the printer's firmware): the
+[one command](install-creality-hi.md) the Creality Hi uses, over SSH. It
+finds Moonraker by itself and asks which printer it is.
 
 ⚠️ `install` is what puts pushraker on the printer. `pip install` alone
 sets nothing up, and `python -m pushraker standalone` runs it

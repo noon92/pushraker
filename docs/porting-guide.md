@@ -1,8 +1,13 @@
 # Porting pushraker to a new printer
 
-For a person or an AI agent with SSH access to a Klipper + Moonraker printer
-and this repository. It assumes no knowledge of the project's history.
-Placeholders look like `<this>`.
+**Scope: printers that run Klipper with Moonraker.** pushraker reads a
+printer through Moonraker's API and nothing else, so a printer on other
+firmware (Bambu Lab, Prusa, Marlin, RepRapFirmware) can't be ported with
+this guide.
+
+For a person or an AI agent with this repository and either SSH access to
+the printer or a diagnostics file from it (§3.1). It assumes no knowledge
+of the project's history. Placeholders look like `<this>`.
 
 > **If you are an AI agent**
 > - Work **read-only** until the printer's owner says otherwise. Read files, logs and HTTP GETs; change nothing.
@@ -18,7 +23,7 @@ Placeholders look like `<this>`.
 2. [Ground rules](#2-ground-rules)
 3. [Survey](#3-survey)
 4. [Decision tables](#4-decision-tables)
-5. [The printer profile API](#5-the-printer-profile-api)
+5. [The harness API](#5-the-harness-api)
 6. [Testing](#6-testing)
 7. [install.py](#7-installpy)
 8. [Known traps](#8-known-traps)
@@ -27,13 +32,50 @@ Placeholders look like `<this>`.
 
 ## 1. What a port is
 
-- **The same package on every printer.** pushraker detects what it can: Klipper's objects, Moonraker's features, cameras, web pages, slicer metadata. Detection beats configuration.
-- **The harness is two things**, on every printer: one component file in Moonraker's `components/` folder, and a `[pushraker]` section in `moonraker.conf`. Everything else lives outside the firmware:
+- **The same core on every printer.** pushraker detects what it can: Klipper's objects, Moonraker's features, cameras, web pages, slicer metadata. Detection beats configuration.
+- **The same code on the printer and off it.** pushraker runs either on the printer (a Moonraker component) or **standalone** on another computer (Docker, a Raspberry Pi), and in both cases reads the printer through Moonraker's API. A port that only needs to work standalone needs nothing installed on the printer: skip everything below about Moonraker's Python, `moonraker.conf`, restarts and install.py.
+- **On the printer, pushraker is two things**: one component file in Moonraker's `components/` folder, and a `[pushraker]` section in `moonraker.conf`. Everything else lives outside the firmware:
   - the code: `pushraker-install/` next to Moonraker's data folder (install.py), or site-packages (pip);
   - the settings: `<data_path>/config/pushraker.conf` and `<data_path>/pushraker.secrets`.
-- **A printer profile** (`src/pushraker/printers/<vendor>.py`) only for what can't be detected: a vendor camera, vendor objects that carry standard values (e.g. layers), the model name, the web UI address, vendor faults or calibrations.
+- **A harness** (`harnesses/<id>/`, §5) only for what can't be detected: a vendor camera, vendor objects that carry standard values (e.g. layers), the model name, the web UI address, vendor faults or calibrations, a firmware's own power-loss record.
+- **A plugin** (`plugins/<id>/`) for extra hardware that isn't one printer: an MMU, a dryer, a screen. A harness is never called a plugin, or the reverse.
 - **Not a port:** changing templates or the `job.*` / `pushraker.*` values per printer (they stay universal; only where a value comes from differs), editing the vendor's nginx or macros, replacing the vendor's Moonraker or Python packages.
-- A printer may need **no profile at all**: the generic `Printer` is written for stock Klipper. It hasn't been tested on a printer yet (tested: the Snapmaker U1 and the Creality Hi, both with profiles), so verify it as in §6.
+- A printer may need **no harness at all**: the generic `Printer` is written for stock Klipper, and printers run on it as it is (the Qidi Q2 did before it had a harness). Verify yours as in §6.
+
+### 1.1 Where things are
+
+```
+src/pushraker/            the core (the PyPI package)
+  component.py            the Moonraker component: events, notifications
+  settings.py             settings: validation, storage, destinations
+  printers/__init__.py    Printer: the generic Klipper printer, the base
+                          class every harness extends
+  extensions.py           the catalogue: matching, downloading, loading
+  extensions.json         the official harnesses and plugins: what they
+                          match, their files and checksums (generated)
+  standalone/             pushraker off the printer (web server, scan)
+  values.py, values_map.py  template values, and which printers have them
+  web/index.html          the settings page
+harnesses/<id>/           one printer: harness.json + Python
+harnesses/moonraker/      the Moonraker connector: the API client every
+                          printer is read through, the macro file
+                          (pushraker.cfg), diagnostics.py, api_check.py
+plugins/<id>/             extra hardware: plugin.json + Python
+tools/catalog.py          regenerates extensions.json from the folders
+install.py                the one-line install over SSH (§7)
+tests/                    test_pushraker.py (the component against a
+                          stand-in Moonraker), test_standalone.py,
+                          test_extensions.py and the other test_*.py
+```
+
+### 1.2 How a harness reaches a printer
+
+- Harnesses and plugins are **not in the PyPI package** (printers are short on space). When Klipper is ready, the core reads the object list, finds the official harness whose `match` fits, downloads it into `<data>/pushraker/extensions/` (checked against the checksums in `extensions.json`), loads it, and picks the printer class.
+- The harness is for the printer the user chose, so it downloads without asking. **Plugins never do**: matching hardware is suggested on the printer's pages and the user installs it.
+- A checkout of this repository (development, tests) loads both straight from `harnesses/` and `plugins/`.
+- A firmware image or an offline printer gets them at build time: `python -m pushraker extensions install <id>`.
+- Chosen by hand instead of detected: standalone's Add printer (when the model isn't recognised), or on the printer `harness:` under `[pushraker]` in `moonraker.conf` (written by `python -m pushraker install --harness`, asked by install.py). `moonraker` or `generic` means none: a plain Klipper printer.
+- A build from a branch whose harnesses aren't on main yet: `tools/catalog.py --ref <branch>`, so downloads come from that branch.
 
 ## 2. Ground rules
 
@@ -48,6 +90,30 @@ Placeholders look like `<this>`.
 - [ ] Note the printer's clock and time zone (`date`): vendor clocks are often UTC or another zone. Convert before reporting times.
 
 ## 3. Survey
+
+Two sources. Use the first when you can; add the second for an install on the printer.
+
+### 3.1 pushraker's own diagnostics (no SSH)
+
+Where pushraker already talks to the printer (on it without a harness, or standalone from another computer: Add printer needs only the printer's IP address), the owner opens **Pushraker › About › Download diagnostics** and sends you the .zip. It is gathered over Moonraker's API, changes nothing on the printer, and is scrubbed of IP and MAC addresses, Wi-Fi names, passwords, tokens and keys (names of files, printers and people stay: the owner should know that before sending it).
+
+In it (`harnesses/moonraker/diagnostics.py`):
+
+| File | Holds | Answers |
+|---|---|---|
+| `README.txt` | what's in it, what was removed | |
+| `pushraker.json` | the harness and plugins pushraker chose, MMUs found, notifications it can't send here | what already works |
+| `state/` | Moonraker's and Klipper's versions, **every Klipper object with its values**, webcams, job history, recent console lines, update manager, system info | `matches`, `status_fields`, layers, calibrations, chamber, drivers, model name (§4.4, 4.5, 4.7) |
+| `logs/` | every log Moonraker lists, rotated ones too | faults, vendor events, what a print looks like |
+| `config/` | the configuration files, secrets removed | macros, sensors, vendor sections |
+| `gcode/` | the last printed file (or its start, filament and tool change lines, and end) and its metadata | slicer, thumbnails, `SET_PRINT_STATS_INFO` (§4.4) |
+| `api-check.txt` | which parts of Moonraker's API pushraker can use here | §4.1 |
+
+That is enough to write and test a harness (§5, §6.2), and all a standalone-only port needs. For what a notification looks like while it happens (a filament change, a power cut), ask for a second download taken just after the event: the logs and console lines then hold it.
+
+**Not in it** (they aren't reachable through the API): Moonraker's Python and its packages, how Moonraker restarts, the filesystems, the web server's ports and config, vendor camera processes, whether PyPI is reachable. Those matter only for installing on the printer; get them with 3.2.
+
+### 3.2 Over SSH: survey.sh
 
 Run on the printer and save the output (read-only; `sh -s` takes the script from stdin):
 
@@ -117,7 +183,7 @@ Record, and what each answer decides:
 | Filesystems: squashfs/overlay vs user partition | `mount`, `df` | what survives a firmware update (§1) |
 | Web server, its ports and `/server/` proxy | nginx config, `netstat`, `page_ports` | page route, web page URL (§4.3, §4.6) |
 | Which ports pass `/server/` to Moonraker; nginx's include folders and whether they're writable; Moonraker bound to 0.0.0.0 or 127.0.0.1; `[authorization]` (trusted_clients, cors_domains) | `page_ports`, `nginx`, `page_dirs`, `ports`, `auth` | where the settings page is served (§4.6.1) |
-| Klipper objects | `/printer/objects/list` | profile detection (`matches`), layers, calibrations, chamber, drivers (§4.4–4.5) |
+| Klipper objects | `/printer/objects/list` | harness detection (`matches`), layers, calibrations, chamber, drivers (§4.4–4.5) |
 | Cameras: Moonraker webcams, ports 8080/8081, vendor camera processes | `/server/webcams/list`, `ps`, ports | §4.3 |
 | Slicer of the user's files; `SET_PRINT_STATS_INFO`; thumbnails; Moonraker's metadata for one file | the G-code head, `/server/files/metadata?filename=<file>` | layers, render, time left (§4.4) |
 | Model name: hostname pattern, vendor config files | `/printer/info` hostname, vendor configs | `model()` (§4.7) |
@@ -167,7 +233,7 @@ Apprise 1.2.x works, with two quirks pushraker handles (§8). Verify with `check
 | a Moonraker webcam with a snapshot URL that returns a JPEG/PNG | nothing to build: offered as is |
 | a camera server Moonraker doesn't list (mjpg-streamer, ustreamer/crowsnest, camera-streamer on 8080/8081 or nginx `/webcam/`) | nothing to build: `discover.py` finds it at Klippy ready ("Camera (port 8080)") |
 | a webcam whose snapshot gives no picture, or an `iframe` webcam | not offered (unless already chosen) |
-| vendor camera with no HTTP snapshot (WebRTC-only, vendor IPC) | profile: `cameras()` + `snapshot()` (§5.5). Cheapest first: the vendor's live stream if it can be read passively; the vendor's capture command; a decoder already in the firmware (ffmpeg); never a WebRTC client; never a big download |
+| vendor camera with no HTTP snapshot (WebRTC-only, vendor IPC) | harness: `cameras()` + `snapshot()` (§5.5). Cheapest first: the vendor's live stream if it can be read passively; the vendor's capture command; a decoder already in the firmware (ffmpeg); never a WebRTC client; never a big download |
 | a vendor live-view page in a browser | its port/path as the camera's `stream` (`":8000/"`): the Live Camera link on the Printer URL's host |
 | nothing | no camera: notifications use the render or no image |
 
@@ -186,8 +252,8 @@ Apprise 1.2.x works, with two quirks pushraker handles (§8). Verify with `check
 | Found | Then |
 |---|---|
 | `bed_mesh`, `z_tilt` or `quad_gantry_level` | generic pre-print watch (`preprint.py`): *Pre-print calibrations complete* at the first layer, with what ran and how long. Nothing to build |
-| the vendor announces the calibrations a job will run (a status object) | profile: `preprint_calibrations` + `preprint_codes` (§5.8): also listed in *Print started* |
-| touchscreen calibrations, coded faults, power-loss records, toolhead maps, MMUs | profile attributes (§5.9); otherwise those rows stay unavailable |
+| the vendor announces the calibrations a job will run (a status object) | harness: `preprint_calibrations` + `preprint_codes` (§5.8): also listed in *Print started* |
+| touchscreen calibrations, coded faults, power-loss records, toolhead maps, MMUs | harness attributes (§5.9); otherwise those rows stay unavailable |
 | no `heater_generic`/purifier/DragonBreath | chamber rows hidden (`missing_rows`) |
 | no TMC2240/TMC5160 on X/Y (a delta: A/B/C) | *Driver running hot* hidden |
 | no `heater_bed` | *Bed cooled* hidden |
@@ -199,8 +265,8 @@ Apprise 1.2.x works, with two quirks pushraker handles (§8). Verify with `check
 | any printer | the page is served by Moonraker: `http://<printer>:<Moonraker's port>/server/pushraker/page` (7125 unless `moonraker.conf` sets another; install.py prints it). Nothing to build |
 | nginx serving Fluidd/Mainsail, and you may edit its config (your own setup) | optionally `location /notifications/ { alias <…>/pushraker/web/; }` (README) |
 | vendor nginx in the firmware | don't edit it; use Moonraker's route |
-| the web UI's address is fixed for the model | profile: `web_page` + `web_page_name` (§5.6). It becomes the Printer URL's default and first Fill-in choice |
-| the printer spends minutes preparing before it prints (heating, homing, calibrations) | profile: `prep_minutes` (Snapmaker U1: 5, Creality Hi: 8). Added to the ETA until printing begins, and *Print started* shows that ETA with "~". A rough figure; 0 (the default) when not known |
+| the web UI's address is fixed for the model | harness: `web_page` + `web_page_name` (§5.6). It becomes the Printer URL's default and first Fill-in choice |
+| the printer spends minutes preparing before it prints (heating, homing, calibrations) | harness: `prep_minutes` (Snapmaker U1: 5, Creality Hi: 8). Added to the ETA until printing begins, and *Print started* shows that ETA with "~". A rough figure; 0 (the default) when not known |
 | not fixed | nothing: Fill in offers the web pages found on the printer (`discover.web_pages`), never Moonraker's port |
 
 #### 4.6.1 Where the settings page is served
@@ -235,20 +301,20 @@ this script):
 | Zmod, `web_screen = 0` | Zmod runs `zmod_httpd` on 80 instead: static files and `/webcam/` only, no `/server/`, no `/websocket` | (d) if Moonraker is reachable, else (c) through a second nginx (a plugin that runs one, e.g. a second web UI on 81 with an include folder: (b) there) |
 | FLSUN T1 / T1 Pro (with an upstream Moonraker) | FLSun's nginx: Mainsail on 80, `/server/` proxied; `/etc/nginx/sites-enabled` writable | (a); (b) or (c) |
 | Snapmaker U1 (extended firmware) | its own web UI on 80 with `/server/` proxied *(unverified with this script)* | (a) |
-| Creality Hi / K1 family | Fluidd on 4408 (nginx, `/server/` proxied); 80 is Creality's own service (404 at `/`) | (a) on 4408 (profile `web_page`) |
+| Creality Hi / K1 family | Fluidd on 4408 (nginx, `/server/` proxied); 80 is Creality's own service (404 at `/`) | (a) on 4408 (harness `web_page`) |
 | Stock firmware without nginx, Moonraker on 127.0.0.1 | – | not supported |
 
 ### 4.7 Model name (backups' "from", restore rules)
 
 | Found | Then |
 |---|---|
-| the vendor's default hostname carries the model ("Creality Hi-78E7") | profile `model()`: parse it |
+| the vendor's default hostname carries the model ("Creality Hi-78E7") | harness `model()`: parse it |
 | renamed printers keep a model code in a vendor file | a short code → name table, only codes seen first-hand |
-| neither | `model_name`, else the profile name |
+| neither | `model_name`, else the harness name |
 
-## 5. The printer profile API
+## 5. The harness API
 
-A profile is a **harness**: a subclass of `pushraker.printers.Printer` in the repository's `harnesses/<id>/__init__.py`, exported as `PRINTER`, with a `harness.json` beside it. Harnesses are **not** in the PyPI package: pushraker downloads the one a printer needs at Klippy ready, from the repository at its release tag, checked against `src/pushraker/extensions.json` (regenerate it with `python3 tools/catalog.py` after any change in `harnesses/` or `plugins/`; CI fails otherwise). See `docs/architecture.md`. Keep it to what can't be detected.
+A harness is a subclass of `pushraker.printers.Printer` in the repository's `harnesses/<id>/__init__.py`, exported as `PRINTER`, with a `harness.json` beside it. Harnesses are **not** in the PyPI package: pushraker downloads the one a printer needs at Klippy ready, from the repository at its release tag, checked against `src/pushraker/extensions.json` (regenerate it with `python3 tools/catalog.py` after any change in `harnesses/` or `plugins/`; CI fails otherwise). Keep it to what can't be detected.
 
 Extra hardware or a firmware add-on that isn't one printer (an MMU, a dryer, a firmware's own recovery) is a **plugin**: `plugins/<id>/` with `plugin.json`, used by the core through `pushraker.extensions.active(id, objects)`.
 
@@ -310,7 +376,7 @@ def adjust_status(self, data, status):
 
 ### 5.4 Rows: `rows_unavailable`, `missing_rows()`
 
-- `rows_unavailable`: rows the printer can never produce (left off the page, off by default). The generic default lists the U1-only ones; set `()` when your profile produces all.
+- `rows_unavailable`: rows the printer can never produce (left off the page, off by default). The generic default lists the U1-only ones; set `()` when your harness produces all.
 - `missing_rows()` hides rows for absent hardware from the object list (chamber, drivers, bed). Override only for vendor hardware the generic table can't see; never change saved settings.
 
 ```python
@@ -363,7 +429,7 @@ def model(self, hostname=""):
 
 ### 5.8 Pre-print calibrations
 
-- Generic (default): `bed_mesh`/`z_tilt`/`quad_gantry_level` present and the profile declares none → reported at the first layer.
+- Generic (default): `bed_mesh`/`z_tilt`/`quad_gantry_level` present and the harness declares none → reported at the first layer.
 - A vendor that announces the job's calibrations: `preprint_calibrations = {<flag in a status object>: "<name>"}` and `preprint_codes = {<action code>: (<flag>, <toolhead or None>)}`, as in `snapmaker_u1.py`. They are then also listed in *Print started*.
 
 ### 5.9 Other attributes (see `printers/__init__.py` for each one's comment)
@@ -411,7 +477,7 @@ python3 tests/gen_values.py          # after changing what the Objects tree offe
 python3 tests/serve_page.py 7813     # the settings page in a browser, no printer
 ```
 
-- A new profile: its object list in `tests/fixtures/objects-<printer>.json` and a row in `tests/gen_values.py`'s `PRINTERS`, so the values docs and the Import notices know it; a test with the vendor's object list (detection, rows, status mapping), fake vendor files or servers for its camera (see `test_creality_camera.py`: fake `capture`, fake ffmpeg, a fake Unix-socket stream server with slow, refusing and closing variants).
+- A new harness: its object list (from the diagnostics' `state/`, §3.1, or the survey's `objects` section) in `tests/fixtures/objects-<printer>.json` and a row in `tests/gen_values.py`'s `PRINTERS`, so the values docs and the Import notices know it; a test with the vendor's object list (detection, rows, status mapping), fake vendor files or servers for its camera (see `test_creality_camera.py`: fake `capture`, fake ffmpeg, a fake Unix-socket stream server with slow, refusing and closing variants).
 - Page JS: `node --check` on the extracted `<script>`, and a load in headless Chrome to catch errors only real data triggers.
 
 ### 6.3 A second Moonraker on another port (no risk to the vendor's)
@@ -471,8 +537,8 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 | ETAs or log times an hour off | the printer's clock or zone differs from the user's | the page's **Time zone** setting; convert vendor log times when reporting |
 | "Unknown" slicer, no render or estimate | old Moonraker's metadata doesn't parse the Orca family | `gmeta.py`/`thumbs.py` read the file (already on) |
 | a restored backup's links open the old printer | Printer URL restored from another model | restore keeps this printer's Printer URL and camera when the backup's "from" model differs |
-| Web UI button opens Moonraker's API | the page was served by Moonraker; its port isn't the web UI's | Fill in offers the profile's or the discovered web pages, never `:7125` |
-| no camera picture, the camera "works in the browser" | WebRTC-only camera: no HTTP snapshot | a profile `snapshot()` (§5.5) |
+| Web UI button opens Moonraker's API | the page was served by Moonraker; its port isn't the web UI's | Fill in offers the harness's or the discovered web pages, never `:7125` |
+| no camera picture, the camera "works in the browser" | WebRTC-only camera: no HTTP snapshot | a harness `snapshot()` (§5.5) |
 | the vendor's live page is white for ~45 s | it waits for full ICE gathering before connecting (a STUN server) | not pushraker's; tell the user to wait or reload |
 | pushraker gone after a firmware update | the firmware area (component file, `moonraker.conf`) is reset | re-run the install command; settings survive in user data |
 | a tool refuses a write in the firmware area | your permission system | stage the files, the owner runs install.py |
@@ -484,7 +550,7 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 ## 9. Done checklist
 
 - [ ] Survey saved; decisions from §4 written down
-- [ ] Profile (if any): `matches`, only the needed hooks, a test with the vendor's object list
+- [ ] Harness (if any): `matches`, only the needed hooks, a test with the vendor's object list
 - [ ] All test suites pass; page JS checks
 - [ ] `check_deps.py` passes on the printer's own Python
 - [ ] Installed with install.py (or pip); Moonraker log clean; `GET /server/pushraker/status` answers; the page loads; Send Test arrives with a picture and the right Web UI / Live Camera links
@@ -498,7 +564,7 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 |---|---|---|
 | Moonraker | 1.0.5-era flat layout in the firmware (`/usr/share/moonraker`), data in `/mnt/UDISK/printer_data`, procd init script | `compat.py`; install.py edits the firmware's `moonraker.conf` (backed up), code in `/mnt/UDISK/pushraker-install` |
 | Python | 3.9, apprise 1.2.0, Pillow 8.2, no pip, no curl | the ntfy sender; `urllib` everywhere |
-| Profile | objects `box`, `filament_rack` | `harnesses/creality/` |
+| Harness | objects `box`, `filament_rack` | `harnesses/creality/` |
 | Layers | `virtual_sdcard.layer`/`layer_count` (counted at layer markers); `layer_count` 0 for Orca files | generic `adjust_status`; total from the file (`gmeta`) |
 | Camera | USB UVC camera encoding H.264; `cam_app` sends every frame to up to 6 clients of `/var/run/h264_uds`; live page on `:8000` (WebRTC) | `snapshot()` reads one keyframe from the socket (≤ 2.5 s), decodes with the firmware's ffmpeg; fallback: Creality's `capture`, with its timelapse file restored unless that would cut Creality's own frame; stream `":8000/"` for Live Camera |
 | Calibrations | `START_PRINT` meshes the bed on Fluidd-started prints | generic pre-print watch |

@@ -42,8 +42,8 @@
 <div class="nt">
 <div class="tb-shell">
     <nav class="tb-nav" id="tb-nav" aria-label="Settings">
+        <button type="button" class="tb-menu" id="tb-menu" aria-expanded="false" aria-controls="tb-navin"><span class="tb-burger" aria-hidden="true">☰</span><span id="tb-where">Menu</span></button>
         <div class="tb-navin" id="tb-navin" role="tablist"></div>
-        <span class="tb-less" aria-hidden="true">‹</span><span class="tb-more" aria-hidden="true">›</span>
     </nav>
     <div class="tb-main">
 
@@ -228,6 +228,26 @@ function showTab(k) {
     document.querySelectorAll('.tb-panel').forEach(p => { p.style.display = p.dataset.panel === k ? '' : 'none'; });
     try { localStorage.setItem(TAB_KEY, k); } catch (e) { /* private window */ }
     if (k === 'hm-plugins') loadPlugins();
+    navWhere();
+}
+// The section holding the open tab is the bold one; on a phone the menu
+// button says where you are
+function navWhere() {
+    if (EMBED) return;
+    const on = document.querySelector('#tb-navin .tb-tab.on');
+    const acc = on && on.closest('.tb-acc');
+    document.querySelectorAll('#tb-navin .tb-acc').forEach(a => a.classList.toggle('cur', a === acc));
+    el('tb-where').textContent = on ? 'Pushraker › ' + on.textContent : 'Menu';
+}
+if (!EMBED) {
+    const navOpen = open => {
+        el('tb-nav').classList.toggle('open', open);
+        el('tb-menu').setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    el('tb-menu').onclick = () => navOpen(!el('tb-nav').classList.contains('open'));
+    el('tb-navin').addEventListener('click', e => { if (e.target.closest('.tb-tab')) navOpen(false); });
+    document.addEventListener('click', e => { if (!e.target.closest('#tb-nav')) navOpen(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') navOpen(false); });
 }
 // Destinations: every printer's; edited on a printer's page (the first
 // one's, opened at that destination). With no printer yet, nothing to send
@@ -236,7 +256,7 @@ function destNav() {
     if (!first) return '';
     const at = `/p/${encodeURIComponent(first.id)}/#dest=`;
     return `<div class="tb-acc open"><a class="tb-acc-head" href="${at}" data-go id="hm-dest-head">Destinations</a><div class="tb-acc-body">` +
-        (state.destinations || []).map(d => `<a class="tb-tab" data-go href="${at}${encodeURIComponent(d.id)}">${esc(d.name)}${d.on ? '<span class="tb-dot" title="On"></span>' : ''}</a>`).join('') +
+        (state.destinations || []).map(d => `<a class="tb-tab" data-go href="${at}${encodeURIComponent(d.id)}">${esc(d.name)}${d.on ? '<span class="tb-dot" title="On"></span>' : d.off ? '<span class="tb-dot off" title="Off"></span>' : ''}</a>`).join('') +
         `<a class="tb-tab ds-add" data-go href="${at}new">+ Add destination</a></div></div>`;
 }
 // Backup & Reset: every printer's, on a printer's page (where the forms are)
@@ -247,17 +267,19 @@ function bkLink() {
 function nav() {
     const n = el('tb-navin');
     const on = document.querySelector('.tb-tab.on[data-tab]');
-    n.innerHTML = `<div class="tb-acc open here"><a class="tb-acc-head" href="/" id="hm-head">Pushraker</a><div class="tb-acc-body">
+    n.innerHTML = `<div class="tb-acc open"><a class="tb-acc-head" href="/" id="hm-head">Pushraker</a><div class="tb-acc-body">
 <button type="button" class="tb-tab" role="tab" data-tab="hm-about">General</button>
 <button type="button" class="tb-tab" role="tab" data-tab="printers">Printers</button>
 <button type="button" class="tb-tab" role="tab" data-tab="hm-plugins">Plugins</button></div></div>` +
         destNav() +
-        (state.printers.length ? '<div class="tb-label">Printers</div>' : '') +
+        '<div class="tb-label">Printers</div>' +
+        (state.printers.length ? '' : '<button type="button" class="tb-tab ds-add" id="hm-nav-add">+ Add printer</button>') +
         [...state.printers].sort((a, b) => a.name.localeCompare(b.name)).map(p =>
             `<div class="tb-acc"><a class="tb-acc-head" data-go href="/p/${encodeURIComponent(p.id)}/">${esc(p.name)}</a></div>`).join('');
     el('hm-head').onclick = e => { e.preventDefault(); e.target.parentNode.classList.toggle('open'); };
     if (el('hm-dest-head')) el('hm-dest-head').onclick = e => { e.preventDefault(); e.target.parentNode.classList.toggle('open'); };
     n.querySelectorAll('.tb-tab[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+    if (el('hm-nav-add')) el('hm-nav-add').onclick = () => showTab('printers');
     let first = on ? on.dataset.tab : 'printers';
     // The last tab this browser used, once there's a printer: with none,
     // adding one comes first

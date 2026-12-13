@@ -5,20 +5,19 @@ many as you like under **Destinations**, in any mix.
 
 - Each has its own tab: **Type**, **Name**, **Send to this destination**,
   and that service's settings.
-- A green dot: set up and on.
 - **Push** on a notification sends it to every push destination that's on;
   **Email** to every email destination. Webhooks get everything.
 - **Send Test** on a tab tests that one. **Send Test** at the bottom tests
   all that are on.
-- Standalone, every printer shares them.
+- Every printer shares them (standalone).
 
 ## Choosing a service
 
 | Service | Setup | Who can read it |
 |---|---|---|
 | [ntfy](#ntfy), public server | None: pick a topic, subscribe in the app | **Anyone** who knows or guesses the topic |
-| [ntfy](#ntfy-server), your own server | Host it yourself | Only you |
-| [Gotify](#gotify) | Host it yourself. Text only | Only you |
+| [ntfy](#ntfy-server), your own server | Self-hosted | Only you |
+| [Gotify](#gotify) | Self-hosted. Text only | Only you |
 | [Pushover](#pushover) | An account and the app (one-time purchase after a 30-day trial) | Only you |
 | [Telegram](#telegram) | A bot of your own, made in a minute | You, or a group you choose |
 | [Discord](#discord), direct message | A bot of your own | You |

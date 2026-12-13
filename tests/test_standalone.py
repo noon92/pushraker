@@ -729,9 +729,9 @@ async def run_tests():
                       "pushraker_harness"] == "creality")
             r = await client.get("/p/u1-martha/")
             page = await r.text()
-            check("the page knows both (the title's printer switch)",
+            check("the page knows both (its tab list switches printers)",
                   '"id": "u1-martha-2"' in page
-                  and "pr-switch" in page)
+                  and 'id="tb-menu"' in page)
             r = await client.delete("/api/printers/u1-martha-2")
             check("a printer removed", r.status == 200
                   and "u1-martha-2" not in host.printers)
