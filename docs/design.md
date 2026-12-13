@@ -86,7 +86,8 @@ instead of these rules.
   small link.
 - **Tooltips:** the round **?** button, one or two short sentences.
 - **Buttons:** the green save button first, a gap, then the rest
-  (Save & Apply · gap · Send Test · Discard changes). Same in modals:
+  (Save & Apply · gap · Discard changes; Send Test lives on each
+  destination's tab, not in the bar). Same in modals:
   the action, a gap, then Cancel.
 - **The action bar** (Save & Apply, Discard changes) sticks to the bottom.
   Red warnings that apply to the whole page ("Notifications are
@@ -145,6 +146,11 @@ instead of these rules.
 - Removing a printer: first offer to download a backup of its settings;
   say plainly what goes with it (its settings, and its harness when no
   other printer uses it).
+- **No orphans** (decided 13 Dec): removing a printer also takes off
+  what pushraker added to it (macros, Mainsail link, HelixScreen plugin).
+  Reset covers everything: an Everything box, every printer's parts,
+  destinations, plugins, and "Remove macros" indented under a printer
+  that has pushraker's.
 - Mid-print saves that can't take effect now are refused, not saved for
   later.
 

@@ -426,13 +426,46 @@ class Host:
         self.save()
         return self._add(conf)
 
+    async def unhook(self, p: Printer) -> List[str]:
+        """Everything pushraker put on a printer, taken off again (no
+        orphans): the macros added from here, Mainsail's sidebar link,
+        the HelixScreen screen plugin. Returns what couldn't be removed."""
+        left: List[str] = []
+        try:
+            st = await self.macro_status(p)
+            if st["file"] and st["included"] and not st["elsewhere"]:
+                await self.macro_remove(p)
+        except Exception as e:
+            log.info("[pushraker] %s: macros not removed: %s",
+                     p.conf.get("name"), e)
+            left.append("macros")
+        try:
+            msg = await p.component._sidebar_remote(False)
+            if "not changed" in (msg or ""):
+                left.append("Mainsail sidebar link")
+        except Exception:
+            left.append("Mainsail sidebar link")
+        try:
+            folder = "config/helixscreen/plugins/pushraker"
+            if await p.client.fetch_text(
+                    f"/server/files/{folder}/.installed-by-pushraker") \
+                    is not None:
+                await p.client.http_json(
+                    "DELETE", f"/server/files/directory?path={folder}"
+                    "&force=true")
+        except Exception:
+            left.append("HelixScreen plugin")
+        return left
+
     async def remove_printer(self, pid: str) -> str:
-        """A printer and its settings removed; its harness too when no
-        other printer uses it (the page said so first). Returns the
-        harness removed, or ""."""
-        p = self.printers.pop(pid, None)
+        """A printer and its settings removed, with everything pushraker
+        put on it (unhook); its harness too when no other printer uses it
+        (the page said so first). Returns the harness removed, or ""."""
+        p = self.printers.get(pid)
         if p is None:
             raise KeyError(pid)
+        self.left_behind = await self.unhook(p)
+        self.printers.pop(pid, None)
         key = p.harness()
         await p.close()
         self.conf["printers"] = [c for c in self.conf["printers"]
@@ -1043,7 +1076,8 @@ class Host:
             gone = await self.remove_printer(request.match_info["pid"])
         except KeyError:
             raise web.HTTPNotFound()
-        return web.json_response({"removed": True, "harness_removed": gone})
+        return web.json_response({"removed": True, "harness_removed": gone,
+                                  "left": getattr(self, "left_behind", [])})
 
     async def h_macros(self, request: web.Request) -> web.Response:
         p = self._printer(request)
