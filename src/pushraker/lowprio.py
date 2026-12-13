@@ -77,3 +77,8 @@ class Loop:
             return await self._loop.run_in_thread(fn, *args)
         return await asyncio.get_event_loop().run_in_executor(POOL, fn,
                                                               *args)
+
+
+async def run(fn: Callable[..., Any], *args: Any) -> Any:
+    """fn(*args) on one of pushraker's low-priority threads."""
+    return await asyncio.get_event_loop().run_in_executor(POOL, fn, *args)
