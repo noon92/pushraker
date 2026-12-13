@@ -308,7 +308,7 @@ if (!EMBED) document.addEventListener('click', async e => {
     const a = e.target.closest('a[data-go]');
     if (!a || !anyChange()) return;
     e.preventDefault();
-    if (await confirmBox('⚠️ Discard changes?', 'The changes on this page will not be kept.', 'Discard changes')) { leaving = true; location.href = a.href; }
+    if (await confirmBox('⚠️ Discard changes?', '', 'Discard changes')) { leaving = true; location.href = a.href; }
 });
 if (!EMBED) window.addEventListener('beforeunload', e => { if (!leaving && anyChange()) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -376,6 +376,7 @@ function confirmBox(title, text, yesText, extra, green) {
         no.textContent = green ? 'Cancel' : 'Keep';
         el('cf-title').textContent = title;
         el('cf-text').textContent = text;
+        el('cf-text').style.display = text ? '' : 'none';
         el('cf-extra').textContent = '';
         if (extra) el('cf-extra').append(extra);
         let left = 5, timer = null;
@@ -687,7 +688,7 @@ function discard() {
 }
 el('hm-pwuse').addEventListener('change', () => { pwField(); if (el('hm-pwuse').checked) el('hm-pw').focus(); dirty(); });
 if (!EMBED) el('discard').onclick = async () => {
-    if (!anyChange() || !await confirmBox('⚠️ Discard changes?', 'The changes on this page will not be kept.', 'Discard changes')) return;
+    if (!anyChange() || !await confirmBox('⚠️ Discard changes?', '', 'Discard changes')) return;
     discard();
 };
 // Each printer being added: whether to add its macros

@@ -1017,7 +1017,6 @@
 <div class="pr-modal pr-discard" id="pr-discard" role="alertdialog" aria-labelledby="pr-discard-title">
     <div class="pr-modal-box">
         <h3 id="pr-discard-title">⚠️ Discard changes?</h3>
-        <p>The settings go back to the last saved ones. The changes you made on this page will not be kept.</p>
         <div class="pr-buttons">
             <button type="button" class="btn btn-discard" id="pr-discard-yes" disabled>Discard changes</button>
             <button type="button" class="btn btn-keep" id="pr-discard-no">Keep editing</button>
@@ -1334,6 +1333,7 @@
             no.textContent = green ? 'Cancel' : no.dataset.label;
             el('pr-danger-title').textContent = title;
             el('pr-danger-text').textContent = text;
+            el('pr-danger-text').style.display = text ? '' : 'none';
             el('pr-danger-extra').textContent = '';
             if (extra) el('pr-danger-extra').append(extra);
             let left = 5, timer = null;
