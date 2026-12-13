@@ -1996,6 +1996,26 @@ async def test_file_mode():
     await c._push_hooks()
     check("...nothing at all when Klipper has every value", GCODE == [],
           GCODE)
+    # pushraker on another computer too: what it asked for is never lowered
+    class Ext:
+        agents = {"pushraker-3fa9c1": object()}
+    server.extra_components = {"extensions": Ext()}
+    STATE["gcode_macro _NTFY_HOOKS"] = dict(have, complete=2, cancelled=2)
+    GCODE.clear()
+    c.hook_values = {}
+    await c._push_hooks()
+    check("another pushraker connected: the hooks are only ever raised",
+          not any("COMPLETE=" in g or "CANCELLED=" in g or "complete" in g
+                  or "cancelled" in g for g in GCODE), GCODE)
+    server.extra_components = {}
+    STATE["gcode_macro _NTFY_HOOKS"] = have
+    macros = open(os.path.join(HERE, "..", "src", "pushraker", "klipper",
+                               "pushraker.cfg")).read()
+    send = macros[macros.index("[gcode_macro _NTFY_SEND]"):]
+    send = send[:send.index("\n[", 1)]
+    check("the hooks report only through the console line",
+          'RESPOND PREFIX=pushraker_hook MSG="{params.EVENT}"' in send
+          and "action_call_remote_method" not in macros, send)
     Klippy.get_object_list = real_list
     del STATE["gcode_macro _NTFY_HOOKS"]
     # A hand edit: picked up by the watcher
@@ -5418,6 +5438,17 @@ async def test_old_names():
     check("remote method answered under both names",
           "pushraker" in server.remote and "push_notification" in server.remote,
           sorted(server.remote))
+    seen = []
+
+    async def remote(event="", **_kw):
+        seen.append(event)
+    real_remote = c._on_remote
+    c._on_remote = remote
+    c._on_gcode_response("pushraker_hook complete")
+    await asyncio.sleep(0.05)
+    check("the console line from the print hooks reaches pushraker",
+          seen == ["complete"], seen)
+    c._on_remote = real_remote
     old = os.path.join(data, ".push_notifications.json")
     with open(old, "w") as f:
         json.dump({"low_sent": {"7": 123.0}}, f)

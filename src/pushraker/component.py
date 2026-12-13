@@ -329,6 +329,10 @@ CUSTOM_PREFIX = "notify_custom "
 # pushraker.cfg), just before a macro pauses the print job: why, for the
 # Print paused notification. Used once, by a pause within this long
 PAUSE_PREFIX = "notify_pause "
+# The print hooks' console line (klipper/pushraker.cfg, _NTFY_SEND):
+# RESPOND PREFIX=pushraker_hook MSG="<event>", read by every pushraker
+# connected to the printer (this one, and one on another computer)
+HOOK_PREFIX = "pushraker_hook "
 PAUSE_REASON_WAIT = 60.
 # A Klipper error ("!! ...") this recent explains a pause
 PAUSE_CONSOLE_WAIT = 10.
@@ -1682,7 +1686,11 @@ class PushNotifications:
             return
         values = cfgmod.hook_values(self.settings, self.env)
         values["lift_ceiling"] = self.printer.lift_ceiling
-        if values == self.hook_values:
+        # pushraker on another computer watching this printer too: what
+        # the hooks do is never lowered here, only raised (it may want a
+        # report or a lift this one doesn't)
+        others = self._other_pushrakers()
+        if not others and values == self.hook_values:
             return
         kapis: APIComp = self.server.lookup_component("klippy_apis")
         try:
@@ -1707,6 +1715,13 @@ class PushNotifications:
                     return float(a) == float(b)
                 except (TypeError, ValueError):
                     return False
+            if others:
+                for k in ("complete", "cancelled", "fault", "lift_mm"):
+                    try:
+                        values[k] = max(int(values.get(k) or 0),
+                                        int(float(have.get(k) or 0)))
+                    except (TypeError, ValueError):
+                        pass
             todo = {k: v for k, v in values.items()
                     if not same(have.get(k), v)}
             if todo and f"gcode_macro {HOOKS_MACRO}_SET" in objs:
@@ -1720,6 +1735,13 @@ class PushNotifications:
             self.hook_values = values
         except Exception as e:
             logging.warning("[pushraker] print hooks not set: %s", e)
+
+    def _other_pushrakers(self) -> List[str]:
+        """pushraker on other computers connected to this Moonraker (as
+        agents named pushraker-...): their names."""
+        ext = self.server.lookup_component("extensions", None)
+        agents = getattr(ext, "agents", None) or {}
+        return [str(n) for n in agents if str(n).startswith("pushraker")]
 
     def _busy(self) -> bool:
         return self._status["print_stats"].get("state") in (
@@ -5577,11 +5599,16 @@ class PushNotifications:
             if line in self._own_lines:
                 self._own_lines.remove(line)
             elif line.strip() and not line.startswith(
-                    (CUSTOM_PREFIX, MACRO_PREFIX, PAUSE_PREFIX)):
+                    (CUSTOM_PREFIX, MACRO_PREFIX, PAUSE_PREFIX,
+                     HOOK_PREFIX)):
                 self._custom_fire("console", {"message": line.strip()})
                 if line.startswith("!! "):
                     self._console_errors.append(
                         (time.monotonic(), line[3:].strip()))
+            if line.startswith(HOOK_PREFIX):
+                self._spawn(self._on_remote(
+                    event=line[len(HOOK_PREFIX):].strip()))
+                continue
             if line.startswith(PAUSE_PREFIX):
                 why = line[len(PAUSE_PREFIX):].strip()
                 self._pause_said = (time.monotonic(), why) if why else None
