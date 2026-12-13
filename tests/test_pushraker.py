@@ -6040,6 +6040,36 @@ async def test_more_notifications():
     STATE.pop("webhooks", None)
 
 
+async def test_dave_printers():
+    print("Flashforge and FLSUN T1 harnesses (DIEHARDave's printers)")
+    def fx(name):
+        with open(os.path.join(HERE, "fixtures",
+                               f"objects-{name}.json")) as f:
+            return json.load(f)
+    for fixture, model, host in (
+            ("flashforge-ad5x-zmod", "Flashforge AD5X", "flashforge"),
+            ("flashforge-ad5x-kiln", "Flashforge AD5X", "ad5x"),
+            ("flashforge-creator5-zmod", "Flashforge Creator 5",
+             "flashforge"),
+            ("flsun-t1-pro", "FLSUN T1 Pro", "FLSunT1Pro")):
+        p = pn.printers.detect(fx(fixture))
+        check(f"{fixture}: {model}", p.model(host) == model,
+              (p.name, p.model(host)))
+    c5 = pn.printers.detect(fx("flashforge-creator5-zmod"))
+    check("Creator 5: four toolheads, its chamber heater",
+          c5.extruders == ["extruder", "extruder1", "extruder2",
+                           "extruder3"]
+          and c5.chamber_heaters() == ["heater_generic chamber_heater"],
+          (c5.extruders, c5.chamber_heaters()))
+    check("Flashforge: its ADC readings aren't offered as temperatures",
+          "temperature_sensor motor_value" in c5.hidden_objects)
+    t1 = pn.printers.detect(fx("flsun-t1-pro"))
+    check("FLSUN T1: the A, B and C towers' drivers for Driver running "
+          "hot", t1.drivers == {"tmc5160 stepper_a": "A",
+                                "tmc5160 stepper_b": "B",
+                                "tmc5160 stepper_c": "C"}, t1.drivers)
+
+
 async def test_harness_download():
     """On a printer (no repository checkout): the harness downloaded at
     Klippy ready; without network the printer is generic, the download is
@@ -7890,7 +7920,8 @@ async def run_component_tests():
               test_backup_from, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes,
               test_header_thumbnail, test_file_metadata,
               test_printer_camera_route, test_camera_error_line,
-              test_print_recovery, test_harness_download,
+              test_print_recovery, test_dave_printers,
+              test_harness_download,
               test_software_updates):
         try:
             await t()

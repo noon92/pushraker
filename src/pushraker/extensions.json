@@ -28,6 +28,47 @@
   },
   {
    "connector": "moonraker",
+   "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
+   "files": {
+    "__init__.py": "bbdb7c0337caba67f227fac2823704cf5350d0565c71d09bf5422782f802f822",
+    "harness.json": "6e29f30ff9eb8e40024a89f0fdc92eea70ba5153f64e4b3a99eb9ab4979df423"
+   },
+   "id": "flashforge",
+   "kind": "harness",
+   "match": {
+    "objects_any": [
+     "zmod_color",
+     "zmod_ifs",
+     "ad5x_config",
+     "ad5x_setup",
+     "mcu eheaterboard"
+    ]
+   },
+   "name": "Flashforge AD5X / Creator 5",
+   "rows": [],
+   "size": 2764
+  },
+  {
+   "connector": "moonraker",
+   "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
+   "files": {
+    "__init__.py": "d78a30ba31a0ff80d6aecf4b427ca81231912d23867f22475536f99ef2778e78",
+    "harness.json": "d8db1337ad49089d901e58759053a68045394df67e4a8ec266d6e48ecde4e6d5"
+   },
+   "id": "flsun_t1",
+   "kind": "harness",
+   "match": {
+    "objects_any": [
+     "t1_power_loss",
+     "t1_box_light"
+    ]
+   },
+   "name": "FLSUN T1",
+   "rows": [],
+   "size": 1475
+  },
+  {
+   "connector": "moonraker",
    "description": "Klipper printers, through Moonraker: the connector the printer harnesses run on.",
    "files": {
     "__init__.py": "acc20f135157291c1680300b297ac10425861113b2c309c483f330e0ba249ee3",

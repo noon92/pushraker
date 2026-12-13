@@ -1,0 +1,12 @@
+{
+  "id": "flsun_t1",
+  "name": "FLSUN T1",
+  "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
+  "match": {
+    "objects_any": [
+      "t1_power_loss",
+      "t1_box_light"
+    ]
+  },
+  "connector": "moonraker"
+}

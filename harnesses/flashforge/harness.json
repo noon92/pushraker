@@ -1,0 +1,15 @@
+{
+  "id": "flashforge",
+  "name": "Flashforge AD5X / Creator 5",
+  "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
+  "match": {
+    "objects_any": [
+      "zmod_color",
+      "zmod_ifs",
+      "ad5x_config",
+      "ad5x_setup",
+      "mcu eheaterboard"
+    ]
+  },
+  "connector": "moonraker"
+}
