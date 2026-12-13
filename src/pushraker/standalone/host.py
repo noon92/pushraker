@@ -1340,7 +1340,7 @@ LOGIN_HTML = LOGIN_HTML.replace("<!--icon-->", ICON_LINK)
 # (docs/design.md: one look everywhere)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(_HERE, "home.html"), encoding="utf-8") as _f:
-    INDEX_HTML = _f.read()
+    INDEX_HTML = extensions.docs_links(_f.read())
 with open(os.path.join(_HERE, "..", "web", "index.html"),
           encoding="utf-8") as _f:
     _page = _f.read()

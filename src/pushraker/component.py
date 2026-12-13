@@ -1221,7 +1221,7 @@ class PushNotifications:
             stamp = os.stat(path).st_mtime_ns
             if self._page is None or self._page[0] != stamp:
                 with open(path, encoding="utf-8") as f:
-                    self._page = (stamp, f.read())
+                    self._page = (stamp, extensions.docs_links(f.read()))
         except OSError as e:
             raise self.server.error(f"settings page unavailable: {e}", 500)
         return self._page[1]

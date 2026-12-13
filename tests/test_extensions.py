@@ -145,6 +145,19 @@ def run_tests():
         got = reg.wanted(fx(fixture))
         check(f"{fixture}: its harness first, then its plugins",
               got[0] == want[0] and set(got) == set(want), got)
+    # Guide links: a test build from a branch links that branch's docs
+    link = ex.DOCS_MAIN + "docs/install-standalone.md#adding-your-printers"
+    real = ex.catalog_ref
+    try:
+        ex.catalog_ref = lambda path=None: "architecture"
+        check("guide links: a branch build links its branch's docs",
+              ex.docs_links(link) == "https://github.com/noon92/pushraker/"
+              "blob/architecture/docs/install-standalone.md"
+              "#adding-your-printers")
+        ex.catalog_ref = lambda path=None: ""
+        check("...a release links main's", ex.docs_links(link) == link)
+    finally:
+        ex.catalog_ref = real
     check("a plain printer needs nothing",
           reg.wanted(["print_stats", "extruder"]) == [])
     check("paths_any only counts on the printer itself",
