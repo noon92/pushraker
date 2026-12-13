@@ -43,6 +43,8 @@ INSTALL_MARKER = ".pushraker-install.json"
 # The Snapmaker U1's extended firmware
 FIRMWARE_DIRS = ("/usr/local/share/firmware-config/extended",)
 TIMEOUT = 20.
+# Where a newer release on PyPI is one the user can install now
+CHECKABLE = ("pip", "installer", "docker", "bespok3d")
 METHODS = ("firmware", "bespok3d", "installer", "pip", "docker", "source")
 DOCKER_COMMANDS = (
     "docker rm -f pushraker\n"
@@ -128,6 +130,9 @@ def status(latest_version: str = "", error: str = "",
             "latest": latest_version,
             "newer": bool(latest_version) and newer(latest_version),
             "can_update": how in ("pip", "installer"),
+            # Check for updates: only where the user can get the new
+            # version now (not a firmware that may not have it yet)
+            "checkable": how in CHECKABLE,
             "commands": DOCKER_COMMANDS if how == "docker" else "",
             "error": error}
 

@@ -1159,13 +1159,24 @@ class Host:
         """Updating standalone pushraker (pushraker.selfupdate): how it was
         installed and the newest release (GET); with pip, the update and a
         restart (POST), not while any printer is printing."""
+        if request.method == "GET":
+            return web.json_response(selfupdate.status())
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        action = str(body.get("action") or "")
+        how = selfupdate.method()
+        if how not in selfupdate.CHECKABLE or \
+                action not in ("check", "update"):
+            return web.json_response({"error": {
+                "message": "Invalid request"}}, status=400)
         try:
             new, err = await selfupdate.latest(), ""
         except Exception as e:
             new, err = "", f"Couldn't reach PyPI: {e}"
-        if request.method == "GET":
+        if action == "check":
             return web.json_response(selfupdate.status(new, err))
-        how = selfupdate.method()
         if how != "pip":
             return web.json_response({"error": {
                 "message": "Not updated from here"}}, status=400)
