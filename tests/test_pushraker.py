@@ -3539,7 +3539,7 @@ async def test_web_pages():
           page.index('id="pr-priowrap"') < page.index('id="pr-cardwrap"')
           < page.index('id="pr-topicwrap"')
           and "wrap.classList.toggle('off', !on);\n        box.disabled = !on;"
-          in page and "Not used: only Discord and email show it." in page
+          in page and "Discord and email only." in page
           and "data-img=\"card\"" in page
           and "card: 'data:image/jpeg;base64," in page
           and "'remaining', 'card', 'topic'" in page)
