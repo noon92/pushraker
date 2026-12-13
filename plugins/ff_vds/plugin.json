@@ -7,5 +7,6 @@
       "ff_vds"
     ]
   },
-  "url": "https://github.com/DIEHARDave/ff-vds"
+  "url": "https://github.com/DIEHARDave/ff-vds",
+  "docs": "plugins.md#flashforge-vds"
 }

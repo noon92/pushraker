@@ -7,5 +7,6 @@
       "AFC"
     ]
   },
-  "url": "https://github.com/ArmoredTurtle/AFC-Klipper-Add-On"
+  "url": "https://github.com/ArmoredTurtle/AFC-Klipper-Add-On",
+  "docs": "plugins.md#afc"
 }

@@ -1,0 +1,61 @@
+# Plugins
+
+Plugins add extra hardware: MMUs, dryers, a touchscreen.
+Install them under **Pushraker › Plugins**.
+
+- **Detected** under a plugin's button: pushraker sees its hardware.
+- **Not detected:** it doesn't. You can install it anyway.
+- Nothing is installed unless you choose it.
+
+[multiACE](#multiace) · [AFC](#afc) · [Happy Hare](#happy-hare) ·
+[Flashforge VDS](#flashforge-vds) · [HelixScreen](#helixscreen) ·
+[Third-party plugins](#third-party-plugins)
+
+## multiACE
+
+Anycubic ACE units on the Snapmaker U1's extended firmware
+([multiACE ↗](https://github.com/multiace/multiace)). Each ACE's slots
+appear in notifications and templates (`mmu.ace.*`), and a slot running
+out says which one.
+
+## AFC
+
+Box Turtle and other units run by
+[AFC ↗](https://github.com/ArmoredTurtle/AFC-Klipper-Add-On). Lanes
+loaded and unloaded, and a backup lane taking over, in notifications.
+Lanes are named as in your AFC config (`mmu.afc.*`).
+
+## Happy Hare
+
+MMUs run by [Happy Hare ↗](https://github.com/moggieuk/Happy-Hare):
+the Qidi Box, ERCF, Tradrack and others. Their slots (`mmu.happy_hare.*`),
+and the dryer in units that have one: drying done, humidity high.
+
+## Flashforge VDS
+
+The Flashforge VDS filament dryer through
+[ff-vds ↗](https://github.com/DIEHARDave/ff-vds): drying done, faults,
+not responding, humidity high. Both chambers, A and B.
+
+## HelixScreen
+
+pushraker's settings on the printer's touchscreen, with
+[HelixScreen ↗](https://github.com/prestonbrown/helixscreen) 1.1.0 or
+newer: which notifications are on, their priority, each destination on
+or off, and a test.
+
+1. Install the plugin.
+2. In the printer's settings, **General › Add to HelixScreen**.
+3. On the printer: **Settings › Plugins › pushraker**.
+
+First written by [DIEHARDave ↗](https://projects.die-hard.net).
+
+## Third-party plugins
+
+Paste a plugin's GitHub address under **Third-party plugins** and click **Add**.
+
+⚠️ A plugin runs inside pushraker and can read everything pushraker can,
+including your destinations' passwords and tokens. Only add plugins you
+trust.
+
+Writing one: [Writing a plugin](writing-plugins.md).

@@ -110,11 +110,12 @@
     .px-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--item); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
     .px-tag.use { background: var(--accent); color: #111; }
     .px-tag.on { background: var(--success); color: #111; }
-    .px-note { color: var(--text); font-size: 12px; margin-left: 8px; }
+    .px-note { display: block; color: var(--text); font-size: 12px; margin-top: 2px; }
     .px-tag.err { background: var(--error); color: #fff; }
     .px-row .btn { flex: 0 0 auto; }
     .px-act { flex: 0 0 auto; text-align: center; }
     .px-act small { margin-top: 4px; }
+    .px-act small.found { color: var(--success); }
     .px-empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
     #px-url { width: 100%; max-width: 420px; }
     .px-warn { font-size: 13px; color: var(--warning); margin: 0 0 8px; }
@@ -606,7 +607,7 @@
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="mx-btn" style="display:none"></button><span class="bk-status" id="mx-status"></span></div>
         </div>
         <div id="hx-wrap" style="display:none">
-        <div class="nt-section">Printer screen <button type="button" class="nt-i pr-info" data-info="pushraker's settings on the printer's screen: a Notifications page and a home tile. Adding puts pushraker's plugin in HelixScreen's plugins folder; then turn it on in HelixScreen: Settings › Plugins." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#on-the-printer-screen-helixscreen" target="_blank" rel="noopener">Learn more</a></div>
+        <div class="nt-section">Printer screen <button type="button" class="nt-i pr-info" data-info="pushraker's settings on the printer's screen: a Notifications page and a home tile. Adding puts pushraker's plugin in HelixScreen's plugins folder; then turn it on in HelixScreen: Settings › Plugins." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md#helixscreen" target="_blank" rel="noopener">Learn more</a></div>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="hx-btn" style="display:none"></button><span class="bk-status" id="hx-status"></span></div>
         </div>
     </div>
@@ -620,7 +621,7 @@
         <div class="ds-gone-note" id="ds-gone-note" hidden>Removed when you save <button type="button" class="btn btn-undo" id="ds-undo">Undo</button></div>
         <div class="nt-grid">
             <div class="nt-field">
-                <label for="ds-type">Type</label>
+                <label for="ds-type">Type <button type="button" class="nt-i pr-info" id="ds-type-info" data-info="" aria-label="About" hidden>?</button></label>
                 <select class="nt-input" id="ds-type"></select>
             </div>
             <div class="nt-field">
@@ -917,11 +918,11 @@
         </ul>
         <p class="ab-p">Removed: passwords, tokens, keys, IP and MAC addresses, Wi-Fi names.</p>
         <p class="ab-p bk-red">⚠️ May still contain identifying information.</p>
-        <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><button type="button" class="btn btn-secondary" id="ab-share" style="display:none">Share…</button><progress id="ab-bar" max="100" value="0" style="display:none"></progress><span class="bk-status" id="ab-status"></span></div>
+        <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><button type="button" class="btn btn-secondary" id="ab-share" style="display:none">Share…</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress></div>
     </div>
     <div class="tb-panel" data-panel="plugins" role="tabpanel">
-        <div class="nt-section">Plugins<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener">Guide</a></div>
-        <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#plugins" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
+        <div class="nt-section">Plugins<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></div>
+        <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
         <div id="px-list"><div class="px-empty">Loading…</div></div>
         <div class="nt-section" style="margin-top:24px">Third-party plugins</div>
         <div class="nt-hook-add"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button></div>
@@ -1804,7 +1805,7 @@
             // Older than 0.4.6: they only reach the pushraker on the printer
             el('mx-status').textContent = m.console === false
                 ? 'This printer\'s pushraker is older than 0.4.6. Update it to get pictures before the printer parks here too.'
-                : 'Already on this printer (its own setup).';
+                : 'Already on this printer (added by local installation).';
             return;
         }
         b.style.display = '';
@@ -1862,13 +1863,11 @@
             const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; info.append(s); };
             if (x.third_party) tag('Third party');
             if (x.error) tag('Failed', 'err');
-            else if (x.installed) {
-                tag('Installed', 'on');
-                if (x.note) { const n = document.createElement('span'); n.className = 'px-note'; n.textContent = x.note; info.append(n); }
-            }
+            else if (x.installed) tag('Installed', 'on');
             // Its hardware isn't seen on this printer: said, never blocked
             // (it may be on its way, or not show itself to Klipper)
             const notHere = !x.installed && !x.third_party && x.matchable && !x.needed;
+            const here = !x.installed && x.needed;
             const small = document.createElement('small');
             small.textContent = [x.description, x.error].filter(Boolean).join(' · ');
             const url = x.url || (x.third_party && x.source) || '';
@@ -1879,7 +1878,15 @@
                 if (small.textContent) small.append(' · ');
                 small.append(a);
             }
+            if (x.docs) {
+                const a = document.createElement('a');
+                a.href = x.docs; a.target = '_blank'; a.rel = 'noopener';
+                a.textContent = 'Guide';
+                if (small.textContent) small.append(' · ');
+                small.append(a);
+            }
             info.append(small);
+            if (x.installed && x.note) { const n = document.createElement('span'); n.className = 'px-note'; n.textContent = x.note; info.append(n); }
             row.append(info);
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -1902,11 +1909,12 @@
                 queue({ kind: 'plugin', action: x.installed ? 'remove' : 'install', id: x.id, name: x.name });
                 pxRender(pxLast);
             };
-            if (notHere) {
+            if (notHere || here) {
                 const act = document.createElement('div');
                 act.className = 'px-act';
                 const n = document.createElement('small');
-                n.textContent = 'Not detected';
+                n.textContent = here ? 'Detected' : 'Not detected';
+                if (here) n.className = 'found';
                 act.append(btn, n);
                 row.append(act);
             } else row.append(btn);
@@ -3032,18 +3040,23 @@
     const guideHref = a => DOCS + (GUIDE_AT[a] || 'guide.md#' + a);
     const guideLink = (anchor, text) =>
         ` <a href="${guideHref(anchor)}" target="_blank">${text || 'Setup guide'}</a>`;
-    const PROVIDER_GUIDE = {
-        ntfy: ['ntfy-server', 'Hosting your own ntfy'], gotify: ['gotify'],
-        telegram: ['telegram'], discord_dm: ['discord'], discord: ['discord']
+    // Each destination type's tip (the ? by Type) and its guide section
+    const TYPE_TIPS = {
+        ntfy: ['ntfy: free and open source. Use the public server or a self-hosted one.', 'ntfy'],
+        gotify: ['Gotify: free and open source, self-hosted.', 'gotify'],
+        pushover: ['Pushover: one-time purchase per platform after a 30-day trial.', 'pushover'],
+        telegram: ['Telegram: free. Notifications come from your own bot, in a private chat or a group. Low and min priority arrive silently.', 'telegram'],
+        discord_dm: ['Discord: free. Direct messages from your own bot. Low and min priority arrive silently.', 'discord'],
+        discord: ['Discord: free. Posts to a channel on a server you manage. Low and min priority arrive silently.', 'discord'],
+        email: ['Email through your own account\'s mail server (SMTP).', 'email'],
+        webhook: ['Posts each notification to an address of yours.', 'webhook']
     };
-    const PROVIDER_HINTS = {
-        ntfy: '<a href="https://ntfy.sh" target="_blank">ntfy</a>: free and open source; use the public server or host your own.',
-        gotify: '<a href="https://gotify.net" target="_blank">Gotify</a>: free and open source, on your own server.<div class="nt-public">Text only: picture attachments not supported by Gotify.</div>',
-        pushover: '<a href="https://pushover.net" target="_blank">Pushover</a>: one-time purchase per platform after a 30-day trial.',
-        telegram: '<a href="https://telegram.org" target="_blank">Telegram</a>: free; notifications come from your own bot, in a private chat or a group. Low and min priority arrive silently.',
-        discord_dm: '<a href="https://discord.com" target="_blank">Discord</a>: free; direct messages from your own bot. Low and min priority arrive silently.',
-        discord: '<a href="https://discord.com" target="_blank">Discord</a>: free; posts to a channel on a server you manage. Low and min priority arrive silently.'
-    };
+    function setTypeTip(type) {
+        const b = el('ds-type-info'), t = TYPE_TIPS[type];
+        b.hidden = !t;
+        b.dataset.info = t ? t[0] : '';
+        b.dataset.guide = t ? t[1] : '';
+    }
 
     const EMAIL_HINTS = {
         gmail: 'Username and From: your Gmail address. Password: an ' +
@@ -3322,8 +3335,8 @@
         const provider = el('nt-provider').value;
         renderTopicWarning();
         el('nt-ntfy').style.display = provider === 'ntfy' ? '' : 'none';
-        const g = PROVIDER_GUIDE[provider];
-        el('nt-provider-hint').innerHTML = (PROVIDER_HINTS[provider] || '') + (g ? guideLink(g[0], g[1]) : '');
+        // A limit stays on the page; the rest is in the ? by Type
+        el('nt-provider-hint').innerHTML = provider === 'gotify' ? '<div class="nt-public">Text only: picture attachments not supported by Gotify.</div>' : '';
         el('nt-pushover').style.display = provider === 'pushover' ? '' : 'none';
         el('nt-gotify').style.display = provider === 'gotify' ? '' : 'none';
         el('nt-gt-token').placeholder = savedSecret('gotify') ? 'Saved (leave empty to keep)' : '';
@@ -3463,6 +3476,7 @@
     function fillDest(d) {
         const k = destKind(d.type), t = d._typed || {};
         el('ds-type').value = d.type;
+        setTypeTip(d.type);
         el('ds-name').value = d.name || '';
         el('ds-enabled').checked = !!d.enabled;
         el('ds-push').hidden = k !== 'push';

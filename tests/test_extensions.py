@@ -322,6 +322,55 @@ def run_tests():
               and len(reg5.harness_classes(["my_object"])) == 1)
         reg5.remove("my_printer")
         check("...and removed", not reg5.installed("my_printer"))
+
+        # A third-party plugin, as docs/writing-plugins.md describes it
+        plug = tarball({
+            "my-dryer-main/plugin.json": json.dumps({
+                "id": "my_dryer", "name": "My dryer",
+                "description": "My dryer: drying done.",
+                "match": {"objects_all": ["my_dryer"]},
+                "docs": "plugins.md#nope"}).encode(),
+            "my-dryer-main/__init__.py": (
+                b"class Dryer:\n"
+                b"    object = 'my_dryer'\n"
+                b"    name = 'My dryer'\n"
+                b"    fields = ['drying']\n"
+                b"    def chambers(self, st):\n"
+                b"        return {'': {'drying': bool(st.get('drying'))}}\n"
+                b"    def connected(self, st):\n"
+                b"        return True\n"
+                b"    def error(self, st):\n"
+                b"        return ''\n"
+                b"def dryer_adapters(objects):\n"
+                b"    return [Dryer()] if 'my_dryer' in objects else []\n"),
+        })
+        regp = ex.Registry(os.path.join(tmp, "extp"), dev=False,
+                           opener=lambda url, timeout=None: Resp(plug))
+        check("plugin repo: installed",
+              regp.install_repo("https://github.com/someone/my-dryer")
+              == ["my_dryer"] and "my_dryer" in regp.plugin_ids())
+        saved_reg = ex.REGISTRY
+        ex.REGISTRY = regp
+        try:
+            from pushraker import dryers
+            found = dryers.find(["my_dryer", "print_stats"])
+            check("...its dryer found when Klipper has its object",
+                  len(found) == 1 and found[0].name == "My dryer")
+            check("...and not without it",
+                  dryers.find(["print_stats"]) == [])
+        finally:
+            ex.REGISTRY = saved_reg
+        row = [r for r in regp.overview(["my_dryer"])
+               if r["id"] == "my_dryer"][0]
+        check("...listed as third party, detected, with no guide of ours",
+              row["third_party"] and row["needed"] and row["docs"] == "")
+        check("docs: an official plugin's guide is ours",
+              ex._docs_url({"docs": "plugins.md#afc"}, False)
+              == ex.DOCS_BASE + "plugins.md#afc")
+        check("...a third party's only a full https address",
+              ex._docs_url({"docs": "https://x.org/g"}, True)
+              == "https://x.org/g"
+              and ex._docs_url({"docs": "../x.md"}, False) == "")
         for name, blob, word in (
                 ("a ../ path", tarball({"repo/../evil.py": b"x"}), "Unsafe"),
                 ("an official id",

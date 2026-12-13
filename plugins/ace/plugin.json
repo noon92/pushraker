@@ -7,5 +7,6 @@
       "ace"
     ]
   },
-  "url": "https://github.com/multiace/multiace"
+  "url": "https://github.com/multiace/multiace",
+  "docs": "plugins.md#multiace"
 }

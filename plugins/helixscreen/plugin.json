@@ -4,5 +4,6 @@
   "description": "pushraker's settings on the printer's screen, for printers with HelixScreen.",
   "match": {},
   "url": "https://github.com/prestonbrown/helixscreen",
-  "installed_note": "In printer settings, click Add to HelixScreen"
+  "installed_note": "In printer settings, click Add to HelixScreen",
+  "docs": "plugins.md#helixscreen"
 }

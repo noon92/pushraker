@@ -70,6 +70,8 @@ RESERVED = {"third_party"}
 MAX_UNPACKED = 20 * 1024 * 1024
 # A third-party repository's download, at most
 MAX_REPO_BYTES = 5 * 1024 * 1024
+# Where an official extension's "docs" (a page and anchor) are
+DOCS_BASE = "https://github.com/noon92/pushraker/blob/main/docs/"
 GITHUB_RE = re.compile(
     r"^https?://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)"
     r"(?:\.git)?(?:/tree/([^/?#]+))?/?$")
@@ -772,6 +774,7 @@ class Registry:
                 # What's left to do once it's installed (shown next to
                 # "Installed")
                 "note": str(man.get("installed_note") or ""),
+                "docs": _docs_url(man, bool(man.get("third_party"))),
                 "error": self._failed.get(ext_id),
                 "size": man.get("size"),
                 "printer_changes": list(man.get("printer_changes") or []),
@@ -781,6 +784,17 @@ class Registry:
 
 def _module_name(ext_id: str) -> str:
     return f"pushraker_ext_{ext_id}"
+
+
+def _docs_url(man: Dict[str, Any], third_party: bool) -> str:
+    """An extension's guide: an official one's "docs" is a page of ours
+    and its anchor; a third-party one's must be a full https address."""
+    d = str(man.get("docs") or "")
+    if not d:
+        return ""
+    if d.startswith("https://"):
+        return d
+    return "" if third_party or "/" in d or ".." in d else DOCS_BASE + d
 
 
 def _read_manifest(folder: str) -> Optional[Dict[str, Any]]:

@@ -136,9 +136,10 @@
   },
   {
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
+   "docs": "plugins.md#multiace",
    "files": {
     "__init__.py": "9ed2ebbd2be4a6f8f41eca098b0a6abb2087bd67654720e19866d2bdef0cd0ba",
-    "plugin.json": "9efea42e1c91ef380f31ddc509f7480a2a526e4fd6429a8aade953da0e09f5ae"
+    "plugin.json": "daf28c4e07913083f0186d551141eba28f89599fc9a7368ba27f1b88cb07e7d2"
    },
    "id": "ace",
    "kind": "plugin",
@@ -149,14 +150,15 @@
    },
    "name": "multiACE",
    "rows": [],
-   "size": 7061,
+   "size": 7094,
    "url": "https://github.com/multiace/multiace"
   },
   {
    "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
+   "docs": "plugins.md#afc",
    "files": {
     "__init__.py": "399a662078426fc01e2f1546a79a06c70ecaea99da6964d487d67355d1d2c0ec",
-    "plugin.json": "da3d7b3923e100ec7831d419a762755906b27e3f1058640a0b3d9dd8c3813476"
+    "plugin.json": "45c23f5d8e1bc83b8a05e109295426cfcb82d3f6faf5171d4da10f93e7610d31"
    },
    "id": "afc",
    "kind": "plugin",
@@ -170,14 +172,15 @@
     "filament_change",
     "spool_switch"
    ],
-   "size": 6116,
+   "size": 6144,
    "url": "https://github.com/ArmoredTurtle/AFC-Klipper-Add-On"
   },
   {
    "description": "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high.",
+   "docs": "plugins.md#flashforge-vds",
    "files": {
     "__init__.py": "56291d005586f0afc1ca9bc75fc73f76ab76735233b668a10860f3e64e9a18fb",
-    "plugin.json": "af5e1dbc97fe852f38d94d7dc21b1f77fe52f50f82f09db74780aba169265afe"
+    "plugin.json": "1ad0fc4de0977f711a8cc3859b6e4f709e3ddaad97b423848ba2446c7868021e"
    },
    "id": "ff_vds",
    "kind": "plugin",
@@ -188,14 +191,15 @@
    },
    "name": "Flashforge VDS",
    "rows": [],
-   "size": 3121,
+   "size": 3160,
    "url": "https://github.com/DIEHARDave/ff-vds"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
+   "docs": "plugins.md#happy-hare",
    "files": {
     "__init__.py": "aaff3a7a18626b4a816c452753aab4e1e08ddd9fe3dddb34f9dc28bc3a04c1b7",
-    "plugin.json": "a286887dbe3fa98277fed59b0d8b1d6998ab67f5ad04da7bf09c5b5239832215"
+    "plugin.json": "6167f6334997c2c7aeceab49951d743d0aaf8098ed35dc7d5c48bb7ec73d7139"
    },
    "id": "happy_hare",
    "kind": "plugin",
@@ -207,14 +211,15 @@
    },
    "name": "Happy Hare",
    "rows": [],
-   "size": 7262,
+   "size": 7297,
    "url": "https://github.com/moggieuk/Happy-Hare"
   },
   {
    "description": "pushraker's settings on the printer's screen, for printers with HelixScreen.",
+   "docs": "plugins.md#helixscreen",
    "files": {
     "__init__.py": "54914f58e2b00c06ddaaccb7022c977a3b2ac55c167a641f48e98d3762fb5646",
-    "plugin.json": "6bfd4da33589a0b65d7326c2f64d2e19137ec162c949af70645bd0a94dae4f9d",
+    "plugin.json": "b84d83dc8d9de3b35b2d18bc063bbecaab7b2ff2f6eb8424507c2b51f2998fd6",
     "screen/main.lua": "481f6fa6c64fd148168faaaf5eccbd6fa15d64a9cc358e817a806ac05b4d02be",
     "screen/manifest.json": "12b5f2799a64b46854b703839f82e1d84c07bb45bcaf2557de5c2a0c44e60e17",
     "screen/ui/pushraker__choose.xml": "3a35e966044a466b26b03fe997f0e23e759dab299f9d17d780b02ec284437a13",
@@ -227,7 +232,7 @@
    "match": {},
    "name": "HelixScreen",
    "rows": [],
-   "size": 23877,
+   "size": 23913,
    "url": "https://github.com/prestonbrown/helixscreen"
   }
  ],
