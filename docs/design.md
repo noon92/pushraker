@@ -146,6 +146,9 @@ instead of these rules.
 - Removing a printer: first offer to download a backup of its settings;
   say plainly what goes with it (its settings, and its harness when no
   other printer uses it).
+- **Add macros / Remove macros** is on a printer's General tab wherever
+  the macros can be removed, on the printer and standalone. Where they're
+  part of the firmware (the U1's extended firmware) there's no section.
 - **No orphans** (decided 13 Dec): removing a printer also takes off
   what pushraker added to it (macros, Mainsail link, HelixScreen plugin).
   Reset covers everything: an Everything box, every printer's parts,

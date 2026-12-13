@@ -73,7 +73,7 @@
    "files": {
     "__init__.py": "acc20f135157291c1680300b297ac10425861113b2c309c483f330e0ba249ee3",
     "api_check.py": "3b8a68d9803c56d8e17453b79d5276e2d20af0c2dbd531c432e385e864169230",
-    "client.py": "8d2cdd9076a8c0ea4d2046b36b42a5edc1d9405c912d654560c71317e872ba6f",
+    "client.py": "ffa4948baa235e35218be4efd1cde918be19a7af91b9c72b9748ff730a9b7111",
     "diagnostics.py": "c09a7d2f2abe2a5e4441c28eec82482644da94423aff9031cda260653604cc60",
     "harness.json": "743420e101da1696f822e242e3be5a2a1ce5194bbadcd66f0ed367460c9f01c3",
     "pushraker.cfg": "160ed54c2b208e452f5305c18072c93adcb6c0ab5e3da339ee9e35efba645ed6",
@@ -83,7 +83,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 83848
+   "size": 84062
   },
   {
    "connector": "moonraker",

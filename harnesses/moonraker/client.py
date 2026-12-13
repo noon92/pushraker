@@ -204,10 +204,13 @@ class MoonrakerClient:
                                              self.url)
                                     continue
                                 # Already taken (pushraker on the printer
-                                # too): the rest still works
-                                log.warning("[pushraker] %s: remote "
-                                            "method %s: %s", self.url,
-                                            name, e)
+                                # too): the print hooks come through
+                                # their console line instead
+                                self.remote_missing.add(name)
+                                log.info("[pushraker] %s: remote method "
+                                         "%s is another pushraker's (%s); "
+                                         "using the console line",
+                                         self.url, name, e)
                         self.last_error = ""
                         self.connected.set()
                         delays = iter(RECONNECT)

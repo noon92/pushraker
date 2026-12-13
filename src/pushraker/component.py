@@ -112,6 +112,7 @@ from . import webpage
 from . import thumbs
 from . import gmeta
 from . import preprint
+from . import macros
 from . import sidebar
 from . import updates as updmod
 from .compat import JobEvent
@@ -1183,6 +1184,7 @@ class PushNotifications:
                         ("backup", ["POST"], self._ep_backup),
                         ("diagnostics", ["POST"], self._ep_diagnostics),
                         ("screen", ["GET", "POST"], self._ep_screen),
+                        ("macros", ["GET", "POST"], self._ep_macros),
                         ("updates_check", ["POST"],
                          self._ep_updates_check)):
                     try:
@@ -2143,6 +2145,28 @@ class PushNotifications:
             how, name, data, f"💾 {s['name']} settings backup",
             "pushraker settings backup. Not included: tokens, passwords, "
             "webhook URLs.", str(args.get("to") or "").strip(), "backup")
+
+    async def _ep_macros(self, web_request: Any) -> Dict[str, Any]:
+        """The print-end macros on this printer (pushraker.macros): where
+        they stand (GET); add or remove them (POST action: add | remove),
+        at once, only from the user's button. Macros that are part of the
+        printer's firmware read as "elsewhere": nothing to add or remove."""
+        client = getattr(self.server, "client", None)
+        if client is None:
+            raise self.server.error("The macros need the Moonraker "
+                                    "connector, which isn't here", 400)
+        objs = list(self.printer.objects)
+        if web_request.get_action() == "GET":
+            return await macros.status(client, objs)
+        action = str(web_request.get_args().get("action") or "")
+        try:
+            if action == "add":
+                return await macros.install(client, objs)
+            if action == "remove":
+                return await macros.remove(client, objs)
+        except RuntimeError as e:
+            raise self.server.error(str(e), 400)
+        raise self.server.error("Invalid request", 400)
 
     async def _ep_screen(self, web_request: Any) -> Dict[str, Any]:
         """HelixScreen (plugins/helixscreen): whether the printer has it,
