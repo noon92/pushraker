@@ -218,6 +218,12 @@ instead of these rules.
 
 ## Process
 
+- **Contributors' pull requests: merge, then modify** (decided 13 Dec).
+  Merge their commits as they are, conflicts and all, then fix and adapt
+  in our own commits on top. GitHub then shows the PR merged under their
+  name. Never re-create their work in our own commits, close their PR, or
+  hand them homework on a branch that is changing fast.
+
 - Run the full test suite before any merge.
 - Show merge conflicts and their resolution before merging.
 - Test builds before releases; the owner checks them on a real printer.
