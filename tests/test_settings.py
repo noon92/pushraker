@@ -154,7 +154,7 @@ def run_settings_tests():
     check("before its row: preprint_done: true takes Print started's "
           "settings; the saved time zone was the browser's",
           m["rows"]["preprint_done"] == dict(enabled=True, priority="high",
-                                             email=True)
+                                             email=True, to=None)
           and m["timezone"] == "browser"
           and m["browser_timezone"] == "Asia/Jerusalem"
           and st.time_zone(m) == "Asia/Jerusalem",
@@ -177,7 +177,8 @@ def run_settings_tests():
     comp = open(os.path.join(HERE, "..", "src", "pushraker",
                              "component.py")).read()
     known = set(re.findall(r'(?:get|num)\(\s*"(\w+)"', comp))
-    rows = {k for k in opts if k.split("_email")[0].split("_webhook")[0]
+    rows = {k for k in opts if k.split("_names")[0].split("_email")[0]
+            .split("_webhook")[0]
             in st.ROW_IDS or k.startswith("macro_") or "@" in k}
     check("every option is one the component reads",
           set(opts) - rows <= known, sorted(set(opts) - rows - known))
@@ -509,7 +510,7 @@ def run_settings_tests():
           moved["enabled"] and moved["name"] == "Martha"
           and D(moved)["secret"] == "tk_old" and moved["camera"] == "case"
           and moved["rows"]["started"] == {"enabled": False, "priority": "low",
-                                           "email": True}
+                                           "email": True, "to": None}
           and moved["templates"]["started"] == {"image": "none"}
           and moved["rows"]["complete"]["priority"] == "high", moved)
     check("...and pass validation as they are",
@@ -940,7 +941,72 @@ def run_secret_guard_tests():
           got["field"] == "secret" and got["value"] == "", got)
 
 
+def run_routing_tests():
+    """Each notification's own destinations, each printer's channel, and
+    settings from before (push on, email on)."""
+    print("routing")
+    nd = st.new_destination
+    base = dict(fresh(), enabled=True, destinations=[
+        dict(nd("ntfy", "a"), server="https://ntfy.example.com", topic="u1"),
+        dict(nd("ntfy", "b", "ntfy 2"), server="https://n2.example.com",
+             topic="old2"),
+        dict(nd("email", "m"), email_host="smtp.x.com", email_from="a@x.com",
+             email_to="b@x.com")])
+    s = json.loads(json.dumps(base))
+    check("before: push on goes to every push destination, email on to "
+          "every email account",
+          st.row_to(s, dict(enabled=True, email=True), "complete")
+          == ["a", "b", "m"]
+          and st.row_to(s, dict(enabled=True, email=False), "x") == ["a", "b"])
+    s["rows"]["complete"]["to"] = ["b"]
+    s["dest_channels"] = {"b": "farm"}
+    opts = st.render_options(s, ENV)
+    check("a notification goes only to its own destinations",
+          len(opts["complete"].split("\n")) == 1
+          and "n2.example.com/farm" in opts["complete"]
+          and "complete_email" not in opts, opts.get("complete"))
+    check("...with their names, line for line",
+          opts["complete_names"] == "ntfy 2")
+    check("...each printer's channel over the destination's own",
+          "n2.example.com/farm" in opts["complete@max"])
+    s2 = json.loads(json.dumps(s))
+    s2["rows"]["complete"]["to"] = []
+    check("none: not sent", "complete" not in st.render_options(s2, ENV))
+    try:
+        st.validate({"rows": {"complete": {"to": ["b"]}},
+                     "dest_channels": {"b": ""}}, s)
+        check("a topic is required where ntfy is used", False)
+    except st.ConfigError as e:
+        check("a topic is required where ntfy is used",
+              "Topic for" in str(e), str(e))
+    rows = {rid: {"to": ["a"]} for rid in st.ROW_IDS}
+    rows["complete"] = {"to": ["a", "m"]}
+    v = st.validate({"rows": rows,
+                     "dest_channels": {"a": "u1", "b": "", "m": "c@x.com"}},
+                    s)
+    check("saved: on, email on, unused ntfy 2 needs no topic",
+          v["rows"]["complete"]["enabled"] and v["rows"]["complete"]["email"]
+          and v["rows"]["complete"]["to"] == ["a", "m"])
+    check("the destinations keep their own topics (a printer's stays its "
+          "own)", [d["topic"] for d in v["destinations"][:2]]
+          == ["u1", "old2"])
+    text = "\n".join(st.settings_lines(v)) if hasattr(st, "settings_lines") \
+        else ""
+    back = st.parse_section({"complete": "on, default, email, to=a+m",
+                             "dest_channels": '{"a": "u1"}'}, fresh())
+    check("written and read back",
+          back["rows"]["complete"]["to"] == ["a", "m"]
+          and back["dest_channels"] == {"a": "u1"}, (back["rows"]["complete"],
+                                                    text[:0]))
+    pv = st.public_view(v, ENV, False, "x")
+    check("the page gets each row's destinations and each channel",
+          pv["rows"]["complete"]["to"] == ["a", "m"]
+          and pv["rows"]["started"]["to"] == ["a"]
+          and pv["dest_channels"]["m"] == "c@x.com")
+
+
 if __name__ == "__main__":
+    run_routing_tests()
     run_backup_model_tests()
     run_restore_notes_tests()
     run_secret_guard_tests()

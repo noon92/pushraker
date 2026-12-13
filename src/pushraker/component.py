@@ -1023,6 +1023,7 @@ class Destination(NamedTuple):
     channel: str             # "ntfy", "pushover", "email", ... (for logs)
     ap: apprise.Apprise
     email: bool
+    name: str = ""           # the destination's name (a template picks by it)
 
 
 def has_network() -> bool:
@@ -1266,9 +1267,10 @@ class PushNotifications:
                 out[key] = str(v)
         for rid in ROW_IDS:
             for key in (rid, f"{rid}_email", f"{rid}_webhook"):
-                v = self._option(config, key)
-                if v:
-                    out[key] = v
+                for k in (key, f"{key}_names"):
+                    v = self._option(config, k)
+                    if v:
+                        out[k] = v
         return out
 
     def _apply_options(self, opts: Dict[str, str]) -> None:
@@ -1291,12 +1293,16 @@ class PushNotifications:
         for rid in list(ROW_IDS) + customs:
             image = ""
             dests: List[Destination] = []
-            # Each destination a line of its own ("<image>, <url>")
-            for key, email, value in (
-                    (k, e, line) for k, e in (
+            # Each destination a line of its own ("<image>, <url>"); its
+            # name on the same line of <key>_names
+            for key, email, value, dname in (
+                    (k, e, line, (str(opts.get(f"{k}_names") or "")
+                                  .split("\n") + [""] * 99)[i])
+                    for k, e in (
                         (rid, False), (f"{rid}_email", True),
                         (f"{rid}_webhook", False))
-                    for line in (opts.get(k) or "").split("\n")):
+                    for i, line in enumerate(
+                        (opts.get(k) or "").split("\n"))):
                 if not value:
                     continue
                 kind, _, url = value.partition(",")
@@ -1322,7 +1328,7 @@ class PushNotifications:
                            "jsons": "webhook"}.get(
                     channel, channel)
                 image = image or kind
-                dests.append(Destination(channel, ap, email))
+                dests.append(Destination(channel, ap, email, dname))
                 if key == rid:
                     push_base[rid] = "\n".join(
                         x for x in (push_base.get(rid), url) if x)
@@ -3169,6 +3175,16 @@ class PushNotifications:
         topic = str(cv.get("topic", tv.get("topic", "")) or "").strip()
         if cfgmod.RX_TOPIC.fullmatch(topic):
             sets["topic"] = topic
+        # {% set destinations = ["ntfy", "Email"] %}: only these;
+        # {% set skip = ["ntfy 2"] %}: not these (by name)
+        for name in ("destinations", "skip"):
+            v = cv.get(name, tv.get(name))
+            if v is None:
+                continue
+            items = v.split(",") if isinstance(v, str) else (
+                list(v) if isinstance(v, (list, tuple, set)) else [v])
+            sets[name] = "\n".join(str(x).strip() for x in items
+                                   if str(x).strip())
         # {% set card = false %}: no status card on this one
         card = cv.get("card", tv.get("card"))
         if card is not None:
@@ -4970,6 +4986,15 @@ class PushNotifications:
             if sets.get("priority") or topic:
                 dests = self._at_priority(rid, dests, sets.get("priority"),
                                           topic)
+            # The destinations a template named (or left out), by name
+            keep = self._picked(dests, sets)
+            if keep is not None:
+                for d, t in zip(dests, tickets):
+                    if d not in keep:
+                        await t.gate.done(t.ticket)
+                pairs = [(d, t) for d, t in zip(dests, tickets) if d in keep]
+                dests = [d for d, _ in pairs]
+                tickets = [t for _, t in pairs]
             # The image a template set (a spool picture only where the
             # notification draws one)
             if sets.get("image") and IMAGE_SET[sets["image"]] != "spool":
@@ -5010,6 +5035,21 @@ class PushNotifications:
                 await t.gate.done(t.ticket)
         return all(results)
 
+    @staticmethod
+    def _picked(dests: List[Destination],
+                sets: Dict[str, str]) -> Optional[List[Destination]]:
+        """What {% set destinations = [...] %} / {% set skip = [...] %}
+        leave (by name, any case); None: neither was set."""
+        if "destinations" not in sets and "skip" not in sets:
+            return None
+        def names(key: str) -> Set[str]:
+            return {n.casefold() for n in sets.get(key, "").split("\n")
+                    if n}
+        only, skip = names("destinations"), names("skip")
+        return [d for d in dests
+                if ("destinations" not in sets or d.name.casefold() in only)
+                and d.name.casefold() not in skip]
+
     def _at_priority(self, rid: str, dests: List[Destination],
                      prio: Optional[str] = None,
                      topic: str = "") -> List[Destination]:
@@ -5049,7 +5089,7 @@ class PushNotifications:
                                               SEND_READ_TIMEOUT)
                 srv.socket_connect_timeout = max(
                     srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
-            swap[id(d)] = Destination(d.channel, ap, d.email)
+            swap[id(d)] = Destination(d.channel, ap, d.email, d.name)
         return [swap.get(id(d), d) for d in dests]
 
     @staticmethod
