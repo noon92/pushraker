@@ -2237,6 +2237,8 @@ class PushNotifications:
             mine = mark is not None and by == me
             return {"helixscreen": have, "added": mine,
                     "other": mark is not None and not mine,
+                    "other_is_printers": mark is not None and not mine
+                    and by == "pushraker",
                     "by_hand": here and mark is None,
                     "current": mine and words[1:2] == [__version__]}
         if web_request.get_action() == "GET":
