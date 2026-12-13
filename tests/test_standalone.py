@@ -946,6 +946,21 @@ async def test_on_printer():
             check("a Moonraker without remote methods: the print hooks "
                   "report in the console",
                   c.server.console_hooks, c.server.client.remote_missing)
+            # The macros, from the printer's own page: added and removed
+            # through the same code as standalone
+            from pushraker import macros as mac
+            check("on the printer: the macros have an endpoint",
+                  "/server/pushraker/macros" in endpoints)
+            fake.files["config/printer.cfg"] = b"[printer]\n"
+            st = await mac.install(c.server.client, [])
+            check("on the printer: macros added (file and include)",
+                  st["file"] and st["included"] and st["current"]
+                  and b"[include pushraker.cfg]"
+                  in fake.files["config/printer.cfg"], st)
+            st = await mac.remove(c.server.client, [])
+            check("...and removed, nothing left", not st["file"]
+                  and not st["included"] and b"pushraker"
+                  not in fake.files["config/printer.cfg"], st)
             seen = []
 
             async def remote(event="", **_kw):
