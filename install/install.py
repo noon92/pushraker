@@ -6,7 +6,7 @@
 """pushraker installer: one command, run on the printer over SSH, for a
 printer whose Moonraker came with its firmware (no pip, no curl needed):
 
-  python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install.py').read())"
+  python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
 
 Options go after it (python3 -c "..." --uninstall), or run the file:
 python3 install.py [--uninstall] [--version X] [--wheel FILE] ...

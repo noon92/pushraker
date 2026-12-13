@@ -24,7 +24,7 @@ jobs:
             echo "::endgroup::"
           done
       - name: Bespok3d package
-        run: sh bespok3d/tests/run.sh
+        run: sh install/bespok3d/tests/run.sh
       # The official harnesses' and plugins' checksums match their files
       - name: Extensions catalogue
         run: python3 tools/catalog.py --check
