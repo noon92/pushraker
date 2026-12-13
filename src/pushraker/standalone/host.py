@@ -159,6 +159,19 @@ def address_error(addr: str) -> str:
     return "Not an address"
 
 
+def browser_port(host_header: str) -> int:
+    """The port in a Host header; 0 when it names none."""
+    h = host_header.strip()
+    tail = h.rsplit("]", 1)[1] if h.startswith("[") else (
+        h if h.count(":") == 1 else "")
+    if ":" in tail:
+        try:
+            return int(tail.rsplit(":", 1)[1])
+        except ValueError:
+            return 0
+    return 0
+
+
 def browser_host(host_header: str) -> str:
     """The address in a Host header, without its port; "" for a loopback
     or anything that isn't an address."""
@@ -728,6 +741,12 @@ class Host:
             if guess:
                 self.conf["address"] = guess
                 self.save()
+        # The port browsers reach this on (Docker's -p 8080:4665 isn't the
+        # port this listens on), for the sidebar link
+        seen = browser_port(request.host or "")
+        if seen and seen != self.conf.get("public_port"):
+            self.conf["public_port"] = seen
+            self.save()
         return web.json_response({
             "printers": sorted((p.summary() for p in self.printers.values()),
                                key=lambda x: x["name"].lower()),
@@ -1011,6 +1030,8 @@ class Host:
                     await old.stop()
                 asyncio.ensure_future(close())
         self.conf["port"] = port
+        # Not in Docker: browsers reach it on the port it listens on
+        self.conf["public_port"] = port
         self.save()
         asyncio.ensure_future(self._relink())
         return web.json_response({"port": port, "moved": moved})
@@ -1136,7 +1157,8 @@ class Host:
         addr = str(self.conf.get("address") or "")
         if not addr:
             return ""
-        port = int(self.conf.get("port") or PORT)
+        port = int(self.conf.get("public_port") or self.conf.get("port")
+                   or PORT)
         return f"http://{addr}:{port}/p/{printer_id}/"
 
     async def _relink(self) -> None:
