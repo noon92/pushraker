@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.6
+
+pushraker 0.4.6: the print-end and cancel hooks report through a console
+line (`pushraker_hook complete`), so pushraker running on another computer
+gets them too, and the Creality Hi's print-end pictures are taken before it
+parks. Run with another pushraker on the printer, neither turns off what
+the other asked for.
+
 ## 0.4.5
 
 pushraker 0.4.5: 0.4.4.1 renumbered for the firmware (three-part versions), and the settings
