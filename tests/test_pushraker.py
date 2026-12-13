@@ -1930,7 +1930,7 @@ async def test_file_mode():
               for p in ("config", "test", "objects", "preview", "hooks",
                         "preview_image", "codemirror", "codemirror_js",
                         "extensions",
-                        "status", "backup", "diagnostics", "screen",
+                        "status", "backup", "diagnostics", "screen", "macros",
                         "updates_check")}
           | {"/server/pushraker/page", "/server/pushraker/hook"}
           and c.rows == {} and c.store is not None)
