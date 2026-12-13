@@ -1641,6 +1641,7 @@
         if (d.error && !d.latest) { st.classList.add('bk-red'); st.textContent = 'Couldn\'t check for updates.'; return; }
         if (!d.newer) { st.textContent = 'Up to date.'; return; }
         st.textContent = `${d.latest} is out.` + (d.can_update ? '' : ' ' + (UP_TEXT[d.method] || ''));
+        st.insertAdjacentHTML('beforeend', ` <a href="https://github.com/noon92/pushraker/releases/tag/v${esc(d.latest)}" target="_blank" rel="noopener">What's new</a>`);
         if (d.can_update) { el('up-go').hidden = false; el('up-go').textContent = `Update to ${d.latest}`; el('up-go').onclick = () => upRun(d.latest); }
         if (d.commands) { el('up-cmd').hidden = false; el('up-cmd').textContent = d.commands; }
     }
