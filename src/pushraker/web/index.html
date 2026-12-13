@@ -595,7 +595,7 @@
         </div>
 
         <div class="nt-eta" id="nt-eta"><div class="nt-eta-lbl">Print time remaining estimation method</div><div class="nt-eta-opts" id="nt-eta-opts"></div></div>
-        <div class="nt-section">Incoming (external) webhooks<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#incoming-webhooks" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section">Incoming (external) webhooks<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/incoming.md#incoming-webhooks" target="_blank" rel="noopener">Guide</a></div>
         <div class="nt-ext" id="nt-ext">
             <label class="nt-chk"><input type="checkbox" id="nt-ext-gcode" checked> Allow from G-code and macros <button type="button" class="nt-i pr-info" data-info='From the console, a macro or the print job: RESPOND PREFIX=notify MSG="Title || Message || priority" (priority optional). Off: only incoming webhooks can send them.' aria-label="About">?</button></label>
             <div class="nt-ext-lbl">Incoming webhooks <button type="button" class="nt-i pr-info" data-info="A secret URL for each program that may send notifications (Home Assistant, Obico, a script). Give the program its URL; delete it to shut the program out. In a template, event.source is its name (gcode for G-code)." aria-label="About">?</button></div>
@@ -614,9 +614,9 @@
         </div>
     </div>
     <div class="tb-panel" data-panel="dest" role="tabpanel">
-        <div class="nt-section"><span id="ds-heading">Destinations</span><a class="nt-guide" id="ds-guide-link" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#destinations" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section"><span id="ds-heading">Destinations</span><a class="nt-guide" id="ds-guide-link" href="https://github.com/noon92/pushraker/blob/main/docs/destinations.md" target="_blank" rel="noopener">Guide</a></div>
         <div id="ds-none">
-            <a class="tb-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#destinations" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>Adding your first destination</b><small>Where notifications go: a push service, email or a webhook</small></span><span class="tb-go">Guide ›</span></a>
+            <a class="tb-guide" href="https://github.com/noon92/pushraker/blob/main/docs/destinations.md" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>Adding your first destination</b><small>Where notifications go: a push service, email or a webhook</small></span><span class="tb-go">Guide ›</span></a>
             <button type="button" class="btn btn-secondary" id="ds-add-first">Add destination</button>
         </div>
         <div id="ds-form">
@@ -839,8 +839,8 @@
         </div>
     </div>
     <div class="tb-panel" data-panel="stock" role="tabpanel">
-        <div class="nt-section">Stock notifications<a class="nt-guide" id="tb-stock-link" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#templates" target="_blank">Guide</a></div>
-        <a class="tb-guide" id="tb-stock-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#templates" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>How notifications work</b><small>Where each one goes, its priority and picture, and editing what it says</small></span><span class="tb-go">Guide ›</span></a>
+        <div class="nt-section">Stock notifications<a class="nt-guide" id="tb-stock-link" href="https://github.com/noon92/pushraker/blob/main/docs/templates.md" target="_blank">Guide</a></div>
+        <a class="tb-guide" id="tb-stock-guide" href="https://github.com/noon92/pushraker/blob/main/docs/templates.md" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>How notifications work</b><small>Where each one goes, its priority and picture, and editing what it says</small></span><span class="tb-go">Guide ›</span></a>
         <div class="nt-table-wrap">
             <table class="nt-table" id="nt-table">
                 <thead>
@@ -873,8 +873,8 @@
 
     </div>
     <div class="tb-panel" data-panel="custom" role="tabpanel">
-        <div class="nt-section">Custom notifications<a class="nt-guide" id="tb-custom-link" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#custom-notifications" target="_blank">Guide</a></div>
-        <a class="tb-guide" id="tb-custom-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#custom-notifications" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>How to write a custom notification</b><small>When it is sent, what it says, and calling it from G-code or another program</small></span><span class="tb-go">Guide ›</span></a>
+        <div class="nt-section">Custom notifications<a class="nt-guide" id="tb-custom-link" href="https://github.com/noon92/pushraker/blob/main/docs/templates.md#custom-notifications" target="_blank">Guide</a></div>
+        <a class="tb-guide" id="tb-custom-guide" href="https://github.com/noon92/pushraker/blob/main/docs/templates.md#custom-notifications" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>How to write a custom notification</b><small>When it is sent, what it says, and calling it from G-code or another program</small></span><span class="tb-go">Guide ›</span></a>
         <div class="nt-table-wrap">
             <table class="nt-table" id="nt-ctable">
                 <thead>
@@ -1056,7 +1056,7 @@
             </div>
             <div class="pr-col-r">
             <div class="pr-side">
-                <a class="pr-guide" id="pr-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#templates" target="_blank" rel="noopener">📖 Guide</a>
+                <a class="pr-guide" id="pr-guide" href="https://github.com/noon92/pushraker/blob/main/docs/templates.md" target="_blank" rel="noopener">📖 Guide</a>
                 <div class="pr-jj" id="pr-jj">
                     <span id="pr-blocks"><button type="button" class="pr-j" data-j="if">if</button><button type="button" class="pr-j" data-j="elif">elif</button><button type="button" class="pr-j" data-j="else">else</button><button type="button" class="pr-j" data-j="for">for each</button><button type="button" class="pr-j" data-j="set">set</button><button type="button" class="pr-j" data-j="comment">{# comment #}</button></span>
                     <div class="pr-ops" id="pr-ops" style="display:none">
@@ -2108,7 +2108,7 @@
         pick.innerHTML = '<div id="pr-loop"></div>' + cats.map(c =>
             `<div class="pr-row pr-cat" data-node><span class="pr-ar">▸</span>${esc(c.label)}${c.hint ? ` <small>${esc(c.hint)}</small>` : ''}${infoButton(c.info, c.guide)}</div>` +
             `<div class="pr-kids" style="display:none">${c.children.map(n => nodeHtml(n, 1)).join('')}</div>`).join('') +
-            '<div class="pr-any">Or type any <code>{{ printer.object.field }}</code>: <a href="https://www.klipper3d.org/Status_Reference.html" target="_blank">Klipper status reference</a> · <a href="' + GUIDE + '#templates" target="_blank">Guide</a></div>';
+            '<div class="pr-any">Or type any <code>{{ printer.object.field }}</code>: <a href="https://www.klipper3d.org/Status_Reference.html" target="_blank">Klipper status reference</a> · <a href="' + guideHref('templates') + '" target="_blank">Guide</a></div>';
         pick.querySelectorAll('[data-node]').forEach(row => {
             row.onclick = e => {
                 if (e.target.closest('a')) return;
@@ -2149,7 +2149,7 @@
         if (btn.dataset.guide) {
             const a = document.createElement('a');
             // An anchor in pushraker's guide, or a page elsewhere
-            a.href = /^https?:/.test(btn.dataset.guide) ? btn.dataset.guide : `${GUIDE}#${btn.dataset.guide}`;
+            a.href = /^https?:/.test(btn.dataset.guide) ? btn.dataset.guide : guideHref(btn.dataset.guide);
             a.target = '_blank';
             a.textContent = 'Guide';
             tipBox.append(a);
@@ -2984,9 +2984,24 @@
     }
 
     // The user guide, and the section of it for each push service
-    const GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md';
+    const DOCS = 'https://github.com/noon92/pushraker/blob/main/docs/';
+    const GUIDE = DOCS + 'guide.md';
+    // Where each guide section lives (the docs are several pages); any
+    // other name is a section of guide.md
+    const GUIDE_AT = {
+        templates: 'templates.md', images: 'templates.md#priority-topic-image',
+        'custom-notifications': 'templates.md#custom-notifications',
+        'pushraker-values': 'pushraker-values.md#pushraker-values',
+        'print-job-values': 'pushraker-values.md#print-job-values',
+        event: 'pushraker-values.md#event', mmu: 'pushraker-values.md#mmu',
+        ntfy: 'destinations.md#ntfy', 'ntfy-server': 'destinations.md#ntfy-server',
+        gotify: 'destinations.md#gotify', pushover: 'destinations.md#pushover',
+        telegram: 'destinations.md#telegram', discord: 'destinations.md#discord',
+        email: 'destinations.md#email', webhook: 'destinations.md#webhook'
+    };
+    const guideHref = a => DOCS + (GUIDE_AT[a] || 'guide.md#' + a);
     const guideLink = (anchor, text) =>
-        ` <a href="${GUIDE}#${anchor}" target="_blank">${text || 'Setup guide'}</a>`;
+        ` <a href="${guideHref(anchor)}" target="_blank">${text || 'Setup guide'}</a>`;
     const PROVIDER_GUIDE = {
         ntfy: ['ntfy-server', 'Hosting your own ntfy'], gotify: ['gotify'],
         telegram: ['telegram'], discord_dm: ['discord'], discord: ['discord']
