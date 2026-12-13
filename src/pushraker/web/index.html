@@ -168,6 +168,8 @@
     .rs-list small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
     .rs-list .rs-all { border-top: 1px solid #444; padding-top: 10px; }
     .rs-list label.rs-off { opacity: 0.45; cursor: default; }
+    .rs-list label.rs-in { margin-left: 28px; }
+    .rs-list label.rs-every { border-bottom: 1px solid #444; padding-bottom: 10px; }
     .pr-objhead { display: flex; align-items: center; gap: 6px; }
     .pr-mode { margin-left: auto; display: inline-flex; border: 1px solid #555; border-radius: 6px; overflow: hidden; }
     .pr-mode button { background: none; border: none; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; text-transform: none; letter-spacing: 0; }
@@ -892,7 +894,7 @@
             <input type="file" id="bk-file" accept=".json,application/json" style="display:none">
             <span class="bk-status" id="bk-status"></span>
         </div>
-        <div class="nt-section" style="margin-top:24px">Reset<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#reset" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section" style="margin-top:24px">Reset</div>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="rs-open">Reset…</button><span class="bk-status" id="rs-status"></span></div>
     </div>
     <div class="tb-panel" data-panel="about" role="tabpanel">
@@ -937,7 +939,6 @@
         <button type="button" class="btn btn-save" id="pr-save">Save &amp; Apply</button>
         <span class="pr-safe" id="pr-safe">✓ Safe to save while printing</span>
     </span>
-    <button type="button" class="btn btn-secondary" id="pr-test">Send Test</button>
     <button type="button" class="btn btn-secondary" id="pr-close" disabled>Discard changes</button>
     <span class="pr-status" id="pr-status"></span>
 </div>
@@ -3964,7 +3965,6 @@
 
     function busy(on, what) {
         el('pr-save').disabled = on;
-        el('pr-test').disabled = on;
         if (what) el('pr-status').textContent = what;
     }
 
@@ -4280,7 +4280,6 @@
     }
 
     el('pr-save').onclick = save;
-    el('pr-test').onclick = test;
 
     // Backup & Reset (under Pushraker): every printer's settings, by part,
     // and the destinations. Backup: the saved settings in a file (no
@@ -4308,24 +4307,32 @@
         return d ? d.result : null;
     }
     // Which printers (when there's more than one) and which parts
+    // Reset only: the printers whose macros pushraker added (standalone)
+    let rsMacros = {};
     function bkWhatHtml(on, red) {
         const ps = bkPrinters(), c = on ? ' checked' : '';
-        let h = '';
+        // Reset: a printer's macros go too, if wanted (nothing left behind)
+        const mac = p => red && rsMacros[p.id] ? `<label class="rs-in"><input type="checkbox" data-wm="${esc(p.id)}"> <span><b>Remove macros</b></span></label>` : '';
+        let h = red ? '<label class="rs-every"><input type="checkbox" data-all> <span><b>Everything</b></span></label>' : '';
         if (ps.length > 1) {
-            h += '<div class="rs-sub">Printers</div>' + ps.map(p => `<label><input type="checkbox" data-wp="${esc(p.id)}"${c}> <span><b>${esc(p.name)}</b></span></label>`).join('');
+            h += '<div class="rs-sub">Printers</div>' + ps.map(p => `<label><input type="checkbox" data-wp="${esc(p.id)}"${c}> <span><b>${esc(p.name)}</b></span></label>` + mac(p)).join('');
             h += '<div class="rs-sub">Settings</div>';
         }
         h += BK_PARTS.map(([k, t, sub]) => `<label><input type="checkbox" data-wk="${k}"${c}> <span><b>${t}</b><small>${red && k === 'custom' ? 'All of them are deleted' : sub}</small></span></label>`).join('');
+        if (ps.length === 1) h += mac(ps[0]);
         h += `<label><input type="checkbox" data-wk="destinations"${c}> <span><b>Destinations</b><small>All of them${red ? ', with their tokens and passwords' : ''}</small></span></label>`;
+        if (red) h += '<label><input type="checkbox" data-wk="plugins"> <span><b>Plugins</b><small>All of them are uninstalled</small></span></label>';
         return h;
     }
     function bkWhat(root) {
         const ps = bkPrinters();
         const ids = ps.length > 1 ? [...root.querySelectorAll('[data-wp]:checked')].map(b => b.dataset.wp) : ps.map(p => p.id);
         const keys = [...root.querySelectorAll('[data-wk]:checked')].map(b => b.dataset.wk);
-        const parts = keys.filter(k => k !== 'destinations');
+        const parts = keys.filter(k => k !== 'destinations' && k !== 'plugins');
+        const macros = [...root.querySelectorAll('[data-wm]:checked')].map(b => b.dataset.wm);
         return { ids: parts.length ? ids : [], parts, dest: keys.includes('destinations'),
-            ok: (ids.length > 0 && parts.length > 0) || keys.includes('destinations') };
+            plugins: keys.includes('plugins'), macros,
+            ok: (ids.length > 0 && parts.length > 0) || keys.includes('destinations') || keys.includes('plugins') || macros.length > 0 };
     }
     const bkName = id => (bkPrinters().find(p => p.id === id) || {}).name || 'Printer';
     function bkShowMenu() {
@@ -4469,11 +4476,22 @@
         el('rs-red').style.display = w.ok ? '' : 'none';
         const what = w.parts.map(k => RS_WHAT[k]);
         const who = bkPrinters().length > 1 && w.ids.length ? ' on ' + w.ids.map(bkName).join(', ') : '';
-        if (w.dest) what.push('every destination');
-        el('rs-red').textContent = '⚠️ Reset now: ' + what.join(', ') + (w.parts.length ? who : '') + '.';
+        const more = [];
+        if (w.macros.length) more.push('macros removed from ' + w.macros.map(bkName).join(', '));
+        if (w.dest) more.push('every destination');
+        if (w.plugins) more.push('every plugin uninstalled');
+        el('rs-red').textContent = '⚠️ Reset now: ' + [what.join(', ') + (w.parts.length ? who : ''), ...more].filter(Boolean).join('; ') + '.';
     }
-    el('rs-open').onclick = () => {
+    el('rs-open').onclick = async () => {
         if (!state) return;
+        rsMacros = {};
+        if (window.PUSHRAKER_PRINTER) await Promise.all(bkPrinters().map(async p => {
+            try {
+                const r = await fetch('/api/printers/' + encodeURIComponent(p.id) + '/macros');
+                const m = await r.json();
+                if (r.ok && m.file && m.included && !m.elsewhere) rsMacros[p.id] = true;
+            } catch (e) { /* not reachable: nothing to offer */ }
+        }));
         el('rs-what').innerHTML = bkWhatHtml(false, true);
         clearTimeout(rsTimer);
         rsTimer = null;
@@ -4482,7 +4500,14 @@
         el('rs-modal').classList.add('open');
         el('rs-no').focus();
     };
-    el('rs-what').addEventListener('change', rsShow);
+    el('rs-what').addEventListener('change', e => {
+        // Everything: every box, and back in step when one changes
+        const boxes = [...el('rs-what').querySelectorAll('input[type=checkbox]:not([data-all])')];
+        const all = el('rs-what').querySelector('[data-all]');
+        if (e.target === all) boxes.forEach(b => { b.checked = all.checked; });
+        else if (all) all.checked = boxes.every(b => b.checked);
+        rsShow();
+    });
     el('rs-no').onclick = () => { clearTimeout(rsTimer); el('rs-modal').classList.remove('open'); };
     el('rs-yes').onclick = async () => {
         if (el('rs-yes').disabled) return;
@@ -4500,6 +4525,28 @@
                 const r = await bkApi(bkMe(), { how: 'reset_now', sections: ['destinations'] });
                 lines.push('✓ Destinations: reset', ...(r.notes || []));
             } catch (e) { lines.push('⚠️ Destinations: ' + e.message); }
+        }
+        for (const id of w.macros) {
+            try {
+                const r = await fetch('/api/printers/' + encodeURIComponent(id) + '/macros', { method: 'DELETE' });
+                if (!r.ok) throw new Error(((await r.json().catch(() => ({}))).error || {}).message || r.status);
+                lines.push(`✓ ${bkName(id)}: macros removed (takes effect when the printer restarts)`);
+            } catch (e) { lines.push(`⚠️ ${bkName(id)}: macros: ${e.message}`); }
+        }
+        if (w.plugins) {
+            try {
+                // Standalone keeps plugins itself; on the printer, its pushraker
+                const sa = !!window.PUSHRAKER_PRINTER;
+                const list = sa ? (await (await fetch('/api/plugins')).json()).plugins
+                    : ((await api('/server/pushraker/extensions')).extensions || []).filter(x => x.kind === 'plugin' || x.third_party);
+                const mine = list.filter(x => x.installed);
+                for (const x of mine) {
+                    const d = sa ? await (await fetch('/api/plugins', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'remove', id: x.id }) })).json()
+                        : await api('/server/pushraker/extensions', 'POST', { action: 'remove', id: x.id });
+                    lines.push(d.error ? `⚠️ ${x.name}: ${d.error}` : `✓ ${x.name}: uninstalled`);
+                }
+                if (!mine.length) lines.push('✓ Plugins: none installed');
+            } catch (e) { lines.push('⚠️ Plugins: ' + e.message); }
         }
         el('rs-modal').classList.remove('open');
         bkDone('Reset', lines);

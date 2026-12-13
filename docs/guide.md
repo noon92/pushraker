@@ -7,13 +7,13 @@ Nothing is sent until you set it up.
 1. Open the settings page. Its address depends on how you
    [installed](installation.md) it.
 2. Under **Destinations**, click **+ Add destination** and choose where
-   notifications go: [Destinations](destinations.md).
+   notifications go: [Destinations](destinations.md). **Send Test** on
+   its tab checks it.
 3. On the printer's **General** tab, tick **Enable notifications**.
 4. On **Stock notifications**, choose the ones you want: **Push** and/or
    **Email**, with a priority and picture.
    [What each one is](notifications.md).
-5. Click **Send Test**.
-6. Click **Save & Apply**. Changes take effect at once, mid-print too.
+5. Click **Save & Apply**. Changes take effect at once, mid-print too.
 
 The tabs:
 
@@ -188,9 +188,10 @@ onto. It happens at once, after a 5-second countdown.
 
 ## Reset
 
-**Reset…** puts the chosen parts of the chosen printers, and/or every
-destination, back to how pushraker came. At once, after a 5-second
-countdown.
+**Reset…** puts back what you tick to how pushraker came: parts of each
+printer's settings, every destination, every plugin (uninstalled), and
+the macros pushraker added to a printer. **Everything** ticks it all. At
+once, after a 5-second countdown.
 
 ## Diagnostics
 
@@ -204,7 +205,7 @@ pushraker's settings.
 
 ## Troubleshooting
 
-- **Nothing arrives:** use **Send Test**. Then look in
+- **Nothing arrives:** use **Send Test** on the destination's tab. Then look in
   `printer_data/logs/moonraker.log` for lines starting `[pushraker]`.
 - **What was sent:** Fluidd's and Mainsail's console shows each
   notification, and each failure with why. **Reports to Klipper console**

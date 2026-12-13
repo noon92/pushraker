@@ -7,8 +7,7 @@ many as you like under **Destinations**, in any mix.
   and that service's settings.
 - **Push** on a notification sends it to every push destination that's on;
   **Email** to every email destination. Webhooks get everything.
-- **Send Test** on a tab tests that one. **Send Test** at the bottom tests
-  all that are on.
+- **Send Test** on a tab tests that one.
 - Every printer shares them (standalone).
 
 ## Choosing a service

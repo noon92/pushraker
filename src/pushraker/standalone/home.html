@@ -24,7 +24,8 @@
     .hm-msg { font-size: 13px; margin-top: 8px; }
     .hm-msg.err { color: var(--error); } .hm-msg.warn { color: var(--warning); }
     progress { width: 140px; height: 8px; accent-color: var(--accent); }
-    .hm-sec { margin-top: 26px; }
+    .hm-sec { margin-top: 24px; }
+    #ab-own:not(:empty) + .nt-section { margin-top: 24px; }
     .hm-sec:first-child { margin-top: 0; }
     .tb-panel { padding-bottom: 16px; }
     .hm-third { margin-top: 26px; }
@@ -124,7 +125,6 @@
 <div class="pr-actions">
     <div class="pr-unsaved" id="unsaved" style="display:none">Unsaved changes</div>
     <span class="pr-save-wrap"><button type="button" class="btn btn-save" id="save" disabled>Save &amp; Apply</button></span>
-    <button type="button" class="btn btn-secondary" id="test">Send Test</button>
     <button type="button" class="btn btn-secondary" id="discard" disabled>Discard changes</button>
     <span class="pr-status" id="savemsg" role="status"></span>
 </div>
@@ -430,7 +430,7 @@ function askRemove(p) {
     extra.append(b, m);
     const h = harnessOf(p);
     const last = h && !state.printers.some(x => x.id !== p.id && !removing.has(x.id) && harnessOf(x) === h);
-    const text = 'Its notification settings are deleted.' + (last ? ` The ${p.harness_name || h} harness is removed too: no other printer uses it.` : '');
+    const text = 'Its notification settings are deleted, and what pushraker added to the printer (macros, Mainsail link) is removed.' + (last ? ` The ${p.harness_name || h} harness is removed too: no other printer uses it.` : '');
     return confirmBox(`⚠️ Remove ${p.name}?`, text, 'Remove', extra);
 }
 // IP addresses only (a port may follow)
@@ -627,23 +627,6 @@ function askMacros(q) {
         el('hm-mq-yes').focus();
     });
 }
-// Send Test: to every destination that's on (as saved)
-if (!EMBED) el('test').onclick = async () => {
-    const run = el('run'), con = el('con');
-    el('rep').textContent = '';
-    el('run-close').disabled = true;
-    el('run-title').textContent = 'Send Test';
-    con.textContent = 'Sending a test notification (this can take up to a minute per destination)…';
-    run.classList.add('open');
-    let ok = false;
-    try {
-        const d = await api('/api/test', 'POST', {});
-        con.textContent = (d.lines || []).join('\n');
-        ok = d.ok;
-    } catch (e) { con.textContent = '!! ' + e.message; }
-    el('rep').innerHTML = `<div class="hm-rep ${ok ? 'ok' : 'err'}">${ok ? '✓ Test sent' : '✗ Test failed'}</div>`;
-    el('run-close').disabled = false;
-};
 // The changes here, applied: password, printers removed, plugins,
 // printers added (with their macros, as the user says), port. say: a
 // console line; rep(kind, html): a report line; lines(all): the add job's
@@ -672,6 +655,7 @@ async function apply(say, rep, lines) {
             const d = await api('/api/printers/' + encodeURIComponent(id), 'DELETE');
             say('Removed ' + p.name + (d.harness_removed ? ` and the ${d.harness_removed} harness` : ''));
             rep('ok', `✓ ${esc(p.name)} removed` + (d.harness_removed ? ' · harness removed' : ''));
+            if (d.left && d.left.length) rep('warn', `⚠️ Still on ${esc(p.name)} (couldn't reach it): ${esc(d.left.join(', '))}`);
             changed = true;
         } catch (e) { say(`!! ${p.name}: ${e.message}`); rep('err', `✗ ${esc(p.name)} not removed: ${esc(e.message)}`); }
     }
