@@ -281,6 +281,7 @@
        struck out until saved */
     .tb-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #4caf50; margin-left: 8px; vertical-align: 1px; }
     .tb-dot.off { background: #e5484d; }
+    .tb-dot.idle { background: #f2b705; }
     .tb-tab.ds-gone { text-decoration: line-through; opacity: .6; }
     .tb-tab.ds-add { color: var(--accent); }
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
@@ -298,7 +299,32 @@
     .nt-table tr.nt-nopush .nt-dim-push { opacity: 0.4; }
     .nt-no-push .nt-col-push { display: none; }
     /* Email off: the column stays, greyed, as a reminder it's there */
-    .nt-no-email .nt-col-email input { opacity: .35; cursor: not-allowed; }
+    /* Send to: one destination's checkbox, or a drop-down of them */
+    .nt-table th.nt-st-h, .nt-table td[data-st] { width: 150px; text-align: right; padding-right: 12px; }
+    .st-dd { position: relative; display: inline-block; text-align: left; }
+    .st-btn { background: var(--item); border: 1px solid #555; color: #fff; border-radius: 6px; padding: 0 10px; font-size: 13px; cursor: pointer; white-space: nowrap; height: 34px; box-sizing: border-box; font-family: inherit; }
+    .st-btn:hover { border-color: var(--accent); }
+    .st-menu { position: absolute; right: 0; top: calc(100% + 4px); background: var(--card); border: 1px solid #555; border-radius: 8px; padding: 8px 12px; z-index: 50; box-shadow: 0 6px 20px #0008; min-width: 170px; }
+    .st-menu label { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: #fff; font-size: 14px; white-space: nowrap; cursor: pointer; }
+    .st-menu input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+    .st-menu .mn-i { padding: 7px 0; color: #fff; font-size: 14px; white-space: nowrap; cursor: pointer; }
+    .st-menu .mn-i:hover { color: var(--accent); }
+    .st-menu .mn-sel { border-top: 1px solid #444; margin-top: 4px; padding-top: 9px; }
+    .nt-table td.nt-data .btn { height: 34px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
+    /* Destinations by printer, printers by destination */
+    .dt { width: 100%; border-collapse: separate; border-spacing: 0 6px; margin: 0 0 14px; }
+    .dt th { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-align: left; font-weight: 600; padding: 0 10px 2px; vertical-align: bottom; line-height: 20px; white-space: nowrap; }
+    .dt th .nt-i { vertical-align: middle; }
+    .dt th.c, .dt td.c { text-align: center; width: 160px; }
+    .dt td { background: var(--item); padding: 8px 10px; font-size: 14px; color: #fff; }
+    .dt td:first-child { border-radius: 6px 0 0 6px; }
+    .dt td:last-child { border-radius: 0 6px 6px 0; }
+    .dt input.nt-input { height: 34px; padding: 4px 10px; width: 100%; box-sizing: border-box; }
+    .dt .dt-none { color: var(--muted); }
+    .dt .st-dd { text-align: left; }
+    .dt .st-menu { left: 0; right: auto; }
+    .nt-table th, .nt-table th .nt-i { vertical-align: middle; }
+    .nt-field[hidden] { display: none !important; }
     /* Time-left method: one row of radio buttons, each with an (i) that
        opens the method's explanation (hover on a computer, tap on a phone) */
     .nt-eta { background: var(--item); border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; position: relative; }
@@ -500,7 +526,7 @@
            and Email on the name's line. The Email column also fits its
            header's "?" */
         .nt-table, .nt-table thead, .nt-table tbody { display: block; }
-        .nt-table tr { display: grid; grid-template-columns: minmax(0, 1fr) 50px 32px 50px; margin-bottom: 4px; }
+        .nt-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 4px; }
         .nt-table thead tr { margin-bottom: 2px; }
         /* Email and its ? within the column */
         .nt-table thead th.nt-c { padding-left: 0; padding-right: 0; letter-spacing: 0; }
@@ -509,10 +535,17 @@
         .nt-table td[colspan] { grid-column: 1 / -1; }
         .nt-table th.nt-c, .nt-table td.nt-c, .nt-table th.nt-data, .nt-table td.nt-data { width: auto; }
         .nt-table .nt-data { grid-column: 2; }
-        .nt-table .nt-col-push { grid-column: 3; }
-        .nt-table .nt-col-email { grid-column: 4; }
-        .nt-table td.nt-data { padding: 7px 0 0; border-radius: 0; }
-        .nt-table td.nt-col-email { border-radius: 0 6px 6px 0; }
+        /* Edit, then Send to under it, the same width */
+        .nt-table td:first-child { grid-row: 1 / span 2; }
+        .nt-table th.nt-col-push { grid-column: 2; grid-row: 1; }
+        .nt-table td.nt-data { grid-column: 2; grid-row: 1; padding: 8px 10px 6px 0; border-radius: 0 6px 0 0; }
+        .nt-table td.nt-col-push { grid-column: 2; grid-row: 2; width: auto; padding: 0 10px 8px 0; border-radius: 0 0 6px 0; }
+        .nt-table td.nt-data .nt-dim { display: block; }
+        .nt-table td.nt-data .btn, .nt-table .st-btn { height: 30px; font-size: 12px; width: 100%; }
+        .nt-table .st-dd { display: block; }
+        .dt th.c, .dt td.c { width: 96px; }
+        .dt td, .dt th { padding-left: 6px; padding-right: 6px; }
+        .dt th.ch { text-align: center; }
         .nt-table td.nt-data .nt-data-btn { padding: 3px 8px; font-size: 12px; }
         .nt-table td.nt-data .nt-x { display: none; }
         .nt-x-m { display: inline-block; width: 20px; height: 20px; font-size: 11px; margin: 0 0 0 8px; padding: 0; }
@@ -595,6 +628,10 @@
             </div>
         </div>
 
+        <div id="gd-wrap">
+            <div class="nt-section">Destinations<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/destinations.md#which-notifications-go-where" target="_blank" rel="noopener">Guide</a></div>
+            <table class="dt" id="gd-table"></table>
+        </div>
         <div class="nt-eta" id="nt-eta"><div class="nt-eta-lbl">Print time remaining estimation method</div><div class="nt-eta-opts" id="nt-eta-opts"></div></div>
         <div class="nt-section">Incoming (external) webhooks<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/incoming.md#incoming-webhooks" target="_blank" rel="noopener">Guide</a></div>
         <div class="nt-ext" id="nt-ext">
@@ -631,7 +668,7 @@
                 <input class="nt-input" id="ds-name" maxlength="32" autocomplete="off" style="font-family:inherit">
             </div>
         </div>
-        <label class="nt-enable nt-sec"><input type="checkbox" id="ds-enabled"> Send to this destination</label>
+        <input type="checkbox" id="ds-enabled" checked hidden>
         <div id="ds-push">
         <input type="checkbox" id="nt-push-enabled" hidden>
         <div id="nt-push">
@@ -836,6 +873,8 @@
         </div>
         </div>
         <div class="ds-actions"><button type="button" class="btn btn-secondary" id="ds-test">Send Test</button><button type="button" class="btn btn-secondary" id="ds-remove">Remove</button></div>
+        <div class="nt-section" style="margin-top:24px">Printers</div>
+        <table class="dt" id="dp-table"></table>
         </div>
     </div>
     <div class="tb-panel" data-panel="stock" role="tabpanel">
@@ -844,7 +883,7 @@
         <div class="nt-table-wrap">
             <table class="nt-table" id="nt-table">
                 <thead>
-                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-email">Email</th></tr>
+                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push nt-st-h">Send to</th></tr>
                 </thead>
                 <tbody id="nt-rows"></tbody>
             </table>
@@ -878,7 +917,7 @@
         <div class="nt-table-wrap">
             <table class="nt-table" id="nt-ctable">
                 <thead>
-                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push">Push</th><th class="nt-c nt-col-email" id="nt-th-cemail">Email</th></tr>
+                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push nt-st-h">Send to</th></tr>
                 </thead>
                 <tbody id="nt-crows"></tbody>
             </table>
@@ -1203,6 +1242,15 @@
     const PRIORITY_LABELS = { min: 'Min', low: 'Low', default: 'Default', high: 'High', max: 'Max' };
     const GROUP_LABELS = { chamber: 'Chamber temperature', dryer: 'Dryer', fault: 'Faults', filaments: 'Filaments', printer: 'Printer', system: 'System' };
     const el = id => document.getElementById(id);
+    // A destination's topic (ntfy) and recipients (email) are each
+    // printer's (its General tab): not on the destination. Authentication
+    // takes the topic's place, beside the server.
+    (() => {
+        const tf = el('nt-topic').closest('.nt-field'), af = el('nt-auth').closest('.nt-field');
+        tf.hidden = true;
+        tf.after(af);
+        el('nt-email-to').closest('.nt-field').hidden = true;
+    })();
     // The spool settings, moved under the filaments' rows on each render
     const flBox = el('nt-filament');
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -1470,13 +1518,10 @@
             return html + `<tr data-row="${meta.id}">
                 <td><span class="nt-icon">${meta.icon}</span>${layer ? `${layer} <span class="nt-name">layer complete</span>` : `<span class="nt-name">${esc(meta.label)}</span>`}${objects}${marks}${driver}${bed}${dryer}${upcoming}${report}${updates}${calib}</td>
                 <td class="nt-data"><span class="nt-dim">${editButton(meta.id)}</span></td>
-                <td class="nt-c nt-col-push"><input type="checkbox" data-enabled="${meta.id}"${row.enabled ? ' checked' : ''}></td>
-                <td class="nt-c nt-col-email"><input type="checkbox" data-email="${meta.id}"${row.email ? ' checked' : ''}></td>
+                <td class="nt-c nt-col-push" data-st="${meta.id}"></td>
             </tr>`;
         }).join('');
-        el('nt-rows').querySelectorAll('[data-enabled], [data-email]').forEach(cb => {
-            cb.onchange = updateRowDimming;
-        });
+        stFill(el('nt-rows'));
         // "once per object": what it needs, next to it
         el('nt-rows').querySelectorAll('[data-needs]').forEach(n => {
             const sel = el(n.dataset.needs);
@@ -1487,7 +1532,7 @@
             .map(m => el('nt-rows').querySelector(`tr[data-row="${m.id}"]`)).filter(Boolean);
         const flRow = document.createElement('tr');
         flRow.className = 'nt-fl-row';
-        flRow.innerHTML = '<td colspan="4"></td>';
+        flRow.innerHTML = '<td colspan="3"></td>';
         flRow.firstChild.appendChild(flBox);
         if (filRows.length) filRows[filRows.length - 1].after(flRow);
         else el('nt-rows').appendChild(flRow);
@@ -1513,14 +1558,12 @@
             return `<tr class="nt-crow" data-crow="${id}">
                 <td><span class="nt-icon">🔔</span><span class="nt-name">${words.join(' ')}${words.length ? ' ' : ''}<span class="nt-nw">${last}<button type="button" class="nt-x nt-x-m" data-cdel="${id}" aria-label="Delete">✕</button></span></span>${when}</td>
                 <td class="nt-data"><span class="nt-x-wrap"><button type="button" class="nt-x" data-cdel="${id}" aria-label="Delete">✕</button><span class="nt-dim"><button type="button" class="btn btn-secondary nt-data-btn" data-ctpl="${id}">Edit</button></span></span></td>
-                <td class="nt-c nt-col-push"><input type="checkbox" data-cenabled="${id}"${c.enabled ? ' checked' : ''}></td>
-                <td class="nt-c nt-col-email"><input type="checkbox" data-cemail="${id}"${c.email ? ' checked' : ''}></td>
+                <td class="nt-c nt-col-push" data-st="c:${id}"></td>
             </tr>`;
         }).join('') + (customs.length < max
-            ? '<tr class="nt-add"><td colspan="4"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">➕ Add custom notification</button></td></tr>' : '');
+            ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">➕ Add custom notification</button></td></tr>' : '');
         const rows = el('nt-crows');
-        rows.querySelectorAll('[data-cenabled]').forEach(b => { b.onchange = () => { customById(Number(b.dataset.cenabled)).enabled = b.checked; updateRowDimming(); }; });
-        rows.querySelectorAll('[data-cemail]').forEach(b => { b.onchange = () => { customById(Number(b.dataset.cemail)).email = b.checked; updateRowDimming(); }; });
+        stFill(rows);
         rows.querySelectorAll('[data-ctpl]').forEach(b => { b.onclick = e => { e.preventDefault(); openEditor('custom:' + b.dataset.ctpl); }; });
         rows.querySelectorAll('[data-cdel]').forEach(b => { b.onclick = async e => { e.preventDefault(); await deleteCustom(customById(Number(b.dataset.cdel))); }; });
         if (el('nt-add-custom')) el('nt-add-custom').onclick = e => {
@@ -1569,10 +1612,12 @@
     // Custom notifications: the page's copy (_id: this page's, _saved: the
     // name as saved, null for a new one)
     let customs = [];
+    // Each destination's channel for this printer (topic, recipients...)
+    let chan = {};
     let savedCustoms = '{}';
     let customSeq = 0;
     let draft = null;       // a new one, until Done
-    const CUSTOM_FIELDS = ['name', 'enabled', 'priority', 'email', 'evaluate', 'when', 'title', 'contents', 'image', 'camera', 'topic', 'card', 'repeat', 'repeat_minutes'];
+    const CUSTOM_FIELDS = ['name', 'enabled', 'priority', 'email', 'to', 'evaluate', 'when', 'title', 'contents', 'image', 'camera', 'topic', 'card', 'repeat', 'repeat_minutes'];
     const RX_CUSTOM_NAME = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
     const isCustom = key => String(key).startsWith('custom:');
     const customById = id => customs.find(c => c._id === id) || (draft && draft._id === id ? draft : null);
@@ -2054,7 +2099,8 @@
         if ((state.meta.templates || []).some(t => isEdited(t.key))) return true;
         if ((state.meta.rows || []).some(m => {
             const d = m.default, r = state.rows[m.id];
-            return d && r && (r.enabled !== d.enabled || r.email !== d.email || r.priority !== d.priority);
+            return d && r && (r.priority !== d.priority
+                || JSON.stringify([...toOf(m.id)].sort()) !== JSON.stringify(derivedTo(d, m.id).sort()));
         })) return true;
         const f = state.meta.filament_default;
         return !!f && (String(f.filament_low_percent) !== el('nt-fl-percent').value
@@ -2782,12 +2828,10 @@
             if (state.rows[editing.key]) state.rows[editing.key].priority = editing.priority;
             // Reset: its Push and Email boxes too
             if (editing.rowReset && state.rows[editing.key]) {
-                Object.assign(state.rows[editing.key], editing.rowReset);
-                const k = editing.key;
-                const cb = (a) => el('nt-rows').querySelector(`[data-${a}="${k}"]`);
-                if (cb('enabled')) cb('enabled').checked = editing.rowReset.enabled;
-                if (cb('email')) cb('email').checked = editing.rowReset.email;
-                updateRowDimming();
+                const r = state.rows[editing.key];
+                Object.assign(r, editing.rowReset);
+                r.to = derivedTo(editing.rowReset, editing.key);
+                stRefresh();
             }
             refreshEditButtons();
             setTimeout(markDirty, 0);
@@ -2873,7 +2917,7 @@
     }
     el('pr-data-reset').onclick = async () => {
         if (!editing) return;
-        const ok = await confirmReset('This notification goes back to its defaults: title, contents, image, priority, and whether it is sent by push and email. What you changed here is removed.');
+        const ok = await confirmReset('This notification goes back to its defaults: title, contents, image, priority, and where it is sent. What you changed here is removed.');
         if (!ok || !editing) return;
         Object.assign(editing, tplMeta(editing.key).default);
         const row = (state.meta.rows.find(m => m.id === editing.key) || {}).default;
@@ -3068,32 +3112,227 @@
     };
     el('pr-cm').onclick = e => { if (e.target === el('pr-cm')) el('pr-cm').classList.remove('open'); };
 
-    // A row is dimmed where it sends nothing: priority without push, image
-    // without push or email
+    // A row is dimmed where it sends nothing; "no push" where none of its
+    // destinations is a push service (its priority does nothing)
+    let stCount = -1;
     function updateRowDimming() {
-        // Some destination of each kind that's on (the webhook gets every
-        // row)
-        const on = k => dests.some(d => !d._removed && d.enabled && destKind(d.type) === k);
-        const push = on('push'), email = on('email'), hook = on('webhook');
-        el('nt-rows').querySelectorAll('tr[data-row]').forEach(tr => {
-            const id = tr.dataset.row;
-            const p = push && tr.querySelector(`[data-enabled="${id}"]`).checked;
-            const e = email && tr.querySelector(`[data-email="${id}"]`).checked;
-            tr.classList.toggle('nt-nopush', !p);
-            tr.classList.toggle('nt-off', !p && !e && !hook);
+        // One destination or several: the Send to cells change shape
+        if (liveDests().length !== stCount && el('nt-rows').querySelector('td[data-st]')) {
+            stCount = liveDests().length;
+            stClose(); stFill(el('nt-rows')); stFill(el('nt-crows'));
+        }
+        const kinds = {};
+        dests.forEach(d => { if (!d._removed) kinds[d.id] = destKind(d.type); });
+        const mark = (tr, ids) => {
+            const live = ids.filter(x => kinds[x]);
+            tr.classList.toggle('nt-nopush', !live.some(x => kinds[x] === 'push'));
+            tr.classList.toggle('nt-off', !live.length);
+        };
+        el('nt-rows').querySelectorAll('tr[data-row]').forEach(tr => mark(tr, toOf(tr.dataset.row)));
+        el('nt-crows').querySelectorAll('tr[data-crow]').forEach(tr => mark(tr, toOf('c:' + tr.dataset.crow)));
+        stHeads();
+        if (typeof gdRender === 'function') gdRender();
+    }
+
+    // ---- Where each notification goes ---------------------------------------
+    // Each notification's destinations (ids): state.rows[rid].to, a custom
+    // one's c.to. "c:<id>" is a custom notification.
+    const liveDests = () => dests.filter(d => !d._removed);
+    function toOf(key) {
+        if (String(key).startsWith('c:')) {
+            const c = customById(Number(String(key).slice(2)));
+            if (!c) return [];
+            if (!Array.isArray(c.to)) c.to = allTo();
+            return c.to;
+        }
+        const r = state.rows[key];
+        if (!r) return [];
+        if (!Array.isArray(r.to)) r.to = derivedTo(r, key);
+        return r.to;
+    }
+    function setTo(key, ids) {
+        if (String(key).startsWith('c:')) { const c = customById(Number(String(key).slice(2))); if (c) c.to = ids; }
+        else if (state.rows[key]) state.rows[key].to = ids;
+        updateRowDimming();
+        markDirty();
+    }
+    // Settings from before (push on, email on): the destinations they meant
+    function derivedTo(r, rid) {
+        return liveDests().filter(d => {
+            const k = destKind(d.type);
+            return d.enabled !== false && ((k === 'push' && r.enabled) || (k === 'email' && r.email)
+                || (k === 'webhook' && (rid !== 'updates' || r.enabled || r.email)));
+        }).map(d => d.id);
+    }
+    // The notifications shown on this printer: stock rows, custom ones
+    const shownKeys = () => [...el('nt-rows').querySelectorAll('tr[data-row]')].map(tr => tr.dataset.row)
+        .concat(customs.map(c => 'c:' + c._id));
+    // A destination on every notification (a new custom notification
+    // starts with these)
+    function allTo() {
+        const keys = [...el('nt-rows').querySelectorAll('tr[data-row]')].map(tr => tr.dataset.row);
+        return liveDests().filter(d => keys.length && keys.every(k => toOf(k).includes(d.id))).map(d => d.id);
+    }
+    // The Send to column: one destination, its checkbox under its name;
+    // several, a drop-down of checkboxes
+    function stHeads() {
+        const live = liveDests();
+        document.querySelectorAll('.nt-st-h').forEach(th => { th.textContent = live.length === 1 ? live[0].name : 'Send to'; });
+    }
+    function stFill(root) {
+        const live = liveDests();
+        root.querySelectorAll('td[data-st]').forEach(td => {
+            const key = td.dataset.st;
+            if (live.length === 1) {
+                td.innerHTML = `<input type="checkbox" aria-label="${esc(live[0].name)}"${toOf(key).includes(live[0].id) ? ' checked' : ''}>`;
+                td.firstChild.onchange = e => {
+                    const ids = toOf(key).filter(x => x !== live[0].id);
+                    setTo(key, e.target.checked ? ids.concat(live[0].id) : ids);
+                };
+            } else if (live.length) {
+                td.innerHTML = '<span class="st-dd"><button type="button" class="st-btn">Destinations ▾</button></span>';
+                td.querySelector('.st-btn').onclick = e => { e.stopPropagation(); stMenu(td.firstChild, key); };
+            } else td.innerHTML = '';
         });
-        el('nt-crows').querySelectorAll('tr[data-crow]').forEach(tr => {
-            const id = tr.dataset.crow;
-            const p = push && tr.querySelector(`[data-cenabled="${id}"]`).checked;
-            const e = email && tr.querySelector(`[data-cemail="${id}"]`).checked;
-            tr.classList.toggle('nt-nopush', !p);
-            tr.classList.toggle('nt-off', !p && !e && !hook);
+    }
+    let stOpen = null;
+    function stClose() { if (stOpen) { stOpen.remove(); stOpen = null; } }
+    document.addEventListener('click', e => { if (stOpen && !stOpen.contains(e.target)) stClose(); });
+    function stMenu(anchor, key) {
+        const again = stOpen && stOpen.parentNode === anchor;
+        stClose();
+        if (again) return;
+        const m = document.createElement('div');
+        m.className = 'st-menu';
+        liveDests().forEach(d => {
+            const l = document.createElement('label');
+            l.innerHTML = `<input type="checkbox"${toOf(key).includes(d.id) ? ' checked' : ''}> ${esc(d.name)}`;
+            l.firstChild.onchange = e => {
+                const ids = toOf(key).filter(x => x !== d.id);
+                setTo(key, e.target.checked ? liveDests().map(x => x.id).filter(x => ids.includes(x) || x === d.id) : ids);
+            };
+            m.append(l);
         });
-        document.querySelectorAll('.nt-table').forEach(t => {
-            t.classList.toggle('nt-no-push', !push);
-            t.classList.toggle('nt-no-email', !email);
-            t.querySelectorAll('[data-email], [data-cemail]').forEach(cb => { cb.disabled = !email; });
+        anchor.append(m);
+        stOpen = m;
+    }
+    function stRefresh() { stClose(); stFill(el('nt-rows')); stFill(el('nt-crows')); updateRowDimming(); }
+
+    // ---- Destinations by printer, printers by destination --------------------
+    // A printer's notifications and channels, as a page-like object: this
+    // printer's (live), another's kept since it was open (ctxs), or one
+    // loaded for this (others). {rows: {rid: {to}}, custom: [{to}],
+    // dest_channels, keys: the notifications it shows}
+    const others = {};
+    const TIP_COUNT = 'How many of this printer\'s notifications go here. Add to all or remove from all of them at once; a new custom notification starts with the destinations on all of them.';
+    function chanTip(type) {
+        return { ntfy: 'The ntfy topic this printer\'s notifications go to.', email: 'Who gets this printer\'s emails: addresses separated by commas.',
+            telegram: 'Optional: another chat for this printer. Empty: the destination\'s own.', discord_dm: 'Optional: another user for this printer. Empty: the destination\'s own.' }[type] || '';
+    }
+    function pageOf(pid) {
+        if (!pid || pid === window.PUSHRAKER_PRINTER) {
+            return { live: true, name: state.name || el('nt-name').value, keys: shownKeys(),
+                to: k => toOf(k), setTo: (k, ids) => setTo(k, ids), chan };
+        }
+        const c = ctxs[pid] ? ctxs[pid].page : others[pid] && others[pid].page;
+        if (!c) return null;
+        const keys = Object.keys(c.rows || {}).concat((c.custom || []).map((x, i) => 'c:' + i));
+        const get = k => k.startsWith('c:') ? c.custom[Number(k.slice(2))] : c.rows[k];
+        return { live: false, name: printerName(pid), keys,
+            to: k => get(k).to || [],
+            setTo: (k, ids) => { const r = get(k); r.to = ids; r.enabled = ids.length > 0; markDirty(); },
+            chan: c.dest_channels || (c.dest_channels = {}) };
+    }
+    // Another printer's notifications, for the destination tab (standalone)
+    async function loadOthers() {
+        const me = window.PUSHRAKER_PRINTER;
+        if (!me) return;
+        for (const p of window.PUSHRAKER_PRINTERS || []) {
+            if (p.id === me || ctxs[p.id] || others[p.id]) continue;
+            try {
+                const data = await apiAt(p.id, '/server/pushraker/config');
+                const shown = new Set((data.meta.rows || []).filter(m => !m.hidden && !(m.group === 'spoolman' && !data.meta.spoolman)).map(m => m.id));
+                const rows = {};
+                Object.keys(data.rows || {}).forEach(rid => { if (shown.has(rid)) rows[rid] = { to: [...(data.rows[rid].to || [])], enabled: data.rows[rid].enabled, priority: data.rows[rid].priority, email: data.rows[rid].email }; });
+                const page = { rows, custom: JSON.parse(JSON.stringify(data.custom || [])), dest_channels: Object.assign({}, data.dest_channels || {}) };
+                others[p.id] = { data, page, saved: JSON.stringify(page) };
+            } catch (e) { /* offline: left out */ }
+        }
+        renderDestNav();
+        dpRender();
+    }
+    function countMenu(cell, pg, d) {
+        const n = pg.keys.filter(k => pg.to(k).includes(d.id)).length, m = pg.keys.length;
+        cell.innerHTML = `<span class="st-dd"><button type="button" class="st-btn">${!m ? 'None' : n === m ? 'All' : n ? `${n} of ${m}` : 'None'} ▾</button></span>`;
+        const dd = cell.firstChild;
+        dd.firstChild.onclick = e => {
+            e.stopPropagation();
+            const again = stOpen && stOpen.parentNode === dd;
+            stClose();
+            if (again) return;
+            const menu = document.createElement('div');
+            menu.className = 'st-menu';
+            const item = (text, fn, cls) => { const i = document.createElement('div'); i.className = 'mn-i' + (cls ? ' ' + cls : ''); i.textContent = text; i.onclick = ev => { ev.stopPropagation(); stClose(); fn(); }; menu.append(i); };
+            item(`Add to all ${m} notifications`, () => { pg.keys.forEach(k => { const ids = pg.to(k); if (!ids.includes(d.id)) pg.setTo(k, ids.concat(d.id)); }); afterBulk(); });
+            item(`Remove from all ${m}`, () => { pg.keys.forEach(k => pg.setTo(k, pg.to(k).filter(x => x !== d.id))); afterBulk(); });
+            if (pg.live) item('Choose…', () => showTab('stock'), 'mn-sel');
+            dd.append(menu);
+            stOpen = menu;
+        };
+    }
+    function afterBulk() { stRefresh(); dpRender(); renderDestNav(); markDirty(); }
+    function chanCell(cell, pg, d, placeholder) {
+        const label = (state.meta.channel_labels || {})[d.type];
+        if (!label) { cell.innerHTML = '<span class="dt-none">—</span>'; return; }
+        const inp = document.createElement('input');
+        inp.className = 'nt-input';
+        inp.placeholder = placeholder || label;
+        inp.value = pg.chan[d.id] || '';
+        inp.spellcheck = false;
+        inp.autocomplete = 'off';
+        inp.oninput = () => { pg.chan[d.id] = inp.value.trim(); markDirty(); renderDestNav(); };
+        cell.append(inp);
+    }
+    // Printer › General: each destination, how many notifications, channel
+    function gdRender() {
+        const t = el('gd-table');
+        if (!t || !state) return;
+        const live = liveDests(), pg = pageOf();
+        el('gd-wrap').hidden = !live.length;
+        if (t.contains(document.activeElement)) return;     // typing in it
+        t.innerHTML = `<thead><tr><th>Destination</th><th class="c">Notifications ${infoButton(TIP_COUNT)}</th><th class="ch">Channel ${infoButton('Where this printer\'s notifications go on each destination: the ntfy topic, the email recipients, the Telegram chat, the Discord user.')}</th></tr></thead><tbody></tbody>`;
+        live.forEach(d => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td>${esc(d.name)}</td><td class="c"></td><td></td>`;
+            countMenu(tr.children[1], pg, d);
+            chanCell(tr.children[2], pg, d);
+            t.tBodies[0].append(tr);
         });
+        wireTips(t);
+    }
+    // A destination's tab: each printer, how many notifications, channel
+    function dpRender() {
+        const t = el('dp-table'), d = curDest();
+        if (!t || !d || !state) return;
+        if (t.contains(document.activeElement)) return;
+        const label = (state.meta.channel_labels || {})[d.type];
+        const ids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => p.id) : [''];
+        t.innerHTML = `<thead><tr><th>Printer</th><th class="c">Notifications ${infoButton(TIP_COUNT)}</th>${label ? `<th class="ch">${esc(label)} ${infoButton(chanTip(d.type))}</th>` : '<th></th>'}</tr></thead><tbody></tbody>`;
+        ids.forEach(pid => {
+            const pg = pageOf(pid);
+            if (!pg) return;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td>${esc(pg.name)}</td><td class="c"></td><td></td>`;
+            countMenu(tr.children[1], pg, d);
+            chanCell(tr.children[2], pg, d);
+            t.tBodies[0].append(tr);
+        });
+        wireTips(t);
+    }
+    // Used by some notification on some printer (the dots)
+    function destUsed(id) {
+        const pids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => p.id) : [''];
+        return pids.some(pid => { const pg = pageOf(pid); return pg && pg.keys.some(k => pg.to(k).includes(id)); });
     }
 
     // The user guide, and the section of it for each push service
@@ -3511,8 +3750,6 @@
         switch (d.type) {
             case 'ntfy':
                 if (!has('server')) return 'Enter the ntfy server URL.';
-                if (!has('topic')) return 'Enter a topic.';
-                if (isPublic(d.server) && d.topic.length < 16) return 'On the public ntfy.sh server use a topic of at least 16 characters (Random creates one).';
                 if (d.auth !== 'none' && !t.secret && !(saved && d.auth === d._orig.auth)) return d.auth === 'token' ? 'Enter the access token.' : 'Enter the password.';
                 return '';
             case 'pushover':
@@ -3528,7 +3765,7 @@
                 if (!has('email_host')) return 'Enter the SMTP server.';
                 if (has('email_username') && !t.email_password && !d.has_email_password) return 'Enter the email password.';
                 if (!has('email_from')) return 'Enter the From address.';
-                return has('email_to') ? '' : 'Enter the To address.';
+                return '';
             case 'webhook': return t.webhook_url || d.has_webhook_url ? '' : 'Enter the webhook URL.';
         }
         return '';
@@ -3553,7 +3790,8 @@
         el('ds-type').value = d.type;
         setTypeTip(d.type);
         el('ds-name').value = d.name || '';
-        el('ds-enabled').checked = !!d.enabled;
+        // On wherever a notification sends to it (each printer's own)
+        el('ds-enabled').checked = true;
         el('ds-push').hidden = k !== 'push';
         el('ds-email').hidden = k !== 'email';
         el('ds-webhook').hidden = k !== 'webhook';
@@ -3613,6 +3851,7 @@
         updateEmail();
         updatePublicWarning();
         markChanged();
+        dpRender();
     }
     // The form back into the open destination
     function storeDest() {
@@ -3677,16 +3916,17 @@
             b.className = 'tb-tab' + (d._removed ? ' ds-gone' : '') + (here && d.id === curId ? ' on' : '');
             b.setAttribute('aria-selected', here && d.id === curId ? 'true' : 'false');
             const name = d.name || defaultDestName(d.type);
-            // Set up and on: green; set up but off: red
-            const dot = d._removed || destMissing(d) ? '' : d.enabled ? 'on' : 'off';
+            // Set up and some notification sends to it: green; set up,
+            // none does: amber; not set up: red
+            const dot = d._removed ? '' : destMissing(d) ? 'off' : destUsed(d.id) ? 'on' : 'idle';
             if (b.dataset.name !== name || b.dataset.dot !== String(dot)) {
                 b.dataset.name = name;
                 b.dataset.dot = String(dot);
                 b.textContent = name;
                 if (dot) {
                     const s = document.createElement('span');
-                    s.className = 'tb-dot' + (dot === 'off' ? ' off' : '');
-                    s.title = dot === 'off' ? 'Off' : 'On';
+                    s.className = 'tb-dot' + (dot === 'on' ? '' : ' ' + dot);
+                    s.title = dot === 'off' ? 'Not set up' : dot === 'idle' ? 'No notification goes here' : 'In use';
                     b.append(s);
                 }
             }
@@ -3855,6 +4095,9 @@
         el('nt-filament').querySelectorAll('input').forEach(i => { i.disabled = !data.meta.spoolman; });
         tplEdits = JSON.parse(JSON.stringify(data.templates || {}));
         customs = (data.custom || []).map(c => Object.assign({ _id: ++customSeq, _saved: c.name }, c));
+        chan = Object.assign({}, data.dest_channels || {});
+        // The other printers' (standalone): the destinations' dots and tabs
+        if (window.PUSHRAKER_PRINTER) setTimeout(loadOthers, 0);
         renderCustomRows();
         cmRefresh();
         renderTimeMethods();
@@ -3993,13 +4236,27 @@
             if (why && strict) { curId = d.id; loadDest(d); renderDestNav(); showTab('dest'); fail(`${d.name}: ${why}`); }
         });
         const rows = {};
+        const kindOf = {};
+        live.forEach(d => { kindOf[d.id] = destKind(d.type); });
         state.meta.rows.forEach(meta => {
-            if (!document.querySelector(`[data-enabled="${meta.id}"]`)) return;
+            if (!el('nt-rows').querySelector(`tr[data-row="${meta.id}"]`)) return;
+            const to = toOf(meta.id).filter(x => kindOf[x]);
             rows[meta.id] = {
-                enabled: document.querySelector(`[data-enabled="${meta.id}"]`).checked,
+                enabled: to.length > 0,
                 priority: state.rows[meta.id].priority,
-                email: document.querySelector(`[data-email="${meta.id}"]`).checked
+                email: to.some(x => kindOf[x] === 'email'),
+                to
             };
+        });
+        // A destination a notification goes to needs this printer's topic
+        // (ntfy) or recipients (email)
+        live.forEach(d => {
+            if (!['ntfy', 'email'].includes(d.type) || !strict) return;
+            const used = shownKeys().some(k => toOf(k).includes(d.id));
+            if (used && !String(chan[d.id] || '').trim()) {
+                showTab('general');
+                fail(`${d.name}: ${(state.meta.channel_labels || {})[d.type] || 'Channel'} for ${state.name || 'this printer'} is missing.`);
+            }
         });
         // Each notification's template: the whole of an edited one (what
         // equals the default is dropped on save), null for the default
@@ -4010,6 +4267,7 @@
         const payload = {
             enabled,
             destinations: live.map(destPayload),
+            dest_channels: Object.assign({}, chan),
             ...(el('nt-addr-field').style.display !== 'none' ? { _address: el('nt-addr').value.trim() } : {}),
             name: el('nt-name').value.trim() || state.meta.default_name || 'Printer',
             camera: el('nt-camera').value,
@@ -4196,6 +4454,15 @@
         } else {
             render(data);
             queued = [];
+            // Changed from a destination's tab before it was opened
+            const o = others[id];
+            delete others[id];
+            if (o && JSON.stringify(o.page) !== o.saved) {
+                Object.entries(o.page.rows).forEach(([rid, r]) => { if (state.rows[rid]) state.rows[rid].to = r.to; });
+                (o.page.custom || []).forEach((c, i) => { if (customs[i]) customs[i].to = c.to; });
+                chan = Object.assign({}, o.page.dest_channels);
+                stRefresh();
+            }
         }
         // The destinations are every printer's: as they are on the page
         dests = live;
@@ -4247,6 +4514,11 @@
             const p = Object.assign({}, c.page, { destinations: payload.destinations });
             if (c.queued.length || JSON.stringify(p) !== c.saved) jobs.push({ id, payload: p, queued: c.queued });
         }
+        // Printers changed from a destination's tab without being opened
+        for (const [id, o] of Object.entries(others)) {
+            if (gone.has(id) || ctxs[id] || JSON.stringify(o.page) === o.saved) continue;
+            jobs.push({ id, payload: Object.assign({}, o.page, { destinations: payload.destinations }), queued: [] });
+        }
         if (!home && !jobs.length) return;
         if (home && !await H.ready(showError)) return;
         const many = jobs.length > 1 || home;
@@ -4295,7 +4567,7 @@
                 }
                 (data.notes || []).forEach(say);
                 if (job.id === me) render(data);
-                else delete ctxs[job.id];
+                else { delete ctxs[job.id]; delete others[job.id]; }
                 if (job.queued.length) {
                     const left = await runQueued(say, job.id, job.queued);
                     ok = ok && left;
@@ -4808,8 +5080,11 @@
         delete n.topic;
         const box = q => document.querySelector(q);
         const row = state.rows[key] || {};
-        n.enabled = box(`[data-enabled="${key}"]`) ? box(`[data-enabled="${key}"]`).checked : !!row.enabled;
-        n.email = box(`[data-email="${key}"]`) ? box(`[data-email="${key}"]`).checked : !!row.email;
+        // A file carries push and email on or off (destinations are each
+        // install's own)
+        const ids = toOf(key);
+        n.enabled = liveDests().some(d => ids.includes(d.id) && destKind(d.type) === 'push');
+        n.email = liveDests().some(d => ids.includes(d.id) && destKind(d.type) === 'email');
         n.priority = editing.priority || row.priority || 'default';
         const page = collect(false);
         ((state.meta.row_options || {})[key] || []).forEach(o => { n[o] = page[o]; });
@@ -4831,7 +5106,10 @@
         const t = (was.templates || {})[key];
         const n = t ? diffFromDefault(key, t) : {};
         delete n.topic;
-        n.enabled = !!row.enabled; n.email = !!row.email; n.priority = row.priority || 'default';
+        const ids = Array.isArray(row.to) ? row.to : derivedTo(row, key);
+        n.enabled = liveDests().some(d => ids.includes(d.id) && destKind(d.type) === 'push');
+        n.email = liveDests().some(d => ids.includes(d.id) && destKind(d.type) === 'email');
+        n.priority = row.priority || 'default';
         ((state.meta.row_options || {})[key] || []).forEach(o => { n[o] = was[o]; });
         return canon(n) !== canon(f.notification);
     }
@@ -5001,6 +5279,9 @@
         for (const [id, c] of Object.entries(ctxs)) {
             if (c.queued.length || JSON.stringify(Object.assign({}, c.page, { destinations: page.destinations })) !== c.saved) out.push(id);
         }
+        for (const [id, o] of Object.entries(others)) {
+            if (!ctxs[id] && JSON.stringify(o.page) !== o.saved) out.push(id);
+        }
         return out;
     }
     const markDirty = () => {
@@ -5048,6 +5329,7 @@
         if (!dirty() || !(await confirmDiscard())) return;
         queued = [];
         for (const k of Object.keys(ctxs)) delete ctxs[k];
+        for (const k of Object.keys(others)) delete others[k];
         if (window.PushrakerHome) window.PushrakerHome.discard();
         render(savedState || state);
         drawHooks(); if (pxLoaded) pxRender(pxLast);

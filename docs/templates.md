@@ -79,6 +79,8 @@ Set under **Image** in the editor, or by the template itself:
 | `topic` | ntfy: another topic. Telegram: a topic of the chat, by its ID |
 | `timezone` | e.g. `"Europe/Warsaw"`, for that notification's ETA |
 | `card` | `false`: no [status card](destinations.md#status-card) |
+| `destinations` | Only these, by name: `["ntfy", "Email"]` |
+| `skip` | All but these, by name: `["ntfy 2"]` |
 
 <img width="340" alt="A pause written into the print job, sent at the highest priority, in the ntfy app" src="screenshots/ntfy-paused-by-print-job.png" /><br>
 <sub>Paused by the print job, at max priority</sub>

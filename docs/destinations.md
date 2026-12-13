@@ -3,12 +3,25 @@
 Where notifications go: push services, email accounts and webhooks. Add as
 many as you like under **Destinations**, in any mix.
 
-- Each has its own tab: **Type**, **Name**, **Send to this destination**,
-  and that service's settings.
-- **Push** on a notification sends it to every push destination that's on;
-  **Email** to every email destination. Webhooks get everything.
+- Each has its own tab: **Type**, **Name**, and that service's settings.
 - **Send Test** on a tab tests that one.
 - Every printer shares them (standalone).
+- The dot by each: green, notifications go there; amber, none do yet; red,
+  not set up.
+
+## Which notifications go where
+
+- **Destinations ▾** on each notification: tick where it goes. With one
+  destination, it's a checkbox under its name.
+- A printer's **General › Destinations**, and a destination's
+  **Printers**, show how many notifications go there: **All**, **5 of 18**,
+  **None**. Its menu adds the destination to all of that printer's
+  notifications, or removes it from all of them.
+- A new custom notification starts with the destinations that are on all
+  of them.
+- **Channel**, per printer: the ntfy topic and the email recipients
+  (required), or another Telegram chat or Discord user (optional).
+- A template can choose too: [Priority, topic, image](templates.md#priority-topic-image).
 
 ## Choosing a service
 
@@ -32,7 +45,7 @@ many as you like under **Destinations**, in any mix.
 1. Add a destination of type **ntfy**.
 2. **Server URL:** your server (e.g. `http://192.168.1.10:8080`), or
    **Use public server** for ntfy.sh.
-3. **Topic:** keep `printer`, or enter or generate another.
+3. **Topic:** each printer's, under its **General › Destinations**.
 4. On your own server, choose **Authentication**: none, an access token
    (`tk_...`), or username and password.
 5. Subscribe to the topic in the
@@ -40,7 +53,7 @@ many as you like under **Destinations**, in any mix.
 
 ⚠️ **The public server is public.** Anyone with the topic name can read
 your notifications, pictures and file names included. Use it for testing,
-with a long topic (**Random** makes one; under 16 characters is refused).
+with a long topic (under 16 characters is refused).
 For everyday use, [host your own](#ntfy-server).
 
 **Pictures on your own server** need attachments turned on: `base-url`
@@ -182,7 +195,9 @@ members (server name > **Privacy Settings**).
 
 ## Email
 
-Any email account works, through its SMTP server. Up to 5 addresses.
+Any email account works, through its SMTP server. The recipients are each
+printer's, under its **General › Destinations**: up to 5 addresses,
+separated by commas.
 
 <img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
 <sub>Not enough filament, by email</sub>
