@@ -15,4 +15,5 @@ While the `architecture` branch is a test build: regenerate the catalogue
 with `python3 tools/catalog.py --ref architecture` (plain `catalog.py`
 drops the ref, and test builds then download harnesses from main, where
 they don't match). Before merging to main: regenerate without `--ref`,
-and set the version back (no `+arch1`).
+set the version back (no `+arch1`), and set the U1 fault texts
+workflow's default base (`.github/workflows/u1-fault-texts.yml`) to main.
