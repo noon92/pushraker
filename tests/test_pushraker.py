@@ -1250,6 +1250,10 @@ def ace_plugin(c):
     mod = extensions.REGISTRY.module("ace")
     if mod not in c.printer.mmu_mods:
         c.printer.mmu_mods.append(mod)
+    c.printer.rows_unavailable = tuple(
+        r for r in c.printer.rows_unavailable if r != "slot_empty")
+    if c.store is not None:
+        c.store.unavailable = tuple(c.printer.rows_unavailable)
 
 
 ACE_PTC = {
@@ -6055,6 +6059,11 @@ async def test_dave_printers():
         p = pn.printers.detect(fx(fixture))
         check(f"{fixture}: {model}", p.model(host) == model,
               (p.name, p.model(host)))
+    u1 = pn.printers.detect([o for o in fx("snapmaker-u1") if o != "ace"])
+    check("U1 without multiACE: no Spool in MMU ran out; filament loaded "
+          "and unloaded stay", "slot_empty" in u1.rows_unavailable
+          and "filament_change" not in u1.rows_unavailable,
+          u1.rows_unavailable)
     c5 = pn.printers.detect(fx("flashforge-creator5-zmod"))
     check("Creator 5: four toolheads, its chamber heater",
           c5.extruders == ["extruder", "extruder1", "extruder2",

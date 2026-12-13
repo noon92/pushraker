@@ -2,9 +2,13 @@
 
 ✅ yes · ➖ with the hardware or add-on named · ❌ no
 
-- **Tested:** Snapmaker U1, Creality Hi, Qidi Q2, Flashforge AD5X and
-  Creator 5 (on Zmod or Kiln OS), FLSUN T1.
-- **Other Klipper:** any other printer with Klipper and Moonraker.
+Each printer's page:
+[Snapmaker U1](printers/snapmaker-u1.md) ·
+[Creality Hi](printers/creality-hi.md) ·
+[Qidi Q2](printers/qidi-q2.md) ·
+[Flashforge AD5X, Creator 5](printers/flashforge.md) (on Zmod or Kiln OS) ·
+[FLSUN T1](printers/flsun-t1.md) ·
+[other Klipper printers](printers/other-klipper.md)
 
 | | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge | FLSUN T1 | Other Klipper |
 |---|---|---|---|---|---|---|
@@ -61,5 +65,4 @@ Everything works both ways, except:
 - **Creality Hi camera:** standalone takes it from the live view, and
   downloads a library for that (about 50 MB) with the first Hi.
 
-Installing: [on the printer](install-on-printer.md) ·
-[standalone](install-standalone.md)
+[Installation](installation.md)

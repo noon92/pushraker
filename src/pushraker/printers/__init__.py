@@ -195,6 +195,11 @@ class Printer:
                     fields[obj] = list(dict.fromkeys(
                         list(fields.get(obj, [])) + list(f)))
             self.status_fields = fields
+        # Spool in MMU ran out: multiACE's (plugins/ace), so only with it
+        if self.ace_mod is None and \
+                "slot_empty" not in self.rows_unavailable:
+            self.rows_unavailable = tuple(self.rows_unavailable) + (
+                "slot_empty",)
         # A filament dryer (pushraker.dryers): its rows only with one
         if not dryers.find(self.objects):
             self.rows_unavailable = tuple(self.rows_unavailable) + tuple(

@@ -14,6 +14,7 @@ import asyncio
 import itertools
 import logging
 import os
+import secrets
 import urllib.parse
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 
@@ -35,6 +36,9 @@ class RpcError(Exception):
         self.code = code
 
 
+AGENT = "pushraker"
+
+
 class MoonrakerClient:
     """One printer's Moonraker. `url`: its address (http://printer:7125,
     or http://printer with Moonraker behind nginx). `api_key`: when
@@ -51,6 +55,8 @@ class MoonrakerClient:
         self.username = username
         self.password = password
         self._token = ""
+        # The name Moonraker knows this connection by
+        self.agent = AGENT
         self._session = session
         self._own_session = session is None
         self._ws: Optional[aiohttp.ClientWebSocketResponse] = None
@@ -158,12 +164,31 @@ class MoonrakerClient:
                     worker = asyncio.ensure_future(self._work(self._queue))
                     reader = asyncio.ensure_future(self._read(ws))
                     try:
-                        await self.call("server.connection.identify", {
-                            "client_name": "pushraker",
+                        ident = {
                             "version": __version__, "type": "agent",
                             "url": "https://github.com/noon92/pushraker",
                             **({"api_key": self.api_key}
-                               if self.api_key else {})})
+                               if self.api_key else {})}
+                        try:
+                            await self.call("server.connection.identify",
+                                            {"client_name": self.agent,
+                                             **ident})
+                        except RpcError as e:
+                            if "already" not in str(e).lower():
+                                raise
+                            # Another pushraker watches this printer too
+                            # (one on the printer, or a second standalone):
+                            # Moonraker allows one agent per name, so this
+                            # one takes a name of its own. Programs that
+                            # ask for "pushraker" (HelixScreen) reach the
+                            # first.
+                            self.agent = AGENT + "-" + secrets.token_hex(3)
+                            log.info("[pushraker] %s: another pushraker is "
+                                     "connected; joining as %s", self.url,
+                                     self.agent)
+                            await self.call("server.connection.identify",
+                                            {"client_name": self.agent,
+                                             **ident})
                         for name in self.remote:
                             try:
                                 await self.call(

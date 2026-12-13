@@ -73,7 +73,7 @@
    "files": {
     "__init__.py": "acc20f135157291c1680300b297ac10425861113b2c309c483f330e0ba249ee3",
     "api_check.py": "3b8a68d9803c56d8e17453b79d5276e2d20af0c2dbd531c432e385e864169230",
-    "client.py": "793e7e73b037e1a56a0cca8943c2adcbbd31806e7a6caa82eb4a6babd5b54b90",
+    "client.py": "8d2cdd9076a8c0ea4d2046b36b42a5edc1d9405c912d654560c71317e872ba6f",
     "diagnostics.py": "c09a7d2f2abe2a5e4441c28eec82482644da94423aff9031cda260653604cc60",
     "harness.json": "743420e101da1696f822e242e3be5a2a1ce5194bbadcd66f0ed367460c9f01c3",
     "pushraker.cfg": "160ed54c2b208e452f5305c18072c93adcb6c0ab5e3da339ee9e35efba645ed6",
@@ -83,7 +83,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 82561
+   "size": 83848
   },
   {
    "connector": "moonraker",
@@ -211,10 +211,10 @@
    "url": "https://github.com/moggieuk/Happy-Hare"
   },
   {
-   "description": "pushraker's settings on the printer's screen, for printers with HelixScreen. Added from the printer's General tab.",
+   "description": "pushraker's settings on the printer's screen, for printers with HelixScreen.",
    "files": {
     "__init__.py": "9cce6223c7c6103e9cff7a7c15198b41215a4b091d6fe991d877ad1a2ef21f16",
-    "plugin.json": "60be7d05dcde127948b400c08ab95f5a8660d603e948811c6159cba4117cf349",
+    "plugin.json": "6bfd4da33589a0b65d7326c2f64d2e19137ec162c949af70645bd0a94dae4f9d",
     "screen/main.lua": "b4537d958f2ef4808eb8f34885a87e708d062fcfd8cd3617a88b5350581f2813",
     "screen/manifest.json": "12b5f2799a64b46854b703839f82e1d84c07bb45bcaf2557de5c2a0c44e60e17",
     "screen/ui/pushraker__choose.xml": "3a35e966044a466b26b03fe997f0e23e759dab299f9d17d780b02ec284437a13",
@@ -222,11 +222,12 @@
     "screen/ui/pushraker__tile.xml": "9a5efda24a5550502e61b8d1f440b0ea2273c37e3fa7a510dc3b8cc1392e99ed"
    },
    "id": "helixscreen",
+   "installed_note": "In printer settings, click Add to HelixScreen",
    "kind": "plugin",
    "match": {},
    "name": "HelixScreen",
    "rows": [],
-   "size": 23165,
+   "size": 23196,
    "url": "https://github.com/prestonbrown/helixscreen"
   }
  ],

@@ -21,9 +21,12 @@ notifications too.
 
 ## Install
 
-- **On the printer:** [Snapmaker U1](docs/install-snapmaker-u1.md) ·
-  [Creality Hi](docs/install-creality-hi.md) ·
-  [other Klipper printers](docs/install-other-printers.md)
+- **On the printer:** [Snapmaker U1](docs/printers/snapmaker-u1.md) ·
+  [Creality Hi](docs/printers/creality-hi.md) ·
+  [Qidi Q2](docs/printers/qidi-q2.md) ·
+  [Flashforge](docs/printers/flashforge.md) ·
+  [FLSUN T1](docs/printers/flsun-t1.md) ·
+  [other Klipper printers](docs/printers/other-klipper.md)
 - **Standalone**, on a Raspberry Pi, a NAS or any always-on computer:
   [Installing standalone](docs/install-standalone.md)
 
