@@ -2981,7 +2981,8 @@ async def test_discovered_cameras():
               "Camera (port 8080)" in cams and "case" in cams, sorted(cams))
         check("...but not again when Moonraker has the same address",
               "Camera (/webcam/)" not in cams, sorted(cams))
-        check("...and never chosen for the user", c.settings["camera"] == "")
+        check("...and never chosen for the user: Moonraker's own camera is",
+              c.settings["camera"] == "case", c.settings["camera"])
         check("the notifications see it too",
               "Camera (port 8080)" in c.env.cameras)
     finally:

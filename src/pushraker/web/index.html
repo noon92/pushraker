@@ -33,12 +33,11 @@
     .btn-secondary:hover:not(:disabled) { background: #666; }
     .pr-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; position: sticky; bottom: 0; background: var(--bg); padding: 12px 10px; }
     .pr-status { font-size: 13px; color: var(--muted); }
-    /* Save & Apply is a group of its own: a gap from Cancel and Send Test
-       (on a phone: one line, those two at the left, it at the right) */
-    .btn-save { background: #2e7d32; color: #fff; margin-left: 40px; }
+    /* Save & Apply, a little gap, then Discard changes */
+    .btn-save { background: #2e7d32; color: #fff; margin-left: 0; }
     @media (max-width: 600px) {
         .btn-save { white-space: nowrap; }
-        .pr-actions .pr-save-wrap { margin-right: auto; }
+        .pr-actions .pr-save-wrap { margin-right: 0; }
         .pr-actions .btn { padding: 8px 9px; font-size: 12px; }
         .pr-actions:has(.pr-safe.on) { padding-bottom: 12px; }
         .pr-actions:has(.pr-safe.on) .pr-status { margin-top: 16px; }
@@ -49,7 +48,7 @@
     .btn-save:hover:not(:disabled) { background: #388e3c; }
     /* The note hangs under Save & Apply without moving it: the buttons
        stay on one line, tops level */
-    .pr-save-wrap { position: relative; display: inline-flex; margin-right: 30px; }
+    .pr-save-wrap { position: relative; display: inline-flex; margin-right: 0; }
     .pr-save-wrap .btn-save { margin-left: 0; }
     .pr-safe { display: none; position: absolute; top: 100%; left: 0; margin-top: 3px; font-size: 11px; color: var(--success); white-space: nowrap; }
     .pr-safe.on { display: block; }
@@ -196,6 +195,9 @@
        own box is taller, a ? in a label makes it taller); the notifications
        table keeps its compact ones */
     input.nt-input:not([type=checkbox]):not([type=radio]), select.nt-input { height: 36px; line-height: 16px; box-sizing: border-box; }
+    /* A drop-down's text centred by the browser in the same height: a fixed
+       line height clipped the tails of letters like p and g */
+    select.nt-input { padding-top: 0; padding-bottom: 0; line-height: normal; }
     .nt-table .nt-input { height: auto; line-height: normal; }
     .nt-field > label { min-height: 17px; line-height: 17px; }
     .nt-field > label .nt-i { top: 0; vertical-align: top; }
@@ -281,9 +283,10 @@
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
     .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
     .ds-gone-note .btn-undo { margin-left: 10px; }
-    /* A setting to look at: a brief glow (the first visit's Enable notifications) */
-    @keyframes pr-flash { 0%, 50%, 100% { box-shadow: 0 0 0 0 transparent; } 25%, 75% { box-shadow: 0 0 0 4px var(--accent); } }
-    .pr-flash { animation: pr-flash 1.6s ease-in-out 2; border-radius: 6px; }
+    /* A setting to look at: three brief glows (Enable notifications while
+       it's off, Add printer once a found printer is picked) */
+    @keyframes pr-flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px var(--accent); } }
+    .pr-flash { animation: pr-flash 0.8s ease-in-out 3; border-radius: 6px; }
     .nt-unit { align-items: center; }
     .nt-unit .nt-input { width: 80px; flex: none; }
     .nt-unit span { color: var(--muted); font-size: 13px; }
@@ -1923,8 +1926,20 @@
         pxRender(pxLast);
     };
     window.addEventListener('resize', fitTabs);
-    // A printer's first visit: Enable notifications glows, if it's off
+    // Entering a printer's settings with notifications off: its General
+    // tab, with Enable notifications glowing (every time, not only the
+    // first)
     let flashEnable = false;
+    function glowEnable() {
+        if (el('nt-enabled').checked) return;
+        showTab('general');
+        const lab = el('nt-enabled').closest('label');
+        lab.scrollIntoView({ block: 'center' });
+        lab.classList.remove('pr-flash');
+        void lab.offsetWidth;
+        lab.classList.add('pr-flash');
+        lab.addEventListener('animationend', () => lab.classList.remove('pr-flash'), { once: true });
+    }
     (() => {
         let first = 'general', fresh = false;
         try {
@@ -1943,7 +1958,7 @@
         showTab(first);
         if (first === 'plugins') loadPlugins();
         // The glow waits for the settings: only when notifications are off
-        flashEnable = fresh;
+        flashEnable = true;
     })();
 
     // The big guide cards: Stock notifications', until anything on that
@@ -3679,12 +3694,7 @@
         el('nt-enabled').checked = data.enabled;
         if (flashEnable) {
             flashEnable = false;
-            if (!data.enabled) {
-                const lab = el('nt-enabled').closest('label');
-                lab.scrollIntoView({ block: 'center' });
-                lab.classList.add('pr-flash');
-                lab.addEventListener('animationend', () => lab.classList.remove('pr-flash'), { once: true });
-            }
+            glowEnable();
         }
         // The destinations: each its own copy; the form shows one at a time
         // Standalone: this printer's address (the host's, saved there)
@@ -4094,6 +4104,7 @@
         hxLoad();
         const tab = toTab || (kept ? kept.tab : (document.querySelector('.tb-tab.on[data-tab]') || { dataset: { tab: 'general' } }).dataset.tab);
         showTab(tab === 'dest' && !dests.length ? 'general' : tab);
+        if (!toTab) glowEnable();
         markDirty();
         switching = false;
     }
@@ -4222,7 +4233,7 @@
             try { payload = collect(true); } catch (e) { showError(e.message); return; }
         }
         busy(true, 'Sending a test notification…');
-        runStart('Send Test', 'Sending a test notification (this can take up to a minute per destination)…');
+        runStart('Send Test', 'Sending a test notification (this can take up to a minute)…');
         const failed = 'Test failed.' + guideLink('troubleshooting', 'Troubleshooting');
         try {
             const data = await api('/server/pushraker/test', 'POST', payload);
