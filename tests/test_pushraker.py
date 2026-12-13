@@ -6089,6 +6089,27 @@ async def test_dave_printers():
           "and unloaded stay", "slot_empty" in u1.rows_unavailable
           and "filament_change" not in u1.rows_unavailable,
           u1.rows_unavailable)
+    # The U1 on the printer: every address, Tailscale's too (Moonraker
+    # lists only wlan0 there)
+    import subprocess as sp
+    real_run = sp.run
+
+    class R:
+        stdout = json.dumps([
+            {"ifname": "lo", "addr_info": [{"local": "127.0.0.1"}]},
+            {"ifname": "eth0", "addr_info": [{"local": "192.168.0.215"}]},
+            {"ifname": "wlan0", "addr_info": [{"local": "192.168.0.214"}]},
+            {"ifname": "tailscale0", "addr_info": [{"local": "100.64.1.2"}]},
+        ]).encode()
+    sp.run = lambda *a, **k: R()
+    try:
+        got = pn.printers.detect(fx("snapmaker-u1")).own_addresses()
+    finally:
+        sp.run = real_run
+    check("U1 on the printer: its own addresses, Tailscale's included",
+          got == [{"name": "eth0", "address": "192.168.0.215"},
+                  {"name": "wlan0", "address": "192.168.0.214"},
+                  {"name": "tailscale0", "address": "100.64.1.2"}], got)
     c5 = pn.printers.detect(fx("flashforge-creator5-zmod"))
     check("Creator 5: four toolheads, its chamber heater",
           c5.extruders == ["extruder", "extruder1", "extruder2",

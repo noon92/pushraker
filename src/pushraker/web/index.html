@@ -3221,6 +3221,17 @@
                 }
             }
         } catch (e) { /* the browser's address is still offered */ }
+        // On the printer: the addresses Moonraker leaves out (Tailscale's),
+        // read by the printer's own pushraker
+        for (const a of (state && state.meta && state.meta.own_addresses) || []) {
+            if (profilePage) {
+                const url = profileUrl(a.address);
+                out.push({ url, html: `${esc(a.name)}: <code>${esc(shown(url))}</code>` });
+                continue;
+            }
+            const at = a.address + (port && port !== 80 ? ':' + port : '');
+            out.push({ url: 'http://' + at, html: `${esc(a.name)}: <code>${esc(at)}</code>` });
+        }
         // An interface with the browser's own address: listed once
         const seen = new Set();
         fillChoices = out.filter(c => !seen.has(shown(c.url)) && seen.add(shown(c.url)));
