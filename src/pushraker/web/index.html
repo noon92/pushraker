@@ -198,6 +198,13 @@
     .nt-input { width: 100%; background: var(--item); border: 1px solid #555; border-radius: 6px; padding: 9px 10px; color: var(--text); font-size: 13px; font-family: monospace; }
     .nt-input:focus { outline: none; border-color: var(--accent); }
     select.nt-input { font-family: inherit; cursor: pointer; }
+    /* Text boxes and drop-downs the same height side by side (a drop-down's
+       own box is taller, a ? in a label makes it taller); the notifications
+       table keeps its compact ones */
+    input.nt-input:not([type=checkbox]):not([type=radio]), select.nt-input { height: 36px; line-height: 16px; box-sizing: border-box; }
+    .nt-table .nt-input { height: auto; line-height: normal; }
+    .nt-field > label { min-height: 17px; line-height: 17px; }
+    .nt-field > label .nt-i { top: 0; vertical-align: top; }
     .nt-secret { display: flex; gap: 6px; }
     .nt-secret .btn { min-height: 0; padding: 0 12px; }
     .nt-table-wrap { overflow-x: auto; margin-bottom: 12px; }
@@ -1894,6 +1901,8 @@
     };
     el('tb-navin').addEventListener('scroll', tabEdges);
     window.addEventListener('resize', () => { tabEdges(); fitTabs(); });
+    // A printer's first visit: Enable notifications glows, if it's off
+    let flashEnable = false;
     (() => {
         let first = 'general', fresh = false;
         try {
@@ -1911,12 +1920,8 @@
         if (first === 'hm-plugins' && window.PushrakerHome) window.PushrakerHome.loadPlugins();
         showTab(first);
         if (first === 'plugins') loadPlugins();
-        if (fresh) {
-            const lab = el('nt-enabled').closest('label');
-            lab.scrollIntoView({ block: 'center' });
-            lab.classList.add('pr-flash');
-            lab.addEventListener('animationend', () => lab.classList.remove('pr-flash'), { once: true });
-        }
+        // The glow waits for the settings: only when notifications are off
+        flashEnable = fresh;
     })();
 
     // The big guide cards: Stock notifications', until anything on that
@@ -3634,6 +3639,15 @@
         }
         document.querySelectorAll('.ab-pname').forEach(x => { x.textContent = data.name || 'this printer'; });
         el('nt-enabled').checked = data.enabled;
+        if (flashEnable) {
+            flashEnable = false;
+            if (!data.enabled) {
+                const lab = el('nt-enabled').closest('label');
+                lab.scrollIntoView({ block: 'center' });
+                lab.classList.add('pr-flash');
+                lab.addEventListener('animationend', () => lab.classList.remove('pr-flash'), { once: true });
+            }
+        }
         // The destinations: each its own copy; the form shows one at a time
         // Standalone: this printer's address (the host's, saved there)
         const me = Array.isArray(window.PUSHRAKER_PRINTERS) && window.PUSHRAKER_PRINTERS.find(x => x.id === window.PUSHRAKER_PRINTER);
