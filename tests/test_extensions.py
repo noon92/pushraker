@@ -158,6 +158,16 @@ def run_tests():
         check("...a release links main's", ex.docs_links(link) == link)
     finally:
         ex.catalog_ref = real
+    # Installed extensions are readable by everyone (Klipper reads the
+    # connector's macro file as another user than the installer)
+    import stat, tempfile as _tf
+    with _tf.TemporaryDirectory() as d:
+        r2 = ex.Registry(d, dev=False)
+        r2._write(os.path.join(d, "moonraker"), {"pushraker.cfg": b"x",
+                                                  "sub/a.py": b"y"})
+        mode = stat.S_IMODE(os.stat(os.path.join(d, "moonraker")).st_mode)
+        check("an installed extension's folder is readable by everyone "
+              "(0755, not mkdtemp's 0700)", mode & 0o055 == 0o055, oct(mode))
     check("a plain printer needs nothing",
           reg.wanted(["print_stats", "extruder"]) == [])
     check("paths_any only counts on the printer itself",

@@ -462,6 +462,10 @@ class Registry:
         os.makedirs(parent, exist_ok=True)
         tmp = tempfile.mkdtemp(prefix=".part-", dir=parent)
         try:
+            # mkdtemp makes it owner-only (0700): readable by everyone, as
+            # any installed package is, or Klipper (often another user than
+            # the installer) can't open the macro file inside
+            os.chmod(tmp, 0o755)
             for name, data in files.items():
                 path = os.path.join(tmp, name)
                 os.makedirs(os.path.dirname(path), exist_ok=True)
