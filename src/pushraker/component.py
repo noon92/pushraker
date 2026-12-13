@@ -1117,6 +1117,8 @@ class PushNotifications:
         self._hooks_warned = False
         # Mainsail's sidebar link as last applied (None: not yet)
         self._sidebar_want: Optional[bool] = None
+        # Download diagnostics: how far along (0 to 100)
+        self._diag_percent = 0
         # Standalone: this printer's page on the machine pushraker runs on,
         # for the sidebar link (set by the host; "" until the pushraker
         # address is set)
@@ -2213,6 +2215,9 @@ class PushNotifications:
         Klipper's state, the last printed file and an API check, scrubbed,
         in one .zip (the Moonraker connector's diagnostics.py), for the
         page to download. Never sent anywhere by pushraker."""
+        if web_request.get_args().get("action") == "progress":
+            # How far along a download in progress is (the page's bar)
+            return {"percent": self._diag_percent}
         client = getattr(self.server, "client", None)
         mod = extensions.REGISTRY.module(CONNECTOR)
         if client is None or mod is None:
@@ -2235,10 +2240,14 @@ class PushNotifications:
                 sorted(self.printer.missing_rows()),
             "settings": cfgmod.backup(s, __version__, "")["settings"]
             if s else None}
+        self._diag_percent = 0
+
+        def progress(pct: int) -> None:
+            self._diag_percent = pct
         try:
             name, data = await diag.collect(
                 client, extra, __version__, self.name,
-                self.eventloop.run_in_thread)
+                self.eventloop.run_in_thread, progress)
         except Exception as e:
             logging.exception("[pushraker] diagnostics")
             raise self.server.error(f"Diagnostics failed: {e}", 500)

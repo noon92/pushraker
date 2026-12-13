@@ -762,6 +762,9 @@ class Registry:
                 "installed": self.installed(ext_id),
                 "loaded": ext_id in self._modules,
                 "needed": matches(man, objects, on_printer),
+                # Says which hardware it's for (its manifest's "match"):
+                # the page won't install it where no printer has that
+                "matchable": bool(man.get("match")),
                 "error": self._failed.get(ext_id),
                 "size": man.get("size"),
                 "printer_changes": list(man.get("printer_changes") or []),
