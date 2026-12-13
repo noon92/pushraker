@@ -8391,9 +8391,11 @@ class PushNotifications:
                 logging.warning("[pushraker] power-loss file "
                                 "unreadable: %s", e)
         if not filename and not self._on_printer:
-            # Standalone, the record isn't reachable (outside Moonraker's
-            # folders): the print job Moonraker's history last started
-            filename = await self._last_job_file()
+            # Standalone: a record in Moonraker's config folder through its
+            # file API; otherwise the print job its history last started
+            filename = await self._remote_pl_file()
+            if not filename:
+                filename = await self._last_job_file()
         self._pl_file = filename
         details = "Print interrupted by power loss. " \
             "Resume is available on the touchscreen."
@@ -8401,6 +8403,27 @@ class PushNotifications:
                          f"{shown(filename)}\n{details}" if filename else details,
                          camera_wait=PL_CAMERA_WAIT,
                          event={"file": shown(filename)})
+
+    async def _remote_pl_file(self) -> str:
+        """Standalone: the power-loss record's file, for records kept in
+        Moonraker's config folder (read through its file API)."""
+        client = getattr(self.server, "client", None)
+        if client is None or self.printer is None:
+            return ""
+        marker = "/printer_data/config/"
+        for p in self.printer.power_loss_env_paths:
+            if marker not in p:
+                continue
+            rel = p.split(marker, 1)[1]
+            try:
+                status, text = await client.fetch(
+                    "/server/files/config/" + rel)
+                if status == 200:
+                    return os.path.basename(
+                        json.loads(text).get("file_path") or "")
+            except Exception as e:
+                logging.info("[pushraker] power-loss record: %s", e)
+        return ""
 
     async def _last_job_file(self) -> str:
         """The file of the print job Moonraker's history started last."""
