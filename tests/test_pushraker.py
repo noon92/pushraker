@@ -3091,8 +3091,8 @@ async def test_notification_files():
         whole = (await call("notification", via="download", notification=dict(
             custom, notification=dict(first["custom"]))))["file"]
         check("an exported custom one is complete: every setting but its "
-              "name and topic", set(whole["notification"]) == set(
-                  pn.cfgmod.CUSTOM_DEFAULT) - {"topic"}, whole["notification"])
+              "name, topic and destinations", set(whole["notification"]) == set(
+                  pn.cfgmod.CUSTOM_DEFAULT) - {"topic", "to"}, whole["notification"])
         again = await call("notification_import", file=whole)
         whole2 = (await call("notification", via="download",
                              notification=dict(custom, notification=dict(

@@ -138,6 +138,12 @@ def check(paths: Sequence[str], printer: str, objects: Sequence[str],
         if root not in OWN_ROOTS:
             continue
         n = norm(path)
+        if root == "pushraker" and not any(
+                k.startswith(f"pushraker.{n.split('.')[1] if '.' in n else ''}")
+                for k in vmap):
+            # pushraker.<notification>.*: one per stock and custom
+            # notification, so not in values_map
+            continue
         ks = _covered(n, vmap)
         if not ks:
             unknown.append(path)
