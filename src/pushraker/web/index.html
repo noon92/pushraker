@@ -300,7 +300,9 @@
     .nt-no-push .nt-col-push { display: none; }
     /* Email off: the column stays, greyed, as a reminder it's there */
     /* Send to: one destination's checkbox, or a drop-down of them */
-    .nt-table th.nt-st-h, .nt-table td[data-st] { width: 150px; text-align: right; padding-right: 12px; }
+    .nt-table th.nt-st-h, .nt-table td[data-st] { width: 150px; text-align: center; }
+    .st-one { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+    .st-one .st-name { display: none; color: var(--muted); font-size: 13px; }
     .st-dd { position: relative; display: inline-block; text-align: left; }
     .st-btn { background: var(--item); border: 1px solid #555; color: #fff; border-radius: 6px; padding: 0 10px; font-size: 13px; cursor: pointer; white-space: nowrap; height: 34px; box-sizing: border-box; font-family: inherit; }
     .st-btn:hover { border-color: var(--accent); }
@@ -321,6 +323,7 @@
     .dt td:last-child { border-radius: 0 6px 6px 0; }
     .dt input.nt-input { height: 34px; padding: 4px 10px; width: 100%; box-sizing: border-box; }
     .dt .dt-none { color: var(--muted); }
+    .dt .dt-opt { display: flex; align-items: center; gap: 8px; }
     .dt .st-dd { text-align: left; }
     .dt .st-menu { left: 0; right: auto; }
     .nt-table th, .nt-table th .nt-i { vertical-align: middle; }
@@ -543,6 +546,12 @@
         .nt-table td.nt-data .nt-dim { display: block; }
         .nt-table td.nt-data .btn, .nt-table .st-btn { height: 30px; font-size: 12px; width: 100%; }
         .nt-table .st-dd { display: block; }
+        /* One destination: its named checkbox beside Edit */
+        .nt-table.st-single tr { grid-template-columns: minmax(0, 1fr) auto auto; }
+        .nt-table.st-single td:first-child { grid-row: 1; }
+        .nt-table.st-single td.nt-data { border-radius: 0; padding-bottom: 8px; }
+        .nt-table.st-single td.nt-col-push { grid-column: 3; grid-row: 1; padding: 0 10px 0 4px; border-radius: 0 6px 6px 0; display: flex; align-items: center; }
+        .nt-table.st-single .st-one .st-name { display: inline; }
         .dt th.c, .dt td.c { width: 96px; }
         .dt td, .dt th { padding-left: 6px; padding-right: 6px; }
         .dt th.ch { text-align: center; }
@@ -1250,6 +1259,9 @@
         tf.hidden = true;
         tf.after(af);
         el('nt-email-to').closest('.nt-field').hidden = true;
+        // So are Telegram's chat and a Discord bot's user (optional)
+        el('nt-tg-chat').closest('.nt-field').hidden = true;
+        el('nt-dc-user').closest('.nt-field').hidden = true;
     })();
     // The spool settings, moved under the filaments' rows on each render
     const flBox = el('nt-filament');
@@ -2159,9 +2171,9 @@
     function nodeHtml(n, depth) {
         const pad = 10 + depth * 16;
         const opens = !!(n.children || n.formats);
-        const leaf = !opens && n.expr;
+        const leaf = !opens && (n.expr || n.set);
         const hint = n.hint ? ` <small>${esc(n.hint)}</small>` : '';
-        let html = `<div class="pr-row${leaf ? ' pr-leaf' : ''}" style="padding-left:${pad}px" data-node>` +
+        let html = `<div class="pr-row${leaf ? ' pr-leaf' : ''}" style="padding-left:${pad}px" data-node${n.set ? ` data-set="${esc(n.set)}"` : ''}>` +
             `<span class="pr-ar">${opens ? '▸' : ''}</span><code>${esc(n.name)}</code>${hint}${infoButton(n.info)}</div>`;
         if (opens) {
             html += `<div class="pr-kids" style="display:none">`;
@@ -2242,7 +2254,7 @@
     function byDomain(cats) {
         const out = {};
         for (const c of cats) for (const n of c.children) {
-            const r = DOMAINS.includes(rootOf(n)) ? rootOf(n) : 'printer';
+            const r = n === SETS ? 'pushraker' : DOMAINS.includes(rootOf(n)) ? rootOf(n) : 'printer';
             (out[r] = out[r] || []).push(n);
         }
         if (out.printer) out.printer.sort((a, b) => String(a.name).localeCompare(String(b.name)));
@@ -2258,9 +2270,25 @@
         renderPicker(lastCats);
     });
     showOmode();
+    // What a template can set for its own notification ({% set ... %}),
+    // under pushraker in both modes
+    const SETS = { name: 'this notification', hint: '{% set %}', info: 'Settings a template can change for its own notification. Click one to add it, then change the value.', children: [
+        { name: 'priority', hint: 'min … max', set: '{% set priority = "high" %}', info: 'min, low, default, high or max, for this notification.' },
+        { name: 'image', hint: 'none, render, camera, graphic', set: '{% set image = "camera" %}', info: 'The picture: none, render, camera or graphic.' },
+        { name: 'topic', hint: 'ntfy, Telegram', set: '{% set topic = "farm" %}', info: 'ntfy: another topic. Telegram: a topic of the chat, by its ID.' },
+        { name: 'timezone', hint: 'for the ETA', set: '{% set timezone = "Europe/Warsaw" %}', info: 'The time zone for this notification\'s ETA.' },
+        { name: 'card', hint: 'false: no status card', set: '{% set card = false %}', info: 'false: no status card on Discord or in email.' },
+        { name: 'destinations', hint: 'only these', set: '{% set destinations = ["ntfy"] %}', info: 'Only these destinations, by name.' },
+        { name: 'skip', hint: 'all but these', set: '{% set skip = ["Email"] %}', info: 'All destinations but these, by name.' }] };
+    function withSets(cats) {
+        const pr = cats.find(c => c.id === 'pushraker');
+        if (pr && !pr.children.includes(SETS)) pr.children = pr.children.concat(SETS);
+        return cats;
+    }
     function renderPicker(cats) {
         lastCats = cats;
         if (omode === 'advanced' && cats.length) cats = byDomain(cats);
+        if (cats.length) cats = withSets(cats.map(c => Object.assign({}, c)));
         const pick = el('pr-pick');
         if (!cats.length) {
             pick.innerHTML = '<div class="pr-any">The printer\'s objects could not be listed (is Klipper running?). Type any <code>{{ printer.object.field }}</code>.</div>';
@@ -2274,6 +2302,7 @@
             row.onclick = e => {
                 if (e.target.closest('a')) return;
                 if (e.target.closest('.pr-info')) return;
+                if (row.dataset.set) { insertText(row.dataset.set); return; }
                 if (row.dataset.expr) { insertValue(row.dataset.expr, '', !!row.dataset.ph); return; }
                 const kids = row.nextElementSibling;
                 if (!kids || !kids.classList.contains('pr-kids')) return;
@@ -2716,7 +2745,7 @@
         wrap.classList.toggle('off', !on);
         box.disabled = !on;
         box.checked = editing.card !== false;
-        const why = !on ? 'Not used: only Discord and email show it.' : discord && email ? 'Shown on Discord and in email.' : discord ? 'Shown on Discord.' : 'Shown in email.';
+        const why = !on ? 'Discord and email only.' : discord && email ? 'Shown on Discord and in email.' : discord ? 'Shown on Discord.' : 'Shown in email.';
         el('pr-card-info').dataset.info = why + ' The printer\'s state under the text: status, temperatures, progress, times, layer, file. A template can turn it off: {% set card = false %}.';
     }
     el('pr-card').onchange = () => { if (editing) { editing.card = el('pr-card').checked; touched.add('card'); } };
@@ -3181,11 +3210,15 @@
     }
     function stFill(root) {
         const live = liveDests();
+        // One destination: its checkbox beside Edit (on phones with its
+        // name, there's no header); several: the drop-down, under Edit
+        const tbl = root.closest('table');
+        if (tbl) tbl.classList.toggle('st-single', live.length === 1);
         root.querySelectorAll('td[data-st]').forEach(td => {
             const key = td.dataset.st;
             if (live.length === 1) {
-                td.innerHTML = `<input type="checkbox" aria-label="${esc(live[0].name)}"${toOf(key).includes(live[0].id) ? ' checked' : ''}>`;
-                td.firstChild.onchange = e => {
+                td.innerHTML = `<label class="st-one"><span class="st-name">${esc(live[0].name)}</span><input type="checkbox"${toOf(key).includes(live[0].id) ? ' checked' : ''}></label>`;
+                td.querySelector('input').onchange = e => {
                     const ids = toOf(key).filter(x => x !== live[0].id);
                     setTo(key, e.target.checked ? ids.concat(live[0].id) : ids);
                 };
@@ -3227,8 +3260,10 @@
     const TIP_COUNT = 'How many of this printer\'s notifications go here. Add to all or remove from all of them at once; a new custom notification starts with the destinations on all of them.';
     function chanTip(type) {
         return { ntfy: 'The ntfy topic this printer\'s notifications go to.', email: 'Who gets this printer\'s emails: addresses separated by commas.',
-            telegram: 'Optional: another chat for this printer. Empty: the destination\'s own.', discord_dm: 'Optional: another user for this printer. Empty: the destination\'s own.' }[type] || '';
+            telegram: 'Optional. Empty: found for you. Open your bot in Telegram, press Start, then Save or Send Test. For a group, add the bot and send a message there first.',
+            discord_dm: 'Optional. Empty: the account that made the bot.' }[type] || '';
     }
+    const CHANNEL_OPTIONAL = ['telegram', 'discord_dm'];
     function pageOf(pid) {
         if (!pid || pid === window.PUSHRAKER_PRINTER) {
             return { live: true, name: state.name || el('nt-name').value, keys: shownKeys(),
@@ -3286,12 +3321,19 @@
         if (!label) { cell.innerHTML = '<span class="dt-none">—</span>'; return; }
         const inp = document.createElement('input');
         inp.className = 'nt-input';
-        inp.placeholder = placeholder || label;
+        const optional = CHANNEL_OPTIONAL.includes(d.type);
+        inp.placeholder = (placeholder || label) + (optional ? ' (optional)' : '');
         inp.value = pg.chan[d.id] || '';
         inp.spellcheck = false;
         inp.autocomplete = 'off';
         inp.oninput = () => { pg.chan[d.id] = inp.value.trim(); markDirty(); renderDestNav(); };
-        cell.append(inp);
+        if (optional && !placeholder) {
+            const w = document.createElement('div');
+            w.className = 'dt-opt';
+            w.append(inp);
+            w.insertAdjacentHTML('beforeend', infoButton(chanTip(d.type)));
+            cell.append(w);
+        } else cell.append(inp);
     }
     // Printer › General: each destination, how many notifications, channel
     function gdRender() {
@@ -3324,7 +3366,7 @@
             const tr = document.createElement('tr');
             tr.innerHTML = `<td>${esc(pg.name)}</td><td class="c"></td><td></td>`;
             countMenu(tr.children[1], pg, d);
-            chanCell(tr.children[2], pg, d);
+            chanCell(tr.children[2], pg, d, label);
             t.tBodies[0].append(tr);
         });
         wireTips(t);
