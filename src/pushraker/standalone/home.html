@@ -106,6 +106,18 @@
         </div>
     </div>
 
+    <div class="tb-panel" data-panel="hm-info" style="display:none">
+        <div class="nt-section">About</div>
+        <p class="ab-p"><b>pushraker</b> <span id="hm-info-ver"></span> · <a href="https://github.com/noon92/pushraker" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">Guide</a></p>
+        <div class="nt-section" style="margin-top:24px">Updates<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#updates" target="_blank" rel="noopener">Guide</a></div>
+        <p class="ab-p" id="hm-up-text" hidden></p>
+        <div class="bk-row"><button type="button" class="btn btn-secondary" id="hm-up-check" hidden>Check for updates</button><button type="button" class="btn btn-secondary" id="hm-up-go" hidden></button><span class="bk-status" id="hm-up-status"></span><progress id="hm-up-bar" max="100" value="0" hidden></progress></div>
+        <pre class="up-cmd" id="hm-up-cmd" hidden></pre>
+        <div class="nt-section" style="margin-top:24px">License</div>
+        <p class="ab-p">Free software under the <a href="https://github.com/noon92/pushraker/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License</a>, version 3 or later.</p>
+        <div class="nt-section" style="margin-top:24px">No warranty</div>
+        <p class="ab-p">pushraker comes with no warranty. You use it at your own risk: its authors aren't responsible for damage to your printer or anything else, failed prints, or notifications that don't arrive. Don't rely on it for safety.</p>
+    </div>
     <div class="tb-panel" data-panel="hm-plugins" style="display:none">
         <div class="nt-section">Plugins<a class="nt-guide" id="hm-px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></div>
         <a class="tb-guide" id="hm-px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
@@ -178,6 +190,7 @@ const EMBED = !!window.PUSHRAKER_EMBED;
 if (EMBED && document.getElementById('ab-own')) {
     document.getElementById('ab-own').append(document.getElementById('hm-own'));
     document.querySelector('.tb-panel[data-panel="hm-about"]').remove();
+    document.querySelector('.tb-panel[data-panel="hm-info"]').remove();
 }
 const P = window.PushrakerPage || null;
 const el = id => document.getElementById(id);
@@ -228,6 +241,7 @@ function showTab(k) {
     document.querySelectorAll('.tb-panel').forEach(p => { p.style.display = p.dataset.panel === k ? '' : 'none'; });
     try { localStorage.setItem(TAB_KEY, k); } catch (e) { /* private window */ }
     if (k === 'hm-plugins') loadPlugins();
+    if (k === 'hm-info') upLoad();
     navWhere();
 }
 // The section holding the open tab is the bold one; on a phone the menu
@@ -270,7 +284,8 @@ function nav() {
     n.innerHTML = `<div class="tb-acc open"><a class="tb-acc-head" href="/" id="hm-head">Pushraker</a><div class="tb-acc-body">
 <button type="button" class="tb-tab" role="tab" data-tab="hm-about">General</button>
 <button type="button" class="tb-tab" role="tab" data-tab="printers">Printers</button>
-<button type="button" class="tb-tab" role="tab" data-tab="hm-plugins">Plugins</button></div></div>` +
+<button type="button" class="tb-tab" role="tab" data-tab="hm-plugins">Plugins</button>
+<button type="button" class="tb-tab" role="tab" data-tab="hm-info">About</button></div></div>` +
         destNav() +
         '<div class="tb-label">Printers</div>' +
         (state.printers.length ? '' : '<button type="button" class="tb-tab ds-add" id="hm-nav-add">+ Add printer</button>') +
@@ -285,7 +300,7 @@ function nav() {
     // adding one comes first
     if (!on && state.printers.length) { try { first = localStorage.getItem(TAB_KEY) || 'printers'; } catch (e) { /* private */ } }
     if (location.hash === '#plugins') first = 'hm-plugins';
-    showTab(['hm-plugins', 'hm-about'].includes(first) ? first : 'printers');
+    showTab(['hm-plugins', 'hm-about', 'hm-info'].includes(first) ? first : 'printers');
 }
 // Leaving with unsaved changes: the house modal, not the browser's prompt
 let leaving = false;
@@ -297,11 +312,66 @@ if (!EMBED) document.addEventListener('click', async e => {
 });
 if (!EMBED) window.addEventListener('beforeunload', e => { if (!leaving && anyChange()) { e.preventDefault(); e.returnValue = ''; } });
 
+// ---- About › Updates (this page alone; embedded, the printer page's) ------
+const UP_TEXT = {firmware: 'Updates via firmware.', source: 'Update with git.', bespok3d: 'Update via Bespok3d.', docker: 'Update with these commands:'};
+async function upCall(body) {
+    return body ? api('/api/selfupdate', 'POST', body) : api('/api/selfupdate');
+}
+function upShow(d, checked) {
+    const t = el('hm-up-text'), st = el('hm-up-status');
+    el('hm-info-ver').textContent = d.version || '';
+    st.classList.remove('bk-red');
+    el('hm-up-check').hidden = !d.checkable;
+    el('hm-up-go').hidden = true;
+    el('hm-up-cmd').hidden = true;
+    if (!d.checkable) { t.textContent = UP_TEXT[d.method] || ''; t.hidden = !t.textContent; st.textContent = ''; return; }
+    t.hidden = true;
+    if (!checked) { st.textContent = ''; return; }
+    if (d.error && !d.latest) { st.classList.add('bk-red'); st.textContent = 'Couldn\'t check for updates.'; return; }
+    if (!d.newer) { st.textContent = 'Up to date.'; return; }
+    st.textContent = `${d.latest} is out.` + (d.can_update ? '' : ' ' + (UP_TEXT[d.method] || ''));
+    if (d.can_update) { el('hm-up-go').hidden = false; el('hm-up-go').textContent = `Update to ${d.latest}`; el('hm-up-go').onclick = () => upRun(d.latest); }
+    if (d.commands) { el('hm-up-cmd').hidden = false; el('hm-up-cmd').textContent = d.commands; }
+}
+let upBusy = false;
+async function upLoad() {
+    if (EMBED || upBusy) return;
+    try { upShow(await upCall(), false); } catch (e) { /* shown on Check */ }
+}
+if (!EMBED) el('hm-up-check').onclick = async () => {
+    const st = el('hm-up-status');
+    st.classList.remove('bk-red'); st.textContent = 'Checking…';
+    try { upShow(await upCall({action: 'check'}), true); } catch (e) { st.classList.add('bk-red'); st.textContent = String(e.message || e); }
+};
+async function upRun(v) {
+    if (!await confirmBox(`Update to ${v}?`, 'pushraker restarts and is back in about a minute.', 'Update', null, true)) return;
+    upBusy = true;
+    const bar = el('hm-up-bar'), st = el('hm-up-status');
+    const step = (pct, text) => { bar.hidden = false; bar.value = pct; st.classList.remove('bk-red'); st.textContent = `${text} ${pct}%`; };
+    el('hm-up-go').disabled = el('hm-up-check').disabled = true;
+    step(10, 'Installing');
+    try { await upCall({action: 'update'}); } catch (e) {
+        upBusy = false; el('hm-up-go').disabled = el('hm-up-check').disabled = false; bar.hidden = true;
+        st.classList.add('bk-red'); st.textContent = String(e.message || e); return;
+    }
+    const t0 = Date.now(), wait = 300000;
+    while (Date.now() - t0 < wait) {
+        step(Math.min(95, 50 + Math.round((Date.now() - t0) / wait * 45)), 'Restarting');
+        await new Promise(r => setTimeout(r, 3000));
+        try { const d = await upCall(); if (d.version === v) { step(100, 'Updated'); location.reload(); return; } } catch (e) { /* restarting */ }
+    }
+    upBusy = false; el('hm-up-go').disabled = el('hm-up-check').disabled = false; bar.hidden = true;
+    st.classList.add('bk-red'); st.textContent = 'Not back with the new version yet. Reload in a minute.';
+}
+
 // ⚠️ confirm: the red button works after 5 seconds; Keep has the focus
-function confirmBox(title, text, yesText, extra) {
-    if (EMBED) return P.confirmDanger(title, text, yesText, extra);
+function confirmBox(title, text, yesText, extra, green) {
+    if (EMBED) return P.confirmDanger(title, text, yesText, extra, green);
     return new Promise(resolve => {
         const box = el('cf'), yes = el('cf-yes'), no = el('cf-no');
+        yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
+        no.className = 'btn ' + (green ? 'btn-secondary' : 'btn-keep');
+        no.textContent = green ? 'Cancel' : 'Keep';
         el('cf-title').textContent = title;
         el('cf-text').textContent = text;
         el('cf-extra').textContent = '';
