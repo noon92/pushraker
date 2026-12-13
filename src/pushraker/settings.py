@@ -2565,7 +2565,8 @@ ROW_KEYS = ("enabled", "priority", "email")
 # A notification's own topic is an address (on a public ntfy server,
 # whoever knows it reads it): never in a file, never taken from one
 FILE_TEMPLATE_FIELDS = tuple(f for f in TEMPLATE_FIELDS if f != "topic")
-FILE_CUSTOM_FIELDS = tuple(k for k in CUSTOM_DEFAULT if k != "topic")
+FILE_CUSTOM_FIELDS = tuple(k for k in CUSTOM_DEFAULT
+                           if k not in ("topic", "to"))
 # What the Import dialog says, only the lines that apply (noon checks this
 # wording; it lives here alone)
 IMPORT_NOTES = {

@@ -175,6 +175,7 @@
     .pr-mode button { background: none; border: none; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; text-transform: none; letter-spacing: 0; }
     .pr-mode button.on { background: var(--accent); color: #111; }
     .ab-p { font-size: 14px; line-height: 1.55; margin: 0 0 10px; }
+    .up-row { margin-bottom: 10px; }
     .up-cmd { background: var(--item); border-radius: 6px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 0 0 10px; }
     #up-bar { width: 140px; height: 8px; accent-color: var(--accent); }
     .ab-list { font-size: 14px; line-height: 1.6; margin: 0 0 10px 18px; padding: 0; }
@@ -955,8 +956,8 @@
         <div class="nt-section">About</div>
         <p class="ab-p"><b>pushraker</b> <span id="ab-ver"></span> · <a href="https://github.com/noon92/pushraker" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">Guide</a></p>
         <div class="nt-section" style="margin-top:24px">Updates<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#updates" target="_blank" rel="noopener">Guide</a></div>
+        <div class="bk-row up-row"><button type="button" class="btn btn-secondary" id="up-check" hidden>Check for updates</button><button type="button" class="btn btn-secondary" id="up-go" hidden></button><span class="bk-status" id="up-status"></span><progress id="up-bar" max="100" value="0" hidden></progress></div>
         <p class="ab-p" id="up-text" hidden></p>
-        <div class="bk-row"><button type="button" class="btn btn-secondary" id="up-check" hidden>Check for updates</button><button type="button" class="btn btn-secondary" id="up-go" hidden></button><span class="bk-status" id="up-status"></span><progress id="up-bar" max="100" value="0" hidden></progress></div>
         <pre class="up-cmd" id="up-cmd" hidden></pre>
         <div class="nt-section" style="margin-top:24px">License</div>
         <p class="ab-p">Free software under the <a href="https://github.com/noon92/pushraker/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License</a>, version 3 or later.</p>
@@ -1223,6 +1224,7 @@
         <div class="bk-file" id="nx-in-file"></div>
         <ul class="bk-list" id="nx-in-list"></ul>
         <ul class="bk-list bk-fit" id="nx-in-fit"></ul>
+        <div id="nx-where"></div>
         <p class="bk-red" id="nx-in-red"></p>
         <p class="bk-note">Nothing is saved until you click Save &amp; Apply.</p>
         <div class="pr-buttons">
@@ -1697,8 +1699,9 @@
         if (!checked) { st.textContent = ''; return; }
         if (d.error && !d.latest) { st.classList.add('bk-red'); st.textContent = 'Couldn\'t check for updates.'; return; }
         if (!d.newer) { st.textContent = 'Up to date.'; return; }
-        st.textContent = `${d.latest} is out.` + (d.can_update ? '' : ' ' + (UP_TEXT[d.method] || ''));
-        st.insertAdjacentHTML('beforeend', ` <a href="https://github.com/noon92/pushraker/releases/tag/v${esc(d.latest)}" target="_blank" rel="noopener">What's new</a>`);
+        st.textContent = `${d.latest} is available. `;
+        st.insertAdjacentHTML('beforeend', `<a href="https://github.com/noon92/pushraker/releases/tag/v${esc(d.latest)}" target="_blank" rel="noopener">What's new</a>`);
+        if (!d.can_update) { t.textContent = UP_TEXT[d.method] || ''; t.hidden = !t.textContent; }
         if (d.can_update) { el('up-go').hidden = false; el('up-go').textContent = `Update to ${d.latest}`; el('up-go').onclick = () => upRun(d.latest); }
         if (d.commands) { el('up-cmd').hidden = false; el('up-cmd').textContent = d.commands; }
     }
@@ -4753,7 +4756,7 @@
         const ps = bkPrinters(), c = on ? ' checked' : '';
         // Reset: a printer's macros go too, if wanted (nothing left behind)
         const mac = p => red && rsMacros[p.id] ? `<label class="rs-in"><input type="checkbox" data-wm="${esc(p.id)}"> <span><b>Remove macros</b></span></label>` : '';
-        let h = red ? '<label class="rs-every"><input type="checkbox" data-all> <span><b>Everything</b></span></label>' : '';
+        let h = `<label class="rs-every"><input type="checkbox" data-all${c}> <span><b>Everything</b></span></label>`;
         if (ps.length > 1) {
             h += '<div class="rs-sub">Printers</div>' + ps.map(p => `<label><input type="checkbox" data-wp="${esc(p.id)}"${c}> <span><b>${esc(p.name)}</b></span></label>` + mac(p)).join('');
             h += '<div class="rs-sub">Settings</div>';
@@ -4940,14 +4943,15 @@
         el('rs-modal').classList.add('open');
         el('rs-no').focus();
     };
-    el('rs-what').addEventListener('change', e => {
-        // Everything: every box, and back in step when one changes
-        const boxes = [...el('rs-what').querySelectorAll('input[type=checkbox]:not([data-all])')];
-        const all = el('rs-what').querySelector('[data-all]');
+    // Everything: every box, and back in step when one changes
+    function everything(root, e) {
+        const boxes = [...root.querySelectorAll('input[type=checkbox]:not([data-all])')];
+        const all = root.querySelector('[data-all]');
         if (e.target === all) boxes.forEach(b => { b.checked = all.checked; });
         else if (all) all.checked = boxes.every(b => b.checked);
-        rsShow();
-    });
+    }
+    el('rs-what').addEventListener('change', e => { everything(el('rs-what'), e); rsShow(); });
+    el('bk-what').addEventListener('change', e => everything(el('bk-what'), e), true);
     el('rs-no').onclick = () => { clearTimeout(rsTimer); el('rs-modal').classList.remove('open'); };
     el('rs-yes').onclick = async () => {
         if (el('rs-yes').disabled) return;
@@ -5038,19 +5042,20 @@
             const same = here.filter(h => h.model && lc(h.model) === lc(p.model));
             return n === 1 && same.length === 1 ? same[0].id : null;
         };
-        const partNames = ps => ps.map(k => (BK_PARTS.find(x => x[0] === k) || [k, k])[1]).join(', ');
-        let h = rd.printers.map((p, i) => {
+        let h = '<div class="rs-list"><label class="rs-every"><input type="checkbox" data-all checked> <span><b>Everything</b></span></label></div>';
+        h += rd.printers.map((p, i) => {
             const t = pick(p, rd.printers.length);
-            return `<div class="bk-mrow"><div><b>${esc(p.name)}</b>${p.model ? ' (' + esc(p.model) + ')' : ''}<small>${esc(partNames(p.parts))}</small></div>` +
+            return `<div class="bk-mrow"><div><b>${esc(p.name)}</b>${p.model ? ' (' + esc(p.model) + ')' : ''}</div>` +
                 `<select class="nt-input" data-mi="${i}" aria-label="Restore onto"><option value="-">Don't restore</option>` +
                 here.map(x => `<option value="${esc(x.id)}"${x.id === t ? ' selected' : ''}>Onto ${esc(x.name)}</option>`).join('') +
-                `</select><p class="bk-red" data-mw="${i}"></p></div>`;
+                `</select><div class="rs-list bk-parts">${p.parts.map(k => `<label><input type="checkbox" data-mp="${i}" data-part="${esc(k)}" checked> <span><b>${esc((BK_PARTS.find(x => x[0] === k) || [k, k])[1])}</b></span></label>`).join('')}</div>` +
+                `<p class="bk-red" data-mw="${i}"></p></div>`;
         }).join('');
         if (rd.destinations && rd.destinations.length) {
             h += `<div class="bk-mrow rs-list"><label><input type="checkbox" id="bk-dest" checked> <span><b>Destinations (${rd.destinations.length})</b><small>Replaces every destination</small></span></label></div>`;
         }
         el('bk-map').innerHTML = h;
-        el('bk-in-red').textContent = '⚠️ Restored now, replacing what\'s there. Tokens, passwords and webhook URLs stay as they are.';
+        el('bk-in-red').textContent = '⚠️ Restoring this backup will replace existing settings. Tokens, passwords and webhook URLs stay as they are.';
         clearTimeout(bkTimer);
         bkTimer = null;
         bkLeft = 5;
@@ -5068,7 +5073,7 @@
         document.querySelectorAll('#bk-map [data-mi]').forEach(sel => {
             const i = +sel.dataset.mi, p = rd.printers[i], t = here.find(x => x.id === sel.value);
             const warn = document.querySelector(`#bk-map [data-mw="${i}"]`);
-            if (t) any = true;
+            if (t && document.querySelector(`#bk-map [data-mp="${i}"]:checked`)) any = true;
             warn.textContent = t && p.model && t.model && p.model.toLowerCase() !== t.model.toLowerCase()
                 ? `⚠️ Backup from a different printer model (${p.model})` : '';
         });
@@ -5076,7 +5081,10 @@
         el('bk-yes').disabled = bkLeft > 0 || !any;
         el('bk-yes').textContent = bkLeft > 0 ? `Restore (${bkLeft})` : 'Restore';
     }
-    el('bk-map').addEventListener('change', bkMapShow);
+    el('bk-map').addEventListener('change', e => {
+        if (e.target.type === 'checkbox') everything(el('bk-map'), e);
+        bkMapShow();
+    });
     el('bk-no').onclick = () => { clearTimeout(bkTimer); el('bk-modal').classList.remove('open'); bkIn = null; };
     el('bk-yes').onclick = async () => {
         if (el('bk-yes').disabled || !bkIn) return;
@@ -5085,9 +5093,10 @@
         const lines = [];
         for (const sel of document.querySelectorAll('#bk-map [data-mi]')) {
             const p = rd.printers[+sel.dataset.mi], t = here.find(x => x.id === sel.value);
-            if (!t) continue;
+            const parts = [...document.querySelectorAll(`#bk-map [data-mp="${sel.dataset.mi}"]:checked`)].map(b => b.dataset.part);
+            if (!t || !parts.length) continue;
             try {
-                const r = await bkApi(t.id, { how: 'apply', printer: p, parts: p.parts });
+                const r = await bkApi(t.id, { how: 'apply', printer: p, parts });
                 lines.push(`✓ ${t.name}: restored from ${p.name}`, ...(r.notes || []));
             } catch (e) { lines.push(`⚠️ ${t.name}: ${e.message}`); }
         }
@@ -5223,7 +5232,7 @@
         unsaved: '⚠️ Includes unsaved changes.',
         stock: 'Stock notification: ',
         custom: 'Custom notification: ',
-        replaces: n => `Replaces "${n}".`,
+        replaces: n => `Importing this notification will replace the existing "${n}".`,
         full: n => `Up to ${n} custom notifications: delete one first.`,
     };
     let nxLeft = 0, nxTimer = null;
@@ -5245,31 +5254,49 @@
             bkSay('⚠️ Can\'t import ' + f.name + ': ' + e.message);
             return;
         }
-        nxIn = data;
-        const custom = r.kind === 'custom';
-        const same = custom ? customs.find(c => c.name.toLowerCase() === String(r.id).toLowerCase()) : null;
-        if (custom && !same && customs.length >= (state.meta.custom_max || 20)) {
-            bkSay('⚠️ ' + NX_TEXT.full(state.meta.custom_max || 20));
-            nxIn = null;
-            return;
-        }
+        nxIn = { data, r };
         el('nx-in-file').textContent = '📄 ' + f.name;
-        el('nx-in-list').innerHTML = `<li>${esc(custom ? NX_TEXT.custom : NX_TEXT.stock)}<b>${esc(r.label)}</b></li>`;
+        el('nx-in-list').innerHTML = `<li>${esc(r.kind === 'custom' ? NX_TEXT.custom : NX_TEXT.stock)}<b>${esc(r.label)}</b></li>`;
         el('nx-in-fit').innerHTML = (r.notes || []).map(n => `<li>${esc(n)}</li>`).join('');
-        const replaces = custom ? (same ? same.name : '') : r.label;
-        el('nx-in-red').textContent = replaces ? '⚠️ ' + NX_TEXT.replaces(replaces) : '';
-        el('nx-in-red').style.display = replaces ? '' : 'none';
-        clearTimeout(nxTimer);
-        nxLeft = replaces ? 5 : 0;
-        nxTick();
+        // Which printer (standalone): this one unless another is chosen
+        const ps = bkPrinters(), me = bkMe();
+        el('nx-where').innerHTML = ps.length > 1
+            ? `<label class="nx-into">Import into <select class="nt-input" id="nx-into">${ps.map(p => `<option value="${esc(p.id)}"${p.id === me ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>`
+            : `<p class="bk-note">Importing into ${esc(ps[0].name)}.</p>`;
+        if (el('nx-into')) el('nx-into').onchange = nxShow;
+        nxShow();
         el('nx-modal').classList.add('open');
+    }
+    // What a notification file can bring, chosen like a backup's parts
+    // The notification it would replace on the chosen printer, if any
+    function nxTarget() {
+        const r = nxIn.r, pid = el('nx-into') ? el('nx-into').value : bkMe();
+        const pg = pid === bkMe() ? null : (ctxs[pid] ? ctxs[pid].page : others[pid] && others[pid].page);
+        const list = pg ? (pg.custom || []) : customs;
+        if (r.kind !== 'custom') return { pid, replaces: r.label };
+        const same = list.find(c => String(c.name).toLowerCase() === String(r.id).toLowerCase());
+        return { pid, replaces: same ? same.name : '', full: !same && list.length >= (state.meta.custom_max || 20) };
+    }
+    function nxShow() {
+        const t = nxTarget();
+        const red = t.full ? '⚠️ ' + NX_TEXT.full(state.meta.custom_max || 20) : t.replaces ? '⚠️ ' + NX_TEXT.replaces(t.replaces) : '';
+        el('nx-in-red').textContent = red;
+        el('nx-in-red').style.display = red ? '' : 'none';
+        clearTimeout(nxTimer);
+        nxLeft = t.replaces ? 5 : 0;
+        nxTick();
+        if (t.full) el('nx-yes').disabled = true;
     }
     el('nx-no').onclick = () => { clearTimeout(nxTimer); el('nx-modal').classList.remove('open'); nxIn = null; };
     el('nx-yes').onclick = async () => {
         if (el('nx-yes').disabled || !nxIn) return;
         el('nx-modal').classList.remove('open');
-        const data = nxIn, keep = saved, was = savedState;
+        const t = nxTarget();
+        const data = nxIn.data;
         nxIn = null;
+        // Another printer: open its page, then import there
+        if (t.pid !== bkMe()) await switchPrinter(t.pid);
+        const keep = saved, was = savedState;
         let p;
         try {
             p = await api('/server/pushraker/backup', 'POST', { how: 'notification_import', file: data });
@@ -5279,6 +5306,8 @@
         }
         if (p.kind === 'custom') {
             const same = customs.find(c => c.name.toLowerCase() === p.custom.name.toLowerCase());
+            // Destinations aren't in the file: a replaced one keeps its own
+            if (same) p.custom.to = same.to;
             if (same) Object.assign(same, p.custom);
             else customs.push(Object.assign({ _id: ++customSeq, _saved: null }, p.custom));
             renderCustomRows();
@@ -5289,9 +5318,12 @@
             const typed = { secret: page.secret, email_password: page.email_password, webhook_url: page.webhook_url };
             const merged = Object.assign({}, state, page);
             merged.rows = Object.assign(JSON.parse(JSON.stringify(state.rows)), page.rows);
+            // Destinations aren't in the file: it keeps its own
+            p.row.to = toOf(p.id);
             merged.rows[p.id] = p.row;
             merged.templates = JSON.parse(JSON.stringify(tplEdits));
-            if (p.template) merged.templates[p.id] = p.template; else delete merged.templates[p.id];
+            const tpl = Object.assign({}, p.template || {});
+            if (Object.keys(tpl).length) merged.templates[p.id] = tpl; else delete merged.templates[p.id];
             Object.assign(merged, p.options || {});
             ['secret', 'email_password', 'webhook_url'].forEach(k => { delete merged[k]; });
             merged.meta = state.meta;
