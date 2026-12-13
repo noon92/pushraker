@@ -62,7 +62,8 @@ harnesses/moonraker/      the Moonraker connector: the API client every
                           (pushraker.cfg), diagnostics.py, api_check.py
 plugins/<id>/             extra hardware: plugin.json + Python
 tools/catalog.py          regenerates extensions.json from the folders
-install.py                the one-line install over SSH (§7)
+install/                  ways to install: install.py (the one-line install over
+                          SSH, §7), bespok3d/ (the Bespok3d package)
 tests/                    test_pushraker.py (the component against a
                           stand-in Moonraker), test_standalone.py,
                           test_extensions.py and the other test_*.py
@@ -502,7 +503,7 @@ It runs the vendor's exact Moonraker with your component and touches nothing of 
 The one command, over SSH, for printers whose Moonraker came with the firmware (no pip needed):
 
 ```sh
-python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install.py').read())"
+python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
 ```
 
 What it detects and does:
@@ -523,7 +524,7 @@ Testing an unreleased build:
 
 ```sh
 python3 -m pip wheel --no-deps -w dist .                       # on your machine
-scp dist/pushraker-<version>-py3-none-any.whl install.py <user>@<printer>:<staging dir>/
+scp dist/pushraker-<version>-py3-none-any.whl install/install.py <user>@<printer>:<staging dir>/
 ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pushraker-<version>-py3-none-any.whl'
 ```
 

@@ -20,7 +20,7 @@ Then restart Moonraker and Klipper.
 over SSH. It downloads pushraker, then runs the same `install`:
 
 ```sh
-python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install.py').read())"
+python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
 ```
 
 **Settings page:** `/server/pushraker/page` on Moonraker's port (usually

@@ -60,9 +60,9 @@ jobs:
       - name: The package is for this version
         run: |
           v="${TAG#v}"
-          test "$(cat bespok3d/klipper_requirements.txt)" = "pushraker==$v"
-          test "$(python3 -c 'import json; print(json.load(open("bespok3d/manifest.json"))["version"])')" = "$v"
-          sh bespok3d/tests/run.sh
+          test "$(cat install/bespok3d/klipper_requirements.txt)" = "pushraker==$v"
+          test "$(python3 -c 'import json; print(json.load(open("install/bespok3d/manifest.json"))["version"])')" = "$v"
+          sh install/bespok3d/tests/run.sh
       - name: Build it, signed
         env:
           B3D_SIGNING_KEY: ${{ secrets.REGISTRY_SIGNING_KEY }}
@@ -72,7 +72,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/b3" "$BUILDER"
           # PyPI can take a minute to serve a version it has just accepted
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            "$RUNNER_TEMP/b3/node_modules/.bin/b3-builder" build --source ./bespok3d \
+            "$RUNNER_TEMP/b3/node_modules/.bin/b3-builder" build --source ./install/bespok3d \
               --out "$RUNNER_TEMP/dist" --atom-repo "$GITHUB_REPOSITORY" --bake && break
             test "$attempt" != 10
             sleep 30
@@ -96,8 +96,8 @@ jobs:
           v="${TAG#v}"
           mkdir assets
           cp "$RUNNER_TEMP/dist/pushraker-$v.b3" "assets/pushraker-bespok3d-$v-signed.b3"
-          cp bespok3d/doc/README.md "assets/pushraker-bespok3d-$v-README.md"
-          cp bespok3d/doc/CHANGELOG.md "assets/pushraker-bespok3d-$v-CHANGELOG.md"
+          cp install/bespok3d/doc/README.md "assets/pushraker-bespok3d-$v-README.md"
+          cp install/bespok3d/doc/CHANGELOG.md "assets/pushraker-bespok3d-$v-CHANGELOG.md"
           gh release upload "$TAG" assets/* --clobber
       - name: Write the listing
         run: |

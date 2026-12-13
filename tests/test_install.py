@@ -19,7 +19,7 @@ import tempfile
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, "..")
+ROOT = os.path.join(HERE, "..", "install")
 sys.path.insert(0, ROOT)
 import install as inst  # noqa: E402
 

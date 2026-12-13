@@ -10,7 +10,7 @@ import re
 import sys
 
 PLUGIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-REPO = os.path.join(PLUGIN, "..")
+REPO = os.path.join(PLUGIN, "..", "..")
 BAKED = os.path.join("files", "site-packages")
 
 

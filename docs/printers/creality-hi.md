@@ -6,7 +6,7 @@ On the Hi's stock firmware. Turn on root access in the printer's
 settings, log in over SSH as `root`, and run:
 
 ```sh
-python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install.py').read())"
+python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
 ```
 
 It installs pushraker, restarts Moonraker (never while printing) and
