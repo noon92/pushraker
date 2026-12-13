@@ -14,7 +14,7 @@ Then restart Moonraker and Klipper.
 **Without pip**, one command over SSH:
 
 ```sh
-python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install.py').read())"
+python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
 ```
 
 **On another computer:** [standalone](../install-standalone.md).
