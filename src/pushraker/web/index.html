@@ -1755,7 +1755,7 @@
         el('hx-wrap').style.display = st.helixscreen ? '' : 'none';
         if (!st.helixscreen) return;
         const b = el('hx-btn');
-        el('hx-status').textContent = st.by_hand ? 'HelixScreen already has a pushraker plugin put there by hand.' : '';
+        el('hx-status').textContent = st.by_hand ? 'HelixScreen already has a pushraker plugin put there by hand.' : st.other ? 'HelixScreen shows another pushraker on this printer. Adding switches it to this one.' : '';
         b.style.display = st.by_hand ? 'none' : '';
         b.textContent = st.added ? (st.current ? 'Remove from HelixScreen' : 'Update on HelixScreen') : 'Add to HelixScreen';
         b.onclick = async () => {

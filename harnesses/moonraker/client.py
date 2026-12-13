@@ -47,7 +47,8 @@ class MoonrakerClient:
 
     def __init__(self, url: str, api_key: str = "",
                  session: Optional[aiohttp.ClientSession] = None,
-                 username: str = "", password: str = "") -> None:
+                 username: str = "", password: str = "",
+                 agent: str = "") -> None:
         self.url = url.rstrip("/")
         self.api_key = api_key
         # Moonraker's own user accounts ([authorization] with users): a
@@ -55,8 +56,11 @@ class MoonrakerClient:
         self.username = username
         self.password = password
         self._token = ""
-        # The name Moonraker knows this connection by
-        self.agent = AGENT
+        # The name Moonraker knows this connection by: "pushraker" on the
+        # printer; standalone's own, saved once (standalone.json), so a
+        # printer's own pushraker and any standalone ones never clash and
+        # other programs (HelixScreen) can be pointed at one of them
+        self.agent = agent or AGENT
         self._session = session
         self._own_session = session is None
         self._ws: Optional[aiohttp.ClientWebSocketResponse] = None
@@ -176,12 +180,8 @@ class MoonrakerClient:
                         except RpcError as e:
                             if "already" not in str(e).lower():
                                 raise
-                            # Another pushraker watches this printer too
-                            # (one on the printer, or a second standalone):
-                            # Moonraker allows one agent per name, so this
-                            # one takes a name of its own. Programs that
-                            # ask for "pushraker" (HelixScreen) reach the
-                            # first.
+                            # Taken all the same (two installs sharing one
+                            # saved name): one of its own for now
                             self.agent = AGENT + "-" + secrets.token_hex(3)
                             log.info("[pushraker] %s: another pushraker is "
                                      "connected; joining as %s", self.url,

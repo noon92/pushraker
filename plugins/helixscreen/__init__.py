@@ -25,8 +25,12 @@ MARKER = ".installed-by-pushraker"
 SCREEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "screen")
 
 
-def files() -> Dict[str, bytes]:
-    """The screen plugin's files, by path under TARGET."""
+AGENT_LINE = b'local AGENT = "pushraker"'
+
+
+def files(agent: str = "pushraker") -> Dict[str, bytes]:
+    """The screen plugin's files, by path under TARGET, pointed at the
+    pushraker adding it (`agent`: its name on Moonraker)."""
     out: Dict[str, bytes] = {}
     for d, _, names in os.walk(SCREEN):
         for n in sorted(names):
@@ -36,4 +40,8 @@ def files() -> Dict[str, bytes]:
             with open(path, "rb") as f:
                 out[os.path.relpath(path, SCREEN).replace(os.sep, "/")] = \
                     f.read()
+    if agent != "pushraker":
+        safe = "".join(c for c in agent if c.isalnum() or c in "-_")
+        out["main.lua"] = out["main.lua"].replace(
+            AGENT_LINE, b'local AGENT = "' + safe.encode() + b'"', 1)
     return out

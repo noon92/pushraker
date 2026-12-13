@@ -73,7 +73,7 @@
    "files": {
     "__init__.py": "acc20f135157291c1680300b297ac10425861113b2c309c483f330e0ba249ee3",
     "api_check.py": "3b8a68d9803c56d8e17453b79d5276e2d20af0c2dbd531c432e385e864169230",
-    "client.py": "ffa4948baa235e35218be4efd1cde918be19a7af91b9c72b9748ff730a9b7111",
+    "client.py": "ea3ae6a94c282ffe59df93510f89bf5a18e81df0e6a914fb671b9fb50ef593cd",
     "diagnostics.py": "c09a7d2f2abe2a5e4441c28eec82482644da94423aff9031cda260653604cc60",
     "harness.json": "743420e101da1696f822e242e3be5a2a1ce5194bbadcd66f0ed367460c9f01c3",
     "pushraker.cfg": "160ed54c2b208e452f5305c18072c93adcb6c0ab5e3da339ee9e35efba645ed6",
@@ -83,7 +83,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 84062
+   "size": 84073
   },
   {
    "connector": "moonraker",
@@ -213,9 +213,9 @@
   {
    "description": "pushraker's settings on the printer's screen, for printers with HelixScreen.",
    "files": {
-    "__init__.py": "9cce6223c7c6103e9cff7a7c15198b41215a4b091d6fe991d877ad1a2ef21f16",
+    "__init__.py": "54914f58e2b00c06ddaaccb7022c977a3b2ac55c167a641f48e98d3762fb5646",
     "plugin.json": "6bfd4da33589a0b65d7326c2f64d2e19137ec162c949af70645bd0a94dae4f9d",
-    "screen/main.lua": "b4537d958f2ef4808eb8f34885a87e708d062fcfd8cd3617a88b5350581f2813",
+    "screen/main.lua": "481f6fa6c64fd148168faaaf5eccbd6fa15d64a9cc358e817a806ac05b4d02be",
     "screen/manifest.json": "12b5f2799a64b46854b703839f82e1d84c07bb45bcaf2557de5c2a0c44e60e17",
     "screen/ui/pushraker__choose.xml": "3a35e966044a466b26b03fe997f0e23e759dab299f9d17d780b02ec284437a13",
     "screen/ui/pushraker__page.xml": "2b567a4579212bda2ec2b5553b09681e462c5370bfff361b2465e4c073232145",
@@ -227,7 +227,7 @@
    "match": {},
    "name": "HelixScreen",
    "rows": [],
-   "size": 23196,
+   "size": 23877,
    "url": "https://github.com/prestonbrown/helixscreen"
   }
  ],
