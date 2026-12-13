@@ -86,7 +86,7 @@ instead of these rules.
   small link.
 - **Tooltips:** the round **?** button, one or two short sentences.
 - **Buttons:** the green save button first, a gap, then the rest
-  (Save & Apply · gap · Discard changes; Send Test lives on each
+  (Save & Apply, a small gap, Discard changes; Send Test lives on each
   destination's tab, not in the bar). Same in modals:
   the action, a gap, then Cancel.
 - **The action bar** (Save & Apply, Discard changes) sticks to the bottom.
@@ -98,9 +98,10 @@ instead of these rules.
   diagnostics) shows a progress bar and a percentage, never "this can
   take a minute".
 - A text box and a drop-down side by side are the same height and level.
-- What's ready to press next may glow once (Enable notifications on a
-  first visit, only while it's off; Add printer once a found printer is
-  picked).
+- What's ready to press next glows three times (decided 13 Dec):
+  Enable notifications every time a printer's settings open while it's
+  off (they open on General then); Add printer once a found printer is
+  picked.
 - Many screenshots/mockups (desktop and phone) before anything is
   published; check every page as a user would, clicking through it.
 

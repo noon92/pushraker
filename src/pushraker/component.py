@@ -1986,15 +1986,25 @@ class PushNotifications:
             self.env = await self._env()
 
     def _own_camera(self, s: Dict[str, Any]) -> Dict[str, Any]:
-        """No camera ever set: the printer's own (its profile's cameras(),
-        e.g. the Creality Hi's "Printer camera"). "None" chosen on the page
-        stays none. A camera found on a port is never chosen for the
-        user."""
+        """No camera ever set: the printer's own (its harness's cameras(),
+        e.g. the Creality Hi's "Printer camera"), else the first camera
+        the printer's Moonraker lists that gives a picture (the Snapmaker
+        U1's "case"), the same on the printer and standalone. "None"
+        chosen on the page stays none. A camera found on a port is never
+        chosen for the user."""
         if s and not s.get("camera") and not s.get("camera_none"):
             try:
                 own = list(self.printer.cameras())
             except Exception:
                 own = []
+            # Only once this Klippy ready's camera check is done: never a
+            # webcam that turns out to give no picture
+            if not own and self.env is not None and \
+                    getattr(self, "_cams_checked", False):
+                found = getattr(self, "_found_cams", {}) or {}
+                bad = getattr(self, "_bad_webcams", set()) or set()
+                own = [n for n in (getattr(self.env, "cameras", {}) or {})
+                       if n not in found and n not in bad]
             if own:
                 s["camera"] = own[0]
         return s
@@ -7627,6 +7637,7 @@ class PushNotifications:
         per Klippy ready: they appear in the camera choices; none is ever
         chosen for the user."""
         self._found_cams = {}
+        self._cams_checked = False
         await self._check_webcams()
         try:
             known = [c.get("snapshot", "") for c in
@@ -7644,6 +7655,9 @@ class PushNotifications:
             logging.info("[pushraker] cameras Moonraker doesn't list: %s",
                          ", ".join(f"{n} ({c['snapshot']})"
                                    for n, c in found.items()))
+        self._cams_checked = True
+        if self.settings is not None:
+            self.settings = self._own_camera(self.settings)
         await self._discover_web_pages()
 
     async def _discover_web_pages(self) -> None:
