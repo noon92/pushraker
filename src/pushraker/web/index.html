@@ -578,7 +578,7 @@
                 </select>
             </div>
             <div class="nt-field" style="grid-column: 1 / -1">
-                <label for="nt-printer-url">Printer URL for buttons (optional)<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#printer-url" target="_blank" rel="noopener">Guide</a></label>
+                <label for="nt-printer-url">Printer URL <button type="button" class="nt-i pr-info" id="nt-printer-url-i" data-info="" aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#printer-url" target="_blank" rel="noopener">Guide</a></label>
                 <div class="nt-fill-wrap">
                     <div class="nt-inline">
                         <input class="nt-input" id="nt-printer-url" placeholder="http://u1.home" autocomplete="off" spellcheck="false">
@@ -586,7 +586,6 @@
                     </div>
                     <div class="nt-fill-menu" id="nt-fill-menu" role="menu"></div>
                 </div>
-                <div class="nt-hint" id="nt-printer-url-hint"></div>
                 <div class="nt-public" id="nt-local-warn" style="display:none">
                     Local IP detected - may not work when not on same network as printer.
                 </div>
@@ -602,7 +601,6 @@
             <div id="nt-hooks"></div>
             <div class="nt-hook-add"><input class="nt-input" id="nt-hook-name" type="text" maxlength="40" placeholder="Name, e.g. Obico"> <button type="button" class="btn btn-secondary nt-hook-btn" id="nt-hook-addbtn">Add incoming webhook</button></div>
             <div class="nt-hook-msg" id="nt-hook-msg"></div>
-            <div class="nt-hint">Where they're sent, and what they say: <b>Incoming (external) notifications</b> on the Stock notifications tab.</div>
         </div>
         <div id="mx-wrap" style="display:none">
         <div class="nt-section">Macros<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a></div>
@@ -3094,11 +3092,11 @@
         // As the destinations that are on show them: buttons (ntfy), links
         // in the text, or Pushover's one link
         const types = onTypes(), has = t => types.has(t);
-        el('nt-printer-url-hint').innerHTML = !has('ntfy') && ['gotify', 'telegram', 'discord', 'discord_dm', 'email'].some(has)
-            ? 'Adds <b>Web UI</b> and <b>Live Camera</b> links. Leave empty for no links.'
+        el('nt-printer-url-i').dataset.info = !has('ntfy') && ['gotify', 'telegram', 'discord', 'discord_dm', 'email'].some(has)
+            ? 'Adds Web UI and Live Camera links. Empty: no links.'
             : !has('ntfy') && has('pushover')
-                ? 'Adds a <b>Web UI</b> link. Without it, fault notifications link to the Error Index.'
-                : 'Adds <b>Web UI</b> and <b>Live Camera</b> buttons. Leave empty for no buttons.';
+                ? 'Adds a Web UI link. Empty: fault notifications link to the Error Index.'
+                : 'Adds Web UI and Live Camera buttons. Empty: no buttons.';
         const host = hostOf(url);
         const tg = has('telegram') && !!host && !host.includes('.') && !host.includes(':');
         el('nt-tg-warn').style.display = tg ? '' : 'none';
