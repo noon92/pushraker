@@ -27,18 +27,15 @@ notifications too.
 - **Standalone**, on a Raspberry Pi, a NAS or any always-on computer:
   [Installing standalone](docs/install-standalone.md)
 
-Then: [the guide](docs/guide.md).
+Then: [the beginner's guide](docs/guide.md).
 
 ## Printers
 
-| Printer | |
-|---|---|
-| Snapmaker U1 | Tested. Built into the [Snapmaker U1 Extended Firmware ↗](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware) |
-| Creality Hi | Tested |
-| Qidi Q2 | Run by a contributor |
-| Flashforge AD5X, Creator 5 (Zmod, Kiln OS) | Run by a contributor |
-| FLSUN T1 | Run by a contributor |
-| Other Klipper printers | Untested |
+- **Tested:** Snapmaker U1 (built into the
+  [Snapmaker U1 Extended Firmware ↗](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)),
+  Creality Hi, Qidi Q2, Flashforge AD5X and Creator 5 (Zmod, Kiln OS),
+  FLSUN T1.
+- **Other Klipper printers:** anything with Klipper and Moonraker.
 
 What works on each: [features by printer](docs/printers.md). Adding a
 printer: [porting guide](docs/porting-guide.md).
@@ -48,7 +45,8 @@ printer: [porting guide](docs/porting-guide.md).
 
 ## Documentation
 
-- [Guide](docs/guide.md): setup, plugins, backups, troubleshooting.
+- [Beginner's guide](docs/guide.md): setup, plugins, backups,
+  troubleshooting.
 - [Notifications](docs/notifications.md): every one, and when it's sent.
 - [Destinations](docs/destinations.md): setting up each service.
 - [Templates](docs/templates.md) and [their values](docs/pushraker-values.md).
@@ -57,8 +55,8 @@ printer: [porting guide](docs/porting-guide.md).
 - [Notification files](docs/notification-files.md): share one
   notification, or have an
   [AI assistant write one](docs/notification-files.md#writing-one-with-an-ai-assistant).
-- For developers: [architecture](docs/architecture.md),
-  [porting guide](docs/porting-guide.md).
+- For developers: [porting guide](docs/porting-guide.md),
+  [contributing](CONTRIBUTING.md).
 
 **Questions, problems, ideas:** the
 [pushraker channel ↗](https://discord.com/channels/1086575708903571536/1561488591228510308)
