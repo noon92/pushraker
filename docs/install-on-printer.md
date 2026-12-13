@@ -121,6 +121,11 @@ python -m pushraker install      # ~/moonraker and ~/printer_data by default
 
 Then restart Moonraker and Klipper.
 
+⚠️ The second command is what makes it an install **on the printer**:
+pushraker then runs inside this printer's Moonraker. `pip install` alone
+sets nothing up, and `python -m pushraker standalone` would run it
+standalone instead ([Installing standalone](install-standalone.md)).
+
 What `install` does:
 
 - Puts a one-file shim into Moonraker's `components/` folder.

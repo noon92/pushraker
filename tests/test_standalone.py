@@ -387,6 +387,10 @@ async def run_tests():
                   and "port" in _h.address_error("192.168.1.20:4665")
                   and "port" in _h.address_error("[fe80::1]:80")
                   and _h.address_error("http://x") != "")
+            check("...and the port browsers use (Docker's -p 8080:4665)",
+                  _h.browser_port("192.168.1.20:8080") == 8080
+                  and _h.browser_port("[fe80::1]:81") == 81
+                  and _h.browser_port("pi.local") == 0)
             check("...guessed from the browser's Host, never a loopback",
                   _h.browser_host("192.168.1.20:4665") == "192.168.1.20"
                   and _h.browser_host("127.0.0.1:4665") == ""
