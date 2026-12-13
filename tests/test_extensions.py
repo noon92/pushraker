@@ -129,6 +129,22 @@ def run_tests():
     check("a Qidi Q2 needs the Qidi harness and the Happy Hare plugin",
           reg.wanted(q2) == ["qidi", "happy_hare"],
           reg.wanted(q2))
+    # DIEHARDave's printers (their object lists, Dec 2026)
+    def fx(name):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "fixtures", f"objects-{name}.json")) as f:
+            return json.load(f)
+    for fixture, want in (
+            ("flashforge-ad5x-zmod", ["flashforge", "afc",
+                                      "firmware_recovery"]),
+            ("flashforge-ad5x-kiln", ["flashforge", "afc",
+                                      "firmware_recovery", "ff_vds"]),
+            ("flashforge-creator5-zmod", ["flashforge", "afc",
+                                          "firmware_recovery"]),
+            ("flsun-t1-pro", ["flsun_t1", "firmware_recovery"])):
+        got = reg.wanted(fx(fixture))
+        check(f"{fixture}: its harness first, then its plugins",
+              got[0] == want[0] and set(got) == set(want), got)
     check("a plain printer needs nothing",
           reg.wanted(["print_stats", "extruder"]) == [])
     check("paths_any only counts on the printer itself",
