@@ -16,7 +16,8 @@ printer harness: the Bambu harnesses (bambu_a1, ...) run on it.
                 no harness yet)
 
 A printer is added with its address, serial number and LAN access code
-(on the printer's screen: Settings > Network, or Settings > LAN Only).
+(on the printer's screen, in its network settings; LAN Only mode isn't
+needed).
 """
 
 from .client import CLIENTS, BambuClient, MoonrakerClient, RpcError
