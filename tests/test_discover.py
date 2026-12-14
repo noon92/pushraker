@@ -132,7 +132,7 @@ def run_discover_tests():
         "stream": ":8080/?action=stream"}})
     s1 = dict(s0, camera="Camera (port 8080)",
               printer_url="http://192.168.0.220:4408")
-    check("Live Camera: that port on the Printer URL's host",
+    check("Live Camera: that port on the UI link's host",
           st.camera_live_url(s1, env)
           == "http://192.168.0.220:8080/?action=stream",
           st.camera_live_url(s1, env))
@@ -168,7 +168,7 @@ def run_discover_tests():
 
 
 def run_web_page_tests():
-    """The printer's web pages, for the page's Printer URL "Fill in"."""
+    """The printer's web pages, for the page's UI link "Fill in"."""
     import tempfile
 
     class Page(BaseHTTPRequestHandler):

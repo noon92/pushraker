@@ -3469,7 +3469,7 @@ async def test_unusable_webcams():
 
 
 async def test_web_pages():
-    print("The printer's web pages, for the Printer URL's Fill in")
+    print("The printer's web pages, for the UI link's Fill in")
     reset_world()
     STATE.pop("print_task_config", None)
     STATE["box"] = {}           # a Creality: its camera's live page on 8000
@@ -3499,7 +3499,7 @@ async def test_web_pages():
               "Fluidd on 4408)", view["meta"].get("web_page")
               == {"url": "http://{host}:4408/", "name": "Fluidd"},
               view["meta"].get("web_page"))
-        # Restore from another model with no Printer URL here: the page is
+        # Restore from another model with no UI link here: the page is
         # told, to fill in the profile's web page
         bk = await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "download"}))
@@ -3508,7 +3508,7 @@ async def test_web_pages():
         u1["settings"]["printer_url"] = "http://snapmaker-u1"
         res = await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "restore", "backup": u1}))
-        check("restore from another model: flagged, its Printer URL left "
+        check("restore from another model: flagged, its UI link left "
               "out (empty here), the profile's web page given",
               res["view"]["meta"].get("other_model") is True
               and res["view"]["printer_url"] == ""
@@ -3925,7 +3925,7 @@ async def test_camera_error_line():
             WebRequest("POST", {"how": "restore", "backup": own}))
         check("...a camera this printer has is used",
               res["view"]["camera"] == "Printer camera")
-        # Printer URL: another model's backup leaves it out, the same
+        # UI link: another model's backup leaves it out, the same
         # model's restores it
         await server.endpoints["/server/pushraker/config"](
             WebRequest("POST", {"printer_url": "http://192.168.0.220"}))
@@ -3934,7 +3934,7 @@ async def test_camera_error_line():
         u1["settings"]["printer_url"] = "http://snapmaker-u1"
         res = await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "restore", "backup": u1}))
-        check("restore: another model's Printer URL is left out, this "
+        check("restore: another model's UI link is left out, this "
               "printer's stays",
               res["view"]["printer_url"] == "http://192.168.0.220",
               res["view"]["printer_url"])
@@ -3949,7 +3949,7 @@ async def test_camera_error_line():
         same["settings"]["printer_url"] = "http://creality-hi.lan"
         res = await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "restore", "backup": same}))
-        check("...the same model's Printer URL is restored",
+        check("...the same model's UI link is restored",
               res["view"]["printer_url"] == "http://creality-hi.lan",
               (res["view"]["printer_url"], same.get("from")))
         for t in list(c3._tasks):
