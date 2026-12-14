@@ -110,15 +110,20 @@ When the notification was set off. `{{ event.time }}` is the clock time
 ## MMU
 
 `mmu.*`: each MMU (multi-material unit) with its plugin installed:
-multiACE (`ace`), AFC (`afc`), Happy Hare (`happy_hare`).
+multiACE (`ace`), AFC (`afc`), Happy Hare (`happy_hare`). Bambu Lab
+printers need no plugin: their AMS is `ams` (`mmu.ams['0']`), the
+external spool `mmu.ams.external`.
 
 - One, by its own identifier: `mmu.happy_hare.unit0`, `mmu.afc.Turtle_1`,
   `mmu.ace['1']`.
 - All: `mmu.list`, `mmu.count`.
 - Each: `.name`, `.model`, `.slot_count`, `.active_slot`, `.slots`.
+  Bambu's AMS also: `.auto_refill` (the printer's AMS auto refill
+  setting).
 - Each slot: `.number`, `.label`, `.status` (`loaded`, `ready`, `empty`,
   `unknown`), `.material`, `.color`, `.vendor`, `.name`, `.spool_id`,
-  `.grams_left`, `.active`.
+  `.grams_left`, `.active`. On Bambu printers `.grams_left` only for
+  Bambu spools (their RFID tag).
 
 ```jinja
 {% for s in mmu.happy_hare.unit0.slots %}

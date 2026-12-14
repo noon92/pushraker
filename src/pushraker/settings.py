@@ -2232,6 +2232,8 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
     scheme = "ntfys" if u.scheme == "https" else "ntfy"
     params = {"image": "no", "priority": priority}
     if btns:
+        # ntfy takes at most three action buttons: the first three
+        btns = list(btns)[:3]
         params["actions"] = "; ".join(
             f"view, {t}, " + (f'"{url}"' if any(c in url for c in ",;")
                               else url)
