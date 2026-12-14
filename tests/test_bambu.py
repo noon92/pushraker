@@ -336,6 +336,10 @@ def main():
         import paho.mqtt.client  # noqa: F401
         import amqtt  # noqa: F401
     except ImportError:
+        if sys.version_info < (3, 10):
+            # amqtt (the stand-in printer's broker) needs Python 3.10
+            print("skipped: the stand-in printer needs Python 3.10+ (amqtt)")
+            sys.exit(0)
         print("needs paho-mqtt and amqtt (pip install paho-mqtt amqtt)")
         sys.exit(1)
     from pushraker import extensions as exmod
