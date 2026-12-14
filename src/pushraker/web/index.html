@@ -4316,7 +4316,12 @@
         el('pr-version').textContent = data.meta.version ? `pushraker ${data.meta.version}` : '';
         // Which harness (and its version) this printer runs with
         const hn = data.meta.harness || {};
-        el('nt-harness').textContent = hn.generic ? (hn.id === 'bambu' ? 'Generic Bambu Lab connector' : 'Generic Moonraker connector')
+        // Standalone, not connected yet: the printer isn't known, so the
+        // harness it will run with (chosen or last found), and why not
+        const meP = Array.isArray(window.PUSHRAKER_PRINTERS) && window.PUSHRAKER_PRINTERS.find(x => x.id === window.PUSHRAKER_PRINTER);
+        el('nt-harness').textContent = meP && meP.connected === false
+            ? `${meP.harness_name || 'Generic ' + (meP.connector_name || 'Moonraker') + ' connector'} · not connected${meP.error ? ': ' + meP.error : ''}`
+            : hn.generic ? (hn.id === 'bambu' ? 'Generic Bambu Lab connector' : 'Generic Moonraker connector')
             : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
         el('ab-ver').textContent = data.meta.version || '';
         // Hardware here whose plugin isn't installed: a line above the
