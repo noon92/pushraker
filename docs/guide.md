@@ -146,8 +146,6 @@ Each printer gets its own tabs. Destinations are shared.
 - **Port:** 4665. In Docker, set it with `docker run` (`-p 8080:4665`).
 - **Password:** to open pushraker's web UI. Off by default.
 
-What differs standalone: [Features by printer](printers.md#standalone-and-on-the-printer).
-
 ## On the printer screen (HelixScreen)
 
 See [Plugins › HelixScreen](plugins.md#helixscreen).
