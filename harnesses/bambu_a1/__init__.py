@@ -17,7 +17,7 @@ mini) and no chamber sensor. What this harness adds to the generic printer:
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from pushraker import extensions
 from pushraker.printers import Printer
@@ -46,7 +46,9 @@ class BambuA1(Printer):
     # The connector's "bambu" object: what the printer reports itself
     status_fields = dict(Printer.status_fields, bambu=[
         "stg_cur", "print_error", "hms", "mc_remaining_time",
-        "gcode_state", "stage"])
+        "gcode_state", "stage", "ams", "vt_tray"])
+    # What Bambu's own people call it
+    mmu_word = "AMS"
 
     def __init__(self, objects: Any) -> None:
         super().__init__(objects)
@@ -74,6 +76,49 @@ class BambuA1(Printer):
             return bambu.snapshot(self.remote_host), ""
         except Exception as e:
             return None, f"the camera didn't answer ({e})"
+
+    def mmu_units(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """The AMS Lite (or a BMCU, which reports itself as one): mmu.ams,
+        its slots numbered 1-4 as on the printer."""
+        from pushraker import mmu
+        b = status.get("bambu") or {}
+        ams = b.get("ams") or {}
+        try:
+            now = int(ams.get("tray_now"))
+        except (TypeError, ValueError):
+            now = 255
+        out = []
+        for u in ams.get("ams") or []:
+            try:
+                uid = int(u.get("id"))
+            except (TypeError, ValueError):
+                continue
+            name = "AMS Lite" if len(ams.get("ams") or []) == 1 \
+                else f"AMS Lite {uid + 1}"
+            slots = []
+            for t in u.get("tray") or []:
+                try:
+                    tid = int(t.get("id"))
+                except (TypeError, ValueError):
+                    continue
+                material = t.get("tray_type") or ""
+                active = now == uid * 4 + tid
+                try:
+                    remain = float(t.get("remain"))
+                    weight = float(t.get("tray_weight") or 0)
+                except (TypeError, ValueError):
+                    remain, weight = -1., 0.
+                grams = remain / 100. * weight if 0 <= remain <= 100 and \
+                    weight > 0 and t.get("tag_uid", "0" * 16).strip("0") \
+                    else None
+                slots.append(mmu.slot(
+                    name, tid + 1,
+                    "loaded" if active else "ready" if material else "empty",
+                    material, str(t.get("tray_color") or "")[:6],
+                    t.get("tray_sub_brands") or "", "", None, grams,
+                    active))
+            out.append(mmu.unit("ams", str(uid), name, "AMS Lite", slots))
+        return out
 
     def pause_reason(self, status: Dict[str, Dict[str, Any]]
                      ) -> Optional[Tuple[str, str]]:

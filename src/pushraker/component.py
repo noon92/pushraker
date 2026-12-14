@@ -1978,6 +1978,7 @@ class PushNotifications:
         # Klipper's own things (macros, its console, Mainsail, HelixScreen):
         # not on a printer of another kind (Bambu Lab)
         out["meta"]["klipper"] = bool(getattr(self.printer, "klipper", True))
+        out["meta"]["mmu_word"] = str(getattr(self.printer, "mmu_word", "MMU"))
         # Off the printer: the printer's own address, for Fill in (this
         # page's address is the machine pushraker runs on, not the printer)
         out["meta"]["printer_host"] = "" if self._on_printer else self._host
