@@ -38,8 +38,8 @@ Next: [set it up](../guide.md).
   (naming both slots)
 - **UI link:** **Bambu Handy** (the default) gives notifications a
   **Handy app** button that opens Bambu Handy on Android and iPhone. On an
-  iPhone, Handy then says the link is unsupported: that's Handy, and
-  normal. Or
+  iPhone, Handy may show an "unsupported link" error: a limitation of
+  Bambu's app, and harmless. Or
   **Custom URL**, your own page for the printer: a **Web UI** button.
 
 Not on Bambu printers: macros, the Klipper console, the Mainsail link,
