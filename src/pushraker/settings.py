@@ -293,11 +293,11 @@ RX_DISCORD_ID = re.compile(r"\d{5,25}")
 RX_DISCORD_MENTION = re.compile(r"|\d{5,25}|role:\d{5,25}|everyone|here")
 RX_WEBHOOK = re.compile(r"https?://[^\s]{3,2000}")
 RX_PRINTER_URL = re.compile(r"https?://[A-Za-z0-9.\-\[\]:]+(/[^\s]*)?")
-# A maker's app as the UI link (Bambu Handy): Android's link to an app
-# (intent://#Intent;package=…;end), or an app's own scheme alone
-# (bambulab://, iPhone); never a web or script scheme
-RX_APP_URL = re.compile(r"intent://#Intent;package=[A-Za-z0-9_.]+;end"
-                        r"|[a-z][a-z0-9.+-]{1,30}://")
+# A maker's app as the UI link (Bambu Handy: bambulab://bbl, Android and
+# iPhone): an app's own scheme with a plain host and path; never a web,
+# script or intent scheme
+RX_APP_URL = re.compile(r"[a-z][a-z0-9.+-]{1,30}://[A-Za-z0-9._~-]*"
+                        r"(/[A-Za-z0-9._~/-]*)?")
 NOT_APP_SCHEMES = {"http", "https", "javascript", "file", "data", "vbscript",
                    "ftp", "ftps", "ws", "wss", "about", "blob", "intent"}
 
@@ -306,8 +306,7 @@ def is_app_url(url: str) -> bool:
     url = url or ""
     if not RX_APP_URL.fullmatch(url):
         return False
-    return url.startswith("intent://#") or \
-        url[:-3] not in NOT_APP_SCHEMES
+    return url.split("://", 1)[0] not in NOT_APP_SCHEMES
 RX_NAME = re.compile(r"[\w .()\-]{1,32}")     # \w: letters in any script
 RX_CAMERA = re.compile(r"[^\x00-\x1f\x7f]{0,64}")   # a Moonraker webcam name
 RX_TIMEZONE = re.compile(r"[A-Za-z0-9_+\-/]{0,64}")
@@ -1463,7 +1462,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             not RX_TIMEZONE.fullmatch(s["browser_timezone"]):
         raise ConfigError("Invalid time zone")
     if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
-            and not RX_APP_URL.fullmatch(s["printer_url"]):
+            and not is_app_url(s["printer_url"]):
         raise ConfigError("UI link must look like http://100.64.0.1")
     if s["printer_url"] and not is_app_url(s["printer_url"]):
         try:
