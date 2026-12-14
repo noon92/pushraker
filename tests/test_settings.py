@@ -1057,61 +1057,70 @@ def run_button_tests():
                 server="https://ntfy.example.com", topic="u1",
                 printer_url="http://192.168.1.5/",
                 live_camera="http://192.168.1.5:8080/")
+    ui = ("Web UI", "http://192.168.1.5/")
+    cam = ("Live Camera", "http://192.168.1.5:8080/")
+    err = ("Error page", "https://wiki.example.com/errors")
+    sp = ("Spoolman", "http://192.168.1.20:7912/")
     v = st.validate(dict(base, enabled=True), fresh(), env)
-    check("default: Web UI, Live Camera; the error page added on faults",
-          st.links(v, "complete", env) == [
-              ("Web UI", "http://192.168.1.5/"),
-              ("Live Camera", "http://192.168.1.5:8080/")]
-          and st.links(v, "error", env)[-1] == (
-              "Error page", "https://wiki.example.com/errors"),
+    check("default: Web UI, Live Camera; the error page after them on faults",
+          st.links(v, "complete", env) == [ui, cam]
+          and st.links(v, "error", env) == [ui, cam, err],
           st.links(v, "error", env))
-    cfg = {"slots": [{"kind": "camera"}, {"kind": "none"},
-                     {"kind": "custom", "name": "Spoolman",
-                      "url": "http://192.168.1.20:7912/"}],
-           "fault": {"kind": "error", "mode": "replace"}}
-    v = st.validate(dict(base, enabled=True, buttons=cfg), fresh(), env)
+    custom = {"kind": "custom", "name": "Spoolman",
+              "url": "http://192.168.1.20:7912/"}
+
+    def with_slots(*slots):
+        return st.validate(dict(base, enabled=True, buttons={
+            "slots": list(slots), "fault": {"kind": "error"}}), fresh(), env)
+    none = {"kind": "none"}
+    v = with_slots({"kind": "camera"}, none, custom)
     check("slots in their order, None left out",
-          st.links(v, "complete", env) == [
-              ("Live Camera", "http://192.168.1.5:8080/"),
-              ("Spoolman", "http://192.168.1.20:7912/")],
-          st.links(v, "complete", env))
-    check("...the fault button in place of the last",
-          [t for t, _ in st.links(v, "error", env)]
-          == ["Live Camera", "Error page"])
-    o = st.render_options(st.validate(dict(base, enabled=True, buttons=cfg, rows={
-        "complete": {"enabled": True}, "error": {"enabled": True}}),
+          st.links(v, "complete", env) == [cam, sp])
+    check("the fault button: after one", st.links(with_slots(
+        {"kind": "ui"}, none, none), "error", env) == [ui, err])
+    check("...as the first with none", st.links(with_slots(
+        none, none, none), "error", env) == [err])
+    check("...in place of the third with three",
+          st.links(with_slots({"kind": "ui"}, {"kind": "camera"}, custom),
+                   "error", env) == [ui, cam, err])
+    o = st.render_options(st.validate(dict(
+        base, enabled=True, buttons={"slots": [{"kind": "ui"}, none, custom],
+                                     "fault": {"kind": "error"}},
+        rows={"complete": {"enabled": True}, "error": {"enabled": True}}),
         fresh(), env), env)
     check("...in ntfy's actions", "Spoolman" in o.get("complete", "")
           and "Error%20page" in o.get("error", ""), o.get("complete"))
-    full = dict(cfg, slots=[{"kind": "ui"}, {"kind": "camera"},
-                            cfg["slots"][2]], fault={"kind": "error",
-                                                     "mode": "add"})
-    o = st.render_options(st.validate(dict(
-        base, enabled=True, buttons=full, rows={"error": {"enabled": True}}),
-        fresh(), env), env)
-    check("ntfy: a fault button added to three takes the third's place",
-          "Error%20page" in o["error"] and "Spoolman" not in o["error"],
-          o["error"])
-    check("...no error page where the printer has none",
-          st.links(v, "error", st.Env(cameras=ENV.cameras))[-1][0]
-          == "Spoolman")
+    check("no error page where the printer has none",
+          st.links(v, "error", st.Env(cameras=ENV.cameras)) == [cam, sp])
+    e = with_slots({"kind": "custom", "name": "", "url": ""}, none, none)
+    check("an empty Custom URL is no button",
+          e["buttons"]["slots"][0] == none)
     back = st.parse_section({"buttons": json.dumps(v["buttons"])}, fresh())
     check("written and read back", back["buttons"] == v["buttons"]
           and any(line.startswith("buttons: ")
                   for line in st.section_lines(v)), back["buttons"])
+    old = st.parse_section({"printer_url": ""}, fresh())
+    check("from before: an empty UI link had no Web UI or camera buttons",
+          old["buttons"]["slots"] == [none] * 3
+          and old["buttons"]["fault"] == {"kind": "error"})
+    check("...one that was set keeps the defaults", st.parse_section(
+        {"printer_url": "http://u1/"}, fresh())["buttons"]
+        == st.DEFAULT_BUTTONS)
     check("the component isn't sent them without links in the text",
           "buttons" not in st.render_options(v, env))
+    good = [{"kind": "ui"}, none, none]
     for raw, what in (
             ({"slots": [{"kind": "x"}] * 3}, "an unknown kind"),
             ({"slots": [{"kind": "ui"}] * 2}, "two slots"),
-            (dict(cfg, slots=[{"kind": "custom", "name": "A, B",
-                               "url": "http://x/"}] + cfg["slots"][1:]),
+            ({"slots": [{"kind": "custom", "name": "A, B",
+                         "url": "http://x/"}] + good[1:]},
              "a comma in a name"),
-            (dict(cfg, slots=[{"kind": "custom", "name": "A",
-                               "url": "javascript:alert(1)"}]
-                  + cfg["slots"][1:]), "a script address")):
+            ({"slots": [{"kind": "custom", "name": "A", "url": ""}]
+              + good[1:]}, "a name without an address"),
+            ({"slots": [{"kind": "custom", "name": "A",
+                         "url": "javascript:alert(1)"}] + good[1:]},
+             "a script address")):
         bad(dict(base, buttons=raw), "rejects " + what)
-
 
 if __name__ == "__main__":
     run_routing_tests()

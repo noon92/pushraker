@@ -593,7 +593,7 @@
     .bt-chip.bt-fault { border-style: dashed; border-color: #e57373; color: #ef9a9a; }
     .bt-set { margin-top: 6px; }
     .bt-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-    .bt-col > .bt-lab { font-size: 12px; color: #888; text-align: center; margin-top: 8px; }
+    .bt-col > .bt-lab { font-size: 12px; color: #888; margin-top: 8px; height: 18px; display: flex; align-items: center; justify-content: center; gap: 4px; }
     .bt-col.bt-f > .bt-lab { color: #e57373; }
     .bt-ctl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .bt-ctl .nt-input { width: 100%; min-width: 0; }
@@ -604,7 +604,7 @@
         .bt-set { grid-template-columns: 1fr; }
         .bt-set .bt-vr { display: none; }
         .bt-col { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: start; gap: 8px; }
-        .bt-col > .bt-lab { text-align: left; margin-top: 0; padding-top: 9px; }
+        .bt-col > .bt-lab { justify-content: flex-start; margin-top: 0; height: auto; padding-top: 9px; }
     }
 </style>
 </head>
@@ -666,8 +666,8 @@
                     <option value="none">Nothing</option>
                 </select>
             </div>
-            <div class="nt-field" style="grid-column: 1 / -1">
-                <label for="nt-printer-url">UI link <button type="button" class="nt-i pr-info" id="nt-printer-url-i" data-info="" aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#ui-link" target="_blank" rel="noopener">Guide</a></label>
+            <div class="nt-field" id="nt-ui-field" style="grid-column: 1 / -1; display:none">
+                <label for="nt-printer-url">UI link <button type="button" class="nt-i pr-info" id="nt-printer-url-i" data-info="" aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md" target="_blank" rel="noopener">Guide</a></label>
                 <div class="nt-fill-wrap">
                     <div class="nt-inline">
                         <input class="nt-input" id="nt-printer-url" placeholder="http://u1.home" autocomplete="off" spellcheck="false">
@@ -717,7 +717,7 @@
         </div>
     </div>
     <div class="tb-panel" data-panel="buttons" role="tabpanel">
-        <div class="nt-section">Notification buttons <button type="button" class="nt-i pr-info" data-info="Up to three, in this order. Pushover shows only the first; ntfy at most three; Telegram, Discord and Gotify put them in the text as links. The Fault button is added, or replaces the last one, when a fault is reported." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-buttons" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section">Notification buttons/links <button type="button" class="nt-i pr-info" data-info="Up to three, in this order. Pushover shows only the first; Telegram, Discord and Gotify put them in the text as links." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md" target="_blank" rel="noopener">Guide</a></div>
         <div class="bt-notif" aria-hidden="true">
             <div class="bt-head"><div class="bt-ico"></div><div class="bt-lines"><div class="bt-ln" style="width:45%"></div><div class="bt-ln bt-dim" style="width:25%"></div></div></div>
             <div class="bt-lines"><div class="bt-ln" style="width:92%"></div><div class="bt-ln" style="width:70%"></div></div>
@@ -3601,7 +3601,7 @@
     // aside and saved
     // Buttons/links: three slots and the fault button (settings.py
     // BUTTON_KINDS); the sample notification above shows what they make
-    let bt = { slots: [{ kind: 'ui' }, { kind: 'camera' }, { kind: 'none' }], fault: { kind: 'error', mode: 'add' } }, btMeta = {};
+    let bt = { slots: [{ kind: 'ui' }, { kind: 'camera' }, { kind: 'none' }], fault: { kind: 'error' } }, btMeta = {};
     function btUiName() {
         const url = (typeof uiLink === 'function' && uiLink()) || '';
         const app = (btMeta.app_urls || []).find(a => a.url === url);
@@ -3609,41 +3609,30 @@
     }
     function btOptions(cur) {
         const o = [['none', 'None'], ['ui', btUiName()], ['camera', 'Live camera']];
-        if (btMeta.error_page || cur === 'error') o.push(['error', 'Error page']);
+        if (btMeta.error_page || cur === 'error') o.push(['error', 'MFG error page']);
         o.push(['custom', 'Custom URL']);
         return o.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     }
     function btTitle(b) {
         return { none: '', ui: btUiName(), camera: 'Live camera', error: 'Error page' }[b.kind] ?? (b.name || 'Custom');
     }
-    function btLast() {
-        let n = 0;
-        bt.slots.forEach((b, i) => { if (b.kind !== 'none') n = i + 1; });
-        return n;
-    }
     function btChips() {
         const chip = (b, cls) => `<div class="bt-chip${b.kind === 'none' ? ' bt-none' : ''}${cls || ''}">${esc(btTitle(b)) || '&nbsp;'}</div>`;
         el('bt-chips').innerHTML = bt.slots.map(b => chip(b)).join('') + '<div class="bt-vr"></div>'
             + (bt.fault.kind === 'none' ? '<div></div>' : chip(bt.fault, ' bt-fault'));
-        const m = el('bt-mode');
-        if (m) {
-            const n = btLast();
-            m.options[1].textContent = n ? `Replaces button ${n}` : 'Replaces the last';
-        }
     }
     function btControls(b, id, fault) {
         const custom = b.kind === 'custom';
         return `<div class="bt-ctl">
-            ${custom ? `<input class="nt-input" id="${id}-name" maxlength="24" placeholder="Name" value="${esc(b.name || '')}" spellcheck="false">
-            <input class="nt-input" id="${id}-url" placeholder="http://192.168.1.20:7912/" value="${esc(b.url || '')}" spellcheck="false" autocomplete="off">` : ''}
             <select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b.kind)}</select>
-            ${fault && b.kind !== 'none' ? `<select class="nt-input" id="bt-mode" aria-label="How"><option value="add"${b.mode !== 'replace' ? ' selected' : ''}>Added</option><option value="replace"${b.mode === 'replace' ? ' selected' : ''}>Replaces the last</option></select>` : ''}
+            ${custom ? `<input class="nt-input" id="${id}-name" maxlength="24" placeholder="Button text" aria-label="Button text" value="${esc(b.name || '')}" spellcheck="false">
+            <input class="nt-input" id="${id}-url" placeholder="http://192.168.1.20:7912/" aria-label="Address" value="${esc(b.url || '')}" spellcheck="false" autocomplete="off">` : ''}
         </div>`;
     }
     function btRender() {
         el('bt-set').innerHTML = bt.slots.map((b, i) => `<div class="bt-col"><div class="bt-lab">Button ${i + 1}</div>${btControls(b, 'bt-s' + i, false)}</div>`).join('')
             + '<div class="bt-vr"></div>'
-            + `<div class="bt-col bt-f"><div class="bt-lab">Fault</div>${btControls(bt.fault, 'bt-f', true)}</div>`;
+            + `<div class="bt-col bt-f"><div class="bt-lab">Fault <button type="button" class="nt-i pr-info" data-info="Only on errors, warnings and shutdowns: the next button after yours, or in place of button 3 when all three are in use." aria-label="About">?</button></div>${btControls(bt.fault, 'bt-f', true)}</div>`;
         btChips();
     }
     function btRead() {
@@ -3657,29 +3646,34 @@
         if (fk) {
             bt.fault.kind = fk.value;
             if (el('bt-f-name')) { bt.fault.name = el('bt-f-name').value.trim(); bt.fault.url = el('bt-f-url').value.trim(); }
-            if (el('bt-mode')) bt.fault.mode = el('bt-mode').value;
         }
     }
     function btLoad(b, meta) {
         btMeta = meta || {};
         if (b && Array.isArray(b.slots) && b.slots.length === 3) bt = JSON.parse(JSON.stringify(b));
-        if (!bt.fault) bt.fault = { kind: 'none', mode: 'add' };
+        if (!bt.fault) bt.fault = { kind: 'none' };
         btRender();
     }
     function btCollect() {
         btRead();
-        const one = (b, fault) => {
+        const one = b => {
+            // A Custom URL left empty is no button
+            if (b.kind === 'custom' && !b.name && !b.url) return { kind: 'none' };
             const o = { kind: b.kind };
             if (b.kind === 'custom') { o.name = b.name || ''; o.url = b.url || ''; }
-            if (fault) o.mode = b.mode === 'replace' ? 'replace' : 'add';
             return o;
         };
-        return { slots: bt.slots.map(b => one(b, false)), fault: one(bt.fault, true) };
+        return { slots: bt.slots.map(one), fault: one(bt.fault) };
     }
     el('bt-set').addEventListener('change', e => {
         if (e.target.id && e.target.id.endsWith('-kind')) { btRead(); btRender(); } else { btRead(); btChips(); }
     });
-    el('bt-set').addEventListener('input', () => { btRead(); btChips(); });
+    el('bt-set').addEventListener('input', e => {
+        btRead(); btChips();
+        // The other half of a Custom URL button may now be needed or not
+        const base = (e.target.id || '').replace(/-(name|url)$/, '');
+        if (base !== e.target.id) [el(base + '-name'), el(base + '-url')].forEach(i => i && i !== e.target && liveCheck(i));
+    });
     // The UI link's name (Web UI, or the maker's app) follows the General tab
     document.addEventListener('change', e => { if (!e.target.closest('#bt-set') && el('bt-chips').innerHTML) btChips(); });
     document.addEventListener('click', () => setTimeout(() => { if (el('bt-chips').innerHTML) btChips(); }, 0));
@@ -4357,7 +4351,6 @@
             const hs = (window.PUSHRAKER_HARNESSES || []).filter(h => (h.connector || 'moonraker') === conn);
             el('nt-hn').innerHTML = opt('', 'Detect automatically') +
                 hs.map(h => opt(h.id, h.name + ((h.experimental || []).length && !(h.models || []).length ? ' [experimental]' : '') + (h.third_party ? ' · third-party' : ''))).join('') +
-                '<option disabled></option>' +
                 opt(conn, conn === 'bambu' ? 'None: generic Bambu Lab connector' : 'None: generic Moonraker connector (Klipper)');
             el('nt-hn').value = me.harness || '';
         }
@@ -4470,9 +4463,11 @@
         const otherModel = data.meta && data.meta.other_model;
         // (a printer whose maker's app is its UI: the app's default link)
         const appDefault = ((data.meta && data.meta.app_urls) || []).find(a => a.default);
-        if ((firstSetup || otherModel) && !data.printer_url && appDefault) {
+        // The UI link isn't set by hand any more (Buttons/links): an empty
+        // one is this printer's own page, or its maker's app
+        if (!data.printer_url && appDefault) {
             setUiLink(appDefault.url);
-        } else if ((firstSetup || otherModel) && !data.printer_url && !(data.meta && data.meta.klipper === false) && ownAddress()) {
+        } else if (!data.printer_url && !(data.meta && data.meta.klipper === false) && ownAddress()) {
             setUiLink(ownAddress());
         }
         updatePrinterUrl();
@@ -4701,6 +4696,17 @@
             if (input.value === '' || !Number.isInteger(v) || v < lo || v > hi) bad = `Must be ${lo} to ${hi}.`;
         } else if (input.id === 'nt-name') {
             if (input.value && !/^[\p{L}\p{N}_ .()\-]{1,32}$/u.test(input.value)) bad = 'Up to 32 letters, digits, spaces and . ( ) - _';
+        } else if (/^bt-.*-(name|url)$/.test(input.id)) {
+            // A Custom URL button: both or neither (empty: no button)
+            const base = input.id.replace(/-(name|url)$/, '');
+            const name = el(base + '-name').value.trim(), url = el(base + '-url').value.trim();
+            if (name || url) {
+                if (input.id.endsWith('-name')) {
+                    if (!name) bad = 'Enter the button text.';
+                    else if (!/^[\p{L}\p{N}_ .()\-&'!/+#]{1,24}$/u.test(name)) bad = "Up to 24 letters, digits, spaces and . ( ) - & ' ! / + # (no commas)";
+                } else if (!url) bad = 'Enter the address.';
+                else if (!/^https?:\/\/[A-Za-z0-9.\-\[\]:]+(\/\S*)?$/.test(url) && !/^[a-z][a-z0-9.+-]{1,30}:\/\/[A-Za-z0-9._~-]*(\/[A-Za-z0-9._~\/-]*)?$/.test(url)) bad = 'Must look like http://192.168.1.20:7912/';
+            }
         }
         input.classList.toggle('nt-live-bad', !!bad);
         let msg = input.parentElement.querySelector(':scope > .nt-live-msg');
@@ -4713,12 +4719,13 @@
         return !bad;
     }
     // (Not the Pushraker panels' own fields: they check their own)
-    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]), #nt-name';
+    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]), #nt-name, #bt-set input';
     document.addEventListener('input', e => {
         if (e.target.matches && e.target.matches(LIVE) && !e.target.closest('.pr-modal')) liveCheck(e.target);
     });
     function liveCheckAll() {
-        return [...document.querySelectorAll(LIVE)].filter(i => !i.closest('.pr-modal') && i.offsetParent !== null && !i.disabled)
+        // (Buttons/links' fields are checked from any tab)
+        return [...document.querySelectorAll(LIVE)].filter(i => !i.closest('.pr-modal') && (i.offsetParent !== null || i.closest('#bt-set')) && !i.disabled)
             .map(liveCheck).every(Boolean);
     }
 

@@ -51,10 +51,9 @@ temperature.
 
 ## Good to know
 
-- **Camera:** the Hi's own, chosen by default. With a UI link set,
-  notifications link to its live view.
-- **UI link:** Fluidd's address, `http://<the Hi's IP>:4408/`, filled
-  in for you.
+- **Camera:** the Hi's own, chosen by default. Notifications link to its
+  live view.
+- **Web UI button:** opens Fluidd, `http://<the Hi's IP>:4408/`.
 - **Layers** come from Creality's own count.
 - **Model preview and time left** are read from the file, for Creality
   Print, OrcaSlicer and Snapmaker Orca.
