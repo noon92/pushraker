@@ -1,3 +1,5 @@
+[pushraker](../../README.md) › [Installation](../installation.md) › Flashforge AD5X, Creator 5
+
 # Flashforge AD5X, Creator 5
 
 ## Install

@@ -1,3 +1,5 @@
+[pushraker](../../README.md) › [Installation](../installation.md) › Qidi Q2
+
 # Qidi Q2
 
 ## Install

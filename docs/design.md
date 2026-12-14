@@ -219,6 +219,11 @@ instead of these rules.
 - Every printer with a harness has one page, `docs/printers/<printer>.md`:
   Install (every way), What works, Good to know. `docs/installation.md`
   lists them. The Beginner's guide opens with Setup.
+- Every doc under docs/ but this one starts with a breadcrumb line above
+  its title: `[pushraker](../README.md) › [Guide](guide.md) › Page`,
+  following the guide's tree (a printer's page sits under Installation).
+  A new page gets one; the generated values pages get theirs from
+  tests/gen_values.py.
 - Human docs (README, guide): short, scannable, screenshots spread through
   them (never several in a row; the README has 2–3, the template editor
   one high up). Captions of a few words.

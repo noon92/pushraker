@@ -1,3 +1,5 @@
+[pushraker](../README.md) › [Guide](guide.md) › [Plugins](plugins.md) › Writing a plugin
+
 # Writing a plugin
 
 A plugin adds hardware pushraker doesn't know: an MMU, a dryer. It lives

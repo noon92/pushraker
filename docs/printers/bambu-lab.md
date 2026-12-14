@@ -1,3 +1,5 @@
+[pushraker](../../README.md) › [Installation](../installation.md) › Bambu Lab A1 and A1 mini
+
 # Bambu Lab A1 and A1 mini
 
 *Preliminary: tested on one A1 mini (firmware 01.03.30), over a VPN.*
