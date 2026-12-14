@@ -404,6 +404,8 @@ class Env:
                     started row's checkbox)
       time_methods  [{"id", "label", "help"}] the time-left methods on
                     offer, and time_default the printer's default
+      app_links     [(title, url)] the printer maker's app, added to every
+                    notification's links (Bambu Handy)
     """
 
     def __init__(self, cameras: Optional[Dict[str, Dict[str, str]]] = None,
@@ -414,8 +416,10 @@ class Env:
                  ntfy_token: bool = True,
                  preprint: bool = False,
                  time_methods: Optional[List[Dict[str, str]]] = None,
-                 time_default: str = "blend") -> None:
+                 time_default: str = "blend",
+                 app_links: Sequence[Tuple[str, str]] = ()) -> None:
         self.cameras = cameras or {}
+        self.app_links = list(app_links)
         self.time_methods = time_methods or []
         self.time_default = time_default
         self.preprint = preprint
@@ -2172,6 +2176,7 @@ def links(s: Dict[str, Any], rid: str, env: Env) -> List[Tuple[str, str]]:
             out.append(("Live Camera", live))
     if rid in ERROR_ROWS and env.error_index_url:
         out.append(("Error Index", env.error_index_url))
+    out.extend(getattr(env, "app_links", []))
     return out
 
 
@@ -2228,7 +2233,9 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
     params = {"image": "no", "priority": priority}
     if btns:
         params["actions"] = "; ".join(
-            f"view, {t}, {url}" + (", clear=true" if t == "Web UI" else "")
+            f"view, {t}, " + (f'"{url}"' if any(c in url for c in ",;")
+                              else url)
+            + (", clear=true" if t == "Web UI" else "")
             for t, url in btns)
     if not (env.ntfy_token if env is not None else True):
         # An Apprise whose ntfy can't authenticate (1.2.0): pushraker's own
@@ -2273,7 +2280,8 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
     # The links, as fields (a webhook has no buttons)
     names = {"Web UI": "web_ui", "Live Camera": "live_camera",
              "Error Index": "error_index"}
-    params += [f":{names[t]}={quote(url, safe='')}"
+    params += [f":{names.get(t) or re.sub(r'[^a-z0-9]+', '_', t.lower())}"
+               f"={quote(url, safe='')}"
                for t, url in links(s, rid, env)]
     return base + ("&" if own else "?") + "&".join(params)
 

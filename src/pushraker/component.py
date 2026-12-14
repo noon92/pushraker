@@ -1736,6 +1736,7 @@ class PushNotifications:
                           name=self.store.default_name if self.store
                           else self.name,
                           rows_unavailable=self.printer.rows_unavailable,
+                          app_links=getattr(self.printer, "app_links", ()),
                           rows_missing=self.printer.missing_rows()
                           | self._missing_services(),
                           ntfy_token=ntfy is None or ntfy.apprise_has_token(),
@@ -5352,6 +5353,7 @@ class PushNotifications:
             out.append(("Live Camera", self.camera_url))
         if rid in FAULT_ROWS and self.error_index_url:
             out.append(("Error Index", self.error_index_url))
+        out.extend(getattr(self.printer, "app_links", ()))
         if rid == "updates" and changes:
             # What each update changes (on GitHub), as Mainsail links it
             out.extend((f"{u['name']} changes", u["url"])
