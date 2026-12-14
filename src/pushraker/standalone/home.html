@@ -8,6 +8,11 @@
     .hm-pending { border-style: dashed !important; }
     .px-row > div:first-child { flex: 1; min-width: 0; }
     .px-row > .hm-row { flex-wrap: nowrap; }
+    .hm-ipline { display: flex; gap: 8px; }
+    .hm-ipline .nt-input { flex: 1 1 auto; min-width: 0; }
+    .hm-detect { margin: 12px 0 0; }
+    .hm-found { font-size: 14px; margin-bottom: 8px; }
+    .hm-found .hm-exp { color: var(--warn, #e0a030); }
     .hm-bad { color: var(--error); }
     /* Printers: the second line under the name, beside the buttons; on
        phones it runs under the buttons, full width */
@@ -76,9 +81,13 @@
                 <span class="pr-status" id="hm-scanmsg" role="status"></span>
             </div>
             <div class="nt-grid" style="margin:12px 0 0">
-                <div class="nt-field"><label for="hm-addr">IP address</label><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"></div>
+                <div class="nt-field"><label for="hm-addr">IP address</label><div class="hm-ipline"><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-test" disabled>Test connection</button></div></div>
                 <div class="nt-field"><label for="hm-kind">Protocol</label><select class="nt-input" id="hm-kind"><option value="">Moonraker</option><option value="bambu">Bambu Lab</option></select></div>
                 <div class="nt-field"><label for="hm-name">Name <button type="button" class="nt-i pr-info" data-info="How pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label><input class="nt-input" id="hm-name" placeholder="U1 Martha" style="font-family:inherit"></div>
+            </div>
+            <div class="hm-detect" id="hm-detect" style="display:none">
+                <div class="hm-found" id="hm-found"></div>
+                <div class="nt-field hm-narrow"><label for="hm-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What pushraker knows about this model. Detected: the one for the printer found. Any other can be chosen, or none: the generic connector." aria-label="About">?</button></label><select class="nt-input" id="hm-harness"></select></div>
             </div>
             <div class="nt-grid" id="hm-bambu" style="margin:12px 0 0;display:none">
                 <div class="nt-field"><label for="hm-serial">Serial number <button type="button" class="nt-i pr-info" data-info="Filled in from the printer when it's found. Otherwise: on the printer's screen (Settings › Device), its label, or Bambu Studio's device list." aria-label="About">?</button></label><input class="nt-input" id="hm-serial" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
@@ -556,12 +565,61 @@ function addBambu(address, typed) {
     const name = typed || model;
     if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
         return addMsg('✗ There\'s already a printer called ' + esc(name) + ': give this one another name');
-    pending.push({kind: 'bambu', address, serial, access_code: code, name, model, harness: '', macros: false});
+    pending.push({kind: 'bambu', address, serial, access_code: code, name, model, harness: chosenHarness(), macros: false});
     addMsg('');
     for (const id of ['hm-addr', 'hm-name', 'hm-serial', 'hm-code']) el(id).value = '';
     fillPick();
     render(); dirty();
 }
+// Test connection and the harness: what's at the address, and which
+// harness to use (detected, any other of the same protocol, or none)
+let detected = null;          // the probe's result for the address shown
+function showDetected(r) {
+    detected = r;
+    const box = el('hm-detect');
+    if (!r || !r.found) { box.style.display = 'none'; return; }
+    const bambu = r.kind === 'bambu';
+    const conn = bambu ? 'bambu' : 'moonraker';
+    const list = (state.harnesses || []).filter(h => (h.connector || 'moonraker') === conn);
+    const found = list.find(h => h.id === r.harness);
+    const exp = found && (found.experimental || []).some(m => m === r.model);
+    el('hm-found').innerHTML = r.model
+        ? `Detected: <b>${esc(r.model)}</b>` + (exp ? ' <span class="hm-exp">(experimental harness)</span>' : '')
+        : `Found a ${bambu ? 'Bambu Lab' : 'Klipper'} printer; model not recognised`;
+    const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
+    el('hm-harness').innerHTML =
+        opt('', found ? `Detected: ${found.name}` : `Detected: none (generic ${bambu ? 'Bambu Lab' : 'Moonraker'} connector)`) +
+        list.map(h => opt(h.id, h.name + ((h.experimental || []).length ? ` (experimental: ${h.experimental.join(', ')})` : '') + (h.third_party ? ' · third-party' : ''))).join('') +
+        opt(conn, `None: generic ${bambu ? 'Bambu Lab' : 'Moonraker'} connector`);
+    box.style.display = '';
+}
+const chosenHarness = () => detected && el('hm-detect').style.display !== 'none' ? el('hm-harness').value : '';
+let lastValid = '';
+el('hm-addr').addEventListener('input', () => {
+    const a = el('hm-addr').value.trim();
+    el('hm-test').disabled = !a;
+    if (detected) showDetected(null);
+    // A typed address that has just become valid: Test connection glows
+    if (ipOk(a) && a !== lastValid && el('hm-pick').value === 'manual') pulse(el('hm-test'));
+    lastValid = ipOk(a) ? a : '';
+});
+el('hm-test').onclick = async () => {
+    const a = el('hm-addr').value.trim();
+    if (!ipOk(a)) return addMsg('✗ Enter the printer\'s IP address, like 192.168.1.50 (add :port if it isn\'t on a usual one)');
+    el('hm-test').disabled = true;
+    addMsg('Testing the connection…', '');
+    let r;
+    try { r = await api('/api/probe', 'POST', auth()); }
+    catch (e) { el('hm-test').disabled = false; return addMsg('✗ ' + esc(e.message)); }
+    el('hm-test').disabled = false;
+    if (!r.found) { showDetected(null); return addMsg('✗ ' + esc(r.error || 'No printer there')); }
+    addMsg('');
+    if (r.kind === 'bambu') { setKind('bambu'); el('hm-serial').value = r.serial || ''; }
+    else setKind('');
+    if (!el('hm-name').value.trim()) el('hm-name').value = r.model || '';
+    if (r.login) { el('hm-auth').open = true; addMsg('This printer needs authentication: an API key, or a user name and password', 'warn'); }
+    showDetected(r);
+};
 // Add printer: checks it answers, then lists it to be added on Save & Apply
 el('hm-add').onclick = async () => {
     const address = el('hm-addr').value.trim(), typed = el('hm-name').value.trim();
@@ -600,8 +658,10 @@ el('hm-add').onclick = async () => {
     const name = typed || r.model || r.hostname || address;
     if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
         return addMsg('✗ There\'s already a printer called ' + esc(name) + ': give this one another name');
-    pending.push(Object.assign(auth(), {name, model: r.model || '', harness: '', macros: false}));
-    addMsg(r.harness ? '' : `No printer harness found for this model. It's added as a plain Klipper printer. <a href="${HARNESS_GUIDE}" target="_blank" rel="noopener">Make a harness</a>`, 'warn');
+    const pick = chosenHarness();
+    pending.push(Object.assign(auth(), {name, model: r.model || '', harness: pick, macros: false}));
+    addMsg(r.harness || pick ? '' : `No printer harness found for this model. It's added as a plain Klipper printer. <a href="${HARNESS_GUIDE}" target="_blank" rel="noopener">Make a harness</a>`, 'warn');
+    showDetected(null);
     for (const id of ['hm-addr', 'hm-name', 'hm-key', 'hm-user', 'hm-pass']) el(id).value = '';
     fillPick();
     render(); dirty();
@@ -639,12 +699,15 @@ function pickChanged(user) {
     if (user) addMsg('');
     if (v === '' || v === 'manual') {
         addr.readOnly = false;
-        if (user && v === 'manual') { addr.value = ''; el('hm-name').value = ''; addr.focus(); }
+        if (user && v === 'manual') { addr.value = ''; el('hm-name').value = ''; showDetected(null); el('hm-test').disabled = true; addr.focus(); }
         return;
     }
     const f = scanned[Number(v)];
     addr.value = f.address;
     addr.readOnly = true;
+    el('hm-test').disabled = false;
+    // Found by the scan: what it is, and the harness to use
+    showDetected(f);
     el('hm-name').value = f.model || f.hostname || '';
     setKind(f.kind === 'bambu' ? 'bambu' : '');
     if (f.kind === 'bambu') { el('hm-serial').value = f.serial || ''; el('hm-code').focus(); }

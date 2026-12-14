@@ -475,6 +475,18 @@ def detect(objects: Sequence[str], on_printer: bool = True,
     recognises it, else the generic one."""
     if harness in NO_HARNESS:
         return Printer(objects)
+    reg = extensions.REGISTRY
+    if harness and (reg.manifest(harness) or {}).get("connector") == harness:
+        # A connector chosen as such (no harness): its own printer, where
+        # it has one (Bambu Lab's), else the generic one
+        try:
+            fb = getattr(reg.module(harness), "FALLBACK", None)
+            if isinstance(fb, type):
+                fb.key = harness
+                return fb(objects)
+        except Exception:
+            pass
+        return Printer(objects)
     if harness:
         cls = extensions.REGISTRY.harness_class(harness)
         if cls is not None:
@@ -490,7 +502,6 @@ def detect(objects: Sequence[str], on_printer: bool = True,
             continue
     # No harness for this model: its connector's own printer, where it
     # has one (a Bambu Lab model without a harness yet)
-    reg = extensions.REGISTRY
     for ext_id, man in list(reg.catalog.items()):
         if man.get("connector") != ext_id or ext_id in NO_HARNESS:
             continue

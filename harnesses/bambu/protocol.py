@@ -85,10 +85,48 @@ CANCEL_ERRORS = {0x0300400C, 0x0500400E}
 SEVERITY = {1: "fatal", 2: "serious", 3: "common", 4: "info"}
 
 
+# The model by the code the printer gives in get_version (its modules'
+# project_name: the A1 mini says N1), more certain than a serial prefix.
+# From ha-bambulab and Bambuddy; N1 checked on an A1 mini
+PROJECTS: Dict[str, Tuple[str, str]] = {
+    "N1": ("a1_mini", "Bambu Lab A1 mini"),
+    "N2S": ("a1", "Bambu Lab A1"),
+    "N9": ("a2l", "Bambu Lab A2L"),
+    "C11": ("p1p", "Bambu Lab P1P"),
+    "C12": ("p1s", "Bambu Lab P1S"),
+    "N10": ("h3c", "Bambu Lab H3C"),
+    "N11": ("p3c", "Bambu Lab P3C"),
+}
+# Or the name some firmware gives (product_name of the ota module)
+PRODUCTS: Dict[str, Tuple[str, str]] = {
+    "Bambu Lab " + n: (k, "Bambu Lab " + n) for k, n in (
+        ("a1", "A1"), ("a1_mini", "A1 mini"), ("a2l", "A2L"),
+        ("p1p", "P1P"), ("p1s", "P1S"), ("p2s", "P2S"), ("p3c", "P3C"),
+        ("h2c", "H2C"), ("h3c", "H3C"), ("h2d", "H2D"),
+        ("h2d_pro", "H2D Pro"), ("h2s", "H2S"), ("x2d", "X2D"),
+        ("x1e", "X1E"), ("x1c", "X1 Carbon"), ("x1", "X1"))}
+
+
 def model(serial: str) -> Tuple[str, str]:
     """(family key, name) from a serial number; ("", "Bambu Lab printer")
     when the prefix isn't known."""
     return MODELS.get(serial[:3].upper(), ("", "Bambu Lab printer"))
+
+
+def model_from_modules(modules: Any) -> Optional[Tuple[str, str]]:
+    """(family key, name) from get_version's modules, or None."""
+    for m in modules or []:
+        if not isinstance(m, dict):
+            continue
+        name = str(m.get("product_name") or "").strip()
+        if name in PRODUCTS:
+            return PRODUCTS[name]
+    for m in modules or []:
+        if isinstance(m, dict) and m.get("name") in ("ota", "esp32"):
+            code = str(m.get("project_name") or "").strip()
+            if code in PROJECTS:
+                return PROJECTS[code]
+    return None
 
 
 def tls() -> ssl.SSLContext:

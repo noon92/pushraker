@@ -57,14 +57,17 @@ python -m pushraker standalone
 Open `http://<that computer>:4665/`.
 
 1. **Scan** lists the printers on your network under **Found printers…**.
-   Pick one, or choose **Manually enter IP address**, type it and pick its
-   **Protocol**.
-2. **Klipper:** **Authentication** only if the printer asks for it (an API
+   Pick one, or choose **Manually enter IP address**, type it and press
+   **Test connection**.
+2. **Printer harness:** the one for the printer found is chosen. Choose
+   another, or **None** for the generic connector. Experimental: written
+   for that model, not yet tested on one.
+3. **Klipper:** **Authentication** only if the printer asks for it (an API
    key, or a user name and password). **Bambu Lab:** its **access code**
    ([Bambu Lab](printers/bambu-lab.md)).
-3. **Add printer**, then **Save & Apply**. For each new printer, you're
+4. **Add printer**, then **Save & Apply**. For each new printer, you're
    asked whether to add its [macros](guide.md#print-end-macros).
-4. Each printer then has its own settings, in the list on the left. Set
+5. Each printer then has its own settings, in the list on the left. Set
    up its push service there, as in the [guide](guide.md#setup).
 
 More: [Standalone](guide.md#standalone-off-the-printer) in the guide.
