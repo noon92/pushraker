@@ -400,6 +400,28 @@ async def test_host(bp, tmp):
               and cal and "Motor noise" in cal[0][1]
               and (cal[0][3] or {}).get("calibration", {}).get("result")
               == "complete", [(x[0], x[1]) for x in new])
+        # Two at once (vibration compensation, then bed levelling, with a
+        # nozzle wipe between): each reported done, the second named next
+        printer.send({"print": {"command": "push_status",
+                                "gcode_state": "IDLE", "stg_cur": 0,
+                                "print_type": "idle"}})
+        await asyncio.sleep(1)
+        n = len(sent)
+        for row in (json.loads(x) for x in open(
+                os.path.join(FIX, "bambu-a1mini-calibration-2.jsonl"))):
+            printer.send(row["msg"])
+            await asyncio.sleep(.004)
+        for _ in range(40):
+            if len([x for x in sent[n:] if x[0] == "calibration"]) >= 2:
+                break
+            await asyncio.sleep(.2)
+        cal = [x[3]["calibration"] for x in sent[n:]
+               if x[0] == "calibration"]
+        check("two calibrations at once: vibration compensation complete, "
+              "bed levelling next; then bed levelling complete",
+              [(c["name"], c["result"], c.get("next")) for c in cal] == [
+                  ("Vibration compensation", "complete", "Bed levelling"),
+                  ("Bed levelling", "complete", None)], cal)
     finally:
         printer.close()
         await client.close()
