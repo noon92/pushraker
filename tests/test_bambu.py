@@ -230,6 +230,12 @@ async def test_host(bp, tmp):
               and s["model"] == "Bambu Lab A1 mini", s)
         st = await comp._query({"print_stats": None, "extruder": None,
                                 "bambu": None})
+        units = comp._mmu_units()
+        check("the AMS Lite as mmu.ams, slots 1-4 as on the printer",
+              units and units[0]["type"] == "ams"
+              and units[0]["name"] == "AMS Lite"
+              and [x["number"] for x in units[0]["slots"]][:3] == [1, 2, 3]
+              and units[0]["slots"][0]["material"] == "PLA", units)
         check("idle, with its temperatures, as Klipper objects",
               st["print_stats"]["state"] == "standby"
               and st["extruder"]["temperature"] > 0

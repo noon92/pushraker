@@ -40,6 +40,8 @@ class Printer:
     # A Klipper printer (False: another kind, Bambu Lab's, through its own
     # connector: no macros, Klipper console, Mainsail link or HelixScreen)
     klipper = True
+    # What people with this printer call an MMU, in what the page shows
+    mmu_word = "MMU"
     # The harness's id (set when it's loaded; values_map's profile key)
     key = "generic"
     # Standalone (pushraker on another machine): the printer's address,

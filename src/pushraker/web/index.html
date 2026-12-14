@@ -1275,6 +1275,8 @@
     // The destinations (see "destinations" below) and the one open
     let dests = [], curId = '';
     let state = null;
+    // "MMU" as this printer's people call it (Bambu Lab: "AMS")
+    const mmuWord = t => String(t).replace(/\bMMU\b/g, (state && state.meta && state.meta.mmu_word) || 'MMU');
     let saved = '';             // the payload as last loaded or saved
 
     // ---- Moonraker ------------------------------------------------------
@@ -1535,7 +1537,7 @@
                 ? '<span class="nt-sub">A pause the print job\'s file asks for is sent at the highest priority (set in its template)</span>'
                     : '';
             return html + `<tr data-row="${meta.id}">
-                <td><div class="nt-cell"><span class="nt-icon">${meta.icon}</span>${layer ? `${layer} <span class="nt-name">layer complete</span>` : `<span class="nt-name">${esc(meta.label)}</span>`}${objects}${marks}${driver}${bed}${dryer}${upcoming}${report}${updates}${calib}</div></td>
+                <td><div class="nt-cell"><span class="nt-icon">${meta.icon}</span>${layer ? `${layer} <span class="nt-name">layer complete</span>` : `<span class="nt-name">${esc(mmuWord(meta.label))}</span>`}${objects}${marks}${driver}${bed}${dryer}${upcoming}${report}${updates}${calib}</div></td>
                 <td class="nt-data"><span class="nt-dim">${editButton(meta.id)}</span></td>
                 <td class="nt-c nt-col-push" data-st="${meta.id}"></td>
             </tr>`;
@@ -2818,7 +2820,7 @@
         editing = Object.assign({ key }, effective(key));
         if (!isCustom(key)) editing.priority = (state.rows[key] || {}).priority || 'default';
         delete imgCache['camera:' + (editing.camera || '')];
-        el('pr-data-title').textContent = meta.label;
+        el('pr-data-title').textContent = mmuWord(meta.label);
         el('pr-prev').innerHTML = '';
         // Until everything in it is ready: a placeholder at full size, not
         // the window appearing in parts
