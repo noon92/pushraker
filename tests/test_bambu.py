@@ -236,6 +236,12 @@ async def test_host(bp, tmp):
               and units[0]["name"] == "AMS Lite"
               and [x["number"] for x in units[0]["slots"]][:3] == [1, 2, 3]
               and units[0]["slots"][0]["material"] == "PLA", units)
+        ext = [u for u in units if u["id"] == "external"]
+        check("the external spool as its own unit (mmu.ams.external)",
+              len(ext) == 1 and ext[0]["slot_count"] == 1
+              and ext[0]["name"] == "External spool", ext)
+        check("the AMS auto refill setting read (home_flag bit 10)",
+              units[0].get("auto_refill") in (True, False), units[0])
         check("idle, with its temperatures, as Klipper objects",
               st["print_stats"]["state"] == "standby"
               and st["extruder"]["temperature"] > 0
@@ -337,6 +343,22 @@ def main():
     bambu = exmod.REGISTRY.module("bambu")
     bp = sys.modules[bambu.__name__ + ".protocol"]
     test_protocol(bp)
+    from pushraker.standalone import scan as scanmod
+    pkt = (b"NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1990\r\n"
+           b"Server: UPnP/1.0\r\nLocation: 192.168.1.50\r\n"
+           b"NT: urn:bambulab-com:device:3dprinter:1\r\n"
+           b"USN: 030900TEST00001\r\nDevModel.bambu.com: N1\r\n"
+           b"DevName.bambu.com: Workshop A1\r\n"
+           b"DevConnect.bambu.com: lan\r\n"
+           b"DevVersion.bambu.com: 01.03.30.01\r\n\r\n")
+    e = scanmod.announce_entry("192.168.1.50", scanmod.parse_announce(pkt))
+    check("a Bambu announcement: its serial, model, name and firmware",
+          e["serial"] == "030900TEST00001" and e["model"] ==
+          "Bambu Lab A1 mini" and e["hostname"] == "Workshop A1"
+          and e["firmware"] == "01.03.30.01" and e["mode"] == "lan", e)
+    check("other SSDP traffic is ignored",
+          scanmod.parse_announce(b"NOTIFY * HTTP/1.1\r\nNT: upnp:rootdevice"
+                                 b"\r\n\r\n") == {})
     from pushraker import printers
     pr = printers.detect(["bambu", "bambu_model p1s", "extruder"], False)
     check("a Bambu model with no harness: what every Bambu has "

@@ -176,6 +176,7 @@ def identify(objects: List[str]) -> Dict[str, Any]:
 # Bambu Lab: MQTT over TLS on 8883, its certificate issued by "BBL CA" to
 # the printer's serial number, read here without logging in
 BAMBU_PORT = 8883
+ANNOUNCE_WAIT = 6.    # seconds a scan listens at least, for announcements
 BAMBU_MODELS = {"030": "Bambu Lab A1 mini", "039": "Bambu Lab A1",
                 "01S": "Bambu Lab P1P", "01P": "Bambu Lab P1S",
                 "00M": "Bambu Lab X1 Carbon", "00W": "Bambu Lab X1",
@@ -231,6 +232,87 @@ async def probe_bambu(session: Any, address: str,
             "serial": serial, "url": "bambu://" + split[0],
             "model": BAMBU_MODELS.get(serial[:3], "Bambu Lab printer"),
             "harness": "", "hostname": ""}
+
+
+# Bambu Lab printers announce themselves (SSDP NOTIFY) every few seconds:
+# broadcast to UDP 2021 and multicast to 239.255.255.250:1990. There's no
+# search to ask them; the scan listens while it runs.
+BAMBU_ANNOUNCE_PORTS = (2021, 1990)
+SSDP_GROUP = "239.255.255.250"
+
+
+def parse_announce(data: bytes) -> Dict[str, str]:
+    """The headers of a Bambu announcement, lowercased ({} for others)."""
+    try:
+        text = data.decode("utf-8", "replace")
+    except Exception:
+        return {}
+    head: Dict[str, str] = {}
+    for line in text.split("\r\n")[1:]:
+        k, sep, v = line.partition(":")
+        if sep:
+            head[k.strip().lower()] = v.strip()
+    if "devmodel.bambu.com" not in head and \
+            "urn:bambulab-com:device:3dprinter" not in head.get("nt", ""):
+        return {}
+    return head
+
+
+def announce_entry(ip: str, head: Dict[str, str]) -> Dict[str, Any]:
+    """What an announcement tells: the scan's fields for one printer."""
+    serial = (head.get("usn") or "").strip().upper()
+    return {"found": True, "protocol": "bambu", "kind": "bambu",
+            "serial": serial, "url": "bambu://" + ip, "address": ip,
+            "model": BAMBU_MODELS.get(serial[:3], "Bambu Lab printer"),
+            "harness": "", "hostname": head.get("devname.bambu.com", ""),
+            "firmware": head.get("devversion.bambu.com", ""),
+            "mode": head.get("devconnect.bambu.com", "")}
+
+
+class _Announcements(asyncio.DatagramProtocol):
+    def __init__(self, heard: Dict[str, Dict[str, str]]) -> None:
+        self.heard = heard
+
+    def datagram_received(self, data: bytes, addr: Any) -> None:
+        head = parse_announce(data)
+        if head:
+            ip = (head.get("location") or "").strip() or addr[0]
+            self.heard[ip] = head
+
+
+async def listen_bambu(heard: Dict[str, Dict[str, str]]) -> List[Any]:
+    """Start listening for Bambu announcements into heard (ip -> headers).
+    Returns the transports to close. A port that can't be opened (in use,
+    or no multicast here) is skipped."""
+    import socket
+    import struct
+    loop = asyncio.get_running_loop()
+    out = []
+    for port in BAMBU_ANNOUNCE_PORTS:
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if hasattr(socket, "SO_REUSEPORT"):
+                try:
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+                except OSError:
+                    pass
+            sock.bind(("", port))
+            if port == 1990:
+                try:
+                    sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP,
+                                    struct.pack("4s4s",
+                                                socket.inet_aton(SSDP_GROUP),
+                                                socket.inet_aton("0.0.0.0")))
+                except OSError:
+                    pass
+            sock.setblocking(False)
+            t, _ = await loop.create_datagram_endpoint(
+                lambda: _Announcements(heard), sock=sock)
+            out.append(t)
+        except OSError:
+            continue
+    return out
 
 
 PROBERS: List[Any] = [("moonraker", probe_moonraker),
@@ -304,8 +386,11 @@ async def scan(session: aiohttp.ClientSession, network: str,
     prog = progress if progress is not None else {}
     prog.update(done=0, total=len(hosts))
     say(f"Scanning {len(hosts)} addresses on {net}…")
+    started = asyncio.get_running_loop().time()
     sem = asyncio.Semaphore(SCAN_PARALLEL)
     found: List[Dict[str, Any]] = []
+    heard: Dict[str, Dict[str, str]] = {}
+    listening = await listen_bambu(heard)
 
     async def one(ip: str) -> None:
         try:
@@ -326,7 +411,28 @@ async def scan(session: aiohttp.ClientSession, network: str,
                     what = r.get("model") or "a printer"
                     say(f"Found {what} ({r['protocol']}) at {ip}")
                     return
-    await asyncio.gather(*(one(h) for h in hosts))
+    try:
+        await asyncio.gather(*(one(h) for h in hosts))
+        # Announcements come every few seconds: give them time to arrive
+        if listening:
+            await asyncio.sleep(max(0., ANNOUNCE_WAIT - (
+                asyncio.get_running_loop().time() - started)))
+    finally:
+        for t in listening:
+            t.close()
+    # What the announcements add: the printer's own name, firmware and
+    # mode for those found, and Bambus the address scan missed (another
+    # subnet, or a slow reply)
+    by_ip = {r["address"]: r for r in found}
+    for ip, head in heard.items():
+        entry = announce_entry(ip, head)
+        if ip in by_ip and by_ip[ip].get("protocol") == "bambu":
+            for k in ("hostname", "firmware", "mode"):
+                if entry[k]:
+                    by_ip[ip][k] = entry[k]
+        elif ip not in by_ip and entry["serial"]:
+            found.append(entry)
+            say(f"Found {entry['model']} (announced) at {ip}")
     found.sort(key=lambda r: ipaddress.ip_address(r["address"]))
     say(f"Done: {len(found)} found")
     return found
