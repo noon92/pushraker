@@ -18,7 +18,11 @@ from typing import Any
 from pushraker import extensions
 
 MODELS = {"bambu_model a1_mini": "Bambu Lab A1 mini",
-          "bambu_model a1": "Bambu Lab A1"}
+          "bambu_model a1": "Bambu Lab A1",
+          # Experimental: the same open bed-slinger, AMS Lite and port-6000
+          # camera by Bambuddy's account; not yet tested on one
+          "bambu_model a2l": "Bambu Lab A2L"}
+EXPERIMENTAL = ("bambu_model a2l",)
 
 _conn = extensions.module("bambu")
 if _conn is None:

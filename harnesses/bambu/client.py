@@ -374,6 +374,12 @@ class BambuClient:
         except asyncio.TimeoutError:
             raise RpcError("connected, but the printer sent no status "
                            "(wrong serial number?)")
+        # The model it names itself (get_version): a moment more, so the
+        # harness is picked by it; the serial's prefix if it doesn't come
+        for _ in range(30):
+            if self.version:
+                break
+            await asyncio.sleep(0.1)
         # What's already wrong when we connect isn't news: only later ones
         # are reported
         self._hms_seen = {(int(_num(h.get("attr"))), int(_num(h.get("code"))))
@@ -435,6 +441,11 @@ class BambuClient:
             self.version = {str(m.get("name")): m.get("sw_ver")
                             for m in info.get("module") or []
                             if isinstance(m, dict)}
+            # The model as the printer names it (its serial's prefix may
+            # be one this doesn't know)
+            found = bp.model_from_modules(info.get("module"))
+            if found:
+                self.family, self.model_name = found
         p = body.get("print")
         if not isinstance(p, dict):
             return

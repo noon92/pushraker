@@ -392,6 +392,24 @@ def main():
           pr.key == "bambu" and pr.klipper is False
           and pr.model() == "Bambu Lab P1S" and pr.mmu_word == "AMS",
           (pr.key, pr.model()))
+    pr = printers.detect(["bambu", "bambu_model a1_mini"], False,
+                         harness="bambu")
+    check("the generic Bambu Lab connector chosen for an A1 mini: no "
+          "harness, what every Bambu has", pr.key == "bambu"
+          and pr.klipper is False, pr.key)
+    pr = printers.detect(["bambu", "bambu_model a2l"], False)
+    check("the A2L: the A1 harness (experimental for it)",
+          pr.key == "bambu_a1", pr.key)
+    check("the model from the code the printer reports (N1: A1 mini; "
+          "N9: A2L), its product name before that",
+          bp.model_from_modules([{"name": "ota", "project_name": "N1"}])
+          == ("a1_mini", "Bambu Lab A1 mini")
+          and bp.model_from_modules([{"name": "esp32",
+                                      "project_name": "N9"}])[0] == "a2l"
+          and bp.model_from_modules([{"name": "ota",
+                                      "product_name": "Bambu Lab P2S"}])
+          == ("p2s", "Bambu Lab P2S")
+          and bp.model_from_modules([{"name": "mc"}]) is None)
     pr = printers.detect(["bambu", "bambu_model a1_mini"], False)
     check("the A1 mini: its own harness",
           pr.key == "bambu_a1" and pr.model() == "Bambu Lab A1 mini"

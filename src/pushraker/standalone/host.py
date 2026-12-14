@@ -686,9 +686,14 @@ class Host:
     def harnesses(self) -> List[Dict[str, str]]:
         """Every harness one can choose for a printer, by name."""
         reg = extensions.REGISTRY
-        out = [{"id": i, "name": m.get("name") or i}
-               for i, m in list(reg.catalog.items())
-               + list(reg.third_party().items())
+        third = reg.third_party()
+        out = [{"id": i, "name": m.get("name") or i,
+                # Moonraker or Bambu Lab: which protocol it's for
+                "connector": m.get("connector") or CONNECTOR,
+                # Models it should work with, untested yet
+                "experimental": list(m.get("experimental") or []),
+                "third_party": i in third}
+               for i, m in list(reg.catalog.items()) + list(third.items())
                if m.get("kind") == "harness" and not is_connector(i)]
         return sorted(out, key=lambda h: h["name"].lower())
 
@@ -993,13 +998,18 @@ class Host:
         # Its harness, by the model the serial number names (the printer
         # would find it too, but here it shows in the console)
         reg = extensions.REGISTRY
+        chosen = str(body.get("harness") or "")
         family = {"030": "a1_mini", "039": "a1"}.get(serial[:3], "")
-        harness = next((i for i, e in reg.catalog.items()
-                        if e.get("kind") == "harness" and
-                        f"bambu_model {family}" in ((e.get("match") or {})
-                                                    .get("objects_any") or [])),
-                       "") if family else ""
-        if harness and not reg.installed(harness):
+        harness = chosen or (next((
+            i for i, e in reg.catalog.items()
+            if e.get("kind") == "harness" and
+            f"bambu_model {family}" in ((e.get("match") or {})
+                                        .get("objects_any") or [])),
+            "") if family else "")
+        if harness == "bambu":
+            say("The generic Bambu Lab connector, no harness: chosen")
+        elif harness and harness in reg.catalog and \
+                not reg.installed(harness):
             say(f"Downloading the {harness} harness{download_size(harness)}…")
             lines: List[str] = []
             await asyncio.get_event_loop().run_in_executor(
@@ -1008,7 +1018,7 @@ class Host:
             say("No harness for this Bambu Lab model yet: added with the "
                 "basics only")
         p = await self.add_printer(name, address, "", serial, code,
-                                   kind="bambu")
+                                   harness=chosen, kind="bambu")
         say(f"Added {p.conf['name']}; connecting…")
         try:
             await asyncio.wait_for(p.client.connected.wait(), 30)
