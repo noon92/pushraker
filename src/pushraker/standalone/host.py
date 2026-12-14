@@ -836,8 +836,10 @@ class Host:
                     w = asyncio.ensure_future(watch())
                     try:
                         d = await handler(Request("POST", {}))
+                        # Already compressed: stored as it is
                         z.writestr(safe + ".zip",
-                                   base64.b64decode(d["data"]))
+                                   base64.b64decode(d["data"]),
+                                   compress_type=zipfile.ZIP_STORED)
                         entry["file"] = safe + ".zip"
                         say(f"{name}: {d['size'] / 1048576:.1f} MB")
                     except Exception as e:
