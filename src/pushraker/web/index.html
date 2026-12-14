@@ -1498,6 +1498,9 @@
             const bed = meta.id === 'bed_cooled'
                 ? `<span class="nt-sub">After a print ends, bed below <input class="nt-input nt-layer nt-deg" id="nt-bed-cool" type="number" min="20" max="100" inputmode="numeric" value="${esc(state.bed_cool_temp)}"> °C</span>`
                 : '';
+            const recon = meta.id === 'reconnected'
+                ? `<span class="nt-sub">After at least <input class="nt-input nt-layer nt-deg" id="nt-reconnect" type="number" min="1" max="1440" inputmode="numeric" value="${esc(state.reconnect_minutes)}"> min unreachable</span>`
+                : '';
             const dryer = meta.id === 'dryer_humid'
                 ? `<span class="nt-sub">A chamber at or over <input class="nt-input nt-layer nt-deg" id="nt-dryer-humidity" type="number" min="10" max="90" inputmode="numeric" value="${esc(state.dryer_humidity)}"> % humidity while it isn't drying</span>`
                 : meta.id === 'dryer_done'
@@ -1542,7 +1545,7 @@
                 ? '<span class="nt-sub">A pause the print job\'s file asks for is sent at the highest priority (set in its template)</span>'
                     : '';
             return html + `<tr data-row="${meta.id}">
-                <td><div class="nt-cell"><span class="nt-icon">${meta.icon}</span>${layer ? `${layer} <span class="nt-name">layer complete</span>` : `<span class="nt-name">${esc(mmuWord(meta.label))}</span>`}${objects}${marks}${driver}${bed}${dryer}${upcoming}${report}${updates}${calib}</div></td>
+                <td><div class="nt-cell"><span class="nt-icon">${meta.icon}</span>${layer ? `${layer} <span class="nt-name">layer complete</span>` : `<span class="nt-name">${esc(mmuWord(meta.label))}</span>`}${objects}${marks}${driver}${bed}${recon}${dryer}${upcoming}${report}${updates}${calib}</div></td>
                 <td class="nt-data"><span class="nt-dim">${editButton(meta.id)}</span></td>
                 <td class="nt-c nt-col-push" data-st="${meta.id}"></td>
             </tr>`;
@@ -4194,7 +4197,7 @@
             // Outlined once the rows are drawn
             setTimeout(() => {
                 liveCheckAll();
-                const FIELD_INPUT = { driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', dryer_humidity: 'nt-dryer-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' };
+                const FIELD_INPUT = { driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' };
                 const input = el(FIELD_INPUT[pb.field] || '');
                 if (input) {
                     input.classList.add('nt-bad');
@@ -4408,6 +4411,7 @@
             filament_change_events: el('nt-fc-loaded') ? ['loaded', 'unloaded'].filter(e => el('nt-fc-' + e).checked).join(',') : [].concat(state.filament_change_events || []).join(','),
             driver_temp: el('nt-driver-hot') ? parseInt(el('nt-driver-hot').value, 10) || 105 : state.driver_temp,
             bed_cool_temp: el('nt-bed-cool') ? parseInt(el('nt-bed-cool').value, 10) || 40 : state.bed_cool_temp,
+            reconnect_minutes: el('nt-reconnect') ? parseInt(el('nt-reconnect').value, 10) || 10 : state.reconnect_minutes,
             dryer_humidity: el('nt-dryer-humidity') ? parseInt(el('nt-dryer-humidity').value, 10) || 40 : state.dryer_humidity,
             upcoming_pause_layers: el('nt-upcoming-layers') ? parseInt(el('nt-upcoming-layers').value, 10) || 3 : state.upcoming_pause_layers,
             report_interval: el('nt-report-interval') ? parseInt(el('nt-report-interval').value, 10) || 30 : state.report_interval,

@@ -139,6 +139,10 @@ ROWS = [
     ("printer_on", "Printer on", "🟢", False, "high", None, "printer", False),
     ("klipper_restart", "Klipper restarted", "🔄", False, "default", None,
      "printer", False),
+    # Standalone: the printer answering again after this pushraker couldn't
+    # reach it for at least reconnect_minutes (off by default)
+    ("reconnected", "Connection restored", "🔗", False, "default", None,
+     "printer", False),
     # Moonraker's update manager, checked at update_times on update_days:
     # what has an update (off by default; the webhook only gets it when
     # push or email is on, see OPT_IN_ROWS)
@@ -196,6 +200,8 @@ TEMPLATES = [
      JOB_IMAGES),
     ("driver_hot", "driver_hot", "Driver running hot", "camera", JOB_IMAGES),
     ("printer_on", "printer_on", "Printer on", "none", ("none", "camera")),
+    ("reconnected", "reconnected", "Connection restored", "none",
+     ("none", "camera")),
     ("klipper_restart", "klipper_restart", "Klipper restarted", "none",
      ("none", "camera")),
     ("updates", "updates", "Software updates", "none", ("none",)),
@@ -337,7 +343,8 @@ STRING_FIELDS = ("printer_url",
                  "update_notify", "update_ignore")
 INT_FIELDS = ("layers_complete", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
-              "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity")
+              "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
+              "reconnect_minutes")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode")
 # Destinations: where notifications go, each its own section
 # ([pushraker destination <id>]): a push service, an email account or a
@@ -540,6 +547,7 @@ def _defaults(name: str) -> Dict[str, Any]:
         "mainsail_link": "hidden",
         "driver_temp": 105,     # °C, X or Y stepper driver (row: driver_hot)
         "bed_cool_temp": 40,    # °C, the bed after a print (row: bed_cooled)
+        "reconnect_minutes": 10,  # min unreachable (row: reconnected)
         # layers before a pause in the file (row: upcoming_pause)
         "upcoming_pause_layers": 3,
         "report_interval": 30,  # minutes of print time between status reports
@@ -1379,6 +1387,15 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             raise ConfigError("Bed temperature must be a number", "bed_cool_temp")
     if not 20 <= s["bed_cool_temp"] <= 100:
         raise ConfigError("Bed cooled: the temperature must be 20 to 100 °C", "bed_cool_temp")
+    if "reconnect_minutes" in data:
+        try:
+            s["reconnect_minutes"] = int(data["reconnect_minutes"])
+        except (TypeError, ValueError):
+            raise ConfigError("Connection restored: minutes must be a "
+                              "number", "reconnect_minutes")
+    if not 1 <= s["reconnect_minutes"] <= 1440:
+        raise ConfigError("Connection restored: 1 to 1440 minutes",
+                          "reconnect_minutes")
     if "dryer_humidity" in data:
         try:
             s["dryer_humidity"] = int(data["dryer_humidity"])
@@ -2377,7 +2394,8 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "filament_change_events", "complete_objects",
                "filament_low_percent", "filament_low_grams",
                "filament_unknown", "progress_marks", "time_left",
-               "driver_temp", "bed_cool_temp", "upcoming_pause_layers",
+               "driver_temp", "bed_cool_temp", "reconnect_minutes",
+               "upcoming_pause_layers",
                "report_interval", "dryer_humidity", "update_times",
                "update_days", "update_notify", "update_ignore"), ()),
     "custom": (("custom",), ()),
@@ -2620,6 +2638,7 @@ ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "progress": ("progress_marks",),
     "status_report": ("report_interval",),
     "bed_cooled": ("bed_cool_temp",),
+    "reconnected": ("reconnect_minutes",),
     "upcoming_pause": ("upcoming_pause_layers",),
     "driver_hot": ("driver_temp",),
     "dryer_humid": ("dryer_humidity",),
@@ -3004,6 +3023,8 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["driver_temp"] = str(s["driver_temp"])
     if "bed_cooled" in rows:
         out["bed_cool_temp"] = str(s["bed_cool_temp"])
+    if "reconnected" in rows:
+        out["reconnect_minutes"] = str(s["reconnect_minutes"])
     if "upcoming_pause" in rows:
         out["upcoming_pause_layers"] = str(s["upcoming_pause_layers"])
     if "status_report" in rows:

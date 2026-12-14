@@ -224,6 +224,7 @@ by default.
 |---|---|
 | 🟢 Printer on (off) | When the printer is ready after being switched on |
 | 🔄 Klipper restarted (off) | When Klipper is ready again after a restart |
+| 🔗 Connection restored (off) | Standalone: when the printer answers again after being unreachable for at least the set time (default 10 minutes) |
 | ⬆️ Software updates (off) | When Moonraker's update manager has updates |
 
 **Software updates**

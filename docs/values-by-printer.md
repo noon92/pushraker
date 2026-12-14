@@ -43,6 +43,7 @@ Which notifications a printer can send, and which template values have data on i
 | Driver running hot (`driver_hot`) | ✅ | ❌ | ❌ |
 | Printer on (`printer_on`) | ✅ | ✅ | ✅ |
 | Klipper restarted (`klipper_restart`) | ✅ | ✅ | ✅ |
+| Connection restored (`reconnected`) | ✅ | ✅ | ✅ |
 | Software updates (`updates`) | ✅ | ✅ | ✅ |
 
 ## Values
