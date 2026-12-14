@@ -89,6 +89,10 @@ instead of these rules.
   `{% set destinations = [...] %}`, `{% set skip = [...] %}`.
 - Column headers line up whether or not they have a **?**; on phones the
   channel column's header is centred over its boxes.
+- **Links to a setting** (from another tab, a message, later a setup
+  wizard) go through `goToSetting(tab, target)` on the printer page: its
+  tab opens, the setting scrolls into view and glows three times
+  (`pulse`).
 - **Guide links:** small "Guide" text next to a section's title (class
   `nt-guide`), linking to the matching guide section. Every section a
   user might not understand gets one. A tab a new user hasn't set up yet

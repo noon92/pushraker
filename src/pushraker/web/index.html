@@ -1750,18 +1750,26 @@
     }
     window.PushrakerUpdates = { load: () => upLoad() };
 
-    // A notification's row in Stock notifications: that tab, scrolled to
-    // the row, which glows three times
+    // Taking someone to a setting: its tab opened, the setting scrolled
+    // into view, glowing three times. Every link to a setting goes
+    // through here (and so will a setup wizard). tab: a tab key ('general',
+    // 'stock'…) or none; target: an element or a selector
+    function goToSetting(tab, target) {
+        if (tab) showTab(tab);
+        const t = typeof target === 'string' ? document.querySelector(target) : target;
+        if (!t) return;
+        t.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        pulse(t);
+    }
+    function pulse(t) {
+        t.classList.remove('pr-flash');
+        void t.offsetWidth;
+        t.classList.add('pr-flash');
+        t.addEventListener('animationend', () => t.classList.remove('pr-flash'), { once: true });
+    }
+    // A notification's row in Stock notifications (its first cell glows)
     function goToRow(rid) {
-        showTab('stock');
-        const tr = document.querySelector(`.tb-panel[data-panel="stock"] tr[data-row="${rid}"]`);
-        if (!tr) return;
-        tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        const cell = tr.querySelector('td') || tr;
-        cell.classList.remove('pr-flash');
-        void cell.offsetWidth;
-        cell.classList.add('pr-flash');
-        cell.addEventListener('animationend', () => cell.classList.remove('pr-flash'), { once: true });
+        goToSetting('stock', `.tb-panel[data-panel="stock"] tr[data-row="${rid}"] td`);
     }
     function showTab(k) {
         if (k === 'about' && !upLoaded) upLoad();
@@ -2104,13 +2112,7 @@
     let flashEnable = false;
     function glowEnable() {
         if (el('nt-enabled').checked) return;
-        showTab('general');
-        const lab = el('nt-enabled').closest('label');
-        lab.scrollIntoView({ block: 'center' });
-        lab.classList.remove('pr-flash');
-        void lab.offsetWidth;
-        lab.classList.add('pr-flash');
-        lab.addEventListener('animationend', () => lab.classList.remove('pr-flash'), { once: true });
+        goToSetting('general', el('nt-enabled').closest('label'));
     }
     (() => {
         let first = 'general', fresh = false;
@@ -4541,7 +4543,7 @@
     }
     let switching = false;
     // For the Pushraker panels (standalone/home.html, embedded)
-    window.PushrakerPage = { hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
+    window.PushrakerPage = { goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
     async function switchPrinter(id, toTab) {
         if (id === window.PUSHRAKER_PRINTER) { if (toTab) showTab(toTab); return; }
         if (switching || !state) return;

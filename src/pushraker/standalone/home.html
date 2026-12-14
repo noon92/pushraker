@@ -606,6 +606,14 @@ el('hm-add').onclick = async () => {
     fillPick();
     render(); dirty();
 };
+// Glowing three times (the printer page's, when this is inside it)
+function pulse(t) {
+    if (window.PushrakerPage && window.PushrakerPage.pulse) return window.PushrakerPage.pulse(t);
+    t.classList.remove('pr-flash');
+    void t.offsetWidth;
+    t.classList.add('pr-flash');
+    t.addEventListener('animationend', () => t.classList.remove('pr-flash'), { once: true });
+}
 // The dropdown: "Manually enter IP address" until a scan finds printers;
 // then "Found printers…" (blue) over the list, manual entry still last;
 // then "Scanning range: …", which turns into a text box to change it
@@ -642,13 +650,7 @@ function pickChanged(user) {
     if (f.kind === 'bambu') { el('hm-serial').value = f.serial || ''; el('hm-code').focus(); }
     if (f.login) el('hm-auth').open = true;
     // Ready to add: the button glows
-    if (user) {
-        const b = el('hm-add');
-        b.classList.remove('pr-flash');
-        void b.offsetWidth;
-        b.classList.add('pr-flash');
-        b.addEventListener('animationend', () => b.classList.remove('pr-flash'), { once: true });
-    }
+    if (user) pulse(el('hm-add'));
 }
 el('hm-pick').onchange = () => {
     if (el('hm-pick').value === 'range') {
