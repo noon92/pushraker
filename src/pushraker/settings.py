@@ -293,6 +293,12 @@ RX_DISCORD_ID = re.compile(r"\d{5,25}")
 RX_DISCORD_MENTION = re.compile(r"|\d{5,25}|role:\d{5,25}|everyone|here")
 RX_WEBHOOK = re.compile(r"https?://[^\s]{3,2000}")
 RX_PRINTER_URL = re.compile(r"https?://[A-Za-z0-9.\-\[\]:]+(/[^\s]*)?")
+# A maker's app as the Printer URL (Bambu Handy): Android's link to an app
+RX_APP_URL = re.compile(r"intent://#Intent;package=[A-Za-z0-9_.]+;end")
+
+
+def is_app_url(url: str) -> bool:
+    return bool(RX_APP_URL.fullmatch(url or ""))
 RX_NAME = re.compile(r"[\w .()\-]{1,32}")     # \w: letters in any script
 RX_CAMERA = re.compile(r"[^\x00-\x1f\x7f]{0,64}")   # a Moonraker webcam name
 RX_TIMEZONE = re.compile(r"[A-Za-z0-9_+\-/]{0,64}")
@@ -404,8 +410,9 @@ class Env:
                     started row's checkbox)
       time_methods  [{"id", "label", "help"}] the time-left methods on
                     offer, and time_default the printer's default
-      app_links     [(title, url)] the printer maker's app, added to every
-                    notification's links (Bambu Handy)
+      app_url       the maker's app as the Printer URL: {"menu": Fill in's
+                    entry, "button": the notification button's name,
+                    "url"} ({} for none)
     """
 
     def __init__(self, cameras: Optional[Dict[str, Dict[str, str]]] = None,
@@ -417,9 +424,9 @@ class Env:
                  preprint: bool = False,
                  time_methods: Optional[List[Dict[str, str]]] = None,
                  time_default: str = "blend",
-                 app_links: Sequence[Tuple[str, str]] = ()) -> None:
+                 app_url: Optional[Dict[str, str]] = None) -> None:
         self.cameras = cameras or {}
-        self.app_links = list(app_links)
+        self.app_url = app_url or {}
         self.time_methods = time_methods or []
         self.time_default = time_default
         self.preprint = preprint
@@ -1446,9 +1453,10 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if not RX_TIMEZONE.fullmatch(s["timezone"]) or \
             not RX_TIMEZONE.fullmatch(s["browser_timezone"]):
         raise ConfigError("Invalid time zone")
-    if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]):
+    if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
+            and not RX_APP_URL.fullmatch(s["printer_url"]):
         raise ConfigError("Printer URL must look like http://100.64.0.1")
-    if s["printer_url"]:
+    if s["printer_url"] and not is_app_url(s["printer_url"]):
         try:
             u = urlparse(s["printer_url"])
             if not u.hostname or (u.port is not None
@@ -2142,7 +2150,7 @@ def camera_live_url(s: Dict[str, Any], env: Env) -> str:
     """The live view for the notification's link: the webcam's stream URL,
     under the printer URL when it is a path."""
     cam = camera(s, env)
-    if not cam or not s["printer_url"]:
+    if not cam or not s["printer_url"] or is_app_url(s["printer_url"]):
         return ""
     stream = cam.get("stream") or ""
     if not stream:
@@ -2161,6 +2169,14 @@ def camera_live_url(s: Dict[str, Any], env: Env) -> str:
     return printer_root(s, env) + "/" + stream.lstrip("/")
 
 
+def app_button(s: Dict[str, Any], env: Optional[Env]) -> str:
+    """The button for an app link as the Printer URL: the printer's name
+    for it ("Handy app"), else "App"."""
+    app = getattr(env, "app_url", None) or {}
+    return str(app.get("button") or "App") \
+        if app.get("url") == s["printer_url"] else "App"
+
+
 def printer_root(s: Dict[str, Any], env: Optional[Env]) -> str:
     """The Printer URL without a trailing slash, as sent."""
     return s["printer_url"].rstrip("/")
@@ -2169,14 +2185,15 @@ def printer_root(s: Dict[str, Any], env: Optional[Env]) -> str:
 def links(s: Dict[str, Any], rid: str, env: Env) -> List[Tuple[str, str]]:
     """(title, url) buttons for a notification."""
     out = []
-    if s["printer_url"]:
+    if s["printer_url"] and is_app_url(s["printer_url"]):
+        out.append((app_button(s, env), s["printer_url"]))
+    elif s["printer_url"]:
         out.append(("Web UI", printer_root(s, env) + "/"))
         live = camera_live_url(s, env)
         if live:
             out.append(("Live Camera", live))
     if rid in ERROR_ROWS and env.error_index_url:
         out.append(("Error Index", env.error_index_url))
-    out.extend(getattr(env, "app_links", []))
     return out
 
 
@@ -2971,7 +2988,10 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     # Links in the text: email and Telegram have no buttons
     text_links = ev or any(v["provider"] in (
         "gotify", "telegram", "discord", "discord_dm") for v in pv)
-    if text_links and s["printer_url"]:
+    if text_links and s["printer_url"] and is_app_url(s["printer_url"]):
+        out["web_ui_url"] = s["printer_url"]
+        out["web_ui_label"] = app_button(s, env)
+    elif text_links and s["printer_url"]:
         out["web_ui_url"] = printer_root(s, env) + "/"
         live = camera_live_url(s, env)
         if live:

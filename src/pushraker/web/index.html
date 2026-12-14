@@ -3504,7 +3504,7 @@
     // while typing
     function updatePrinterUrl() {
         const url = el('nt-printer-url').value.trim();
-        el('nt-local-warn').style.display = url && isLanOnly(url) ? '' : 'none';
+        el('nt-local-warn').style.display = url && !/^intent:/.test(url) && isLanOnly(url) ? '' : 'none';
         // As the destinations that are on show them: buttons (ntfy), links
         // in the text, or Pushover's one link
         const types = onTypes(), has = t => types.has(t);
@@ -3563,6 +3563,11 @@
     async function fillOptions() {
         if (fillChoices) return fillChoices;
         const out = [];
+        // The maker's app (Bambu Handy), first; a printer with no web UI
+        // of its own (not Klipper) has nothing else to link to
+        const meta = (state && state.meta) || {};
+        if (meta.app_url && meta.app_url.url) out.push({ url: meta.app_url.url, html: esc(meta.app_url.menu || 'App') });
+        if (meta.klipper === false) return (fillChoices = out);
         const port = !profilePage && !byWebUi() && webPages.length ? webPages[0].port : 0;
         if (/^https?:$/.test(location.protocol) && location.hostname) {
             if (profilePage) {
@@ -3632,7 +3637,7 @@
         const choices = await fillOptions();
         menu.innerHTML = choices.map((c, i) =>
             `<button type="button" role="menuitem" data-i="${i}">${c.html}</button>`).join('') +
-            '<button type="button" role="menuitem" class="nt-fill-clear" data-i="clear">Clear (no buttons)</button>';
+            '<button type="button" role="menuitem" class="nt-fill-clear" data-i="clear">None</button>';
         menu.querySelectorAll('button').forEach(b => b.onclick = () => {
             el('nt-printer-url').value = b.dataset.i === 'clear' ? '' : choices[+b.dataset.i].url;
             closeFill();
@@ -4200,7 +4205,7 @@
         // First setup, or a backup from another printer model restored
         // with no Printer URL here: this printer's own web page
         const otherModel = data.meta && data.meta.other_model;
-        if ((firstSetup || otherModel) && !data.printer_url && ownAddress()) {
+        if ((firstSetup || otherModel) && !data.printer_url && !(data.meta && data.meta.klipper === false) && ownAddress()) {
             el('nt-printer-url').value = ownAddress();
         }
         updatePrinterUrl();

@@ -1268,7 +1268,8 @@ class PushNotifications:
                     "timezone", "min_level", "settle_time", "repeat_interval",
                     "spoolman_url", "filament_low_percent",
                     "filament_low_grams", "filament_unknown", "driver_temp",
-                    "web_ui_url", "camera_url", "macro_priority",
+                    "web_ui_url", "web_ui_label", "camera_url",
+                    "macro_priority",
                     "error_index_url", "console", "external_gcode", "update_times",
                     "update_days", "update_notify", "update_ignore"):
             v = config.get(key, None)
@@ -1408,6 +1409,8 @@ class PushNotifications:
         # Status report: every this many minutes of print time
         self.report_interval: float = num("report_interval", 30., 1., 720.)
         self.web_ui_url: str = get("web_ui_url", "")
+        # The link's name: "Web UI", or the printer's app ("Handy app")
+        self.web_ui_label: str = get("web_ui_label", "") or "Web UI"
         self.camera_url: str = get("camera_url", "")
         if opts.get("error_index_url"):
             self.error_index_url = opts["error_index_url"]
@@ -1736,7 +1739,8 @@ class PushNotifications:
                           name=self.store.default_name if self.store
                           else self.name,
                           rows_unavailable=self.printer.rows_unavailable,
-                          app_links=getattr(self.printer, "app_links", ()),
+                          app_url=dict(getattr(self.printer, "app_url",
+                                               None) or {}),
                           rows_missing=self.printer.missing_rows()
                           | self._missing_services(),
                           ntfy_token=ntfy is None or ntfy.apprise_has_token(),
@@ -1982,6 +1986,9 @@ class PushNotifications:
         # not on a printer of another kind (Bambu Lab)
         out["meta"]["klipper"] = bool(getattr(self.printer, "klipper", True))
         out["meta"]["mmu_word"] = str(getattr(self.printer, "mmu_word", "MMU"))
+        # The maker's app, offered by the Printer URL's Fill in
+        out["meta"]["app_url"] = dict(getattr(self.printer, "app_url",
+                                              None) or {}) or None
         # Off the printer: the printer's own address, for Fill in (this
         # page's address is the machine pushraker runs on, not the printer)
         out["meta"]["printer_host"] = "" if self._on_printer else self._host
@@ -5348,12 +5355,11 @@ class PushNotifications:
         them)."""
         out = []
         if self.web_ui_url:
-            out.append(("Web UI", self.web_ui_url))
+            out.append((self.web_ui_label, self.web_ui_url))
         if self.camera_url:
             out.append(("Live Camera", self.camera_url))
         if rid in FAULT_ROWS and self.error_index_url:
             out.append(("Error Index", self.error_index_url))
-        out.extend(getattr(self.printer, "app_links", ()))
         if rid == "updates" and changes:
             # What each update changes (on GitHub), as Mainsail links it
             out.extend((f"{u['name']} changes", u["url"])
