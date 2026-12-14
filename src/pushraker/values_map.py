@@ -20,6 +20,8 @@ VALUES: Dict[str, Tuple[str, ...]] = {
     'event.chamber.waiting': ('creality', 'generic', 'snapmaker_u1'),
     'event.cooled_in': ('creality', 'generic', 'snapmaker_u1'),
     'event.count': ('creality', 'generic', 'snapmaker_u1'),
+    'event.down': ('creality', 'generic', 'snapmaker_u1'),
+    'event.down_minutes': ('creality', 'generic', 'snapmaker_u1'),
     'event.drivers': ('creality', 'generic', 'snapmaker_u1'),
     'event.dryer': ('creality', 'generic', 'snapmaker_u1'),
     'event.error': ('creality', 'generic', 'snapmaker_u1'),

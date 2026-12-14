@@ -155,7 +155,7 @@ ROW_IDS = (
     "macro_min", "macro_low", "macro_default", "macro_high", "macro_max",
     "error", "warning", "shutdown", "power_loss", "driver_hot",
     "filament_short", "filament_low", "spool_switch", "slot_empty",
-    "printer_on", "klipper_restart",
+    "printer_on", "klipper_restart", "reconnected",
     "dryer_done", "dryer_fault", "dryer_lost", "dryer_humid",
     "updates",
 )
@@ -251,6 +251,7 @@ TITLES = {
     "power_loss": "🔌 {name} power loss",
     "driver_hot": "🌡️ {name} driver running hot",
     "printer_on": "🟢 {name} is on",
+    "reconnected": "🔗 {name} reachable again",
     "klipper_restart": "🔄 {name} Klipper restarted",
     "updates": "⬆️ {name} software updates",
     "bed_cooled": "🛏️ {name} bed cooled to {limit} °C",
@@ -1171,6 +1172,9 @@ class PushNotifications:
             "server:klippy_shutdown", self._on_klippy_shutdown)
         self.server.register_event_handler(
             "server:klippy_ready", self._on_klippy_ready)
+        # Standalone: the printer answering again after a time unreachable
+        self.server.register_event_handler(
+            "pushraker:reconnected", self._on_reconnected)
         self.server.register_remote_method(REMOTE_METHOD, self._on_remote)
         self.server.register_remote_method(OLD_REMOTE_METHOD, self._on_remote)
         self.server.register_event_handler(
@@ -1268,6 +1272,7 @@ class PushNotifications:
                     "timezone", "min_level", "settle_time", "repeat_interval",
                     "spoolman_url", "filament_low_percent",
                     "filament_low_grams", "filament_unknown", "driver_temp",
+                    "reconnect_minutes",
                     "web_ui_url", "web_ui_label", "camera_url",
                     "macro_priority",
                     "error_index_url", "console", "external_gcode", "update_times",
@@ -1403,6 +1408,9 @@ class PushNotifications:
         # Bed cooled: below this after a print ends (the row: bed_cooled)
         self.bed_cool: float = num(
             "bed_cool_temp", BED_COOL_DEFAULT, 20., 100.)
+        # Connection restored: unreachable at least this many minutes
+        self.reconnect_minutes: float = num("reconnect_minutes", 10., 1.,
+                                            1440.)
         # Upcoming pause: this many layers before a pause in the file
         self.upcoming_layers: int = int(num("upcoming_pause_layers", 3,
                                             1, 10))
@@ -4279,6 +4287,8 @@ class PushNotifications:
             return {"file": file}
         if key == "printer_on":
             return {"uptime": "1 min 12 s"}
+        if key == "reconnected":
+            return {"down": "42 min", "down_minutes": 42}
         if key == "updates":
             return {"count": 2, "updates": [
                 {"name": "klipper", "kind": "git_repo",
@@ -8577,12 +8587,29 @@ class PushNotifications:
 
     def _missing_services(self) -> Set[str]:
         """Rows for Moonraker components this one doesn't have: Software
-        updates needs [update_manager]."""
+        updates needs [update_manager]. Connection restored is standalone's
+        only (on the printer it is never cut off from it)."""
         try:
             um = self.server.lookup_component("update_manager", None)
         except Exception:
             um = None
-        return set() if getattr(um, "present", False) else {"updates"}
+        out = set() if getattr(um, "present", False) else {"updates"}
+        if self._on_printer:
+            out.add("reconnected")
+        return out
+
+    async def _on_reconnected(self, seconds: float = 0., *_a: Any) -> None:
+        """Connection restored: the printer answers again after this
+        pushraker couldn't reach it for `seconds`; sent when that's at
+        least reconnect_minutes."""
+        if "reconnected" not in self.rows or \
+                seconds < self.reconnect_minutes * 60:
+            return
+        down = format_duration(seconds)
+        await self._send("reconnected", self._title("reconnected"),
+                         f"Unreachable for {down}.",
+                         event={"down": down,
+                                "down_minutes": int(seconds // 60)})
 
     def _updates_load(self) -> List[str]:
         try:

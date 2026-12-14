@@ -483,6 +483,24 @@ async def test_expiry_and_independence():
     pn.STATUS_EXPIRY = 300.
 
 
+async def test_reconnected():
+    print("Connection restored")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"reconnected": [("ntfy", ntfy, False)]})
+    c.reconnect_minutes = 10
+    await c._on_reconnected(5 * 60)
+    await c._on_reconnected(42 * 60)
+    await asyncio.sleep(0.4)
+    titles = [e["title"] for e in log if e["ok"]]
+    check("unreachable 5 min (under 10): nothing; 42 min: sent once",
+          len(titles) == 1 and "reachable again" in titles[0], titles)
+    check("...on the printer the row isn't offered (it can't be cut off "
+          "from itself)", "reconnected" in c._missing_services()
+          if c._on_printer else True)
+
+
 async def test_rate_limit():
     print("At most one every N minutes")
     reset_world()
@@ -7874,7 +7892,7 @@ async def test_software_updates():
           and "updates" in c._missing_services())
     entries = {n: FakeUpdater(i) for n, i in vinfo.items()}
     server.extra_components = {"update_manager": FakeUpdateManager(entries)}
-    check("...with it, the row shows", not c._missing_services())
+    check("...with it, the row shows", "updates" not in c._missing_services())
     sent = await c._check_updates()
     check("a check refreshes each entry first, then sends what it found",
           sent and all(e.refreshed == 1 for e in entries.values())
@@ -8017,7 +8035,7 @@ async def test_software_updates():
 
 async def run_component_tests():
     for t in (test_order_and_priority, test_expiry_and_independence,
-              test_rate_limit, test_fault_dedup,
+              test_rate_limit, test_reconnected, test_fault_dedup,
               test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,

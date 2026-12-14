@@ -506,6 +506,8 @@ class Shim:
         self._ps: Dict[str, Any] = {}
         self._ready = False
         self._ept_task: Optional[asyncio.Task] = None
+        # When the printer stopped answering (None: it answers)
+        self._lost_at: Optional[float] = None
         client.notify.update({
             "notify_klippy_ready": self._on_ready,
             "notify_klippy_shutdown": self._on_shutdown,
@@ -641,6 +643,10 @@ class Shim:
     # -- the connection --
 
     async def _on_connect(self) -> None:
+        # Back after a time unreachable: Connection restored decides
+        if self._lost_at is not None:
+            down, self._lost_at = time.time() - self._lost_at, None
+            await self.emit("pushraker:reconnected", down)
         try:
             cfg = await self.client.call("server.config")
             names = ((cfg or {}).get("config") or {}).keys()
@@ -710,6 +716,8 @@ class Shim:
     async def _on_lost(self) -> None:
         """The connection to Moonraker dropped (this machine's network, or
         the printer is off)."""
+        if self._lost_at is None:
+            self._lost_at = time.time()
         self.conn.state = KlippyState.DISCONNECTED
         await self.emit("server:klippy_disconnect")
 
