@@ -1,0 +1,42 @@
+# Bambu Lab A1 and A1 mini
+
+*Preliminary: tested on one A1 mini (firmware 01.03.30), over a VPN.*
+
+## Install
+
+Nothing goes on the printer. Pushraker runs on another computer on the
+same network: [standalone](../install-standalone.md) (Docker or pip).
+
+Then, on pushraker's page, **Add printer**:
+
+1. **Scan**, and pick the printer from **Found printers…**. Or type its
+   **IP address** and set **Type** to **Bambu Lab**.
+2. **Access code:** on the printer's screen, **Settings › Network**. The
+   serial number fills in by itself.
+3. **Add printer**, then **Save & Apply**.
+
+LAN Only mode isn't needed: pushraker only reads the printer.
+
+Next: [set it up](../guide.md).
+
+## What works
+
+- The print job: started, paused (and why), resumed, complete, cancelled,
+  progress, layers, time left (the printer's own estimate)
+- Errors and warnings, with Bambu's own text (HMS codes and print
+  errors)
+- Camera pictures
+- The model preview and the slicer's estimate, from the job's file on the
+  SD card
+- Upcoming pauses the slicer added
+- The AMS Lite (or a BMCU) in templates: `mmu.ams`, slots 1 to 4
+
+Not on Bambu printers: macros, the Klipper console, the Mainsail link,
+HelixScreen, power loss recovery, manual calibrations.
+
+## Other Bambu Lab printers
+
+The P1P, P1S, X1 and H2 series talk the same way, but there's no harness
+for them yet: they're added, and nothing more. If you have one, send
+**Pushraker › About › Download diagnostics** from it (see
+[porting guide](../porting-guide.md#bambu-lab)).

@@ -29,6 +29,7 @@ of the project's history. Placeholders look like `<this>`.
 8. [Known traps](#8-known-traps)
 9. [Done checklist](#9-done-checklist)
 10. [Worked example: the Creality Hi](#10-worked-example-the-creality-hi)
+11. [Bambu Lab: a printer that isn't Klipper](#bambu-lab)
 
 ## 1. What a port is
 
@@ -572,3 +573,85 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 | Web UI | Fluidd on 4408; port 80 is Creality's own service (404 at `/`) | `web_page = "http://{host}:4408/"` |
 | Model | hostname "Creality Hi-78E7"; model code in `system_config.json` | `model()` |
 | Hooks | no print hooks | *Print complete* / *Cancelled* from the job event |
+
+
+<a id="bambu-lab"></a>
+## 11. Bambu Lab: a printer that isn't Klipper
+
+Everything above assumes Moonraker. Bambu Lab printers have no Moonraker
+and nothing can be installed on them, so they get two layers instead of
+one: a **connector** (how pushraker talks to the printer family) and a
+**harness** per model group, as for Klipper printers. This section is the
+template for any non-Klipper family (Prusa Connect/PrusaLink, OctoPrint...):
+write a connector, and the rest of pushraker runs unchanged.
+
+### 11.1 The design: make it look like Moonraker
+
+`harnesses/bambu/client.py`'s `BambuClient` has `MoonrakerClient`'s
+interface (`call()`, `download()`, `notify`, `remote`, `connected`,
+`on_connect`, `on_disconnect`, `last_error`, `start()`, `close()`). The
+Moonraker connector's `Shim` (Moonraker's server API for the component)
+then runs on it unchanged, and so does the component. The connector:
+
+- answers the Moonraker RPCs the Shim makes (`printer.info`,
+  `printer.objects.list/query/subscribe`, `server.history.*`,
+  `server.files.metadata`, `server.job_queue.status`, `server.config`,
+  `server.webcams.list`); anything else raises the Moonraker connector's
+  own `RpcError` (the Shim catches that class, not a look-alike: import it,
+  `moonraker.py`)
+- translates the printer's state into the Klipper objects the component
+  reads: `webhooks`, `print_stats` (state, filename, durations,
+  filament_used, message, info.current_layer/total_layer),
+  `virtual_sdcard`, `display_status`, `idle_timeout`, `extruder`,
+  `heater_bed`, `fan`, `toolhead` (only `estimated_print_time`, a clock),
+  `filament_switch_sensor filament`
+- adds an object with everything the printer reported, unchanged (`bambu`:
+  templates reach it as `printer.bambu.*`), and a marker object the
+  harnesses match on (`bambu_model <key>`)
+- pushes changes as `notify_status_update` (only what changed; the
+  durations only with another change)
+- reports the printer's coded faults as `notify_exception_notification`
+  with `display` (the code as the maker writes it; `format_code` uses it),
+  `message` (the maker's text) and `level` (2 = error, 1 = warning)
+- keeps print jobs itself (`server.history`), from the printer's state
+- serves the job's file for `download()` (the Shim copies it for the
+  component's file reading: upcoming pauses, objects) and its thumbnail
+- never sends the printer anything but requests for its status, unless a
+  person asked for a specific action
+
+The harness then sets `klipper = False` (the page leaves out macros, the
+Klipper console, the Mainsail link and HelixScreen) and whatever else the
+model needs: `mmu_units()`, `pause_reason()`, `cameras()`/`snapshot()`,
+`time_methods`/`left_seconds()`, `mmu_word`.
+
+### 11.2 Bambu Lab's local API (checked on an A1 mini, firmware 01.03.30)
+
+| What | How |
+|---|---|
+| Status | MQTT over TLS on 8883, user `bblp`, password the LAN access code; subscribe `device/<serial>/report`. The A1/P1 send a full status only when asked (`{"pushing": {"command": "pushall"}}` on `device/<serial>/request`), then only what changed: merge. Ask again every few minutes. |
+| Serial number | The TLS certificate on 8883 is issued by "BBL CA" to the serial number: read without logging in (`scan.probe_bambu`). Its first three characters are the model (`protocol.MODELS`). |
+| TLS | Cap at TLS 1.2: a TLS 1.3 hello with a post-quantum key share (Python 3.14's OpenSSL) didn't fit through a WireGuard tunnel. The certificate isn't checked (Bambu's CA, CN = serial). |
+| State | `print.gcode_state`: IDLE, PREPARE, RUNNING, PAUSE, FINISH, FAILED. A cancel is FAILED with `print_error` 0x0300400C ("The task was canceled"), cleared a few seconds later. After a power cycle, FAILED becomes IDLE. |
+| Stage | `print.stg_cur` (`protocol.STAGES`; set by Bambu's own G-code, `M1002 gcode_claim_action : <n>`): 2 heatbed preheating, 4 changing filament, 3 vibration compensation, 14 cleaning nozzle, 54 waiting for the bed, 1 bed levelling, 8 extrusion calibration, 0 printing, 6 paused for a runout, 22 unloading, 255 idle. A pause from the screen kept stage 0. |
+| Errors | `print.hms`: a list of {attr, code}; the code `HMS_<attr hex>_<code hex>` in groups of 4; severity = code >> 16 (1 fatal, 2 serious, 3 common, 4 info). `print.print_error`: one number, written `XXXX_XXXX`. Texts: `hms_en.json.gz` (ha-bambulab, MIT). |
+| Runout with a matching spool | `HMS_1200_2300_0003_0001` ("…filament has run out. Purging the old filament…") then `…_0003_0002` ("…automatically switched to the slot with the same filament"): no pause. Runout at the end-of-print unload: `HMS_1200_2200_0003_0001`, no pause either. |
+| Failed load | `print_error` 0x12008006 ("Unable to feed filament into the extruder…"), PAUSE. |
+| AMS | `print.ams.ams[].tray[]`: `tray_type`, `tray_color` (RRGGBBAA), `remain` (%, only with RFID spools), `tray_now` (255 = none; else unit × 4 + tray). A BMCU reports itself as an AMS Lite. `hw_switch_state`: the toolhead's filament sensor. |
+| Job file | Implicit FTPS on 990 (`bblp` + access code; data connections reuse the control connection's TLS session). The job is `print.gcode_file` (e.g. `Cube.gcode.3mf`) at the SD card's top level; `/cache` holds plate G-code. A `.gcode.3mf` has `Metadata/plate_N.gcode`, `plate_N.png`, `slice_info.config` (prediction, weight, filament used per slot, objects). |
+| G-code | Layers: `; CHANGE_LAYER`; the slicer's pause: `M400 U1`. Machine start/end G-code is baked into each file by the slicer (no macros on the printer). |
+| Camera | A1/P1: TLS on 6000, an 80-byte login (`bblp` + access code), then JPEG frames behind a 16-byte header (about 1680×1080 on the A1 mini). X1/H2/P2S: RTSPS on 322 when LAN liveview is on. |
+| Light | `{"system": {"command": "ledctrl", "led_node": "chamber_light", "led_mode": "on"/"off", ...}}`: answered with `result: success`, reported back in `lights_report` within 2 s. |
+| Ports open | 990, 6000, 8883 (21, 80, 322, 1883, 2021 closed on the A1 mini). Discovery: SSDP on UDP 2021 (not tested). |
+
+### 11.3 Adding another Bambu model
+
+1. Get **Download diagnostics** from one (a minute of its live messages,
+   its state, its SD card list) or the recorder used for the A1 mini.
+2. Copy `harnesses/bambu_a1/` to `harnesses/bambu_<family>/`: its
+   `match` (`bambu_model <key>`, keys in `protocol.MODELS`), its camera
+   (RTSP for X1/H2: a `stream` URL in `cameras()`; a picture through an
+   RTSP grab), `prep_minutes`, a chamber sensor where it has one (map
+   `chamber_temper` in the connector's status, then `chamber_sensor`).
+3. `tests/test_bambu.py` replays a recording against a stand-in printer:
+   record one of the new model and add it as a fixture.
+

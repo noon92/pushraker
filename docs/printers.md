@@ -8,6 +8,7 @@ Each printer's page:
 [Qidi Q2](printers/qidi-q2.md) ·
 [Flashforge AD5X, Creator 5](printers/flashforge.md) (on Zmod or Kiln OS) ·
 [FLSUN T1](printers/flsun-t1.md) ·
+[Bambu Lab A1, A1 mini](printers/bambu-lab.md) (preliminary) ·
 [other Klipper printers](printers/other-klipper.md)
 
 | | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge | FLSUN T1 | Other Klipper |
