@@ -10,7 +10,10 @@ same network: [standalone](../install-standalone.md) (Docker or pip).
 Then, on pushraker's page, **Add printer**:
 
 1. **Scan**, and pick the printer from **Found printers…**. Or type its
-   **IP address** and set **Protocol** to **Bambu Lab**.
+   **IP address** and set **Protocol** to **Bambu Lab**. In Docker, run
+   with `--network host` (instead of `-p`) for the scan to also hear
+   printers announce themselves (their own names, printers on other
+   subnets).
 2. **Access code:** on the printer's screen, **Settings › Network**. The
    serial number fills in by itself.
 3. **Add printer**, then **Save & Apply**.
@@ -29,10 +32,15 @@ Next: [set it up](../guide.md).
 - The model preview and the slicer's estimate, from the job's file on the
   SD card
 - Upcoming pauses the slicer added
-- The AMS Lite (or a BMCU) in templates: `mmu.ams`, slots 1 to 4
+- The AMS Lite (or a BMCU) in templates: `mmu.ams`, slots 1 to 4, and
+  the external spool, `mmu.ams.external`
+- AMS runout, and the automatic switch to a spool of the same filament
+  (naming both slots)
+- A **Bambu Handy** button on notifications (Android: opens the app)
 
 Not on Bambu printers: macros, the Klipper console, the Mainsail link,
-HelixScreen, power loss recovery, manual calibrations.
+HelixScreen, power loss recovery. Not yet: manual calibrations,
+pre-print calibration complete.
 
 ## Other Bambu Lab printers
 
