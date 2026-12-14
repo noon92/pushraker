@@ -36,7 +36,8 @@ Next: [set it up](../guide.md).
   the external spool, `mmu.ams.external`
 - AMS runout, and the automatic switch to a spool of the same filament
   (naming both slots)
-- A **Bambu Handy** button on notifications (Android: opens the app)
+- **Printer URL › Fill in › Handy app (Android only):** a **Handy app**
+  button on notifications, opening Bambu Handy
 
 Not on Bambu printers: macros, the Klipper console, the Mainsail link,
 HelixScreen, power loss recovery. Not yet: manual calibrations,
