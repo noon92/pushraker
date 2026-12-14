@@ -1,6 +1,7 @@
 {
   "id": "happy_hare",
   "name": "Happy Hare",
+  "version": "1.0.0",
   "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
   "match": {
     "objects_all": [
