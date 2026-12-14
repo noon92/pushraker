@@ -1999,7 +1999,8 @@ async def test_file_mode():
     # pushraker on another computer too: what it asked for is never lowered
     class Ext:
         agents = {"pushraker-3fa9c1": object()}
-    server.extra_components = {"extensions": Ext()}
+    components = server.extra_components
+    server.extra_components = dict(components, extensions=Ext())
     STATE["gcode_macro _NTFY_HOOKS"] = dict(have, complete=2, cancelled=2)
     GCODE.clear()
     c.hook_values = {}
@@ -2007,7 +2008,8 @@ async def test_file_mode():
     check("another pushraker connected: the hooks are only ever raised",
           not any("COMPLETE=" in g or "CANCELLED=" in g or "complete" in g
                   or "cancelled" in g for g in GCODE), GCODE)
-    server.extra_components = {}
+    # The webcams and Spoolman back, for the checks after this one
+    server.extra_components = components
     STATE["gcode_macro _NTFY_HOOKS"] = have
     macros = open(os.path.join(HERE, "..", "src", "pushraker", "klipper",
                                "pushraker.cfg")).read()
