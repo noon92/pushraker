@@ -9,9 +9,15 @@
     .px-row > div:first-child { flex: 1; min-width: 0; }
     .px-row > .hm-row { flex-wrap: nowrap; }
     .hm-bad { color: var(--error); }
-    /* Printers: the second line runs under the buttons, full width */
-    .px-row.hm-prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
-    .px-row.hm-prow > small { grid-column: 1 / -1; margin-top: 6px; }
+    /* Printers: the second line under the name, beside the buttons; on
+       phones it runs under the buttons, full width */
+    .px-row.hm-prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+    .px-row.hm-prow > .hm-row { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+    .px-row.hm-prow > small { grid-column: 1; grid-row: 2; }
+    @media (max-width: 600px) {
+        .px-row.hm-prow > .hm-row { grid-row: 1; }
+        .px-row.hm-prow > small { grid-column: 1 / -1; margin-top: 6px; }
+    }
     .hm-gone b { text-decoration: line-through; opacity: .6; }
     .hm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .hm-row .nt-input { flex: 1 1 220px; }
@@ -481,7 +487,7 @@ function render() {
     pending.forEach((q, i) => {
         const row = document.createElement('div');
         row.className = 'px-row hm-prow hm-pending';
-        const conn = q.kind === 'bambu' ? 'Bambu Lab connector' : 'Moonraker connector';
+        const conn = q.kind === 'bambu' ? 'Bambu Lab' : 'Moonraker';
         row.innerHTML = `<div><b>${esc(q.name)}</b><span class="px-tag">Added when you save</span></div>
 <div class="hm-row"><button type="button" class="btn btn-secondary" disabled>Settings</button><button type="button" class="btn btn-undo" data-rm>Undo</button></div>
 <small>${esc(q.model || 'Klipper printer')} · ${conn} · ${esc(q.address)}${q.error ? ' · <span style="color:var(--error)">' + esc(q.error) + '</span>' : ''}</small>`;
