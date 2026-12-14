@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.7
+
+pushraker 0.4.7: every settings tab is at least as tall as the Email tab
+with its fields showing (Custom notifications was cramped when email was
+off), and the page no longer shifts sideways between short and long tabs.
+
 ## 0.4.6
 
 pushraker 0.4.6: the print-end and cancel hooks report through a console
