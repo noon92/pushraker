@@ -68,6 +68,7 @@ Open `http://<that computer>:4665/`.
 4. **Add printer**, then **Save & Apply**. For each new printer, you're
    asked whether to add its [macros](guide.md#print-end-macros).
 5. Each printer then has its own settings, in the list on the left. Set
-   up its push service there, as in the [guide](guide.md#setup).
+   up its push service there, as in the [guide](guide.md#setup). Its
+   **General** tab can change its **Printer harness** later.
 
 More: [Standalone](guide.md#standalone-off-the-printer) in the guide.

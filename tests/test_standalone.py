@@ -286,6 +286,11 @@ async def run_tests():
     await msrv.start_server()
     murl = f"http://127.0.0.1:{msrv.port}"
     maddr = f"127.0.0.1:{msrv.port}"
+    # The same stand-in on more ports: a printer is added once per address
+    more = [TestServer(fake.app()) for _ in range(3)]
+    for m in more:
+        await m.start_server()
+    maddr2, maddr3, maddr4 = (f"127.0.0.1:{m.port}" for m in more)
     with tempfile.TemporaryDirectory() as data:
         from pushraker import extensions as exmod
         exmod.REGISTRY.install_dir = None
@@ -633,7 +638,7 @@ async def run_tests():
             # printer already has older macros: not replaced unasked)
             fake.files["config/pushraker.cfg"] = old.encode()
             r = await client.post("/api/apply", json={"printers": [
-                {"name": "Apply One", "address": maddr, "macros": True},
+                {"name": "Apply One", "address": maddr2, "macros": True},
                 {"name": "Nope", "address": "127.0.0.1:1"}]})
             jid = (await r.json())["job"]
             for _ in range(100):
@@ -725,7 +730,7 @@ async def run_tests():
                 lines.append(f"Installed aiortc>=1.6 for {i}")
             try:
                 st, j = await add_printer(client, name="U1 Martha",
-                                          address=maddr, harness="creality")
+                                          address=maddr3, harness="creality")
             finally:
                 reg.installed, reg.install, reg.requirements_for = real
             check("adding: the harness downloaded with what it needs off "
@@ -741,6 +746,22 @@ async def run_tests():
                   host.conf["printers"][-1].get("harness") == "creality"
                   and host.printers["u1-martha-2"].shim.app_args[
                       "pushraker_harness"] == "creality")
+            st, j = await add_printer(client, name="Again", address=maddr3)
+            check("the same address again: refused, naming the printer "
+                  "already there", "Already added, as U1 Martha" in
+                  json.dumps(j), j)
+            r = await client.post("/api/printers/u1-martha-2/harness",
+                                  json={"harness": ""})
+            d = await r.json()
+            check("the harness changed after adding: detected again, the "
+                  "printer reconnected", r.status == 200
+                  and "harness" not in host.conf["printers"][-1]
+                  and "u1-martha-2" in host.printers
+                  and "harness" in d.get("line", "").lower(), d)
+            r = await client.post("/api/printers/u1-martha-2/harness",
+                                  json={"harness": "bambu_a1"})
+            check("...never a harness for another connector",
+                  r.status == 400)
             r = await client.get("/p/u1-martha/")
             page = await r.text()
             check("the page knows both (its tab list switches printers)",
@@ -804,7 +825,7 @@ async def run_tests():
                 "address": maddr, "username": "paula", "password": "bad"})
             d = await r.json()
             check("...a wrong password: says so", "wrong" in d["error"], d)
-            st, j = await add_printer(client, name="Locked", address=maddr,
+            st, j = await add_printer(client, name="Locked", address=maddr4,
                                       username="paula", password="pw")
             ok = await wait_for(lambda: "locked" in host.printers
                                 and host.printers["locked"].client
@@ -896,6 +917,8 @@ async def run_tests():
         finally:
             await client.close()
             await msrv.close()
+            for m in more:
+                await m.close()
     return _failures
 
 
