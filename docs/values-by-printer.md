@@ -22,8 +22,8 @@ Which notifications a printer can send, and which template values have data on i
 | Print complete (`complete`) | ✅ | ✅ | ✅ |
 | Print cancelled (`cancelled`) | ✅ | ✅ | ✅ |
 | Bed cooled (`bed_cooled`) | ✅ | ✅ | ✅ |
-| Incoming (external) notifications (`macro`) | ✅ | ✅ | ✅ |
 | Manual calibrations (`calibration`) | ✅ | ❌ | ❌ |
+| Incoming (external) notifications (`macro`) | ✅ | ✅ | ✅ |
 | Filament loaded / unloaded (`filament_change`) | ✅ | ❌ | ❌ |
 | Not enough filament (`filament_short`) | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |
 | Spool running low (`filament_low`) | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |

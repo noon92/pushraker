@@ -648,7 +648,7 @@
             <table class="dt" id="gd-table"></table>
         </div>
         <div class="nt-eta" id="nt-eta"><div class="nt-eta-lbl">Print time remaining estimation method</div><div class="nt-eta-opts" id="nt-eta-opts"></div></div>
-        <div class="nt-section">Incoming (external) webhooks<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/incoming.md#incoming-webhooks" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section">Incoming (external) webhooks<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/incoming.md#incoming-webhooks" target="_blank" rel="noopener">Guide</a><a class="nt-guide" href="#" id="nt-ext-row">Its notification</a></div>
         <div class="nt-ext" id="nt-ext">
             <label class="nt-chk"><input type="checkbox" id="nt-ext-gcode" checked> Allow from G-code and macros <button type="button" class="nt-i pr-info" data-info='From the console, a macro or the print job: RESPOND PREFIX=notify MSG="Title || Message || priority" (priority optional). Off: only incoming webhooks can send them.' aria-label="About">?</button></label>
             <div class="nt-ext-lbl">Incoming webhooks <button type="button" class="nt-i pr-info" data-info="A secret URL for each program that may send notifications (Home Assistant, Obico, a script). Give the program its URL; delete it to shut the program out. In a template, event.source is its name (gcode for G-code)." aria-label="About">?</button></div>
@@ -1750,6 +1750,19 @@
     }
     window.PushrakerUpdates = { load: () => upLoad() };
 
+    // A notification's row in Stock notifications: that tab, scrolled to
+    // the row, which glows three times
+    function goToRow(rid) {
+        showTab('stock');
+        const tr = document.querySelector(`.tb-panel[data-panel="stock"] tr[data-row="${rid}"]`);
+        if (!tr) return;
+        tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        const cell = tr.querySelector('td') || tr;
+        cell.classList.remove('pr-flash');
+        void cell.offsetWidth;
+        cell.classList.add('pr-flash');
+        cell.addEventListener('animationend', () => cell.classList.remove('pr-flash'), { once: true });
+    }
     function showTab(k) {
         if (k === 'about' && !upLoaded) upLoad();
         document.querySelectorAll('.tb-tab[data-tab]').forEach(b => {
@@ -4287,6 +4300,7 @@
         stockChanged = false;
         setTimeout(fitTabs, 0);
         el('nt-ext-gcode').checked = data.external_gcode !== false;
+        el('nt-ext-row').onclick = e => { e.preventDefault(); goToRow('macro'); };
         if (!hooksWired) { hooksWired = true; wireHooks(); }
         updateEnabled();
         updateGuides();
