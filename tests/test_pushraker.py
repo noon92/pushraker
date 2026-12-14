@@ -6213,6 +6213,13 @@ async def test_dave_printers():
           (c5.extruders, c5.chamber_heaters()))
     check("Flashforge: its ADC readings aren't offered as temperatures",
           "temperature_sensor motor_value" in c5.hidden_objects)
+    n4 = pn.printers.detect(fx("elegoo-neptune4pro-opennept4une"))
+    gen = pn.printers.Printer(fx("elegoo-neptune4pro-opennept4une"))
+    check("Neptune 4 Pro: its outer bed zone isn't a chamber heater (the "
+          "generic printer takes it for one)", n4.key == "elegoo_neptune4"
+          and n4.chamber_heaters() == []
+          and gen.chamber_heaters() == ["heater_generic heater_bed_outer"],
+          (n4.key, n4.chamber_heaters()))
     t1 = pn.printers.detect(fx("flsun-t1-pro"))
     check("FLSUN T1: the A, B and C towers' drivers for Driver running "
           "hot", t1.drivers == {"tmc5160 stepper_a": "A",

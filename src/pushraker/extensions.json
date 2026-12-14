@@ -123,6 +123,33 @@
   },
   {
    "connector": "moonraker",
+   "description": "Elegoo Neptune 4 Pro, Plus and Max, with Elegoo's image or OpenNept4une: the bed's outer zone (not a chamber heater) and Fluidd as the Web UI. Experimental on the Plus and Max (the same board and bed zones, not yet tested).",
+   "experimental": [
+    "Elegoo Neptune 4 Plus",
+    "Elegoo Neptune 4 Max"
+   ],
+   "files": {
+    "__init__.py": "14174cb62ac7383a6d9be945736ec8ce1da7a817b5b7cbac6b77ba4b10da4acb",
+    "harness.json": "21a1d4b613d4ede3642489d1c55d47b1f9405d2ab0d4722ce698d77c7db6e8b2"
+   },
+   "id": "elegoo_neptune4",
+   "kind": "harness",
+   "maker": "Elegoo",
+   "match": {
+    "objects_any": [
+     "heater_generic heater_bed_outer"
+    ]
+   },
+   "models": [
+    "Elegoo Neptune 4 Pro"
+   ],
+   "name": "Elegoo Neptune 4 Pro / Plus / Max",
+   "rows": [],
+   "size": 1958,
+   "version": "1.0.0"
+  },
+  {
+   "connector": "moonraker",
    "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
    "files": {
     "__init__.py": "c5d187235e4f38eba82b0e68b5579b7d1a423c4a5050059c0ee508be26ecee35",

@@ -136,7 +136,8 @@ def run_tests():
             ("flashforge-ad5x-zmod", ["flashforge", "afc"]),
             ("flashforge-ad5x-kiln", ["flashforge", "afc", "ff_vds"]),
             ("flashforge-creator5-zmod", ["flashforge", "afc"]),
-            ("flsun-t1-pro", ["flsun_t1"])):
+            ("flsun-t1-pro", ["flsun_t1"]),
+            ("elegoo-neptune4pro-opennept4une", ["elegoo_neptune4"])):
         got = reg.wanted(fx(fixture))
         check(f"{fixture}: its harness first, then its plugins",
               got[0] == want[0] and set(got) == set(want), got)

@@ -10,47 +10,48 @@ Each printer's page:
 [Qidi Q2](printers/qidi-q2.md) ·
 [Flashforge AD5X, Creator 5](printers/flashforge.md) (on Zmod or Kiln OS) ·
 [FLSUN T1](printers/flsun-t1.md) ·
+[Elegoo Neptune 4](printers/elegoo-neptune-4.md) ·
 [Bambu Lab A1, A1 mini](printers/bambu-lab.md) (preliminary) ·
 [other Klipper printers](printers/other-klipper.md)
 
-| | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Other Klipper | Bambu Lab A1/A1 mini |
-|---|---|---|---|---|---|---|---|
-| **Where pushraker runs** | | | | | | | |
-| On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
-| Standalone | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Print job** | | | | | | | |
-| Started, paused, resumed, complete, cancelled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Progress, status report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| First layer, layer complete, upcoming pause | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ |
-| Pre-print calibrations finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² |
-| Bed cooled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Manual calibrations | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ²¹ |
-| Incoming webhooks | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| From G-code and macros | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ³ |
-| **Filament** | | | | | | | |
-| Not enough filament, spool running low (Spoolman) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
-| Filament loaded / unloaded | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ➖ |
-| Switched to backup spool | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁵ |
-| Spool in MMU ran out | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| MMU slots in templates | ✅ ⁶ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁵ |
-| **Hardware** | | | | | | | |
-| Chamber temperature | ✅ ⁹ | ➖ | ✅ | ✅ ¹⁰ | ➖ | ✅ ⁹ | ➖ |
-| Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ➖ |
-| Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ➖ |
-| **Faults** | | | | | | | |
-| Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ |
-| Power loss recovery | ✅ | ➖ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ ² |
-| **Printer** | | | | | | | |
-| Printer on, Klipper restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² |
-| Software updates | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ➖ |
-| **Pictures and links** | | | | | | | |
-| Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ |
-| Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²⁰ |
-| Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁹ |
-| Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| On the printer's screen | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ➖ |
+| | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab A1/A1 mini |
+|---|---|---|---|---|---|---|---|---|
+| **Where pushraker runs** | | | | | | | | |
+| On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
+| Standalone | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Print job** | | | | | | | | |
+| Started, paused, resumed, complete, cancelled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Progress, status report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| First layer, layer complete, upcoming pause | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ |
+| Pre-print calibrations finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² |
+| Bed cooled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Manual calibrations | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ²¹ |
+| Incoming webhooks | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| From G-code and macros | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ³ |
+| **Filament** | | | | | | | | |
+| Not enough filament, spool running low (Spoolman) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
+| Filament loaded / unloaded | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁴ | ➖ |
+| Switched to backup spool | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁴ | ✅ ⁵ |
+| Spool in MMU ran out | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| MMU slots in templates | ✅ ⁶ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ✅ ⁵ |
+| **Hardware** | | | | | | | | |
+| Chamber temperature | ✅ ⁹ | ➖ | ✅ | ✅ ¹⁰ | ➖ | ✅ ⁹ | ✅ ⁹ | ➖ |
+| Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ➖ |
+| Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ✅ ¹³ | ➖ |
+| **Faults** | | | | | | | | |
+| Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ |
+| Power loss recovery | ✅ | ➖ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² |
+| **Printer** | | | | | | | | |
+| Printer on, Klipper restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² |
+| Software updates | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ➖ |
+| **Pictures and links** | | | | | | | | |
+| Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ |
+| Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²⁰ |
+| Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁹ |
+| Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| On the printer's screen | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ➖ |
 
 ¹ With layer information from the slicer (`SET_PRINT_STATS_INFO`).  
 ² In progress.  
