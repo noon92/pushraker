@@ -569,6 +569,8 @@ class Host:
         r.add_post("/api/probe", self.h_probe)
         r.add_post("/api/scan", self.h_scan)
         r.add_get("/api/jobs/{jid}", self.h_job)
+        r.add_post("/api/diagnostics", self.h_diagnostics)
+        r.add_get("/api/diagnostics/{jid}", self.h_diagnostics_file)
         r.add_get("/p/{pid}", self.h_page_redirect)
         r.add_get("/p/{pid}/", self.h_page)
         r.add_route("*", "/p/{pid}/server/pushraker/{name:.+}", self.h_api)
@@ -777,10 +779,107 @@ class Host:
         asyncio.ensure_future(run())
         return jid
 
+    async def h_diagnostics(self, request: web.Request) -> web.Response:
+        """Pushraker › About › Download diagnostics, standalone: every
+        printer's diagnostics (each made by that printer's own pushraker),
+        one .zip per printer inside one .zip, so a printer's can be
+        deleted before sharing; plus this install's own summary. A job:
+        the page follows its progress and fetches the file when done."""
+        import base64
+        import io
+        import zipfile
+        printers = list(self.printers.values())
+        prog: Dict[str, int] = {"done": 0, "total": 100}
+
+        async def run(say: Any) -> Any:
+            buf = io.BytesIO()
+            summary: Dict[str, Any] = {
+                "pushraker": __version__, "standalone": True,
+                "docker": in_docker(),
+                "extensions": sorted(
+                    e for e in list(extensions.REGISTRY.catalog)
+                    + list(extensions.REGISTRY.third_party())
+                    if extensions.REGISTRY.installed(e)),
+                "printers": []}
+            used = set()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                for i, p in enumerate(printers):
+                    name = str(p.conf.get("name") or p.id)
+                    safe = re.sub(r"[^\w .-]+", "_", name).strip() or p.id
+                    while safe in used:
+                        safe += "_"
+                    used.add(safe)
+                    entry = {"name": name, "file": "", "connected":
+                             bool(getattr(p.client, "connected", None) and
+                                  p.client.connected.is_set()),
+                             "connector": p.conf.get("connector") or
+                             p.conf.get("connection") or CONNECTOR}
+                    say(f"{name}: gathering…")
+                    ep = p.shim.endpoints.get("/server/pushraker/diagnostics")
+                    if ep is None:
+                        entry["error"] = "not running"
+                        summary["printers"].append(entry)
+                        continue
+                    handler = ep[1]
+
+                    async def watch(handler: Any = handler, i: int = i) -> None:
+                        while True:
+                            await asyncio.sleep(0.7)
+                            try:
+                                r = await handler(Request(
+                                    "POST", {"action": "progress"}))
+                                pct = int(r.get("percent") or 0)
+                            except Exception:
+                                pct = 0
+                            prog["done"] = int((i + pct / 100.) * 100
+                                               / max(1, len(printers)))
+                    w = asyncio.ensure_future(watch())
+                    try:
+                        d = await handler(Request("POST", {}))
+                        z.writestr(safe + ".zip",
+                                   base64.b64decode(d["data"]))
+                        entry["file"] = safe + ".zip"
+                        say(f"{name}: {d['size'] / 1048576:.1f} MB")
+                    except Exception as e:
+                        entry["error"] = str(e) or type(e).__name__
+                        z.writestr(safe + " - failed.txt",
+                                   f"{name}: diagnostics failed: "
+                                   f"{entry['error']}\n")
+                        say(f"{name}: failed: {entry['error']}")
+                    finally:
+                        w.cancel()
+                    summary["printers"].append(entry)
+                    prog["done"] = int((i + 1) * 100 / max(1, len(printers)))
+                z.writestr("pushraker.json", json.dumps(summary, indent=2))
+            stamp = time.strftime("%Y%m%d-%H%M")
+            return {"name": f"pushraker-diagnostics-{stamp}.zip",
+                    "data": buf.getvalue()}
+        jid = self._job(run)
+        self.jobs[jid]["progress"] = prog
+        return web.json_response({"job": jid})
+
+    async def h_diagnostics_file(self, request: web.Request
+                                 ) -> web.Response:
+        """The finished diagnostics .zip of a job, once."""
+        job = self.jobs.get(request.match_info["jid"])
+        res = job.get("result") if job else None
+        if not job or not job["done"] or not isinstance(res, dict) \
+                or "data" not in res:
+            raise web.HTTPNotFound()
+        data = res.pop("data")
+        return web.Response(body=data, content_type="application/zip",
+                            headers={"Content-Disposition":
+                                     f'attachment; filename="{res["name"]}"'})
+
     async def h_job(self, request: web.Request) -> web.Response:
         job = self.jobs.get(request.match_info["jid"])
         if job is None:
             raise web.HTTPNotFound()
+        res = job.get("result")
+        if isinstance(res, dict) and isinstance(res.get("data"), bytes):
+            # A file (diagnostics): its size here, the bytes from its own URL
+            job = dict(job, result={"name": res.get("name"),
+                                    "size": len(res["data"])})
         return web.json_response(job, dumps=_dumps)
 
     async def _auth_headers(self, body: Dict[str, Any]) -> Dict[str, str]:

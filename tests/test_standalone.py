@@ -1173,6 +1173,26 @@ async def test_diagnostics():
                   <= set(names), names)
             check("...never a secrets file",
                   not any("secrets" in n for n in names), names)
+            # Standalone's own: every printer's, one .zip each, in one .zip
+            r = await client.post("/api/diagnostics")
+            jid = (await r.json())["job"]
+            for _ in range(200):
+                j = await (await client.get("/api/jobs/" + jid)).json()
+                if j["done"]:
+                    break
+                await asyncio.sleep(0.1)
+            f = await client.get("/api/diagnostics/" + jid)
+            outer = zipfile.ZipFile(io.BytesIO(await f.read()))
+            on = outer.namelist()
+            check("all printers' diagnostics: one .zip per printer, by name, "
+                  "plus a summary", f.status == 200 and "Diag.zip" in on
+                  and "pushraker.json" in on and not j.get("error"),
+                  (f.status, on, j.get("error")))
+            inner = zipfile.ZipFile(io.BytesIO(outer.read("Diag.zip")))
+            check("...each printer's the same as its own download",
+                  "logs/klippy.log" in inner.namelist(), inner.namelist())
+            check("...the job's result holds no file bytes",
+                  set(j["result"]) == {"name", "size"}, j["result"])
             # HelixScreen's plugin, through Moonraker (pushraker is an
             # agent): server.extensions.request reaches pushraker's settings
             for ws in fake.ws:
