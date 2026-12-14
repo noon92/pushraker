@@ -1,9 +1,8 @@
 # Porting pushraker to a new printer
 
-**Scope: printers that run Klipper with Moonraker.** pushraker reads a
-printer through Moonraker's API and nothing else, so a printer on other
-firmware (Bambu Lab, Prusa, Marlin, RepRapFirmware) can't be ported with
-this guide.
+**Scope: printers that run Klipper with Moonraker (§1–§10), and Bambu Lab
+printers (§11).** Other firmware (Prusa, Marlin, RepRapFirmware) can't be
+ported with this guide.
 
 For a person or an AI agent with this repository and either SSH access to
 the printer or a diagnostics file from it (§3.1). It assumes no knowledge
@@ -29,7 +28,7 @@ of the project's history. Placeholders look like `<this>`.
 8. [Known traps](#8-known-traps)
 9. [Done checklist](#9-done-checklist)
 10. [Worked example: the Creality Hi](#10-worked-example-the-creality-hi)
-11. [Bambu Lab: a printer that isn't Klipper](#bambu-lab)
+11. [Bambu Lab](#bambu-lab)
 
 ## 1. What a port is
 
@@ -576,14 +575,14 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 
 
 <a id="bambu-lab"></a>
-## 11. Bambu Lab: a printer that isn't Klipper
+## 11. Bambu Lab
 
 Everything above assumes Moonraker. Bambu Lab printers have no Moonraker
 and nothing can be installed on them, so they get two layers instead of
-one: a **connector** (how pushraker talks to the printer family) and a
-**harness** per model group, as for Klipper printers. This section is the
-template for any non-Klipper family (Prusa Connect/PrusaLink, OctoPrint...):
-write a connector, and the rest of pushraker runs unchanged.
+one: the **Bambu connector** (`harnesses/bambu/`: how pushraker talks to
+any Bambu printer) and a **harness** per model group, as for Klipper
+printers. Ports are only to Klipper printers and Bambu Lab printers for
+now.
 
 ### 11.1 The design: make it look like Moonraker
 

@@ -162,7 +162,7 @@
 </div>
 <!--modals-->
 <!-- Adding a printer: its macros, with the user's say-so -->
-<div class="pr-modal" id="hm-mq" role="dialog" aria-labelledby="mq-title">
+<div class="pr-modal" id="hm-mq" role="dialog" aria-labelledby="mq-title" style="z-index:20">
     <div class="pr-modal-box">
         <h3 id="hm-mq-title"></h3>
         <p id="hm-mq-text"></p>
@@ -202,6 +202,7 @@ const el = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const HARNESS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/porting-guide.md';
 const MACROS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros';
+const PLUGINS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/plugins.md';
 const TAB_KEY = 'pushraker-home-tab';
 let state = {printers: [], harnesses: [], port: 0, password: false, docker: false};
 let plugins = [];
@@ -747,9 +748,17 @@ if (!EMBED) el('discard').onclick = async () => {
 };
 // Each printer being added: whether to add its macros
 function askMacros(q) {
+    return ask('Adding printer ' + q.name, `${esc(q.model || 'This printer')} requires added macros to take a picture of completed or canceled prints. <a href="${MACROS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`, 'Add macros');
+}
+// A plugin for hardware a printer just added has (asked, never assumed)
+function askPlugin(name, plugin) {
+    return ask('Adding printer ' + name, `${esc(name)} has hardware the ${esc(plugin.name)} plugin supports. Install the plugin? <a href="${PLUGINS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`, 'Install plugin');
+}
+function ask(title, html, yesText) {
     return new Promise(resolve => {
-        el('hm-mq-title').textContent = 'Adding printer ' + q.name;
-        el('hm-mq-text').innerHTML = `${esc(q.model || 'This printer')} requires added macros to take a picture of completed or canceled prints. <a href="${MACROS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`;
+        el('hm-mq-title').textContent = title;
+        el('hm-mq-text').innerHTML = html;
+        el('hm-mq-yes').textContent = yesText;
         const box = el('hm-mq');
         const done = v => { box.classList.remove('open'); resolve(v); };
         el('hm-mq-yes').onclick = () => done(true);
@@ -820,6 +829,18 @@ async function apply(say, rep, lines) {
                 else rep('ok', `✓ ${esc(r.name)} added` + (r.macros === 'installed' ? ' · macros added' : r.macros === 'present' ? ' · macros already there' : ['older', 'newer', 'different'].includes(r.macros) ? ` · ${r.macros} macros on the printer, not replaced (General tab)` : ''));
             });
             if (j.error) rep('err', '✗ ' + esc(j.error));
+            // Hardware the new printers have: its plugin, if the user wants it
+            for (const r of (j.result || [])) {
+                for (const x of (r.ok && r.plugins) || []) {
+                    if (!await askPlugin(r.name, x)) { say(`${x.name}: not installed (Plugins tab, any time)`); continue; }
+                    try {
+                        const d = await api('/api/plugins', 'POST', {action: 'install', id: x.id});
+                        if (d.error) throw new Error(d.error);
+                        say(`Installed the ${x.name} plugin`);
+                        rep('ok', `✓ ${esc(x.name)} plugin installed`);
+                    } catch (e) { say(`!! ${x.name}: ${e.message}`); rep('err', `✗ ${esc(x.name)} plugin not installed: ${esc(e.message)}`); }
+                }
+            }
         } catch (e) { say('!! ' + e.message); rep('err', '✗ ' + esc(e.message)); failed.push(...pending); }
     }
     pending = failed;
