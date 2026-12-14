@@ -372,6 +372,34 @@ async def test_host(bp, tmp):
         check("...and FINISH after it sends no second Print complete",
               [x[0] for x in sent[n:]].count("complete") == 1,
               [x[0] for x in sent[n:]])
+        # A calibration from the printer's menu, as the A1 mini sent it
+        # (print_type "system", auto_cali_for_user_param.gcode: homing,
+        # motor noise, its show-off): a calibration, not a print job
+        comp.rows.setdefault("calibration", ("none", []))
+        printer.send({"print": {"command": "push_status",
+                                "gcode_state": "IDLE", "stg_cur": 0,
+                                "print_type": "idle"}})
+        await asyncio.sleep(1)
+        jobs_before = len(p.client.jobs)
+        n = len(sent)
+        for row in (json.loads(x) for x in open(
+                os.path.join(FIX, "bambu-a1mini-calibration.jsonl"))):
+            printer.send(row["msg"])
+            await asyncio.sleep(.004)
+        for _ in range(40):
+            if any(x[0] == "calibration" for x in sent[n:]):
+                break
+            await asyncio.sleep(.2)
+        await asyncio.sleep(1)
+        new = sent[n:]
+        cal = [x for x in new if x[0] == "calibration"]
+        check("a calibration from the printer's menu: Calibration complete "
+              "(motor noise), no Print started or job",
+              len(p.client.jobs) == jobs_before
+              and not any(x[0] in ("started", "complete") for x in new)
+              and cal and "Motor noise" in cal[0][1]
+              and (cal[0][3] or {}).get("calibration", {}).get("result")
+              == "complete", [(x[0], x[1]) for x in new])
     finally:
         printer.close()
         await client.close()

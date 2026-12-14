@@ -173,6 +173,8 @@ class BambuClient:
         self._t0 = time.monotonic()
         # Jobs (history), newest last
         self.jobs: List[Job] = []
+        # The menu calibration running (machine_state_manager.main_state)
+        self._cal_state = 9
         self._job_n = int(time.time()) & 0xFFFFF
         self._state = ""
         self._hms_seen: set = set()
@@ -569,6 +571,12 @@ class BambuClient:
         old, self._state = self._state, state
         job = self.jobs[-1] if self.jobs else None
         active = state in ("PREPARE", "SLICING", "RUNNING", "PAUSE")
+        # A calibration from the printer's menu (print_type "system", e.g.
+        # auto_cali_for_user_param.gcode) runs like a print but isn't a
+        # print job: machine_state_manager reports it instead
+        if active and str(r.get("print_type") or "") == "system" and \
+                (job is None or job.status != "in_progress"):
+            return
         if active and (job is None or job.status != "in_progress"):
             # (joined mid-job: a job all the same, from now)
             name = str(r.get("gcode_file") or r.get("subtask_name") or "")
@@ -654,6 +662,9 @@ class BambuClient:
                 else "error"
         if job is None and state in ("complete", "cancelled", "error"):
             state = "standby"       # nothing this connection saw ended
+        system = str(r.get("print_type") or "") == "system"
+        if system and (job is None or job.status != "in_progress"):
+            state = "standby"       # a calibration, not a print job
         filename = job.filename if job else ""
         meta = (self.files.get(filename) or {}).get("meta") or {}
         pct = _num(r.get("mc_percent")) / 100.
@@ -700,6 +711,20 @@ class BambuClient:
         }
         out["bambu_model " + (self.family or "unknown")] = {
             "name": self.model_name}
+        # Calibrations from the printer's menu, as Snapmaker's machine
+        # state: main_state the calibration running (bp.CAL_STAGES; 9
+        # until the first one is known), 0 idle, 7 failed
+        cal = bp.CAL_STAGES.get(stg)
+        if system and gs in ("PREPARE", "SLICING", "RUNNING", "PAUSE"):
+            if cal is not None:
+                self._cal_state = cal
+            main = self._cal_state
+        elif system and gs == "FAILED":
+            main, self._cal_state = 7, 9
+        else:
+            main, self._cal_state = 0, 9
+        out["machine_state_manager"] = {"main_state": main,
+                                        "action_code": 1}
         # The spool on the printer's own holder, with or without an AMS
         vt = r.get("vt_tray")
         if isinstance(vt, dict) and vt:
