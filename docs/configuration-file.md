@@ -1,3 +1,5 @@
+[pushraker](../README.md) › [Guide](guide.md) › Configuration file
+
 # Configuration file
 
 Settings live in `printer_data/config/pushraker.conf`, a plain INI file.

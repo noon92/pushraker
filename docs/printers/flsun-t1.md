@@ -1,3 +1,5 @@
+[pushraker](../../README.md) › [Installation](../installation.md) › FLSUN T1
+
 # FLSUN T1
 
 ## Install

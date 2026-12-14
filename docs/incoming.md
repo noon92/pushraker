@@ -1,3 +1,5 @@
+[pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › Incoming notifications
+
 # Incoming (external) notifications
 
 Notifications sent from outside pushraker: by G-code and macros, or by

@@ -1,3 +1,5 @@
+[pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › [Templates](templates.md) › [Template values](values.md) › pushraker's values
+
 # pushraker's values
 
 A [template](templates.md) is Jinja: everything Jinja does works

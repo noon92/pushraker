@@ -1,3 +1,5 @@
+[pushraker](../../README.md) › [Installation](../installation.md) › Creality Hi
+
 # Creality Hi
 
 ## Install

@@ -1,3 +1,5 @@
+[pushraker](../README.md) › Features by printer
+
 # Features by printer
 
 ✅ yes · ➖ with the hardware or add-on named · ❌ no
