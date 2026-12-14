@@ -1,0 +1,140 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+#
+# pushraker on the FLSUN T1 Pro: keeps pushraker (the copy in the plugin's
+# python/) wired into Moonraker and Klipper.
+#
+# Runs as root: from install.sh, at boot, and when Moonraker restarts the
+# pushraker service after updating the plugin. Safe to run any time; it
+# only restarts what changed (Klipper only when no print is running).
+#
+#   --restart-moonraker   restart Moonraker even if nothing here changed
+#                         (install.sh: Moonraker has a new update entry)
+
+set -e
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+USER_NAME="pi"
+HOME_DIR="/home/${USER_NAME}"
+VENV="${HOME_DIR}/moonraker-env"
+PY="${VENV}/bin/python"
+PKG="${REPO_DIR}/python"
+MOONRAKER_URL="http://127.0.0.1:7125"
+NAME="FLSUN T1 Pro"
+
+msg() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33mWARNING:\033[0m %s\n' "$*"; }
+die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+as_user() { runuser -u "$USER_NAME" -- "$@"; }
+
+[ "$(id -u)" -eq 0 ] || die "run as root (install.sh does this for you)"
+[ -x "$PY" ] || die "Moonraker's Python not found at $PY"
+"$PY" -c 'import sys; sys.exit(sys.version_info < (3, 9))' \
+    || die "pushraker needs Python 3.9 or newer; FLSun's Moonraker has 3.7. Install deltakit-moonraker first."
+
+# Moonraker's JSON API, read with the system Python.
+query() {
+    curl -s -m 5 "${MOONRAKER_URL}$1" | python3 -c "$2" 2> /dev/null || true
+}
+print_state() {
+    query "/printer/objects/query?print_stats=state" \
+        'import sys, json; print(json.load(sys.stdin)["result"]["status"]["print_stats"]["state"])'
+}
+# After an update, Moonraker restarts this service and then finishes its
+# own bookkeeping; restarting Moonraker before then would cut it off.
+wait_update_manager() {
+    for _ in $(seq 60); do
+        busy=$(query "/machine/update/status" \
+            'import sys, json; print(json.load(sys.stdin)["result"].get("busy", False))')
+        [ "$busy" = "True" ] || return 0
+        sleep 2
+    done
+}
+
+restart_moonraker=0
+restart_klipper=0
+for arg in "$@"; do
+    case "$arg" in
+        --restart-moonraker) restart_moonraker=1 ;;
+        *) die "unknown option: $arg" ;;
+    esac
+done
+
+# A pip-installed pushraker would load instead of the plugin's copy
+if as_user "$PY" -c 'import importlib.metadata as m; m.version("pushraker")' 2> /dev/null; then
+    msg "Removing the pip-installed pushraker (the plugin brings its own)"
+    as_user "${VENV}/bin/pip" uninstall --disable-pip-version-check -y -q pushraker
+    restart_moonraker=1
+fi
+# What such an uninstall can leave behind: files pip didn't install keep a
+# site-packages/pushraker folder, which Python then takes as an empty
+# namespace package ahead of the plugin's copy ("No module named
+# 'pushraker.component'")
+SITE=$(as_user "$PY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])' 2> /dev/null)
+if [ -n "$SITE" ] && [ -d "${SITE}/pushraker" ] && [ ! -f "${SITE}/pushraker/__init__.py" ]; then
+    msg "Removing a leftover pushraker folder (${SITE}/pushraker)"
+    rm -rf "${SITE}/pushraker"
+    restart_moonraker=1
+fi
+
+msg "Setting up pushraker"
+# pushraker's own installer, from the plugin's copy: the component shim
+# (which finds python/), [pushraker] in moonraker.conf, and the Klipper
+# macros (pushraker.cfg, included from printer.cfg). Only writes what
+# differs.
+out=$(cd "$HOME_DIR" && as_user env PYTHONPATH="$PKG" "$PY" -m pushraker install \
+    --name "$NAME" --site-packages "$PKG")
+echo "$out"
+if echo "$out" | grep -q '^Updated: .*\(components/\|moonraker\.conf\|\[pushraker\]\|push_notifications\)'; then
+    restart_moonraker=1
+fi
+if echo "$out" | grep -q '^Updated: .*\.cfg$'; then
+    restart_klipper=1
+fi
+# Keep Moonraker's update manager from reporting pushraker's component as
+# an untracked file in its repo
+EXCLUDE="${HOME_DIR}/moonraker/.git/info/exclude"
+if [ -d "${HOME_DIR}/moonraker/.git" ]; then
+    as_user mkdir -p "$(dirname "$EXCLUDE")"
+    as_user touch "$EXCLUDE"
+    grep -qxF "/moonraker/components/pushraker.py" "$EXCLUDE" ||
+        echo "/moonraker/components/pushraker.py" >> "$EXCLUDE"
+fi
+# An update changes the code, but Moonraker only restarts this service; it
+# loads the new code when restarted.
+STAMP="${HOME_DIR}/printer_data/.pushraker_plugin_code"
+sum=$( (ls "$PKG"; find "${PKG}/pushraker" -type f -name '*.py' | sort | xargs cat) \
+    | sha256sum | cut -d' ' -f1)
+if [ "$(cat "$STAMP" 2> /dev/null)" != "$sum" ]; then
+    restart_moonraker=1
+fi
+
+if [ "$restart_moonraker" = 1 ]; then
+    wait_update_manager
+    msg "Restarting Moonraker"
+    systemctl restart moonraker
+    # Klipper's state comes from Moonraker; give it time to connect.
+    for _ in $(seq 30); do
+        curl -sf -m 2 "${MOONRAKER_URL}/server/info" > /dev/null && break
+        sleep 2
+    done
+    sleep 5
+fi
+# Moonraker runs this version of the code now
+printf '%s\n' "$sum" > "$STAMP"
+if [ "$restart_klipper" = 1 ]; then
+    state=$(print_state)
+    case "$state" in
+        printing|paused)
+            warn "a print is ${state}; the pushraker macros load at Klipper's next restart" ;;
+        *)
+            msg "Restarting Klipper"
+            # A service restart, not RESTART: deltakit-klipper copies
+            # printer.cfg's includes for upstream Klipper when the service
+            # starts.
+            systemctl restart klipper ;;
+    esac
+fi
+msg "pushraker $(PYTHONPATH="$PKG" "$PY" -c 'import pushraker; print(pushraker.__version__)') is ready: http://<printer-ip>/server/pushraker/page"

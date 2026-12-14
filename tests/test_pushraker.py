@@ -8130,6 +8130,10 @@ def main():
     test_webpage.run_webpage_tests()
     _passes += test_webpage._passes
     _failures += test_webpage._failures
+    import test_packaging
+    test_packaging.run_packaging_tests()
+    _passes += test_packaging._passes
+    _failures += test_packaging._failures
     import test_discover
     test_discover.run_discover_tests()
     _passes += test_discover._passes
