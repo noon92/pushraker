@@ -55,9 +55,11 @@ python -m pushraker standalone
 Open `http://<that computer>:4665/`.
 
 1. **Scan** lists the printers on your network under **Found printers…**.
-   Pick one, or choose **Manually enter IP address** and type it.
-2. **Authentication:** only if the printer asks for it (an API key, or a
-   user name and password).
+   Pick one, or choose **Manually enter IP address**, type it and pick its
+   **Type**.
+2. **Klipper:** **Authentication** only if the printer asks for it (an API
+   key, or a user name and password). **Bambu Lab:** its **access code**
+   ([Bambu Lab](printers/bambu-lab.md)).
 3. **Add printer**, then **Save & Apply**. For each new printer, you're
    asked whether to add its [macros](guide.md#print-end-macros).
 4. Each printer then has its own settings, in the list on the left. Set
