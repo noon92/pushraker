@@ -37,6 +37,9 @@ class Frame(bytes):
 class Printer:
     """A plain Moonraker printer."""
     name = "generic"
+    # A Klipper printer (False: another kind, Bambu Lab's, through its own
+    # connector: no macros, Klipper console, Mainsail link or HelixScreen)
+    klipper = True
     # The harness's id (set when it's loaded; values_map's profile key)
     key = "generic"
     # Standalone (pushraker on another machine): the printer's address,
@@ -422,6 +425,14 @@ class Printer:
             info = {"total_layer": total or None,
                     "current_layer": min(layer, total) if total else layer}
         ps["info"] = info
+
+    def pause_reason(self, status: Dict[str, Dict[str, Any]]
+                     ) -> Optional[Tuple[str, str]]:
+        """Why the print just paused, when the printer itself says so
+        (status: the component's merged status): (reason in words, source),
+        or None. Checked before the generic ways (macros, MMUs, runout
+        sensors, the console)."""
+        return None
 
     def left_seconds(self, method: str, ctx: Dict[str, Any]) -> Optional[float]:
         """Seconds left by one of this printer's own time_methods. `ctx`:
