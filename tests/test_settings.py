@@ -751,7 +751,7 @@ def run_installer_tests():
             check(f"a printer URL that urlparse chokes on ({url}) is refused", False,
                   f"ValueError {e}")
     # The printer's app as the UI link (Bambu Handy)
-    handy = "bambulab://bbl"
+    handy = "bambulab://bbl/home"
     v = st.validate(dict(enabled=True, provider="telegram",
                          secret="12345:" + "A" * 35, telegram_chat="1",
                          printer_url=handy), fresh(), ENV)
