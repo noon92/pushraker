@@ -57,6 +57,31 @@ offers the printer's web page and each of its network addresses.
 
 Telegram ignores addresses without a dot (`http://u1`).
 
+## Notification buttons
+
+The **Buttons/links** tab: up to three buttons on each notification, and a
+**Fault** button. The sample notification shows what you pick.
+
+| Choice | Opens |
+| --- | --- |
+| UI link | The [UI link](#ui-link) (on Bambu printers, Bambu Handy) |
+| Live camera | The printer's live view |
+| Error page | The maker's page for the fault's code, or its list of codes. Only for printers that have one (Snapmaker U1, Bambu Lab) |
+| Custom URL | Any address, with a name of your choosing |
+
+The **Fault** button is **added** on errors, warnings and shutdowns, or
+**replaces** the last button.
+
+What each service shows:
+
+| Service | Buttons |
+| --- | --- |
+| ntfy | Up to three, as buttons. With the Fault button added to three, it replaces the third |
+| Pushover | The first only |
+| Email | All, as buttons |
+| Telegram, Discord, Gotify | All, as links in the text |
+| Webhook | All, as fields |
+
 ## Camera
 
 **Default camera** lists what can give a picture:
