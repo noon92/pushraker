@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.8
+
+pushraker 0.4.8: email alone (push notifications off) can be saved again;
+the page no longer asks for the push service's server or token while push
+is off.
+
 ## 0.4.7
 
 pushraker 0.4.7: every settings tab is at least as tall as the Email tab
