@@ -1602,7 +1602,15 @@ class PushNotifications:
         self._obj_start: Dict[str, int] = {}
         self._obj_first_sent: Set[str] = set()
         # The printer behind the object list, known at Klipper's ready
+        # Before it connects: the harness chosen for it, if any (its name,
+        # its maker's app for the buttons), else the generic printer
         self.printer: printers.Printer = printers.Printer([])
+        if self._harness:
+            try:
+                self.printer = printers.detect([], self._on_printer,
+                                               self._harness)
+            except Exception:
+                pass
         # The slicer's settings from the job's file (per-filament
         # temperatures, materials, names; templating.slicer_settings)
         self._job_slicer: Dict[str, str] = {}
@@ -7637,6 +7645,7 @@ class PushNotifications:
         # Zmod, Kiln OS, the FLSUN T1: their own print recovery (makes the
         # Power loss recovery row available)
         await self.printer.find_recovery(self._query)
+        await self.printer.find_model(self._query)
         self._status_seen = False
         try:
             info = await kapis.get_klippy_info()

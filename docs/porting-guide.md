@@ -347,7 +347,7 @@ PRINTER = Acme
  "events": []}
 ```
 
-`version`: the harness's own (a plugin's too), shown at the top of the printer's page and in the add-printer console. Raise it with every change to the harness's files: patch for a fix, minor for something added, major for a change that needs the user to do something. `maker` and `models`: how the add-printer list shows it (by maker, a line per model); `experimental`: models it should work on, not yet tested, listed with [experimental].
+`version`: the harness's own (a plugin's too), shown at the top of the printer's page and in the add-printer console. Raise it with every change to the harness's files: patch for a fix, minor for something added, major for a change that needs the user to do something. `maker` and `models`: how the add-printer list shows it (by maker, a line per model); `experimental`: models it should work on, not yet tested, listed with [experimental]. `model_by`: for a harness covering several models that only a Klipper setting tells apart, `{"config": [section, option], "ranges": [[up to, model], ...]}`; the scan and the connected printer name the first range the value is at most (the Neptune 4 Pro, Plus and Max by `stepper_y` `position_max`).
 
 `standalone_requires`: Python packages the harness needs only off the printer, `[{"pip": "aiortc>=1.6", "import": "aiortc"}]`; pushraker pip-installs them into its data folder when a printer using the harness is added to a standalone install, never on a printer.
 

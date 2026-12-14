@@ -866,6 +866,23 @@ def _safe_extract(blob: bytes, dest: str) -> None:
 REGISTRY = Registry()
 
 
+def model_by_config(man: Dict[str, Any], settings: Any) -> str:
+    """The model a harness's manifest reads from Klipper's settings
+    (configfile.settings): "model_by": {"config": [section, option],
+    "ranges": [[up to, model], ...]}, the first range the value is at most
+    (the Neptune 4 Pro, Plus and Max by bed size). "" when it can't tell."""
+    rule = (man or {}).get("model_by") or {}
+    try:
+        section, option = rule["config"]
+        value = float((settings or {})[section][option])
+        for top, model in rule["ranges"]:
+            if value <= float(top):
+                return str(model)
+    except (KeyError, TypeError, ValueError):
+        pass
+    return ""
+
+
 def module(ext_id: str) -> Optional[ModuleType]:
     return REGISTRY.module(ext_id)
 
