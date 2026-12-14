@@ -114,13 +114,7 @@ class BambuPrinter(Printer):
                                         now == uid * 4 + tid))
             out.append(dict(mmu.unit("ams", str(uid), name, self.ams_name,
                                      slots), auto_refill=refill))
-        # The external spool (on the printer's own holder): a unit of one
-        vt = b.get("vt_tray")
-        if isinstance(vt, dict) and vt:
-            out.append(dict(mmu.unit(
-                "ams", "external", "External spool", "External spool",
-                [self._slot(mmu, "External spool", 1, vt, now == 254)]),
-                auto_refill=False))
+        # The spool on the printer's own holder: printer.external_spool
         return out
 
     @staticmethod
