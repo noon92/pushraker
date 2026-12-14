@@ -141,6 +141,13 @@ def run_tests():
         got = reg.wanted(fx(fixture))
         check(f"{fixture}: its harness first, then its plugins",
               got[0] == want[0] and set(got) == set(want), got)
+    n4 = reg.manifest("elegoo_neptune4")
+    check("Neptune 4: the model by bed size",
+          [ex.model_by_config(n4, {"stepper_y": {"position_max": v}})
+           for v in (235, 330, 430)] == [
+              "Elegoo Neptune 4 Pro", "Elegoo Neptune 4 Plus",
+              "Elegoo Neptune 4 Max"]
+          and ex.model_by_config(n4, {}) == "")
     # Guide links: a test build from a branch links that branch's docs
     link = ex.DOCS_MAIN + "docs/install-standalone.md#adding-your-printers"
     real = ex.catalog_ref

@@ -331,6 +331,21 @@ class Printer:
         comes as a Frame, with when."""
         return None, "this printer has no camera of its own"
 
+    async def find_model(self, query: Any) -> None:
+        """At connect: the model from Klipper's settings, where the
+        harness's manifest says how (extensions.model_by_config)."""
+        man = extensions.REGISTRY.manifest(self.key) or {}
+        if not man.get("model_by"):
+            return
+        try:
+            st = (await query({"configfile": ["settings"]})) or {}
+        except Exception:
+            return
+        model = extensions.model_by_config(
+            man, (st.get("configfile") or {}).get("settings"))
+        if model:
+            self.model_name = model
+
     def model(self, hostname: str = "") -> str:
         """The most specific model name known (`hostname`: Klipper's,
         from printer.info)."""

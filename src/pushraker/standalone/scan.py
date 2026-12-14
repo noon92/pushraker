@@ -158,6 +158,22 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
         except Exception:
             pass
         out.update(identify(objects))
+        man = extensions.REGISTRY.manifest(out["harness"]) \
+            if out.get("harness") else None
+        if man and man.get("model_by"):
+            # A harness for several models that tells them apart by a
+            # Klipper setting (the Neptune 4's bed size)
+            try:
+                async with session.get(
+                        base + "/printer/objects/query?configfile=settings",
+                        headers=headers, timeout=to) as r:
+                    st = (((await r.json(content_type=None)) or {})
+                          .get("result") or {}).get("status") or {}
+                out["model"] = extensions.model_by_config(
+                    man, (st.get("configfile") or {}).get("settings")) \
+                    or out["model"]
+            except Exception:
+                pass
         return out
     return dict({"found": False}, **(first or _why(
         RuntimeError("nothing found"))))

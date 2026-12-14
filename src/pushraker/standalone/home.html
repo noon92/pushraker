@@ -38,6 +38,8 @@
     .hm-gone b { text-decoration: line-through; opacity: .6; }
     .hm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .hm-row .nt-input { flex: 1 1 220px; }
+    /* A button beside a text box or drop-down: the same height */
+    .hm-row > .btn { align-self: stretch; }
     .hm-narrow { max-width: 320px; }
     .hm-addrport { align-items: flex-start; }
     .hm-addrport #hm-own-addr { width: 200px; }
@@ -720,6 +722,7 @@ function harnessOptions() {
         return xs.length === 1 ? opt(xs[0], '')
             : `<optgroup label="${esc(mk)}">${xs.map(x => opt(x, mk)).join('')}</optgroup>`;
     }).join('') +
+        '<option disabled></option>' +
         '<option value="moonraker" data-conn="moonraker">None: generic Moonraker connector (Klipper)</option>' +
         '<option value="bambu" data-conn="bambu">None: generic Bambu Lab connector</option>';
 }
@@ -865,7 +868,8 @@ function fillPick() {
     const live = scanned.map((f, i) => [f, i]).filter(([f]) => !taken(f));
     el('hm-pick').innerHTML = live.length
         ? '<option value="" disabled selected hidden>Found printers…</option>' +
-          live.map(([f, i]) => `<option value="${i}">${esc(f.hostname || f.address)} (${esc(f.model || (f.login ? 'needs authentication' : f.objects ? 'Klipper printer' : 'Klipper not running: model unknown'))}${f.hostname ? ', ' + esc(f.address) : ''})</option>`).join('') +
+          // Every one alike: the model (or what's known), then its address
+          live.map(([f, i]) => `<option value="${i}">${esc(f.model || (f.login ? (f.hostname || 'Printer') + ': needs authentication' : f.objects ? (f.hostname || 'Klipper printer') + ': model not recognised' : (f.hostname || 'Printer') + ': Klipper not running'))} (${esc(f.address)})</option>`).join('') +
           '<option value="manual">Manually enter IP address</option>'
         : '<option value="manual">Manually enter IP address</option>';
     el('hm-pick').insertAdjacentHTML('beforeend', `<option value="range">Scanning range: ${esc(scanRange || 'not set')}</option>`);
@@ -873,7 +877,8 @@ function fillPick() {
 }
 function pickChanged(user) {
     const v = el('hm-pick').value, addr = el('hm-addr');
-    el('hm-pick').classList.toggle('hm-found', v === '');
+    // Blue: "Found printers…", or a printer the scan found
+    el('hm-pick').classList.toggle('hm-found', v !== 'manual' && v !== 'range');
     if (user) addMsg('');
     if (v === '' || v === 'manual') {
         addr.readOnly = false;
@@ -952,6 +957,11 @@ el('hm-scan').onclick = async () => {
     el('hm-scanmsg').textContent = '';
     el('hm-scanbar').value = 0;
     el('hm-scanbar').hidden = false;
+    // While it scans, the dropdown says what it's scanning
+    const pick = el('hm-pick');
+    pick.innerHTML = `<option>Scanning ${esc(scanRange || state.network || 'the network')}…</option>`;
+    pick.disabled = true;
+    pick.classList.remove('hm-found');
     try {
         const d = await api('/api/scan', 'POST', scanRange ? { network: scanRange } : {});
         let j;
@@ -967,9 +977,14 @@ el('hm-scan').onclick = async () => {
         el('hm-scanmsg').textContent = '';
         if (j.error) throw new Error(j.error);
         scanned = j.result || [];
+        pick.disabled = false;
         fillPick();
-        if (!scanned.some(f => !taken(f))) el('hm-scanmsg').textContent = scanned.length ? 'No new printers found' : 'No printers found';
-    } catch (e) { el('hm-scanmsg').textContent = e.message; }
+        const fresh = scanned.map((f, i) => [f, i]).filter(([f]) => !taken(f));
+        // The count, always; one new printer is picked for you
+        el('hm-scanmsg').textContent = !scanned.length ? 'No printers found'
+            : `Found ${scanned.length} printer${scanned.length === 1 ? '' : 's'}` + (fresh.length ? '' : ' (none new)');
+        if (fresh.length === 1) { pick.value = String(fresh[0][1]); pickBefore = pick.value; pickChanged(true); }
+    } catch (e) { pick.disabled = false; fillPick(); el('hm-scanmsg').textContent = e.message; }
     el('hm-scanbar').hidden = true;
     el('hm-scan').disabled = false;
 };
