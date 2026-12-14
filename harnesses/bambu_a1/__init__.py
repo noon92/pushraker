@@ -29,6 +29,7 @@ MODELS = {"bambu_model a1_mini": "Bambu Lab A1 mini",
 class BambuA1(Printer):
     name = "Bambu Lab A1"
     model_name = "Bambu Lab A1"
+    klipper = False
     prep_minutes = 6
     # No touchscreen calibrations, toolhead map, power-loss record or
     # per-toolhead preprint flags pushraker reads (yet); coded warnings
@@ -42,6 +43,10 @@ class BambuA1(Printer):
                   "estimate, in whole minutes)")}
     time_default = "bambu"
     frame_note = ""
+    # The connector's "bambu" object: what the printer reports itself
+    status_fields = dict(Printer.status_fields, bambu=[
+        "stg_cur", "print_error", "hms", "mc_remaining_time",
+        "gcode_state", "stage"])
 
     def __init__(self, objects: Any) -> None:
         super().__init__(objects)
@@ -70,6 +75,39 @@ class BambuA1(Printer):
         except Exception as e:
             return None, f"the camera didn't answer ({e})"
 
+    def pause_reason(self, status: Dict[str, Dict[str, Any]]
+                     ) -> Optional[Tuple[str, str]]:
+        b = status.get("bambu") or {}
+        if b.get("gcode_state") not in ("PAUSE", "FAILED"):
+            return None
+        bp = _protocol()
+        try:
+            stg = int(b.get("stg_cur"))
+        except (TypeError, ValueError):
+            stg = -1
+        if bp is not None and stg in bp.RUNOUT_STAGES:
+            return "Filament ran out", "printer"
+        for h in b.get("hms") or []:
+            try:
+                text = bp.hms_text(int(h["attr"]), int(h["code"])) \
+                    if bp else ""
+            except (KeyError, TypeError, ValueError):
+                text = ""
+            if text:
+                return text, "hms"
+        try:
+            err = int(b.get("print_error") or 0)
+        except (TypeError, ValueError):
+            err = 0
+        if err and bp is not None and err not in bp.CANCEL_ERRORS:
+            return bp.error_text(err) or bp.error_code(err), "print_error"
+        if bp is not None and stg in bp.PAUSE_STAGES:
+            text = bp.STAGES.get(stg, "")
+            return text.split(": ", 1)[-1].capitalize(), "printer"
+        # Nothing went wrong: someone paused it (the screen, Bambu's app or
+        # slicer); a pause the file asked for is told apart before this
+        return "Paused on the printer or in Bambu's app", "user"
+
     def adjust_status(self, data: Dict[str, Any],
                       status: Dict[str, Dict[str, Any]]) -> None:
         super().adjust_status(data, status)
@@ -87,6 +125,13 @@ class BambuA1(Printer):
         if method == "bambu":
             return self._left
         return None
+
+
+def _protocol() -> Any:
+    """The connector's protocol module (texts, stages), or None."""
+    import sys
+    mod = extensions.module("bambu")
+    return sys.modules.get(mod.__name__ + ".protocol") if mod else None
 
 
 PRINTER = BambuA1
