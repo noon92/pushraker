@@ -4554,7 +4554,9 @@
         const box = el('pr-console');
         box.innerHTML = lines.map(l => {
             const c = l.startsWith('!! ') ? 'err' : (/^(Sent to|Test notification sent|Settings saved)/.test(l) ? 'ok' : '');
-            return `<div class="${c}">${esc(l.replace(/^!! /, ''))}</div>`;
+            // [text](https://…) in a line: a link (the docs)
+            const html = esc(l.replace(/^!! /, '')).replace(/\[([^\]]+)\]\((https:\/\/[^)\s"]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+            return `<div class="${c}">${html}</div>`;
         }).join('');
         box.scrollTop = box.scrollHeight;
     }

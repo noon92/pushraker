@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -773,6 +774,17 @@ async def run_tests():
             r = await client.delete("/api/printers/u1-martha-2")
             check("a printer removed", r.status == 200
                   and "u1-martha-2" not in host.printers)
+            # One that's gone for good: removed at once, what pushraker
+            # added there listed as left behind
+            gone = await host.add_printer("Eaten by bears", "127.0.0.1:1")
+            t0 = time.monotonic()
+            r = await client.delete(f"/api/printers/{gone.id}")
+            d = await r.json()
+            check("an unreachable printer: removed at once, without trying "
+                  "it; what's left on it listed", r.status == 200
+                  and time.monotonic() - t0 < 5
+                  and gone.id not in host.printers
+                  and "macros" in d.get("left", []), (d, time.monotonic() - t0))
 
             # Scan: the printers on a network
             from pushraker.standalone import scan as scanmod
