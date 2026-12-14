@@ -1,5 +1,5 @@
 name: platforms
-# The printer plugin for Kiln OS, Zmod and the FLSUN T1 (packaging/): the
+# The printer plugin for Kiln OS, Zmod and the FLSUN T1 (install/plugin/): the
 # release's wheel, its pure-Python packages and each platform's files,
 # committed to the plugin repo and tagged vX.Y.Z there, so the printers'
 # update entries (channel: stable) get the release.
@@ -7,7 +7,7 @@ name: platforms
 # publish.yml runs it after each release. Run it by hand (Actions >
 # platforms > Run workflow) for a release that is already out.
 #
-# Settings (packaging/README.md):
+# Settings (install/plugin/README.md):
 #   variable PLUGIN_REPO        owner/name of the plugin repo; unset: skipped
 #   secret   PLUGIN_REPO_TOKEN  a token that can push to that repo
 on:
@@ -56,7 +56,7 @@ jobs:
       - name: Build the plugin
         run: |
           python tests/test_packaging.py
-          python packaging/build.py --wheel wheel/pushraker-*.whl --out plugin \
+          python install/plugin/build.py --wheel wheel/pushraker-*.whl --out plugin \
             --origin "https://github.com/$PLUGIN_REPO.git"
           test "$(cat plugin/VERSION)" = "${TAG#v}"
       - uses: actions/checkout@v4

@@ -12,8 +12,8 @@ repo's top (Kiln: plugin.json, plugin.cfg, moonraker.conf; Zmod:
 with it. This puts all of that in one folder, which the platforms workflow
 commits to the plugin repo and tags with the release's version:
 
-    python packaging/build.py --wheel dist/pushraker-0.4.3-py3-none-any.whl \\
-        --out out --origin https://github.com/noon92/pushraker-plugin.git
+    python install/plugin/build.py --wheel dist/pushraker-0.4.3-py3-none-any.whl \\
+        --out out --origin https://github.com/noon92/pushraker-install-plugins.git
 
 The plugin's files:
     plugin.json plugin.cfg moonraker.conf     Kiln OS
@@ -38,7 +38,7 @@ import tempfile
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(HERE)
+REPO = os.path.dirname(os.path.dirname(HERE))
 
 # Apprise's requirements, plus requests'. Pillow and Jinja2 (pushraker's
 # other two) come with Kiln's, Zmod's and the T1's Moonraker Python: they
@@ -47,7 +47,7 @@ PURE = ["apprise", "requests", "urllib3", "certifi", "idna",
         "charset_normalizer", "click", "markdown", "requests_oauthlib",
         "oauthlib"]
 
-# (source under packaging/, path in the plugin); executables keep +x
+# (source under install/plugin/, path in the plugin); executables keep +x
 FILES = [
     ("common/install.sh", "install.sh"),
     ("common/uninstall.sh", "uninstall.sh"),
@@ -70,11 +70,16 @@ FILES = [
 ]
 # From the repo itself (one copy to keep up to date)
 REPO_FILES = [
-    ("bespok3d/files/klipper/pushraker_print_hooks.py",
+    ("install/bespok3d/files/klipper/pushraker_print_hooks.py",
      "extras/pushraker_print_hooks.py"),
     ("LICENSE", "LICENSE"),
 ]
-DEFAULT_ORIGIN = "https://github.com/noon92/pushraker-plugin.git"
+# Bundled extensions (no download on these printers): the Moonraker
+# connector (pushraker's macros) and the harnesses of the printers they run
+# on, at python/pushraker_extensions/<id>, checked against this version's
+# checksums when loaded
+BUNDLED = ["moonraker", "flashforge", "flsun_t1"]
+DEFAULT_ORIGIN = "https://github.com/noon92/pushraker-install-plugins.git"
 
 
 def pip(*args: str, env=None) -> None:
@@ -126,6 +131,7 @@ def build(out: str, wheel: str = "", source: str = "", deps: bool = True,
         env = dict(os.environ, PYYAML_FORCE_LIBYAML="0")
         pip("install", "--target", py, "--no-deps", "--no-binary", "pyyaml",
             "pyyaml", env=env)
+    bundle(py)
     clean(py)
     version = version or version_of(py)
     for src, dst in FILES:
@@ -139,6 +145,21 @@ def build(out: str, wheel: str = "", source: str = "", deps: bool = True,
     with open(os.path.join(out, "VERSION"), "w") as f:
         f.write(version + "\n")
     return version
+
+
+def bundle(py: str) -> None:
+    with open(os.path.join(py, "pushraker", "extensions.json")) as f:
+        catalog = json.load(f)
+    catalog = {e["id"]: e for e in catalog["extensions"]}
+    for ext_id in BUNDLED:
+        entry = catalog[ext_id]
+        folder = "harnesses" if entry.get("kind") == "harness" else "plugins"
+        dest = os.path.join(py, "pushraker_extensions", ext_id)
+        for name in entry.get("files") or {}:
+            os.makedirs(os.path.dirname(os.path.join(dest, name)),
+                        exist_ok=True)
+            shutil.copyfile(os.path.join(REPO, folder, ext_id, name),
+                            os.path.join(dest, name))
 
 
 def copy(src: str, dst: str, version: str, origin: str) -> None:

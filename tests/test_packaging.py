@@ -3,7 +3,7 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""The printer plugin for Kiln OS, Zmod and the FLSUN T1 (packaging/):
+"""The printer plugin for Kiln OS, Zmod and the FLSUN T1 (install/plugin/):
 built from this source tree without the dependencies (no network), then
 each platform's files checked. No printer.
 
@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 # By its path: "build" is also the name of pip's build package
 _spec = importlib.util.spec_from_file_location(
-    "pushraker_packaging_build", os.path.join(ROOT, "packaging", "build.py"))
+    "pushraker_packaging_build", os.path.join(ROOT, "install", "plugin", "build.py"))
 build = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(build)
 
@@ -93,6 +93,19 @@ def run_packaging_tests():
                         origin=origin)
         check("built from the source tree, with its version",
               v == source_version() and read(out, "VERSION").strip() == v, v)
+        # The bundled connector and harnesses load offline: the copy of
+        # pushraker in the plugin finds them and they pass its checksums
+        r = subprocess.run(
+            [sys.executable, "-I", "-B", "-c",
+             "import sys; sys.path.insert(0, sys.argv[1]);"
+             "from pushraker import extensions as x;"
+             "r = x.Registry(); r.configure(sys.argv[2]);"
+             "print(','.join(i for i in sys.argv[3:] if r.location(i)))",
+             os.path.join(out, "python"), os.path.join(work, "none"),
+             *build.BUNDLED], capture_output=True, text=True)
+        check("bundled extensions are found and verified offline",
+              r.stdout.strip() == ",".join(build.BUNDLED),
+              r.stdout + r.stderr)
         left = [f for f in os.listdir(out)]
         check("every platform's files at the top",
               all(f in left for f in (
@@ -121,7 +134,7 @@ def run_packaging_tests():
         pc = ini(os.path.join(out, "plugin.cfg"))
         inc = includes(pc)
         check("Kiln: plugin.cfg includes pushraker's macros, which exist",
-              inc == ["python/pushraker/klipper/pushraker.cfg"]
+              inc == ["python/pushraker_extensions/moonraker/pushraker.cfg"]
               and os.path.isfile(os.path.join(out, inc[0])), inc)
         modules = [f[:-3] for f in os.listdir(os.path.join(out, "extras"))
                    if f.endswith(".py")]
@@ -132,7 +145,7 @@ def run_packaging_tests():
               (modules, sections))
         check("Kiln: the print hooks module is bespok3d's",
               read(out, "extras", "pushraker_print_hooks.py")
-              == read(ROOT, "bespok3d", "files", "klipper",
+              == read(ROOT, "install", "bespok3d", "files", "klipper",
                       "pushraker_print_hooks.py"))
         # Kiln OS reserves kiln_ and ad5x_ for its own modules, sections
         # and macros (ENABLE_PLUGIN refuses them), and wants module names
@@ -163,7 +176,7 @@ def run_packaging_tests():
         # ---- Zmod ----
         zc = ini(os.path.join(out, "pushraker.cfg"))
         check("Zmod: pushraker.cfg includes pushraker's macros",
-              includes(zc) == ["python/pushraker/klipper/pushraker.cfg"])
+              includes(zc) == ["python/pushraker_extensions/moonraker/pushraker.cfg"])
         check("Zmod: print end through _NOTIFY TYPE=end, cancel once "
               "through [pushraker_wrap]",
               "_PRINT_END_NTFY" in zc["gcode_macro _NOTIFY"]["gcode"]
@@ -242,10 +255,11 @@ def run_packaging_tests():
                   out2, "python", "pushraker", "component.py"))
               and os.path.isdir(os.path.join(
                   out2, "python", "pushraker-%s.dist-info" % v)))
-        check("the plugin README points at the install guide, which exists",
-              "docs/install-kiln-zmod-flsun.md" in read(out, "README.md")
-              and os.path.isfile(os.path.join(
-                  ROOT, "docs", "install-kiln-zmod-flsun.md")))
+        check("the plugin README points at the install guides, which exist",
+              all(f"docs/printers/{p}.md" in read(out, "README.md")
+                  and os.path.isfile(os.path.join(
+                      ROOT, "docs", "printers", p + ".md"))
+                  for p in ("flashforge", "flsun-t1")))
         wf = read(ROOT, ".github", "workflows", "platforms.yml")
         check("the workflow: skipped without the plugin repo, one commit "
               "and a lightweight vX.Y.Z tag per release, never a rewrite",
