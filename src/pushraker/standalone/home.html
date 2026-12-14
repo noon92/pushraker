@@ -992,7 +992,7 @@ async function apply(say, rep, lines) {
             const d = await api('/api/printers/' + encodeURIComponent(id), 'DELETE');
             say('Removed ' + p.name + (d.harness_removed ? ` and the ${d.harness_removed} harness` : ''));
             rep('ok', `✓ ${esc(p.name)} removed` + (d.harness_removed ? ' · harness removed' : ''));
-            if (d.left && d.left.length) rep('warn', `⚠️ Still on ${esc(p.name)} (couldn't reach it): ${esc(d.left.join(', '))}`);
+            if (d.left && d.left.length) rep('warn', `⚠️ Still on ${esc(p.name)} (couldn't reach it): ${esc(d.left.join(', '))}. [Removing them by hand](https://github.com/noon92/pushraker/blob/main/docs/guide.md#removing-by-hand)`);
             changed = true;
         } catch (e) { say(`!! ${p.name}: ${e.message}`); rep('err', `${esc(p.name)} not removed: ${esc(e.message)}`); }
     }

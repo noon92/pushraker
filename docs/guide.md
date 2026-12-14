@@ -123,6 +123,18 @@ firmware they're built in.
 If the printer already has older or newer macros, the General tab says
 so and offers **Replace macros**.
 
+### Removing by hand
+
+Removing a printer from pushraker (standalone) takes off what pushraker
+added to it. When the printer can't be reached, they stay. To remove them
+yourself, in Mainsail or Fluidd's config files:
+
+- **Macros:** delete `pushraker.cfg`, and the line `[include pushraker.cfg]`
+  from `printer.cfg`. Then restart Klipper.
+- **Mainsail sidebar link:** in `.theme/navi.json`, delete the entry
+  titled "Push notifications".
+- **HelixScreen plugin:** delete the folder `helixscreen/plugins/pushraker`.
+
 ## Standalone (off the printer)
 
 pushraker on another computer, watching one printer or several. Nothing

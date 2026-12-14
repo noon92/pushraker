@@ -46,6 +46,8 @@ from . import scan
 # How pushraker reaches a printer from here is a harness of its own (a
 # connector: harnesses/moonraker/), downloaded when the first printer
 # that uses it is added and removed with the last (docs/design.md)
+# Removing a printer: at most this long taking pushraker's things off it
+UNHOOK_TIMEOUT = 15.
 CONNECTOR = "moonraker"
 
 
@@ -487,7 +489,24 @@ class Host:
     async def unhook(self, p: Printer) -> List[str]:
         """Everything pushraker put on a printer, taken off again (no
         orphans): the macros added from here, Mainsail's sidebar link,
-        the HelixScreen screen plugin. Returns what couldn't be removed."""
+        the HelixScreen screen plugin. Returns what couldn't be removed.
+        A printer that isn't connected isn't tried (it may be gone for
+        good), and the whole thing gives up after UNHOOK_TIMEOUT: removing
+        a printer never waits on it."""
+        every = ["macros", "Mainsail sidebar link", "HelixScreen plugin"]
+        if not p.client.connected.is_set():
+            return every
+        done: List[str] = []
+        try:
+            left = await asyncio.wait_for(self._unhook(p, done),
+                                          UNHOOK_TIMEOUT)
+        except asyncio.TimeoutError:
+            log.info("[pushraker] %s: not answering, removed without "
+                     "taking off what pushraker added", p.conf.get("name"))
+            return [x for x in every if x not in done]
+        return left
+
+    async def _unhook(self, p: Printer, done: List[str]) -> List[str]:
         left: List[str] = []
         try:
             st = await self.macro_status(p)
@@ -497,12 +516,14 @@ class Host:
             log.info("[pushraker] %s: macros not removed: %s",
                      p.conf.get("name"), e)
             left.append("macros")
+        done.append("macros")
         try:
             msg = await p.component._sidebar_remote(False)
             if "not changed" in (msg or ""):
                 left.append("Mainsail sidebar link")
         except Exception:
             left.append("Mainsail sidebar link")
+        done.append("Mainsail sidebar link")
         try:
             folder = "config/helixscreen/plugins/pushraker"
             mark = await p.client.fetch_text(
