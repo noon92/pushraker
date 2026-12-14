@@ -36,7 +36,8 @@ HelixScreen, power loss recovery, manual calibrations.
 
 ## Other Bambu Lab printers
 
-The P1P, P1S, X1 and H2 series talk the same way, but there's no harness
-for them yet: they're added, and nothing more. If you have one, send
+The P1P, P1S, X1 and H2 series talk the same way. There's no harness for
+them yet, so they get what every Bambu printer has (the print job, errors,
+the AMS, why it paused), untested. If you have one, send
 **Pushraker › About › Download diagnostics** from it (see
 [porting guide](../porting-guide.md#bambu-lab)).
