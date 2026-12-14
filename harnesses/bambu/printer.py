@@ -45,7 +45,7 @@ class BambuPrinter(Printer):
     # The connector's "bambu" object: what the printer reports itself
     status_fields = dict(Printer.status_fields, bambu=[
         "stg_cur", "print_error", "hms", "mc_remaining_time",
-        "gcode_state", "stage", "ams", "vt_tray"])
+        "gcode_state", "stage", "ams", "vt_tray", "home_flag"])
     # What Bambu's own people call it
     mmu_word = "AMS"
 
@@ -89,6 +89,11 @@ class BambuPrinter(Printer):
             now = int(ams.get("tray_now"))
         except (TypeError, ValueError):
             now = 255
+        try:
+            # The printer's "AMS auto refill" setting (home_flag bit 10)
+            refill = bool(int(b.get("home_flag")) & 0x400)
+        except (TypeError, ValueError):
+            refill = None
         out = []
         for u in ams.get("ams") or []:
             try:
@@ -103,24 +108,37 @@ class BambuPrinter(Printer):
                     tid = int(t.get("id"))
                 except (TypeError, ValueError):
                     continue
-                material = t.get("tray_type") or ""
-                active = now == uid * 4 + tid
-                try:
-                    remain = float(t.get("remain"))
-                    weight = float(t.get("tray_weight") or 0)
-                except (TypeError, ValueError):
-                    remain, weight = -1., 0.
-                grams = remain / 100. * weight if 0 <= remain <= 100 and \
-                    weight > 0 and t.get("tag_uid", "0" * 16).strip("0") \
-                    else None
-                slots.append(mmu.slot(
-                    name, tid + 1,
-                    "loaded" if active else "ready" if material else "empty",
-                    material, str(t.get("tray_color") or "")[:6],
-                    t.get("tray_sub_brands") or "", "", None, grams,
-                    active))
-            out.append(mmu.unit("ams", str(uid), name, self.ams_name, slots))
+                slots.append(self._slot(mmu, name, tid + 1, t,
+                                        now == uid * 4 + tid))
+            out.append(dict(mmu.unit("ams", str(uid), name, self.ams_name,
+                                     slots), auto_refill=refill))
+        # The external spool (on the printer's own holder): a unit of one
+        vt = b.get("vt_tray")
+        if isinstance(vt, dict) and vt:
+            out.append(dict(mmu.unit(
+                "ams", "external", "External spool", "External spool",
+                [self._slot(mmu, "External spool", 1, vt, now == 254)]),
+                auto_refill=False))
         return out
+
+    @staticmethod
+    def _slot(mmu: Any, unit_name: str, number: int, t: Dict[str, Any],
+              active: bool) -> Dict[str, Any]:
+        """One tray. Grams left only for Bambu's own (RFID) spools: the
+        printer says 100% for any other."""
+        material = t.get("tray_type") or ""
+        try:
+            remain = float(t.get("remain"))
+            weight = float(t.get("tray_weight") or 0)
+        except (TypeError, ValueError):
+            remain, weight = -1., 0.
+        grams = remain / 100. * weight if 0 <= remain <= 100 and \
+            weight > 0 and str(t.get("tag_uid") or "").strip("0") else None
+        return mmu.slot(
+            unit_name, number,
+            "loaded" if active else "ready" if material else "empty",
+            material, str(t.get("tray_color") or "")[:6],
+            t.get("tray_sub_brands") or "", "", None, grams, active)
 
     def fault_row(self, excep: Dict[str, Any]
                   ) -> Optional[Tuple[str, Dict[str, Any]]]:
