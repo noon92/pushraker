@@ -37,7 +37,7 @@ To send one of your own notifications by name: see
 ## Incoming webhooks
 
 Each program gets its own secret URL. On the **General** tab, under
-**Incoming (external) webhooks**: type a name (e.g. `Obico`) and press
+**Incoming (external) notifications**: type a name (e.g. `Obico`) and press
 **Add incoming webhook**. **Copy** its URL into the program. ✕ deletes it.
 
 The program sends a POST with JSON:
