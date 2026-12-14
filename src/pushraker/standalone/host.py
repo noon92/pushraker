@@ -47,7 +47,10 @@ from . import scan
 # connector: harnesses/moonraker/), downloaded when the first printer
 # that uses it is added and removed with the last (docs/design.md)
 # Removing a printer: at most this long taking pushraker's things off it
+# (without the page's steps)
 UNHOOK_TIMEOUT = 15.
+# ...and with them: the check, and each thing taken off
+STEP_TIMEOUT = 20.
 CONNECTOR = "moonraker"
 
 
@@ -414,6 +417,10 @@ class Host:
     def _add(self, conf: Dict[str, Any]) -> Printer:
         p = Printer(self, conf)
         p.component.page_url = lambda pid=p.id: self.page_url(pid)
+        # What pushraker adds to the printer from its page (HelixScreen's
+        # plugin), kept in its records here
+        p.component.on_added = lambda what, on, pp=p: self.record_added(
+            pp, what, on)
         self.printers[p.id] = p
         p.start()
         return p
@@ -538,14 +545,16 @@ class Host:
             left.append("HelixScreen plugin")
         return left
 
-    async def remove_printer(self, pid: str) -> str:
+    async def remove_printer(self, pid: str, unhook: bool = True) -> str:
         """A printer and its settings removed, with everything pushraker
         put on it (unhook); its harness too when no other printer uses it
         (the page said so first). Returns the harness removed, or ""."""
         p = self.printers.get(pid)
         if p is None:
             raise KeyError(pid)
-        self.left_behind = await self.unhook(p)
+        # (the page took them off step by step, or the user chose to leave
+        # them: unhook=False)
+        self.left_behind = await self.unhook(p) if unhook else []
         self.printers.pop(pid, None)
         key = p.harness()
         await p.close()
@@ -588,12 +597,73 @@ class Host:
                                    p.model())
 
     async def macro_install(self, p: Printer) -> Dict[str, Any]:
-        return await macros.install(p.client, p.component.printer.objects,
-                                    p.model())
+        r = await macros.install(p.client, p.component.printer.objects,
+                                 p.model())
+        self.record_added(p, "macros", True)
+        return r
 
     async def macro_remove(self, p: Printer) -> Dict[str, Any]:
-        return await macros.remove(p.client, p.component.printer.objects,
-                                   p.model())
+        r = await macros.remove(p.client, p.component.printer.objects,
+                                p.model())
+        self.record_added(p, "macros", False)
+        return r
+
+    # -- what pushraker added to a printer (kept, so removing a printer
+    # knows what to take off without asking it) --
+
+    def record_added(self, p: Printer, what: str, on: bool) -> None:
+        added = set(p.conf.get("added") or [])
+        if on == (what in added):
+            return
+        if on:
+            added.add(what)
+        else:
+            added.discard(what)
+        p.conf["added"] = sorted(added)
+        self.save()
+
+    def added_to(self, p: Printer) -> List[Dict[str, str]]:
+        """What pushraker put on this printer, by its own records: the
+        macros added from here, the Mainsail sidebar link when the
+        printer's settings show it, the HelixScreen plugin it added."""
+        added = set(p.conf.get("added") or [])
+        s = p.component.settings or {}
+        out = []
+        if "macros" in added:
+            out.append({"id": "macros", "name": "Macros",
+                        "label": "Macros: pushraker.cfg and its include "
+                        "line"})
+        if s.get("mainsail_link") == "shown":
+            out.append({"id": "sidebar", "name": "Mainsail sidebar link",
+                        "label": "Mainsail sidebar link"})
+        if "helixscreen" in added:
+            out.append({"id": "helixscreen", "name": "HelixScreen plugin",
+                        "label": "HelixScreen plugin"})
+        return out
+
+    async def unhook_step(self, p: Printer, step: str) -> None:
+        """One of them taken off (raises when it can't be)."""
+        if step == "macros":
+            st = await self.macro_status(p)
+            if st["file"] and st["included"] and not st["elsewhere"]:
+                await self.macro_remove(p)
+            else:
+                self.record_added(p, "macros", False)
+        elif step == "sidebar":
+            msg = await p.component._sidebar_remote(False)
+            if "not changed" in (msg or ""):
+                raise RuntimeError(msg)
+        elif step == "helixscreen":
+            folder = "config/helixscreen/plugins/pushraker"
+            mark = await p.client.fetch_text(
+                f"/server/files/{folder}/.installed-by-pushraker")
+            if mark is not None and mark.split()[2:3] == [p.client.agent]:
+                await p.client.http_json(
+                    "DELETE", f"/server/files/directory?path={folder}"
+                    "&force=true")
+            self.record_added(p, "helixscreen", False)
+        else:
+            raise ValueError(f"Unknown step {step!r}")
 
     # -- the web server --
 
@@ -608,6 +678,7 @@ class Host:
         r.add_get("/api/printers", self.h_printers)
         r.add_post("/api/printers", self.h_add)
         r.add_delete("/api/printers/{pid}", self.h_remove)
+        r.add_post("/api/printers/{pid}/removal", self.h_removal)
         r.add_get("/api/printers/{pid}/macros", self.h_macros)
         r.add_post("/api/printers/{pid}/macros", self.h_macros_install)
         r.add_delete("/api/printers/{pid}/macros", self.h_macros_remove)
@@ -1304,9 +1375,53 @@ class Host:
         asyncio.ensure_future(self._relink())
         return web.json_response({"port": port, "moved": moved})
 
+    async def h_removal(self, request: web.Request) -> web.Response:
+        """Removing a printer, step by step (the page shows each):
+        {action: "check"}: does it answer (at most STEP_TIMEOUT), and what
+        pushraker added there; {action: "step", step}: one of those taken
+        off, at most STEP_TIMEOUT. Then DELETE with ?unhooked=1."""
+        p = self._printer(request)
+        body = await request.json()
+        action = str(body.get("action") or "")
+        if action == "check":
+            online, error = True, ""
+            if (p.conf.get("connector") or CONNECTOR) != CONNECTOR:
+                # No HTTP API (Bambu Lab): its own connection says
+                online = p.client.connected.is_set()
+                error = "" if online else (p.client.last_error or
+                                           "not connected")
+            else:
+                try:
+                    await asyncio.wait_for(p.client.http_json(
+                        "GET", "/server/info"), STEP_TIMEOUT)
+                except asyncio.TimeoutError:
+                    online, error = False, "timed out"
+                except Exception as e:
+                    online, error = False, scan.why_text(e)
+            return web.json_response({"online": online, "error": error,
+                                      "address": scan.address_of(
+                                          p.conf["url"]),
+                                      "steps": self.added_to(p),
+                                      "step_timeout": STEP_TIMEOUT})
+        if action == "step":
+            try:
+                await asyncio.wait_for(
+                    self.unhook_step(p, str(body.get("step") or "")),
+                    STEP_TIMEOUT)
+            except asyncio.TimeoutError:
+                return web.json_response({"ok": False, "error": (
+                    f"no answer after {STEP_TIMEOUT:g} s")})
+            except Exception as e:
+                return web.json_response({"ok": False, "error": str(e)})
+            return web.json_response({"ok": True})
+        return web.json_response({"error": {"message": "Invalid request"}},
+                                 status=400)
+
     async def h_remove(self, request: web.Request) -> web.Response:
         try:
-            gone = await self.remove_printer(request.match_info["pid"])
+            gone = await self.remove_printer(
+                request.match_info["pid"],
+                unhook=request.query.get("unhooked") != "1")
         except KeyError:
             raise web.HTTPNotFound()
         return web.json_response({"removed": True, "harness_removed": gone,

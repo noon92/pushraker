@@ -1824,6 +1824,10 @@ class PushNotifications:
         if msg:
             logging.info("[pushraker] %s", msg)
 
+    def on_added(self, what: str, on: bool) -> None:
+        """Something pushraker put on the printer (standalone: the host
+        keeps a record, for removing the printer later)."""
+
     async def _sidebar_remote(self, want: bool) -> str:
         """Standalone: the entry in the printer's navi.json, through
         Moonraker's file API (its config root), opening this printer's
@@ -2387,6 +2391,7 @@ class PushNotifications:
             await client.upload("config", mod.MARKER,
                                 f"pushraker {__version__} {me}\n".encode(),
                                 mod.TARGET)
+            self.on_added("helixscreen", True)
         elif action == "remove":
             if not st["added"]:
                 raise self.server.error("Nothing of pushraker's to remove",
@@ -2394,6 +2399,7 @@ class PushNotifications:
             await client.http_json(
                 "DELETE", "/server/files/directory?path=config/helixscreen/"
                 "plugins/pushraker&force=true")
+            self.on_added("helixscreen", False)
         else:
             raise self.server.error("Invalid request", 400)
         return await state()

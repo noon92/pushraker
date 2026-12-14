@@ -98,6 +98,11 @@ def _why(e: BaseException) -> Dict[str, str]:
     return {"error_kind": "error", "error": s}
 
 
+def why_text(e: BaseException) -> str:
+    """_why's words alone (no answer, refused...)."""
+    return _why(e)["error"]
+
+
 async def probe_moonraker(session: aiohttp.ClientSession, address: str,
                           headers: Optional[Dict[str, str]] = None,
                           timeout: float = PROBE_TIMEOUT,
