@@ -646,6 +646,9 @@ async def run_tests():
                   "the rest", len(rep_) == 2 and rep_[0]["ok"]
                   and rep_[0]["macros"] == "older"
                   and not rep_[1]["ok"] and rep_[1]["error"], rep_)
+            check("...with the plugins its hardware would use, to offer "
+                  "(never installed unasked)",
+                  isinstance(rep_[0].get("plugins"), list), rep_[0])
             check("...the printer's older macros left alone (said so, "
                   "replaced only from its General tab)",
                   fake.files["config/pushraker.cfg"].decode() == old)

@@ -1034,9 +1034,29 @@ class Host:
                         item["macros"] = "failed: " + (str(e) or
                                                        type(e).__name__)
                         say("Macros not added: " + item["macros"][8:])
+                # Hardware it has whose plugin isn't installed: offered on
+                # the page next (never installed unasked)
+                item["plugins"] = await self._suggest(p)
+                for x in item["plugins"]:
+                    say(f"Found hardware for the {x['name']} plugin")
                 report.append(item)
             return report
         return web.json_response({"job": self._job(run)})
+
+    async def _suggest(self, p: Printer) -> List[Dict[str, str]]:
+        """Plugins for hardware a newly added printer has (once its
+        objects are known: waited for a few seconds)."""
+        for _ in range(20):
+            objs = list(getattr(p.component.printer, "objects", []) or [])
+            if objs:
+                break
+            await asyncio.sleep(.5)
+        else:
+            return []
+        try:
+            return extensions.REGISTRY.suggested(objs, False)
+        except Exception:
+            return []
 
     async def h_port(self, request: web.Request) -> web.Response:
         body = await request.json()
