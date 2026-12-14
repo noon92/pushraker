@@ -15,7 +15,7 @@ same network: [standalone](../install-standalone.md) (Docker or pip).
 Then, on pushraker's page, **Add printer**:
 
 1. **Scan**, and pick the printer from **Found printers…**. Or type its
-   **IP address** and set **Protocol** to **Bambu Lab**. In Docker, run
+   **IP address** and choose the model under **Printer harness**. In Docker, run
    with `--network host` (instead of `-p`) for the scan to also hear
    printers announce themselves (their own names, printers on other
    subnets).

@@ -82,12 +82,12 @@
             </div>
             <div class="nt-grid" style="margin:12px 0 0">
                 <div class="nt-field"><label for="hm-addr">IP address</label><div class="hm-ipline"><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-test" disabled>Test</button></div></div>
-                <div class="nt-field"><label for="hm-kind">Protocol</label><select class="nt-input" id="hm-kind"><option value="">Moonraker</option><option value="bambu">Bambu Lab</option></select></div>
+                <div class="nt-field"><label for="hm-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What pushraker knows about this model: detected from the printer, or any other you choose, or none (the generic connector)." aria-label="About">?</button></label><select class="nt-input" id="hm-harness"></select></div>
+                <input type="hidden" id="hm-kind" value="">
                 <div class="nt-field"><label for="hm-name">Name <button type="button" class="nt-i pr-info" data-info="How pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label><input class="nt-input" id="hm-name" placeholder="U1 Martha" style="font-family:inherit"></div>
             </div>
             <div class="hm-detect" id="hm-detect" style="display:none">
                 <div class="hm-found" id="hm-found"></div>
-                <div class="nt-field hm-narrow"><label for="hm-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What pushraker knows about this model: the one detected, any other, or none (the generic connector)." aria-label="About">?</button></label><select class="nt-input" id="hm-harness"></select></div>
             </div>
             <div class="nt-grid" id="hm-bambu" style="margin:12px 0 0;display:none">
                 <div class="nt-field"><label for="hm-serial">Serial number <button type="button" class="nt-i pr-info" data-info="Filled in from the printer when it's found. Otherwise: on the printer's screen (Settings › Device), its label, or Bambu Studio's device list." aria-label="About">?</button></label><input class="nt-input" id="hm-serial" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
@@ -426,6 +426,7 @@ function confirmBox(title, text, yesText, extra, green) {
 // ---- printers -----------------------------------------------------------
 async function load() {
     state = await api('/api/printers');
+    fillHarness();
     if (!scanRange) { scanRange = state.network || ''; fillPick(); }
     if (!EMBED) { el('ver').textContent = 'standalone ' + state.version; nav(); }
     resetSettings();
@@ -556,7 +557,6 @@ function setKind(kind) {
     el('hm-bambu').style.display = b ? '' : 'none';
     el('hm-auth').style.display = b ? 'none' : '';
 }
-el('hm-kind').onchange = () => { setKind(el('hm-kind').value); addMsg(''); };
 function addBambu(address, typed) {
     const serial = el('hm-serial').value.trim().toUpperCase(), code = el('hm-code').value.trim();
     if (!/^[0-9A-Z]{8,20}$/.test(serial)) return addMsg('✗ Enter the printer\'s serial number');
@@ -591,19 +591,30 @@ function harnessOptions() {
         return t + (x.exp ? ' [experimental]' : '') + (x.h.third_party ? ' · third-party' : '');
     };
     const opt = (x, short) => `<option value="${esc(x.h.id)}" data-model="${esc(x.model)}" data-conn="${esc(x.h.connector || 'moonraker')}">${esc(label(x, short))}</option>`;
-    return Object.keys(makers).sort((a, b) => a.localeCompare(b)).map(mk => {
+    return '<option value="" data-conn="">Detect automatically</option>' +
+        Object.keys(makers).sort((a, b) => a.localeCompare(b)).map(mk => {
         const xs = makers[mk].sort((a, b) => a.model.localeCompare(b.model));
         return xs.length === 1 ? opt(xs[0], '')
             : `<optgroup label="${esc(mk)}">${xs.map(x => opt(x, mk)).join('')}</optgroup>`;
     }).join('') +
-        '<option value="moonraker" data-conn="moonraker">None: generic Moonraker connector</option>' +
+        '<option value="moonraker" data-conn="moonraker">None: generic Moonraker connector (Klipper)</option>' +
         '<option value="bambu" data-conn="bambu">None: generic Bambu Lab connector</option>';
+}
+function fillHarness() {
+    const sel = el('hm-harness'), keep = sel.value;
+    sel.innerHTML = harnessOptions();
+    sel.value = keep;
+    if (sel.value !== keep) sel.value = '';
 }
 function showDetected(r) {
     detected = r;
-    harnessPicked = false;
     const box = el('hm-detect');
-    if (!r || !r.found) { box.style.display = 'none'; return; }
+    if (!r || !r.found) {
+        box.style.display = 'none';
+        if (!harnessPicked) { fillHarness(); el('hm-harness').value = ''; }
+        return;
+    }
+    harnessPicked = false;
     const bambu = r.kind === 'bambu';
     const found = (state.harnesses || []).find(h => h.id === r.harness);
     const exp = found && (found.experimental || []).some(m => m === r.model);
@@ -623,11 +634,13 @@ function showDetected(r) {
 }
 // Another harness: its protocol (Moonraker or Bambu Lab) goes with it
 el('hm-harness').onchange = () => {
-    harnessPicked = true;
     const o = el('hm-harness').selectedOptions[0];
-    setKind(o && o.dataset.conn === 'bambu' ? 'bambu' : '');
+    const conn = o ? o.dataset.conn : '';
+    harnessPicked = !!conn;
+    // Detect automatically: what the printer turned out to be
+    setKind(conn ? (conn === 'bambu' ? 'bambu' : '') : (detected && detected.kind === 'bambu' ? 'bambu' : ''));
 };
-const chosenHarness = () => detected && el('hm-detect').style.display !== 'none' ? el('hm-harness').value : '';
+const chosenHarness = () => el('hm-harness').value;
 let lastValid = '';
 el('hm-addr').addEventListener('input', () => {
     const a = el('hm-addr').value.trim();

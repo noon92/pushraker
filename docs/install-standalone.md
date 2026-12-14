@@ -58,10 +58,10 @@ Open `http://<that computer>:4665/`.
 
 1. **Scan** lists the printers on your network under **Found printers…**.
    Pick one, or choose **Manually enter IP address**, type it and press
-   **Test connection**.
-2. **Printer harness:** the one for the printer found is chosen. Choose
-   another, or **None** for the generic connector. Experimental: written
-   for that model, not yet tested on one.
+   **Test**.
+2. **Printer harness:** **Detect automatically**, or the one found once
+   tested. Choose another, or **None** for the generic connector.
+   [experimental]: written for that model, not yet tested on one.
 3. **Klipper:** **Authentication** only if the printer asks for it (an API
    key, or a user name and password). **Bambu Lab:** its **access code**
    ([Bambu Lab](printers/bambu-lab.md)).

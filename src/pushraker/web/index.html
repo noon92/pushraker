@@ -2123,10 +2123,18 @@
         pxRender(pxLast);
     };
     window.addEventListener('resize', fitTabs);
-    // Entering a printer's settings with notifications off: its General
-    // tab, with Enable notifications glowing (every time, not only the
-    // first)
+    // A printer's first visit in this browser, with its notifications
+    // off: its General tab, with Enable notifications glowing. Only the
+    // first: after that the page opens where it was left
     let flashEnable = false;
+    function firstVisit() {
+        const key = 'pushraker-seen-' + (window.PUSHRAKER_PRINTER || location.pathname);
+        try {
+            if (localStorage.getItem(key)) return false;
+            localStorage.setItem(key, '1');
+        } catch (e) { return false; /* private window: never */ }
+        return true;
+    }
     function glowEnable() {
         if (el('nt-enabled').checked) return;
         goToSetting('general', el('nt-enabled').closest('label'));
@@ -2136,20 +2144,20 @@
         try {
             const t = localStorage.getItem(TAB_KEY);
             if (t && document.querySelector(`.tb-panel[data-panel="${t}"]`)) first = t;
-            // This printer's first visit in this browser: General, with
-            // Enable notifications glowing
-            const seen = 'pushraker-seen-' + location.pathname;
-            if (!localStorage.getItem(seen)) { localStorage.setItem(seen, '1'); fresh = true; }
         } catch (e) { /* private window */ }
-        if (fresh) first = 'general';
-        // From the Pushraker page's Backup & Reset link (standalone)
+        // From a link to one of the Pushraker tabs (standalone: / opens
+        // the first printer's page at #printers)
         const hashTab = { '#backup': 'backup', '#printers': 'printers', '#plugins': 'hm-plugins' }[location.hash];
+        // This printer's first visit in this browser: General, unless a
+        // link asked for another tab
+        fresh = !hashTab && firstVisit();
+        if (fresh) first = 'general';
         if (hashTab && document.querySelector(`.tb-panel[data-panel="${hashTab}"]`)) { first = hashTab; history.replaceState(null, '', location.pathname); }
         if (first === 'hm-plugins' && window.PushrakerHome) window.PushrakerHome.loadPlugins();
         showTab(first);
         if (first === 'plugins') loadPlugins();
         // The glow waits for the settings: only when notifications are off
-        flashEnable = true;
+        flashEnable = fresh;
     })();
 
     // The big guide cards: Stock notifications', until anything on that
@@ -4180,7 +4188,11 @@
     function render(data) {
         state = data;
         savedState = data;
-        el('pr-version').textContent = data.meta.version ? `pushraker ${data.meta.version}` : '';
+        // Which harness (and its version) this printer runs with
+        const hn = data.meta.harness || {};
+        const hTxt = hn.generic ? (hn.id === 'bambu' ? 'Generic Bambu Lab connector' : 'Generic Moonraker connector')
+            : hn.name ? `${hn.name} harness${hn.version ? ' ' + hn.version : ''}` : '';
+        el('pr-version').textContent = [hTxt, data.meta.version ? `pushraker ${data.meta.version}` : ''].filter(Boolean).join(' · ');
         el('ab-ver').textContent = data.meta.version || '';
         // Hardware here whose plugin isn't installed: a line above the
         // buttons, linking to Plugins (Pushraker's, standalone)
@@ -4652,7 +4664,7 @@
         hxLoad();
         const tab = toTab || (kept ? kept.tab : (document.querySelector('.tb-tab.on[data-tab]') || { dataset: { tab: 'general' } }).dataset.tab);
         showTab(tab === 'dest' && !dests.length ? 'general' : tab);
-        if (!toTab) glowEnable();
+        if (!toTab && firstVisit()) glowEnable();
         markDirty();
         switching = false;
     }

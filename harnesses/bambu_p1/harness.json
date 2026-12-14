@@ -1,6 +1,7 @@
 {
   "id": "bambu_p1",
   "name": "Bambu Lab P1P / P1S",
+  "version": "1.0.0",
   "maker": "Bambu Lab",
   "models": [],
   "description": "Bambu Lab P1P and P1S, with or without an AMS: status, HMS errors, the camera, the job's thumbnail. Experimental: the A1's protocol and camera, not yet tested on one.",

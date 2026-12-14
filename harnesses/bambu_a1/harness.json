@@ -1,6 +1,7 @@
 {
   "id": "bambu_a1",
   "name": "Bambu Lab A1 / A1 mini",
+  "version": "1.0.0",
   "maker": "Bambu Lab",
   "models": [
     "Bambu Lab A1",

@@ -340,11 +340,14 @@ PRINTER = Acme
 ```json
 // harnesses/acme/harness.json: when to download it, from the object list
 // alone (no code runs before it's installed). The same test as matches().
-{"id": "acme", "name": "Acme X1",
+{"id": "acme", "name": "Acme X1", "version": "1.0.0",
+ "maker": "Acme", "models": ["Acme X1"], "experimental": ["Acme X2"],
  "description": "Acme's firmware: its box and its camera.",
  "match": {"objects_any": ["acme_box"]},
  "events": []}
 ```
+
+`version`: the harness's own (a plugin's too), shown at the top of the printer's page and in the add-printer console. Raise it with every change to the harness's files: patch for a fix, minor for something added, major for a change that needs the user to do something. `maker` and `models`: how the add-printer list shows it (by maker, a line per model); `experimental`: models it should work on, not yet tested, listed with [experimental].
 
 `standalone_requires`: Python packages the harness needs only off the printer, `[{"pip": "aiortc>=1.6", "import": "aiortc"}]`; pushraker pip-installs them into its data folder when a printer using the harness is added to a standalone install, never on a printer.
 

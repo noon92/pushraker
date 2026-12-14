@@ -1,6 +1,7 @@
 {
   "id": "flashforge",
   "name": "Flashforge AD5X / Creator 5",
+  "version": "1.0.0",
   "maker": "Flashforge",
   "models": [
     "Flashforge AD5X",

@@ -1,6 +1,7 @@
 {
   "id": "snapmaker_u1",
   "name": "Snapmaker U1",
+  "version": "1.0.0",
   "maker": "Snapmaker",
   "models": [
     "Snapmaker U1"

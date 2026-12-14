@@ -1990,6 +1990,15 @@ class PushNotifications:
             if "{host}" in tpl else None
         out["meta"]["web_pages"] = [p for p in self._web_pages
                                     if p.get("port") != self._page_port()]
+        # The harness this printer runs with (top of the page): its name
+        # and version; none: the generic connector
+        key = str(getattr(self.printer, "key", "") or "")
+        man = extensions.REGISTRY.manifest(key) or {} \
+            if key not in printers.NO_HARNESS else {}
+        out["meta"]["harness"] = {
+            "id": key, "name": man.get("name") or "",
+            "version": man.get("version") or "",
+            "generic": not man or man.get("connector") == key}
         # The page's own nginx server (python -m pushraker install
         # --page-port): not a web UI, so not the UI link
         out["meta"]["page_port"] = self._page_port()

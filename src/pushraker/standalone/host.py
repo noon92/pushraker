@@ -120,6 +120,21 @@ def hash_password(password: str, salt: Optional[str] = None) -> Dict[str, str]:
     return {"salt": salt, "hash": h}
 
 
+
+def harness_line(harness: str, connector: str) -> str:
+    """The console's line for the harness a printer is added with: its
+    name and version, or the generic connector."""
+    reg = extensions.REGISTRY
+    entry = reg.catalog.get(harness) or reg.third_party().get(harness) \
+        if harness and not is_connector(harness) else None
+    if entry:
+        v = entry.get("version")
+        return f"Harness: {entry.get('name') or harness}" + \
+            (f" {v}" if v else "")
+    return ("No harness: the generic Bambu Lab connector"
+            if connector == "bambu" else
+            "No harness: the generic Moonraker connector (Klipper)")
+
 class Request:
     """Moonraker's WebRequest, for the component's endpoints."""
 
@@ -1023,6 +1038,7 @@ class Host:
         elif not harness:
             say("No harness for this Bambu Lab model yet: added with the "
                 "basics only")
+        say(harness_line(harness, "bambu"))
         p = await self.add_printer(name, address, "", serial, code,
                                    harness=chosen, kind="bambu")
         say(f"Added {p.conf['name']}; connecting…")
@@ -1075,6 +1091,7 @@ class Host:
                 lambda: reg.requirements_for(harness, lines, True))
             for line in lines:
                 say(line)
+        say(harness_line(harness, CONNECTOR))
         p = await self.add_printer(
             name, url, str(body.get("api_key") or ""),
             str(body.get("username") or ""),

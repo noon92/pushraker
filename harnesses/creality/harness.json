@@ -1,6 +1,7 @@
 {
   "id": "creality",
   "name": "Creality Hi",
+  "version": "1.0.0",
   "maker": "Creality",
   "models": [
     "Creality Hi"
