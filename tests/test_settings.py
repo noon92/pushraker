@@ -1106,6 +1106,14 @@ def run_button_tests():
     check("...one that was set keeps the defaults", st.parse_section(
         {"printer_url": "http://u1/"}, fresh())["buttons"]
         == st.DEFAULT_BUTTONS)
+    bambu = st.Env(app_urls=[{"menu": "Bambu Handy", "button": "Handy app",
+                              "url": "bambulab://bbl/home", "default": True}])
+    hv = st.validate(dict(base, enabled=True, printer_url="http://10.0.0.5/",
+                          live_camera=""), fresh(), bambu)
+    check("Bambu: the UI button is always the Handy app",
+          st.links(hv, "complete", bambu)[0] == (
+              "Handy app", "bambulab://bbl/home"),
+          st.links(hv, "complete", bambu))
     check("the component isn't sent them without links in the text",
           "buttons" not in st.render_options(v, env))
     good = [{"kind": "ui"}, none, none]
