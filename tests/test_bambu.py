@@ -324,6 +324,28 @@ async def test_host(bp, tmp):
         check("read only: only pushall and get_version were sent",
               {next(iter(b)) for b in printer.requests} <= {"pushing", "info"},
               printer.requests)
+        # The end-of-print marker (stage 199, from the slicer's end G-code):
+        # complete right then, before the park; FINISH adds no second one
+        n = len(sent)
+        printer.send({"print": {"command": "push_status",
+                                "gcode_state": "RUNNING", "stg_cur": 0,
+                                "subtask_name": "Cube", "mc_percent": 99}})
+        await asyncio.sleep(.5)
+        printer.send({"print": {"command": "push_status", "stg_cur": 199}})
+        for _ in range(30):
+            if any(x[0] == "complete" for x in sent[n:]):
+                break
+            await asyncio.sleep(.2)
+        check("the end-of-print marker (stage 199): Print complete while "
+              "still printing, before the park",
+              [x[0] for x in sent[n:]].count("complete") == 1,
+              [x[0] for x in sent[n:]])
+        printer.send({"print": {"command": "push_status",
+                                "gcode_state": "FINISH", "stg_cur": 255}})
+        await asyncio.sleep(1.5)
+        check("...and FINISH after it sends no second Print complete",
+              [x[0] for x in sent[n:]].count("complete") == 1,
+              [x[0] for x in sent[n:]])
     finally:
         printer.close()
         await client.close()

@@ -24,6 +24,18 @@ LAN Only mode isn't needed: pushraker only reads the printer.
 
 Next: [set it up](../guide.md).
 
+## Picture before the park
+
+For the Print complete picture while the print is still on the bed: in
+the slicer (Bambu Studio, Orca), **Printer settings › Machine G-code ›
+Machine end G-code**, add this as the first line:
+
+```
+M1002 gcode_claim_action : 199 ; pushraker: print done
+```
+
+Without it, the picture is taken after the printer parks.
+
 ## What works
 
 - The print job: started, paused (and why), resumed, complete, cancelled,

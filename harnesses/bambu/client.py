@@ -123,6 +123,8 @@ class BambuClient:
         # MoonrakerClient's interface (the Shim sets and reads these)
         self.notify: Dict[str, Handler] = {}
         self.remote: Dict[str, Handler] = {}
+        # The last stage seen (stg_cur), for the end-of-print marker
+        self._stage = -1
         self.requests: Dict[str, Callable[[Any], Awaitable[Any]]] = {}
         # No macros on a Bambu: no remote methods
         self.remote_missing: set = {"pushraker"}
@@ -445,6 +447,25 @@ class BambuClient:
             self._faults(p)
             if self._subscribed:
                 self._push_changes()
+            self._end_marker()
+
+    def _end_marker(self) -> None:
+        """The slicer's end G-code reached pushraker's line (M1002
+        gcode_claim_action : 199, stage 199) while printing: the print is
+        done, before the printer parks. Reported like Klipper's print-end
+        hook, so the picture is taken now. Once per stage change."""
+        r = self.raw
+        try:
+            stage = int(r.get("stg_cur"))
+        except (TypeError, ValueError):
+            stage = -1
+        was, self._stage = self._stage, stage
+        if stage != bp.END_STAGE or was == bp.END_STAGE or \
+                str(r.get("gcode_state") or "") != "RUNNING":
+            return
+        fn = self.remote.get("pushraker")
+        if fn is not None:
+            self._call(lambda: fn(event="complete"))
 
     # ---- jobs ------------------------------------------------------------
 

@@ -72,6 +72,11 @@ STAGES: Dict[int, str] = {
     55: "Checking material position", 64: "Preparing hotend",
 }
 # Stages that are a pause for a reason other than the user's
+# The end-of-print marker users add to the slicer's machine end G-code,
+# before the park: M1002 gcode_claim_action : 199 (a stage number Bambu
+# doesn't use)
+END_STAGE = 199
+END_GCODE = "M1002 gcode_claim_action : 199 ; pushraker: print done"
 PAUSE_STAGES = {6, 17, 20, 21, 23, 26, 27, 28, 30, 32, 33, 34, 35}
 RUNOUT_STAGES = {6}
 # print_error codes that only say the job was cancelled

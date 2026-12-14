@@ -7,19 +7,19 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "bdb13f1c2e5c15ee1467ad428c64ba6396d514b40156aedfab65bf777ba36a16",
-    "client.py": "e2a1dfa8dd3a7ce3dc5fea21d220e02d68ecc63cb20d5f2c23310d2efc224c9b",
+    "client.py": "ed4dfd3bfda4f374c09df8dc8f5ba25c61ee0a631bf35d0b6dd7778ea7461249",
     "diagnostics.py": "22c3e5e08e9ccc93d08b8e7106d9754b0c2e506f4f11b90c73fd048aec8a3da5",
     "harness.json": "c2db9688831504f12705ac996dcfb3891434b181723c8fc45eeb1ba4a10ed3c1",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "moonraker.py": "26ae906cf279ab575616d6f4cc256c649c4ee79a65f6fe3a727ace72b87d5ad8",
     "printer.py": "dd763f9f408a1b400a8826ab63082d3104078903c9d5b5e51f22f8d9b67a37e7",
-    "protocol.py": "4b930d9656bfd8a43e11438a05d6efd51943bdb83f7d64e6af1e23d23cb32901"
+    "protocol.py": "5f78c344ed523a7304d4b093e31e7cbb84790717d71a668de53c3b75f805c316"
    },
    "id": "bambu",
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 178334,
+   "size": 179472,
    "standalone_requires": [
     {
      "import": "paho",
