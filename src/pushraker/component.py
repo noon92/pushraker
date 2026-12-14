@@ -557,6 +557,9 @@ def shown(filename: str) -> str:
 
 
 def format_code(ex: Dict[str, Any]) -> str:
+    # A printer's own way of writing its codes (Bambu's HMS_0300_0100_...)
+    if ex.get("display"):
+        return str(ex["display"])
     try:
         return "%04d-%04d-%04d-%04d" % (
             int(ex["level"]), int(ex["id"]), int(ex["index"]),

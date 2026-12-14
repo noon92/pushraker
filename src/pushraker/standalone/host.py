@@ -55,6 +55,8 @@ def connector(name: str = CONNECTOR) -> Any:
     if not reg.installed(name):
         lines: List[str] = []
         reg.install(name, lines)
+    # What it needs off the printer (the Bambu connector's MQTT library)
+    reg.requirements_for(name, [])
     mod = reg.module(name)
     if mod is None:
         raise RuntimeError(f"The {name} connector didn't load: "
@@ -373,28 +375,32 @@ class Host:
         p.start()
         return p
 
-    async def ensure_connector(self, say: Any = None) -> None:
+    async def ensure_connector(self, say: Any = None,
+                               name: str = CONNECTOR) -> None:
         """The connector here before a printer needs it (its
         download in a worker thread, never on the event loop)."""
         reg = extensions.REGISTRY
-        if not reg.installed(CONNECTOR) and say:
-            say("Downloading the Moonraker connector…")
-        await asyncio.get_event_loop().run_in_executor(lowprio.POOL,
-                                                       connector)
+        if not reg.installed(name) and say:
+            say("Downloading the %s connector…" % (
+                "Bambu Lab" if name == "bambu" else "Moonraker"))
+        await asyncio.get_event_loop().run_in_executor(
+            lowprio.POOL, connector, name)
 
     async def add_printer(self, name: str, url: str,
                           api_key: str = "", username: str = "",
-                          password: str = "", harness: str = ""
-                          ) -> Printer:
+                          password: str = "", harness: str = "",
+                          kind: str = "") -> Printer:
         name = name.strip()[:60]
         url = url.strip().rstrip("/")
-        if not re.match(r"^https?://[^\s/]+", url):
+        if kind == "bambu":
+            url = "bambu://" + re.sub(r"^\w+://", "", url)
+        elif not re.match(r"^https?://[^\s/]+", url):
             url = "http://" + url
         if not name:
             raise ValueError("Give the printer a name")
         if harness and not extensions.REGISTRY.manifest(harness):
             raise ValueError(f"No harness {harness!r}")
-        await self.ensure_connector()
+        await self.ensure_connector(name=kind or CONNECTOR)
         base = slug(name)
         pid, n = base, 2
         while pid in self.printers:
@@ -406,6 +412,9 @@ class Host:
             conf.update(username=username.strip(), password=password)
         if harness:
             conf["harness"] = harness
+        if kind == "bambu":
+            # The serial number and LAN access code, as the login
+            conf["connector"] = "bambu"
         self.conf["printers"].append(conf)
         self.save()
         return self._add(conf)
@@ -483,12 +492,20 @@ class Host:
                 await asyncio.get_event_loop().run_in_executor(
                     lowprio.POOL, reg.remove, key)
                 gone = key
-        # The Moonraker connector goes with the last printer that uses it
-        if not self.printers and reg.installed(CONNECTOR):
-            loc = reg.location(CONNECTOR) or ""
+        # A connector goes with the last printer that uses it (the
+        # Moonraker one also carries the Bambu one: kept while either has
+        # printers)
+        used = {str(x.conf.get("connector") or CONNECTOR)
+                for x in self.printers.values()}
+        if "bambu" in used:
+            used.add(CONNECTOR)
+        for cid in ("bambu", CONNECTOR):
+            if cid in used or not reg.installed(cid):
+                continue
+            loc = reg.location(cid) or ""
             if reg.install_dir and loc.startswith(reg.install_dir):
                 await asyncio.get_event_loop().run_in_executor(
-                    lowprio.POOL, reg.remove, CONNECTOR)
+                    lowprio.POOL, reg.remove, cid)
         self.save()
         return gone
 
@@ -548,11 +565,12 @@ class Host:
     async def _startup(self, _app: web.Application) -> None:
         import aiohttp
         self.session = aiohttp.ClientSession()
-        if self.conf["printers"]:
+        for cid in dict.fromkeys(str(c.get("connector") or CONNECTOR)
+                                 for c in self.conf["printers"]):
             try:
-                await self.ensure_connector()
+                await self.ensure_connector(name=cid)
             except Exception:
-                log.exception("[pushraker] the Moonraker connector")
+                log.exception("[pushraker] the %s connector", cid)
         for conf in self.conf["printers"]:
             try:
                 self._add(conf)
@@ -828,11 +846,40 @@ class Host:
         address = str(body.get("address") or body.get("url") or "").strip()
         if not name or not scan.is_ip_address(address):
             return "Give the printer a name and its IP address"
+        if body.get("kind") == "bambu":
+            serial = str(body.get("serial") or "").strip()
+            code = str(body.get("access_code") or "").strip()
+            if not re.fullmatch(r"[0-9A-Za-z]{8,20}", serial):
+                return "Give the printer's serial number"
+            if not re.fullmatch(r"\S{4,16}", code):
+                return "Give the printer's access code"
         return None
+
+    async def _add_bambu(self, body: Dict[str, Any], say: Any) -> Printer:
+        """A Bambu Lab printer: its address, serial number and access code
+        (no probe first: the connection itself is the test)."""
+        name = str(body.get("name") or "").strip()
+        address = str(body.get("address") or "").strip()
+        serial = str(body.get("serial") or "").strip().upper()
+        code = str(body.get("access_code") or "").strip()
+        await self.ensure_connector(say, "bambu")
+        await self.ensure_connector(say)
+        p = await self.add_printer(name, address, "", serial, code,
+                                   kind="bambu")
+        say(f"Added {p.conf['name']}; connecting…")
+        try:
+            await asyncio.wait_for(p.client.connected.wait(), 30)
+            say("Connected")
+        except asyncio.TimeoutError:
+            say("Not connected yet: " + (p.client.last_error
+                                          or "still trying"))
+        return p
 
     async def _add_one(self, body: Dict[str, Any], say: Any) -> Printer:
         """One printer: what's there, its harness (and what that needs off
         the printer, the Hi's WebRTC library) downloaded, then added."""
+        if body.get("kind") == "bambu":
+            return await self._add_bambu(body, say)
         name = str(body.get("name") or "").strip()
         address = str(body.get("address") or body.get("url") or "").strip()
         chosen = str(body.get("harness") or "")
@@ -889,7 +936,8 @@ class Host:
         if err:
             return web.json_response({"error": {"message": err}}, status=400)
         try:
-            await self._auth_headers(body)
+            if body.get("kind") != "bambu":
+                await self._auth_headers(body)
         except ValueError as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=400)

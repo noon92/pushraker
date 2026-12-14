@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""The Bambu Lab connector (harnesses/bambu/) and the A1 harness
+(harnesses/bambu_a1/), against a stand-in printer: an MQTT broker over TLS
+replaying a real A1 mini's messages (tests/fixtures/bambu-a1mini-cube.jsonl:
+a 75-layer, two-filament job with a failed filament load that paused it,
+the filament change, and a runout during the end-of-print unload;
+recorded Dec 2026, serial number replaced) and the job's real
+.gcode.3mf.
+
+  python3 tests/test_bambu.py
+"""
+
+import asyncio
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "src"))
+sys.path.insert(0, ROOT)
+FIX = os.path.join(ROOT, "tests", "fixtures")
+SERIAL = "030900TEST00001"
+CODE = "12345678"
+
+_passes = 0
+_failures = 0
+
+
+def check(name, ok, detail=""):
+    global _passes, _failures
+    if ok:
+        _passes += 1
+        print(f"  ok    {name}")
+    else:
+        _failures += 1
+        print(f"  FAIL  {name}  {detail}")
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def test_protocol(bp):
+    print("protocol")
+    check("model from the serial number",
+          bp.model("0309DA542703256") == ("a1_mini", "Bambu Lab A1 mini")
+          and bp.model("03919A000000000")[0] == "a1"
+          and bp.model("XYZ")[0] == "")
+    check("HMS code and Bambu's text",
+          bp.hms_code(301998592, 196609) == "HMS_1200_2200_0003_0001"
+          and "Slot3 filament has run out" in bp.hms_text(301998592, 196609))
+    check("print error code and text",
+          bp.error_code(302022662) == "1200_8006"
+          and "Unable to feed filament" in bp.error_text(302022662))
+    check("a cancel's print error is known as one",
+          0x0300400C in bp.CANCEL_ERRORS
+          and "canceled" in bp.error_text(0x0300400C).lower())
+    f = bp.read_3mf(os.path.join(FIX, "bambu-cube.gcode.3mf"))
+    m = f["meta"]
+    check("3MF: the plate's G-code and thumbnail",
+          f["plate"] == 1 and f["gcode"].startswith(b"; HEADER_BLOCK_START")
+          and bp.png_size(f["thumbnail"])[0] > 0, (f["plate"],))
+    check("3MF: the slicer's estimate, filament and layers",
+          m.get("estimated_time") == 622. and m.get("filament_total") == 290.
+          and m.get("filament_weight_total") == .86
+          and m.get("layer_count") == 75 and m.get("slicer") == "OrcaSlicer",
+          m)
+    check("3MF: the objects", f["objects"] == ["Cube", "Cube"], f["objects"])
+
+
+class FakePrinter:
+    """An MQTT client playing the printer: answers pushall with the full
+    status, then replays the recording when told."""
+
+    def __init__(self, port):
+        import paho.mqtt.client as mqtt
+        rows = [json.loads(x) for x in open(
+            os.path.join(FIX, "bambu-a1mini-cube.jsonl"))]
+        self.full = rows[0]["msg"]
+        self.rest = [r["msg"] for r in rows[1:]]
+        self.requests = []
+        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
+                             client_id="fake-printer")
+        self.c.on_message = self._msg
+        self.c.connect("127.0.0.1", port)
+        self.c.subscribe(f"device/{SERIAL}/request")
+        self.c.loop_start()
+
+    def _msg(self, _c, _u, msg):
+        body = json.loads(msg.payload)
+        self.requests.append(body)
+        if "pushing" in body:
+            # Not waited for here: this runs in paho's own network thread
+            self.c.publish(f"device/{SERIAL}/report", json.dumps(self.full))
+
+    def send(self, body):
+        self.c.publish(f"device/{SERIAL}/report", json.dumps(body)).wait_for_publish()
+
+    def replay(self, stop_at=None, gap=0.004):
+        for m in self.rest:
+            self.send(m)
+            time.sleep(gap)
+
+    def close(self):
+        self.c.loop_stop()
+        self.c.disconnect()
+
+
+def broker(port, cert, key):
+    """amqtt over TLS on `port`, in its own thread and loop."""
+    from amqtt.broker import Broker
+    ready = threading.Event()
+
+    def run():
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        b = Broker({"listeners": {
+            "default": {"type": "tcp", "bind": f"127.0.0.1:{port}"},
+            "tls": {"type": "tcp", "bind": f"127.0.0.1:{port + 1}",
+                    "ssl": True, "certfile": cert, "keyfile": key}},
+            "auth": {"allow-anonymous": True, "plugins": ["auth_anonymous"]},
+            "topic-check": {"enabled": False}}, loop=loop)
+        loop.run_until_complete(b.start())
+        ready.set()
+        loop.run_forever()
+    threading.Thread(target=run, daemon=True).start()
+    ready.wait(10)
+
+
+async def test_host(bp, tmp):
+    print("standalone: a Bambu printer added, its job reported")
+    from aiohttp.test_utils import TestClient, TestServer
+    from pushraker import extensions as exmod
+    from pushraker.standalone import host as hostmod
+    cert, key = os.path.join(tmp, "c.pem"), os.path.join(tmp, "k.pem")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                    "-nodes", "-keyout", key, "-out", cert, "-days", "1",
+                    "-subj", f"/CN={SERIAL}"], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    port = free_port()
+    broker(port, cert, key)
+    # The connector's ports: MQTT over TLS here; the SD card and camera
+    # stand-ins
+    bp.MQTT_PORT = port + 1
+    jpg = b"\xff\xd8 a picture \xff\xd9"
+    fetched = []
+
+    def download(host, code, name, dest, limit):
+        fetched.append(name)
+        shutil.copy(os.path.join(FIX, "bambu-cube.gcode.3mf"), dest)
+        return "/" + name
+    bp.download = download
+    bp.snapshot = lambda host, code, timeout=15.: jpg
+    printer = FakePrinter(port)
+
+    data = os.path.join(tmp, "data")
+    exmod.REGISTRY.install_dir = None
+    host = hostmod.Host(data)
+    client = TestClient(TestServer(host.app()))
+    await client.start_server()
+    try:
+        r = await client.post("/api/printers", json={
+            "kind": "bambu", "name": "A1", "address": "127.0.0.1"})
+        check("a Bambu printer needs its serial number",
+              r.status == 400 and "serial" in (await r.json())["error"]
+              ["message"])
+        r = await client.post("/api/printers", json={
+            "kind": "bambu", "name": "A1", "address": "127.0.0.1",
+            "serial": SERIAL, "access_code": CODE})
+        jid = (await r.json())["job"]
+        j = {}
+        for _ in range(200):
+            j = await (await client.get("/api/jobs/" + jid)).json()
+            if j.get("done"):
+                break
+            await asyncio.sleep(.1)
+        check("added and connected",
+              j.get("done") and not j.get("error")
+              and "Connected" in j.get("lines", []), j)
+        p = next(iter(host.printers.values()))
+        check("kept as a Bambu printer (serial and code as its login)",
+              p.conf.get("connector") == "bambu"
+              and p.conf["url"] == "bambu://127.0.0.1"
+              and p.conf.get("username") == SERIAL
+              and p.conf.get("password") == CODE, p.conf)
+        comp = p.component
+        for _ in range(100):
+            if getattr(comp.printer, "key", "") == "bambu_a1":
+                break
+            await asyncio.sleep(.1)
+        check("the A1 harness, by the serial number",
+              comp.printer.key == "bambu_a1"
+              and comp.printer.model() == "Bambu Lab A1 mini",
+              (comp.printer.key, comp.printer.model()))
+        s = (await (await client.get("/api/printers")).json())["printers"][0]
+        check("the printers list shows it connected, by its model",
+              s["connected"] and s["harness"] == "bambu_a1"
+              and s["model"] == "Bambu Lab A1 mini", s)
+        st = await comp._query({"print_stats": None, "extruder": None,
+                                "bambu": None})
+        check("idle, with its temperatures, as Klipper objects",
+              st["print_stats"]["state"] == "standby"
+              and st["extruder"]["temperature"] > 0
+              and st["bambu"]["model"] == "Bambu Lab A1 mini", st)
+
+        sent = []
+
+        async def fake_send(rid, title, body, *a, **k):
+            sent.append((rid, title, body, k.get("event")))
+        comp._send = fake_send
+        # Rows count only where a destination is set up: every one here
+        for rid in ("complete", "cancelled", "error", "warning", "shutdown"):
+            comp.rows.setdefault(rid, ("snapshot", []))
+        # A fault waits this long for the pause it caused (sped up)
+        comp.settle_time = .5
+        await asyncio.get_event_loop().run_in_executor(None, printer.replay)
+        for _ in range(100):
+            if any(x[0] == "complete" for x in sent):
+                break
+            await asyncio.sleep(.2)
+        await asyncio.sleep(2)
+        rids = [x[0] for x in sent]
+        check("print started", "started" in rids, rids)
+        check("the failed filament load: paused, with Bambu's text",
+              any(x[0] in ("paused", "error", "warning")
+                  and "1200_8006" in x[2] for x in sent), sent)
+        check("resumed", "resumed" in rids, rids)
+        check("the runout during the end-of-print unload: a warning with "
+              "the HMS code and text",
+              any(x[0] == "warning" and "HMS_1200_2200_0003_0001" in x[2]
+                  and "Slot3" in x[2] for x in sent), sent)
+        check("complete", "complete" in rids, rids)
+        check("the job's file fetched from the SD card",
+              fetched and fetched[0] == "Cube.gcode.3mf", fetched)
+        hist = await p.client.call("server.history.list", {"limit": 5})
+        check("history: the job, completed",
+              hist["jobs"] and hist["jobs"][0]["filename"] == "Cube.gcode.3mf"
+              and hist["jobs"][0]["status"] == "completed", hist)
+        data_, why = await asyncio.get_event_loop().run_in_executor(
+            None, comp.printer.snapshot, "camera", {})
+        check("the camera picture through the harness", data_ == jpg, why)
+        check("read only: only pushall and get_version were sent",
+              {next(iter(b)) for b in printer.requests} <= {"pushing", "info"},
+              printer.requests)
+    finally:
+        printer.close()
+        await client.close()
+        for pr in list(host.printers.values()):
+            await pr.close()
+
+
+def main():
+    try:
+        import paho.mqtt.client  # noqa: F401
+        import amqtt  # noqa: F401
+    except ImportError:
+        print("needs paho-mqtt and amqtt (pip install paho-mqtt amqtt)")
+        sys.exit(1)
+    from pushraker import extensions as exmod
+    exmod.REGISTRY.install_dir = None
+    bambu = exmod.REGISTRY.module("bambu")
+    bp = sys.modules[bambu.__name__ + ".protocol"]
+    test_protocol(bp)
+    tmp = tempfile.mkdtemp()
+    try:
+        asyncio.run(test_host(bp, tmp))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
+    print(f"{_passes} passed, {_failures} failed")
+    sys.exit(1 if _failures else 0)

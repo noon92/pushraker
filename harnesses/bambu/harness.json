@@ -1,0 +1,13 @@
+{
+  "id": "bambu",
+  "name": "Bambu Lab",
+  "description": "Bambu Lab printers, over their local network API (MQTT, FTPS, camera): the connector the Bambu printer harnesses run on.",
+  "connector": "bambu",
+  "standalone_requires": [
+    {
+      "pip": "paho-mqtt>=1.6",
+      "import": "paho"
+    }
+  ],
+  "rows": []
+}

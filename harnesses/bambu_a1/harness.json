@@ -1,0 +1,12 @@
+{
+  "id": "bambu_a1",
+  "name": "Bambu Lab A1 / A1 mini",
+  "description": "Bambu Lab A1 and A1 mini, with or without the AMS Lite: status, HMS errors, the camera, the job's thumbnail.",
+  "match": {
+    "objects_any": [
+      "bambu_model a1_mini",
+      "bambu_model a1"
+    ]
+  },
+  "connector": "bambu"
+}
