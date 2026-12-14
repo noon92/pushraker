@@ -552,8 +552,10 @@ def uptime_text(seconds: float) -> str:
 
 def shown(filename: str) -> str:
     """File name as shown to people: without the G-code extension (Klipper
-    only prints .gcode, .gco and .g files)."""
+    only prints .gcode, .gco and .g files; Bambu Lab prints .gcode.3mf)."""
     low = filename.lower()
+    if low.endswith(".gcode.3mf") and len(filename) > 10:
+        return filename[:-10]
     for ext in GCODE_EXTS:
         if low.endswith(ext) and len(filename) > len(ext):
             return filename[:-len(ext)]
