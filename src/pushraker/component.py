@@ -1739,8 +1739,8 @@ class PushNotifications:
                           name=self.store.default_name if self.store
                           else self.name,
                           rows_unavailable=self.printer.rows_unavailable,
-                          app_url=dict(getattr(self.printer, "app_url",
-                                               None) or {}),
+                          app_urls=list(getattr(self.printer, "app_urls",
+                                                None) or []),
                           rows_missing=self.printer.missing_rows()
                           | self._missing_services(),
                           ntfy_token=ntfy is None or ntfy.apprise_has_token(),
@@ -1987,8 +1987,8 @@ class PushNotifications:
         out["meta"]["klipper"] = bool(getattr(self.printer, "klipper", True))
         out["meta"]["mmu_word"] = str(getattr(self.printer, "mmu_word", "MMU"))
         # The maker's app, offered by the UI link's Fill in
-        out["meta"]["app_url"] = dict(getattr(self.printer, "app_url",
-                                              None) or {}) or None
+        out["meta"]["app_urls"] = list(getattr(self.printer, "app_urls",
+                                               None) or [])
         # Off the printer: the printer's own address, for Fill in (this
         # page's address is the machine pushraker runs on, not the printer)
         out["meta"]["printer_host"] = "" if self._on_printer else self._host

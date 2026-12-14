@@ -755,14 +755,24 @@ def run_installer_tests():
     v = st.validate(dict(enabled=True, provider="telegram",
                          secret="12345:" + "A" * 35, telegram_chat="1",
                          printer_url=handy), fresh(), ENV)
-    app_env = st.Env(app_url={"menu": "Handy app (Android only)",
-                              "button": "Handy app", "url": handy})
+    app_env = st.Env(app_urls=[{"menu": "Bambu Handy (Android)",
+                                "button": "Handy app", "url": handy},
+                               {"menu": "Bambu Handy (iPhone)",
+                                "button": "Handy app",
+                                "url": "bambulab://"}])
     check("an app link as the Printer URL: accepted, its button named for "
           "it, no live camera under it",
           v["printer_url"] == handy and st.links(v, "complete", app_env)
           == [("Handy app", handy)], st.links(v, "complete", app_env))
+    v = st.validate(dict(enabled=True, provider="telegram",
+                         secret="12345:" + "A" * 35, telegram_chat="1",
+                         printer_url="bambulab://"), fresh(), ENV)
+    check("the iPhone's app link too (bambulab://), as Handy app",
+          st.links(v, "complete", app_env) == [("Handy app", "bambulab://")],
+          st.links(v, "complete", app_env))
     for url in ("intent://#Intent;component=x/y;end",
-                "intent://x#Intent;package=a.b;S.browser_fallback_url=h;end"):
+                "intent://x#Intent;package=a.b;S.browser_fallback_url=h;end",
+                "javascript://", "file://", "bambulab://x/y"):
         try:
             st.validate(dict(enabled=True, provider="telegram",
                              secret="12345:" + "A" * 35, telegram_chat="1",
