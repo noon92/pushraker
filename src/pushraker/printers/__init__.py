@@ -335,9 +335,12 @@ class Printer:
         objects at Klippy ready (one added later shows after a restart):
         left off the page whatever their setting, which stays as saved.
         One table for every printer; empty before Klipper is known."""
+        # No Klipper (Bambu Lab): nothing reports a boot or a restart
+        no_klipper = set() if getattr(self, "klipper", True) else {
+            "printer_on", "klipper_restart"}
         o = self.objects
         if not o:
-            return set()
+            return no_klipper
         chamber = bool(self.chamber_heaters()) or \
             "purifier" in o or "dragonbreath" in o
         needs = {
@@ -350,7 +353,7 @@ class Printer:
             "driver_hot": bool(self.drivers),
             "bed_cooled": "heater_bed" in o,
         }
-        return {rid for rid, ok in needs.items() if not ok}
+        return {rid for rid, ok in needs.items() if not ok} | no_klipper
 
     @classmethod
     def matches(cls, objects: Sequence[str]) -> bool:

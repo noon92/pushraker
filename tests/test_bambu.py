@@ -422,6 +422,10 @@ def main():
     check("the generic Bambu Lab connector chosen for an A1 mini: no "
           "harness, what every Bambu has", pr.key == "bambu"
           and pr.klipper is False, pr.key)
+    pr.objects = ["bambu", "bambu_model a1_mini", "heater_bed"]
+    check("no Klipper: Printer on and Klipper restarted aren't on the page",
+          {"printer_on", "klipper_restart"} <= pr.missing_rows()
+          and "reconnected" not in pr.missing_rows(), pr.missing_rows())
     pr = printers.detect(["bambu", "bambu_model a2l"], False)
     check("the A2L: the A1 harness (experimental for it)",
           pr.key == "bambu_a1", pr.key)
