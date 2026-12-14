@@ -11,12 +11,12 @@
     .hm-bad { color: var(--error); }
     /* Printers: the second line under the name, beside the buttons; on
        phones it runs under the buttons, full width */
-    .px-row.hm-prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+    .px-row.hm-prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; }
     .px-row.hm-prow > .hm-row { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
     .px-row.hm-prow > small { grid-column: 1; grid-row: 2; }
     @media (max-width: 600px) {
         .px-row.hm-prow > .hm-row { grid-row: 1; }
-        .px-row.hm-prow > small { grid-column: 1 / -1; margin-top: 6px; }
+        .px-row.hm-prow > small { grid-column: 1 / -1; margin-top: 4px; }
     }
     .hm-gone b { text-decoration: line-through; opacity: .6; }
     .hm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -82,7 +82,7 @@
             </div>
             <div class="nt-grid" id="hm-bambu" style="margin:12px 0 0;display:none">
                 <div class="nt-field"><label for="hm-serial">Serial number <button type="button" class="nt-i pr-info" data-info="Filled in from the printer when it's found. Otherwise: on the printer's screen (Settings › Device), its label, or Bambu Studio's device list." aria-label="About">?</button></label><input class="nt-input" id="hm-serial" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
-                <div class="nt-field"><label for="hm-code">Access code <button type="button" class="nt-i pr-info" data-info="On the printer's screen, in its network settings (Settings › Network on the A1 and P1). LAN Only mode isn't needed." aria-label="About">?</button></label><input class="nt-input" id="hm-code" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
+                <div class="nt-field"><label for="hm-code">Access code <button type="button" class="nt-i pr-info" data-info="On the printer's screen: Settings › Network." aria-label="About">?</button></label><input class="nt-input" id="hm-code" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
             </div>
             <details class="hm-auth" id="hm-auth"><summary>Authentication</summary>
                 <div class="nt-grid" style="margin:10px 0 0">
