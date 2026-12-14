@@ -1,13 +1,14 @@
 # pushraker
 
-Push notifications for 3D printers running Klipper and Moonraker.
+Push notifications for 3D printers: Klipper printers (through Moonraker)
+and Bambu Lab.
 
 - **Notifications:** print started, paused, complete, progress, errors,
   filament, chamber, power loss and [more](docs/notifications.md).
 - **Pictures:** a camera snapshot or the model preview.
 - **Sent to:** ntfy, Pushover, Gotify, Telegram, Discord, email, a webhook.
-- **Runs** on the printer, or on another computer watching several
-  printers.
+- **Runs** on a Klipper printer itself, or standalone on another
+  computer watching any mix of printers.
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="docs/screenshots/ntfy-error-foreign-object.png" /><br>
 <sub>Error notification</sub>
@@ -21,13 +22,15 @@ notifications too.
 
 ## Install
 
-- **On the printer:** [Snapmaker U1](docs/printers/snapmaker-u1.md) ·
+- **On the printer** (Klipper):
+  [Snapmaker U1](docs/printers/snapmaker-u1.md) ·
   [Creality Hi](docs/printers/creality-hi.md) ·
   [Qidi Q2](docs/printers/qidi-q2.md) ·
   [Flashforge](docs/printers/flashforge.md) ·
   [FLSUN T1](docs/printers/flsun-t1.md) ·
   [other Klipper printers](docs/printers/other-klipper.md)
-- **Standalone**, on a Raspberry Pi, a NAS or any always-on computer:
+- **Standalone**, on a Raspberry Pi, a NAS or any always-on computer, for
+  any of them, and for [Bambu Lab](docs/printers/bambu-lab.md):
   [Installing standalone](docs/install-standalone.md)
 
 Then: [the beginner's guide](docs/guide.md).
@@ -37,8 +40,9 @@ Then: [the beginner's guide](docs/guide.md).
 - **Tested:** Snapmaker U1 (built into the
   [Snapmaker U1 Extended Firmware ↗](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)),
   Creality Hi, Qidi Q2, Flashforge AD5X and Creator 5 (Zmod, Kiln OS),
-  FLSUN T1.
+  FLSUN T1, Bambu Lab A1 mini (preliminary).
 - **Other Klipper printers:** anything with Klipper and Moonraker.
+- **Other Bambu Lab printers:** the P1, X1 and H2 series, untested.
 
 What works on each: [features by printer](docs/printers.md). Adding a
 printer: [porting guide](docs/porting-guide.md).
@@ -48,6 +52,7 @@ printer: [porting guide](docs/porting-guide.md).
 
 ## Documentation
 
+- [Installation](docs/installation.md): every printer, and standalone.
 - [Beginner's guide](docs/guide.md): setup, plugins, backups,
   troubleshooting.
 - [Notifications](docs/notifications.md): every one, and when it's sent.
@@ -55,6 +60,7 @@ printer: [porting guide](docs/porting-guide.md).
 - [Templates](docs/templates.md) and [their values](docs/pushraker-values.md).
 - [Incoming](docs/incoming.md): notifications from G-code, macros and
   other programs.
+- [Plugins](docs/plugins.md): MMUs, dryers, a touchscreen.
 - [Notification files](docs/notification-files.md): share one
   notification, or have an
   [AI assistant write one](docs/notification-files.md#writing-one-with-an-ai-assistant).
