@@ -123,14 +123,14 @@
   },
   {
    "connector": "moonraker",
-   "description": "Elegoo Neptune 4 Pro, Plus and Max, with Elegoo's image or OpenNept4une: the bed's outer zone (not a chamber heater) and Fluidd as the Web UI. Experimental on the Plus and Max (the same board and bed zones, not yet tested).",
+   "description": "Elegoo Neptune 4 Pro, Plus and Max, with Elegoo's image or OpenNept4une: the model (by bed size), the bed's outer zone (not a chamber heater) and Fluidd as the Web UI. Experimental on the Plus and Max (the same board and bed zones, not yet tested).",
    "experimental": [
     "Elegoo Neptune 4 Plus",
     "Elegoo Neptune 4 Max"
    ],
    "files": {
     "__init__.py": "14174cb62ac7383a6d9be945736ec8ce1da7a817b5b7cbac6b77ba4b10da4acb",
-    "harness.json": "21a1d4b613d4ede3642489d1c55d47b1f9405d2ab0d4722ce698d77c7db6e8b2"
+    "harness.json": "800b94787307590342abd7cec00402ac5f39bdda09076c1901704b228479a6f4"
    },
    "id": "elegoo_neptune4",
    "kind": "harness",
@@ -140,13 +140,33 @@
      "heater_generic heater_bed_outer"
     ]
    },
+   "model_by": {
+    "config": [
+     "stepper_y",
+     "position_max"
+    ],
+    "ranges": [
+     [
+      280,
+      "Elegoo Neptune 4 Pro"
+     ],
+     [
+      380,
+      "Elegoo Neptune 4 Plus"
+     ],
+     [
+      600,
+      "Elegoo Neptune 4 Max"
+     ]
+    ]
+   },
    "models": [
     "Elegoo Neptune 4 Pro"
    ],
-   "name": "Elegoo Neptune 4 Pro / Plus / Max",
+   "name": "Elegoo Neptune 4",
    "rows": [],
-   "size": 1958,
-   "version": "1.0.0"
+   "size": 2255,
+   "version": "1.1.0"
   },
   {
    "connector": "moonraker",

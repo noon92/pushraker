@@ -36,6 +36,7 @@ The print job, progress, pre-print calibrations, bed cooled, drivers
 running hot, filament runout, model preview, time left:
 [Features by printer](../printers.md).
 
+- **The model** (Pro, Plus or Max) is read from the bed size.
 - **The bed's outer zone** (`heater_bed_outer`) is shown as one, with no
   chamber notifications for it.
 - **Web UI button:** opens Fluidd, `http://<the printer's IP>/`.
