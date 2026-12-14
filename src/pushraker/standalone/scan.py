@@ -173,7 +173,68 @@ def identify(objects: List[str]) -> Dict[str, Any]:
 
 
 # Every way pushraker can talk to a printer: (protocol, prober)
-PROBERS: List[Any] = [("moonraker", probe_moonraker)]
+# Bambu Lab: MQTT over TLS on 8883, its certificate issued by "BBL CA" to
+# the printer's serial number, read here without logging in
+BAMBU_PORT = 8883
+BAMBU_MODELS = {"030": "Bambu Lab A1 mini", "039": "Bambu Lab A1",
+                "01S": "Bambu Lab P1P", "01P": "Bambu Lab P1S",
+                "00M": "Bambu Lab X1 Carbon", "00W": "Bambu Lab X1",
+                "03W": "Bambu Lab X1E", "094": "Bambu Lab H2D",
+                "093": "Bambu Lab H2S", "22E": "Bambu Lab P2S"}
+
+
+def _cert_names(der: bytes) -> List[str]:
+    """The commonName values in a DER certificate, in order (issuer
+    first, then subject): each is OID 2.5.4.3 followed by a string."""
+    out = []
+    i = 0
+    oid = bytes([0x06, 0x03, 0x55, 0x04, 0x03])
+    while True:
+        i = der.find(oid, i)
+        if i < 0:
+            return out
+        j = i + len(oid)
+        if j + 2 <= len(der) and der[j] in (0x0C, 0x13, 0x16):
+            n = der[j + 1]
+            if n < 0x80:
+                out.append(der[j + 2:j + 2 + n].decode("utf-8", "replace"))
+        i = j
+
+
+async def probe_bambu(session: Any, address: str,
+                      headers: Optional[Dict[str, str]] = None,
+                      timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:
+    """A Bambu Lab printer at an IP address: its serial number and model
+    from its MQTT certificate (no login)."""
+    split = split_address(address)
+    if split is None or (split[1] not in (None, BAMBU_PORT)):
+        return {"found": False}
+    import ssl
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        _r, w = await asyncio.wait_for(asyncio.open_connection(
+            split[0], BAMBU_PORT, ssl=ctx), timeout)
+    except Exception as e:
+        return dict(_why(e), found=False)
+    try:
+        der = w.get_extra_info("ssl_object").getpeercert(binary_form=True)
+    finally:
+        w.close()
+    names = _cert_names(der or b"")
+    if len(names) < 2 or "BBL" not in names[0]:
+        return {"found": False}
+    serial = names[-1].strip().upper()
+    return {"found": True, "protocol": "bambu", "kind": "bambu",
+            "serial": serial, "url": "bambu://" + split[0],
+            "model": BAMBU_MODELS.get(serial[:3], "Bambu Lab printer"),
+            "harness": "", "hostname": ""}
+
+
+PROBERS: List[Any] = [("moonraker", probe_moonraker),
+                      ("bambu", probe_bambu)]
 
 
 async def probe(session: aiohttp.ClientSession, address: str,

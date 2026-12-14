@@ -64,6 +64,17 @@ def connector(name: str = CONNECTOR) -> Any:
     return mod
 
 
+def download_size(ext_id: str) -> str:
+    """" (62 KB)": an official harness's or plugin's download size, for
+    the console; "" when not known."""
+    size = int((extensions.REGISTRY.catalog.get(ext_id) or {}).get("size")
+               or 0)
+    if not size:
+        return ""
+    return f" ({size / 1024:.0f} KB)" if size < 1024 * 1024 else \
+        f" ({size / 1024 / 1024:.1f} MB)"
+
+
 def is_connector(ext_id: str) -> bool:
     man = extensions.REGISTRY.manifest(ext_id) or {}
     return bool(man.get("connector")) and man.get("connector") == ext_id
@@ -381,8 +392,9 @@ class Host:
         download in a worker thread, never on the event loop)."""
         reg = extensions.REGISTRY
         if not reg.installed(name) and say:
-            say("Downloading the %s connector…" % (
-                "Bambu Lab" if name == "bambu" else "Moonraker"))
+            say("Downloading the %s connector%s…" % (
+                "Bambu Lab" if name == "bambu" else "Moonraker",
+                download_size(name)))
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, connector, name)
 
@@ -903,7 +915,8 @@ class Host:
         if harness:
             loop = asyncio.get_event_loop()
             if harness in reg.catalog and not reg.installed(harness):
-                say(f"Downloading the {harness} harness…")
+                say(f"Downloading the {harness} harness"
+                    f"{download_size(harness)}…")
                 lines: List[str] = []
                 await loop.run_in_executor(lowprio.POOL, reg.install,
                                            harness, lines)
@@ -962,6 +975,8 @@ class Host:
             report = []
             for b in todo:
                 name = str(b.get("name") or "").strip()
+                if report:
+                    say("")            # a blank line between printers
                 say(f"— {name} —")
                 item = {"name": name, "ok": False, "error": "",
                         "macros": "skipped"}

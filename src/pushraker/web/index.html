@@ -272,7 +272,9 @@
     .nt-fill-menu .nt-fill-clear { color: var(--muted); }
     /* Changed since the last save: a bar down the left edge of the field,
        of the section switch, or of the notification row */
-    .nt-field.nt-chg { box-shadow: -9px 0 0 -6px var(--accent); }
+    /* Changed: a bar left of the field, clear of it */
+    .nt-field.nt-chg { position: relative; }
+    .nt-field.nt-chg::before { content: ""; position: absolute; left: -9px; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; background: var(--accent); }
     label.nt-enable.nt-chg { box-shadow: inset 3px 0 0 var(--accent); }
     tr.nt-chg td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
     .nt-field .nt-hint a { color: var(--accent); }
@@ -4582,13 +4584,16 @@
                 showConsole(lines);
             };
             // The report's lines (the add job's own lines show while it runs)
-            const r = await H.apply(() => {}, repH, l => showConsole(lines.concat(l)));
+            // The add job's lines stay in the console, its report after them
+            const r = await H.apply(l => { lines.push(l); showConsole(lines); }, repH, l => showConsole(lines.concat(l)));
             // Printers added or removed, or a new port: the page again
             if (r.moveTo) after = `${location.protocol}//${location.hostname}:${r.moveTo}/`;
             else if (r.changed) after = gone.has(me) ? '/' : location.pathname;
         }
         for (const job of jobs) {
             const name = printerName(job.id);
+            // A blank line between printers
+            if (lines.length && lines[lines.length - 1] !== '') { lines.push(''); showConsole(lines); }
             const say = l => { lines.push(many && !l.startsWith('!! ') ? `${name}: ${l}` : l); showConsole(lines); };
             const address = job.payload._address;
             const body = Object.assign({}, job.payload);
