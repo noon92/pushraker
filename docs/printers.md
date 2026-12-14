@@ -47,7 +47,7 @@ Each printer's page:
 | Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ |
 | Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ➖ ² |
 | Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ➖ ² |
+| Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁹ |
 | Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | On the printer's screen | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ➖ |
 
@@ -68,6 +68,7 @@ Each printer's page:
 ¹⁵ With `[update_manager]` in `moonraker.conf`.  
 ¹⁶ With a camera Moonraker lists, or a camera server on the printer.  
 ¹⁷ With the [print-end macros](guide.md#print-end-macros).  
-¹⁸ With HelixScreen.
+¹⁸ With HelixScreen.  
+¹⁹ With [a line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).
 
 [Installation](installation.md)
