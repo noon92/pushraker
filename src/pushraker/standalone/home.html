@@ -8,6 +8,10 @@
     .hm-pending { border-style: dashed !important; }
     .px-row > div:first-child { flex: 1; min-width: 0; }
     .px-row > .hm-row { flex-wrap: nowrap; }
+    .hm-bad { color: var(--error); }
+    /* Printers: the second line runs under the buttons, full width */
+    .px-row.hm-prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+    .px-row.hm-prow > small { grid-column: 1 / -1; margin-top: 6px; }
     .hm-gone b { text-decoration: line-through; opacity: .6; }
     .hm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .hm-row .nt-input { flex: 1 1 220px; }
@@ -449,7 +453,7 @@ function pwField() {
     el('hm-pw').placeholder = !on ? 'None' : (state.password ? 'Unchanged' : 'Password');
 }
 const harnessOf = p => p.harness && p.harness !== 'generic' ? p.harness : '';
-const shortUrl = u => (u || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
+const shortUrl = u => (u || '').replace(/^(https?|bambu):\/\//, '').replace(/\/$/, '');
 function render() {
     const list = el('hm-list');
     // First time (no printers yet): the big guide link; after, the small one
@@ -462,10 +466,11 @@ function render() {
     for (const p of state.printers) {
         const gone = removing.has(p.id);
         const row = document.createElement('div');
-        row.className = 'px-row' + (gone ? ' hm-pending hm-gone' : '');
+        row.className = 'px-row hm-prow' + (gone ? ' hm-pending hm-gone' : '');
         const st = p.connected ? '<span class="px-tag use">Connected</span>' : '<span class="px-tag err">Not connected</span>';
-        row.innerHTML = `<div><b>${esc(p.name)}</b>${st}${gone ? '<span class="px-tag">Removed when you save</span>' : ''}<small>${esc(p.model || 'Klipper printer')} · ${esc(shortUrl(p.url))}${!p.connected && p.error ? ' · ' + esc(p.error) : ''}</small></div>
-<div class="hm-row"><a class="btn btn-secondary" data-go data-pid="${esc(p.id)}" href="/p/${encodeURIComponent(p.id)}/">Settings</a><button type="button" class="btn ${gone ? 'btn-undo' : 'btn-secondary'}" data-rm>${gone ? 'Undo' : 'Remove'}</button></div>`;
+        row.innerHTML = `<div><b>${esc(p.name)}</b>${st}${gone ? '<span class="px-tag">Removed when you save</span>' : ''}</div>
+<div class="hm-row"><a class="btn btn-secondary" data-go data-pid="${esc(p.id)}" href="/p/${encodeURIComponent(p.id)}/">Settings</a><button type="button" class="btn ${gone ? 'btn-undo' : 'btn-secondary'}" data-rm>${gone ? 'Undo' : 'Remove'}</button></div>
+<small>${esc(p.model || (/^bambu:/.test(p.url || '') ? 'Bambu Lab printer' : 'Klipper printer'))}${p.connector ? ' · ' + esc(p.connector) : ''} · ${esc(shortUrl(p.url))}${!p.connected && p.error ? ' · ' + esc(p.error) : ''}</small>`;
         if (EMBED) row.querySelector('[data-pid]').onclick = e => { e.preventDefault(); P.switchPrinter(p.id, 'general'); };
         row.querySelector('[data-rm]').onclick = async () => {
             if (gone) { removing.delete(p.id); render(); dirty(); return; }
@@ -475,9 +480,11 @@ function render() {
     }
     pending.forEach((q, i) => {
         const row = document.createElement('div');
-        row.className = 'px-row hm-pending';
-        row.innerHTML = `<div><b>${esc(q.name)}</b><span class="px-tag">Added when you save</span><small>${esc(q.model || 'Klipper printer')} · ${esc(q.address)}${q.error ? ' · <span style="color:var(--error)">' + esc(q.error) + '</span>' : ''}</small></div>
-<div class="hm-row"><button type="button" class="btn btn-secondary" disabled>Settings</button><button type="button" class="btn btn-undo" data-rm>Undo</button></div>`;
+        row.className = 'px-row hm-prow hm-pending';
+        const conn = q.kind === 'bambu' ? 'Bambu Lab connector' : 'Moonraker connector';
+        row.innerHTML = `<div><b>${esc(q.name)}</b><span class="px-tag">Added when you save</span></div>
+<div class="hm-row"><button type="button" class="btn btn-secondary" disabled>Settings</button><button type="button" class="btn btn-undo" data-rm>Undo</button></div>
+<small>${esc(q.model || 'Klipper printer')} · ${conn} · ${esc(q.address)}${q.error ? ' · <span style="color:var(--error)">' + esc(q.error) + '</span>' : ''}</small>`;
         row.querySelector('[data-rm]').onclick = () => { pending.splice(i, 1); fillPick(); render(); dirty(); };
         list.append(row);
     });
@@ -596,6 +603,7 @@ el('hm-add').onclick = async () => {
 // The dropdown: "Manually enter IP address" until a scan finds printers;
 // then "Found printers…" (blue) over the list, manual entry still last;
 // then "Scanning range: …", which turns into a text box to change it
+const SCAN_MAX_PREFIX = 22;    // as scan.SCAN_MAX_PREFIX (at most 1022 addresses)
 let scanned = [];
 let scanRange = '';
 let pickBefore = 'manual';
@@ -608,7 +616,7 @@ function fillPick() {
           live.map(([f, i]) => `<option value="${i}">${esc(f.hostname || f.address)} (${esc(f.model || (f.login ? 'needs authentication' : f.objects ? 'Klipper printer' : 'Klipper not running: model unknown'))}${f.hostname ? ', ' + esc(f.address) : ''})</option>`).join('') +
           '<option value="manual">Manually enter IP address</option>'
         : '<option value="manual">Manually enter IP address</option>';
-    if (scanRange) el('hm-pick').insertAdjacentHTML('beforeend', `<option value="range">Scanning range: ${esc(scanRange)}</option>`);
+    el('hm-pick').insertAdjacentHTML('beforeend', `<option value="range">Scanning range: ${esc(scanRange || 'not set')}</option>`);
     pickChanged(false);
 }
 function pickChanged(user) {
@@ -651,11 +659,31 @@ el('hm-pick').onchange = () => {
     pickBefore = el('hm-pick').value;
     pickChanged(true);
 };
+// A range the host will scan: IPv4 with a /prefix (or a bare address)
+function rangeOk(v) {
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(v);
+    if (!m || m.slice(1, 5).some(n => Number(n) > 255)) return false;
+    const pre = m[5] === undefined ? 32 : Number(m[5]);
+    return pre >= SCAN_MAX_PREFIX && pre <= 32;
+}
+function rangeError(on) {
+    const msg = el('hm-scanmsg');
+    if (on) {
+        msg.innerHTML = '<span class="hm-bad">Invalid IP range</span> · <a href="#" id="hm-range-reset">Restore to default</a>';
+        el('hm-range-reset').onclick = e => {
+            e.preventDefault();
+            scanRange = state.network || '';
+            msg.textContent = '';
+            fillPick();
+        };
+    } else if (msg.querySelector('.hm-bad')) msg.textContent = '';
+}
 function rangeDone() {
     const r = el('hm-range');
     if (r.hidden) return;
     const v = r.value.trim();
     if (v) scanRange = v;
+    rangeError(!rangeOk(scanRange));
     r.hidden = true;
     el('hm-pick').hidden = false;
     const keep = pickBefore;
@@ -670,6 +698,7 @@ el('hm-range').onkeydown = e => {
 el('hm-scan').onmousedown = () => rangeDone();
 el('hm-scan').onclick = async () => {
     rangeDone();
+    if (scanRange && !rangeOk(scanRange)) { rangeError(true); return; }
     el('hm-scan').disabled = true;
     el('hm-scanmsg').textContent = '';
     el('hm-scanbar').value = 0;
