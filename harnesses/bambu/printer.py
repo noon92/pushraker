@@ -32,8 +32,14 @@ class BambuPrinter(Printer):
     app_urls = (
         {"menu": "Bambu Handy", "button": "Handy app",
          "url": "bambulab://bbl/home", "default": True},)
-    rows_unavailable = ("calibration", "filament_change", "slot_empty",
+    rows_unavailable = ("filament_change", "slot_empty",
                         "power_loss", "preprint_done")
+    # Calibrations from the printer's menu (Settings › Calibration), as the
+    # client reports them in machine_state_manager (protocol.CAL_STAGES)
+    calibrations = {1: "Bed levelling", 2: "Vibration compensation",
+                    3: "Motor noise calibration"}
+    msm_idle = 0
+    msm_abnormal = 7
     hidden_objects = tuple("bambu_model " + k for k, _n in
                            protocol.MODELS.values()) + ("bambu_model unknown",)
     # What its AMS is called on this model

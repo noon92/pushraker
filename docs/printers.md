@@ -24,7 +24,7 @@ Each printer's page:
 | First layer, layer complete, upcoming pause | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ |
 | Pre-print calibrations finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² |
 | Bed cooled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Manual calibrations | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ ² |
+| Manual calibrations | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ²¹ |
 | Incoming (external) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³ |
 | **Filament** | | | | | | | |
 | Not enough filament, spool running low (Spoolman) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
@@ -70,6 +70,7 @@ Each printer's page:
 ¹⁷ With the [print-end macros](guide.md#print-end-macros).  
 ¹⁸ With HelixScreen.  
 ¹⁹ With [a line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).  
-²⁰ Standalone: pushraker's own live view, or an address of your own.
+²⁰ Standalone: pushraker's own live view, or an address of your own.  
+²¹ From the printer's menu (Settings › Calibration): bed levelling, vibration compensation, motor noise.
 
 [Installation](installation.md)
