@@ -84,6 +84,10 @@ Set under **Image** in the editor, or by the template itself:
 | `destinations` | Only these, by name: `["ntfy", "Email"]` |
 | `skip` | All but these, by name: `["ntfy 2"]` |
 
+**At most one every:** in the editor, under the topic. A notification
+sent again within that time is dropped. No limit by default; 1 minute to
+1 hour.
+
 <img width="340" alt="A pause written into the print job, sent at the highest priority, in the ntfy app" src="screenshots/ntfy-paused-by-print-job.png" /><br>
 <sub>Paused by the print job, at max priority</sub>
 
