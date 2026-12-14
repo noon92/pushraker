@@ -147,10 +147,21 @@ async def test_host(bp, tmp):
     from pushraker import extensions as exmod
     from pushraker.standalone import host as hostmod
     cert, key = os.path.join(tmp, "c.pem"), os.path.join(tmp, "k.pem")
+    # Like a printer's: issued by "BBL CA" to its serial number
+    cakey, cacert = os.path.join(tmp, "ca.key"), os.path.join(tmp, "ca.pem")
+    csr = os.path.join(tmp, "c.csr")
+    quiet = dict(check=True, stdout=subprocess.DEVNULL,
+                 stderr=subprocess.DEVNULL)
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
-                    "-nodes", "-keyout", key, "-out", cert, "-days", "1",
-                    "-subj", f"/CN={SERIAL}"], check=True,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    "-nodes", "-keyout", cakey, "-out", cacert, "-days", "1",
+                    "-subj", "/C=CN/O=BBL Technologies Co., Ltd/CN=BBL CA"],
+                   **quiet)
+    subprocess.run(["openssl", "req", "-newkey", "rsa:2048", "-nodes",
+                    "-keyout", key, "-out", csr, "-subj", f"/CN={SERIAL}"],
+                   **quiet)
+    subprocess.run(["openssl", "x509", "-req", "-in", csr, "-CA", cacert,
+                    "-CAkey", cakey, "-CAcreateserial", "-out", cert,
+                    "-days", "1"], **quiet)
     port = free_port()
     broker(port, cert, key)
     # The connector's ports: MQTT over TLS here; the SD card and camera
@@ -166,6 +177,13 @@ async def test_host(bp, tmp):
     bp.download = download
     bp.snapshot = lambda host, code, timeout=15.: jpg
     printer = FakePrinter(port)
+    from pushraker.standalone import scan
+    scan.BAMBU_PORT = port + 1
+    r = await scan.probe_bambu(None, "127.0.0.1")
+    check("found by its certificate, without logging in: serial and model",
+          r.get("found") and r.get("kind") == "bambu"
+          and r.get("serial") == SERIAL
+          and r.get("model") == "Bambu Lab A1 mini", r)
 
     data = os.path.join(tmp, "data")
     exmod.REGISTRY.install_dir = None
