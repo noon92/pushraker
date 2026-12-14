@@ -31,8 +31,9 @@ class BambuPrinter(Printer):
     app_urls = (
         {"menu": "Bambu Handy (Android)", "button": "Handy app",
          "url": "intent://#Intent;package=bbl.intl.bambulab.com;end"},
+        # The default on a new printer
         {"menu": "Bambu Handy (iPhone)", "button": "Handy app",
-         "url": "bambulab://"})
+         "url": "bambulab://", "default": True})
     rows_unavailable = ("calibration", "filament_change", "slot_empty",
                         "power_loss", "preprint_done")
     hidden_objects = tuple("bambu_model " + k for k, _n in
