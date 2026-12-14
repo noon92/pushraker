@@ -36,8 +36,9 @@ Next: [set it up](../guide.md).
   the external spool, `mmu.ams.external`
 - AMS runout, and the automatic switch to a spool of the same filament
   (naming both slots)
-- **UI link › Fill in › Bambu Handy (Android)** or **Bambu Handy (iPhone)**: a
-  **Handy app** button on notifications, opening Bambu Handy. Or
+- **UI link:** **Bambu Handy** (the default) gives notifications a
+  **Handy app** button that opens Bambu Handy on Android and iPhone. Handy
+  may then say the link is unsupported: that's Handy, and normal. Or
   **Custom URL**, your own page for the printer: a **Web UI** button.
 
 Not on Bambu printers: macros, the Klipper console, the Mainsail link,

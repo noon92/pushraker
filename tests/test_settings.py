@@ -750,36 +750,26 @@ def run_installer_tests():
         except ValueError as e:
             check(f"a printer URL that urlparse chokes on ({url}) is refused", False,
                   f"ValueError {e}")
-    # The printer's app as the Printer URL (Bambu Handy)
-    handy = "intent://#Intent;package=bbl.intl.bambulab.com;end"
+    # The printer's app as the UI link (Bambu Handy)
+    handy = "bambulab://bbl"
     v = st.validate(dict(enabled=True, provider="telegram",
                          secret="12345:" + "A" * 35, telegram_chat="1",
                          printer_url=handy), fresh(), ENV)
-    app_env = st.Env(app_urls=[{"menu": "Bambu Handy (Android)",
-                                "button": "Handy app", "url": handy},
-                               {"menu": "Bambu Handy (iPhone)",
-                                "button": "Handy app",
-                                "url": "bambulab://"}])
-    check("an app link as the Printer URL: accepted, its button named for "
-          "it, no live camera under it",
+    app_env = st.Env(app_urls=[{"menu": "Bambu Handy", "button": "Handy app",
+                                "url": handy, "default": True}])
+    check("an app link as the UI link: accepted, its button named for it, "
+          "no live camera under it",
           v["printer_url"] == handy and st.links(v, "complete", app_env)
           == [("Handy app", handy)], st.links(v, "complete", app_env))
-    v = st.validate(dict(enabled=True, provider="telegram",
-                         secret="12345:" + "A" * 35, telegram_chat="1",
-                         printer_url="bambulab://"), fresh(), ENV)
-    check("the iPhone's app link too (bambulab://), as Handy app",
-          st.links(v, "complete", app_env) == [("Handy app", "bambulab://")],
-          st.links(v, "complete", app_env))
-    for url in ("intent://#Intent;component=x/y;end",
-                "intent://x#Intent;package=a.b;S.browser_fallback_url=h;end",
-                "javascript://", "file://", "bambulab://x/y"):
+    for url in ("intent://#Intent;package=a.b;end", "javascript://x",
+                "file:///etc", "bambulab://bbl?x=1", "bambulab://bbl;x"):
         try:
             st.validate(dict(enabled=True, provider="telegram",
                              secret="12345:" + "A" * 35, telegram_chat="1",
                              printer_url=url), fresh(), ENV)
-            check(f"any other intent link refused ({url})", False)
+            check(f"refused as a UI link: {url}", False)
         except st.ConfigError:
-            check(f"any other intent link refused ({url})", True)
+            check(f"refused as a UI link: {url}", True)
     # 0.1.x installed [push_notifications] and push_notifications.py
     import contextlib
     import io as _io
