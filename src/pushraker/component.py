@@ -7395,6 +7395,27 @@ class PushNotifications:
 
     async def _handle_exception(self, excep: Dict[str, Any]) -> None:
         key = fault_key(excep)
+        # Not a fault after all, as this printer reports it (a backup spool
+        # taken over): that notification instead
+        try:
+            other = self.printer.fault_row(excep)
+        except Exception:
+            other = None
+        if other:
+            other, extra = other
+            if other in self.rows and not self._fault_recent(key):
+                self._mark_fault(key)
+                state = await self._query({"print_stats": None})
+                ps = state.get("print_stats") or {}
+                filename = ps.get("filename") or ""
+                msg = str(excep.get("message") or "").strip()
+                await self._send(other, self._title(other),
+                                 self._lines(shown(filename), msg),
+                                 event=dict({"kind": other,
+                                             "file": shown(filename),
+                                             "fault": fault_event(excep)},
+                                            **extra))
+            return
         level = int(excep.get("level") or 0)
         if level < self.min_level:
             return

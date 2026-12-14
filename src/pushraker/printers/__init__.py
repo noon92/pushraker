@@ -428,6 +428,13 @@ class Printer:
                     "current_layer": min(layer, total) if total else layer}
         ps["info"] = info
 
+    def fault_row(self, excep: Dict[str, Any]
+                  ) -> Optional[Tuple[str, Dict[str, Any]]]:
+        """A coded fault that is really another notification (Bambu Lab's
+        "switched to the slot with the same filament": spool_switch):
+        (that row's id, what its event adds), or None for a fault."""
+        return None
+
     def pause_reason(self, status: Dict[str, Dict[str, Any]]
                      ) -> Optional[Tuple[str, str]]:
         """Why the print just paused, when the printer itself says so

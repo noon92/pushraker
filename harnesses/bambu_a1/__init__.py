@@ -34,8 +34,8 @@ class BambuA1(Printer):
     # No touchscreen calibrations, toolhead map, power-loss record or
     # per-toolhead preprint flags pushraker reads (yet); coded warnings
     # do exist (HMS)
-    rows_unavailable = ("calibration", "filament_change", "spool_switch",
-                        "slot_empty", "power_loss", "preprint_done")
+    rows_unavailable = ("calibration", "filament_change", "slot_empty",
+                        "power_loss", "preprint_done")
     hidden_objects = tuple(MODELS)
     time_methods = {
         "bambu": ("Printer's estimate",
@@ -53,6 +53,7 @@ class BambuA1(Printer):
     def __init__(self, objects: Any) -> None:
         super().__init__(objects)
         self._left: Optional[float] = None
+        self._last_status: Dict[str, Any] = {}
         for obj, label in MODELS.items():
             if obj in self.objects:
                 self.model_name = self.name = label
@@ -120,6 +121,25 @@ class BambuA1(Printer):
             out.append(mmu.unit("ams", str(uid), name, "AMS Lite", slots))
         return out
 
+    def fault_row(self, excep: Dict[str, Any]
+                  ) -> Optional[Tuple[str, Dict[str, Any]]]:
+        # AMS: "AMS Lite A Slot4 filament has run out and automatically
+        # switched to the slot with the same filament"
+        # (HMS_1200_2300_0003_0002: the slot is the attr's 0x0F00 + 1)
+        code = str(excep.get("display") or "")
+        if not (code.startswith("HMS_12") and code.endswith("_0003_0002")):
+            return None
+        try:
+            n = ((int(excep.get("id") or 0) >> 8) & 0xF) + 1
+        except (TypeError, ValueError):
+            n = 0
+        units = self.mmu_units(self._last_status)
+        to = next((s for u in units for s in u["slots"] if s["active"]),
+                  None)
+        return "spool_switch", {
+            "from": {"label": f"AMS Lite slot {n}" if n else "a slot"},
+            "to": to or {"label": "the slot with the same filament"}}
+
     def pause_reason(self, status: Dict[str, Dict[str, Any]]
                      ) -> Optional[Tuple[str, str]]:
         b = status.get("bambu") or {}
@@ -156,6 +176,7 @@ class BambuA1(Printer):
     def adjust_status(self, data: Dict[str, Any],
                       status: Dict[str, Dict[str, Any]]) -> None:
         super().adjust_status(data, status)
+        self._last_status = status
         b = status.get("bambu") or {}
         try:
             left = float(b.get("mc_remaining_time"))

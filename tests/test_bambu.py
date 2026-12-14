@@ -272,6 +272,22 @@ async def test_host(bp, tmp):
               any(x[0] == "warning" and "HMS_1200_2200_0003_0001" in x[2]
                   and "Slot3" in x[2] for x in sent), sent)
         check("complete", "complete" in rids, rids)
+        # The runout with a matching spool, as the A1 mini sent it (from a
+        # later recording): Switched to backup spool, not a warning
+        comp.rows.setdefault("spool_switch", ("graphic", []))
+        n = len(sent)
+        printer.send({"print": {"command": "push_status", "hms": [
+            {"attr": 301998848, "code": 196610, "action": 0,
+             "timestamp": 1}]}})
+        for _ in range(30):
+            if len(sent) > n:
+                break
+            await asyncio.sleep(.2)
+        new = sent[n:]
+        check("Bambu's automatic switch to a matching spool: Switched to "
+              "backup spool, from AMS Lite slot 4",
+              new and new[0][0] == "spool_switch"
+              and new[0][3]["from"]["label"] == "AMS Lite slot 4", new)
         check("the job's file fetched from the SD card",
               fetched and fetched[0] == "Cube.gcode.3mf", fetched)
         hist = await p.client.call("server.history.list", {"limit": 5})
