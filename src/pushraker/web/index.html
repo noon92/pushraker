@@ -14,6 +14,9 @@
 <style>
     :root { --bg: #1a1a1a; --card: #2d2d2d; --item: #3d3d3d; --hover: #4d4d4d; --accent: #4fc3f7; --text: #e0e0e0; --muted: #888; --success: #81c784; --error: #e57373; --warning: #ff9800; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
+    /* Room for the scrollbar always: tabs long enough to scroll don't
+       shift the page sideways */
+    html { scrollbar-gutter: stable; }
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 20px; }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
@@ -1396,10 +1399,15 @@
         const mail = document.querySelector('.tb-panel[data-panel="email"]');
         const shown = [...document.querySelectorAll('.tb-panel')].filter(p => p !== mail && p.style.display !== 'none');
         const was = mail.style.display;
+        // Measured with the email fields showing, also when email is off:
+        // otherwise the Email tab is a single line and every tab stubby
+        const fields = el('nt-email'), fieldsWas = fields.style.display;
         shown.forEach(p => { p.style.display = 'none'; });
         mail.style.display = '';
+        fields.style.display = '';
         main.style.minHeight = '';
         const h = main.offsetHeight;
+        fields.style.display = fieldsWas;
         mail.style.display = was;
         shown.forEach(p => { p.style.display = ''; });
         if (h) main.style.minHeight = h + 'px';
