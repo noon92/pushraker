@@ -372,6 +372,12 @@ class BambuClient:
         except asyncio.TimeoutError:
             raise RpcError("connected, but the printer sent no status "
                            "(wrong serial number?)")
+        # What's already wrong when we connect isn't news: only later ones
+        # are reported
+        self._hms_seen = {(int(_num(h.get("attr"))), int(_num(h.get("code"))))
+                          for h in self.raw.get("hms") or []
+                          if isinstance(h, dict)}
+        self._error_seen = int(_num(self.raw.get("print_error")))
         self.last_error = ""
         self.connected.set()
         self._subscribed = False

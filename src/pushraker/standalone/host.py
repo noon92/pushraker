@@ -209,6 +209,9 @@ class Printer:
             agent=host.agent())
         data = os.path.join(host.data_dir, "printers", self.id)
         os.makedirs(os.path.join(data, "config"), exist_ok=True)
+        if hasattr(self.client, "cache"):
+            # A connector's own files (Bambu: the job's 3MF)
+            self.client.cache = os.path.join(data, "connector")
         self.shim = mr.Shim(self.id, self.client, data, {
             "pushraker_extensions": os.path.join(host.data_dir,
                                                  "extensions"),
@@ -876,6 +879,23 @@ class Host:
         code = str(body.get("access_code") or "").strip()
         await self.ensure_connector(say, "bambu")
         await self.ensure_connector(say)
+        # Its harness, by the model the serial number names (the printer
+        # would find it too, but here it shows in the console)
+        reg = extensions.REGISTRY
+        family = {"030": "a1_mini", "039": "a1"}.get(serial[:3], "")
+        harness = next((i for i, e in reg.catalog.items()
+                        if e.get("kind") == "harness" and
+                        f"bambu_model {family}" in ((e.get("match") or {})
+                                                    .get("objects_any") or [])),
+                       "") if family else ""
+        if harness and not reg.installed(harness):
+            say(f"Downloading the {harness} harness{download_size(harness)}…")
+            lines: List[str] = []
+            await asyncio.get_event_loop().run_in_executor(
+                lowprio.POOL, reg.install, harness, lines)
+        elif not harness:
+            say("No harness for this Bambu Lab model yet: added with the "
+                "basics only")
         p = await self.add_printer(name, address, "", serial, code,
                                    kind="bambu")
         say(f"Added {p.conf['name']}; connecting…")
