@@ -753,11 +753,14 @@ async def run_tests():
             r = await client.post("/api/printers/u1-martha-2/harness",
                                   json={"harness": ""})
             d = await r.json()
+            back = await wait_for(lambda: "u1-martha-2" in host.printers
+                                  and host.printers["u1-martha-2"].client
+                                  .connected.is_set(), 15)
             check("the harness changed after adding: detected again, the "
                   "printer reconnected", r.status == 200
                   and "harness" not in host.conf["printers"][-1]
-                  and "u1-martha-2" in host.printers
-                  and "harness" in d.get("line", "").lower(), d)
+                  and back and "harness" in d.get("line", "").lower(),
+                  (d, back))
             r = await client.post("/api/printers/u1-martha-2/harness",
                                   json={"harness": "bambu_a1"})
             check("...never a harness for another connector",
