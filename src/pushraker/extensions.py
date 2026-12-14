@@ -58,8 +58,11 @@ MANIFESTS = {"harness": "harness.json", "plugin": "plugin.json"}
 # Official ones a firmware image ships with (installed at build time, see
 # `python -m pushraker extensions install --install-dir`): used when they
 # match this version's checksums, so an image works with no network
+# A printer plugin's bundle (install/plugin: Kiln OS, Zmod, FLSUN T1) puts
+# them beside the package, python/pushraker_extensions/<id>
 SYSTEM_DIRS = ("/usr/local/share/pushraker/extensions",
-               "/usr/share/pushraker/extensions")
+               "/usr/share/pushraker/extensions",
+               os.path.join(os.path.dirname(HERE), "pushraker_extensions"))
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 RAW_URL = ("https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
            "{folder}/{id}/{file}")

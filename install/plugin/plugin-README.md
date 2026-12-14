@@ -7,8 +7,10 @@ pushraker's release workflow; don't edit it by hand. Each `vX.Y.Z` tag is
 that pushraker release. Issues and changes:
 https://github.com/noon92/pushraker.
 
-Install steps, updates, and moving from diehard-pushraker:
-https://github.com/noon92/pushraker/blob/main/docs/install-kiln-zmod-flsun.md
+Install steps and updates:
+https://github.com/noon92/pushraker/blob/main/docs/printers/flashforge.md
+(Zmod, Kiln OS) and
+https://github.com/noon92/pushraker/blob/main/docs/printers/flsun-t1.md
 
 After installing, set up notifications on the settings page:
 `http://<printer>/server/pushraker/page`.

@@ -18,5 +18,5 @@ if [ -d "$HOME/printer_data" ] && command -v systemctl >/dev/null 2>&1; then
     exec /bin/bash "$DIR/platform/flsun/uninstall.sh" "$@"
 fi
 echo "pushraker: unknown printer (Zmod, Kiln OS and the FLSUN T1 are supported here;" \
-    "elsewhere use install.py, see the README)" >&2
+    "elsewhere use install/install.py, see the README)" >&2
 exit 1
