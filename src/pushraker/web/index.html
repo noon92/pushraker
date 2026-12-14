@@ -4215,7 +4215,11 @@
         // First setup, or a backup from another printer model restored
         // with no UI link here: this printer's own web page
         const otherModel = data.meta && data.meta.other_model;
-        if ((firstSetup || otherModel) && !data.printer_url && !(data.meta && data.meta.klipper === false) && ownAddress()) {
+        // (a printer whose maker's app is its UI: the app's default link)
+        const appDefault = ((data.meta && data.meta.app_urls) || []).find(a => a.default);
+        if ((firstSetup || otherModel) && !data.printer_url && appDefault) {
+            el('nt-printer-url').value = appDefault.url;
+        } else if ((firstSetup || otherModel) && !data.printer_url && !(data.meta && data.meta.klipper === false) && ownAddress()) {
             el('nt-printer-url').value = ownAddress();
         }
         updatePrinterUrl();
