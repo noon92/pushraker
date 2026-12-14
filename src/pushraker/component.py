@@ -524,10 +524,14 @@ CONFIG_TAIL = 256 * 1024
 # A marker and a command within PAUSE_MERGE bytes are one pause. The
 # pause is told from a person's by virtual_sdcard.file_position, which
 # sits just past the pause line when the file did it.
-RX_PAUSE_CMD = re.compile(rb"^(PAUSE|M601|M226|M0|M1|M600)\b[ \t]*([^;\r\n]*)"
+RX_PAUSE_CMD = re.compile(rb"^(PAUSE|M601|M226|M0|M1|M600|M400(?=[ \t]+U1\b))"
+                          rb"\b[ \t]*([^;\r\n]*)"
                           rb"(?:;[ \t]*([^\r\n]*))?", re.I)
 RX_PAUSE_MARK = re.compile(rb"^;[ \t]*PAUSE_PRINT\b", re.I)
 RX_LAYER = re.compile(rb"^;[ \t]*(LAYER_CHANGE|LAYER:[ \t]*(\d+))", re.I)
+# Bambu's (Bambu Studio's and Orca's for Bambu printers): counted only in
+# a file without the usual marker. Bambu's pause is M400 U1 (above).
+RX_BBL_LAYER = re.compile(rb"^;[ \t]*CHANGE_LAYER\b")
 RX_M117 = re.compile(rb"^M117[ \t]+([^\r\n]*)", re.I)
 PAUSE_MERGE = 400
 PAUSE_WINDOW = 2048
@@ -8020,6 +8024,7 @@ class PushNotifications:
             fm = self.server.lookup_component("file_manager")
             path = os.path.join(fm.get_directory("gcodes"), filename)
             layer = 0
+            klipper_layers = False
             m117 = (b"", -10 ** 9)   # last M117 text and where
             with open(path, "rb") as f:
                 pos = 0
@@ -8030,6 +8035,10 @@ class PushNotifications:
                     m = RX_LAYER.match(line)
                     if m:
                         layer = int(m.group(2)) + 1 if m.group(2) else layer + 1
+                        klipper_layers = True
+                        continue
+                    if not klipper_layers and RX_BBL_LAYER.match(line):
+                        layer += 1
                         continue
                     m = RX_M117.match(line)
                     if m:
