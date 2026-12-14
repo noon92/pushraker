@@ -618,10 +618,15 @@ then runs on it unchanged, and so does the component. The connector:
 - never sends the printer anything but requests for its status, unless a
   person asked for a specific action
 
-The harness then sets `klipper = False` (the page leaves out macros, the
-Klipper console, the Mainsail link and HelixScreen) and whatever else the
-model needs: `mmu_units()`, `pause_reason()`, `cameras()`/`snapshot()`,
-`time_methods`/`left_seconds()`, `mmu_word`.
+What every Bambu printer has is the connector's `BambuPrinter`
+(`harnesses/bambu/printer.py`): `klipper = False` (the page leaves out
+macros, the Klipper console, the Mainsail link and HelixScreen),
+`mmu_units()` (the AMS), `pause_reason()`, `fault_row()` (an AMS spool
+taken over), `cameras()`/`snapshot()` (port 6000), `time_methods`/
+`left_seconds()`, `mmu_word = "AMS"`. A model with no harness gets it as
+is (the connector's `FALLBACK`, `printers.detect`). A harness
+(`harnesses/bambu_a1/`) subclasses it for what its models add or change:
+`matches()`, names, `prep_minutes`, `ams_name`.
 
 ### 11.2 Bambu Lab's local API (checked on an A1 mini, firmware 01.03.30)
 

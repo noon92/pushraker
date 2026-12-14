@@ -6,19 +6,20 @@
    "description": "Bambu Lab printers, over their local network API (MQTT, FTPS, camera): the connector the Bambu printer harnesses run on.",
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
-    "__init__.py": "e9531bb7f0e22a6a47903dcfae3a436fb438b4217c470c8a2cd1d2c9b5fdf1ff",
+    "__init__.py": "a333aee5cbc027d7702e6514596125327a4a246bd2f57a26cb5d94feb42397dc",
     "client.py": "e2a1dfa8dd3a7ce3dc5fea21d220e02d68ecc63cb20d5f2c23310d2efc224c9b",
     "diagnostics.py": "22c3e5e08e9ccc93d08b8e7106d9754b0c2e506f4f11b90c73fd048aec8a3da5",
     "harness.json": "c2db9688831504f12705ac996dcfb3891434b181723c8fc45eeb1ba4a10ed3c1",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "moonraker.py": "26ae906cf279ab575616d6f4cc256c649c4ee79a65f6fe3a727ace72b87d5ad8",
+    "printer.py": "d1fc02ecabe07b02cd2eebb795f0e688a52d0ac62d8677561829765f9cf17be2",
     "protocol.py": "4b930d9656bfd8a43e11438a05d6efd51943bdb83f7d64e6af1e23d23cb32901"
    },
    "id": "bambu",
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 168856,
+   "size": 177142,
    "standalone_requires": [
     {
      "import": "paho",
@@ -30,7 +31,7 @@
    "connector": "bambu",
    "description": "Bambu Lab A1 and A1 mini, with or without the AMS Lite: status, HMS errors, the camera, the job's thumbnail.",
    "files": {
-    "__init__.py": "265a53e253b8f69adf05598d0d9f6e70358aaa6043064ec0617bdee10fad5e0d",
+    "__init__.py": "08a7d49b9ff87a8924f7789d0d299efd2742bd75fa74e017f48652fff2182ff0",
     "harness.json": "cdeb09068afacc0710231752380927af3b4578fd9b205f85eb20e2e769a2ef08"
    },
    "id": "bambu_a1",
@@ -46,7 +47,7 @@
     "spool_switch",
     "warning"
    ],
-   "size": 8464
+   "size": 1530
   },
   {
    "connector": "moonraker",

@@ -337,6 +337,17 @@ def main():
     bambu = exmod.REGISTRY.module("bambu")
     bp = sys.modules[bambu.__name__ + ".protocol"]
     test_protocol(bp)
+    from pushraker import printers
+    pr = printers.detect(["bambu", "bambu_model p1s", "extruder"], False)
+    check("a Bambu model with no harness: what every Bambu has "
+          "(no Klipper, AMS, model name)",
+          pr.key == "bambu" and pr.klipper is False
+          and pr.model() == "Bambu Lab P1S" and pr.mmu_word == "AMS",
+          (pr.key, pr.model()))
+    pr = printers.detect(["bambu", "bambu_model a1_mini"], False)
+    check("the A1 mini: its own harness",
+          pr.key == "bambu_a1" and pr.model() == "Bambu Lab A1 mini"
+          and pr.prep_minutes == 6, (pr.key, pr.model()))
     tmp = tempfile.mkdtemp()
     try:
         asyncio.run(test_host(bp, tmp))
