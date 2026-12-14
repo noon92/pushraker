@@ -235,7 +235,7 @@ Apprise 1.2.x works, with two quirks pushraker handles (§8). Verify with `check
 | a camera server Moonraker doesn't list (mjpg-streamer, ustreamer/crowsnest, camera-streamer on 8080/8081 or nginx `/webcam/`) | nothing to build: `discover.py` finds it at Klippy ready ("Camera (port 8080)") |
 | a webcam whose snapshot gives no picture, or an `iframe` webcam | not offered (unless already chosen) |
 | vendor camera with no HTTP snapshot (WebRTC-only, vendor IPC) | harness: `cameras()` + `snapshot()` (§5.5). Cheapest first: the vendor's live stream if it can be read passively; the vendor's capture command; a decoder already in the firmware (ffmpeg); never a WebRTC client; never a big download |
-| a vendor live-view page in a browser | its port/path as the camera's `stream` (`":8000/"`): the Live Camera link on the Printer URL's host |
+| a vendor live-view page in a browser | its port/path as the camera's `stream` (`":8000/"`): the Live Camera link on the UI link's host |
 | nothing | no camera: notifications use the render or no image |
 
 ### 4.4 Layers, time, render
@@ -266,7 +266,7 @@ Apprise 1.2.x works, with two quirks pushraker handles (§8). Verify with `check
 | any printer | the page is served by Moonraker: `http://<printer>:<Moonraker's port>/server/pushraker/page` (7125 unless `moonraker.conf` sets another; install.py prints it). Nothing to build |
 | nginx serving Fluidd/Mainsail, and you may edit its config (your own setup) | optionally `location /notifications/ { alias <…>/pushraker/web/; }` (README) |
 | vendor nginx in the firmware | don't edit it; use Moonraker's route |
-| the web UI's address is fixed for the model | harness: `web_page` + `web_page_name` (§5.6). It becomes the Printer URL's default and first Fill-in choice |
+| the web UI's address is fixed for the model | harness: `web_page` + `web_page_name` (§5.6). It becomes the UI link's default and first Fill-in choice |
 | the printer spends minutes preparing before it prints (heating, homing, calibrations) | harness: `prep_minutes` (Snapmaker U1: 5, Creality Hi: 8). Added to the ETA until printing begins, and *Print started* shows that ETA with "~". A rough figure; 0 (the default) when not known |
 | not fixed | nothing: Fill in offers the web pages found on the printer (`discover.web_pages`), never Moonraker's port |
 
@@ -288,7 +288,7 @@ and puts the file back if it fails, then reloads nginx (`--nginx-test`,
 `--nginx-reload` for a firmware that runs nginx another way, e.g. `-c` with its
 own config). Both send the browser's address on (`X-Real-IP`), so Moonraker's
 `trusted_clients` still judge the browser, not nginx. With (c), the page
-doesn't offer its own server as the Printer URL (it isn't a web UI);
+doesn't offer its own server as the UI link (it isn't a web UI);
 `status` says which route was installed and uninstall removes it.
 
 What we know per firmware (from surveys; *unverified* = not surveyed with
@@ -411,7 +411,7 @@ class Acme(Printer):
 
 ### 5.6 Web page: `web_page`, `web_page_name`
 
-The web UI as a URL with `{host}` (the printer's address as the browser reaches it). The page uses it as the Printer URL's placeholder, first Fill-in choice, and fills it in on first setup and after restoring another model's backup.
+The web UI as a URL with `{host}` (the printer's address as the browser reaches it). The page uses it as the UI link's placeholder, first Fill-in choice, and fills it in on first setup and after restoring another model's backup.
 
 ```python
 web_page = "http://{host}:4408/"
@@ -420,7 +420,7 @@ web_page_name = "Fluidd"
 
 ### 5.7 `model(hostname)`
 
-The most specific model name ("Creality Hi"), from Klipper's hostname (`printer.info`) or a vendor file. Used in backups' "from": restoring another model's backup keeps this printer's Printer URL and camera.
+The most specific model name ("Creality Hi"), from Klipper's hostname (`printer.info`) or a vendor file. Used in backups' "from": restoring another model's backup keeps this printer's UI link and camera.
 
 ```python
 def model(self, hostname=""):
@@ -537,7 +537,7 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 | a send fails and the log only says "(failed)" | Apprise logs the reason at its own level | pushraker captures Apprise's messages per service and shows the reason on the console |
 | ETAs or log times an hour off | the printer's clock or zone differs from the user's | the page's **Time zone** setting; convert vendor log times when reporting |
 | "Unknown" slicer, no render or estimate | old Moonraker's metadata doesn't parse the Orca family | `gmeta.py`/`thumbs.py` read the file (already on) |
-| a restored backup's links open the old printer | Printer URL restored from another model | restore keeps this printer's Printer URL and camera when the backup's "from" model differs |
+| a restored backup's links open the old printer | UI link restored from another model | restore keeps this printer's UI link and camera when the backup's "from" model differs |
 | Web UI button opens Moonraker's API | the page was served by Moonraker; its port isn't the web UI's | Fill in offers the harness's or the discovered web pages, never `:7125` |
 | no camera picture, the camera "works in the browser" | WebRTC-only camera: no HTTP snapshot | a harness `snapshot()` (§5.5) |
 | the vendor's live page is white for ~45 s | it waits for full ICE gathering before connecting (a STUN server) | not pushraker's; tell the user to wait or reload |

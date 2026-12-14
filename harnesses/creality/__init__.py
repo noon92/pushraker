@@ -53,7 +53,7 @@ MODEL_CODES: Dict[str, str] = {
 CAPTURE = "/usr/bin/capture"
 # Creality's own live view (WebRTC): a page at / on port 8000 that plays the
 # camera in a plain browser (the Hi; confirmed by noon, 2026-11-21). The
-# notification's Live Camera link, on the Printer URL's host
+# notification's Live Camera link, on the UI link's host
 WEBRTC = "/usr/bin/webrtc_local"
 LIVE_STREAM = ":8000/"
 TIMELAPSE = "/mnt/UDISK/timelapse/main_output.h264"

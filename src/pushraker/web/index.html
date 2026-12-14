@@ -259,7 +259,7 @@
     .nt-inline { display: flex; gap: 6px; }
     .nt-inline .btn { min-height: 0; padding: 0 12px; white-space: nowrap; }
     .nt-inline .btn.nt-active { border-color: var(--accent); color: var(--accent); }
-    /* Printer URL: Fill in lists this page's address and the printer's
+    /* UI link: Fill in lists this page's address and the printer's
        network addresses; the list is as wide as the field and button */
     .nt-fill-wrap { position: relative; }
     .nt-fill-menu { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 5; background: #1e1e1e; border: 1px solid #555; border-radius: 8px; overflow: hidden; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
@@ -628,7 +628,7 @@
                 </select>
             </div>
             <div class="nt-field" style="grid-column: 1 / -1">
-                <label for="nt-printer-url">Printer URL <button type="button" class="nt-i pr-info" id="nt-printer-url-i" data-info="" aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#printer-url" target="_blank" rel="noopener">Guide</a></label>
+                <label for="nt-printer-url">UI link <button type="button" class="nt-i pr-info" id="nt-printer-url-i" data-info="" aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#ui-link" target="_blank" rel="noopener">Guide</a></label>
                 <div class="nt-fill-wrap">
                     <div class="nt-inline">
                         <input class="nt-input" id="nt-printer-url" placeholder="http://u1.home" autocomplete="off" spellcheck="false">
@@ -4203,7 +4203,7 @@
         fillChoices = null;
         el('nt-printer-url').placeholder = profilePage && location.hostname ? profileUrl(hostname()) : 'http://u1.home';
         // First setup, or a backup from another printer model restored
-        // with no Printer URL here: this printer's own web page
+        // with no UI link here: this printer's own web page
         const otherModel = data.meta && data.meta.other_model;
         if ((firstSetup || otherModel) && !data.printer_url && !(data.meta && data.meta.klipper === false) && ownAddress()) {
             el('nt-printer-url').value = ownAddress();

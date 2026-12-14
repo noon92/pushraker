@@ -26,7 +26,7 @@ files that carry it, so a hand-made file of the same name is left alone.
 nginx is reloaded only when `nginx -t` accepts the change; otherwise the
 file is put back as it was. What was written is recorded in RECORD (in
 Moonraker's data folder), for uninstall, status and the component (the
-page's Printer URL must not offer the page's own server as the web UI).
+page's UI link must not offer the page's own server as the web UI).
 """
 
 from __future__ import annotations

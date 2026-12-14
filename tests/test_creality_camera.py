@@ -291,7 +291,7 @@ open(a[-1], "wb").write(b"\\xff\\xd8\\xff" + src[-3:])
           c.cameras()["Printer camera"]["stream"] == ":8000/")
     from pushraker import settings as _settings
     _s = {"printer_url": "http://192.168.0.220/", "camera": "Printer camera"}
-    check("its Live Camera link is port 8000 on the Printer URL's host",
+    check("its Live Camera link is port 8000 on the UI link's host",
           _settings.camera_live_url(dict(_settings.defaults(), **_s),
                                     _settings.Env(cameras=c.cameras()))
           == "http://192.168.0.220:8000/")

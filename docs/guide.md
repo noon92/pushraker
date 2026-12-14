@@ -22,7 +22,7 @@ The tabs:
 - **Destinations:** one tab each.
 - **Your printer:** General, Stock notifications, Custom notifications.
 
-**Further down:** [Printer URL](#printer-url) ·
+**Further down:** [UI link](#ui-link) ·
 [Camera](#camera) · [Time left and ETA](#time-left-and-eta) ·
 [Plugins](#plugins) · [Print-end macros](#print-end-macros) ·
 [Standalone](#standalone-off-the-printer) ·
@@ -43,7 +43,7 @@ The tabs:
 | [Features by printer](printers.md) | What works on which printer |
 | [Configuration file](configuration-file.md) | `pushraker.conf` |
 
-## Printer URL
+## UI link
 
 The address the **Web UI** and **Live Camera** buttons open. **Fill in**
 offers the printer's web page and each of its network addresses.
