@@ -3637,9 +3637,19 @@
         const choices = await fillOptions();
         menu.innerHTML = choices.map((c, i) =>
             `<button type="button" role="menuitem" data-i="${i}">${c.html}</button>`).join('') +
+            // No web UI of its own (Bambu): your own page for it, typed in
+            (state && state.meta && state.meta.klipper === false
+                ? '<button type="button" role="menuitem" data-i="custom">Custom URL</button>' : '') +
             '<button type="button" role="menuitem" class="nt-fill-clear" data-i="clear">None</button>';
         menu.querySelectorAll('button').forEach(b => b.onclick = () => {
-            el('nt-printer-url').value = b.dataset.i === 'clear' ? '' : choices[+b.dataset.i].url;
+            const f = el('nt-printer-url');
+            if (b.dataset.i === 'custom') {
+                if (!/^https?:/.test(f.value)) f.value = 'http://';
+                closeFill();
+                f.focus();
+                return;
+            }
+            f.value = b.dataset.i === 'clear' ? '' : choices[+b.dataset.i].url;
             closeFill();
             updatePrinterUrl();
         });
