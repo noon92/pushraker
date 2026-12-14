@@ -211,7 +211,18 @@ TEMPLATES = [
 TEMPLATE_KEYS = [t[0] for t in TEMPLATES]
 TEMPLATE = {t[0]: t for t in TEMPLATES}
 TEMPLATE_FIELDS = ("title", "contents", "image", "camera", "remaining",
-                   "card", "topic")
+                   "card", "topic", "limit")
+# "At most one every" (minutes; 0: no limit), a notification's choices
+LIMITS = (0, 1, 2, 3, 5, 10, 20, 30, 60)
+
+
+def clean_limit(v: Any) -> Optional[int]:
+    """A notification's limit as one of LIMITS, or None."""
+    try:
+        n = int(v or 0)
+    except (TypeError, ValueError):
+        return None
+    return n if n in LIMITS else None
 # Template fields that are yes/no (true|false in pushraker.conf)
 BOOL_TEMPLATE_FIELDS = ("remaining", "card")
 # A notification's own topic (ntfy: a topic on the same server; Telegram:
@@ -595,7 +606,7 @@ CUSTOM_DEFAULT = {
     "title": "🔔 {{ machine.name }} {{ event.name }}",
     # Empty: the editor shows an example; sent empty, the title stands alone
     "contents": "",
-    "image": "camera", "camera": "", "topic": "", "card": True,
+    "image": "camera", "camera": "", "topic": "", "card": True, "limit": 0,
     "repeat": "change", "repeat_minutes": 10, "evaluate": "poll",
 }
 
@@ -684,6 +695,10 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
                                   "digits, - and _")
             c["topic"] = topic
             c["card"] = bool(raw.get("card", c["card"]))
+            limit = clean_limit(raw.get("limit", 0))
+            if limit is None:
+                raise ConfigError(f"{name}: no such limit")
+            c["limit"] = limit
             repeat = str(raw.get("repeat") or "change")
             if repeat not in CUSTOM_REPEATS:
                 raise ConfigError(f"{name}: no such repeat")
@@ -737,6 +752,7 @@ def custom_lines(s: Dict[str, Any]) -> List[str]:
                   f"camera: {c['camera']}",
                   f"topic: {c['topic']}",
                   f"card: {'true' if c['card'] else 'false'}",
+                  f"limit: {c['limit']}",
                   "repeat: " + (str(c["repeat_minutes"])
                                 if c["repeat"] == "minutes"
                                 else c["repeat"])]
@@ -764,6 +780,8 @@ def parse_custom(cfg: Any) -> List[Dict[str, Any]]:
                 c[key] = sec.get(key).strip()
         if "card" in sec:
             c["card"] = sec.get("card").strip().lower() == "true"
+        if "limit" in sec:
+            c["limit"] = sec.get("limit").strip()
         if "evaluate" in sec:
             c["evaluate"] = sec.get("evaluate").strip().lower()
         repeat = (sec.get("repeat") or "change").strip().lower()
@@ -816,7 +834,9 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
     lines.append("# _camera (a Moonraker webcam name), _remaining "
                  "(true|false: filament left on the graphic), _card "
                  "(true|false: the status card on Discord and email), _topic "
-                 "(ntfy, Telegram)")
+                 "(ntfy, Telegram),")
+    lines.append("# _limit (at most one every N minutes: 1, 2, 3, 5, 10, 20, "
+                 "30 or 60; 0: no limit)")
     for key in TEMPLATE_KEYS:
         t = s["templates"].get(key) or {}
         for field in TEMPLATE_FIELDS:
@@ -1035,6 +1055,10 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
             raw = raw.strip()
             if field in BOOL_TEMPLATE_FIELDS:
                 t[field] = raw.lower() == "true"
+            elif field == "limit":
+                n = clean_limit(raw)
+                if n is not None:
+                    t[field] = n
             elif field in ("title", "contents"):
                 t[field] = unescape_text(raw)
             else:
@@ -1786,7 +1810,7 @@ def template_default(key: str) -> Dict[str, Any]:
     title, contents = defaults.default(key) or ("", "")
     return {"title": title, "contents": contents,
             "image": TEMPLATE[key][3], "camera": "", "remaining": True,
-            "card": True, "topic": ""}
+            "card": True, "topic": "", "limit": 0}
 
 
 def clean_templates(tpls: Dict[str, Any],
@@ -1828,6 +1852,14 @@ def clean_templates(tpls: Dict[str, Any],
                                           "up to 64 letters, digits, - "
                                           "and _")
                     continue
+            elif field == "limit":
+                n = clean_limit(v)
+                if n is None:
+                    if strict:
+                        raise ConfigError(f"{TEMPLATE[key][2]}: no such "
+                                          "limit")
+                    continue
+                v = n
             else:
                 v = bool(v)
             if field in ("title", "contents") and strict:

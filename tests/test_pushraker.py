@@ -483,6 +483,48 @@ async def test_expiry_and_independence():
     pn.STATUS_EXPIRY = 300.
 
 
+async def test_rate_limit():
+    print("At most one every N minutes")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"error": [("ntfy", ntfy, False)],
+                          "warning": [("ntfy", ntfy, False)]})
+    c.settings = dict(c.settings or pn.cfgmod.defaults("U1"))
+    c.settings["templates"] = {"error": {"limit": 5}}
+    # Made-up texts: not the parity check's business
+    parity = len(pn.PARITY_LOG)
+    for _ in range(3):
+        await c._send("error", "⚠️ U1 Error: x", "code")
+    await c._send("warning", "⚠️ U1 Warning: y", "code")
+    await asyncio.sleep(0.6)
+    titles = [e["title"] for e in log if e["ok"]]
+    errs = lambda: sum(t.startswith("⚠️ U1 Error") for t in titles)
+    check("a notification limited to one every 5 minutes: sent once, "
+          "the others dropped; another notification unaffected",
+          errs() == 1 and sum(t.startswith("⚠️ U1 Warning")
+                              for t in titles) == 1, titles)
+    c._last_sent["error"] -= 301
+    await c._send("error", "⚠️ U1 Error: x", "code")
+    await asyncio.sleep(0.3)
+    titles = [e["title"] for e in log if e["ok"]]
+    check("...and sent again once the 5 minutes are up", errs() == 2,
+          titles)
+    del pn.PARITY_LOG[parity:]
+    s = pn.cfgmod.defaults("U1")
+    v = pn.cfgmod.validate({"templates": {"error": {"limit": 10}}}, s, None)
+    check("the limit saves (one of the choices), and is written to "
+          "pushraker.conf", v["templates"]["error"]["limit"] == 10
+          and any(ln.startswith("error_limit: 10")
+                  for ln in pn.cfgmod.section_lines(v)),
+          v["templates"].get("error"))
+    try:
+        pn.cfgmod.validate({"templates": {"error": {"limit": 7}}}, s, None)
+        check("a limit that isn't a choice is refused", False)
+    except pn.cfgmod.ConfigError:
+        check("a limit that isn't a choice is refused", True)
+
+
 async def test_fault_dedup():
     print("Fault de-duplication")
     reset_world()
@@ -7975,7 +8017,8 @@ async def test_software_updates():
 
 async def run_component_tests():
     for t in (test_order_and_priority, test_expiry_and_independence,
-              test_fault_dedup, test_same_preparation_everywhere,
+              test_rate_limit, test_fault_dedup,
+              test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
               test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,

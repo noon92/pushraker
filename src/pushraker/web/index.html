@@ -373,7 +373,7 @@
     .pr-data-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) !important; }
     .pr-prevwrap { margin-top: 12px; }
     .pr-imgwrap { margin-top: 18px; }
-    .pr-topicwrap, .pr-priowrap, .pr-cardwrap { margin-top: 18px; max-width: 340px; }
+    .pr-topicwrap, .pr-priowrap, .pr-cardwrap, .pr-limitwrap { margin-top: 18px; max-width: 340px; }
     .pr-cardwrap label { display: flex; gap: 6px; align-items: center; }
     .pr-cardwrap.off label, .pr-cardwrap.off .pr-lbl > span { opacity: .45; }
     .pr-cardwrap.off input { cursor: not-allowed; }
@@ -515,7 +515,7 @@
     @media (max-width: 600px) {
         .pr-data-grid { grid-template-columns: minmax(0, 1fr) !important; }
         .pr-col-l, .pr-col-r { display: contents; }
-        .pr-side { order: 1; } .pr-ed { order: 2; } .pr-imgwrap { order: 3; } .pr-priowrap, .pr-cardwrap, .pr-topicwrap { order: 3; max-width: none; } .pr-prevwrap { order: 4; }
+        .pr-side { order: 1; } .pr-ed { order: 2; } .pr-imgwrap { order: 3; } .pr-priowrap, .pr-cardwrap, .pr-topicwrap, .pr-limitwrap { order: 3; max-width: none; } .pr-prevwrap { order: 4; }
         .pr-pick { max-height: 260px; }
         .pr-data .pr-modal-box { padding: 12px 10px; max-width: 100%; }
         .pr-modal { padding: 6px; }
@@ -1142,6 +1142,10 @@
                 <div class="pr-lbl"><span id="pr-topic-lbl">Topic</span> <button type="button" class="nt-i pr-info" id="pr-topic-info" data-info="" aria-label="About">?</button></div>
                 <input class="nt-input pr-code" id="pr-topic" maxlength="64" spellcheck="false" autocomplete="off">
             </div>
+            <div class="pr-limitwrap">
+                <div class="pr-lbl"><span>At most one every</span> <button type="button" class="nt-i pr-info" data-info="One sent within this time of the last is dropped, not delayed." aria-label="About">?</button></div>
+                <select class="nt-input" id="pr-limit"><option value="0">No limit</option><option value="1">1 minute</option><option value="2">2 minutes</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
+            </div>
             </div>
         </div>
         <div class="pr-buttons">
@@ -1630,7 +1634,7 @@
     const progressMarks = () => String(state.progress_marks || '').split(',').map(Number).filter(Boolean);
     let tplEdits = {};
     let savedTpl = '{}';
-    const TPL_FIELDS = ['title', 'contents', 'image', 'camera', 'remaining', 'card', 'topic'];
+    const TPL_FIELDS = ['title', 'contents', 'image', 'camera', 'remaining', 'card', 'topic', 'limit'];
     // Custom notifications: the page's copy (_id: this page's, _saved: the
     // name as saved, null for a new one)
     let customs = [];
@@ -1639,7 +1643,7 @@
     let savedCustoms = '{}';
     let customSeq = 0;
     let draft = null;       // a new one, until Done
-    const CUSTOM_FIELDS = ['name', 'enabled', 'priority', 'email', 'to', 'evaluate', 'when', 'title', 'contents', 'image', 'camera', 'topic', 'card', 'repeat', 'repeat_minutes'];
+    const CUSTOM_FIELDS = ['name', 'enabled', 'priority', 'email', 'to', 'evaluate', 'when', 'title', 'contents', 'image', 'camera', 'topic', 'card', 'limit', 'repeat', 'repeat_minutes'];
     const RX_CUSTOM_NAME = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
     const isCustom = key => String(key).startsWith('custom:');
     const customById = id => customs.find(c => c._id === id) || (draft && draft._id === id ? draft : null);
@@ -2764,12 +2768,15 @@
         el('pr-card-info').dataset.info = why + ' The printer\'s state under the text: status, temperatures, progress, times, layer, file. A template can turn it off: {% set card = false %}.';
     }
     el('pr-card').onchange = () => { if (editing) { editing.card = el('pr-card').checked; touched.add('card'); } };
+    el('pr-limit').onchange = () => { if (editing) { editing.limit = Number(el('pr-limit').value); touched.add('limit'); } };
     wireTips(el('pr-cardwrap'));
+    wireTips(document.querySelector('.pr-limitwrap'));
 
     function fillEditor() {
         renderPriority();
         renderCard();
         renderTopic();
+        el('pr-limit').value = String(editing.limit || 0);
         const custom = isCustom(editing.key);
         el('pr-custom').style.display = custom ? '' : 'none';
         el('pr-data-reset').style.display = custom ? 'none' : '';

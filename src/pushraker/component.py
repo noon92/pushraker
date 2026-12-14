@@ -1542,6 +1542,8 @@ class PushNotifications:
         self._found_cams: Dict[str, Dict[str, str]] = {}
         # Moonraker webcams whose snapshot gave no picture at Klippy ready
         self._bad_webcams: Set[str] = set()
+        # Each notification's last send, for its "at most one every"
+        self._last_sent: Dict[str, float] = {}
         self._bed_watching = False
         # The printer's web pages (pushraker.discover.web_pages), for the
         # page's UI link "Fill in"; found at Klippy ready
@@ -4975,6 +4977,20 @@ class PushNotifications:
         if row is None:
             return False
         key = key or rid
+        # "At most one every N minutes" (the notification's limit): one
+        # within it is dropped, not delayed
+        try:
+            limit = int(self._template(key).get("limit") or 0)
+        except (TypeError, ValueError):
+            limit = 0
+        if limit:
+            last = self._last_sent.get(key)
+            if last is not None and time.time() - last < limit * 60:
+                logging.info("[pushraker] %s: not sent, sent %d s ago "
+                             "(at most one every %d min)", key,
+                             int(time.time() - last), limit)
+                return False
+            self._last_sent[key] = time.time()
         # event.time: this moment, even when the sending waits
         event = dict(event or {}, _at=time.time())
         await self._parity(key, title, body, event)
