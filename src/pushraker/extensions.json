@@ -35,10 +35,11 @@
    ],
    "files": {
     "__init__.py": "61f33b3800e29bff2a20dd358fd52325992776dfdb3f667d08d12ad0b8ab6ebc",
-    "harness.json": "642b343b4df77f91befd038e141d972c272a6bd612dac2a01507d6548d41e7fc"
+    "harness.json": "229bcb79297eaf7a6af230d5c7d4f0bbe337e29c6dad004ee11b74ad77dbbee5"
    },
    "id": "bambu_a1",
    "kind": "harness",
+   "maker": "Bambu Lab",
    "match": {
     "objects_any": [
      "bambu_model a1_mini",
@@ -46,31 +47,39 @@
      "bambu_model a2l"
     ]
    },
+   "models": [
+    "Bambu Lab A1",
+    "Bambu Lab A1 mini"
+   ],
    "name": "Bambu Lab A1 / A1 mini",
    "rows": [
     "spool_switch",
     "warning"
    ],
-   "size": 1880
+   "size": 1967
   },
   {
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
     "__init__.py": "ad9002482933407fd0d6b9882ba4cfe444daf6c2aa690ea962a37c86f9d18dd2",
-    "harness.json": "9280d9362bde428da395075129a83e0d3f2eed0f213220b1bec9f4f5f40406cd"
+    "harness.json": "41eb44beb019b4a803af76bd05d2ca8efabd77cf980cad43b4cf9edd9609645a"
    },
    "id": "creality",
    "kind": "harness",
+   "maker": "Creality",
    "match": {
     "objects_any": [
      "box",
      "filament_rack"
     ]
    },
+   "models": [
+    "Creality Hi"
+   ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 29797,
+   "size": 29857,
    "standalone_requires": [
     {
      "import": "aiortc",
@@ -83,10 +92,11 @@
    "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
    "files": {
     "__init__.py": "c5d187235e4f38eba82b0e68b5579b7d1a423c4a5050059c0ee508be26ecee35",
-    "harness.json": "6e29f30ff9eb8e40024a89f0fdc92eea70ba5153f64e4b3a99eb9ab4979df423"
+    "harness.json": "aab5fe3f93b6a67eedf8e8bb67a3b56a473e5defc8b62bd0ef4b075cf44b041c"
    },
    "id": "flashforge",
    "kind": "harness",
+   "maker": "Flashforge",
    "match": {
     "objects_any": [
      "zmod_color",
@@ -96,28 +106,37 @@
      "mcu eheaterboard"
     ]
    },
+   "models": [
+    "Flashforge AD5X",
+    "Flashforge Adventurer 5M",
+    "Flashforge Creator 5"
+   ],
    "name": "Flashforge AD5X / Creator 5",
    "rows": [],
-   "size": 5023
+   "size": 5149
   },
   {
    "connector": "moonraker",
    "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
    "files": {
     "__init__.py": "3f2fb0ffd716768020b0f003133328975fc414af8c6db8869515b2b53a0250aa",
-    "harness.json": "d8db1337ad49089d901e58759053a68045394df67e4a8ec266d6e48ecde4e6d5"
+    "harness.json": "dd5cecfd947b2d1f5c11519b7f8d37e9b446d74fadaf5384963a6f91aa505245"
    },
    "id": "flsun_t1",
    "kind": "harness",
+   "maker": "FLSUN",
    "match": {
     "objects_any": [
      "t1_power_loss",
      "t1_box_light"
     ]
    },
+   "models": [
+    "FLSUN T1"
+   ],
    "name": "FLSUN T1",
    "rows": [],
-   "size": 2805
+   "size": 2859
   },
   {
    "connector": "moonraker",
@@ -142,19 +161,23 @@
    "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare).",
    "files": {
     "__init__.py": "a3b2ec8062e5e06a2c262a58da04a3f00310a64eb262a5cae63bcf4b633f8309",
-    "harness.json": "225bfa6e9d1b9a632faf0fa0a8081fc2e0dc24813c92cd0fa0c2d11d36c21c66"
+    "harness.json": "b99a5ef6dc5fc793272891a5cc6f55f4baebeb9dbf3c8e4e78768d9ddae6f6a8"
    },
    "id": "qidi",
    "kind": "harness",
+   "maker": "Qidi",
    "match": {
     "objects_all": [
      "multi_color_controller",
      "load_cell_probe"
     ]
    },
+   "models": [
+    "Qidi Q2"
+   ],
    "name": "Qidi Q2",
    "rows": [],
-   "size": 1225
+   "size": 1277
   },
   {
    "connector": "moonraker",
@@ -165,15 +188,19 @@
    "files": {
     "__init__.py": "ebee1e0ce34c3e11f40e49673cbe6abccebc24063282fe0c5d37b871a4cce12a",
     "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
-    "harness.json": "82d95ce5b9d3b8d86524102fc7615ad768480c527f236c68d5d371e05c959654"
+    "harness.json": "5a3d3d5760089922cbcd9e3fe0ad44edf3b2effcb98736924eb281e2332f715c"
    },
    "id": "snapmaker_u1",
    "kind": "harness",
+   "maker": "Snapmaker",
    "match": {
     "objects_any": [
      "print_task_config"
     ]
    },
+   "models": [
+    "Snapmaker U1"
+   ],
    "name": "Snapmaker U1",
    "rows": [
     "calibration",
@@ -184,7 +211,7 @@
     "spool_switch",
     "warning"
    ],
-   "size": 91209
+   "size": 91271
   },
   {
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
