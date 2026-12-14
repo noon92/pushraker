@@ -48,9 +48,15 @@ class Printer:
     # for a harness that reaches its hardware over the network instead
     # of the printer's own disk; None on the printer itself
     remote_host: Optional[str] = None
-    # The printer maker's page of error codes, linked from fault
-    # notifications ("Error Index") unless the harness names another
+    # The printer maker's page of error codes: the Error page button
+    # (Buttons/links) where error_page() has none for the fault's code
     error_index_url = ""
+
+    def error_page(self, code: str) -> str:
+        """The maker's page for one fault code ("" when it has none: the
+        error_index_url is linked)."""
+        return ""
+
     # The maker's app as UI link choices: [{"menu": Fill in's entry,
     # "button": the notification button's name, "url", "default": the
     # UI link a new printer starts with}] (Bambu Handy)

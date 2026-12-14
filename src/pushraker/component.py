@@ -57,6 +57,7 @@ import http
 import inspect
 import functools
 import hashlib
+import contextvars
 import json
 import logging
 import os
@@ -291,6 +292,10 @@ FEED_PREFIX = "filament_feed "      # Snapmaker U1: left, right
 # The same change from the feeder and from filament_exist: reported once
 FILAMENT_CHANGE_SAME = 120.
 FAULT_ROWS = ("error", "warning", "shutdown")
+# While a fault is sent: (the error list's URL, the fault's own page), for
+# the Error page button (_links, _at_priority)
+ERROR_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
+    contextvars.ContextVar("pushraker_error_page", default=None)
 # Chamber temperature, whatever heats the chamber: a print job "waits" when,
 # before its first layer, there is a chamber target and the chamber is below
 # it. Targets come from any heater_generic (DragonBreath, Panda Breath,
@@ -1275,7 +1280,7 @@ class PushNotifications:
                     "reconnect_minutes",
                     "web_ui_url", "web_ui_label", "camera_url",
                     "macro_priority",
-                    "error_index_url", "console", "external_gcode", "update_times",
+                    "error_index_url", "buttons", "console", "external_gcode", "update_times",
                     "update_days", "update_notify", "update_ignore"):
             v = config.get(key, None)
             if v is not None:
@@ -1420,6 +1425,13 @@ class PushNotifications:
         # The link's name: "Web UI", or the printer's app ("Handy app")
         self.web_ui_label: str = get("web_ui_label", "") or "Web UI"
         self.camera_url: str = get("camera_url", "")
+        # The Buttons/links tab, for links in the text: {"slots": [[kind,
+        # title, url]], "fault": [kind, title, url, add|replace] or None}
+        try:
+            self.buttons: Optional[Dict[str, Any]] = json.loads(
+                get("buttons", "")) if get("buttons", "") else None
+        except ValueError:
+            self.buttons = None
         if opts.get("error_index_url"):
             self.error_index_url = opts["error_index_url"]
         # RESPOND PREFIX=notify MSG="title || message || priority"
@@ -2013,6 +2025,8 @@ class PushNotifications:
         # The maker's app, offered by the UI link's Fill in
         out["meta"]["app_urls"] = list(getattr(self.printer, "app_urls",
                                                None) or [])
+        # Buttons/links: whether the Error page button has a page here
+        out["meta"]["error_page"] = bool(self.error_index_url)
         # pushraker's live view: whether there is one here, and its address
         # ("" when the pushraker address isn't set yet)
         client = getattr(self.server, "client", None)
@@ -5056,9 +5070,11 @@ class PushNotifications:
                     ctitle, cbody = title, body
             topic = sets.get("topic") or self._template(key).get("topic") \
                 or ""
-            if sets.get("priority") or topic:
+            swap = self._error_swap(rid, event)
+            ERROR_PAGE.set(swap)
+            if sets.get("priority") or topic or swap:
                 dests = self._at_priority(rid, dests, sets.get("priority"),
-                                          topic)
+                                          topic, swap)
             # The destinations a template named (or left out), by name
             keep = self._picked(dests, sets)
             if keep is not None:
@@ -5123,9 +5139,26 @@ class PushNotifications:
                 if ("destinations" not in sets or d.name.casefold() in only)
                 and d.name.casefold() not in skip]
 
+    def _error_swap(self, rid: str, event: Dict[str, Any]
+                    ) -> Optional[Tuple[str, str]]:
+        """(error list, the fault's own page) when the printer has a page
+        for this fault's code."""
+        index = self.error_index_url
+        fault = event.get("fault")
+        if rid not in FAULT_ROWS or not index or not isinstance(fault, dict):
+            return None
+        page_of = getattr(getattr(self, "printer", None), "error_page", None)
+        try:
+            page = page_of(str(fault.get("code") or "")) if page_of else ""
+        except Exception:
+            page = ""
+        return (index, page) if page and page != index else None
+
     def _at_priority(self, rid: str, dests: List[Destination],
                      prio: Optional[str] = None,
-                     topic: str = "") -> List[Destination]:
+                     topic: str = "",
+                     swap: Optional[Tuple[str, str]] = None
+                     ) -> List[Destination]:
         """The push destinations of a row at the priority and topic a
         template or the editor set (email and the webhook have neither).
         A topic the service doesn't have is left out."""
@@ -5140,6 +5173,13 @@ class PushNotifications:
             return dests
         # One address a push destination, in their order
         urls = url.split("\n")
+        if swap:
+            # A fault's own page in place of the error list (the button's
+            # address as written, and percent-encoded in a query)
+            old, new = swap
+            urls = [u.replace(urllib.parse.quote(old, safe=""),
+                               urllib.parse.quote(new, safe=""))
+                    .replace(old, new) for u in urls]
         if topic:
             moved = [cfgmod.with_topic(u, topic) for u in urls]
             if None in moved:
@@ -5400,13 +5440,27 @@ class PushNotifications:
         """(name, url) of the links added to emails and Telegram. changes:
         with the software updates' links (those in the text don't need
         them)."""
-        out = []
-        if self.web_ui_url:
-            out.append((self.web_ui_label, self.web_ui_url))
-        if self.camera_url:
-            out.append(("Live Camera", self.camera_url))
-        if rid in FAULT_ROWS and self.error_index_url:
-            out.append(("Error Index", self.error_index_url))
+        out: List[Tuple[str, str]] = []
+        if isinstance(self.buttons, dict):
+            out = [(str(b[1]), str(b[2])) for b in
+                   self.buttons.get("slots") or [] if len(b) >= 3]
+            f = self.buttons.get("fault")
+            if rid in FAULT_ROWS and f and len(f) >= 4 \
+                    and f[2] not in (u for _, u in out):
+                if f[3] == "replace" and out:
+                    out[-1] = (str(f[1]), str(f[2]))
+                else:
+                    out.append((str(f[1]), str(f[2])))
+        else:
+            if self.web_ui_url:
+                out.append((self.web_ui_label, self.web_ui_url))
+            if self.camera_url:
+                out.append(("Live Camera", self.camera_url))
+            if rid in FAULT_ROWS and self.error_index_url:
+                out.append(("Error page", self.error_index_url))
+        swap = ERROR_PAGE.get()
+        if swap and rid in FAULT_ROWS:
+            out = [(t, swap[1] if u == swap[0] else u) for t, u in out]
         if rid == "updates" and changes:
             # What each update changes (on GitHub), as Mainsail links it
             out.extend((f"{u['name']} changes", u["url"])

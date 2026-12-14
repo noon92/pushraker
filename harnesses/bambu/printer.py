@@ -26,6 +26,12 @@ class BambuPrinter(Printer):
     # No touchscreen calibrations, toolhead map, power-loss record or
     # per-toolhead preprint flags pushraker reads (yet); coded warnings
     # do exist (HMS)
+    # The HMS code list; a fault with an HMS code links its own page
+    error_index_url = "https://wiki.bambulab.com/en/hms/home"
+
+    def error_page(self, code: str) -> str:
+        return protocol.wiki_url(code) if code.startswith("HMS_") else ""
+
     # Bambu Handy as the UI link (Fill in), and a new printer's default:
     # opens the app on Android (its home screen) and iPhone (which asks
     # first, then Handy says the link is unsupported: Handy's, not ours)

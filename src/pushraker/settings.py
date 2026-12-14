@@ -325,6 +325,20 @@ def is_app_url(url: str) -> bool:
         return False
     return url.split("://", 1)[0] not in NOT_APP_SCHEMES
 RX_NAME = re.compile(r"[\w .()\-]{1,32}")     # \w: letters in any script
+# Notification buttons (the Buttons/links tab): three slots and the fault
+# button. ui: the UI link (Web UI, or the maker's app); camera: the Live
+# Camera link; error: the maker's error page (the fault's own where the
+# printer has one, else its list); custom: a name and an address
+BUTTON_KINDS = ("none", "ui", "camera", "error", "custom")
+BUTTON_SLOTS = 3
+FAULT_MODES = ("add", "replace")
+# A custom button's name: ntfy's actions are split on , and ;
+RX_BUTTON_NAME = re.compile(r"[\w .()\-&'!/+#]{1,24}")
+DEFAULT_BUTTONS = {"slots": [{"kind": "ui"}, {"kind": "camera"},
+                             {"kind": "none"}],
+                   "fault": {"kind": "error", "mode": "add"}}
+BUTTON_TITLES = {"ui": "Web UI", "camera": "Live Camera",
+                 "error": "Error page"}
 RX_CAMERA = re.compile(r"[^\x00-\x1f\x7f]{0,64}")   # a Moonraker webcam name
 RX_TIMEZONE = re.compile(r"[A-Za-z0-9_+\-/]{0,64}")
 RX_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -576,6 +590,8 @@ def _defaults(name: str) -> Dict[str, Any]:
         # recipients, Telegram chat, Discord user), by destination id; a
         # destination missing here uses its own (settings from before)
         "dest_channels": {},
+        # The notifications' buttons (DEFAULT_BUTTONS, clean_buttons)
+        "buttons": json.loads(json.dumps(DEFAULT_BUTTONS)),
         # Each notification's template and image, where they differ from
         # the default: {key: {title, contents, image, camera, remaining}}.
         # What isn't here follows the default, also after an upgrade.
@@ -844,6 +860,11 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
                  "recipients, chat), by id")
     lines.append("dest_channels: " + json.dumps(
         s.get("dest_channels") or {}, ensure_ascii=False))
+    lines.append("# Notification buttons: three slots and the fault button "
+                 "(kind: none|ui|camera|error|custom; fault mode: "
+                 "add|replace)")
+    lines.append("buttons: " + json.dumps(
+        s.get("buttons") or DEFAULT_BUTTONS, ensure_ascii=False))
     lines.append("# Templates (Jinja; \\n for a line break) and images, "
                  "where they differ from the")
     lines.append("# defaults: <notification>_title, _contents, _image "
@@ -1035,6 +1056,11 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
         try:
             s["dest_channels"] = clean_channels(json.loads(
                 sec.get("dest_channels")))
+        except (ValueError, ConfigError):
+            pass
+    if sec.get("buttons"):
+        try:
+            s["buttons"] = clean_buttons(json.loads(sec.get("buttons")))
         except (ValueError, ConfigError):
             pass
     if "timezone" in sec and "browser_timezone" not in sec:
@@ -1443,6 +1469,8 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             r["to"] = clean_to(row["to"])
     if "dest_channels" in data:
         s["dest_channels"] = clean_channels(data["dest_channels"])
+    if "buttons" in data:
+        s["buttons"] = clean_buttons(data["buttons"])
     if "templates" in data:
         tpls = data["templates"]
         if not isinstance(tpls, dict):
@@ -2047,6 +2075,43 @@ def clean_channels(raw: Any) -> Dict[str, str]:
     return out
 
 
+def _clean_button(raw: Any, modes: bool) -> Dict[str, str]:
+    if not isinstance(raw, dict):
+        raise ConfigError("Invalid request")
+    kind = str(raw.get("kind") or "none")
+    if kind not in BUTTON_KINDS:
+        raise ConfigError("Invalid request")
+    out = {"kind": kind}
+    if kind == "custom":
+        name = str(raw.get("name") or "").strip()
+        url = str(raw.get("url") or "").strip()
+        if not RX_BUTTON_NAME.fullmatch(name):
+            raise ConfigError("Button name: up to 24 letters, digits, "
+                              "spaces and . ( ) - & ' ! / + # (no commas)",
+                              "buttons")
+        if not (RX_PRINTER_URL.fullmatch(url) or is_app_url(url)):
+            raise ConfigError("Button address must look like "
+                              "http://100.64.0.1", "buttons")
+        out.update(name=name, url=url)
+    if modes:
+        mode = str(raw.get("mode") or "add")
+        if mode not in FAULT_MODES:
+            raise ConfigError("Invalid request")
+        out["mode"] = mode
+    return out
+
+
+def clean_buttons(raw: Any) -> Dict[str, Any]:
+    """The Buttons/links tab's settings: three slots and the fault
+    button."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("slots"), list) \
+            or len(raw["slots"]) != BUTTON_SLOTS:
+        raise ConfigError("Invalid request")
+    return {"slots": [_clean_button(b, False) for b in raw["slots"]],
+            "fault": _clean_button(raw.get("fault") or {"kind": "none"},
+                                   True)}
+
+
 def channel(s: Dict[str, Any], d: Dict[str, Any]) -> Optional[str]:
     """A destination's channel for this printer (None: it has none, or
     the printer's settings predate channels: its own is used)."""
@@ -2264,19 +2329,50 @@ def live_link(s: Dict[str, Any], env: Optional[Env]) -> str:
     return camera_live_url(s, env) if env is not None else ""
 
 
+def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env]
+           ) -> Optional[Tuple[str, str, str]]:
+    """(kind, title, url) of one button, None when it has nothing to open
+    (no UI link, no camera, a printer without an error page)."""
+    kind = b.get("kind")
+    if kind == "ui":
+        if s["printer_url"] and is_app_url(s["printer_url"]):
+            return ("ui", app_button(s, env), s["printer_url"])
+        if s["printer_url"]:
+            return ("ui", "Web UI", printer_root(s, env) + "/")
+    elif kind == "camera":
+        live = live_link(s, env)
+        if live:
+            return ("camera", "Live Camera", live)
+    elif kind == "error":
+        url = getattr(env, "error_index_url", "") or ""
+        if url:
+            return ("error", "Error page", url)
+    elif kind == "custom" and b.get("url"):
+        return ("custom", b.get("name") or "Link", b["url"])
+    return None
+
+
+def button_items(s: Dict[str, Any], rid: str, env: Optional[Env]
+                 ) -> List[Tuple[str, str, str]]:
+    """(kind, title, url) of a notification's buttons, in order: the
+    slots, and on a fault the fault button, added or in place of the
+    last."""
+    cfg = s.get("buttons") or DEFAULT_BUTTONS
+    out = [x for x in (button(s, b, env) for b in cfg["slots"]) if x]
+    fault = cfg.get("fault") or {}
+    if rid in ERROR_ROWS:
+        f = button(s, fault, env)
+        if f and f[2] not in (u for _, _, u in out):
+            if fault.get("mode") == "replace" and out:
+                out[-1] = f
+            else:
+                out.append(f)
+    return out
+
+
 def links(s: Dict[str, Any], rid: str, env: Env) -> List[Tuple[str, str]]:
     """(title, url) buttons for a notification."""
-    out = []
-    if s["printer_url"] and is_app_url(s["printer_url"]):
-        out.append((app_button(s, env), s["printer_url"]))
-    elif s["printer_url"]:
-        out.append(("Web UI", printer_root(s, env) + "/"))
-    live = live_link(s, env)
-    if live:
-        out.append(("Live Camera", live))
-    if rid in ERROR_ROWS and env.error_index_url:
-        out.append(("Error Index", env.error_index_url))
-    return out
+    return [(t, u) for _, t, u in button_items(s, rid, env)]
 
 
 def query(params: Dict[str, Any]) -> str:
@@ -2330,14 +2426,17 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
     u = urlparse(s["server"])
     scheme = "ntfys" if u.scheme == "https" else "ntfy"
     params = {"image": "no", "priority": priority}
-    if btns:
+    items = button_items(s, rid, env)
+    if items:
         # ntfy takes at most three action buttons: the first three
-        btns = list(btns)[:3]
+        if len(items) > 3:
+            # A fault button added to three: in place of the third
+            items = items[:2] + items[-1:]
         params["actions"] = "; ".join(
             f"view, {t}, " + (f'"{url}"' if any(c in url for c in ",;")
                               else url)
-            + (", clear=true" if t == "Web UI" else "")
-            for t, url in btns)
+            + (", clear=true" if k == "ui" else "")
+            for k, t, url in items)
     if not (env.ntfy_token if env is not None else True):
         # An Apprise whose ntfy can't authenticate (1.2.0): pushraker's own
         # sender (pushraker.ntfy), every auth mode alike
@@ -2380,7 +2479,7 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
               f":printer={quote(s['name'], safe='')}"]
     # The links, as fields (a webhook has no buttons)
     names = {"Web UI": "web_ui", "Live Camera": "live_camera",
-             "Error Index": "error_index"}
+             "Error page": "error_index"}
     params += [f":{names.get(t) or re.sub(r'[^a-z0-9]+', '_', t.lower())}"
                f"={quote(url, safe='')}"
                for t, url in links(s, rid, env)]
@@ -3084,6 +3183,18 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["camera_url"] = live
     if env.error_index_url:
         out["error_index_url"] = env.error_index_url
+    if text_links:
+        # The buttons as links in the text: the slots, and the fault
+        # button with how it goes in (component._links)
+        slots = [x for x in (button(s, b, env) for b in
+                             (s.get("buttons") or DEFAULT_BUTTONS)["slots"])
+                 if x]
+        fault = (s.get("buttons") or DEFAULT_BUTTONS).get("fault") or {}
+        f = button(s, fault, env)
+        out["buttons"] = json.dumps({
+            "slots": [list(x) for x in slots],
+            "fault": list(f) + [fault.get("mode") or "add"] if f else None},
+            ensure_ascii=False)
     for key in TEMPLATE_KEYS:
         cam = template_camera(s, key, env)
         if cam and cam.get("snapshot") and template(s, key)["camera"]:

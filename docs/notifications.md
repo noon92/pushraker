@@ -203,7 +203,7 @@ by default.
 **Error codes** (Snapmaker U1)
 - The printer's code, title and advice, as on its screen
   (`0002-0532-0000-0001: detected dirty bed`).
-- An **Error Index** link to the
+- An **Error page** button to the
   [U1 error codes ↗](https://wiki.snapmaker.com/en/snapmaker_u1/troubleshooting/u1_error_codes).
 
 **Power loss recovery**
@@ -245,8 +245,9 @@ by default.
   printer.
 - **No picture?** The notification still goes out, and its last line says
   why.
-- **Links:** **Web UI** and **Live Camera** (with a
-  [UI link](guide.md#ui-link)), and **Error Index** on faults.
+- **Buttons:** **Web UI** and **Live Camera** (with a
+  [UI link](guide.md#ui-link)), and **Error page** on faults. Set them on
+  [Buttons/links](guide.md#notification-buttons).
 - **Retries:** after 6, 10 and 30 seconds, then given up. The last try is
   sent without the picture.
 - **Long messages** are split to fit the service, never mid-toolhead.
