@@ -1651,7 +1651,13 @@ class Host:
                         "address": scan.address_of(x.conf["url"]),
                         # The harness chosen when added ("": detected)
                         "harness": x.conf.get("harness") or "",
-                        "connector": x.conf.get("connector") or CONNECTOR}
+                        "connector": x.conf.get("connector") or CONNECTOR,
+                        # Not connected: the harness it will run with,
+                        # and why it isn't connected (the General tab)
+                        "connected": x.client.connected.is_set(),
+                        "error": x.client.last_error or "",
+                        "harness_name": x.harness_name(),
+                        "connector_name": x.connector_name()}
                        for x in self.printers.values()]),
                    js(self.harnesses()))
         boot += "<script>window.PUSHRAKER_EMBED=true;</script>"
