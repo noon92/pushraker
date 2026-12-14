@@ -2372,9 +2372,12 @@ class PushNotifications:
             # How far along a download in progress is (the page's bar)
             return {"percent": self._diag_percent}
         client = getattr(self.server, "client", None)
-        mod = extensions.REGISTRY.module(CONNECTOR)
+        # The connector this printer is reached through (Bambu Lab's has
+        # its own diagnostics)
+        mod = extensions.REGISTRY.module(
+            getattr(client, "CONNECTOR", "") or CONNECTOR)
         if client is None or mod is None:
-            raise self.server.error("Diagnostics need the Moonraker "
+            raise self.server.error("Diagnostics need the printer's "
                                     "connector, which isn't here", 400)
         import importlib
         diag = importlib.import_module(mod.__name__ + ".diagnostics")
