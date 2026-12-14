@@ -1863,7 +1863,7 @@ async def test_error_index_default():
           is None and c._error_swap("complete", ev) is None)
     c.buttons = {"slots": [["ui", "Handy app", "bambulab://bbl/home"]],
                  "fault": ["error", "Error page",
-                           "https://wiki.bambulab.com/en/hms/home", "add"]}
+                           "https://wiki.bambulab.com/en/hms/home"]}
     tok = pn.ERROR_PAGE.set(swap)
     try:
         got = c._links("error")

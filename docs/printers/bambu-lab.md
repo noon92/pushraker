@@ -53,11 +53,11 @@ Without it, the picture is taken after the printer parks.
   the external spool, `mmu.ams.external`
 - AMS runout, and the automatic switch to a spool of the same filament
   (naming both slots)
-- **UI link:** **Bambu Handy** (the default) gives notifications a
-  **Handy app** button that opens Bambu Handy on Android and iPhone. On an
-  iPhone, Handy may show an "unsupported link" error: a limitation of
-  Bambu's app, and harmless. Or
-  **Custom URL**, your own page for the printer: a **Web UI** button.
+- **Buttons:** a **Handy app** button opens Bambu Handy on Android and
+  iPhone. On an iPhone, Handy may show an "unsupported link" error: a
+  limitation of Bambu's app, and harmless. Faults with an HMS code link
+  that code's page on Bambu's wiki. See
+  [Buttons/links](../buttons-links.md).
 - **Live Camera link:** **Pushraker's live view** (standalone: the
   printer's camera, served by pushraker, about one picture a second; it
   needs pushraker's address set under **Pushraker › General**, and to be
