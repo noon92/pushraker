@@ -45,7 +45,7 @@ Each printer's page:
 | Software updates | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ➖ |
 | **Pictures and links** | | | | | | | |
 | Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ |
-| Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ➖ ² |
+| Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²⁰ |
 | Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁹ |
 | Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -69,6 +69,7 @@ Each printer's page:
 ¹⁶ With a camera Moonraker lists, or a camera server on the printer.  
 ¹⁷ With the [print-end macros](guide.md#print-end-macros).  
 ¹⁸ With HelixScreen.  
-¹⁹ With [a line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).
+¹⁹ With [a line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).  
+²⁰ Standalone: pushraker's own live view, or an address of your own.
 
 [Installation](installation.md)
