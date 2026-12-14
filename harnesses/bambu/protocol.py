@@ -84,6 +84,10 @@ CANCEL_ERRORS = {0x0300400C, 0x0500400E}
 # HMS severity (the top 16 bits of an HMS code)
 SEVERITY = {1: "fatal", 2: "serious", 3: "common", 4: "info"}
 
+# A calibration from the printer's menu, named by the stages it runs
+# (machine_state_manager.main_state, see BambuPrinter.calibrations)
+CAL_STAGES = {1: 1, 9: 1, 3: 2, 25: 3}
+
 
 # The model by the code the printer gives in get_version (its modules'
 # project_name: the A1 mini says N1), more certain than a serial prefix.

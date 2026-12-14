@@ -64,8 +64,13 @@ Without it, the picture is taken after the printer parks.
   reachable there), a **Custom URL**, or **None**.
 
 Not on Bambu printers: macros, the Klipper console, the Mainsail link,
-HelixScreen, power loss recovery. Not yet: manual calibrations,
-pre-print calibration complete.
+HelixScreen, power loss recovery. Not yet: pre-print calibration
+complete.
+
+A calibration started from the printer's menu (**Settings ›
+Calibration**) is a calibration, not a print: **Manual calibrations**
+says when each part is done (bed levelling, vibration compensation, motor
+noise).
 
 ## Other Bambu Lab printers
 
