@@ -294,11 +294,20 @@ RX_DISCORD_MENTION = re.compile(r"|\d{5,25}|role:\d{5,25}|everyone|here")
 RX_WEBHOOK = re.compile(r"https?://[^\s]{3,2000}")
 RX_PRINTER_URL = re.compile(r"https?://[A-Za-z0-9.\-\[\]:]+(/[^\s]*)?")
 # A maker's app as the UI link (Bambu Handy): Android's link to an app
-RX_APP_URL = re.compile(r"intent://#Intent;package=[A-Za-z0-9_.]+;end")
+# (intent://#Intent;package=…;end), or an app's own scheme alone
+# (bambulab://, iPhone); never a web or script scheme
+RX_APP_URL = re.compile(r"intent://#Intent;package=[A-Za-z0-9_.]+;end"
+                        r"|[a-z][a-z0-9.+-]{1,30}://")
+NOT_APP_SCHEMES = {"http", "https", "javascript", "file", "data", "vbscript",
+                   "ftp", "ftps", "ws", "wss", "about", "blob", "intent"}
 
 
 def is_app_url(url: str) -> bool:
-    return bool(RX_APP_URL.fullmatch(url or ""))
+    url = url or ""
+    if not RX_APP_URL.fullmatch(url):
+        return False
+    return url.startswith("intent://#") or \
+        url[:-3] not in NOT_APP_SCHEMES
 RX_NAME = re.compile(r"[\w .()\-]{1,32}")     # \w: letters in any script
 RX_CAMERA = re.compile(r"[^\x00-\x1f\x7f]{0,64}")   # a Moonraker webcam name
 RX_TIMEZONE = re.compile(r"[A-Za-z0-9_+\-/]{0,64}")
@@ -410,9 +419,9 @@ class Env:
                     started row's checkbox)
       time_methods  [{"id", "label", "help"}] the time-left methods on
                     offer, and time_default the printer's default
-      app_url       the maker's app as the UI link: {"menu": Fill in's
-                    entry, "button": the notification button's name,
-                    "url"} ({} for none)
+      app_urls      the maker's app as UI link choices: [{"menu": Fill
+                    in's entry, "button": the notification button's name,
+                    "url"}] (one per phone system)
     """
 
     def __init__(self, cameras: Optional[Dict[str, Dict[str, str]]] = None,
@@ -424,9 +433,9 @@ class Env:
                  preprint: bool = False,
                  time_methods: Optional[List[Dict[str, str]]] = None,
                  time_default: str = "blend",
-                 app_url: Optional[Dict[str, str]] = None) -> None:
+                 app_urls: Optional[List[Dict[str, str]]] = None) -> None:
         self.cameras = cameras or {}
-        self.app_url = app_url or {}
+        self.app_urls = list(app_urls or [])
         self.time_methods = time_methods or []
         self.time_default = time_default
         self.preprint = preprint
@@ -2172,9 +2181,10 @@ def camera_live_url(s: Dict[str, Any], env: Env) -> str:
 def app_button(s: Dict[str, Any], env: Optional[Env]) -> str:
     """The button for an app link as the UI link: the printer's name
     for it ("Handy app"), else "App"."""
-    app = getattr(env, "app_url", None) or {}
-    return str(app.get("button") or "App") \
-        if app.get("url") == s["printer_url"] else "App"
+    for app in getattr(env, "app_urls", None) or []:
+        if app.get("url") == s["printer_url"]:
+            return str(app.get("button") or "App")
+    return "App"
 
 
 def printer_root(s: Dict[str, Any], env: Optional[Env]) -> str:

@@ -26,10 +26,13 @@ class BambuPrinter(Printer):
     # No touchscreen calibrations, toolhead map, power-loss record or
     # per-toolhead preprint flags pushraker reads (yet); coded warnings
     # do exist (HMS)
-    # Bambu Handy as the UI link (Fill in): Android opens the app, or
-    # its Play Store page; iOS has no known link
-    app_url = {"menu": "Handy app (Android only)", "button": "Handy app",
-               "url": "intent://#Intent;package=bbl.intl.bambulab.com;end"}
+    # Bambu Handy as the UI link (Fill in): Android's link opens the app
+    # or its Play Store page; the iPhone's opens the app when installed
+    app_urls = (
+        {"menu": "Bambu Handy (Android)", "button": "Handy app",
+         "url": "intent://#Intent;package=bbl.intl.bambulab.com;end"},
+        {"menu": "Bambu Handy (iPhone)", "button": "Handy app",
+         "url": "bambulab://"})
     rows_unavailable = ("calibration", "filament_change", "slot_empty",
                         "power_loss", "preprint_done")
     hidden_objects = tuple("bambu_model " + k for k, _n in

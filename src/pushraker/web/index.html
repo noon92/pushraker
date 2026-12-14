@@ -3504,7 +3504,7 @@
     // while typing
     function updatePrinterUrl() {
         const url = el('nt-printer-url').value.trim();
-        el('nt-local-warn').style.display = url && !/^intent:/.test(url) && isLanOnly(url) ? '' : 'none';
+        el('nt-local-warn').style.display = url && /^https?:/.test(url) && isLanOnly(url) ? '' : 'none';
         // As the destinations that are on show them: buttons (ntfy), links
         // in the text, or Pushover's one link
         const types = onTypes(), has = t => types.has(t);
@@ -3566,7 +3566,7 @@
         // The maker's app (Bambu Handy), first; a printer with no web UI
         // of its own (not Klipper) has nothing else to link to
         const meta = (state && state.meta) || {};
-        if (meta.app_url && meta.app_url.url) out.push({ url: meta.app_url.url, html: esc(meta.app_url.menu || 'App') });
+        for (const a of meta.app_urls || []) if (a && a.url) out.push({ url: a.url, html: esc(a.menu || 'App') });
         if (meta.klipper === false) return (fillChoices = out);
         const port = !profilePage && !byWebUi() && webPages.length ? webPages[0].port : 0;
         if (/^https?:$/.test(location.protocol) && location.hostname) {

@@ -51,9 +51,9 @@ class Printer:
     # The printer maker's page of error codes, linked from fault
     # notifications ("Error Index") unless the harness names another
     error_index_url = ""
-    # The maker's app as a UI link choice: {"menu": Fill in's entry,
-    # "button": the notification button's name, "url"} (Bambu Handy)
-    app_url: Optional[Dict[str, str]] = None
+    # The maker's app as UI link choices: [{"menu": Fill in's entry,
+    # "button": the notification button's name, "url"}] (Bambu Handy)
+    app_urls: Tuple[Dict[str, str], ...] = ()
     # Minutes the printer usually spends preparing before it prints
     # (heating, homing, the default calibrations): added to the ETA until
     # printing begins, and the ETA is then shown as approximate. A rough
