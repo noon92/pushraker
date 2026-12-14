@@ -65,14 +65,13 @@
                 <span class="pr-status" id="hm-scanmsg" role="status"></span>
             </div>
             <div class="nt-grid" style="margin:12px 0 0">
-                <div class="nt-field"><label for="hm-kind">Type</label><select class="nt-input" id="hm-kind"><option value="">Klipper (Moonraker)</option><option value="bambu">Bambu Lab</option></select></div>
-                <div></div>
                 <div class="nt-field"><label for="hm-addr">IP address</label><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"></div>
-                <div class="nt-field"><label for="hm-name">Name <button type="button" class="nt-i pr-info" data-info="How pushraker identifies this printer: in its notifications and on these pages." aria-label="About">?</button></label><input class="nt-input" id="hm-name" placeholder="U1 Martha" style="font-family:inherit"></div>
+                <div class="nt-field"><label for="hm-kind">Type</label><select class="nt-input" id="hm-kind"><option value="">Klipper (Moonraker)</option><option value="bambu">Bambu Lab</option></select></div>
+                <div class="nt-field"><label for="hm-name">Name <button type="button" class="nt-i pr-info" data-info="How pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label><input class="nt-input" id="hm-name" placeholder="U1 Martha" style="font-family:inherit"></div>
             </div>
-            <div class="nt-grid" id="hm-bambu" style="margin:12px 0 0" hidden>
-                <div class="nt-field"><label for="hm-serial">Serial number <button type="button" class="nt-i pr-info" data-info="On the printer's screen (Settings › Device), on its label, or in Bambu Studio's device list." aria-label="About">?</button></label><input class="nt-input" id="hm-serial" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
-                <div class="nt-field"><label for="hm-code">Access code <button type="button" class="nt-i pr-info" data-info="On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1). Pushraker only reads the printer: it never sends it commands." aria-label="About">?</button></label><input class="nt-input" id="hm-code" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
+            <div class="nt-grid" id="hm-bambu" style="margin:12px 0 0;display:none">
+                <div class="nt-field"><label for="hm-serial">Serial number <button type="button" class="nt-i pr-info" data-info="Filled in from the printer when it's found. Otherwise: on the printer's screen (Settings › Device), its label, or Bambu Studio's device list." aria-label="About">?</button></label><input class="nt-input" id="hm-serial" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
+                <div class="nt-field"><label for="hm-code">Access code <button type="button" class="nt-i pr-info" data-info="On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1)." aria-label="About">?</button></label><input class="nt-input" id="hm-code" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
             </div>
             <details class="hm-auth" id="hm-auth"><summary>Authentication</summary>
                 <div class="nt-grid" style="margin:10px 0 0">
@@ -526,12 +525,13 @@ function addMsg(html, cls) { el('hm-addout').innerHTML = html ? `<div class="hm-
 // Bambu Lab: address, serial number and access code (no probe: the
 // connection is the test, on Save & Apply)
 const BAMBU_MODELS = {'030': 'Bambu Lab A1 mini', '039': 'Bambu Lab A1', '01S': 'Bambu Lab P1P', '01P': 'Bambu Lab P1S', '00M': 'Bambu Lab X1 Carbon', '03W': 'Bambu Lab X1E', '094': 'Bambu Lab H2D'};
-el('hm-kind').onchange = () => {
-    const b = el('hm-kind').value === 'bambu';
-    el('hm-bambu').hidden = !b;
-    el('hm-auth').hidden = b;
-    addMsg('');
-};
+function setKind(kind) {
+    el('hm-kind').value = kind;
+    const b = kind === 'bambu';
+    el('hm-bambu').style.display = b ? '' : 'none';
+    el('hm-auth').style.display = b ? 'none' : '';
+}
+el('hm-kind').onchange = () => { setKind(el('hm-kind').value); addMsg(''); };
 function addBambu(address, typed) {
     const serial = el('hm-serial').value.trim().toUpperCase(), code = el('hm-code').value.trim();
     if (!/^[0-9A-Z]{8,20}$/.test(serial)) return addMsg('✗ Enter the printer\'s serial number');
@@ -551,6 +551,17 @@ el('hm-add').onclick = async () => {
     const address = el('hm-addr').value.trim(), typed = el('hm-name').value.trim();
     if (el('hm-kind').value === 'bambu') {
         if (!/^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(address)) return addMsg('✗ Enter the printer\'s IP address, like 192.168.1.50');
+        if (!el('hm-serial').value.trim()) {
+            // The serial number from the printer itself
+            el('hm-add').disabled = true;
+            addMsg('Checking the printer…', '');
+            try {
+                const r = await api('/api/probe', 'POST', {address});
+                if (r.kind === 'bambu') el('hm-serial').value = r.serial;
+            } catch (e) {}
+            el('hm-add').disabled = false;
+            addMsg('');
+        }
         return addBambu(address, typed);
     }
     if (!ipOk(address)) return addMsg('✗ Enter the printer\'s IP address, like 192.168.1.50 (add :port if it isn\'t on a usual one)');
@@ -561,6 +572,14 @@ el('hm-add').onclick = async () => {
     catch (e) { el('hm-add').disabled = false; return addMsg('✗ ' + esc(e.message)); }
     el('hm-add').disabled = false;
     if (!r.found) return addMsg('✗ ' + esc(r.error || 'No printer there'));
+    if (r.kind === 'bambu') {
+        // A Bambu Lab printer after all: its access code is needed
+        setKind('bambu');
+        el('hm-serial').value = r.serial || '';
+        if (!el('hm-name').value.trim()) el('hm-name').value = r.model || '';
+        el('hm-code').focus();
+        return addMsg('This is a ' + esc(r.model || 'Bambu Lab printer') + ': enter its access code, then Add printer', 'warn');
+    }
     if (r.login) { el('hm-auth').open = true; return addMsg('✗ This printer needs authentication: an API key, or a user name and password'); }
     const name = typed || r.model || r.hostname || address;
     if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
@@ -598,6 +617,8 @@ function pickChanged(user) {
     addr.value = f.address;
     addr.readOnly = true;
     el('hm-name').value = f.model || f.hostname || '';
+    setKind(f.kind === 'bambu' ? 'bambu' : '');
+    if (f.kind === 'bambu') { el('hm-serial').value = f.serial || ''; el('hm-code').focus(); }
     if (f.login) el('hm-auth').open = true;
     // Ready to add: the button glows
     if (user) {
