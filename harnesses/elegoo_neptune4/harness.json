@@ -1,0 +1,20 @@
+{
+  "id": "elegoo_neptune4",
+  "name": "Elegoo Neptune 4 Pro / Plus / Max",
+  "version": "1.0.0",
+  "maker": "Elegoo",
+  "models": [
+    "Elegoo Neptune 4 Pro"
+  ],
+  "description": "Elegoo Neptune 4 Pro, Plus and Max, with Elegoo's image or OpenNept4une: the bed's outer zone (not a chamber heater) and Fluidd as the Web UI. Experimental on the Plus and Max (the same board and bed zones, not yet tested).",
+  "match": {
+    "objects_any": [
+      "heater_generic heater_bed_outer"
+    ]
+  },
+  "connector": "moonraker",
+  "experimental": [
+    "Elegoo Neptune 4 Plus",
+    "Elegoo Neptune 4 Max"
+  ]
+}
