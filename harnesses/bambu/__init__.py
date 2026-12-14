@@ -11,6 +11,9 @@ printer harness: the Bambu harnesses (bambu_a1, ...) run on it.
   protocol.py   TLS, the camera (6000), the SD card (FTPS 990), a sliced
                 3MF, models by serial number, HMS and error texts
   moonraker.py  the Moonraker connector, whose Shim runs on BambuClient
+  printer.py    BambuPrinter: what every Bambu printer has (the Bambu
+                harnesses' base class, and the printer for a model with
+                no harness yet)
 
 A printer is added with its address, serial number and LAN access code
 (on the printer's screen: Settings > Network, or Settings > LAN Only).
@@ -18,6 +21,9 @@ A printer is added with its address, serial number and LAN access code
 
 from .client import CLIENTS, BambuClient, MoonrakerClient, RpcError
 from .moonraker import moonraker as _moonraker
+# A Bambu model with no harness of its own still gets what every Bambu
+# printer has (printers.detect)
+from .printer import FALLBACK, BambuPrinter
 
 Shim = _moonraker().Shim
 Config = _moonraker().Config
@@ -38,4 +44,5 @@ def client(host: str) -> "BambuClient | None":
 
 
 __all__ = ["BambuClient", "MoonrakerClient", "RpcError", "Shim", "Config",
-           "ServerError", "CLIENTS", "snapshot", "client"]
+           "ServerError", "CLIENTS", "snapshot", "client", "FALLBACK",
+           "BambuPrinter"]

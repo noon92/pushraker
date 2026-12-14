@@ -484,6 +484,20 @@ def detect(objects: Sequence[str], on_printer: bool = True,
                 return cls(objects)
         except Exception:
             continue
+    # No harness for this model: its connector's own printer, where it
+    # has one (a Bambu Lab model without a harness yet)
+    reg = extensions.REGISTRY
+    for ext_id, man in list(reg.catalog.items()):
+        if man.get("connector") != ext_id or ext_id in NO_HARNESS:
+            continue
+        try:
+            mod = reg.module(ext_id) if reg.installed(ext_id) else None
+            fb = getattr(mod, "FALLBACK", None)
+            if isinstance(fb, type) and fb.matches(objects):
+                fb.key = ext_id
+                return fb(objects)
+        except Exception:
+            continue
     return Printer(objects)
 
 
