@@ -229,6 +229,7 @@
     .nt-ext .nt-chk { display: flex; gap: 6px; align-items: center; color: var(--text); }
     .nt-ext-lbl { margin-top: 12px; color: var(--text); display: flex; gap: 6px; align-items: center; }
     .nt-ext .nt-i { top: 0; }
+    .nt-ext-row { display: inline-block; margin-top: 10px; }
     .nt-ext .nt-hint { margin-top: 8px; font-size: 11px; color: var(--muted); line-height: 1.4; }
     .nt-hook { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
     /* Waiting for Save & Apply: dashed, and what goes is struck out with a
@@ -659,13 +660,14 @@
             <table class="dt" id="gd-table"></table>
         </div>
         <div class="nt-eta" id="nt-eta"><div class="nt-eta-lbl">Print time remaining estimation method</div><div class="nt-eta-opts" id="nt-eta-opts"></div></div>
-        <div class="nt-section">Incoming (external) webhooks<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/incoming.md#incoming-webhooks" target="_blank" rel="noopener">Guide</a><a class="nt-guide" href="#" id="nt-ext-row">Its notification</a></div>
+        <div class="nt-section">Incoming (external) notifications<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/incoming.md#incoming-webhooks" target="_blank" rel="noopener">Guide</a></div>
         <div class="nt-ext" id="nt-ext">
             <label class="nt-chk"><input type="checkbox" id="nt-ext-gcode" checked> Allow from G-code and macros <button type="button" class="nt-i pr-info" data-info='From the console, a macro or the print job: RESPOND PREFIX=notify MSG="Title || Message || priority" (priority optional). Off: only incoming webhooks can send them.' aria-label="About">?</button></label>
             <div class="nt-ext-lbl">Incoming webhooks <button type="button" class="nt-i pr-info" data-info="A secret URL for each program that may send notifications (Home Assistant, Obico, a script). Give the program its URL; delete it to shut the program out. In a template, event.source is its name (gcode for G-code)." aria-label="About">?</button></div>
             <div id="nt-hooks"></div>
             <div class="nt-hook-add"><input class="nt-input" id="nt-hook-name" type="text" maxlength="40" placeholder="Name, e.g. Obico"> <button type="button" class="btn btn-secondary nt-hook-btn" id="nt-hook-addbtn">Add incoming webhook</button></div>
             <div class="nt-hook-msg" id="nt-hook-msg"></div>
+            <a class="nt-ext-row" href="#" id="nt-ext-row">Configure notification</a>
         </div>
         <div id="mx-wrap" style="display:none">
         <div class="nt-section">Macros<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a></div>
