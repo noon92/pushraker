@@ -3040,30 +3040,32 @@
         const topic = el('nt-topic').value.trim();
         const auth = el('nt-auth').value;
         const keepSecret = state.has_secret && state.provider === provider;
+        // Push's fields only matter when push is on (email alone is fine)
+        const push = enabled && pushEnabled;
         let secret;
         if (provider === 'ntfy') {
-            if (enabled && !server) fail('Enter the ntfy server URL.');
-            if (enabled && isPublic(server) && topic.length < 16) fail('On the public ntfy.sh server use a topic of at least 16 characters (Random creates one).');
-            if (enabled && !topic) fail('Enter a topic.');
+            if (push && !server) fail('Enter the ntfy server URL.');
+            if (push && isPublic(server) && topic.length < 16) fail('On the public ntfy.sh server use a topic of at least 16 characters (Random creates one).');
+            if (push && !topic) fail('Enter a topic.');
             secret = el('nt-secret').value.trim();
-            if (auth !== 'none' && !secret && !(keepSecret && auth === state.auth)) fail(auth === 'token' ? 'Enter the access token.' : 'Enter the password.');
+            if (pushEnabled && auth !== 'none' && !secret && !(keepSecret && auth === state.auth)) fail(auth === 'token' ? 'Enter the access token.' : 'Enter the password.');
         } else if (provider === 'pushover') {
-            if (enabled && !el('nt-po-user').value.trim()) fail('Enter your Pushover user key.');
+            if (push && !el('nt-po-user').value.trim()) fail('Enter your Pushover user key.');
             secret = el('nt-po-token').value.trim();
-            if (enabled && !secret && !keepSecret) fail('Enter the Pushover application API token.');
+            if (push && !secret && !keepSecret) fail('Enter the Pushover application API token.');
         } else if (provider === 'gotify') {
-            if (enabled && !el('nt-gt-server').value.trim()) fail('Enter the Gotify server URL.');
+            if (push && !el('nt-gt-server').value.trim()) fail('Enter the Gotify server URL.');
             secret = el('nt-gt-token').value.trim();
-            if (enabled && !secret && !keepSecret) fail('Enter the Gotify app token.');
+            if (push && !secret && !keepSecret) fail('Enter the Gotify app token.');
         } else if (provider === 'telegram') {
             secret = el('nt-tg-token').value.trim();
-            if (enabled && !secret && !keepSecret) fail('Enter the Telegram bot token from @BotFather.');
+            if (push && !secret && !keepSecret) fail('Enter the Telegram bot token from @BotFather.');
         } else if (provider === 'discord') {
             secret = el('nt-dc-hook').value.trim();
-            if (enabled && !secret && !keepSecret) fail('Enter the Discord webhook URL.');
+            if (push && !secret && !keepSecret) fail('Enter the Discord webhook URL.');
         } else if (provider === 'discord_dm') {
             secret = el('nt-dc-token').value.trim();
-            if (enabled && !secret && !keepSecret) fail('Enter the Discord bot token.');
+            if (push && !secret && !keepSecret) fail('Enter the Discord bot token.');
         }
         const rows = {};
         state.meta.rows.forEach(meta => {
