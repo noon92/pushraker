@@ -976,6 +976,7 @@
             <li><b>The last file printed</b></li>
             <li><b>The printer's state:</b> every Klipper value, versions, print history, system info</li>
             <li><b>pushraker's settings</b></li>
+            <li id="ab-per-printer" hidden><b>Every printer's, one file each:</b> delete any you don't want to share</li>
         </ul>
         <p class="ab-p">Removed: passwords, tokens, keys, IP and MAC addresses, Wi-Fi names.</p>
         <p class="ab-p bk-red">⚠️ May still contain identifying information.</p>
@@ -4878,6 +4879,24 @@
     // About › Diagnostics: made by this printer's pushraker, downloaded
     // here (and shared through the device, where it can); never sent
     let abFile = null;
+    if (window.PUSHRAKER_PRINTER) el('ab-per-printer').hidden = false;
+    // Standalone: every printer's, gathered by the host as a job
+    async function diagAll(show) {
+        const r = await fetch('/api/diagnostics', { method: 'POST', credentials: 'same-origin' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const jid = (await r.json()).job;
+        for (;;) {
+            await new Promise(res => setTimeout(res, 700));
+            const j = await (await fetch(`/api/jobs/${jid}`, { credentials: 'same-origin' })).json();
+            if (j.progress) show(j.progress.done || 0);
+            if (j.done) {
+                if (j.error) throw new Error(j.error);
+                const f = await fetch(`/api/diagnostics/${jid}`, { credentials: 'same-origin' });
+                if (!f.ok) throw new Error(`HTTP ${f.status}`);
+                return { name: j.result.name, blob: await f.blob() };
+            }
+        }
+    }
     el('ab-diag').onclick = async () => {
         const b = el('ab-diag');
         if (b.disabled) return;
@@ -4891,11 +4910,20 @@
         }, 700);
         const stop = () => { clearInterval(poll); bar.style.display = 'none'; };
         try {
-            const d = await api('/server/pushraker/diagnostics', 'POST', {});
-            stop();
-            const bin = atob(d.data), bytes = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            const blob = new Blob([bytes], { type: 'application/zip' });
+            let d, blob;
+            if (window.PUSHRAKER_PRINTER) {
+                clearInterval(poll);
+                const all = await diagAll(show);
+                stop();
+                blob = all.blob;
+                d = { name: all.name, size: blob.size };
+            } else {
+                d = await api('/server/pushraker/diagnostics', 'POST', {});
+                stop();
+                const bin = atob(d.data), bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                blob = new Blob([bytes], { type: 'application/zip' });
+            }
             abFile = new File([blob], d.name, { type: 'application/zip' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
