@@ -2336,6 +2336,12 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env]
     (no UI link, no camera, a printer without an error page)."""
     kind = b.get("kind")
     if kind == "ui":
+        # A printer whose UI is its maker's app (Bambu Handy): always the
+        # app (another address is a Custom URL button)
+        app = next((a for a in getattr(env, "app_urls", None) or []
+                    if a.get("default") and a.get("url")), None)
+        if app:
+            return ("ui", str(app.get("button") or "App"), str(app["url"]))
         if s["printer_url"] and is_app_url(s["printer_url"]):
             return ("ui", app_button(s, env), s["printer_url"])
         if s["printer_url"]:
