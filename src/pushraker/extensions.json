@@ -12,14 +12,14 @@
     "harness.json": "c2db9688831504f12705ac996dcfb3891434b181723c8fc45eeb1ba4a10ed3c1",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "moonraker.py": "26ae906cf279ab575616d6f4cc256c649c4ee79a65f6fe3a727ace72b87d5ad8",
-    "printer.py": "dd194d8301f6439c231bc9d952ec1d4e417e93f82f7302381294f3d47ab836d1",
+    "printer.py": "dd763f9f408a1b400a8826ab63082d3104078903c9d5b5e51f22f8d9b67a37e7",
     "protocol.py": "4b930d9656bfd8a43e11438a05d6efd51943bdb83f7d64e6af1e23d23cb32901"
    },
    "id": "bambu",
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 178318,
+   "size": 178334,
    "standalone_requires": [
     {
      "import": "paho",
