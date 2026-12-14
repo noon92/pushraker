@@ -273,13 +273,13 @@ class Printer:
                    or "generic")
 
     def connector_name(self) -> str:
-        """How pushraker talks to it, for the printers list: "Moonraker
-        connector", "Bambu Lab connector"."""
+        """How pushraker talks to it (its connector), for the printers
+        list: "Moonraker", "Bambu Lab"."""
         cid = str(self.conf.get("connector") or self.conf.get("connection")
                   or CONNECTOR)
         name = str((extensions.REGISTRY.manifest(cid) or {}).get("name")
                    or cid)
-        return f"{name} connector"
+        return name
 
     def model(self) -> str:
         """The printer's model, as its harness knows it ("" when none)."""
