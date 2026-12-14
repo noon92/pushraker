@@ -1,6 +1,12 @@
 {
   "id": "flashforge",
   "name": "Flashforge AD5X / Creator 5",
+  "maker": "Flashforge",
+  "models": [
+    "Flashforge AD5X",
+    "Flashforge Adventurer 5M",
+    "Flashforge Creator 5"
+  ],
   "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
   "match": {
     "objects_any": [

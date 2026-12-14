@@ -691,6 +691,9 @@ class Host:
         reg = extensions.REGISTRY
         third = reg.third_party()
         out = [{"id": i, "name": m.get("name") or i,
+                # Listed by maker, one line per model it covers
+                "maker": m.get("maker") or "",
+                "models": list(m.get("models") or []),
                 # Moonraker or Bambu Lab: which protocol it's for
                 "connector": m.get("connector") or CONNECTOR,
                 # Models it should work with, untested yet
