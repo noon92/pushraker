@@ -245,9 +245,8 @@ by default.
   printer.
 - **No picture?** The notification still goes out, and its last line says
   why.
-- **Buttons:** **Web UI** and **Live Camera** (with a
-  [UI link](guide.md#ui-link)), and **Error page** on faults. Set them on
-  [Buttons/links](guide.md#notification-buttons).
+- **Buttons:** **Web UI** and **Live Camera**, and **Error page** on
+  faults. Set them on [Buttons/links](buttons-links.md).
 - **Retries:** after 6, 10 and 30 seconds, then given up. The last try is
   sent without the picture.
 - **Long messages** are split to fit the service, never mid-toolhead.

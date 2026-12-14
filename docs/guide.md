@@ -22,10 +22,10 @@ The tabs:
 - **Pushraker:** General (backup and reset), Printers (standalone
   only), Plugins, About.
 - **Destinations:** one tab each.
-- **Your printer:** General, Stock notifications, Custom notifications.
+- **Your printer:** General, [Buttons/links](buttons-links.md), Stock
+  notifications, Custom notifications.
 
-**Further down:** [UI link](#ui-link) ·
-[Camera](#camera) · [Time left and ETA](#time-left-and-eta) ·
+**Further down:** [Camera](#camera) · [Time left and ETA](#time-left-and-eta) ·
 [Plugins](#plugins) · [Print-end macros](#print-end-macros) ·
 [Standalone](#standalone-off-the-printer) ·
 [Backup](#backup) · [Reset](#reset) · [Updates](#updates) ·
@@ -39,48 +39,12 @@ The tabs:
 | [Installation](installation.md) | Each printer, and [standalone](install-standalone.md) |
 | [Notifications](notifications.md) | Every notification, and when it's sent |
 | [Destinations](destinations.md) | ntfy, Gotify, Pushover, Telegram, Discord, email, webhooks |
+| [Notification buttons/links](buttons-links.md) | The buttons on each notification |
 | [Templates](templates.md) | Editing notifications, and writing your own |
 | [pushraker's values](pushraker-values.md) | What a template can use |
 | [Incoming](incoming.md) | Notifications from G-code, macros and other programs |
 | [Features by printer](printers.md) | What works on which printer |
 | [Configuration file](configuration-file.md) | `pushraker.conf` |
-
-## UI link
-
-The address the **Web UI** and **Live Camera** buttons open. **Fill in**
-offers the printer's web page and each of its network addresses.
-
-- **At home only:** the printer's LAN address (e.g. `192.168.1.50`).
-- **Away from home too:** an address your phone reaches from anywhere,
-  such as the printer's [Tailscale ↗](https://tailscale.com/) address.
-- **Empty:** no buttons.
-
-Telegram ignores addresses without a dot (`http://u1`).
-
-## Notification buttons
-
-The **Buttons/links** tab: up to three buttons on each notification, and a
-**Fault** button. The sample notification shows what you pick.
-
-| Choice | Opens |
-| --- | --- |
-| UI link | The [UI link](#ui-link) (on Bambu printers, Bambu Handy) |
-| Live camera | The printer's live view |
-| Error page | The maker's page for the fault's code, or its list of codes. Only for printers that have one (Snapmaker U1, Bambu Lab) |
-| Custom URL | Any address, with a name of your choosing |
-
-The **Fault** button is **added** on errors, warnings and shutdowns, or
-**replaces** the last button.
-
-What each service shows:
-
-| Service | Buttons |
-| --- | --- |
-| ntfy | Up to three, as buttons. With the Fault button added to three, it replaces the third |
-| Pushover | The first only |
-| Email | All, as buttons |
-| Telegram, Discord, Gotify | All, as links in the text |
-| Webhook | All, as fields |
 
 ## Camera
 

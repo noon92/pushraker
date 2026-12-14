@@ -720,7 +720,6 @@ function harnessOptions() {
         return xs.length === 1 ? opt(xs[0], '')
             : `<optgroup label="${esc(mk)}">${xs.map(x => opt(x, mk)).join('')}</optgroup>`;
     }).join('') +
-        '<option disabled></option>' +
         '<option value="moonraker" data-conn="moonraker">None: generic Moonraker connector (Klipper)</option>' +
         '<option value="bambu" data-conn="bambu">None: generic Bambu Lab connector</option>';
 }

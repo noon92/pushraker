@@ -1426,7 +1426,7 @@ class PushNotifications:
         self.web_ui_label: str = get("web_ui_label", "") or "Web UI"
         self.camera_url: str = get("camera_url", "")
         # The Buttons/links tab, for links in the text: {"slots": [[kind,
-        # title, url]], "fault": [kind, title, url, add|replace] or None}
+        # title, url]], "fault": [kind, title, url] or None}
         try:
             self.buttons: Optional[Dict[str, Any]] = json.loads(
                 get("buttons", "")) if get("buttons", "") else None
@@ -5445,12 +5445,10 @@ class PushNotifications:
             out = [(str(b[1]), str(b[2])) for b in
                    self.buttons.get("slots") or [] if len(b) >= 3]
             f = self.buttons.get("fault")
-            if rid in FAULT_ROWS and f and len(f) >= 4 \
+            if rid in FAULT_ROWS and f and len(f) >= 3 \
                     and f[2] not in (u for _, u in out):
-                if f[3] == "replace" and out:
-                    out[-1] = (str(f[1]), str(f[2]))
-                else:
-                    out.append((str(f[1]), str(f[2])))
+                # After the others, or in place of the third
+                out = out[:2] + [(str(f[1]), str(f[2]))]
         else:
             if self.web_ui_url:
                 out.append((self.web_ui_label, self.web_ui_url))
