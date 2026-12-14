@@ -255,7 +255,8 @@ class Printer:
                 "connected": self.client.connected.is_set(),
                 "klipper": st, "error": self.client.last_error,
                 "harness": self.harness(), "model": self.model(),
-                "harness_name": self.harness_name()}
+                "harness_name": self.harness_name(),
+                "connector": self.connector_name()}
 
     def harness_name(self) -> str:
         key = self.harness()
@@ -270,6 +271,15 @@ class Printer:
             return key
         return str(self.conf.get("harness") or self.conf.get("detected")
                    or "generic")
+
+    def connector_name(self) -> str:
+        """How pushraker talks to it, for the printers list: "Moonraker
+        connector", "Bambu Lab connector"."""
+        cid = str(self.conf.get("connector") or self.conf.get("connection")
+                  or CONNECTOR)
+        name = str((extensions.REGISTRY.manifest(cid) or {}).get("name")
+                   or cid)
+        return f"{name} connector"
 
     def model(self) -> str:
         """The printer's model, as its harness knows it ("" when none)."""
