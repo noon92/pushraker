@@ -4,6 +4,41 @@
 
 ## Install
 
+On Zmod and Kiln OS, pushraker installs as a plugin, like their own, and
+updates from Software Updates in Mainsail or Fluidd. Then set it up on its
+page: `http://<printer>/server/pushraker/page`.
+
+**Zmod** (AD5X, Adventurer 5M, Creator 5)
+
+1. Over SSH:
+   `git clone https://github.com/noon92/pushraker-install-plugins.git /opt/config/mod_data/plugins/pushraker`
+2. In the console: `ENABLE_PLUGIN name=pushraker`. Zmod runs the plugin's
+   installer and reboots.
+3. For updates, add to `mod_data/user.moonraker.conf`:
+
+   ```ini
+   [update_manager pushraker]
+   type: git_repo
+   channel: stable
+   path: /opt/config/mod_data/plugins/pushraker
+   origin: https://github.com/noon92/pushraker-install-plugins.git
+   primary_branch: main
+   is_system_service: False
+   ```
+
+After an update: `REBOOT` (`RESTART` doesn't reload pushraker on Zmod).
+Zmod's own notify plugin and pushraker can't be on together.
+
+**Kiln OS** (AD5X)
+
+1. Over SSH, as the `klipper` user (a clone made as root shows as invalid
+   in Software Updates):
+   `su -s /bin/sh klipper -c "git clone https://github.com/noon92/pushraker-install-plugins.git /data/ad5x/plugins/pushraker"`
+2. In the console: `ENABLE_PLUGIN NAME=pushraker`
+3. Restart Moonraker or reboot.
+
+After an update: `RESTART`, then restart Moonraker or reboot.
+
 **With pip**, into the Python Moonraker runs with:
 
 ```sh
@@ -47,3 +82,5 @@ Not on these: error codes, manual calibrations, drivers running hot.
 
 - On Zmod, power loss recovery only works with pushraker on the printer,
   not standalone.
+- **From diehard-pushraker:** its add-ons are now part of pushraker. The
+  settings carry over (same files, same places).

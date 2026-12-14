@@ -3,13 +3,13 @@
 Kiln OS, Zmod and the FLSUN T1 install plugins by cloning a git repo
 whole, with the plugin's files at the repo's top, and Kiln OS has no pip.
 So for them pushraker is also published as a plugin repo (default
-`<owner>/pushraker-plugin`): the release's pushraker, the pure-Python
+`<owner>/pushraker-install-plugins`): the release's pushraker, the pure-Python
 packages it needs, and each platform's files, one commit and one `vX.Y.Z`
 tag per release. The printers' update entries follow those tags
 (`channel: stable`).
 
 - `build.py` builds the plugin from the release's wheel
-  (`python packaging/build.py --wheel X.whl --out DIR`).
+  (`python install/plugin/build.py --wheel X.whl --out DIR`).
 - `kiln/`, `zmod/`, `flsun/`, `common/`: the platforms' files.
   `@VERSION@` and `@ORIGIN@` are filled in by build.py.
 - `.github/workflows/platforms.yml` builds it at each release (publish.yml
@@ -23,10 +23,10 @@ versions to Moonraker.
 
 ## Setting it up (once)
 
-1. Create the plugin repo, empty (e.g. `noon92/pushraker-plugin`).
+1. Create the plugin repo, empty (e.g. `noon92/pushraker-install-plugins`).
 2. A fine-grained token with Contents: read and write on that repo only,
    saved here as the Actions secret `PLUGIN_REPO_TOKEN`.
-3. The Actions variable `PLUGIN_REPO` = `noon92/pushraker-plugin`. Without
+3. The Actions variable `PLUGIN_REPO` = `noon92/pushraker-install-plugins`. Without
    it the platforms job is skipped, so releases work as before.
 4. Run Actions > platforms > Run workflow with the latest tag, or wait for
    the next release.

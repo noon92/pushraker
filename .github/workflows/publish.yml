@@ -139,7 +139,7 @@ jobs:
       tag: ${{ github.ref_name }}
     secrets: inherit
 
-  # The printer plugin for Kiln OS, Zmod and the FLSUN T1 (packaging/),
+  # The printer plugin for Kiln OS, Zmod and the FLSUN T1 (install/plugin/),
   # when the plugin repo is set up (vars.PLUGIN_REPO); skipped otherwise
   platforms:
     needs: pypi
