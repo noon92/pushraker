@@ -13,43 +13,43 @@ Each printer's page:
 [Bambu Lab A1, A1 mini](printers/bambu-lab.md) (preliminary) ·
 [other Klipper printers](printers/other-klipper.md)
 
-| | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge | FLSUN T1 | Other Klipper |
-|---|---|---|---|---|---|---|
-| **Where pushraker runs** | | | | | | |
-| On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Standalone | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Print job** | | | | | | |
-| Started, paused, resumed, complete, cancelled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Progress, status report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| First layer, layer complete, upcoming pause | ✅ | ✅ | ➖ ¹ | ➖ ¹ | ➖ ¹ | ➖ ¹ |
-| Pre-print calibrations finished | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² |
-| Bed cooled | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ heated bed |
-| Manual calibrations | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Incoming (external) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Filament** | | | | | | |
-| Not enough filament, spool running low | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |
-| Filament loaded / unloaded | ✅ | ❌ | ❌ | ➖ AFC | ❌ | ➖ AFC |
-| Switched to backup spool | ✅ | ❌ | ❌ | ➖ AFC | ❌ | ➖ AFC |
-| Spool in MMU ran out | ➖ multiACE | ❌ | ❌ | ❌ | ❌ | ❌ |
-| MMU slots in templates | ➖ multiACE | ❌ | ➖ Happy Hare | ➖ AFC | ❌ | ➖ AFC, Happy Hare |
-| **Hardware** | | | | | | |
-| Chamber temperature | ➖ chamber heater | ❌ | ✅ | ➖ Creator 5 | ❌ | ➖ chamber heater |
-| Dryer | ❌ | ❌ | ➖ Happy Hare | ➖ VDS | ❌ | ➖ VDS, Happy Hare |
-| Driver running hot | ✅ | ❌ | ✅ | ❌ | ✅ | ➖ TMC2240, TMC5160 |
-| **Faults** | | | | | | |
-| Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Error codes and warnings | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Power loss recovery | ✅ | ❌ | ❌ | ✅ ³ | ✅ | ❌ |
-| **Printer** | | | | | | |
-| Printer on, Klipper restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Software updates | ➖ ⁴ | ➖ ⁴ | ➖ ⁴ | ➖ ⁴ | ➖ ⁴ | ➖ ⁴ |
-| **Pictures and links** | | | | | | |
-| Camera picture | ✅ | ✅ | ➖ ⁵ | ➖ ⁵ | ➖ ⁵ | ➖ ⁵ |
-| Live Camera link | ✅ | ✅ | ➖ ⁵ | ➖ ⁵ | ➖ ⁵ | ➖ ⁵ |
-| Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Picture before the printer parks | ✅ | ❌ | ➖ ⁶ | ➖ ⁶ | ➖ ⁶ | ➖ ⁶ |
-| Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| On the printer's screen | ➖ HelixScreen | ➖ HelixScreen | ➖ HelixScreen | ➖ HelixScreen | ➖ HelixScreen | ➖ HelixScreen |
+| | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge | FLSUN T1 | Other Klipper | Bambu Lab A1 |
+|---|---|---|---|---|---|---|---|
+| **Where pushraker runs** | | | | | | | |
+| On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Standalone | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Print job** | | | | | | | |
+| Started, paused, resumed, complete, cancelled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Progress, status report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| First layer, layer complete, upcoming pause | ✅ | ✅ | ➖ ¹ | ➖ ¹ | ➖ ¹ | ➖ ¹ | ✅ |
+| Pre-print calibrations finished | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² | ❌ |
+| Bed cooled | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ heated bed | ✅ |
+| Manual calibrations | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Incoming (external) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ⁷ |
+| **Filament** | | | | | | | |
+| Not enough filament, spool running low | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman | ❌ |
+| Filament loaded / unloaded | ✅ | ❌ | ❌ | ➖ AFC | ❌ | ➖ AFC | ❌ |
+| Switched to backup spool | ✅ | ❌ | ❌ | ➖ AFC | ❌ | ➖ AFC | ➖ AMS |
+| Spool in MMU ran out | ➖ multiACE | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| MMU slots in templates | ➖ multiACE | ❌ | ➖ Happy Hare | ➖ AFC | ❌ | ➖ AFC, Happy Hare | ➖ AMS |
+| **Hardware** | | | | | | | |
+| Chamber temperature | ➖ chamber heater | ❌ | ✅ | ➖ Creator 5 | ❌ | ➖ chamber heater | ❌ |
+| Dryer | ❌ | ❌ | ➖ Happy Hare | ➖ VDS | ❌ | ➖ VDS, Happy Hare | ❌ |
+| Driver running hot | ✅ | ❌ | ✅ | ❌ | ✅ | ➖ TMC2240, TMC5160 | ❌ |
+| **Faults** | | | | | | | |
+| Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Error codes and warnings | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Power loss recovery | ✅ | ❌ | ❌ | ✅ ³ | ✅ | ❌ | ❌ |
+| **Printer** | | | | | | | |
+| Printer on, Klipper restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ⁸ |
+| Software updates | ➖ ⁴ | ➖ ⁴ | ➖ ⁴ | ➖ ⁴ | ➖ ⁴ | ➖ ⁴ | ❌ |
+| **Pictures and links** | | | | | | | |
+| Camera picture | ✅ | ✅ | ➖ ⁵ | ➖ ⁵ | ➖ ⁵ | ➖ ⁵ | ✅ |
+| Live Camera link | ✅ | ✅ | ➖ ⁵ | ➖ ⁵ | ➖ ⁵ | ➖ ⁵ | ❌ |
+| Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Picture before the printer parks | ✅ | ❌ | ➖ ⁶ | ➖ ⁶ | ➖ ⁶ | ➖ ⁶ | ❌ |
+| Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| On the printer's screen | ➖ HelixScreen | ➖ HelixScreen | ➖ HelixScreen | ➖ HelixScreen | ➖ HelixScreen | ➖ HelixScreen | ❌ |
 
 ¹ With layer information from the slicer (`SET_PRINT_STATS_INFO`).
 ² With a bed mesh, Z tilt or quad gantry level.
@@ -57,6 +57,8 @@ Each printer's page:
 ⁴ With `[update_manager]` in `moonraker.conf`.
 ⁵ With a camera Moonraker lists, or a camera server on the printer.
 ⁶ With the [print-end macros](guide.md#print-end-macros).
+⁷ Incoming webhooks only: a Bambu printer runs no G-code macros.
+⁸ Untested on Bambu Lab printers.
 
 ## Standalone and on the printer
 
