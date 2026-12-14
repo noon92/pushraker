@@ -3603,12 +3603,16 @@
     // BUTTON_KINDS); the sample notification above shows what they make
     let bt = { slots: [{ kind: 'ui' }, { kind: 'camera' }, { kind: 'none' }], fault: { kind: 'error' } }, btMeta = {};
     function btUiName() {
+        // A printer whose UI is its maker's app (Bambu Handy): the app
+        const def = (btMeta.app_urls || []).find(a => a.default);
+        if (def) return def.button || 'App';
         const url = (typeof uiLink === 'function' && uiLink()) || '';
         const app = (btMeta.app_urls || []).find(a => a.url === url);
         return app ? (app.button || 'App') : 'Web UI';
     }
     function btOptions(cur) {
-        const o = [['none', 'None'], ['ui', btUiName()], ['camera', 'Live camera']];
+        const app = (btMeta.app_urls || []).find(a => a.default);
+        const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', 'Live camera']];
         if (btMeta.error_page || cur === 'error') o.push(['error', 'MFG error page']);
         o.push(['custom', 'Custom URL']);
         return o.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
