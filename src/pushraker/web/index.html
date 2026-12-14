@@ -3511,10 +3511,12 @@
         if (app) {
             f.value = app.menu || 'App';
             f.readOnly = true;
+            f.style.cursor = 'pointer';
             f.dataset.app = url;
         } else {
             f.value = url || '';
             f.readOnly = false;
+            f.style.cursor = '';
             delete f.dataset.app;
         }
     }
@@ -4220,6 +4222,8 @@
         el('nt-provider').onchange = updateProvider;
         el('nt-use-public').onclick = usePublicServer;
         el('nt-printer-url').onchange = updatePrinterUrl;
+        // The app shown by name can't be typed in: a click opens Fill in
+        el('nt-printer-url').onclick = () => { if (!el('nt-printer-url').readOnly) return; if (el('nt-fill-menu').classList.contains('open')) closeFill(); else openFill(); };
         el('nt-fill').onclick = e => {
             e.stopPropagation();
             if (el('nt-fill-menu').classList.contains('open')) closeFill(); else openFill();
