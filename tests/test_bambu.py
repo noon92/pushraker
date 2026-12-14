@@ -176,6 +176,14 @@ async def test_host(bp, tmp):
         return "/" + name
     bp.download = download
     bp.snapshot = lambda host, code, timeout=15.: jpg
+
+    def frames(host, code, stop, timeout=15.):
+        n = 0
+        while not stop() and n < 50:
+            n += 1
+            yield jpg
+            time.sleep(0.05)
+    bp.frames = frames
     printer = FakePrinter(port)
     from pushraker.standalone import scan
     scan.BAMBU_PORT = port + 1
@@ -225,6 +233,23 @@ async def test_host(bp, tmp):
               and comp.printer.model() == "Bambu Lab A1 mini",
               (comp.printer.key, comp.printer.model()))
         s = (await (await client.get("/api/printers")).json())["printers"][0]
+        # pushraker's live view (the Live Camera link's bridge)
+        pid = s["id"]
+        page = await client.get(f"/p/{pid}/live")
+        check("the live view page", page.status == 200
+              and "live.mjpeg" in await page.text(), page.status)
+        r = await client.get(f"/p/{pid}/live.mjpeg")
+        body = b""
+        while body.count(b"--frame") < 3:
+            chunk = await r.content.read(4096)
+            if not chunk:
+                break
+            body += chunk
+        r.close()
+        check("...its MJPEG: the camera's pictures as they are",
+              r.headers.get("Content-Type", "").startswith(
+                  "multipart/x-mixed-replace")
+              and body.count(jpg) >= 2, body[:120])
         check("the printers list shows it connected, by its model",
               s["connected"] and s["harness"] == "bambu_a1"
               and s["model"] == "Bambu Lab A1 mini", s)

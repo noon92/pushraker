@@ -123,6 +123,12 @@ class BambuClient:
         # MoonrakerClient's interface (the Shim sets and reads these)
         self.notify: Dict[str, Handler] = {}
         self.remote: Dict[str, Handler] = {}
+        # The live view (live()): viewers, the latest picture
+        self._viewers = 0
+        self._live_task: Optional[asyncio.Task] = None
+        self._frame = b""
+        self._frame_n = 0
+        self._frame_cond = asyncio.Condition()
         # The last stage seen (stg_cur), for the end-of-print marker
         self._stage = -1
         self.requests: Dict[str, Callable[[Any], Awaitable[Any]]] = {}
@@ -284,6 +290,61 @@ class BambuClient:
     def snapshot(self) -> bytes:
         """Blocking: called in a thread."""
         return bp.snapshot(self.host, self.code)
+
+    async def live(self) -> Any:
+        """The camera's pictures for pushraker's live view (the Live Camera
+        link's bridge): one connection to the printer however many watch,
+        open only while someone does; each JPEG passed on as it is (no
+        re-encoding)."""
+        self._viewers += 1
+        try:
+            if self._live_task is None or self._live_task.done():
+                self._live_task = asyncio.ensure_future(self._live_run())
+            seen = -1
+            while not self._closing:
+                async with self._frame_cond:
+                    await self._frame_cond.wait_for(
+                        lambda: self._frame_n != seen or self._live_task.done())
+                if self._frame_n == seen:
+                    break           # the camera stopped
+                seen = self._frame_n
+                yield self._frame
+        finally:
+            self._viewers -= 1
+
+    async def _live_run(self) -> None:
+        loop = asyncio.get_event_loop()
+        q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=2)
+
+        def pump() -> None:
+            try:
+                for jpg in bp.frames(self.host, self.code,
+                                     lambda: self._viewers <= 0
+                                     or self._closing):
+                    loop.call_soon_threadsafe(self._put_frame, q, jpg)
+            except Exception as e:
+                log.info("[pushraker] %s camera: %s", self.host, e)
+            loop.call_soon_threadsafe(q.put_nowait, None)
+        fut = loop.run_in_executor(None, pump)
+        while True:
+            jpg = await q.get()
+            if jpg is None:
+                break
+            async with self._frame_cond:
+                self._frame, self._frame_n = jpg, self._frame_n + 1
+                self._frame_cond.notify_all()
+        await fut
+        async with self._frame_cond:
+            self._frame_cond.notify_all()
+
+    @staticmethod
+    def _put_frame(q: Any, jpg: bytes) -> None:
+        if q.full():
+            try:
+                q.get_nowait()          # behind: drop the older picture
+            except Exception:
+                pass
+        q.put_nowait(jpg)
 
     # ---- MQTT ------------------------------------------------------------
 

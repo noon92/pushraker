@@ -333,7 +333,7 @@ RX_EMAIL = re.compile(r"[^@\s,;:<>\"'()\[\]\\]{1,64}@[A-Za-z0-9.\-]{1,253}\.[A-Z
 RX_EMAIL_USER = re.compile(r"[^\s]{1,128}")
 MAX_RECIPIENTS = 5
 # The printer's own settings ([pushraker])
-STRING_FIELDS = ("printer_url",
+STRING_FIELDS = ("printer_url", "live_camera",
                  "camera", "name", "timezone", "browser_timezone",
                  "first_layer_objects",
                  "filament_change_events",
@@ -436,6 +436,9 @@ class Env:
                     started row's checkbox)
       time_methods  [{"id", "label", "help"}] the time-left methods on
                     offer, and time_default the printer's default
+      bridge_url    pushraker's own live view of the camera (standalone,
+                    a Bambu Lab printer), "" when there's none or its
+                    address isn't set
       app_urls      the maker's app as UI link choices: [{"menu": Fill
                     in's entry, "button": the notification button's name,
                     "url"}] (one per phone system)
@@ -450,8 +453,10 @@ class Env:
                  preprint: bool = False,
                  time_methods: Optional[List[Dict[str, str]]] = None,
                  time_default: str = "blend",
-                 app_urls: Optional[List[Dict[str, str]]] = None) -> None:
+                 app_urls: Optional[List[Dict[str, str]]] = None,
+                 bridge_url: str = "") -> None:
         self.cameras = cameras or {}
+        self.bridge_url = bridge_url
         self.app_urls = list(app_urls or [])
         self.time_methods = time_methods or []
         self.time_default = time_default
@@ -513,6 +518,10 @@ def _defaults(name: str) -> Dict[str, Any]:
         # Where notifications go (new_destination: what each one holds)
         "destinations": [],
         "printer_url": "",
+        # The Live Camera link where the UI link doesn't give one (a
+        # Bambu Lab printer): "" none, "bridge" pushraker's own live view,
+        # or an address
+        "live_camera": "",
         "camera": "",           # a camera's name; "": see camera_none
         # "" chosen on purpose (in the file: camera: none); otherwise an
         # empty camera is the printer's own, if it has one
@@ -1505,6 +1514,10 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
             and not is_app_url(s["printer_url"]):
         raise ConfigError("UI link must look like http://100.64.0.1")
+    lc = s.get("live_camera") or ""
+    if lc and lc != "bridge" and not RX_PRINTER_URL.fullmatch(lc):
+        raise ConfigError("Live Camera link must look like "
+                          "http://100.64.0.1:8080/", "live_camera")
     if s["printer_url"] and not is_app_url(s["printer_url"]):
         try:
             u = urlparse(s["printer_url"])
@@ -2240,6 +2253,17 @@ def printer_root(s: Dict[str, Any], env: Optional[Env]) -> str:
     return s["printer_url"].rstrip("/")
 
 
+def live_link(s: Dict[str, Any], env: Optional[Env]) -> str:
+    """The Live Camera link: as set (pushraker's bridge, or an address),
+    else the chosen webcam's stream under the UI link."""
+    lc = s.get("live_camera") or ""
+    if lc == "bridge":
+        return str(getattr(env, "bridge_url", "") or "")
+    if lc:
+        return lc
+    return camera_live_url(s, env) if env is not None else ""
+
+
 def links(s: Dict[str, Any], rid: str, env: Env) -> List[Tuple[str, str]]:
     """(title, url) buttons for a notification."""
     out = []
@@ -2247,9 +2271,9 @@ def links(s: Dict[str, Any], rid: str, env: Env) -> List[Tuple[str, str]]:
         out.append((app_button(s, env), s["printer_url"]))
     elif s["printer_url"]:
         out.append(("Web UI", printer_root(s, env) + "/"))
-        live = camera_live_url(s, env)
-        if live:
-            out.append(("Live Camera", live))
+    live = live_link(s, env)
+    if live:
+        out.append(("Live Camera", live))
     if rid in ERROR_ROWS and env.error_index_url:
         out.append(("Error Index", env.error_index_url))
     return out
@@ -3055,9 +3079,9 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["web_ui_label"] = app_button(s, env)
     elif text_links and s["printer_url"]:
         out["web_ui_url"] = printer_root(s, env) + "/"
-        live = camera_live_url(s, env)
-        if live:
-            out["camera_url"] = live
+    live = live_link(s, env) if text_links else ""
+    if live:
+        out["camera_url"] = live
     if env.error_index_url:
         out["error_index_url"] = env.error_index_url
     for key in TEMPLATE_KEYS:

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from html import escape as html_escape
 import hmac
 import ipaddress
 import json
@@ -585,6 +586,8 @@ class Host:
         r.add_get("/p/{pid}/", self.h_page)
         r.add_route("*", "/p/{pid}/server/pushraker/{name:.+}", self.h_api)
         r.add_get("/p/{pid}/machine/system_info", self.h_system_info)
+        r.add_get("/p/{pid}/live", self.h_live_page)
+        r.add_get("/p/{pid}/live.mjpeg", self.h_live)
         app.on_startup.append(self._startup)
         app.on_cleanup.append(self._cleanup)
         return app
@@ -1469,6 +1472,40 @@ class Host:
             return web.json_response({"error": {"message": str(e)}},
                                      status=502)
         return web.json_response({"result": res})
+
+    async def h_live_page(self, request: web.Request) -> web.Response:
+        """The Live Camera link's bridge: the printer's camera, live, on a
+        page of its own (a Bambu Lab printer's, which has no web UI)."""
+        p = self._printer(request)
+        if not hasattr(p.client, "live"):
+            raise web.HTTPNotFound(text="No live view for this printer")
+        name = html_escape(p.display_name())
+        return web.Response(content_type="text/html", text=(
+            "<!doctype html><html><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, "
+            "initial-scale=1\"><title>" + name + "</title><style>"
+            "html,body{margin:0;height:100%;background:#000}"
+            "img{width:100%;height:100%;object-fit:contain}</style>"
+            "</head><body><img src=\"live.mjpeg\" alt=\"" + name +
+            ", live\"></body></html>"))
+
+    async def h_live(self, request: web.Request) -> web.StreamResponse:
+        """The camera as MJPEG: each picture as the printer sends it."""
+        p = self._printer(request)
+        if not hasattr(p.client, "live"):
+            raise web.HTTPNotFound(text="No live view for this printer")
+        resp = web.StreamResponse(headers={
+            "Content-Type": "multipart/x-mixed-replace; boundary=frame",
+            "Cache-Control": "no-store"})
+        await resp.prepare(request)
+        try:
+            async for jpg in p.client.live():
+                await resp.write(b"--frame\r\nContent-Type: image/jpeg\r\n"
+                                 b"Content-Length: " + str(len(jpg)).encode()
+                                 + b"\r\n\r\n" + jpg + b"\r\n")
+        except (ConnectionResetError, asyncio.CancelledError):
+            pass
+        return resp
 
     async def h_api(self, request: web.Request) -> web.Response:
         p = self._printer(request)

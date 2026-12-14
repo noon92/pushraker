@@ -55,6 +55,10 @@ Without it, the picture is taken after the printer parks.
   iPhone, Handy may show an "unsupported link" error: a limitation of
   Bambu's app, and harmless. Or
   **Custom URL**, your own page for the printer: a **Web UI** button.
+- **Live Camera link:** **Pushraker's live view** (standalone: the
+  printer's camera, served by pushraker, about one picture a second; it
+  needs pushraker's address set under **Pushraker › General**, and to be
+  reachable there), a **Custom URL**, or **None**.
 
 Not on Bambu printers: macros, the Klipper console, the Mainsail link,
 HelixScreen, power loss recovery. Not yet: manual calibrations,

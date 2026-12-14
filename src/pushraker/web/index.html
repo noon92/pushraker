@@ -641,6 +641,17 @@
                 </div>
                 <div class="nt-public" id="nt-tg-warn" style="display:none"></div>
             </div>
+            <div class="nt-field" id="nt-live-wrap" style="grid-column: 1 / -1; display:none">
+                <label for="nt-live">Live Camera link <button type="button" class="nt-i pr-info" data-info="The Live Camera button on notifications. Pushraker's live view: the printer's camera, served by pushraker, so pushraker must be reachable at its address." aria-label="About">?</button></label>
+                <div class="nt-fill-wrap">
+                    <div class="nt-inline">
+                        <input class="nt-input" id="nt-live" placeholder="None" autocomplete="off" spellcheck="false">
+                        <button type="button" class="btn btn-secondary" id="nt-live-fill" aria-haspopup="true" aria-expanded="false">Fill in ▾</button>
+                    </div>
+                    <div class="nt-fill-menu" id="nt-live-menu" role="menu"></div>
+                </div>
+                <div class="nt-public" id="nt-live-warn" style="display:none">Needs pushraker's address: <a href="#" id="nt-live-addr">Pushraker › General</a></div>
+            </div>
         </div>
 
         <div id="gd-wrap">
@@ -3545,6 +3556,36 @@
             delete f.dataset.app;
         }
     }
+    // The Live Camera link (a printer with no web UI of its own, Bambu
+    // Lab's): pushraker's live view, an address, or none
+    const LIVE_NAME = "Pushraker's live view";
+    function setLive(v) {
+        const f = el('nt-live');
+        if (v === 'bridge') { f.value = LIVE_NAME; f.readOnly = true; f.dataset.bridge = '1'; f.style.cursor = 'pointer'; }
+        else { f.value = v || ''; f.readOnly = false; delete f.dataset.bridge; f.style.cursor = ''; }
+        const meta = (state && state.meta) || {};
+        el('nt-live-warn').style.display = v === 'bridge' && !meta.bridge_url ? '' : 'none';
+    }
+    const liveLink = () => el('nt-live').dataset.bridge ? 'bridge' : el('nt-live').value.trim();
+    function openLive() {
+        const meta = (state && state.meta) || {};
+        const menu = el('nt-live-menu');
+        const items = (meta.bridge ? [['bridge', LIVE_NAME]] : []).concat([['custom', 'Custom URL'], ['', 'None']]);
+        menu.innerHTML = items.map(([v, t]) => `<button type="button" role="menuitem" data-v="${esc(v)}"${v === '' ? ' class="nt-fill-clear"' : ''}>${esc(t)}</button>`).join('');
+        menu.querySelectorAll('button').forEach(b => b.onclick = () => {
+            menu.classList.remove('open');
+            if (b.dataset.v === 'custom') {
+                if (!/^https?:/.test(liveLink())) setLive('http://');
+                el('nt-live').focus();
+            } else setLive(b.dataset.v);
+            markDirty();
+        });
+        menu.classList.add('open');
+    }
+    el('nt-live-fill').onclick = e => { e.stopPropagation(); if (el('nt-live-menu').classList.contains('open')) el('nt-live-menu').classList.remove('open'); else openLive(); };
+    el('nt-live').onclick = e => { if (el('nt-live').readOnly) { e.stopPropagation(); openLive(); } };
+    document.addEventListener('click', e => { if (!e.target.closest('#nt-live-wrap .nt-fill-wrap')) el('nt-live-menu').classList.remove('open'); });
+    el('nt-live-addr').onclick = e => { e.preventDefault(); goToSetting('backup', '#hm-own-addr'); };
     function uiLink() {
         const f = el('nt-printer-url');
         return f.dataset.app || f.value.trim();
@@ -4184,6 +4225,8 @@
         el('nt-name').placeholder = data.meta.default_name || 'Printer';
         el('nt-name-info').dataset.info = `Shown by default in every title, e.g. "✅ ${data.name || data.meta.default_name || 'Printer'} complete".`;
         setUiLink(data.printer_url);
+        el('nt-live-wrap').style.display = data.meta && data.meta.klipper === false ? '' : 'none';
+        setLive(data.live_camera || '');
         // pushraker.conf has a setting that can't be used: what is (not)
         // being sent, which setting, what it must be; outlined in red
         const pb = data.meta.stored_problem || { message: data.meta.stored_error || '' };
@@ -4403,6 +4446,7 @@
             name: el('nt-name').value.trim() || state.meta.default_name || 'Printer',
             camera: el('nt-camera').value,
             printer_url: uiLink(),
+            live_camera: liveLink(),
             // A row this printer doesn't show has no inputs: its settings
             // stay as they are (e.g. filament change on a printer without
             // the U1's feeders)
