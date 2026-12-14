@@ -1,3 +1,5 @@
+[pushraker](../../README.md) › [Installation](../installation.md) › Other Klipper printers
+
 # Other Klipper printers
 
 Any printer with Klipper and Moonraker.

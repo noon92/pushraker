@@ -1,3 +1,5 @@
+[pushraker](../README.md) › [Installation](installation.md) › Standalone
+
 # Installing pushraker standalone
 
 Standalone, pushraker runs on another computer and watches your printers

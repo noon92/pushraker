@@ -1,3 +1,5 @@
+[pushraker](../README.md) › [Guide](guide.md) › Plugins
+
 # Plugins
 
 Plugins add extra hardware: MMUs, dryers, a touchscreen.
