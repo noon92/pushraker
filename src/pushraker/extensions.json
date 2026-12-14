@@ -6,7 +6,7 @@
    "description": "Bambu Lab printers, over their local network API (MQTT, FTPS, camera): the connector the Bambu printer harnesses run on.",
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
-    "__init__.py": "a333aee5cbc027d7702e6514596125327a4a246bd2f57a26cb5d94feb42397dc",
+    "__init__.py": "bdb13f1c2e5c15ee1467ad428c64ba6396d514b40156aedfab65bf777ba36a16",
     "client.py": "e2a1dfa8dd3a7ce3dc5fea21d220e02d68ecc63cb20d5f2c23310d2efc224c9b",
     "diagnostics.py": "22c3e5e08e9ccc93d08b8e7106d9754b0c2e506f4f11b90c73fd048aec8a3da5",
     "harness.json": "c2db9688831504f12705ac996dcfb3891434b181723c8fc45eeb1ba4a10ed3c1",
@@ -19,7 +19,7 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 178206,
+   "size": 178215,
    "standalone_requires": [
     {
      "import": "paho",
