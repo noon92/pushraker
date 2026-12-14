@@ -52,7 +52,8 @@ class Printer:
     # notifications ("Error Index") unless the harness names another
     error_index_url = ""
     # The maker's app as UI link choices: [{"menu": Fill in's entry,
-    # "button": the notification button's name, "url"}] (Bambu Handy)
+    # "button": the notification button's name, "url", "default": the
+    # UI link a new printer starts with}] (Bambu Handy)
     app_urls: Tuple[Dict[str, str], ...] = ()
     # Minutes the printer usually spends preparing before it prints
     # (heating, homing, the default calibrations): added to the ETA until
