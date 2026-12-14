@@ -60,6 +60,7 @@
             <div class="nt-section">Add a printer<a class="nt-guide" id="hm-ad-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/install-standalone.md#adding-your-printers" target="_blank" rel="noopener">Guide</a></div>
             <div class="hm-row">
                 <select class="nt-input hm-narrow" id="hm-pick" aria-label="Printer"><option value="manual">Manually enter IP address</option></select>
+                <input class="nt-input hm-narrow" id="hm-range" aria-label="Scanning range" placeholder="192.168.1.0/24" hidden>
                 <button type="button" class="btn btn-secondary" id="hm-scan">Scan</button>
                 <progress id="hm-scanbar" max="100" value="0" hidden></progress>
                 <span class="pr-status" id="hm-scanmsg" role="status"></span>
@@ -406,6 +407,7 @@ function confirmBox(title, text, yesText, extra, green) {
 // ---- printers -----------------------------------------------------------
 async function load() {
     state = await api('/api/printers');
+    if (!scanRange) { scanRange = state.network || ''; fillPick(); }
     if (!EMBED) { el('ver').textContent = 'standalone ' + state.version; nav(); }
     resetSettings();
     render();
@@ -592,8 +594,11 @@ el('hm-add').onclick = async () => {
     render(); dirty();
 };
 // The dropdown: "Manually enter IP address" until a scan finds printers;
-// then "Found printers…" (blue) over the list, manual entry still last
+// then "Found printers…" (blue) over the list, manual entry still last;
+// then "Scanning range: …", which turns into a text box to change it
 let scanned = [];
+let scanRange = '';
+let pickBefore = 'manual';
 const bareHost = u => (u || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
 const taken = f => pending.some(q => bareHost(q.address) === f.address) || state.printers.some(p => bareHost(p.url) === f.address);
 function fillPick() {
@@ -603,6 +608,7 @@ function fillPick() {
           live.map(([f, i]) => `<option value="${i}">${esc(f.hostname || f.address)} (${esc(f.model || (f.login ? 'needs authentication' : f.objects ? 'Klipper printer' : 'Klipper not running: model unknown'))}${f.hostname ? ', ' + esc(f.address) : ''})</option>`).join('') +
           '<option value="manual">Manually enter IP address</option>'
         : '<option value="manual">Manually enter IP address</option>';
+    if (scanRange) el('hm-pick').insertAdjacentHTML('beforeend', `<option value="range">Scanning range: ${esc(scanRange)}</option>`);
     pickChanged(false);
 }
 function pickChanged(user) {
@@ -630,14 +636,46 @@ function pickChanged(user) {
         b.addEventListener('animationend', () => b.classList.remove('pr-flash'), { once: true });
     }
 }
-el('hm-pick').onchange = () => pickChanged(true);
+el('hm-pick').onchange = () => {
+    if (el('hm-pick').value === 'range') {
+        // The range, edited in place of the dropdown
+        el('hm-pick').value = pickBefore;
+        el('hm-pick').hidden = true;
+        const r = el('hm-range');
+        r.value = scanRange;
+        r.hidden = false;
+        r.focus();
+        r.select();
+        return;
+    }
+    pickBefore = el('hm-pick').value;
+    pickChanged(true);
+};
+function rangeDone() {
+    const r = el('hm-range');
+    if (r.hidden) return;
+    const v = r.value.trim();
+    if (v) scanRange = v;
+    r.hidden = true;
+    el('hm-pick').hidden = false;
+    const keep = pickBefore;
+    fillPick();
+    if ([...el('hm-pick').options].some(o => o.value === keep)) { el('hm-pick').value = keep; pickChanged(false); }
+}
+el('hm-range').onblur = rangeDone;
+el('hm-range').onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); rangeDone(); }
+    else if (e.key === 'Escape') { el('hm-range').value = scanRange; rangeDone(); }
+};
+el('hm-scan').onmousedown = () => rangeDone();
 el('hm-scan').onclick = async () => {
+    rangeDone();
     el('hm-scan').disabled = true;
     el('hm-scanmsg').textContent = '';
     el('hm-scanbar').value = 0;
     el('hm-scanbar').hidden = false;
     try {
-        const d = await api('/api/scan', 'POST', {});
+        const d = await api('/api/scan', 'POST', scanRange ? { network: scanRange } : {});
         let j;
         for (;;) {
             j = await api('/api/jobs/' + d.job);
