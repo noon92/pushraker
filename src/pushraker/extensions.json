@@ -9,7 +9,7 @@
     "__init__.py": "bdb13f1c2e5c15ee1467ad428c64ba6396d514b40156aedfab65bf777ba36a16",
     "client.py": "631df0d22aa6e4fbff6e8f900d587eb1bfa8331e4aa7afe711b232629bc42965",
     "diagnostics.py": "22c3e5e08e9ccc93d08b8e7106d9754b0c2e506f4f11b90c73fd048aec8a3da5",
-    "harness.json": "c2db9688831504f12705ac996dcfb3891434b181723c8fc45eeb1ba4a10ed3c1",
+    "harness.json": "e038df9209d8c8225cf50c2505a3db0bb66361a0b0cd085b9b7948e62c642baf",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "moonraker.py": "26ae906cf279ab575616d6f4cc256c649c4ee79a65f6fe3a727ace72b87d5ad8",
     "printer.py": "6083b4bae122c24728d95d2c0b6cc80d7c389c4571aa26013387137acce0c3b0",
@@ -19,13 +19,14 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 185788,
+   "size": 185810,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
-   ]
+   ],
+   "version": "1.0.0"
   },
   {
    "connector": "bambu",
@@ -35,7 +36,7 @@
    ],
    "files": {
     "__init__.py": "61f33b3800e29bff2a20dd358fd52325992776dfdb3f667d08d12ad0b8ab6ebc",
-    "harness.json": "229bcb79297eaf7a6af230d5c7d4f0bbe337e29c6dad004ee11b74ad77dbbee5"
+    "harness.json": "15721cd68212834ff01d5de19958125a84c2479105435d6a7a7c2e8e94fd1975"
    },
    "id": "bambu_a1",
    "kind": "harness",
@@ -56,7 +57,8 @@
     "spool_switch",
     "warning"
    ],
-   "size": 1967
+   "size": 1989,
+   "version": "1.0.0"
   },
   {
    "connector": "bambu",
@@ -67,7 +69,7 @@
    ],
    "files": {
     "__init__.py": "4a5d1f06ddd5b09ace5ec693885dcde73e76065e476eb40979639c86d61e25d5",
-    "harness.json": "255d3ce5639e5ffd3800731a5c3aa123765f771617d75d145390ebffb4f456f7"
+    "harness.json": "399b349193bca0411566bf96f1375c5bf130272bc4f2f35646b95ae6999b0c58"
    },
    "id": "bambu_p1",
    "kind": "harness",
@@ -84,14 +86,15 @@
     "spool_switch",
     "warning"
    ],
-   "size": 1677
+   "size": 1699,
+   "version": "1.0.0"
   },
   {
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
     "__init__.py": "ad9002482933407fd0d6b9882ba4cfe444daf6c2aa690ea962a37c86f9d18dd2",
-    "harness.json": "41eb44beb019b4a803af76bd05d2ca8efabd77cf980cad43b4cf9edd9609645a"
+    "harness.json": "23cda1f992302d61ca43b90660b4567f14841cdeea04227ade41055b8871de8a"
    },
    "id": "creality",
    "kind": "harness",
@@ -107,20 +110,21 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 29857,
+   "size": 29879,
    "standalone_requires": [
     {
      "import": "aiortc",
      "pip": "aiortc>=1.6"
     }
-   ]
+   ],
+   "version": "1.0.0"
   },
   {
    "connector": "moonraker",
    "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
    "files": {
     "__init__.py": "c5d187235e4f38eba82b0e68b5579b7d1a423c4a5050059c0ee508be26ecee35",
-    "harness.json": "aab5fe3f93b6a67eedf8e8bb67a3b56a473e5defc8b62bd0ef4b075cf44b041c"
+    "harness.json": "a89a7074638fb2ba37f8ba3f72ab18c6ec326bd7e1139d3fc7c449537cda0b28"
    },
    "id": "flashforge",
    "kind": "harness",
@@ -141,14 +145,15 @@
    ],
    "name": "Flashforge AD5X / Creator 5",
    "rows": [],
-   "size": 5149
+   "size": 5171,
+   "version": "1.0.0"
   },
   {
    "connector": "moonraker",
    "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
    "files": {
     "__init__.py": "3f2fb0ffd716768020b0f003133328975fc414af8c6db8869515b2b53a0250aa",
-    "harness.json": "dd5cecfd947b2d1f5c11519b7f8d37e9b446d74fadaf5384963a6f91aa505245"
+    "harness.json": "2345db84810f7610e6bee597e94eeceda899d59191d05ae79d7e1c76ee6c23a3"
    },
    "id": "flsun_t1",
    "kind": "harness",
@@ -164,7 +169,8 @@
    ],
    "name": "FLSUN T1",
    "rows": [],
-   "size": 2859
+   "size": 2881,
+   "version": "1.0.0"
   },
   {
    "connector": "moonraker",
@@ -174,7 +180,7 @@
     "api_check.py": "3b8a68d9803c56d8e17453b79d5276e2d20af0c2dbd531c432e385e864169230",
     "client.py": "da5cd407429413f84c94a4a6a9b6256988147563ece9481446823aa33603a98a",
     "diagnostics.py": "c09a7d2f2abe2a5e4441c28eec82482644da94423aff9031cda260653604cc60",
-    "harness.json": "743420e101da1696f822e242e3be5a2a1ce5194bbadcd66f0ed367460c9f01c3",
+    "harness.json": "ecde1495cdf202270033a54416efb72ea0d6f53447527cd901acfa334a723b55",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
     "shim.py": "79660b4bc93097a78626bd564e9e60246ca6086a6c9baefe09693f53a5f951b1"
    },
@@ -182,14 +188,15 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 84788
+   "size": 84810,
+   "version": "1.0.0"
   },
   {
    "connector": "moonraker",
    "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare).",
    "files": {
     "__init__.py": "a3b2ec8062e5e06a2c262a58da04a3f00310a64eb262a5cae63bcf4b633f8309",
-    "harness.json": "b99a5ef6dc5fc793272891a5cc6f55f4baebeb9dbf3c8e4e78768d9ddae6f6a8"
+    "harness.json": "dd97434b431225b0a84b8ab608f229b7fea85205a83e60e850983fd8d0b3551c"
    },
    "id": "qidi",
    "kind": "harness",
@@ -205,7 +212,8 @@
    ],
    "name": "Qidi Q2",
    "rows": [],
-   "size": 1277
+   "size": 1299,
+   "version": "1.0.0"
   },
   {
    "connector": "moonraker",
@@ -216,7 +224,7 @@
    "files": {
     "__init__.py": "ebee1e0ce34c3e11f40e49673cbe6abccebc24063282fe0c5d37b871a4cce12a",
     "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
-    "harness.json": "5a3d3d5760089922cbcd9e3fe0ad44edf3b2effcb98736924eb281e2332f715c"
+    "harness.json": "b30bc9a3e3331765e724996cb5f6899921392cccd472838011c2bd362e52bca8"
    },
    "id": "snapmaker_u1",
    "kind": "harness",
@@ -239,14 +247,15 @@
     "spool_switch",
     "warning"
    ],
-   "size": 91271
+   "size": 91293,
+   "version": "1.0.0"
   },
   {
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
    "docs": "plugins.md#multiace",
    "files": {
     "__init__.py": "9ed2ebbd2be4a6f8f41eca098b0a6abb2087bd67654720e19866d2bdef0cd0ba",
-    "plugin.json": "daf28c4e07913083f0186d551141eba28f89599fc9a7368ba27f1b88cb07e7d2"
+    "plugin.json": "8a91e224e43ed4654fe1390603bb6e4a6bcab38fc885a4c5afa36deb8ec7a225"
    },
    "id": "ace",
    "kind": "plugin",
@@ -257,15 +266,16 @@
    },
    "name": "multiACE",
    "rows": [],
-   "size": 7094,
-   "url": "https://github.com/multiace/multiace"
+   "size": 7116,
+   "url": "https://github.com/multiace/multiace",
+   "version": "1.0.0"
   },
   {
    "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
    "docs": "plugins.md#afc",
    "files": {
     "__init__.py": "399a662078426fc01e2f1546a79a06c70ecaea99da6964d487d67355d1d2c0ec",
-    "plugin.json": "45c23f5d8e1bc83b8a05e109295426cfcb82d3f6faf5171d4da10f93e7610d31"
+    "plugin.json": "ae2b6e8445a8d9ce506bc9ab8bd3dbf5cfa5f163c80b640ef9ffa167db4177b1"
    },
    "id": "afc",
    "kind": "plugin",
@@ -279,15 +289,16 @@
     "filament_change",
     "spool_switch"
    ],
-   "size": 6144,
-   "url": "https://github.com/ArmoredTurtle/AFC-Klipper-Add-On"
+   "size": 6166,
+   "url": "https://github.com/ArmoredTurtle/AFC-Klipper-Add-On",
+   "version": "1.0.0"
   },
   {
    "description": "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high.",
    "docs": "plugins.md#flashforge-vds",
    "files": {
     "__init__.py": "56291d005586f0afc1ca9bc75fc73f76ab76735233b668a10860f3e64e9a18fb",
-    "plugin.json": "1ad0fc4de0977f711a8cc3859b6e4f709e3ddaad97b423848ba2446c7868021e"
+    "plugin.json": "d159bfac69d24d0592f5b629f5763dbc4045e96f424c017352e8b8fa19dc446a"
    },
    "id": "ff_vds",
    "kind": "plugin",
@@ -298,15 +309,16 @@
    },
    "name": "Flashforge VDS",
    "rows": [],
-   "size": 3160,
-   "url": "https://github.com/DIEHARDave/ff-vds"
+   "size": 3182,
+   "url": "https://github.com/DIEHARDave/ff-vds",
+   "version": "1.0.0"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "docs": "plugins.md#happy-hare",
    "files": {
     "__init__.py": "aaff3a7a18626b4a816c452753aab4e1e08ddd9fe3dddb34f9dc28bc3a04c1b7",
-    "plugin.json": "6167f6334997c2c7aeceab49951d743d0aaf8098ed35dc7d5c48bb7ec73d7139"
+    "plugin.json": "918d215a204c02f1323a6cc310a34d4438a447b1fd2911639ff47f80fbd0eb92"
    },
    "id": "happy_hare",
    "kind": "plugin",
@@ -318,15 +330,16 @@
    },
    "name": "Happy Hare",
    "rows": [],
-   "size": 7297,
-   "url": "https://github.com/moggieuk/Happy-Hare"
+   "size": 7319,
+   "url": "https://github.com/moggieuk/Happy-Hare",
+   "version": "1.0.0"
   },
   {
    "description": "pushraker's settings on the printer's screen, for printers with HelixScreen.",
    "docs": "plugins.md#helixscreen",
    "files": {
     "__init__.py": "54914f58e2b00c06ddaaccb7022c977a3b2ac55c167a641f48e98d3762fb5646",
-    "plugin.json": "b84d83dc8d9de3b35b2d18bc063bbecaab7b2ff2f6eb8424507c2b51f2998fd6",
+    "plugin.json": "62232de36f7ae9773bc202658721785b05af7b7419d423309aee6a73f71c5742",
     "screen/main.lua": "481f6fa6c64fd148168faaaf5eccbd6fa15d64a9cc358e817a806ac05b4d02be",
     "screen/manifest.json": "12b5f2799a64b46854b703839f82e1d84c07bb45bcaf2557de5c2a0c44e60e17",
     "screen/ui/pushraker__choose.xml": "3a35e966044a466b26b03fe997f0e23e759dab299f9d17d780b02ec284437a13",
@@ -339,8 +352,9 @@
    "match": {},
    "name": "HelixScreen",
    "rows": [],
-   "size": 23913,
-   "url": "https://github.com/prestonbrown/helixscreen"
+   "size": 23935,
+   "url": "https://github.com/prestonbrown/helixscreen",
+   "version": "1.0.0"
   }
  ],
  "ref": "architecture"
