@@ -113,8 +113,10 @@ When the notification was set off. `{{ event.time }}` is the clock time
 
 `mmu.*`: each MMU (multi-material unit) with its plugin installed:
 multiACE (`ace`), AFC (`afc`), Happy Hare (`happy_hare`). Bambu Lab
-printers need no plugin: their AMS is `ams` (`mmu.ams['0']`), the
-external spool `mmu.ams.external`.
+printers need no plugin: their AMS is `ams` (`mmu.ams['0']`). The spool
+on the printer's own holder isn't an MMU: `printer.external_spool`
+(`.status`, `.material`, `.color`, `.brand`, `.grams`, `.active`), with or
+without an AMS.
 
 - One, by its own identifier: `mmu.happy_hare.unit0`, `mmu.afc.Turtle_1`,
   `mmu.ace['1']`.

@@ -4,6 +4,9 @@
 
 *Preliminary: tested on one A1 mini (firmware 01.03.30), over a VPN.*
 
+Experimental, untested: the A2L (the A1 harness), the P1P and P1S (their
+own harness, the same protocol and camera).
+
 ## Install
 
 Nothing goes on the printer. Pushraker runs on another computer on the
@@ -66,8 +69,8 @@ pre-print calibration complete.
 
 ## Other Bambu Lab printers
 
-The P1P, P1S, X1 and H2 series talk the same way. There's no harness for
-them yet, so they get what every Bambu printer has (the print job, errors,
+The X1 and H2 series talk the same way. There's no harness for them yet,
+so they get what every Bambu printer has (the print job, errors,
 the AMS, why it paused), untested. If you have one, send
 **Pushraker › About › Download diagnostics** from it (see
 [porting guide](../porting-guide.md#bambu-lab)).
