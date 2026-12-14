@@ -261,10 +261,11 @@ async def test_host(bp, tmp):
               and units[0]["name"] == "AMS Lite"
               and [x["number"] for x in units[0]["slots"]][:3] == [1, 2, 3]
               and units[0]["slots"][0]["material"] == "PLA", units)
-        ext = [u for u in units if u["id"] == "external"]
-        check("the external spool as its own unit (mmu.ams.external)",
-              len(ext) == 1 and ext[0]["slot_count"] == 1
-              and ext[0]["name"] == "External spool", ext)
+        ext = (await comp._query({"external_spool": None})).get(
+            "external_spool") or {}
+        check("the external spool as printer.external_spool, not an AMS "
+              "unit", ext.get("status") in ("loaded", "ready", "empty")
+              and not [u for u in units if u["id"] == "external"], ext)
         check("the AMS auto refill setting read (home_flag bit 10)",
               units[0].get("auto_refill") in (True, False), units[0])
         check("idle, with its temperatures, as Klipper objects",
@@ -411,12 +412,16 @@ def main():
           scanmod.parse_announce(b"NOTIFY * HTTP/1.1\r\nNT: upnp:rootdevice"
                                  b"\r\n\r\n") == {})
     from pushraker import printers
-    pr = printers.detect(["bambu", "bambu_model p1s", "extruder"], False)
+    pr = printers.detect(["bambu", "bambu_model x1c", "extruder"], False)
     check("a Bambu model with no harness: what every Bambu has "
           "(no Klipper, AMS, model name)",
           pr.key == "bambu" and pr.klipper is False
-          and pr.model() == "Bambu Lab P1S" and pr.mmu_word == "AMS",
+          and pr.model() == "Bambu Lab X1 Carbon" and pr.mmu_word == "AMS",
           (pr.key, pr.model()))
+    pr = printers.detect(["bambu", "bambu_model p1s"], False)
+    check("the P1S: the P1 harness (experimental), its full AMS",
+          pr.key == "bambu_p1" and pr.ams_name == "AMS"
+          and pr.model() == "Bambu Lab P1S", (pr.key, pr.model()))
     pr = printers.detect(["bambu", "bambu_model a1_mini"], False,
                          harness="bambu")
     check("the generic Bambu Lab connector chosen for an A1 mini: no "

@@ -67,6 +67,26 @@ def _merge(into: Dict[str, Any], new: Dict[str, Any]) -> None:
             into[k] = v
 
 
+
+def _external_spool(t: Dict[str, Any], active: bool) -> Dict[str, Any]:
+    """printer.external_spool: the spool on the printer's holder. Grams
+    left only for Bambu's own (RFID) spools: the printer says 100% for any
+    other."""
+    material = str(t.get("tray_type") or "")
+    try:
+        remain = float(t.get("remain"))
+        weight = float(t.get("tray_weight") or 0)
+    except (TypeError, ValueError):
+        remain, weight = -1., 0.
+    grams = round(remain / 100. * weight) if 0 <= remain <= 100 and \
+        weight > 0 and str(t.get("tag_uid") or "").strip("0") else None
+    return {"status": "loaded" if active else "ready" if material
+            else "empty",
+            "material": material,
+            "color": str(t.get("tray_color") or "")[:6],
+            "brand": str(t.get("tray_sub_brands") or ""),
+            "grams": grams, "active": active}
+
 def _num(v: Any, default: float = 0.) -> float:
     try:
         return float(v)
@@ -680,6 +700,11 @@ class BambuClient:
         }
         out["bambu_model " + (self.family or "unknown")] = {
             "name": self.model_name}
+        # The spool on the printer's own holder, with or without an AMS
+        vt = r.get("vt_tray")
+        if isinstance(vt, dict) and vt:
+            out["external_spool"] = _external_spool(
+                vt, str((r.get("ams") or {}).get("tray_now")) == "254")
         return out
 
     def _push_changes(self) -> None:
