@@ -106,6 +106,9 @@ class BambuClient:
     comes as `username` and the LAN access code as `password` (the
     printer's settings keep them there)."""
 
+    # Which connector this is (its diagnostics.py)
+    CONNECTOR = "bambu"
+
     def __init__(self, url: str, api_key: str = "", session: Any = None,
                  username: str = "", password: str = "",
                  agent: str = "") -> None:

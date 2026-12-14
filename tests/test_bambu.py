@@ -281,6 +281,24 @@ async def test_host(bp, tmp):
         data_, why = await asyncio.get_event_loop().run_in_executor(
             None, comp.printer.snapshot, "camera", {})
         check("the camera picture through the harness", data_ == jpg, why)
+        import importlib
+        diag = importlib.import_module(
+            exmod.REGISTRY.module("bambu").__name__ + ".diagnostics")
+        diag.RECORD = 1.
+        name, data_ = await diag.collect(
+            p.client, {"x": 1}, "test", "A1",
+            lambda fn, *a: asyncio.get_event_loop().run_in_executor(
+                None, fn, *a))
+        import io
+        import zipfile
+        z = zipfile.ZipFile(io.BytesIO(data_))
+        text = "".join(z.read(n).decode() for n in z.namelist())
+        check("diagnostics: state, live messages, the job, no access code "
+              "or full serial",
+              {"README.txt", "state.json", "mqtt.jsonl", "sdcard.txt",
+               "job/Cube.gcode.3mf.json"} <= set(z.namelist())
+              and CODE not in text and SERIAL not in text
+              and name.endswith(".zip"), (name, z.namelist()))
         check("read only: only pushall and get_version were sent",
               {next(iter(b)) for b in printer.requests} <= {"pushing", "info"},
               printer.requests)

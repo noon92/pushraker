@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""Diagnostics for a Bambu Lab printer (Pushraker › About › Download
+diagnostics): what a developer needs to fix a problem or support another
+Bambu model, in one .zip, read over the printer's local API. Nothing on
+the printer is changed.
+
+In it:
+- README.txt: what is in it and what was removed.
+- pushraker.json: what pushraker made of the printer (harness, MMUs,
+  notifications it can't send here), from the component.
+- state.json: everything the printer has reported (its full status), its
+  firmware versions, the jobs seen since pushraker connected.
+- mqtt.jsonl: every message the printer sends during RECORD seconds, with
+  when it came (one full status is asked for at the start).
+- sdcard.txt: the SD card's file list (names and sizes, nothing read).
+- job/: the current or last job's metadata and the object names from its
+  3MF (not its G-code: on request only).
+
+The access code is never in it. The serial number keeps only its first
+three characters (the model); IP addresses are removed."""
+
+from __future__ import annotations
+
+import asyncio
+import datetime
+import io
+import json
+import re
+import time
+import zipfile
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from . import protocol as bp
+
+RECORD = 60.            # seconds of live messages
+
+RX_IP = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+
+
+def _scrub(text: str, serial: str) -> str:
+    text = RX_IP.sub("<ip>", text)
+    if serial:
+        text = text.replace(serial, serial[:3] + "<serial>")
+    return text
+
+
+def _no_ips(x: Any) -> Any:
+    """Bambu also gives addresses as plain numbers, under "ip" keys."""
+    if isinstance(x, dict):
+        return {k: "<ip>" if str(k).lower() in ("ip", "mask", "gateway")
+                else _no_ips(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_no_ips(v) for v in x]
+    return x
+
+
+def _sdcard(host: str, code: str) -> str:
+    f = bp.ftps(host, code)
+    out: List[str] = []
+    try:
+        for d in ("/", "/cache", "/model", "/timelapse"):
+            out.append(f"== {d}")
+            try:
+                f.retrlines("LIST " + d, out.append)
+            except Exception as e:
+                out.append(f"({e})")
+    finally:
+        try:
+            f.quit()
+        except Exception:
+            pass
+    return "\n".join(out)
+
+
+async def collect(client: Any, extra: Dict[str, Any], version: str,
+                  printer: str, run_in_thread: Callable[..., Any],
+                  progress: Optional[Callable[[int], None]] = None,
+                  ) -> Tuple[str, bytes]:
+    """(file name, the .zip), like the Moonraker connector's collect().
+    `client`: the BambuClient."""
+    notes: List[str] = []
+    say = progress or (lambda _p: None)
+    say(2)
+    # Live messages for RECORD seconds, from a full status on
+    msgs: List[Dict[str, Any]] = []
+    original = client._report
+
+    def tap(body: Dict[str, Any]) -> None:
+        msgs.append({"t": round(time.time(), 3), "msg": body})
+        original(body)
+    client._report = tap
+    try:
+        client._pushall()
+        end = time.monotonic() + RECORD
+        while time.monotonic() < end:
+            await asyncio.sleep(1.)
+            say(2 + int(70 * (1 - (end - time.monotonic()) / RECORD)))
+    finally:
+        client._report = original
+    if not client.connected.is_set():
+        notes.append("The printer wasn't connected for (part of) the "
+                     "recording.")
+    try:
+        sd = await run_in_thread(_sdcard, client.host, client.code)
+    except Exception as e:
+        sd = f"(the SD card couldn't be listed: {e})"
+    say(85)
+    now = time.time()
+    state = {"model": client.model_name, "family": client.family,
+             "firmware": client.version, "status": client.raw,
+             "jobs": [j.record(now) for j in client.jobs],
+             "connected": client.connected.is_set(),
+             "last_error": client.last_error}
+    files: Dict[str, str] = {}
+    for name, f in (client.files or {}).items():
+        files[f"job/{name}.json"] = json.dumps(
+            {"name": name, "path": f.get("path"), "size": f.get("size"),
+             "plate": f.get("plate"), "metadata": f.get("meta"),
+             "objects": f.get("objects"), "filaments": f.get("filaments")},
+            indent=1, default=str)
+    serial = client.serial
+
+    def build() -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            def put(n: str, text: str) -> None:
+                z.writestr(n, _scrub(text, serial))
+            put("README.txt", __doc__.split("\n", 2)[2].strip() + "\n\n"
+                + (("Notes:\n" + "\n".join(notes) + "\n") if notes else "")
+                + f"\npushraker {version}, {datetime.datetime.now():%Y-%m-%d %H:%M}\n")
+            put("pushraker.json", json.dumps(extra, indent=1, default=str))
+            put("state.json", json.dumps(_no_ips(state), indent=1,
+                                         default=str))
+            put("mqtt.jsonl", "\n".join(
+                json.dumps(_no_ips(m), default=str) for m in msgs) + "\n")
+            put("sdcard.txt", sd)
+            for n, t in files.items():
+                put(n, t)
+        return buf.getvalue()
+    data = await run_in_thread(build)
+    say(100)
+    safe = re.sub(r"[^A-Za-z0-9_-]+", "-", printer).strip("-") or "printer"
+    return (f"pushraker-diagnostics-{safe}-"
+            f"{datetime.datetime.now():%Y%m%d-%H%M}.zip", data)
