@@ -124,7 +124,7 @@
    "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
    "files": {
     "__init__.py": "c5d187235e4f38eba82b0e68b5579b7d1a423c4a5050059c0ee508be26ecee35",
-    "harness.json": "a89a7074638fb2ba37f8ba3f72ab18c6ec326bd7e1139d3fc7c449537cda0b28"
+    "harness.json": "da24b8cfe6a8c7a7c00b112c2a99f8ca033aa45f4ceeb9138c61626d4107bc27"
    },
    "id": "flashforge",
    "kind": "harness",
@@ -139,13 +139,13 @@
     ]
    },
    "models": [
-    "Flashforge AD5X",
-    "Flashforge Adventurer 5M",
-    "Flashforge Creator 5"
+    "Flashforge AD5X (Zmod, Kiln OS)",
+    "Flashforge Adventurer 5M (Zmod)",
+    "Flashforge Creator 5 (Zmod)"
    ],
    "name": "Flashforge AD5X / Creator 5",
    "rows": [],
-   "size": 5171,
+   "size": 5201,
    "version": "1.0.0"
   },
   {

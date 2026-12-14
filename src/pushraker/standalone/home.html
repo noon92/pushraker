@@ -11,6 +11,7 @@
     .hm-ipline { display: flex; gap: 8px; }
     .hm-ipline .nt-input { flex: 1 1 auto; min-width: 0; }
     .hm-detect { margin: 12px 0 0; }
+    .hm-busy { width: 120px; height: 8px; vertical-align: middle; margin-right: 10px; }
     .hm-found { font-size: 14px; margin-bottom: 8px; }
     .hm-found .hm-exp { color: var(--warn, #e0a030); }
     .hm-bad { color: var(--error); }
@@ -53,7 +54,7 @@
 </head>
 <body>
 <div class="container">
-<h1><span>pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#standalone-off-the-printer" target="_blank" rel="noopener">Guide</a><span id="ver"></span></small></h1>
+<h1><span>pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#standalone-off-the-printer" target="_blank" rel="noopener">Help</a><span id="ver"></span></small></h1>
 <div class="card">
 <div class="nt">
 <div class="tb-shell">
@@ -438,7 +439,7 @@ function resetSettings() {
     el('hm-port').value = state.port;
     el('hm-port').disabled = state.docker;
     el('hm-porttip').dataset.info = state.docker
-        ? 'The port these pages and the incoming webhooks are on. In Docker, set it in your docker run command: the first number of -p 4665:4665.'
+        ? 'The port these pages and the incoming webhooks are on.'
         : 'The port these pages and the incoming webhooks are on.';
     el('hm-pwuse').checked = state.password;
     el('hm-pw').value = '';
@@ -559,12 +560,12 @@ function setKind(kind) {
 }
 function addBambu(address, typed) {
     const serial = el('hm-serial').value.trim().toUpperCase(), code = el('hm-code').value.trim();
-    if (!/^[0-9A-Z]{8,20}$/.test(serial)) return addMsg('✗ Enter the printer\'s serial number');
-    if (!/^\S{4,16}$/.test(code)) return addMsg('✗ Enter the printer\'s access code');
+    if (!/^[0-9A-Z]{8,20}$/.test(serial)) return addMsg('Enter the printer\'s serial number');
+    if (!/^\S{4,16}$/.test(code)) return addMsg('Enter the printer\'s access code');
     const model = BAMBU_MODELS[serial.slice(0, 3)] || 'Bambu Lab printer';
     const name = typed || model;
     if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
-        return addMsg('✗ There\'s already a printer called ' + esc(name) + ': give this one another name');
+        return addMsg('There\'s already a printer called ' + esc(name) + ': give this one another name');
     pending.push({kind: 'bambu', address, serial, access_code: code, name, model, harness: chosenHarness(), macros: false});
     addMsg('');
     for (const id of ['hm-addr', 'hm-name', 'hm-serial', 'hm-code']) el(id).value = '';
@@ -581,7 +582,9 @@ function harnessOptions() {
     const makers = {};
     for (const h of state.harnesses || []) {
         const maker = h.maker || h.name;
-        const models = (h.models && h.models.length ? h.models : [h.name])
+        // A harness with neither models nor experimental ones: its name
+        const models = (h.models && h.models.length ? h.models
+            : (h.experimental || []).length ? [] : [h.name])
             .map(m => [m, false]).concat((h.experimental || []).map(m => [m, true]));
         for (const [m, exp] of models)
             (makers[maker] = makers[maker] || []).push({h, model: m, exp});
@@ -597,6 +600,7 @@ function harnessOptions() {
         return xs.length === 1 ? opt(xs[0], '')
             : `<optgroup label="${esc(mk)}">${xs.map(x => opt(x, mk)).join('')}</optgroup>`;
     }).join('') +
+        '<option disabled></option>' +
         '<option value="moonraker" data-conn="moonraker">None: generic Moonraker connector (Klipper)</option>' +
         '<option value="bambu" data-conn="bambu">None: generic Bambu Lab connector</option>';
 }
@@ -652,14 +656,14 @@ el('hm-addr').addEventListener('input', () => {
 });
 el('hm-test').onclick = async () => {
     const a = el('hm-addr').value.trim();
-    if (!ipOk(a)) return addMsg('✗ Enter the printer\'s IP address, like 192.168.1.50 (add :port if it isn\'t on a usual one)');
+    if (!ipOk(a)) return addMsg('Enter the printer\'s IP address, like 192.168.1.50 (add :port if it isn\'t on a usual one)');
     el('hm-test').disabled = true;
-    addMsg('Testing the connection…', '');
+    addMsg('<progress class="hm-busy"></progress>Testing…', '');
     let r;
     try { r = await api('/api/probe', 'POST', auth()); }
-    catch (e) { el('hm-test').disabled = false; return addMsg('✗ ' + esc(e.message)); }
+    catch (e) { el('hm-test').disabled = false; return addMsg('' + esc(e.message)); }
     el('hm-test').disabled = false;
-    if (!r.found) { showDetected(null); return addMsg('✗ ' + esc(r.error || 'No printer there')); }
+    if (!r.found) { showDetected(null); return addMsg('' + esc(r.error || 'No printer there')); }
     addMsg('');
     if (r.kind === 'bambu') { setKind('bambu'); el('hm-serial').value = r.serial || ''; }
     else setKind('');
@@ -670,12 +674,20 @@ el('hm-test').onclick = async () => {
 // Add printer: checks it answers, then lists it to be added on Save & Apply
 el('hm-add').onclick = async () => {
     const address = el('hm-addr').value.trim(), typed = el('hm-name').value.trim();
+    // One printer, once: not at an address already added or waiting to be
+    // (the same IP and port: Klipper instances on one machine differ by port)
+    // (a typed address without a port matches any port on that machine)
+    const where = u => (u || '').replace(/^\w+:\/\//, '').replace(/\/.*$/, '').toLowerCase().split(':');
+    const [h0, p0] = where(address);
+    const dup = [...state.printers.map(p => [p.name, where(p.url)]), ...pending.map(q => [q.name, where(q.address || q.url)])]
+        .find(([, [h, p]]) => h && h === h0 && (!p || !p0 || p === p0));
+    if (dup) return addMsg('Already added, as ' + esc(dup[0]));
     if (el('hm-kind').value === 'bambu') {
-        if (!/^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(address)) return addMsg('✗ Enter the printer\'s IP address, like 192.168.1.50');
+        if (!/^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(address)) return addMsg('Enter the printer\'s IP address, like 192.168.1.50');
         if (!el('hm-serial').value.trim()) {
             // The serial number from the printer itself
             el('hm-add').disabled = true;
-            addMsg('Checking the printer…', '');
+            addMsg('<progress class="hm-busy"></progress>Checking the printer…', '');
             try {
                 const r = await api('/api/probe', 'POST', {address});
                 if (r.kind === 'bambu') el('hm-serial').value = r.serial;
@@ -685,14 +697,14 @@ el('hm-add').onclick = async () => {
         }
         return addBambu(address, typed);
     }
-    if (!ipOk(address)) return addMsg('✗ Enter the printer\'s IP address, like 192.168.1.50 (add :port if it isn\'t on a usual one)');
+    if (!ipOk(address)) return addMsg('Enter the printer\'s IP address, like 192.168.1.50 (add :port if it isn\'t on a usual one)');
     el('hm-add').disabled = true;
-    addMsg('Checking the printer…', '');
+    addMsg('<progress class="hm-busy"></progress>Checking the printer…', '');
     let r;
     try { r = await api('/api/probe', 'POST', auth()); }
-    catch (e) { el('hm-add').disabled = false; return addMsg('✗ ' + esc(e.message)); }
+    catch (e) { el('hm-add').disabled = false; return addMsg('' + esc(e.message)); }
     el('hm-add').disabled = false;
-    if (!r.found) return addMsg('✗ ' + esc(r.error || 'No printer there'));
+    if (!r.found) return addMsg('' + esc(r.error || 'No printer there'));
     if (r.kind === 'bambu' && !harnessPicked) {
         // A Bambu Lab printer after all: its access code is needed
         setKind('bambu');
@@ -701,10 +713,10 @@ el('hm-add').onclick = async () => {
         el('hm-code').focus();
         return addMsg('This is a ' + esc(r.model || 'Bambu Lab printer') + ': enter its access code, then Add printer', 'warn');
     }
-    if (r.login) { el('hm-auth').open = true; return addMsg('✗ This printer needs authentication: an API key, or a user name and password'); }
+    if (r.login) { el('hm-auth').open = true; return addMsg('This printer needs authentication: an API key, or a user name and password'); }
     const name = typed || r.model || r.hostname || address;
     if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
-        return addMsg('✗ There\'s already a printer called ' + esc(name) + ': give this one another name');
+        return addMsg('There\'s already a printer called ' + esc(name) + ': give this one another name');
     const pick = chosenHarness();
     pending.push(Object.assign(auth(), {name, model: r.model || '', harness: pick, macros: false}));
     addMsg(r.harness || pick ? '' : `No printer harness found for this model. It's added as a plain Klipper printer. <a href="${HARNESS_GUIDE}" target="_blank" rel="noopener">Make a harness</a>`, 'warn');
@@ -728,7 +740,7 @@ const SCAN_MAX_PREFIX = 22;    // as scan.SCAN_MAX_PREFIX (at most 1022 addresse
 let scanned = [];
 let scanRange = '';
 let pickBefore = 'manual';
-const bareHost = u => (u || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
+const bareHost = u => (u || '').replace(/^(https?|bambu):\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
 const taken = f => pending.some(q => bareHost(q.address) === f.address) || state.printers.some(p => bareHost(p.url) === f.address);
 function fillPick() {
     const live = scanned.map((f, i) => [f, i]).filter(([f]) => !taken(f));
@@ -965,14 +977,14 @@ async function apply(say, rep, lines) {
             const d = await api('/api/address', 'POST', {address: el('hm-own-addr').value.trim()});
             state.address = d.address;
             rep('ok', '✓ Address ' + esc(d.address || 'cleared'));
-        } catch (e) { rep('err', '✗ Address: ' + esc(e.message)); }
+        } catch (e) { rep('err', 'Address: ' + esc(e.message)); }
     }
     if (pwChanged) {
         try {
             await api('/api/password', 'POST', {password: pwOn ? pw : ''});
             say(pwOn ? 'Password set' : 'Password off');
             rep('ok', pwOn ? '✓ Password on' : '✓ Password off');
-        } catch (e) { say('!! Password: ' + e.message); rep('err', '✗ Password: ' + esc(e.message)); }
+        } catch (e) { say('!! Password: ' + e.message); rep('err', 'Password: ' + esc(e.message)); }
     }
     for (const id of removing) {
         const p = state.printers.find(x => x.id === id);
@@ -982,7 +994,7 @@ async function apply(say, rep, lines) {
             rep('ok', `✓ ${esc(p.name)} removed` + (d.harness_removed ? ' · harness removed' : ''));
             if (d.left && d.left.length) rep('warn', `⚠️ Still on ${esc(p.name)} (couldn't reach it): ${esc(d.left.join(', '))}`);
             changed = true;
-        } catch (e) { say(`!! ${p.name}: ${e.message}`); rep('err', `✗ ${esc(p.name)} not removed: ${esc(e.message)}`); }
+        } catch (e) { say(`!! ${p.name}: ${e.message}`); rep('err', `${esc(p.name)} not removed: ${esc(e.message)}`); }
     }
     removing = new Set();
     for (const a of pxPending) {
@@ -992,7 +1004,7 @@ async function apply(say, rep, lines) {
             if (window.PushrakerPage && window.PushrakerPage.hxLoad) window.PushrakerPage.hxLoad();
             say(d.done);
             rep('ok', '✓ ' + esc(d.done));
-        } catch (e) { say(`!! ${a.name || a.url}: ${e.message}`); rep('err', `✗ ${esc(a.name || a.url)}: ${esc(e.message)}`); }
+        } catch (e) { say(`!! ${a.name || a.url}: ${e.message}`); rep('err', `${esc(a.name || a.url)}: ${esc(e.message)}`); }
     }
     pxPending = [];
     const failed = [];
@@ -1008,12 +1020,12 @@ async function apply(say, rep, lines) {
             }
             j.lines.forEach(l => say(l));
             (j.result || []).forEach((r, i) => {
-                if (!r.ok) { failed.push(Object.assign(pending[i], {error: r.error})); rep('err', `✗ ${esc(r.name)} not added: ${esc(r.error)}`); return; }
+                if (!r.ok) { failed.push(Object.assign(pending[i], {error: r.error})); rep('err', `${esc(r.name)} not added: ${esc(r.error)}`); return; }
                 changed = true;
                 if (r.macros.startsWith('failed')) rep('warn', `✓ ${esc(r.name)} added · macros not added: ${esc(r.macros.slice(8))} (try again on its General tab)`);
                 else rep('ok', `✓ ${esc(r.name)} added` + (r.macros === 'installed' ? ' · macros added' : r.macros === 'present' ? ' · macros already there' : ['older', 'newer', 'different'].includes(r.macros) ? ` · ${r.macros} macros on the printer, not replaced (General tab)` : ''));
             });
-            if (j.error) rep('err', '✗ ' + esc(j.error));
+            if (j.error) rep('err', '' + esc(j.error));
             // Hardware the new printers have: its plugin, if the user wants it
             for (const r of (j.result || [])) {
                 for (const x of (r.ok && r.plugins) || []) {
@@ -1023,10 +1035,10 @@ async function apply(say, rep, lines) {
                         if (d.error) throw new Error(d.error);
                         say(`Installed the ${x.name} plugin`);
                         rep('ok', `✓ ${esc(x.name)} plugin installed`);
-                    } catch (e) { say(`!! ${x.name}: ${e.message}`); rep('err', `✗ ${esc(x.name)} plugin not installed: ${esc(e.message)}`); }
+                    } catch (e) { say(`!! ${x.name}: ${e.message}`); rep('err', `${esc(x.name)} plugin not installed: ${esc(e.message)}`); }
                 }
             }
-        } catch (e) { say('!! ' + e.message); rep('err', '✗ ' + esc(e.message)); failed.push(...pending); }
+        } catch (e) { say('!! ' + e.message); rep('err', '' + esc(e.message)); failed.push(...pending); }
     }
     pending = failed;
     let moveTo = 0;
@@ -1035,7 +1047,7 @@ async function apply(say, rep, lines) {
             const d = await api('/api/port', 'POST', {port: Number(el('hm-port').value)});
             if (d.moved) { moveTo = d.port; rep('ok', `✓ Port ${d.port}: this page moves there when you close this`); }
             else rep('ok', `✓ Port ${d.port}`);
-        } catch (e) { rep('err', '✗ Port: ' + esc(e.message)); }
+        } catch (e) { rep('err', 'Port: ' + esc(e.message)); }
     }
     return {moveTo, changed};
 }

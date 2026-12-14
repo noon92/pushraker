@@ -88,15 +88,13 @@ def _why(e: BaseException) -> Dict[str, str]:
     s = f"{type(e).__name__}: {e}"
     if isinstance(e, asyncio.TimeoutError):
         return {"error_kind": "timeout",
-                "error": "No answer (timed out): is it on, and the address "
-                         "right?"}
+                "error": "No answer: timed out"}
     if isinstance(e, aiohttp.ClientConnectorError):
         if isinstance(getattr(e, "os_error", None), socket.gaierror):
             return {"error_kind": "not_found",
-                    "error": "That name isn't known on this network: use "
-                             "the printer's IP address"}
+                    "error": "Unknown name: use the IP address"}
         return {"error_kind": "refused",
-                "error": "Connection refused: nothing answering there"}
+                "error": "Connection refused"}
     return {"error_kind": "error", "error": s}
 
 

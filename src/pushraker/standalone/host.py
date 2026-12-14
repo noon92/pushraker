@@ -31,6 +31,7 @@ import json
 import logging
 import os
 import re
+import urllib.parse
 import secrets
 import shutil
 import time
@@ -439,6 +440,15 @@ class Host:
             url = "http://" + url
         if not name:
             raise ValueError("Give the printer a name")
+        # One printer, once: not again at an address already added
+        # (the same IP and port: Klipper instances on one machine differ
+        # by port)
+        def where(u: str) -> str:
+            return urllib.parse.urlsplit(u).netloc.lower()
+        same = next((x for x in self.printers.values()
+                     if where(x.conf["url"]) == where(url)), None)
+        if same is not None:
+            raise ValueError(f"Already added, as {same.display_name()}")
         if harness and not extensions.REGISTRY.manifest(harness):
             raise ValueError(f"No harness {harness!r}")
         await self.ensure_connector(name=kind or CONNECTOR)
@@ -590,6 +600,7 @@ class Host:
         r.add_post("/api/selfupdate", self.h_selfupdate)
         r.add_post("/api/test", self.h_test)
         r.add_post("/api/printers/{pid}/address", self.h_address)
+        r.add_post("/api/printers/{pid}/harness", self.h_harness)
         r.add_post("/api/port", self.h_port)
         r.add_post("/api/address", self.h_own_address)
         r.add_post("/api/probe", self.h_probe)
@@ -717,6 +728,37 @@ class Host:
                for i, m in list(reg.catalog.items()) + list(third.items())
                if m.get("kind") == "harness" and not is_connector(i)]
         return sorted(out, key=lambda h: h["name"].lower())
+
+    async def h_harness(self, request: web.Request) -> web.Response:
+        """A printer's harness changed after it was added (its General tab,
+        on Save & Apply): "" detects it again; its connector stays. The
+        harness is downloaded if needed, then the printer reconnected, its
+        settings unchanged."""
+        p = self._printer(request)
+        body = await request.json()
+        harness = str(body.get("harness") or "")
+        conn = p.conf.get("connector") or CONNECTOR
+        reg = extensions.REGISTRY
+        if harness and harness != conn:
+            man = reg.manifest(harness)
+            if not man or man.get("kind") != "harness" or \
+                    (man.get("connector") or CONNECTOR) != conn:
+                return web.json_response({"error": {"message": (
+                    f"No {conn} harness {harness!r}")}}, status=400)
+            if harness in reg.catalog and not reg.installed(harness):
+                lines: List[str] = []
+                await asyncio.get_event_loop().run_in_executor(
+                    lowprio.POOL, reg.install, harness, lines)
+        if harness:
+            p.conf["harness"] = harness
+        else:
+            p.conf.pop("harness", None)
+        self.save()
+        await p.close()
+        self.printers.pop(p.id, None)
+        self._add(p.conf)
+        return web.json_response({"harness": harness,
+                                  "line": harness_line(harness, conn)})
 
     async def h_address(self, request: web.Request) -> web.Response:
         """A printer's new address (its General tab, next to the name): it
@@ -1466,11 +1508,16 @@ class Host:
         def js(v: Any) -> str:
             return json.dumps(v).replace("</", "<\\/")
         boot = "<script>window.PUSHRAKER_BASE=%s;window.PUSHRAKER_PRINTER=%s;"\
-               "window.PUSHRAKER_PRINTERS=%s;</script>" % (
+               "window.PUSHRAKER_PRINTERS=%s;window.PUSHRAKER_HARNESSES=%s;"\
+               "</script>" % (
                    js(f"/p/{p.id}"), js(p.id),
                    js([{"id": x.id, "name": x.display_name(),
-                        "address": scan.address_of(x.conf["url"])}
-                       for x in self.printers.values()]))
+                        "address": scan.address_of(x.conf["url"]),
+                        # The harness chosen when added ("": detected)
+                        "harness": x.conf.get("harness") or "",
+                        "connector": x.conf.get("connector") or CONNECTOR}
+                       for x in self.printers.values()]),
+                   js(self.harnesses()))
         boot += "<script>window.PUSHRAKER_EMBED=true;</script>"
         page = page.replace("</head>", boot + _HOME_STYLE + "</head>", 1) \
             if "</head>" in page else boot + page
