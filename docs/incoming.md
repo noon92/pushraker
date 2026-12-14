@@ -11,6 +11,9 @@ webhook's name.
 
 ## From G-code and macros
 
+Klipper printers only. Bambu Lab printers have no console pushraker can
+read: use an incoming webhook.
+
 ```
 RESPOND PREFIX=notify MSG="Print ejection complete || Ejected {printer.print_stats.filename}"
 RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied || max"

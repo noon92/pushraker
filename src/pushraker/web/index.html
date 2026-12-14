@@ -4258,6 +4258,8 @@
         el('nt-mainsail-link').closest('.nt-field').style.display = klipper ? '' : 'none';
         el('nt-console').closest('.nt-field').style.display = klipper ? '' : 'none';
         if (!klipper) { el('mx-wrap').style.display = 'none'; el('hx-wrap').style.display = 'none'; }
+        // No console to send from (Bambu Lab): webhooks only
+        el('nt-ext-gcode').closest('label').style.display = klipper ? '' : 'none';
         el('nt-name').placeholder = data.meta.default_name || 'Printer';
         el('nt-name-info').dataset.info = `Shown by default in every title, e.g. "✅ ${data.name || data.meta.default_name || 'Printer'} complete".`;
         setUiLink(data.printer_url);

@@ -25,7 +25,8 @@ Each printer's page:
 | Pre-print calibrations finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² |
 | Bed cooled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Manual calibrations | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ²¹ |
-| Incoming (external) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³ |
+| Incoming webhooks | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| From G-code and macros | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ³ |
 | **Filament** | | | | | | | |
 | Not enough filament, spool running low (Spoolman) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
 | Filament loaded / unloaded | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ➖ |
@@ -53,7 +54,7 @@ Each printer's page:
 
 ¹ With layer information from the slicer (`SET_PRINT_STATS_INFO`).  
 ² In progress.  
-³ Incoming webhooks only.  
+³ A Bambu printer has no console pushraker can read. Incoming webhooks work.  
 ⁴ With AFC.  
 ⁵ With an AMS.  
 ⁶ With multiACE.  

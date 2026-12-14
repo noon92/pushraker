@@ -154,7 +154,8 @@ extruders.current.filament.material == "TPU"
 "Probe" in event.message
 ```
 
-**From G-code or a macro**, whatever its condition:
+**From G-code or a macro**, whatever its condition (Klipper printers; on
+a Bambu Lab printer, an [incoming webhook](incoming.md#incoming-webhooks)):
 
 ```
 RESPOND PREFIX=notify_custom MSG=pushraker.bed_cool

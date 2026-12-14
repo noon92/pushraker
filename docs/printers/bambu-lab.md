@@ -63,7 +63,8 @@ Without it, the picture is taken after the printer parks.
   needs pushraker's address set under **Pushraker › General**, and to be
   reachable there), a **Custom URL**, or **None**.
 
-Not on Bambu printers: macros, the Klipper console, the Mainsail link,
+Not on Bambu printers: macros, the Klipper console, notifications from
+G-code and macros (incoming webhooks work), the Mainsail link,
 HelixScreen, power loss recovery. Not yet: pre-print calibration
 complete.
 
