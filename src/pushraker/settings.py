@@ -137,11 +137,11 @@ ROWS = [
     # per boot), and ready again after a Klipper restart (off by default:
     # every RESTART and FIRMWARE_RESTART sends it)
     ("printer_on", "Printer on", "🟢", False, "high", None, "printer", False),
-    ("klipper_restart", "Klipper restarted", "🔄", False, "default", None,
-     "printer", False),
     # Standalone: the printer answering again after this pushraker couldn't
     # reach it for at least reconnect_minutes (off by default)
     ("reconnected", "Connection restored", "🔗", False, "default", None,
+     "printer", False),
+    ("klipper_restart", "Klipper restarted", "🔄", False, "default", None,
      "printer", False),
     # Moonraker's update manager, checked at update_times on update_days:
     # what has an update (off by default; the webhook only gets it when
