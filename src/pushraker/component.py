@@ -1751,6 +1751,7 @@ class PushNotifications:
                           rows_unavailable=self.printer.rows_unavailable,
                           app_urls=list(getattr(self.printer, "app_urls",
                                                 None) or []),
+                          bridge_url=self._bridge_url(),
                           rows_missing=self.printer.missing_rows()
                           | self._missing_services(),
                           ntfy_token=ntfy is None or ntfy.apprise_has_token(),
@@ -1999,6 +2000,11 @@ class PushNotifications:
         # The maker's app, offered by the UI link's Fill in
         out["meta"]["app_urls"] = list(getattr(self.printer, "app_urls",
                                                None) or [])
+        # pushraker's live view: whether there is one here, and its address
+        # ("" when the pushraker address isn't set yet)
+        client = getattr(self.server, "client", None)
+        out["meta"]["bridge"] = not self._on_printer and hasattr(client, "live")
+        out["meta"]["bridge_url"] = self._bridge_url()
         # Off the printer: the printer's own address, for Fill in (this
         # page's address is the machine pushraker runs on, not the printer)
         out["meta"]["printer_host"] = "" if self._on_printer else self._host
@@ -8597,6 +8603,14 @@ class PushNotifications:
         if self._on_printer:
             out.add("reconnected")
         return out
+
+    def _bridge_url(self) -> str:
+        """pushraker's live view of this printer's camera (standalone, a
+        connector with one: Bambu Lab's), "" when the pushraker address
+        isn't set."""
+        client = getattr(self.server, "client", None)
+        base = self.page_url() if not self._on_printer else ""
+        return base + "live" if base and hasattr(client, "live") else ""
 
     async def _on_reconnected(self, seconds: float = 0., *_a: Any) -> None:
         """Connection restored: the printer answers again after this

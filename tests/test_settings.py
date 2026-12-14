@@ -770,6 +770,30 @@ def run_installer_tests():
             check(f"refused as a UI link: {url}", False)
         except st.ConfigError:
             check(f"refused as a UI link: {url}", True)
+    # The Live Camera link: pushraker's live view, an address, or none
+    env_b = st.Env(bridge_url="http://192.168.1.20:4665/p/a1/live",
+                   app_urls=app_env.app_urls)
+    v = st.validate(dict(enabled=True, provider="telegram",
+                         secret="12345:" + "A" * 35, telegram_chat="1",
+                         printer_url=handy, live_camera="bridge"),
+                    fresh(), ENV)
+    check("Live Camera: pushraker's live view next to the Handy app button",
+          st.links(v, "complete", env_b) == [
+              ("Handy app", handy),
+              ("Live Camera", "http://192.168.1.20:4665/p/a1/live")],
+          st.links(v, "complete", env_b))
+    check("...none while pushraker's address isn't set",
+          st.links(v, "complete", app_env) == [("Handy app", handy)],
+          st.links(v, "complete", app_env))
+    v2 = st.validate(dict(v, live_camera="http://cam.lan:8080/"), v, ENV)
+    check("...or an address of your own",
+          ("Live Camera", "http://cam.lan:8080/") in
+          st.links(v2, "complete", env_b))
+    try:
+        st.validate(dict(v, live_camera="javascript://x"), v, ENV)
+        check("a Live Camera link that isn't an address is refused", False)
+    except st.ConfigError:
+        check("a Live Camera link that isn't an address is refused", True)
     # 0.1.x installed [push_notifications] and push_notifications.py
     import contextlib
     import io as _io

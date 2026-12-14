@@ -226,6 +226,24 @@ def snapshot(host: str, code: str, timeout: float = 15.) -> bytes:
     raise ValueError("no complete picture from the camera")
 
 
+def frames(host: str, code: str, stop: Any, timeout: float = 15.) -> Any:
+    """The camera's pictures as they come (port 6000: a JPEG at a time,
+    about one a second on an A1 mini), until stop() is true. Blocking: in
+    a thread. Raises with the reason when the camera can't be read."""
+    login = struct.pack("<IIII", 0x40, 0x3000, 0, 0) + \
+        USER.encode().ljust(32, b"\0") + code.encode().ljust(32, b"\0")
+    with socket.create_connection((host, CAMERA_PORT), timeout=timeout) as raw:
+        with tls().wrap_socket(raw, server_hostname=host) as s:
+            s.sendall(login)
+            while not stop():
+                size = struct.unpack("<I", _read(s, 16)[:4])[0]
+                if not 0 < size < 16 * 1024 * 1024:
+                    raise ValueError(f"not a camera stream (frame of {size} bytes)")
+                jpg = _read(s, size)
+                if jpg[:2] == b"\xff\xd8" and jpg[-2:] == b"\xff\xd9":
+                    yield jpg
+
+
 # ---- SD card (implicit FTPS) ------------------------------------------------
 
 class _FTPS(ftplib.FTP_TLS):
