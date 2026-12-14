@@ -3502,8 +3502,28 @@
 
     // The warnings follow the field once it's left (or filled in), not
     // while typing
+    // The UI link field: an address to type, or the maker's app (Bambu
+    // Handy) shown by its name, not editable; the link itself is kept
+    // aside and saved
+    function setUiLink(url) {
+        const f = el('nt-printer-url');
+        const app = (((state && state.meta) || {}).app_urls || []).find(a => a.url === url);
+        if (app) {
+            f.value = app.menu || 'App';
+            f.readOnly = true;
+            f.dataset.app = url;
+        } else {
+            f.value = url || '';
+            f.readOnly = false;
+            delete f.dataset.app;
+        }
+    }
+    function uiLink() {
+        const f = el('nt-printer-url');
+        return f.dataset.app || f.value.trim();
+    }
     function updatePrinterUrl() {
-        const url = el('nt-printer-url').value.trim();
+        const url = uiLink();
         el('nt-local-warn').style.display = url && /^https?:/.test(url) && isLanOnly(url) ? '' : 'none';
         // As the destinations that are on show them: buttons (ntfy), links
         // in the text, or Pushover's one link
@@ -3644,12 +3664,12 @@
         menu.querySelectorAll('button').forEach(b => b.onclick = () => {
             const f = el('nt-printer-url');
             if (b.dataset.i === 'custom') {
-                if (!/^https?:/.test(f.value)) f.value = 'http://';
+                if (!/^https?:/.test(uiLink())) setUiLink('http://');
                 closeFill();
                 f.focus();
                 return;
             }
-            f.value = b.dataset.i === 'clear' ? '' : choices[+b.dataset.i].url;
+            setUiLink(b.dataset.i === 'clear' ? '' : choices[+b.dataset.i].url);
             closeFill();
             updatePrinterUrl();
         });
@@ -4136,7 +4156,7 @@
         if (!klipper) { el('mx-wrap').style.display = 'none'; el('hx-wrap').style.display = 'none'; }
         el('nt-name').placeholder = data.meta.default_name || 'Printer';
         el('nt-name-info').dataset.info = `Shown by default in every title, e.g. "✅ ${data.name || data.meta.default_name || 'Printer'} complete".`;
-        el('nt-printer-url').value = data.printer_url;
+        setUiLink(data.printer_url);
         // pushraker.conf has a setting that can't be used: what is (not)
         // being sent, which setting, what it must be; outlined in red
         const pb = data.meta.stored_problem || { message: data.meta.stored_error || '' };
@@ -4218,9 +4238,9 @@
         // (a printer whose maker's app is its UI: the app's default link)
         const appDefault = ((data.meta && data.meta.app_urls) || []).find(a => a.default);
         if ((firstSetup || otherModel) && !data.printer_url && appDefault) {
-            el('nt-printer-url').value = appDefault.url;
+            setUiLink(appDefault.url);
         } else if ((firstSetup || otherModel) && !data.printer_url && !(data.meta && data.meta.klipper === false) && ownAddress()) {
-            el('nt-printer-url').value = ownAddress();
+            setUiLink(ownAddress());
         }
         updatePrinterUrl();
         el('nt-server').oninput = updatePublicWarning;
@@ -4352,7 +4372,7 @@
             ...(el('nt-addr-field').style.display !== 'none' ? { _address: el('nt-addr').value.trim() } : {}),
             name: el('nt-name').value.trim() || state.meta.default_name || 'Printer',
             camera: el('nt-camera').value,
-            printer_url: el('nt-printer-url').value.trim(),
+            printer_url: uiLink(),
             // A row this printer doesn't show has no inputs: its settings
             // stay as they are (e.g. filament change on a printer without
             // the U1's feeders)
