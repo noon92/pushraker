@@ -81,17 +81,17 @@
                 <span class="pr-status" id="hm-scanmsg" role="status"></span>
             </div>
             <div class="nt-grid" style="margin:12px 0 0">
-                <div class="nt-field"><label for="hm-addr">IP address</label><div class="hm-ipline"><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-test" disabled>Test connection</button></div></div>
+                <div class="nt-field"><label for="hm-addr">IP address</label><div class="hm-ipline"><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-test" disabled>Test</button></div></div>
                 <div class="nt-field"><label for="hm-kind">Protocol</label><select class="nt-input" id="hm-kind"><option value="">Moonraker</option><option value="bambu">Bambu Lab</option></select></div>
                 <div class="nt-field"><label for="hm-name">Name <button type="button" class="nt-i pr-info" data-info="How pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label><input class="nt-input" id="hm-name" placeholder="U1 Martha" style="font-family:inherit"></div>
             </div>
             <div class="hm-detect" id="hm-detect" style="display:none">
                 <div class="hm-found" id="hm-found"></div>
-                <div class="nt-field hm-narrow"><label for="hm-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What pushraker knows about this model. Detected: the one for the printer found. Any other can be chosen, or none: the generic connector." aria-label="About">?</button></label><select class="nt-input" id="hm-harness"></select></div>
+                <div class="nt-field hm-narrow"><label for="hm-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What pushraker knows about this model: the one detected, any other, or none (the generic connector)." aria-label="About">?</button></label><select class="nt-input" id="hm-harness"></select></div>
             </div>
             <div class="nt-grid" id="hm-bambu" style="margin:12px 0 0;display:none">
                 <div class="nt-field"><label for="hm-serial">Serial number <button type="button" class="nt-i pr-info" data-info="Filled in from the printer when it's found. Otherwise: on the printer's screen (Settings › Device), its label, or Bambu Studio's device list." aria-label="About">?</button></label><input class="nt-input" id="hm-serial" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
-                <div class="nt-field"><label for="hm-code">Access code <button type="button" class="nt-i pr-info" data-info="On the printer's screen: Settings › Network." aria-label="About">?</button></label><input class="nt-input" id="hm-code" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
+                <div class="nt-field"><label for="hm-code">Access code <button type="button" class="nt-i pr-info" data-info="On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1). Pushraker only reads the printer: it never sends it commands." aria-label="About">?</button></label><input class="nt-input" id="hm-code" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
             </div>
             <details class="hm-auth" id="hm-auth"><summary>Authentication</summary>
                 <div class="nt-grid" style="margin:10px 0 0">
@@ -571,28 +571,62 @@ function addBambu(address, typed) {
     fillPick();
     render(); dirty();
 }
-// Test connection and the harness: what's at the address, and which
-// harness to use (detected, any other of the same protocol, or none)
+// Test and the harness: what's at the address, and which harness to use:
+// any harness, whatever was detected (a guess can be wrong), or none
 let detected = null;          // the probe's result for the address shown
+let harnessPicked = false;    // the user chose one
+// Every model any harness covers, by maker: a maker with one model is one
+// line ("Snapmaker U1"); with more, its name over its models, indented
+function harnessOptions() {
+    const makers = {};
+    for (const h of state.harnesses || []) {
+        const maker = h.maker || h.name;
+        const models = (h.models && h.models.length ? h.models : [h.name])
+            .map(m => [m, false]).concat((h.experimental || []).map(m => [m, true]));
+        for (const [m, exp] of models)
+            (makers[maker] = makers[maker] || []).push({h, model: m, exp});
+    }
+    const label = (x, short) => {
+        let t = short && x.model.startsWith(short + ' ') ? x.model.slice(short.length + 1) : x.model;
+        return t + (x.exp ? ' [experimental]' : '') + (x.h.third_party ? ' · third-party' : '');
+    };
+    const opt = (x, short) => `<option value="${esc(x.h.id)}" data-model="${esc(x.model)}" data-conn="${esc(x.h.connector || 'moonraker')}">${esc(label(x, short))}</option>`;
+    return Object.keys(makers).sort((a, b) => a.localeCompare(b)).map(mk => {
+        const xs = makers[mk].sort((a, b) => a.model.localeCompare(b.model));
+        return xs.length === 1 ? opt(xs[0], '')
+            : `<optgroup label="${esc(mk)}">${xs.map(x => opt(x, mk)).join('')}</optgroup>`;
+    }).join('') +
+        '<option value="moonraker" data-conn="moonraker">None: generic Moonraker connector</option>' +
+        '<option value="bambu" data-conn="bambu">None: generic Bambu Lab connector</option>';
+}
 function showDetected(r) {
     detected = r;
+    harnessPicked = false;
     const box = el('hm-detect');
     if (!r || !r.found) { box.style.display = 'none'; return; }
     const bambu = r.kind === 'bambu';
-    const conn = bambu ? 'bambu' : 'moonraker';
-    const list = (state.harnesses || []).filter(h => (h.connector || 'moonraker') === conn);
-    const found = list.find(h => h.id === r.harness);
+    const found = (state.harnesses || []).find(h => h.id === r.harness);
     const exp = found && (found.experimental || []).some(m => m === r.model);
     el('hm-found').innerHTML = r.model
-        ? `Detected: <b>${esc(r.model)}</b>` + (exp ? ' <span class="hm-exp">(experimental harness)</span>' : '')
+        ? `Detected: <b>${esc(r.model)}</b>` + (exp ? ' <span class="hm-exp">[experimental]</span>' : '')
         : `Found a ${bambu ? 'Bambu Lab' : 'Klipper'} printer; model not recognised`;
-    const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
-    el('hm-harness').innerHTML =
-        opt('', found ? `Detected: ${found.name}` : `Detected: none (generic ${bambu ? 'Bambu Lab' : 'Moonraker'} connector)`) +
-        list.map(h => opt(h.id, h.name + ((h.experimental || []).length ? ` (experimental: ${h.experimental.join(', ')})` : '') + (h.third_party ? ' · third-party' : ''))).join('') +
-        opt(conn, `None: generic ${bambu ? 'Bambu Lab' : 'Moonraker'} connector`);
+    const sel = el('hm-harness');
+    sel.innerHTML = harnessOptions();
+    // The detected model's line, else its harness's, else none
+    const opts = [...sel.options];
+    const pick = opts.find(o => found && o.value === found.id && o.dataset.model === r.model)
+        || opts.find(o => found && o.value === found.id)
+        || opts.find(o => o.value === (bambu ? 'bambu' : 'moonraker'));
+    sel.value = pick.value;
+    pick.selected = true;
     box.style.display = '';
 }
+// Another harness: its protocol (Moonraker or Bambu Lab) goes with it
+el('hm-harness').onchange = () => {
+    harnessPicked = true;
+    const o = el('hm-harness').selectedOptions[0];
+    setKind(o && o.dataset.conn === 'bambu' ? 'bambu' : '');
+};
 const chosenHarness = () => detected && el('hm-detect').style.display !== 'none' ? el('hm-harness').value : '';
 let lastValid = '';
 el('hm-addr').addEventListener('input', () => {
@@ -646,7 +680,7 @@ el('hm-add').onclick = async () => {
     catch (e) { el('hm-add').disabled = false; return addMsg('✗ ' + esc(e.message)); }
     el('hm-add').disabled = false;
     if (!r.found) return addMsg('✗ ' + esc(r.error || 'No printer there'));
-    if (r.kind === 'bambu') {
+    if (r.kind === 'bambu' && !harnessPicked) {
         // A Bambu Lab printer after all: its access code is needed
         setKind('bambu');
         el('hm-serial').value = r.serial || '';
