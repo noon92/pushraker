@@ -217,7 +217,7 @@ def run_webpage_tests():
           and open(log).read().split() == ["test", "reload", "test",
                                            "reload"], out.getvalue())
 
-    # The page: its own server isn't offered as the Printer URL
+    # The page: its own server isn't offered as the UI link
     page = open(os.path.join(ROOT, "src", "pushraker", "web", "index.html"),
                 encoding="utf-8").read()
     check("page: meta.page_port read; its own server treated like "

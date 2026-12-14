@@ -1451,7 +1451,7 @@ class Host:
 
     async def h_system_info(self, request: web.Request) -> web.Response:
         """The printer's own system info (its network interfaces, for the
-        page's Printer URL Fill in: wlan0, eth0, tailscale0)."""
+        page's UI link Fill in: wlan0, eth0, tailscale0)."""
         p = self._printer(request)
         try:
             res = await p.client.http_json("GET", "/machine/system_info")

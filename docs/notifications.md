@@ -243,7 +243,7 @@ by default.
 - **No picture?** The notification still goes out, and its last line says
   why.
 - **Links:** **Web UI** and **Live Camera** (with a
-  [Printer URL](guide.md#printer-url)), and **Error Index** on faults.
+  [UI link](guide.md#ui-link)), and **Error Index** on faults.
 - **Retries:** after 6, 10 and 30 seconds, then given up. The last try is
   sent without the picture.
 - **Long messages** are split to fit the service, never mid-toolhead.

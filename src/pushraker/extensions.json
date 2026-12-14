@@ -12,14 +12,14 @@
     "harness.json": "c2db9688831504f12705ac996dcfb3891434b181723c8fc45eeb1ba4a10ed3c1",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "moonraker.py": "26ae906cf279ab575616d6f4cc256c649c4ee79a65f6fe3a727ace72b87d5ad8",
-    "printer.py": "629f9589c2c68911c52b94044b02bca35ed53022091a3f9f6f4f9a3acfdc6bf6",
+    "printer.py": "b2c5f18128e86d8a53f28ab2d83eb3edf22b151868ae59b0d2200855d9d03ff2",
     "protocol.py": "4b930d9656bfd8a43e11438a05d6efd51943bdb83f7d64e6af1e23d23cb32901"
    },
    "id": "bambu",
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 178259,
+   "size": 178255,
    "standalone_requires": [
     {
      "import": "paho",
@@ -53,7 +53,7 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "0d46223f09bafffc009eea18544c0d6506d58659db85e5a5b28b4a1b3e2d3989",
+    "__init__.py": "ad9002482933407fd0d6b9882ba4cfe444daf6c2aa690ea962a37c86f9d18dd2",
     "harness.json": "9280d9362bde428da395075129a83e0d3f2eed0f213220b1bec9f4f5f40406cd"
    },
    "id": "creality",
@@ -66,7 +66,7 @@
    },
    "name": "Creality Hi",
    "rows": [],
-   "size": 29801,
+   "size": 29797,
    "standalone_requires": [
     {
      "import": "aiortc",

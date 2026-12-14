@@ -28,7 +28,7 @@ JPEG = b"\xff\xd8\xff"
 PNG = b"\x89PNG\r\n\x1a\n"
 
 # (name, snapshot URL, stream for the notification's Live Camera link): a
-# stream ":<port>/path" is that port on the Printer URL's host. One camera
+# stream ":<port>/path" is that port on the UI link's host. One camera
 # per name: the second 8080 address is only tried when the first didn't
 # answer (camera-streamer/ustreamer without the ?action= layer), and
 # nginx's /webcam/ is crowsnest's and KIAUH's proxy for port 8080, so it
@@ -175,7 +175,7 @@ def local_url(url: str, printer: str = "127.0.0.1") -> str:
                                     p.fragment))
 
 
-# The printer's web pages, for the page's Printer URL "Fill in" when the
+# The printer's web pages, for the page's UI link "Fill in" when the
 # page is served by Moonraker itself (its port is the API's, wrong for the
 # Web UI button): the ports web UIs usually listen on (Fluidd and Mainsail
 # on 80; KIAUH's and Creality's second UIs on 4408/4409; 81, 8080, 8888

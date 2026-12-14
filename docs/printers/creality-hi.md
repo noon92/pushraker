@@ -49,9 +49,9 @@ temperature.
 
 ## Good to know
 
-- **Camera:** the Hi's own, chosen by default. With a Printer URL set,
+- **Camera:** the Hi's own, chosen by default. With a UI link set,
   notifications link to its live view.
-- **Printer URL:** Fluidd's address, `http://<the Hi's IP>:4408/`, filled
+- **UI link:** Fluidd's address, `http://<the Hi's IP>:4408/`, filled
   in for you.
 - **Layers** come from Creality's own count.
 - **Model preview and time left** are read from the file, for Creality

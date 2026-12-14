@@ -26,7 +26,7 @@ class BambuPrinter(Printer):
     # No touchscreen calibrations, toolhead map, power-loss record or
     # per-toolhead preprint flags pushraker reads (yet); coded warnings
     # do exist (HMS)
-    # Bambu Handy as the Printer URL (Fill in): Android opens the app, or
+    # Bambu Handy as the UI link (Fill in): Android opens the app, or
     # its Play Store page; iOS has no known link
     app_url = {"menu": "Handy app (Android only)", "button": "Handy app",
                "url": "intent://#Intent;package=bbl.intl.bambulab.com;end"}

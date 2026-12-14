@@ -1544,7 +1544,7 @@ class PushNotifications:
         self._bad_webcams: Set[str] = set()
         self._bed_watching = False
         # The printer's web pages (pushraker.discover.web_pages), for the
-        # page's Printer URL "Fill in"; found at Klippy ready
+        # page's UI link "Fill in"; found at Klippy ready
         self._web_pages: List[Dict[str, Any]] = []
         self._status_seen = True     # logged after each Klippy ready
         # Per-job state
@@ -1970,7 +1970,7 @@ class PushNotifications:
         return out
 
     def _page_meta(self, out: Dict[str, Any]) -> None:
-        """For the page's Printer URL: the printer profile's web page
+        """For the page's UI link: the printer profile's web page
         (Printer.web_page) and the web pages found on the machine."""
         tpl = str(getattr(self.printer, "web_page", "") or "")
         out["meta"]["web_page"] = {
@@ -1980,13 +1980,13 @@ class PushNotifications:
         out["meta"]["web_pages"] = [p for p in self._web_pages
                                     if p.get("port") != self._page_port()]
         # The page's own nginx server (python -m pushraker install
-        # --page-port): not a web UI, so not the Printer URL
+        # --page-port): not a web UI, so not the UI link
         out["meta"]["page_port"] = self._page_port()
         # Klipper's own things (macros, its console, Mainsail, HelixScreen):
         # not on a printer of another kind (Bambu Lab)
         out["meta"]["klipper"] = bool(getattr(self.printer, "klipper", True))
         out["meta"]["mmu_word"] = str(getattr(self.printer, "mmu_word", "MMU"))
-        # The maker's app, offered by the Printer URL's Fill in
+        # The maker's app, offered by the UI link's Fill in
         out["meta"]["app_url"] = dict(getattr(self.printer, "app_url",
                                               None) or {}) or None
         # Off the printer: the printer's own address, for Fill in (this
@@ -2579,7 +2579,7 @@ class PushNotifications:
         out = cfgmod.public_view(s, self.env, self._busy(), __version__)
         out["meta"]["sending"] = (await self._view())["meta"]["sending"]
         self._page_meta(out)
-        # Another model's backup and no Printer URL here: the page fills in
+        # Another model's backup and no UI link here: the page fills in
         # this printer's own web page (Printer.web_page)
         out["meta"]["other_model"] = bool(cfgmod.other_model(
             backup, self.printer.model(self._hostname)))
@@ -2588,7 +2588,7 @@ class PushNotifications:
     def _restore_clean(self, data: Dict[str, Any],
                        other: bool) -> Dict[str, Any]:
         """A backup's settings made to fit here: cameras this printer
-        doesn't have, and another model's Printer URL, stay as here."""
+        doesn't have, and another model's UI link, stay as here."""
         # Cameras this printer doesn't have (the backup is from another
         # one): the camera chosen here stays, default and per row
         cams = set(self.env.cameras)
@@ -2609,7 +2609,7 @@ class PushNotifications:
                 mine = here_tpl.get(key) if isinstance(
                     here_tpl.get(key), dict) else {}
                 tpl["camera"] = mine.get("camera", "")
-        # Another printer model's backup: its Printer URL is that
+        # Another printer model's backup: its UI link is that
         # printer's address; the one here stays (same model: restored)
         if other:
             data["printer_url"] = self.settings.get("printer_url", "")

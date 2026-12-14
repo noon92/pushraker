@@ -51,7 +51,7 @@ class Printer:
     # The printer maker's page of error codes, linked from fault
     # notifications ("Error Index") unless the harness names another
     error_index_url = ""
-    # The maker's app as a Printer URL choice: {"menu": Fill in's entry,
+    # The maker's app as a UI link choice: {"menu": Fill in's entry,
     # "button": the notification button's name, "url"} (Bambu Handy)
     app_url: Optional[Dict[str, str]] = None
     # Minutes the printer usually spends preparing before it prints
@@ -130,7 +130,7 @@ class Printer:
     # counts layers there instead of in print_stats.info
     status_fields: Dict[str, List[str]] = {
         "virtual_sdcard": ["layer", "layer_count"]}
-    # The printer's own web page (its web UI), for the Printer URL: a URL
+    # The printer's own web page (its web UI), for the UI link: a URL
     # with "{host}" for the printer's address as the browser reaches it
     # ("http://{host}:4408/"), and what to call it on the page. "": none
     # declared, the web pages found on the machine are offered instead
@@ -304,7 +304,7 @@ class Printer:
         """With pushraker on the printer: network addresses the printer
         has that Moonraker leaves out of its list (it lists only Ethernet
         adapters that say they're up, so never Tailscale), as [{"name":
-        interface, "address": IPv4}], for the Printer URL's Fill in.
+        interface, "address": IPv4}], for the UI link's Fill in.
         Blocking (called in a thread). None on a plain printer."""
         return []
 

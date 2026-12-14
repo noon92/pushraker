@@ -293,7 +293,7 @@ RX_DISCORD_ID = re.compile(r"\d{5,25}")
 RX_DISCORD_MENTION = re.compile(r"|\d{5,25}|role:\d{5,25}|everyone|here")
 RX_WEBHOOK = re.compile(r"https?://[^\s]{3,2000}")
 RX_PRINTER_URL = re.compile(r"https?://[A-Za-z0-9.\-\[\]:]+(/[^\s]*)?")
-# A maker's app as the Printer URL (Bambu Handy): Android's link to an app
+# A maker's app as the UI link (Bambu Handy): Android's link to an app
 RX_APP_URL = re.compile(r"intent://#Intent;package=[A-Za-z0-9_.]+;end")
 
 
@@ -410,7 +410,7 @@ class Env:
                     started row's checkbox)
       time_methods  [{"id", "label", "help"}] the time-left methods on
                     offer, and time_default the printer's default
-      app_url       the maker's app as the Printer URL: {"menu": Fill in's
+      app_url       the maker's app as the UI link: {"menu": Fill in's
                     entry, "button": the notification button's name,
                     "url"} ({} for none)
     """
@@ -1455,7 +1455,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         raise ConfigError("Invalid time zone")
     if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
             and not RX_APP_URL.fullmatch(s["printer_url"]):
-        raise ConfigError("Printer URL must look like http://100.64.0.1")
+        raise ConfigError("UI link must look like http://100.64.0.1")
     if s["printer_url"] and not is_app_url(s["printer_url"]):
         try:
             u = urlparse(s["printer_url"])
@@ -1463,7 +1463,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                                   and not 0 < u.port < 65536):
                 raise ValueError("host or port")
         except ValueError:
-            raise ConfigError("Printer URL must look like http://100.64.0.1")
+            raise ConfigError("UI link must look like http://100.64.0.1")
     if "destinations" in data:
         s["destinations"] = validate_destinations(
             data["destinations"], current.get("destinations") or [], s)
@@ -2159,7 +2159,7 @@ def camera_live_url(s: Dict[str, Any], env: Env) -> str:
         return stream
     if stream.startswith(":"):
         # A camera server on its own port (pushraker.discover): that port
-        # on the Printer URL's host
+        # on the UI link's host
         port, _, path = stream[1:].partition("/")
         u = urlparse(printer_root(s, env))
         if not u.hostname or not port.isdigit():
@@ -2170,7 +2170,7 @@ def camera_live_url(s: Dict[str, Any], env: Env) -> str:
 
 
 def app_button(s: Dict[str, Any], env: Optional[Env]) -> str:
-    """The button for an app link as the Printer URL: the printer's name
+    """The button for an app link as the UI link: the printer's name
     for it ("Handy app"), else "App"."""
     app = getattr(env, "app_url", None) or {}
     return str(app.get("button") or "App") \
@@ -2178,7 +2178,7 @@ def app_button(s: Dict[str, Any], env: Optional[Env]) -> str:
 
 
 def printer_root(s: Dict[str, Any], env: Optional[Env]) -> str:
-    """The Printer URL without a trailing slash, as sent."""
+    """The UI link without a trailing slash, as sent."""
     return s["printer_url"].rstrip("/")
 
 
@@ -2795,7 +2795,7 @@ def backup_model(data: Any) -> str:
 
 def other_model(data: Any, model: str) -> bool:
     """Whether a backup is from another printer model than `model`: its
-    Printer URL (that printer's address) is then left out, the one here
+    UI link (that printer's address) is then left out, the one here
     kept."""
     theirs = backup_model(data)
     return bool(theirs and model and theirs.lower() != model.lower())
