@@ -10,7 +10,7 @@ same network: [standalone](../install-standalone.md) (Docker or pip).
 Then, on pushraker's page, **Add printer**:
 
 1. **Scan**, and pick the printer from **Found printers…**. Or type its
-   **IP address** and set **Type** to **Bambu Lab**.
+   **IP address** and set **Protocol** to **Bambu Lab**.
 2. **Access code:** on the printer's screen, **Settings › Network**. The
    serial number fills in by itself.
 3. **Add printer**, then **Save & Apply**.
