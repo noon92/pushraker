@@ -541,6 +541,9 @@
         .nt-table .nt-data { grid-column: 2; }
         /* Edit, then Send to under it, the same width */
         .nt-table td:first-child { grid-row: 1 / span 2; }
+        /* The name, centred down its row */
+        .nt-table tbody td:first-child { display: flex; align-items: center; }
+        .nt-table tbody td:first-child > .nt-cell { min-width: 0; }
         .nt-table th.nt-col-push { grid-column: 2; grid-row: 1; }
         .nt-table td.nt-data { grid-column: 2; grid-row: 1; padding: 8px 10px 6px 0; border-radius: 0 6px 0 0; }
         .nt-table td.nt-col-push { grid-column: 2; grid-row: 2; width: auto; padding: 0 10px 8px 0; border-radius: 0 0 6px 0; }
@@ -1530,7 +1533,7 @@
                 ? '<span class="nt-sub">A pause the print job\'s file asks for is sent at the highest priority (set in its template)</span>'
                     : '';
             return html + `<tr data-row="${meta.id}">
-                <td><span class="nt-icon">${meta.icon}</span>${layer ? `${layer} <span class="nt-name">layer complete</span>` : `<span class="nt-name">${esc(meta.label)}</span>`}${objects}${marks}${driver}${bed}${dryer}${upcoming}${report}${updates}${calib}</td>
+                <td><div class="nt-cell"><span class="nt-icon">${meta.icon}</span>${layer ? `${layer} <span class="nt-name">layer complete</span>` : `<span class="nt-name">${esc(meta.label)}</span>`}${objects}${marks}${driver}${bed}${dryer}${upcoming}${report}${updates}${calib}</div></td>
                 <td class="nt-data"><span class="nt-dim">${editButton(meta.id)}</span></td>
                 <td class="nt-c nt-col-push" data-st="${meta.id}"></td>
             </tr>`;
@@ -1570,7 +1573,7 @@
             const words = esc(c.name).split(' ');
             const last = words.pop();
             return `<tr class="nt-crow" data-crow="${id}">
-                <td><span class="nt-icon">🔔</span><span class="nt-name">${words.join(' ')}${words.length ? ' ' : ''}<span class="nt-nw">${last}<button type="button" class="nt-x nt-x-m" data-cdel="${id}" aria-label="Delete">✕</button></span></span>${when}</td>
+                <td><div class="nt-cell"><span class="nt-icon">🔔</span><span class="nt-name">${words.join(' ')}${words.length ? ' ' : ''}<span class="nt-nw">${last}<button type="button" class="nt-x nt-x-m" data-cdel="${id}" aria-label="Delete">✕</button></span></span>${when}</div></td>
                 <td class="nt-data"><span class="nt-x-wrap"><button type="button" class="nt-x" data-cdel="${id}" aria-label="Delete">✕</button><span class="nt-dim"><button type="button" class="btn btn-secondary nt-data-btn" data-ctpl="${id}">Edit</button></span></span></td>
                 <td class="nt-c nt-col-push" data-st="c:${id}"></td>
             </tr>`;
