@@ -1867,6 +1867,8 @@ class PushNotifications:
         # Another pushraker on this printer (its own and a standalone one):
         # what the hooks do is never lowered here, only raised (the other
         # may want a report or a lift this one doesn't)
+        if not getattr(self.printer, "klipper", True):
+            return              # no Klipper macros on this kind of printer
         others = await self._other_pushrakers()
         if not others and values == self.hook_values:
             return
@@ -1973,6 +1975,9 @@ class PushNotifications:
         # The page's own nginx server (python -m pushraker install
         # --page-port): not a web UI, so not the Printer URL
         out["meta"]["page_port"] = self._page_port()
+        # Klipper's own things (macros, its console, Mainsail, HelixScreen):
+        # not on a printer of another kind (Bambu Lab)
+        out["meta"]["klipper"] = bool(getattr(self.printer, "klipper", True))
         # Off the printer: the printer's own address, for Fill in (this
         # page's address is the machine pushraker runs on, not the printer)
         out["meta"]["printer_host"] = "" if self._on_printer else self._host
@@ -8209,6 +8214,22 @@ class PushNotifications:
     def _file_pause(self, position: Any) -> Optional[int]:
         """Index of the file's pause the print job stopped at, if the file
         position is just past one of them and it hasn't been reported."""
+        if not getattr(self.printer, "klipper", True):
+            # No file position (Bambu Lab): the file's pause at this layer,
+            # unless the printer says why it paused
+            try:
+                own = self.printer.pause_reason(self._status)
+                if own and own[1] != "user":
+                    return None
+            except Exception:
+                pass
+            layer = int(((self._status["print_stats"].get("info") or {})
+                         .get("current_layer")) or 0)
+            for i, p in enumerate(self._job_pauses):
+                if i not in self._pauses_seen and p["layer"] and \
+                        layer - 1 <= p["layer"] <= layer + 1:
+                    return i
+            return None
         try:
             pos = int(position)
         except (TypeError, ValueError):
@@ -8248,6 +8269,13 @@ class PushNotifications:
         said, self._pause_said = self._pause_said, None
         if said is not None and now - said[0] <= PAUSE_REASON_WAIT:
             return found(said[1], "macro")
+        # The printer's own reason (Bambu Lab: its stage, HMS, print error)
+        try:
+            own = self.printer.pause_reason(self._status)
+        except Exception:
+            own = None
+        if own:
+            return found(own[0], own[1])
         objs: Dict[str, Any] = {
             s: ["filament_detected", "enabled"] for s in self._runout_sensors}
         if self._afc_on:

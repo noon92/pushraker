@@ -256,6 +256,10 @@ async def test_host(bp, tmp):
         check("the failed filament load: paused, with Bambu's text",
               any(x[0] in ("paused", "error", "warning")
                   and "1200_8006" in x[2] for x in sent), sent)
+        pauses = [x[3] or {} for x in sent if x[0] == "paused"]
+        check("the pause says why: the printer's own error text",
+              pauses and "Unable to feed filament" in
+              str(pauses[0].get("reason")), pauses)
         check("resumed", "resumed" in rids, rids)
         check("the runout during the end-of-print unload: a warning with "
               "the HMS code and text",

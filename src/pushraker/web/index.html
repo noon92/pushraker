@@ -1895,6 +1895,8 @@
     // Added or removed at once, only when asked (plugins/helixscreen)
     async function hxLoad() {
         let st;
+        // Not a Klipper printer (Bambu Lab): no HelixScreen
+        if (state && state.meta && state.meta.klipper === false) { el('hx-wrap').style.display = 'none'; return; }
         try { st = await api('/server/pushraker/screen'); } catch (e) { el('hx-wrap').style.display = 'none'; return; }
         el('hx-wrap').style.display = st.helixscreen ? '' : 'none';
         if (!st.helixscreen) return;
@@ -1929,6 +1931,8 @@
     }
     async function mxLoad() {
         let m;
+        // Not a Klipper printer (Bambu Lab): no macros to add
+        if (state && state.meta && state.meta.klipper === false) { el('mx-wrap').style.display = 'none'; return; }
         try { m = await mxCall(); } catch (e) {
             // On the printer without the connector: nothing to offer
             if (window.PUSHRAKER_PRINTER) { el('mx-wrap').style.display = ''; el('mx-status').textContent = 'Can\'t reach the printer right now.'; }
@@ -4107,6 +4111,11 @@
         }
         el('nt-console').value = data.console || 'all';
         el('nt-mainsail-link').value = data.mainsail_link === 'shown' ? 'shown' : 'hidden';
+        // Klipper's console and Mainsail: not on a Bambu Lab printer
+        const klipper = data.meta.klipper !== false;
+        el('nt-mainsail-link').closest('.nt-field').style.display = klipper ? '' : 'none';
+        el('nt-console').closest('.nt-field').style.display = klipper ? '' : 'none';
+        if (!klipper) { el('mx-wrap').style.display = 'none'; el('hx-wrap').style.display = 'none'; }
         el('nt-name').placeholder = data.meta.default_name || 'Printer';
         el('nt-name-info').dataset.info = `Shown by default in every title, e.g. "✅ ${data.name || data.meta.default_name || 'Printer'} complete".`;
         el('nt-printer-url').value = data.printer_url;
