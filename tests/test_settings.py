@@ -750,6 +750,26 @@ def run_installer_tests():
         except ValueError as e:
             check(f"a printer URL that urlparse chokes on ({url}) is refused", False,
                   f"ValueError {e}")
+    # The printer's app as the Printer URL (Bambu Handy)
+    handy = "intent://#Intent;package=bbl.intl.bambulab.com;end"
+    v = st.validate(dict(enabled=True, provider="telegram",
+                         secret="12345:" + "A" * 35, telegram_chat="1",
+                         printer_url=handy), fresh(), ENV)
+    app_env = st.Env(app_url={"menu": "Handy app (Android only)",
+                              "button": "Handy app", "url": handy})
+    check("an app link as the Printer URL: accepted, its button named for "
+          "it, no live camera under it",
+          v["printer_url"] == handy and st.links(v, "complete", app_env)
+          == [("Handy app", handy)], st.links(v, "complete", app_env))
+    for url in ("intent://#Intent;component=x/y;end",
+                "intent://x#Intent;package=a.b;S.browser_fallback_url=h;end"):
+        try:
+            st.validate(dict(enabled=True, provider="telegram",
+                             secret="12345:" + "A" * 35, telegram_chat="1",
+                             printer_url=url), fresh(), ENV)
+            check(f"any other intent link refused ({url})", False)
+        except st.ConfigError:
+            check(f"any other intent link refused ({url})", True)
     # 0.1.x installed [push_notifications] and push_notifications.py
     import contextlib
     import io as _io
