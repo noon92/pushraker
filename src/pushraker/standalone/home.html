@@ -11,6 +11,17 @@
     .hm-ipline { display: flex; gap: 8px; }
     .hm-ipline .nt-input { flex: 1 1 auto; min-width: 0; }
     .hm-detect { margin: 12px 0 0; }
+    .hm-rm-steps { font-size: 14px; line-height: 1.9; margin: 4px 0 12px; }
+    .hm-rm-steps .done { color: var(--success); }
+    .hm-rm-steps .now { font-weight: 600; }
+    .hm-rm-steps .todo { color: var(--muted); }
+    .hm-rm-steps .fail { color: var(--error); }
+    #hm-rm-body p { font-size: 14px; line-height: 1.45; margin: 0 0 10px; }
+    #hm-rm-body ul { font-size: 14px; line-height: 1.6; margin: 0 0 12px 20px; padding: 0; }
+    #hm-rm-body .small { font-size: 12px; color: var(--muted); }
+    #hm-rm-bar { width: 100%; height: 8px; }
+    .hm-rm-times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .hm-rm-btns { justify-content: flex-end; margin-top: 16px; }
     .hm-busy { width: 120px; height: 8px; vertical-align: middle; margin-right: 10px; }
     .hm-found { font-size: 14px; margin-bottom: 8px; }
     .hm-found .hm-exp { color: var(--warn, #e0a030); }
@@ -193,6 +204,19 @@
         </div>
     </div>
 </div>
+<!-- Removing a printer: what pushraker added there taken off first -->
+<div class="pr-modal" id="hm-rm" role="dialog" aria-labelledby="hm-rm-title" style="z-index:21">
+    <div class="pr-modal-box">
+        <h3 id="hm-rm-title"></h3>
+        <div id="hm-rm-body"></div>
+        <div class="hm-rm-bar" id="hm-rm-barbox"><progress id="hm-rm-bar" max="100" value="0"></progress><div class="hm-rm-times"><span id="hm-rm-now"></span><span id="hm-rm-max"></span></div></div>
+        <div class="pr-buttons hm-rm-btns" id="hm-rm-btns">
+            <button type="button" class="btn btn-secondary" id="hm-rm-cancel">Cancel</button>
+            <button type="button" class="btn btn-secondary" id="hm-rm-retry">Try again</button>
+            <button type="button" class="btn btn-remove" id="hm-rm-go">Remove anyway</button>
+        </div>
+    </div>
+</div>
 <!--/modals-->
 <!-- Save & Apply: one console, then a report -->
 <div class="pr-modal pr-run" id="run" role="dialog" aria-labelledby="run-title">
@@ -222,6 +246,102 @@ const P = window.PushrakerPage || null;
 const el = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const HARNESS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/porting-guide.md';
+const REMOVE_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#removing-by-hand';
+// Removing a printer, in its own dialog: does it answer, then each thing
+// pushraker added there taken off (each at most step_timeout s). Stops at
+// the first that fails; the user then cancels, tries again or removes
+// anyway. Resolves to what's left on the printer (labels), or null:
+// cancelled, the printer stays
+function unhookSteps(p) {
+    return new Promise(async resolve => {
+        const box = el('hm-rm'), body = el('hm-rm-body'), btns = el('hm-rm-btns');
+        const pid = encodeURIComponent(p.id), name = esc(p.name);
+        let timer = null, count = null;
+        const finish = v => { clearInterval(timer); clearTimeout(count); box.classList.remove('open'); resolve(v); };
+        // The bar: time spent against the most it can take
+        const runBar = maxS => {
+            const bar = el('hm-rm-bar'), t0 = Date.now();
+            el('hm-rm-barbox').style.display = '';
+            bar.max = maxS;
+            el('hm-rm-max').textContent = 'at most ' + (maxS >= 60 ? Math.round(maxS / 6) / 10 + ' min' : maxS + ' s');
+            clearInterval(timer);
+            const tick = () => { const s = Math.min(maxS, (Date.now() - t0) / 1000); bar.value = s; el('hm-rm-now').textContent = Math.floor(s) + ' s'; };
+            tick();
+            timer = setInterval(tick, 250);
+        };
+        const stopBar = () => { clearInterval(timer); el('hm-rm-barbox').style.display = 'none'; };
+        const list = items => '<ul>' + items.map(s => `<li>${esc(s.label)}</li>`).join('') + '</ul>';
+        // Cancel, Try again (when given), Remove anyway after 5 s
+        const choose = retry => {
+            btns.style.display = '';
+            el('hm-rm-retry').style.display = retry ? '' : 'none';
+            const go = el('hm-rm-go');
+            let n = 5;
+            const tick = () => { go.disabled = n > 0; go.textContent = n > 0 ? `Remove anyway (${n})` : 'Remove anyway'; if (n-- > 0) count = setTimeout(tick, 1000); };
+            tick();
+            return new Promise(res => {
+                el('hm-rm-cancel').onclick = () => res('cancel');
+                el('hm-rm-retry').onclick = () => res('retry');
+                go.onclick = () => { if (!go.disabled) res('go'); };
+            });
+        };
+        box.classList.add('open');
+        while (true) {
+            clearTimeout(count);
+            btns.style.display = 'none';
+            el('hm-rm-title').textContent = 'Removing ' + p.name;
+            body.innerHTML = `<p>Checking ${name}…</p>`;
+            runBar(20);
+            let chk;
+            try { chk = await api(`/api/printers/${pid}/removal`, 'POST', {action: 'check'}); }
+            catch (e) { chk = {online: false, error: e.message, steps: [], step_timeout: 20}; }
+            stopBar();
+            const T = chk.step_timeout || 20;
+            const steps = chk.steps || [];
+            if (!steps.length) return finish([]);
+            if (!chk.online) {
+                el('hm-rm-title').textContent = p.name + ' is offline';
+                body.innerHTML = `<p>No answer from ${name}${chk.address ? ' (' + esc(chk.address) + ')' : ''}: ${esc(chk.error || 'not connected')}.</p>` +
+                    `<p>Removing ${name} now leaves these on the printer:</p>` + list(steps) +
+                    `<p class="small">Only what pushraker added is listed. <a href="${REMOVE_GUIDE}" target="_blank" rel="noopener">Removing by hand</a></p>`;
+                const c = await choose(true);
+                if (c === 'cancel') return finish(null);
+                if (c === 'go') return finish(steps.map(s => s.label));
+                continue;
+            }
+            // One step at a time, each shown as it goes
+            const state = steps.map(() => 'todo'), note = steps.map(() => '');
+            const draw = () => {
+                body.innerHTML = '<div class="hm-rm-steps">' + steps.map((s, i) =>
+                    `<div class="${state[i]}">${esc(state[i] === 'done' ? s.name + ' removed' : state[i] === 'now' ? 'Removing the ' + (s.id === 'macros' ? 'macros' : s.name) + '…' : note[i] ? s.name + ': ' + note[i] : s.name)}</div>`).join('') +
+                    `<div class="todo">${name}'s settings</div></div>`;
+            };
+            runBar(T * steps.length);
+            let failed = -1;
+            for (let i = 0; i < steps.length; i++) {
+                state[i] = 'now'; draw();
+                let r;
+                try { r = await api(`/api/printers/${pid}/removal`, 'POST', {action: 'step', step: steps[i].id}); }
+                catch (e) { r = {ok: false, error: e.message}; }
+                if (r.ok) { state[i] = 'done'; continue; }
+                state[i] = 'fail'; note[i] = r.error || 'failed';
+                for (let j = i + 1; j < steps.length; j++) note[j] = 'not tried';
+                failed = i;
+                break;
+            }
+            stopBar();
+            if (failed < 0) return finish([]);
+            el('hm-rm-title').textContent = p.name + ' not removed';
+            draw();
+            const rest = steps.filter((s, i) => state[i] !== 'done');
+            body.insertAdjacentHTML('beforeend', `<p>Removing ${name} now leaves these on the printer:</p>` + list(rest) +
+                `<p class="small"><a href="${REMOVE_GUIDE}" target="_blank" rel="noopener">Removing by hand</a></p>`);
+            const c = await choose(true);
+            if (c === 'cancel') return finish(null);
+            if (c === 'go') return finish(rest.map(s => s.label));
+        }
+    });
+}
 const MACROS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros';
 const PLUGINS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/plugins.md';
 const TAB_KEY = 'pushraker-home-tab';
@@ -988,11 +1108,19 @@ async function apply(say, rep, lines) {
     }
     for (const id of removing) {
         const p = state.printers.find(x => x.id === id);
+        let left;
+        try { left = await unhookSteps(p); }
+        catch (e) { left = null; say(`!! ${p.name}: ${e.message}`); }
+        if (left === null) {
+            say(p.name + ' not removed');
+            rep('warn', `${esc(p.name)} not removed`);
+            continue;
+        }
         try {
-            const d = await api('/api/printers/' + encodeURIComponent(id), 'DELETE');
+            const d = await api('/api/printers/' + encodeURIComponent(id) + '?unhooked=1', 'DELETE');
             say('Removed ' + p.name + (d.harness_removed ? ` and the ${d.harness_removed} harness` : ''));
             rep('ok', `✓ ${esc(p.name)} removed` + (d.harness_removed ? ' · harness removed' : ''));
-            if (d.left && d.left.length) rep('warn', `⚠️ Still on ${esc(p.name)} (couldn't reach it): ${esc(d.left.join(', '))}. [Removing them by hand](https://github.com/noon92/pushraker/blob/main/docs/guide.md#removing-by-hand)`);
+            if (left.length) rep('warn', `⚠️ Still on ${esc(p.name)}: ${esc(left.join(', '))}. [Removing by hand](${REMOVE_GUIDE})`);
             changed = true;
         } catch (e) { say(`!! ${p.name}: ${e.message}`); rep('err', `${esc(p.name)} not removed: ${esc(e.message)}`); }
     }
@@ -1060,7 +1188,7 @@ async function ready(why) {
     for (const q of pending) q.macros = q.kind === 'bambu' ? false : await askMacros(q);
     return true;
 }
-window.PushrakerHome = {anyChange, apply, ready, discard, loadPlugins,
+window.PushrakerHome = {anyChange, apply, ready, discard, loadPlugins, unhookSteps,
     removing: () => new Set(removing), printers: () => state.printers,
     reload: () => load().then(() => { fillPick(); })};
 if (!EMBED) el('save').onclick = async () => {

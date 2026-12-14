@@ -575,6 +575,13 @@ async def run_tests():
                   cfg.index("[include pushraker.cfg]")
                   < cfg.index("#*# <----") and cfg.endswith(
                       "#*# z_offset = 1.2\n"))
+            r = await client.post("/api/printers/u1-martha/removal",
+                                  json={"action": "check"})
+            d = await r.json()
+            check("removing a printer: it answers, and pushraker's record "
+                  "says the macros are its own to take off", d["online"]
+                  and [s["id"] for s in d["steps"]] == ["macros"]
+                  and d["step_timeout"] == 20, d)
             await client.post("/api/printers/u1-martha/macros")
             check("...installing again adds no second include",
                   fake.files["config/printer.cfg"].decode().count(
@@ -777,6 +784,14 @@ async def run_tests():
             # One that's gone for good: removed at once, what pushraker
             # added there listed as left behind
             gone = await host.add_printer("Eaten by bears", "127.0.0.1:1")
+            host.record_added(gone, "macros", True)
+            r = await client.post(f"/api/printers/{gone.id}/removal",
+                                  json={"action": "check"})
+            d = await r.json()
+            check("removing an unreachable printer: the check says so, and "
+                  "what pushraker's record says is on it",
+                  not d["online"] and "refused" in d["error"].lower()
+                  and [x["id"] for x in d["steps"]] == ["macros"], d)
             t0 = time.monotonic()
             r = await client.delete(f"/api/printers/{gone.id}")
             d = await r.json()
