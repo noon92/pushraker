@@ -1849,6 +1849,31 @@ async def test_error_index_default():
     named.printer = _ext("snapmaker_u1").SnapmakerU1([])
     check("the harness's own wins", named.error_index_url
           == "https://wiki.example.com/errors", named.error_index_url)
+    # Buttons/links: a fault with a code the printer has a page for links
+    # that page, in the buttons and the text
+    c.printer = _ext("bambu_a1").BambuA1([])
+    ev = {"fault": {"code": "HMS_0300_0100_0001_0007"}}
+    swap = c._error_swap("error", ev)
+    check("Bambu: an HMS code's own wiki page in place of the list",
+          swap == ("https://wiki.bambulab.com/en/hms/home",
+                   "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/"
+                   "0300_0100_0001_0007"), swap)
+    check("...not for a code without one, nor a notification that isn't a "
+          "fault", c._error_swap("error", {"fault": {"code": "0300_400C"}})
+          is None and c._error_swap("complete", ev) is None)
+    c.buttons = {"slots": [["ui", "Handy app", "bambulab://bbl/home"]],
+                 "fault": ["error", "Error page",
+                           "https://wiki.bambulab.com/en/hms/home", "add"]}
+    tok = pn.ERROR_PAGE.set(swap)
+    try:
+        got = c._links("error")
+    finally:
+        pn.ERROR_PAGE.reset(tok)
+    check("...and in the text's links", got == [
+        ("Handy app", "bambulab://bbl/home"), ("Error page", swap[1])], got)
+    check("the text's links follow the slots, the fault button only on "
+          "faults", c._links("complete") == [
+              ("Handy app", "bambulab://bbl/home")], c._links("complete"))
 
 
 async def test_mainsail_link():
