@@ -643,7 +643,7 @@ class Shim:
     # -- the connection --
 
     async def _on_connect(self) -> None:
-        # Back after a time unreachable: Connection restored decides
+        # Back after a time unreachable: Connection lost / restored decides
         if self._lost_at is not None:
             down, self._lost_at = time.time() - self._lost_at, None
             await self.emit("pushraker:reconnected", down)
@@ -718,6 +718,8 @@ class Shim:
         the printer is off)."""
         if self._lost_at is None:
             self._lost_at = time.time()
+            # Connection lost / restored decides (after its minutes)
+            await self.emit("pushraker:connection_lost")
         self.conn.state = KlippyState.DISCONNECTED
         await self.emit("server:klippy_disconnect")
 
