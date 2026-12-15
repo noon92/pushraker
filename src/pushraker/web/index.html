@@ -4797,6 +4797,39 @@
     let switching = false;
     // For the Pushraker panels (standalone/home.html, embedded)
     window.PushrakerPage = { goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
+    // First launch: pushraker comes with no warranty; Agree (kept by the
+    // server) or Exit (closes the tab). Self-contained: it runs on the
+    // printer's page and on standalone's own.
+    function agreeGate(get, post) {
+        get().then(r => {
+            if (!r || r.agreed) return;
+            const box = document.createElement('div');
+            box.setAttribute('role', 'dialog');
+            box.setAttribute('aria-modal', 'true');
+            box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:1000;padding:20px';
+            box.innerHTML = '<div style="background:#2d2d2d;color:#e0e0e0;border-radius:8px;padding:22px;max-width:460px;width:100%;font:14px/1.5 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif">'
+                + '<h3 style="margin:0 0 12px;font-size:16px;color:#fff">Before you start</h3>'
+                + '<p style="margin:0 0 10px">pushraker is free software, provided as is, with no warranty of any kind. You use it at your own risk.</p>'
+                + '<p style="margin:0 0 20px">For help getting started, see the <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener" style="color:#4fc3f7">guide</a>.</p>'
+                + '<div style="display:flex;gap:8px;justify-content:flex-end">'
+                + '<button type="button" class="btn btn-secondary" data-a="exit">Exit</button>'
+                + '<button type="button" class="btn btn-save" data-a="agree">Agree</button></div></div>';
+            document.body.append(box);
+            box.querySelector('[data-a="agree"]').focus();
+            box.querySelector('[data-a="agree"]').onclick = async () => {
+                try { await post(); box.remove(); }
+                catch (e) { box.querySelector('p').textContent = 'Couldn\'t save that: ' + e.message; }
+            };
+            box.querySelector('[data-a="exit"]').onclick = () => {
+                window.close();
+                // A tab the browser won't let a page close
+                document.body.innerHTML = '<p style="font:16px sans-serif;color:#e0e0e0;padding:40px;text-align:center">You can close this tab.</p>';
+            };
+        }).catch(() => {});
+    }
+    // (Standalone: its own page asks, once for the whole install)
+    if (!window.PUSHRAKER_EMBED) agreeGate(() => api('/server/pushraker/agree'), () => api('/server/pushraker/agree', 'POST', {}));
+
     async function switchPrinter(id, toTab) {
         if (id === window.PUSHRAKER_PRINTER) { if (toTab) showTab(toTab); return; }
         if (switching || !state) return;

@@ -676,6 +676,8 @@ class Host:
         r.add_post("/login", self.h_login)
         r.add_post("/logout", self.h_logout)
         r.add_get("/api/printers", self.h_printers)
+        r.add_get("/api/agree", self.h_agree)
+        r.add_post("/api/agree", self.h_agree)
         r.add_post("/api/printers", self.h_add)
         r.add_delete("/api/printers/{pid}", self.h_remove)
         r.add_post("/api/printers/{pid}/removal", self.h_removal)
@@ -893,6 +895,14 @@ class Host:
         except cfgmod.ConfigError as e:
             return web.json_response({"ok": False, "lines": [str(e)]})
         return web.json_response(res)
+
+    async def h_agree(self, request: web.Request) -> web.Response:
+        """The no-warranty notice (first launch): agreed to or not, kept in
+        standalone.json for this whole install."""
+        if request.method == "POST" and not self.conf.get("agreed"):
+            self.conf["agreed"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            self.save()
+        return web.json_response({"agreed": bool(self.conf.get("agreed"))})
 
     async def h_printers(self, request: web.Request) -> web.Response:
         if not self.conf.get("address"):
