@@ -1,4 +1,4 @@
-[pushraker](../README.md) › Porting guide
+[pushraker](../README.md) › [Adding support for your printer](adding-support.md) › Porting guide
 
 # Porting pushraker to a new printer
 
@@ -6,21 +6,25 @@
 printers (§11).** Other firmware (Prusa, Marlin, RepRapFirmware) can't be
 ported with this guide.
 
-For a person or an AI agent with this repository and either SSH access to
-the printer or a diagnostics file from it (§3.1). It assumes no knowledge
-of the project's history. Placeholders look like `<this>`.
+How to write a **harness**: the part of pushraker that knows one kind of
+printer. For people, and for the AI assistants helping them. Start from a
+diagnostics file taken after the steps in
+[Adding support for your printer](adding-support.md) (§3), or SSH access
+to the printer. It assumes no knowledge of the project's history.
+Placeholders look like `<this>`. Finished: [§12](#12-adding-your-harness-to-pushraker).
 
-**Asking an AI agent to port your printer?** Give it this repository and
-this prompt:
+**With an AI assistant:** paste this into it. It asks what it needs:
 
 ```text
-Port pushraker to my printer, a <maker and model> (<firmware, e.g.
-stock / Klipper with Happy Hare / Zmod>). Follow docs/porting-guide.md
-exactly, including the rules for AI agents at its top. Use the
-diagnostics file I give you (Download diagnostics, taken after I did the
-steps in docs/recording-a-printer.md).
-Start with the survey (section 3), tell me what you found and what you
-propose, and wait for my go-ahead before changing anything on my printer.
+pushraker sends 3D printer notifications from Klipper (Moonraker) and Bambu Lab printers. Help me add support for my printer by writing a pushraker printer harness.
+
+First read these, and follow the porting guide's rules for AI agents:
+https://raw.githubusercontent.com/noon92/pushraker/main/docs/porting-guide.md
+https://raw.githubusercontent.com/noon92/pushraker/main/docs/adding-support.md
+
+Then ask me for what you need, one question at a time: my printer's make, model and firmware; whether pushraker runs on the printer or on another computer; and the diagnostics file (Download diagnostics, after the steps in Adding support for your printer). If you can read the pushraker repository and run code, use it; if you can't, tell me what that leaves out.
+
+Tell me what you found and what you propose before writing anything, and never change anything on my printer without asking me first. When the harness is ready, give me its files and tell me how to add it to pushraker (§12).
 ```
 
 > **If you are an AI agent**
@@ -44,6 +48,7 @@ propose, and wait for my go-ahead before changing anything on my printer.
 9. [Done checklist](#9-done-checklist)
 10. [Worked example: the Creality Hi](#10-worked-example-the-creality-hi)
 11. [Bambu Lab](#bambu-lab)
+12. [Adding your harness to pushraker](#12-adding-your-harness-to-pushraker)
 
 ## 1. What a port is
 
@@ -211,7 +216,7 @@ Record, and what each answer decides:
 ### 3.3 A recording of the printer at work
 
 The owner turns on **Debug logging** (Pushraker › About), does the steps
-in [Adding support for your printer](recording-a-printer.md)
+in [Adding support for your printer](adding-support.md)
 (calibrations, load and unload, one print with a pause, a runout and a
 power cut, a cancel, a drying cycle), then downloads the diagnostics.
 
@@ -757,3 +762,20 @@ is (the connector's `FALLBACK`, `printers.detect`). A harness
 3. `tests/test_bambu.py` replays a recording against a stand-in printer:
    record one of the new model and add it as a fixture.
 
+## 12. Adding your harness to pushraker
+
+A harness is a folder: `harness.json` and its Python (§5). Three ways to
+use it:
+
+1. **From a repository:** put the folder in a GitHub repository. Then
+   Pushraker › Plugins › **Third-party plugins**: paste the repository's
+   URL, and **Add**.
+2. **From a file:** zip the folder. Then Pushraker › Plugins ›
+   **Third-party plugins** › **Upload**, and choose the .zip.
+3. **In pushraker itself:** submit it to the pushraker project: a pull
+   request adding `harnesses/<id>/` (§9's checklist), or a
+   [printer support issue](https://github.com/noon92/pushraker/issues/new?template=printer-support.yml)
+   with the files attached. Every pushraker user then gets it.
+
+The first two are at your own risk: pushraker can't check a harness it
+didn't ship, and says so before adding it.
