@@ -41,7 +41,7 @@ from aiohttp import web
 
 from .. import __version__, extensions, lowprio, macros, selfupdate
 from .. import settings as cfgmod
-from . import scan
+from . import hostlog, scan
 
 # How pushraker reaches a printer from here is a harness of its own (a
 # connector: harnesses/moonraker/), downloaded when the first printer
@@ -254,7 +254,12 @@ class Printer:
         return str(s.get("name") or self.conf.get("name") or self.id)
 
     def start(self) -> None:
-        self.client.start()
+        # Its connection's tasks (and so its notifications) log as it
+        hostlog.PRINTER.set(self.display_name())
+        try:
+            self.client.start()
+        finally:
+            hostlog.PRINTER.set("")
 
     async def close(self) -> None:
         try:
@@ -762,6 +767,7 @@ class Host:
         p = self.printers.get(request.match_info["pid"])
         if p is None:
             raise web.HTTPNotFound(text="No such printer")
+        hostlog.PRINTER.set(p.display_name())
         return p
 
     async def h_index(self, request: web.Request) -> web.Response:
@@ -1033,6 +1039,8 @@ class Host:
                     summary["printers"].append(entry)
                     prog["done"] = int((i + 1) * 100 / max(1, len(printers)))
                 z.writestr("pushraker.json", json.dumps(summary, indent=2))
+                # This install's own log (each printer's .zip has it too)
+                hostlog.write_to(z)
             stamp = time.strftime("%Y%m%d-%H%M")
             return {"name": f"pushraker-diagnostics-{stamp}.zip",
                     "data": buf.getvalue()}
@@ -1771,8 +1779,7 @@ def in_docker() -> bool:
 
 def run(data_dir: str, port: Optional[int] = None,
         bind: str = "0.0.0.0") -> None:
-    logging.basicConfig(level=logging.INFO,
-                        format="%(asctime)s %(levelname)s %(message)s")
+    hostlog.setup(data_dir)
     host = Host(data_dir, port)
     host.save()
     host.bind = bind

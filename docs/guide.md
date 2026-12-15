@@ -199,7 +199,8 @@ reconnects in about a minute. Settings are kept.
 
 **Pushraker › About › Download diagnostics**: one .zip with the logs,
 configuration files, the last file printed, the printer's state and
-pushraker's settings.
+pushraker's settings. Standalone, it also holds pushraker's own log, and
+the download covers every printer.
 
 - Removed: passwords, tokens, keys, IP and MAC addresses, Wi-Fi names.
 - ⚠️ May still contain identifying information.
@@ -208,7 +209,8 @@ pushraker's settings.
 ## Troubleshooting
 
 - **Nothing arrives:** use **Send Test** on the destination's tab. Then look in
-  `printer_data/logs/moonraker.log` for lines starting `[pushraker]`.
+  `printer_data/logs/moonraker.log` for lines starting `[pushraker]`
+  (standalone: `pushraker.log` in its data folder).
 - **What was sent:** Fluidd's and Mainsail's console shows each
   notification, and each failure with why. **Reports to Klipper console**
   turns that down.

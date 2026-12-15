@@ -2473,6 +2473,11 @@ class PushNotifications:
         except Exception as e:
             logging.exception("[pushraker] diagnostics")
             raise self.server.error(f"Diagnostics failed: {e}", 500)
+        if not self._on_printer:
+            # Standalone: its own log too (on a printer, pushraker's lines
+            # are in Moonraker's log, already in the .zip)
+            from .standalone import hostlog
+            data = await self.eventloop.run_in_thread(hostlog.add_to, data)
         return {"name": name, "size": len(data),
                 "data": base64.b64encode(data).decode("ascii")}
 

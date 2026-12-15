@@ -108,6 +108,7 @@ In it (`harnesses/moonraker/diagnostics.py`):
 | `pushraker.json` | the harness and plugins pushraker chose, MMUs found, notifications it can't send here | what already works |
 | `state/` | Moonraker's and Klipper's versions, **every Klipper object with its values**, webcams, job history, recent console lines, update manager, system info | `matches`, `status_fields`, layers, calibrations, chamber, drivers, model name (§4.4, 4.5, 4.7) |
 | `logs/` | every log Moonraker lists, rotated ones too | faults, vendor events, what a print looks like |
+| `standalone-logs/` | standalone only: pushraker's own log (`pushraker.log` and `.1`, 5 MB each, debug level, each line names its printer) | what pushraker received and sent, and when |
 | `config/` | the configuration files, secrets removed | macros, sensors, vendor sections |
 | `gcode/` | the last printed file (or its start, filament and tool change lines, and end) and its metadata | slicer, thumbnails, `SET_PRINT_STATS_INFO` (§4.4) |
 | `api-check.txt` | which parts of Moonraker's API pushraker can use here | §4.1 |
