@@ -20,7 +20,12 @@ In it:
   3MF (not its G-code: on request only).
 
 The access code is never in it. The serial number keeps only its first
-three characters (the model); IP addresses are removed."""
+three characters (the model). Removed: passwords, keys, tokens, IP and
+MAC addresses, e-mail addresses, phone numbers, card and bank account
+numbers, Wi-Fi and host names, user names in folder paths.
+
+It may still contain identifying information. Use caution when sharing
+it."""
 
 from __future__ import annotations
 
@@ -33,18 +38,20 @@ import time
 import zipfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from pushraker.scrub import literals_from, scrub_text
+
 from . import protocol as bp
 
 RECORD = 60.            # seconds of live messages
 
-RX_IP = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 
 
-def _scrub(text: str, serial: str) -> str:
-    text = RX_IP.sub("<ip>", text)
+def _scrub(text: str, serial: str, literals: List[str] = ()) -> str:
+    """Everything private out (pushraker.scrub); the serial keeps its
+    first three characters, the model."""
     if serial:
         text = text.replace(serial, serial[:3] + "<serial>")
-    return text
+    return scrub_text(text, literals)
 
 
 def _no_ips(x: Any) -> Any:
@@ -122,12 +129,15 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
              "objects": f.get("objects"), "filaments": f.get("filaments")},
             indent=1, default=str)
     serial = client.serial
+    literals = literals_from(state) + [
+        x for x in (getattr(client, "code", ""),
+                    getattr(client, "access_code", "")) if x and len(x) >= 4]
 
     def build() -> bytes:
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             def put(n: str, text: str) -> None:
-                z.writestr(n, _scrub(text, serial))
+                z.writestr(n, _scrub(text, serial, literals))
             put("README.txt", __doc__.split("\n", 2)[2].strip() + "\n\n"
                 + (("Notes:\n" + "\n".join(notes) + "\n") if notes else "")
                 + f"\npushraker {version}, {datetime.datetime.now():%Y-%m-%d %H:%M}\n")

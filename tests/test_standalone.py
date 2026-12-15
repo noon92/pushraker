@@ -1331,7 +1331,7 @@ async def test_diagnostics():
                   "192.168.1.77" not in log and "<ip>" in log
                   and "<mac>" in log and "SECRET123" not in conf
                   and "api_key: <removed>" in conf
-                  and "# token: example stays" in conf, (log, conf))
+                  and "# token: <removed>" in conf, (log, conf))
         finally:
             await client.close()
             await msrv.close()

@@ -46,6 +46,24 @@ instead of these rules.
     account, a webhook). Not "services".
 - Notification text: "continuing", not "continues"; drop "is" ("Printer
   still waiting"); file names without the G-code extension.
+- **Name the thing; no vague "it".** A pronoun whose antecedent isn't
+  in the same sentence (a vague pronoun reference) makes the reader
+  guess. "Couldn't reach Snapmaker U1", not "couldn't reach it"; "Look
+  over the diagnostics file", not "look it over".
+- **Docs: complete sentences, no colloquialisms.** Write "Use caution
+  when sharing it" rather than casual phrasings ("look it over", "don't
+  post it"). Every step is a whole sentence a reader can act on.
+- **Docs for owners: keep it simple.** Write for someone who isn't
+  technical. Every step says what to do and what they'll see; nothing
+  assumes knowledge only the project has ("let it keep printing until
+  the filament runs out", not "cut the filament"). No homework the task
+  doesn't need (no notes of times, no prepared files). Do everything in
+  as few prints as possible, and say when a step applies only to some
+  printers.
+- **People first, then AI.** A page for owners comes first and links to
+  the detail. A prompt for an AI assistant is pasted as is: it asks the
+  user for what it needs (the notification-file prompt is the model),
+  never a template with blanks for the user to fill.
 
 ## Layout and look
 

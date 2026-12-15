@@ -8,7 +8,7 @@
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "bdb13f1c2e5c15ee1467ad428c64ba6396d514b40156aedfab65bf777ba36a16",
     "client.py": "9ee0aaca2fce449c0acbab78df0ad5d61ee92e6f78cb84ab263270d53761f6eb",
-    "diagnostics.py": "22c3e5e08e9ccc93d08b8e7106d9754b0c2e506f4f11b90c73fd048aec8a3da5",
+    "diagnostics.py": "e84c3910a5de7ae9bc42ab9954dad96798e68eb0002c28a7489b5a0d0267df55",
     "harness.json": "7a26ee5e3c531bf881b907aff77d503a4b5bd12536a6083a80ec24dd1f2b3da6",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "moonraker.py": "26ae906cf279ab575616d6f4cc256c649c4ee79a65f6fe3a727ace72b87d5ad8",
@@ -19,7 +19,7 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 188148,
+   "size": 188674,
    "standalone_requires": [
     {
      "import": "paho",
@@ -228,7 +228,7 @@
     "__init__.py": "acc20f135157291c1680300b297ac10425861113b2c309c483f330e0ba249ee3",
     "api_check.py": "3b8a68d9803c56d8e17453b79d5276e2d20af0c2dbd531c432e385e864169230",
     "client.py": "9fdd76c2c30a0f5a7361b91c86ff3bc064dda1e4108fe101553305d66edffe72",
-    "diagnostics.py": "c09a7d2f2abe2a5e4441c28eec82482644da94423aff9031cda260653604cc60",
+    "diagnostics.py": "feb67fdb4565c905438e446c476b86b479ac3cd52e9687289d577a6bc8737ae6",
     "harness.json": "ecde1495cdf202270033a54416efb72ea0d6f53447527cd901acfa334a723b55",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
     "shim.py": "9aa64cb7ecd59dd4cf94bfee6c6405fc4a5356acc53f2dda342d7f71d9a972f1"
@@ -237,7 +237,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 87401,
+   "size": 85598,
    "version": "1.0.0"
   },
   {

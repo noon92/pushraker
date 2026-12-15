@@ -41,6 +41,8 @@ import urllib.parse
 import zipfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from pushraker.scrub import literals_from, scrub_text
+
 LOGS_MAX = 150 * 1024 * 1024        # logs, uncompressed
 GCODE_MAX = 40 * 1024 * 1024        # the last file, whole, up to this
 FILE_MAX = 60 * 1024 * 1024         # any one download
@@ -52,22 +54,6 @@ STATE = ("/server/info", "/printer/info", "/printer/objects/list",
          "/machine/update/status", "/server/gcode_store?count=1000",
          "/server/config")
 
-SECRET = re.compile(r"(?i)^(\s*[\w.-]*(pass|password|passwd|token|secret|"
-                    r"api_?key|apikey|auth|webhook|key|psk)[\w.-]*\s*[:=]\s*)"
-                    r"(.+)$")
-URL_CRED = re.compile(r"(?i)(\w+://)[^/@\s:]+:[^/@\s]+@")
-IPV4 = re.compile(r"(?<![\w.])(?!127\.|0\.0\.0\.0)(?:(?:25[0-5]|2[0-4]\d|"
-                  r"1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\w|\.\w)")
-IPV6 = re.compile(r"(?i)(?<![\w:])(?=[0-9a-f:]*[a-f][0-9a-f:]*|"
-                  r"[0-9a-f:]*::)(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}"
-                  r"(?![\w:])")
-MAC = re.compile(r"(?i)(?<![\w:-])(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}"
-                 r"(?![\w:-])")
-SSID_KEY = re.compile(r"""(?i)(\bssid\b["']?\s*[:=]\s*["']?)([^"',}\n]+)""")
-# Secrets in JSON (Moonraker's /server/config, the database list)
-JSON_SECRET = re.compile(r'(?i)("[\w.-]*(pass|password|token|secret|'
-                         r'api_?key|apikey|webhook|psk)[\w.-]*"\s*:\s*)'
-                         r'"[^"]*"')
 CHANGE_LINE = re.compile(
     r"(?i)^\s*(T\d+\b|M600\b|M6\d\d\b|M0\b|M1\b|M25\b|PAUSE\b|RESUME\b|"
     r"MMU_|_MMU|BOX_|AFC_|ACE_|SET_PRINT_STATS_INFO|CHANGE_FILAMENT|"
@@ -87,53 +73,25 @@ What's in it
 - gcode/: the last file printed{gcode_note}, and its details.
 - api-check.txt: which parts of Moonraker's API pushraker can use here.
 
-Removed: passwords, tokens, keys, IP and MAC addresses, Wi-Fi names
-(and any file named like a secrets file).
+Removed: passwords, keys, tokens, IP and MAC addresses, e-mail
+addresses, phone numbers, card and bank account numbers, notification
+addresses, self-hosted server names, Wi-Fi and host names, user names in
+folder paths, and any file named like a secrets file.
 
-It may still contain identifying information. Check it before you send
-it to anyone.
+It may still contain identifying information. Use caution when sharing
+it.
 {notes}"""
 
 
-def redact(text: str) -> str:
-    """Passwords, tokens and keys in a config file out (comments stay)."""
-    out = []
-    for line in text.splitlines():
-        m = SECRET.match(line)
-        if m and not line.lstrip().startswith(("#", ";")):
-            line = m.group(1) + "<removed>"
-        out.append(URL_CRED.sub(r"\1<removed>@", line))
-    return "\n".join(out) + "\n"
+def redact(text: str, literals: List[str] = ()) -> str:
+    """A config file: secrets, addresses and anything else private out
+    (pushraker.scrub)."""
+    return scrub_text(text, literals)
 
 
-def scrub(text: str, ssids: List[str]) -> str:
-    """Network details out: IP and MAC addresses, Wi-Fi names."""
-    for ssid in ssids:
-        text = text.replace(ssid, "<wifi>")
-    text = SSID_KEY.sub(r"\1<wifi>", text)
-    text = JSON_SECRET.sub(r'\1"<removed>"', text)
-    text = URL_CRED.sub(r"\1<removed>@", text)
-    text = MAC.sub("<mac>", text)
-    text = IPV6.sub("<ip>", text)
-    return IPV4.sub("<ip>", text)
-
-
-def _ssids(state: Dict[str, Any]) -> List[str]:
-    """Wi-Fi names Moonraker reports (system info), longest first."""
-    found = set()
-
-    def walk(v: Any) -> None:
-        if isinstance(v, dict):
-            for k, x in v.items():
-                if str(k).lower() in ("ssid", "wifi_ssid") and \
-                        isinstance(x, str) and len(x) >= 2:
-                    found.add(x)
-                walk(x)
-        elif isinstance(v, list):
-            for x in v:
-                walk(x)
-    walk(state)
-    return sorted(found, key=len, reverse=True)
+def scrub(text: str, literals: List[str] = ()) -> str:
+    """Any text going into the package (pushraker.scrub)."""
+    return scrub_text(text, literals)
 
 
 async def collect(client: Any, extra: Dict[str, Any], version: str,
@@ -298,13 +256,13 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
          configs: List[Tuple[str, str]], gcode: Any, api: str,
          extra: Dict[str, Any], notes: List[str], made: str, version: str,
          printer: str) -> bytes:
-    ssids = _ssids(state)
+    literals = literals_from(state)
     buf = io.BytesIO()
     gcode_note = ""
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED,
                          compresslevel=6) as z:
         def put(name: str, text: str) -> None:
-            z.writestr(name, scrub(text, ssids))
+            z.writestr(name, scrub(text, literals))
         for path, value in state.items():
             fname = re.sub(r"[^A-Za-z0-9._-]+", "_", path.strip("/"))[:80]
             put(f"state/{fname}.json", json.dumps(value, indent=1,
@@ -313,7 +271,7 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
         for name, path in logs:
             put("logs/" + re.sub(r"\.gz$", "", name), _read(path, name))
         for name, path in configs:
-            put("config/" + name, redact(_read(path, name)))
+            put("config/" + name, _read(path, name))
         if gcode:
             fname, path, meta = gcode
             base = os.path.basename(fname)

@@ -19,9 +19,10 @@ import io
 import logging
 import logging.handlers
 import os
-import re
 import zipfile
 from typing import List, Optional
+
+from ..scrub import scrub_text
 
 MAX_BYTES = 5 * 1024 * 1024
 BACKUPS = 1                    # two files in all
@@ -87,27 +88,10 @@ def files() -> List[str]:
     return [p for p in out if os.path.isfile(p)]
 
 
-# What diagnostics remove (as the printer's diagnostics do): secrets in
-# URLs and key=value pairs, JSON secrets, IP and MAC addresses
-_QUERY = re.compile(
-    r"((?:key|token|api_key|access_code|password|passwd|secret|auth)=)"
-    r"[^&\s\"']+", re.I)
-_JSON = re.compile(
-    r'("(?:[^"]*(?:key|token|password|secret|access_code|auth)[^"]*)"\s*:\s*)'
-    r'"[^"]*"', re.I)
-_URL_CRED = re.compile(r"(://)[^/\s:@]+(?::[^/\s@]*)?@")
-_BEARER = re.compile(r"(Bearer\s+)\S+", re.I)
-_MAC = re.compile(r"\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b", re.I)
-_IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
-
-
 def scrub(text: str) -> str:
-    text = _QUERY.sub(r"\1<removed>", text)
-    text = _JSON.sub(r'\1"<removed>"', text)
-    text = _URL_CRED.sub(r"\1<removed>@", text)
-    text = _BEARER.sub(r"\1<removed>", text)
-    text = _MAC.sub("<mac>", text)
-    return _IPV4.sub("<ip>", text)
+    """Everything private out (pushraker.scrub), as the printer's
+    diagnostics do."""
+    return scrub_text(text)
 
 
 def write_to(z: zipfile.ZipFile, folder: str = "standalone-logs") -> int:
