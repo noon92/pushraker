@@ -16,8 +16,12 @@ In it:
 - mqtt.jsonl: every message the printer sends during RECORD seconds, with
   when it came (one full status is asked for at the start).
 - sdcard.txt: the SD card's file list (names and sizes, nothing read).
-- job/: the current or last job's metadata and the object names from its
-  3MF (not its G-code: on request only).
+- ports.txt: which of the printer's ports answer (MQTT 8883, SD card 990,
+  camera 6000 or RTSP 322).
+- announce.txt: the printer's network announcement (its model code).
+- job/: the current or last job's metadata, the object names from its
+  3MF, and its G-code (whole, or its start, filament changes and end
+  when it is very large).
 
 The access code is never in it. The serial number keeps only its first
 three characters (the model). Removed: passwords, keys, tokens, IP and
@@ -43,6 +47,14 @@ from pushraker.scrub import literals_from, scrub_text
 from . import protocol as bp
 
 RECORD = 60.            # seconds of live messages
+GCODE_MAX = 20 * 1024 * 1024    # a job's G-code, whole, up to this
+PORTS = ((8883, "MQTT"), (990, "SD card (FTPS)"), (6000, "camera (A1/P1)"),
+         (322, "camera (RTSP, X1/P2/H2)"))
+# Lines a port is checked against when the G-code is too big to send
+CHANGE_LINE = re.compile(
+    r"^\s*(T\d+\b|M620\b|M621\b|M400 U1\b|M1002\b|M600\b|M601\b|"
+    r";\s*(CP TOOLCHANGE|TOOLCHANGE|FILAMENT_CHANGE|filament|"
+    r"MACHINE_START|MACHINE_END|CHANGE_LAYER|LAYER_CHANGE))", re.I)
 
 
 
@@ -62,6 +74,39 @@ def _no_ips(x: Any) -> Any:
     if isinstance(x, list):
         return [_no_ips(v) for v in x]
     return x
+
+
+def _ports(host: str) -> str:
+    """Which ports answer: tells which camera the printer has."""
+    import socket
+    out = []
+    for port, what in PORTS:
+        try:
+            with socket.create_connection((host, port), timeout=4):
+                out.append(f"{port} {what}: open")
+        except OSError as e:
+            out.append(f"{port} {what}: {e.__class__.__name__}")
+    return "\n".join(out) + "\n"
+
+
+def _gcode(data: Any) -> Tuple[str, bool]:
+    """(text, whole?): the job's G-code, or its start, filament changes
+    and end when it is very large."""
+    text = data.decode("utf-8", "replace") if isinstance(data, bytes) \
+        else str(data)
+    if len(text) <= GCODE_MAX:
+        return text, True
+    lines = text.splitlines()
+    keep = set(range(min(1500, len(lines)))) | \
+        set(range(max(0, len(lines) - 1500), len(lines)))
+    keep |= {i for i, line in enumerate(lines) if CHANGE_LINE.match(line)}
+    out, last = [], -1
+    for i in sorted(keep):
+        if i != last + 1:
+            out.append(f"; ----- line {i + 1} -----")
+        out.append(lines[i])
+        last = i
+    return "\n".join(out) + "\n", False
 
 
 def _sdcard(host: str, code: str) -> str:
@@ -99,14 +144,31 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
         msgs.append({"t": round(time.time(), 3), "msg": body})
         original(body)
     client._report = tap
+    # The printer's network announcement (its model code), heard while
+    # recording; standalone only
+    heard: Dict[str, Dict[str, str]] = {}
+    listeners: List[Any] = []
+    try:
+        from pushraker.standalone import scan
+        listeners = await scan.listen_bambu(heard)
+    except Exception as e:
+        notes.append(f"Couldn't listen for the printer's announcement: {e}")
     try:
         client._pushall()
+        # Every module and its version: the model, AMS kind, toolheads
+        client._request({"info": {"sequence_id": "2",
+                                  "command": "get_version"}})
         end = time.monotonic() + RECORD
         while time.monotonic() < end:
             await asyncio.sleep(1.)
             say(2 + int(70 * (1 - (end - time.monotonic()) / RECORD)))
     finally:
         client._report = original
+        for t in listeners:
+            try:
+                t.close()
+            except Exception:
+                pass
     if not client.connected.is_set():
         notes.append("The printer wasn't connected for (part of) the "
                      "recording.")
@@ -114,6 +176,13 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
         sd = await run_in_thread(_sdcard, client.host, client.code)
     except Exception as e:
         sd = f"(the SD card couldn't be listed: {e})"
+    try:
+        ports = await run_in_thread(_ports, client.host)
+    except Exception as e:
+        ports = f"(not checked: {e})\n"
+    head = heard.get(client.host) or {}
+    announce = "\n".join(f"{k}: {v}" for k, v in sorted(head.items())) + \
+        "\n" if head else "(no announcement heard in the recording)\n"
     say(85)
     now = time.time()
     state = {"model": client.model_name, "family": client.family,
@@ -128,6 +197,10 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
              "plate": f.get("plate"), "metadata": f.get("meta"),
              "objects": f.get("objects"), "filaments": f.get("filaments")},
             indent=1, default=str)
+        if f.get("gcode"):
+            text, whole = _gcode(f["gcode"])
+            files[f"job/{name}.gcode" if whole
+                  else f"job/{name}.gcode.excerpt"] = text
     serial = client.serial
     literals = literals_from(state) + [
         x for x in (getattr(client, "code", ""),
@@ -147,6 +220,8 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
             put("mqtt.jsonl", "\n".join(
                 json.dumps(_no_ips(m), default=str) for m in msgs) + "\n")
             put("sdcard.txt", sd)
+            put("ports.txt", ports)
+            put("announce.txt", announce)
             for n, t in files.items():
                 put(n, t)
         return buf.getvalue()
