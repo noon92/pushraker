@@ -1,4 +1,4 @@
-[pushraker](../../README.md) › [Installation](../installation.md) › Elegoo Neptune 4
+[Pushraker](../../README.md) › [Installation](../installation.md) › Elegoo Neptune 4
 
 # Elegoo Neptune 4 Pro, Plus, Max
 

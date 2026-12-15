@@ -95,7 +95,7 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "ad9002482933407fd0d6b9882ba4cfe444daf6c2aa690ea962a37c86f9d18dd2",
+    "__init__.py": "751490c79a632abdfa6ddb17692f9028333facac854857a9b6beb8dadc9e6a06",
     "harness.json": "23cda1f992302d61ca43b90660b4567f14841cdeea04227ade41055b8871de8a"
    },
    "id": "creality",
@@ -226,9 +226,9 @@
    "description": "Klipper printers, through Moonraker: the connector the printer harnesses run on.",
    "files": {
     "__init__.py": "acc20f135157291c1680300b297ac10425861113b2c309c483f330e0ba249ee3",
-    "api_check.py": "3b8a68d9803c56d8e17453b79d5276e2d20af0c2dbd531c432e385e864169230",
+    "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "46016ca39035c1b163f7a8656d3848bfd0fb2608023eb2f20a566943653c8652",
-    "diagnostics.py": "043df80f17071ed4e49fcd04631d584d15b8d81665d26d05035f1c8a591448bb",
+    "diagnostics.py": "8e03d30cbe6f2e1c0831d02d91b36751a6d4b0671b30cb3e0c81cff444595726",
     "harness.json": "dba9459727842f7065bc8716a81ae92770a87235b7f6d403c0c05e01a298e518",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
     "shim.py": "e8af93fb2c6777ea693bbd5298ab3358a534d0fdd34c0d708fc9e07c261d3077",
@@ -275,7 +275,7 @@
     "snapmaker:exception_notification"
    ],
    "files": {
-    "__init__.py": "ebee1e0ce34c3e11f40e49673cbe6abccebc24063282fe0c5d37b871a4cce12a",
+    "__init__.py": "3f22dccdba6a3cd12e1aa196d4f777be8202dead2593c2978ab0d47a04279dff",
     "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
     "harness.json": "b30bc9a3e3331765e724996cb5f6899921392cccd472838011c2bd362e52bca8"
    },

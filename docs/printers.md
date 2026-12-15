@@ -1,4 +1,4 @@
-[pushraker](../README.md) › Features by printer
+[Pushraker](../README.md) › Features by printer
 
 # Features by printer
 
@@ -16,7 +16,7 @@ Each printer's page:
 
 | | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab A1/A1 mini |
 |---|---|---|---|---|---|---|---|---|
-| **Where pushraker runs** | | | | | | | | |
+| **Where Pushraker runs** | | | | | | | | |
 | On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
 | Standalone | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Print job** | | | | | | | | |
@@ -55,7 +55,7 @@ Each printer's page:
 
 ¹ With layer information from the slicer (`SET_PRINT_STATS_INFO`).  
 ² In progress.  
-³ A Bambu printer has no console pushraker can read. Incoming webhooks work.  
+³ A Bambu printer has no console Pushraker can read. Incoming webhooks work.  
 ⁴ With AFC.  
 ⁵ With an AMS.  
 ⁶ With multiACE.  
@@ -66,13 +66,13 @@ Each printer's page:
 ¹¹ With VDS.  
 ¹² With VDS or Happy Hare.  
 ¹³ TMC2240 and TMC5160 drivers.  
-¹⁴ Zmod: with pushraker on the printer.  
+¹⁴ Zmod: with Pushraker on the printer.  
 ¹⁵ With `[update_manager]` in `moonraker.conf`.  
 ¹⁶ With a camera Moonraker lists, or a camera server on the printer.  
 ¹⁷ With the [print-end macros](guide.md#print-end-macros).  
 ¹⁸ With HelixScreen.  
 ¹⁹ With [a line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).  
-²⁰ Standalone: pushraker's own live view, or an address of your own.  
+²⁰ Standalone: Pushraker's own live view, or an address of your own.  
 ²¹ From the printer's menu (Settings › Calibration): bed levelling, vibration compensation, motor noise.
 
 [Installation](installation.md)

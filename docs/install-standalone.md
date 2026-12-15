@@ -1,8 +1,8 @@
-[pushraker](../README.md) › [Installation](installation.md) › Standalone
+[Pushraker](../README.md) › [Installation](installation.md) › Standalone
 
-# Installing pushraker standalone
+# Installing Pushraker standalone
 
-Standalone, pushraker runs on another computer and watches your printers
+Standalone, Pushraker runs on another computer and watches your printers
 over the network, through each printer's Moonraker. One install can watch
 several printers, of any mix of models.
 

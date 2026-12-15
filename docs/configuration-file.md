@@ -1,9 +1,9 @@
-[pushraker](../README.md) › [Guide](guide.md) › Configuration file
+[Pushraker](../README.md) › [Guide](guide.md) › Configuration file
 
 # Configuration file
 
 Settings live in `printer_data/config/pushraker.conf`, a plain INI file.
-The settings page writes it; you can edit it by hand too, and pushraker
+The settings page writes it; you can edit it by hand too, and Pushraker
 re-reads it when it changes. Nothing needs a restart.
 
 Tokens and passwords are in `printer_data/pushraker.secrets`, never here.

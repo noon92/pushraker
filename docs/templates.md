@@ -1,4 +1,4 @@
-[pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › Templates
+[Pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › Templates
 
 # Templates and custom notifications
 
@@ -60,7 +60,7 @@ Bed {{ printer.heater_bed.temperature|round|int }}°C
 | `event.*` | What this notification is about |
 | `machine.*` | The printer |
 | `mmu.*` | Each MMU and its slots |
-| `pushraker.*` | pushraker's settings, and what was sent |
+| `pushraker.*` | Pushraker's settings, and what was sent |
 
 Each one explained: [pushraker's values](pushraker-values.md).
 

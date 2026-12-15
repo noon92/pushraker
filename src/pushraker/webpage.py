@@ -230,7 +230,7 @@ def install(data_dir: str, port: int = 0, include_dir: str = "",
         path = os.path.join(include_dir, SNIPPET_FILE)
         text = snippet_text(moonraker)
     if os.path.exists(path) and not ours(path):
-        raise PageError(f"{path} exists and wasn't written by pushraker: "
+        raise PageError(f"{path} exists and wasn't written by Pushraker: "
                         "left alone")
     changed = []
     old = rec.get("path")

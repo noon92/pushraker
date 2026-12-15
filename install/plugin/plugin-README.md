@@ -1,10 +1,10 @@
-# pushraker printer plugin (Kiln OS, Zmod, FLSUN T1)
+# Pushraker printer plugin (Kiln OS, Zmod, FLSUN T1)
 
 Push notifications with camera snapshots for Klipper printers:
-[pushraker](https://github.com/noon92/pushraker), packaged for printers that
+[Pushraker](https://github.com/noon92/pushraker), packaged for printers that
 install plugins as git repos and have no pip. This repo is built by
-pushraker's release workflow; don't edit it by hand. Each `vX.Y.Z` tag is
-that pushraker release. Issues and changes:
+Pushraker's release workflow; don't edit it by hand. Each `vX.Y.Z` tag is
+that Pushraker release. Issues and changes:
 https://github.com/noon92/pushraker.
 
 Install steps and updates:

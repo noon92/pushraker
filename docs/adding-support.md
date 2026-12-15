@@ -1,13 +1,13 @@
-[pushraker](../README.md) › Adding support for your printer
+[Pushraker](../README.md) › Adding support for your printer
 
 # Adding support for your printer
 
-pushraker works on your printer, but some notifications don't? Do the
+Pushraker works on your printer, but some notifications don't? Do the
 steps below, then send us a diagnostics file.
 
 **Skip any step that doesn't apply to your printer.**
 
-1. In pushraker, go to Pushraker › About and turn on **Debug logging**.
+1. In Pushraker, go to Pushraker › About and turn on **Debug logging**.
 2. From the printer's screen, run each calibration it has (bed levelling,
    Z offset, input shaping…).
 3. Load filament, then unload it. If your printer has more than one
@@ -34,7 +34,7 @@ steps below, then send us a diagnostics file.
 10. Start the print again, and cancel it after layer 1.
 11. If your printer has a filament dryer: run a drying cycle of any
     length until it's complete.
-12. In pushraker, go to Pushraker › About › **Download diagnostics**.
+12. In Pushraker, go to Pushraker › About › **Download diagnostics**.
 
 Passwords, keys, IP addresses and Wi-Fi names are removed from the
 diagnostics package. **It may still contain identifying information.**

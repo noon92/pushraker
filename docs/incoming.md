@@ -1,4 +1,4 @@
-[pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › Incoming notifications
+[Pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › Incoming notifications
 
 # Incoming (external) notifications
 
@@ -11,7 +11,7 @@ webhook's name.
 
 ## From G-code and macros
 
-Klipper printers only. Bambu Lab printers have no console pushraker can
+Klipper printers only. Bambu Lab printers have no console Pushraker can
 read: use an incoming webhook.
 
 ```
@@ -24,7 +24,7 @@ RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied || max"
 - `\n` in the message is a line break.
 - No `;` anywhere: Klipper ends the line there.
 - In macros, Klipper's own values work (`{printer.print_stats.filename}`).
-- pushraker's values work inside `{% raw %}…{% endraw %}`:
+- Pushraker's values work inside `{% raw %}…{% endraw %}`:
 
   ```
   RESPOND PREFIX=notify MSG="{% raw %}Ejected {{ job.file }} || Next ETA {{ job.queue.next.eta }}{% endraw %}"

@@ -118,7 +118,7 @@ def parse(argv: List[str]) -> argparse.Namespace:
     p.add_argument("--helixscreen-dir", default=None,
                    help="HelixScreen's folder in Moonraker's config "
                    "(default: <data-dir>/config/helixscreen): uninstall "
-                   "removes pushraker's screen plugin from it")
+                   "removes Pushraker's screen plugin from it")
     p.add_argument("--page-port", type=int, default=0, metavar="PORT",
                    help="install: also serve the settings page on an nginx "
                         "server of its own on PORT (/notifications/), with "
@@ -420,7 +420,7 @@ def cmd_install(a: argparse.Namespace) -> int:
         print("Already installed; nothing changed.")
     # install.py restarts Moonraker itself and says what to open
     if not os.environ.get("PUSHRAKER_INSTALLER"):
-        print(f"pushraker {__version__} is set up. Restart Moonraker"
+        print(f"Pushraker {__version__} is set up. Restart Moonraker"
               + ("" if a.no_klipper else " and Klipper")
               + " to load it, then open the notifications page.")
     return 0
@@ -466,13 +466,13 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
     if not removed:
         print("Nothing to remove.")
     if not os.environ.get("PUSHRAKER_INSTALLER"):
-        print("Restart Moonraker and Klipper to unload pushraker.")
+        print("Restart Moonraker and Klipper to unload Pushraker.")
     return 0
 
 
 def cmd_status(a: argparse.Namespace) -> int:
     p = places(a)
-    print(f"pushraker {__version__}")
+    print(f"Pushraker {__version__}")
     for what, path in (("shim", p["shim"]),
                        ("Moonraker section", p["moonraker_include"]
                         or p["moonraker_conf"]),
@@ -532,7 +532,7 @@ def cmd_extensions(argv: List[str]) -> int:
             reg.remove(a.target)
             print(f"Removed {a.target}")
         else:
-            print("Third-party harnesses and plugins run with pushraker's "
+            print("Third-party harnesses and plugins run with Pushraker's "
                   "access and aren't checked by anyone: install only what "
                   "you trust.")
             for ext_id in reg.install_repo(a.target):
