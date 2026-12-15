@@ -27,7 +27,8 @@ docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data \
     --restart unless-stopped pushraker
 ```
 
-- Settings live in the `pushraker-data` volume: they survive updates.
+- Settings and the log (`pushraker.log`) live in the `pushraker-data`
+  volume: they survive updates.
 - **Another port:** change the first number, e.g. `-p 8080:4665`.
 - **Update:** run the same two commands again, after
   `docker rm -f pushraker`.
@@ -45,7 +46,8 @@ python -m pushraker standalone
   watches printers over the network. (`python -m pushraker install` would
   instead put it inside this machine's Moonraker, for when this machine is
   the printer: [Installation](installation.md).)
-- Settings live in `~/pushraker-data` (`--data` to change it).
+- Settings and the log (`pushraker.log`) live in `~/pushraker-data`
+  (`--data` to change it).
 - `--port` sets the port (4665 by default).
 - To keep it running after you log out, run it as a service (systemd on
   Linux), the way you would any other program.
