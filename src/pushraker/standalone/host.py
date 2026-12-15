@@ -978,11 +978,18 @@ class Host:
         import base64
         import io
         import zipfile
-        printers = list(self.printers.values())
+        # One printer, or all of them (pushraker's own log either way)
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        only = str((body or {}).get("printer") or "")
+        printers = [p for p in self.printers.values()
+                    if not only or p.id == only]
         # Overall percent across the printers, and the current printer's
         # stage ("gathering", then "anonymizing")
         prog: Dict[str, Any] = {"done": 0, "total": 100,
-                                "stage": "gathering"}
+                                "stage": "gathering", "failed": []}
 
         async def run(say: Any) -> Any:
             buf = io.BytesIO()
@@ -1010,9 +1017,24 @@ class Host:
                     say(f"{name}: gathering…")
                     prog.update(printer=name, stage="gathering", percent=0)
                     ep = p.shim.endpoints.get("/server/pushraker/diagnostics")
-                    if ep is None:
-                        entry["error"] = "not running"
+                    if ep is None or not entry["connected"]:
+                        # Offline: said, logged (in pushraker.log, gathered
+                        # last), and the others still gathered
+                        entry["error"] = "offline" if ep else "not running"
+                        err = p.client.last_error if ep else ""
+                        say(f"{name}: {entry['error']}, not gathered"
+                            + (f" ({err})" if err else ""))
+                        prog["failed"].append(
+                            f"{name}: not gathered ({err or entry['error']})")
+                        log.warning("[pushraker] diagnostics: %s: %s, not "
+                                    "gathered%s", name, entry["error"],
+                                    f" ({err})" if err else "")
+                        z.writestr(safe + " - not gathered.txt",
+                                   f"{name}: {entry['error']}"
+                                   + (f" ({err})" if err else "") + "\n")
                         summary["printers"].append(entry)
+                        prog["done"] = int((i + 1) * 100
+                                           / max(1, len(printers)))
                         continue
                     handler = ep[1]
 
@@ -1037,7 +1059,8 @@ class Host:
                                                / max(1, len(printers)))
                     w = asyncio.ensure_future(watch())
                     try:
-                        d = await handler(Request("POST", {}))
+                        # bundled: pushraker's own log goes in once, below
+                        d = await handler(Request("POST", {"bundled": True}))
                         # Already compressed: stored as it is
                         z.writestr(safe + ".zip",
                                    base64.b64decode(d["data"]),
@@ -1050,12 +1073,18 @@ class Host:
                                    f"{name}: diagnostics failed: "
                                    f"{entry['error']}\n")
                         say(f"{name}: failed: {entry['error']}")
+                        prog["failed"].append(
+                            f"{name}: not gathered ({entry['error']})")
+                        log.warning("[pushraker] diagnostics: %s: failed: %s",
+                                    name, entry["error"])
                     finally:
                         w.cancel()
                     summary["printers"].append(entry)
                     prog["done"] = int((i + 1) * 100 / max(1, len(printers)))
                 z.writestr("pushraker.json", json.dumps(summary, indent=2))
-                # This install's own log (each printer's .zip has it too)
+                # This install's own log, last: it holds how this download
+                # went (a printer offline, a failure)
+                say("pushraker's own log")
                 hostlog.write_to(z)
             stamp = time.strftime("%Y%m%d-%H%M")
             return {"name": f"pushraker-diagnostics-{stamp}.zip",

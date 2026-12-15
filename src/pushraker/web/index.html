@@ -499,6 +499,9 @@
     .pr-data textarea#pr-data-text { min-height: 260px; }
     .pr-data textarea.pr-ro { color: var(--muted); }
     .pr-data-err { color: var(--error); font-size: 12px; margin-top: 6px; }
+    /* Printers whose diagnostics couldn't be gathered: stays until the
+       next download */
+    .ab-fail { color: var(--error); font-size: 14px; margin-top: 8px; white-space: pre-line; }
     .pr-data-err code { font-family: monospace; }
     .pr-pick { background: #1e1e1e; border: 1px solid #444; border-radius: 6px; font-size: 13px; max-height: 420px; overflow-y: auto; }
     .pr-row { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-top: 1px solid #2a2a2a; color: #ddd; cursor: pointer; flex-wrap: wrap; }
@@ -1053,7 +1056,7 @@
         <div class="nt-section" style="margin-top:24px">Diagnostics<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">Guide</a></div>
         <p class="ab-p">Download printer diagnostics and logs.</p>
         <ul class="ab-list">
-            <li><b>Logs:</b> all of them, older ones too</li>
+            <li><b>Logs:</b> the last 3 days</li>
             <li><b>Configuration files</b></li>
             <li><b>The last file printed</b></li>
             <li><b>The printer's state:</b> every Klipper value, versions, print history, system info</li>
@@ -1063,6 +1066,7 @@
         <p class="ab-p">Removed: passwords, tokens, keys, IP and MAC addresses, Wi-Fi names.</p>
         <p class="ab-p bk-red">⚠️ May still contain identifying information.</p>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><button type="button" class="btn btn-secondary" id="ab-share" style="display:none">Share…</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress></div>
+        <div class="ab-fail" id="ab-fail" style="display:none"></div>
         <p class="ab-p" style="margin-top:10px"><a href="https://github.com/noon92/pushraker/blob/main/docs/adding-support.md" target="_blank" rel="noopener">Adding support for your printer</a></p>
     </div>
     <div class="tb-panel" data-panel="plugins" role="tabpanel">
@@ -1113,6 +1117,20 @@
     </div>
 </div>
 
+<div class="pr-modal bk-modal" id="dg-modal" role="dialog" aria-labelledby="dg-title">
+    <div class="pr-modal-box">
+        <h3 id="dg-title">Download diagnostics</h3>
+        <div class="bk-to">
+            <label for="dg-printer">Printers</label>
+            <select class="nt-input" id="dg-printer"></select>
+        </div>
+        <p class="bk-note">pushraker's own logs are always included.</p>
+        <div class="pr-buttons">
+            <button type="button" class="btn btn-save" id="dg-go">Download</button>
+            <button type="button" class="btn btn-secondary" id="dg-cancel">Cancel</button>
+        </div>
+    </div>
+</div>
 <div class="pr-modal bk-modal" id="bk-out" role="dialog" aria-labelledby="bk-out-title">
     <div class="pr-modal-box">
         <h3 id="bk-out-title">Back up settings</h3>
@@ -5410,20 +5428,46 @@
     let abFile = null;
     if (window.PUSHRAKER_PRINTER) el('ab-per-printer').hidden = false;
     // Standalone: every printer's, gathered by the host as a job
+    // Printers that couldn't be gathered, and why: kept until the next
+    // download
+    function showFailed(list) {
+        const f = el('ab-fail');
+        if (!list || !list.length) return;
+        f.textContent = list.map(x => '⚠️ ' + x).join('\n');
+        f.style.display = '';
+    }
     // Done: the bar full and "Ready" while the file comes to the browser
     function ready() {
         const bar = el('ab-bar');
         bar.value = 100; bar.style.display = '';
         el('ab-status').textContent = 'Ready';
     }
-    async function diagAll(show) {
-        const r = await fetch('/api/diagnostics', { method: 'POST', credentials: 'same-origin' });
+    // Standalone with several printers: all of them, or one
+    function choosePrinters() {
+        const list = window.PUSHRAKER_PRINTERS || [];
+        if (list.length < 2) return Promise.resolve('');
+        return new Promise(resolve => {
+            const sel = el('dg-printer'), box = el('dg-modal');
+            sel.innerHTML = '';
+            sel.add(new Option('All printers', ''));
+            list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)))
+                .forEach(p => sel.add(new Option(p.name || p.id, p.id)));
+            box.classList.add('open');
+            const end = v => { box.classList.remove('open'); resolve(v); };
+            el('dg-go').onclick = () => end(sel.value);
+            el('dg-cancel').onclick = () => end(null);
+        });
+    }
+    async function diagAll(show, only) {
+        const r = await fetch('/api/diagnostics', { method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(only ? { printer: only } : {}) });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const jid = (await r.json()).job;
         for (;;) {
             await new Promise(res => setTimeout(res, 700));
             const j = await (await fetch(`/api/jobs/${jid}`, { credentials: 'same-origin' })).json();
             if (j.progress) show(j.progress.done || 0, j.progress.stage, j.progress.percent, j.progress.printer);
+            if (j.progress) showFailed(j.progress.failed);
             if (j.done) {
                 if (j.error) throw new Error(j.error);
                 ready();
@@ -5436,8 +5480,14 @@
     el('ab-diag').onclick = async () => {
         const b = el('ab-diag');
         if (b.disabled) return;
+        let only = '';
+        if (window.PUSHRAKER_PRINTER) {
+            only = await choosePrinters();
+            if (only === null) return;
+        }
         b.disabled = true;
         el('ab-share').style.display = 'none';
+        el('ab-fail').style.display = 'none'; el('ab-fail').textContent = '';
         const bar = el('ab-bar');
         // Gathering, then Anonymizing, each with its percent; standalone,
         // the printer it's on (the bar: all printers together)
@@ -5456,7 +5506,7 @@
             let d, blob;
             if (window.PUSHRAKER_PRINTER) {
                 clearInterval(poll);
-                const all = await diagAll(show);
+                const all = await diagAll(show, only);
                 stop();
                 blob = all.blob;
                 d = { name: all.name, size: blob.size };
