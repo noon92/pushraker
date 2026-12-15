@@ -2259,6 +2259,9 @@ async def test_file_mode():
           "page no longer needed", not v["needed"]
           and v["harness"] == "moonraker" and kept == "moonraker"
           and c.printer.key in ("moonraker", "generic"), (v, kept))
+    check("Printer page: the console's line for the choice, as standalone's",
+          v.get("lines") == ["No harness: the generic Moonraker connector "
+                             "(Klipper)"], v.get("lines"))
     try:
         await c._ep_printer(WebRequest("POST", {"harness": "nonsense"}))
         bad = None
@@ -2267,7 +2270,8 @@ async def test_file_mode():
     check("Printer page: an unknown harness refused", bool(bad), bad)
     v = await c._ep_printer(WebRequest("POST", {"harness": ""}))
     check("Printer page: Detect automatically saved: the U1's harness used",
-          v["harness"] == "" and c.printer.key == "snapmaker_u1", v)
+          v["harness"] == "" and c.printer.key == "snapmaker_u1"
+          and (v.get("lines") or [""])[-1].startswith("Harness: "), v)
     os.remove(c._harness_path)
     os.remove(c._printer_set_path)
     c._prior_settings = True
