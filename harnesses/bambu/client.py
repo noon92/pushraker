@@ -143,6 +143,9 @@ class BambuClient:
         # MoonrakerClient's interface (the Shim sets and reads these)
         self.notify: Dict[str, Handler] = {}
         self.remote: Dict[str, Handler] = {}
+        # Debug logging's recording (pushraker.debuglog): each report from
+        # the printer, as it came (method "mqtt")
+        self.tap: Optional[Callable[[str, Any], None]] = None
         # The live view (live()): viewers, the latest picture
         self._viewers = 0
         self._live_task: Optional[asyncio.Task] = None
@@ -433,6 +436,8 @@ class BambuClient:
                 body = json.loads(msg.payload)
             except Exception:
                 return
+            if self.tap is not None:
+                loop.call_soon_threadsafe(self.tap, "mqtt", body)
             loop.call_soon_threadsafe(self._report, body)
 
         self._dropped = asyncio.Event()

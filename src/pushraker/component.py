@@ -108,6 +108,7 @@ except Exception as e:
     discord = None  # type: ignore
 
 from . import compat
+from . import debuglog
 from . import discover
 from . import dryers
 from . import webpage
@@ -1224,6 +1225,14 @@ class PushNotifications:
         self._low_path = os.path.join(data_path, ".pushraker.json")
         # The no-warranty notice agreed to (first launch), kept here
         self._agree_path = os.path.join(data_path, "pushraker", "agreed")
+        # Debug logging (pushraker.debuglog): on a printer, pushraker.log
+        # in Moonraker's logs folder (in every diagnostics download), and
+        # the choice kept here; standalone, the host set both up
+        if self._on_printer:
+            logs = os.path.dirname(str(app_args.get("log_file") or "")) \
+                or os.path.join(data_path, "logs")
+            debuglog.printer_handler(logs)
+            debuglog.load(os.path.join(data_path, "pushraker", "debug_log"))
         # Software updates: what the last check reported (notify: changes)
         self._updates_path = os.path.join(data_path, "pushraker",
                                           "updates.json")
@@ -1318,6 +1327,7 @@ class PushNotifications:
                 for path, methods, handler in (
                         ("config", ["GET", "POST"], self._ep_config),
                         ("test", ["POST"], self._ep_test),
+                        ("logging", ["GET", "POST"], self._ep_logging),
                         ("agree", ["GET", "POST"], self._ep_agree),
                         ("objects", ["GET"], self._ep_objects),
                         ("preview", ["POST"], self._ep_preview),
@@ -2871,6 +2881,14 @@ class PushNotifications:
             with open(self._agree_path, "w", encoding="utf-8") as f:
                 f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
         return {"agreed": os.path.exists(self._agree_path)}
+
+    async def _ep_logging(self, web_request: Any) -> Dict[str, Any]:
+        """Pushraker › About › Debug logging: GET the state; POST
+        {debug: true/false} turns it on or off at once (standalone: for
+        every printer)."""
+        if web_request.get_action() == "POST":
+            debuglog.set_debug(bool(web_request.get_args().get("debug")))
+        return {"debug": debuglog.debug}
 
     async def _ep_test(self, web_request: Any) -> Dict[str, Any]:
         """Send a test notification with the settings the page holds (not

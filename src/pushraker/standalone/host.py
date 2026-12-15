@@ -266,6 +266,7 @@ class Printer:
             await self.component.close()
         except Exception:
             pass
+        self.shim.forget()
         await self.client.close()
 
     def summary(self) -> Dict[str, Any]:

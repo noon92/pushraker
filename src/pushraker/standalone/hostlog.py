@@ -3,8 +3,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
 """Standalone pushraker's own log: pushraker.log in the data folder,
-rotated at 5 MB with one older file kept (pushraker.log.1), at debug
-level. Each line names the printer it's about. On a printer pushraker
+rotated with one older file kept (pushraker.log.1): info and up, 5 MB a
+file; with debug logging (pushraker.debuglog), everything and each
+printer's recording, 10 MB a file. Each line names the printer it's
+about. On a printer pushraker
 logs into Moonraker's log instead, so none of this runs there.
 
 Diagnostics add these files (scrubbed like the rest of the .zip):
@@ -45,7 +47,7 @@ class _Printer(logging.Filter):
 
 
 def setup(data_dir: str) -> None:
-    """Console at info (docker logs), the file at debug."""
+    """Console at info (docker logs), the file as debug logging says."""
     global path
     fmt = logging.Formatter(
         "%(asctime)s %(levelname)s [%(printer)s] %(name)s: %(message)s")
@@ -67,11 +69,14 @@ def setup(data_dir: str) -> None:
     except OSError as e:
         logging.warning("No log file in %s: %s", data_dir, e)
         return
-    f.setLevel(logging.DEBUG)
+    f.setLevel(logging.INFO)
     f.setFormatter(fmt)
     f.addFilter(tag)
     root.addHandler(f)
     path = p
+    from .. import debuglog
+    debuglog.use_handler(f)
+    debuglog.load(os.path.join(data_dir, "debug_log"))
 
 
 def files() -> List[str]:
