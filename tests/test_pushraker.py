@@ -618,10 +618,10 @@ async def test_send_errors():
               for e in log if e["channel"] == "email"]
     check("any error pushraker logs is a pushraker error (a thread's too; "
           "with the exception); another program's isn't",
-          len(bodies) == 4 and "something unexpected: x" in bodies[0]
-          and "something unexpected: y" in bodies[1]
-          and "ValueError: bad value" in bodies[2]
-          and "from a thread" in bodies[3]
+          len(bodies) == 4 and all(
+              any(w in b for b in bodies) for w in (
+                  "something unexpected: x", "something unexpected: y",
+                  "crashed: ValueError: bad value", "from a thread"))
           and not any("not ours" in b for b in bodies), bodies)
     log.clear()
     for v in ("p", "q"):

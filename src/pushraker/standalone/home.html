@@ -454,7 +454,11 @@ function destNav() {
     if (!first) return '';
     const at = `/p/${encodeURIComponent(first.id)}/#dest=`;
     return `<div class="tb-acc open"><a class="tb-acc-head" href="${at}" data-go id="hm-dest-head">Destinations</a><div class="tb-acc-body">` +
-        (state.destinations || []).map(d => `<a class="tb-tab" data-go href="${at}${encodeURIComponent(d.id)}">${esc(d.name)}${d.on ? '<span class="tb-dot" title="On"></span>' : d.off ? '<span class="tb-dot off" title="Off"></span>' : ''}</a>`).join('') +
+        (state.destinations || []).map(d => {
+            // The line on its left (as on a printer's page): on, green; off, red
+            const line = d.on ? ' ds-line" style="--ds-line:#4caf50" title="On' : d.off ? ' ds-line" style="--ds-line:#e5484d" title="Off' : '';
+            return `<a class="tb-tab${line}" data-go href="${at}${encodeURIComponent(d.id)}">${esc(d.name)}</a>`;
+        }).join('') +
         `<a class="tb-tab ds-add" data-go href="${at}new">+ Add destination</a></div></div>`;
 }
 // Backup & Reset: every printer's, on a printer's page (where the forms are)

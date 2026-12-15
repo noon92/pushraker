@@ -8,9 +8,10 @@ many as you like under **Destinations**, in any mix.
 - Each has its own tab: **Type**, **Name**, and that service's settings.
 - **Send Test** on a tab tests that one.
 - Every printer shares them (standalone).
-- The dot by each: green, notifications go there; amber, none do yet; red,
-  not set up; half green, half amber: some printers' notifications go
-  there, not every printer's.
+- The line on the left of each: red, not set up. Otherwise a stretch for
+  each printer, in name order from the top: green, some notification of
+  that printer goes there; amber, none does. Its tooltip says which is
+  which.
 
 ## Which notifications go where
 
