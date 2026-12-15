@@ -93,6 +93,9 @@
     /* A plain setting checkbox (About › Debug logging): no panel behind it */
     .ab-chk { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; cursor: pointer; color: var(--text); }
     .pf-found { margin: 0 0 14px; }
+    /* Found automatically, not saved yet: blue, as standalone's scan */
+    select.pf-auto { color: var(--accent); }
+    select.pf-auto option { color: var(--text); }
     /* The last section of a tab clear of the Save & Apply bar */
     #mx-wrap, #hx-wrap { margin-bottom: 20px; }
     .nt input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; flex: none; }
@@ -1128,6 +1131,16 @@
     </div>
 </div>
 
+<div class="pr-modal" id="pf-mq" role="dialog" aria-labelledby="pf-mq-title" style="z-index:20">
+    <div class="pr-modal-box">
+        <h3 id="pf-mq-title"></h3>
+        <p id="pf-mq-text"></p>
+        <div class="pr-buttons">
+            <button type="button" class="btn btn-save" id="pf-mq-yes" style="margin-left:0">Add macros</button>
+            <button type="button" class="btn btn-secondary" id="pf-mq-no">Skip for now</button>
+        </div>
+    </div>
+</div>
 <div class="pr-modal bk-modal" id="dg-modal" role="dialog" aria-labelledby="dg-title">
     <div class="pr-modal-box">
         <h3 id="dg-title">Download diagnostics</h3>
@@ -2120,10 +2133,10 @@
         if (state && state.meta && state.meta.klipper === false) { el('mx-wrap').style.display = 'none'; return; }
         try { m = await mxCall(); } catch (e) {
             // On the printer without the connector: nothing to offer
-            if (window.PUSHRAKER_PRINTER) { el('mx-wrap').style.display = ''; el('mx-status').textContent = 'Can\'t reach the printer right now.'; }
+            if (window.PUSHRAKER_PRINTER) { el('mx-wrap').style.display = (pfView && pfView.needed) ? 'none' : ''; el('mx-status').textContent = 'Can\'t reach the printer right now.'; }
             return;
         }
-        el('mx-wrap').style.display = '';
+        el('mx-wrap').style.display = (pfView && pfView.needed) ? 'none' : '';
         const on = m.file && m.included;
         const b = el('mx-btn');
         if (m.elsewhere) {
@@ -4977,7 +4990,11 @@
             '<option disabled></option>' +
             opt('moonraker', 'None: generic Moonraker connector (Klipper)');
         el('pf-harness').value = v.harness || '';
-        pfSaved = v.harness || '';
+        // Not chosen yet: "Detect automatically" preselected, an unsaved
+        // change (nothing is downloaded until Save & Apply)
+        pfSaved = v.needed ? '\u0000' : (v.harness || '');
+        el('pf-harness').classList.toggle('pf-auto', !!v.needed && !d.generic && el('pf-harness').value === '');
+        el('pf-harness').onchange = () => el('pf-harness').classList.toggle('pf-auto', !!pfView.needed && !d.generic && el('pf-harness').value === '');
     }
     async function pfLoad() {
         if (window.PUSHRAKER_PRINTER) return null;
@@ -4991,15 +5008,33 @@
             return v;
         } catch (e) { return null; }
     }
-    // First launch, after the notice: the Printer page, its harness glowing
+    // Until the printer is chosen (first launch, after the notice): only
+    // Pushraker › Printer, its harness glowing; the rest after Save & Apply
     async function printerGate(then) {
         const v = await pfLoad();
         if (v && v.needed) {
+            ['ds-acc', 'me-acc'].forEach(id => { if (el(id)) el(id).style.display = 'none'; });
+            document.querySelectorAll('#pk-acc .tb-tab').forEach(t => { if (t.dataset.tab !== 'printer') t.style.display = 'none'; });
+            document.querySelectorAll('#tb-navin .tb-label').forEach(x => { x.style.display = 'none'; });
+            el('mx-wrap').style.display = 'none';
             goToSetting('printer', '#pf-harness');
-            try { await api('/server/pushraker/printer', 'POST', { seen: true }); } catch (e) { /* shown again next time */ }
+            markDirty();
             return;
         }
         then();
+    }
+    // Standalone's question when a printer is added, as it is
+    function pfAskMacros(name) {
+        return new Promise(resolve => {
+            el('pf-mq-title').textContent = 'Adding printer ' + name;
+            el('pf-mq-text').innerHTML = `${esc(name)} requires added macros to take a picture of completed or canceled prints. <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a>`;
+            const box = el('pf-mq');
+            const done = v => { box.classList.remove('open'); resolve(v); };
+            el('pf-mq-yes').onclick = () => done(true);
+            el('pf-mq-no').onclick = () => done(false);
+            box.classList.add('open');
+            el('pf-mq-yes').focus();
+        });
     }
     function agreeGate(get, post) {
         // Whatever waits for it (the first visit's glow): told once agreed;
@@ -5234,12 +5269,21 @@
         }
         if (pf) {
             // The printer picked again with the harness chosen (downloaded
-            // first if needed)
+            // first if needed); setting up, the macros question first
             try {
+                const setup = !!(pfView && pfView.needed);
+                const pd = (pfView && pfView.detected) || {};
+                const wantMacros = setup ? await pfAskMacros(pd.name || pd.model || 'This printer') : false;
                 const v = await api('/server/pushraker/printer', 'POST', { harness: el('pf-harness').value });
                 pfRender(v);
                 const d = v.detected || {};
                 lines.push(`Printer harness: ${d.generic ? 'none (generic Klipper printer)' : (d.name || d.model)}.`);
+                if (wantMacros) {
+                    try {
+                        await api('/server/pushraker/macros', 'POST', { action: 'add' });
+                        lines.push('Macros added. They take effect when Klipper restarts.');
+                    } catch (e) { ok = false; lines.push(`!! Macros: ${e.message}`); }
+                }
                 after = after || location.pathname;   // the page again, with it
             } catch (e) { ok = false; lines.push(`!! Printer harness: ${e.message}`); }
         }
