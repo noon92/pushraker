@@ -98,7 +98,7 @@
                 <div class="nt-field"><label for="hm-addr">IP address</label><div class="hm-ipline"><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-test" disabled>Test</button></div></div>
                 <div class="nt-field"><label for="hm-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What pushraker knows about this model: detected from the printer, or any other you choose, or none (the generic connector)." aria-label="About">?</button></label><select class="nt-input" id="hm-harness"></select></div>
                 <input type="hidden" id="hm-kind" value="">
-                <div class="nt-field"><label for="hm-name">Name <button type="button" class="nt-i pr-info" data-info="How pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label><input class="nt-input" id="hm-name" placeholder="U1 Martha" style="font-family:inherit"></div>
+                <div class="nt-field"><label for="hm-name">Name <button type="button" class="nt-i pr-info" data-info="How pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label><input class="nt-input" id="hm-name" placeholder="Printy McPrintface" style="font-family:inherit"></div>
             </div>
             <div class="hm-detect" id="hm-detect" style="display:none">
                 <div class="hm-found" id="hm-found"></div>
@@ -673,7 +673,13 @@ const auth = () => ({address: el('hm-addr').value.trim(), api_key: el('hm-key').
 function addMsg(html, cls) { el('hm-addout').innerHTML = html ? `<div class="hm-msg ${cls === undefined ? 'err' : cls}">${html}</div>` : ''; }
 // Bambu Lab: address, serial number and access code (no probe: the
 // connection is the test, on Save & Apply)
-const BAMBU_MODELS = {'030': 'Bambu Lab A1 mini', '039': 'Bambu Lab A1', '01S': 'Bambu Lab P1P', '01P': 'Bambu Lab P1S', '00M': 'Bambu Lab X1 Carbon', '03W': 'Bambu Lab X1E', '094': 'Bambu Lab H2D'};
+const BAMBU_MODELS = {'030': 'Bambu Lab A1 mini', '039': 'Bambu Lab A1', '01S': 'Bambu Lab P1P', '01P': 'Bambu Lab P1S', '00M': 'Bambu Lab X1 Carbon', '00W': 'Bambu Lab X1', '03W': 'Bambu Lab X1E', '094': 'Bambu Lab H2D', '093': 'Bambu Lab H2S', '22E': 'Bambu Lab P2S'};
+// A serial number typed by hand: its model, and the harness listing it
+function bambuBySerial(serial) {
+    const model = BAMBU_MODELS[serial.slice(0, 3)] || '';
+    const h = model && (state.harnesses || []).find(x => (x.models || []).concat(x.experimental || []).includes(model));
+    return { found: true, kind: 'bambu', model, harness: h ? h.id : '' };
+}
 function setKind(kind) {
     el('hm-kind').value = kind;
     const b = kind === 'bambu';
@@ -698,6 +704,12 @@ function addBambu(address, typed) {
 // any harness, whatever was detected (a guess can be wrong), or none
 let detected = null;          // the probe's result for the address shown
 let harnessPicked = false;    // the user chose one
+// Typing a Bambu serial number: the model and its harness, as a scan would
+el('hm-serial').addEventListener('input', () => {
+    const serial = el('hm-serial').value.trim().toUpperCase();
+    if (harnessPicked || serial.length < 3 || !BAMBU_MODELS[serial.slice(0, 3)]) return;
+    showDetected(bambuBySerial(serial));
+});
 // Every model any harness covers, by maker: a maker with one model is one
 // line ("Snapmaker U1"); with more, its name over its models, indented
 function harnessOptions() {
@@ -812,7 +824,7 @@ el('hm-add').onclick = async () => {
             addMsg('<progress class="hm-busy"></progress>Checking the printer…', '');
             try {
                 const r = await api('/api/probe', 'POST', {address});
-                if (r.kind === 'bambu') el('hm-serial').value = r.serial;
+                if (r.kind === 'bambu') { el('hm-serial').value = r.serial; if (!harnessPicked) showDetected(r); }
             } catch (e) {}
             el('hm-add').disabled = false;
             addMsg('');
