@@ -16,9 +16,9 @@ this prompt:
 ```text
 Port pushraker to my printer, a <maker and model> (<firmware, e.g.
 stock / Klipper with Happy Hare / Zmod>). Follow docs/porting-guide.md
-exactly, including the rules for AI agents at its top. Use the files I
-give you: <the diagnostics .zip and/or the recorder's .tar.gz, and my
-list of the times I did each step in docs/recording-a-printer.md>.
+exactly, including the rules for AI agents at its top. Use the
+diagnostics file I give you (Download diagnostics, taken after I did the
+steps in docs/recording-a-printer.md).
 Start with the survey (section 3), tell me what you found and what you
 propose, and wait for my go-ahead before changing anything on my printer.
 ```
@@ -210,11 +210,17 @@ Record, and what each answer decides:
 
 ### 3.3 A recording of the printer at work
 
-The diagnostics (3.1) are a snapshot. To build notifications you need to
-see the **sequence**: which fields change, in what order, when something
-happens. The owner records the printer while doing the steps in
-[Recording a printer](recording-a-printer.md) (every step is named after
-the notification it's for) and writes down the time of each.
+The owner does the steps in
+[Helping support your printer](recording-a-printer.md) (calibrations,
+load and unload, one print with pauses, a runout and a power cut, a
+cancel, a drying cycle), then downloads the diagnostics. The logs in it
+carry what happened, with times: match each step to the log lines
+around it.
+
+The diagnostics are otherwise a snapshot. When you need the exact
+**sequence** of field changes (an MMU's filament change, say), a
+recording shows it. The project's own recorders, used with owners we
+work with directly:
 
 **Klipper recorder** (`logrecord`): runs on the printer up to 4 hours,
 then sends a `.tar.gz`:
@@ -247,7 +253,7 @@ log and the camera frames it took. §11.
    **changes** of the fields you care about, with the time
    (`HH:MM:SS field old → new`). Leave out the noisy ones (timelapse
    frames, pressure advance lines, positions).
-2. Match the owner's list of times to the changes around them. That gives
+2. Match each step to the changes around it. That gives
    the exact sequence for each step: e.g. a Happy Hare filament change is
    `operation` → `toolchange`, `action` Unloading … Loading … Purging,
    `gate`/`tool` switch, then `operation` → "" with `num_toolchanges` + 1.
