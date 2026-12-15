@@ -695,25 +695,28 @@ def format_code(ex: Dict[str, Any]) -> str:
 # same. Faults it doesn't list keep Klipper's message.
 # (exception_text_paths: the harness's; set by the component once the
 # printer is known)
-EXCEPTION_TEXT_PATHS: Tuple[str, ...] = ()
-_exception_text: Optional[Dict[str, str]] = None
+# A printer's fault texts, by where it keeps them (its harness's
+# exception_text_paths): per printer, as standalone runs several printers
+# in one process
+_EXCEPTION_TEXTS: Dict[Tuple[str, ...], Dict[str, str]] = {}
 
 
-def exception_text() -> Dict[str, str]:
-    global _exception_text
-    if _exception_text is None:
-        _exception_text = {}
-        for path in EXCEPTION_TEXT_PATHS:
+def exception_text(paths: Sequence[str] = ()) -> Dict[str, str]:
+    key = tuple(paths)
+    if key not in _EXCEPTION_TEXTS:
+        texts: Dict[str, str] = {}
+        for path in key:
             try:
                 with open(path, encoding="utf-8") as f:
                     data = json.load(f)
                 if isinstance(data, dict):
-                    _exception_text = {str(k): str(v) for k, v in data.items()}
+                    texts = {str(k): str(v) for k, v in data.items()}
                     break
             except Exception as e:
                 logging.info("[pushraker] no exception texts in "
                              "%s: %s", path, e)
-    return _exception_text
+        _EXCEPTION_TEXTS[key] = texts
+    return _EXCEPTION_TEXTS[key]
 
 
 # An emoji before the error code for some kinds of fault, by module id and
@@ -758,7 +761,7 @@ def fault_emoji(ex: Dict[str, Any]) -> str:
         return ""
 
 
-def describe(ex: Dict[str, Any]) -> str:
+def describe(ex: Dict[str, Any], paths: Sequence[str] = ()) -> str:
     """Error code and the text the printer shows for it, e.g.
     "0002-0532-0000-0002: Possible Spaghetti Defect Detected" and the
     screen's advice on the next line."""
@@ -768,7 +771,7 @@ def describe(ex: Dict[str, Any]) -> str:
                                   int(ex.get("code")))
     except (TypeError, ValueError):
         key = ""
-    text = exception_text().get(key, "")
+    text = exception_text(paths).get(key, "")
     title, _, details = text.partition("_")
     emoji = fault_emoji(ex)
     code = f"{emoji} {format_code(ex)}" if emoji else format_code(ex)
@@ -778,7 +781,8 @@ def describe(ex: Dict[str, Any]) -> str:
                                  details.strip()) if x)
 
 
-def fault_event(ex: Dict[str, Any]) -> Dict[str, Any]:
+def fault_event(ex: Dict[str, Any], paths: Sequence[str] = ()
+                ) -> Dict[str, Any]:
     """event.fault: a fault's parts for a template. text is what the
     notifications write (code, the screen's title and advice)."""
     try:
@@ -786,12 +790,12 @@ def fault_event(ex: Dict[str, Any]) -> Dict[str, Any]:
                                   int(ex.get("code")))
     except (TypeError, ValueError):
         key = ""
-    title, _, details = exception_text().get(key, "").partition("_")
+    title, _, details = exception_text(paths).get(key, "").partition("_")
     return {"code": format_code(ex), "emoji": fault_emoji(ex) or None,
             "title": title.strip() or None,
             "details": details.strip() or None,
             "message": str(ex.get("message") or "").strip() or None,
-            "level": ex.get("level"), "text": describe(ex)}
+            "level": ex.get("level"), "text": describe(ex, paths)}
 
 
 def coded(ps: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -6382,10 +6386,10 @@ class PushNotifications:
                 self._mark_fault(fault_key(ex))
                 self._spawn(self._send(
                     "error", self._title("error", kind="paused"),
-                    f"{shown(filename)}\n{describe(ex)}",
+                    f"{shown(filename)}\n{describe(ex, self.printer.exception_text_paths)}",
                     delay=PAUSE_SNAPSHOT_DELAY,
                     event={"kind": "paused", "file": shown(filename),
-                           "fault": fault_event(ex)}))
+                           "fault": fault_event(ex, self.printer.exception_text_paths)}))
             elif "paused" in self.rows and self._job_pauses:
                 self._spawn(self._file_pause_alert(filename))
             else:
@@ -6416,8 +6420,8 @@ class PushNotifications:
                                          "file": shown(filename)}
                 if ex is not None:
                     self._mark_fault(fault_key(ex))
-                    detail = f"{describe(ex)}"
-                    event["fault"] = fault_event(ex)
+                    detail = f"{describe(ex, self.printer.exception_text_paths)}"
+                    event["fault"] = fault_event(ex, self.printer.exception_text_paths)
                 else:
                     detail = ps.get("message") or "Print failed"
                     event["message"] = detail
@@ -6574,9 +6578,9 @@ class PushNotifications:
             event: Dict[str, Any] = {}
         elif ex is not None and fault_reported:
             rid, title = "cancelled", self._title("cancelled")
-            body = f"{shown(filename)}\nAfter: {describe(ex)}"
+            body = f"{shown(filename)}\nAfter: {describe(ex, self.printer.exception_text_paths)}"
             event = {"kind": "cancelled", "file": shown(filename),
-                     "fault": fault_event(ex), "after_fault": True}
+                     "fault": fault_event(ex, self.printer.exception_text_paths), "after_fault": True}
         elif ex is not None:
             rid = self._fault_row()
             if rid is None:
@@ -6588,9 +6592,9 @@ class PushNotifications:
             self._mark_fault(fault_key(ex))
             title = self._title("error", kind="cancelled") \
                 if rid == "error" else self._title("cancelled")
-            body = f"{shown(filename)}\n{describe(ex)}"
+            body = f"{shown(filename)}\n{describe(ex, self.printer.exception_text_paths)}"
             event = {"kind": "cancelled", "file": shown(filename),
-                     "fault": fault_event(ex)}
+                     "fault": fault_event(ex, self.printer.exception_text_paths)}
         else:
             rid, title, body = "cancelled", self._title("cancelled"), shown(filename)
             event = {"kind": "cancelled", "file": shown(filename)}
@@ -7855,7 +7859,7 @@ class PushNotifications:
                                  self._lines(shown(filename), msg),
                                  event=dict({"kind": other,
                                              "file": shown(filename),
-                                             "fault": fault_event(excep)},
+                                             "fault": fault_event(excep, self.printer.exception_text_paths)},
                                             **extra))
             return
         level = int(excep.get("level") or 0)
@@ -7882,7 +7886,7 @@ class PushNotifications:
                 rid, title = "error", self._title("error", kind="fault")
             if rid not in self.rows:
                 return
-            details = describe(excep)
+            details = describe(excep, self.printer.exception_text_paths)
             filename = ps.get("filename") or ""
             if filename and ps.get("state") in ("printing", "paused"):
                 details = f"{shown(filename)}\n{details}"
@@ -7891,7 +7895,7 @@ class PushNotifications:
             self._mark_fault(key)
             await self._send(rid, title, details.strip(), event={
                 "kind": "fault", "file": shown(filename),
-                "fault": fault_event(excep)})
+                "fault": fault_event(excep, self.printer.exception_text_paths)})
         finally:
             self._faults_pending.discard(key)
 
@@ -7971,10 +7975,6 @@ class PushNotifications:
             # background, and the printer picked again when it arrives
             self._ext_retrying = True
             self._spawn(self._retry_extensions(list(objs)))
-        global EXCEPTION_TEXT_PATHS, _exception_text
-        if tuple(self.printer.exception_text_paths) != EXCEPTION_TEXT_PATHS:
-            EXCEPTION_TEXT_PATHS = tuple(self.printer.exception_text_paths)
-            _exception_text = None
         # Zmod, Kiln OS, the FLSUN T1: their own print recovery (makes the
         # Power loss recovery row available)
         await self.printer.find_recovery(self._query)
@@ -10272,9 +10272,9 @@ class PushNotifications:
         finally:
             self._ace_runouts.discard(ch)
         await self._send("error", self._title("error", kind="paused"),
-                         f"{shown(filename)}\n{describe(ex)}",
+                         f"{shown(filename)}\n{describe(ex, self.printer.exception_text_paths)}",
                          event={"kind": "paused", "file": shown(filename),
-                                "fault": fault_event(ex)})
+                                "fault": fault_event(ex, self.printer.exception_text_paths)})
 
     def _check_spool_switch(self) -> None:
         """A slicer filament moved to another toolhead mid-print: the
