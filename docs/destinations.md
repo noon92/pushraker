@@ -195,9 +195,8 @@ members (server name > **Privacy Settings**).
 3. Optional: a **Mention** for high and max priority (your user ID,
    `role:` and a role ID, `everyone` or `here`).
 
-**Priority:** Discord has none, so the line down the message's side shows
-it: red for high and max, blue for min and low, none for default. Min and
-low are also sent silently.
+**Priority:** shown only as the side stripe's colour: blue for low, red
+for high, none for default.
 
 ## Email
 
