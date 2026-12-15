@@ -1,0 +1,1284 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pushraker</title>
+<!--icon-->
+<!--styles: the printer settings page's own, put in by the host (one look everywhere, docs/design.md)-->
+<style>
+    .hm-pending { border-style: dashed !important; }
+    .px-row > div:first-child { flex: 1; min-width: 0; }
+    .px-row > .hm-row { flex-wrap: nowrap; }
+    .hm-ipline { display: flex; gap: 8px; }
+    .hm-ipline .nt-input { flex: 1 1 auto; min-width: 0; }
+    .hm-detect { margin: 12px 0 0; }
+    .hm-rm-steps { font-size: 14px; line-height: 1.9; margin: 4px 0 12px; }
+    .hm-rm-steps .done { color: var(--success); }
+    .hm-rm-steps .now { font-weight: 600; }
+    .hm-rm-steps .todo { color: var(--muted); }
+    .hm-rm-steps .fail { color: var(--error); }
+    #hm-rm-body p { font-size: 14px; line-height: 1.45; margin: 0 0 10px; }
+    #hm-rm-body ul { font-size: 14px; line-height: 1.6; margin: 0 0 12px 20px; padding: 0; }
+    #hm-rm-body .small { font-size: 12px; color: var(--muted); }
+    #hm-rm-bar { width: 100%; height: 8px; }
+    .hm-rm-times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .hm-rm-btns { justify-content: flex-end; margin-top: 16px; }
+    .hm-busy { width: 120px; height: 8px; vertical-align: middle; margin-right: 10px; }
+    .hm-found { font-size: 14px; margin-bottom: 8px; }
+    .hm-found .hm-exp { color: var(--warn, #e0a030); }
+    .hm-bad { color: var(--error); }
+    /* Printers: the second line under the name, beside the buttons; on
+       phones it runs under the buttons, full width */
+    .px-row.hm-prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; }
+    .px-row.hm-prow > .hm-row { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+    .px-row.hm-prow > small { grid-column: 1; grid-row: 2; }
+    @media (max-width: 600px) {
+        .px-row.hm-prow > .hm-row { grid-row: 1; }
+        .px-row.hm-prow > small { grid-column: 1 / -1; margin-top: 4px; }
+    }
+    .hm-gone b { text-decoration: line-through; opacity: .6; }
+    .hm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .hm-row .nt-input { flex: 1 1 220px; }
+    /* A button beside a text box or drop-down: the same height */
+    .hm-row > .btn { align-self: stretch; }
+    .hm-narrow { max-width: 320px; }
+    .hm-addrport { align-items: flex-start; }
+    .hm-addrport #hm-own-addr { width: 200px; }
+    .hm-addrport #hm-port { width: 110px; }
+    .hm-addrport.hm-row { gap: 4px; }
+    .hm-colon { align-self: flex-end; font-size: 20px; font-weight: 600; padding: 0 2px 6px; }
+    .hm-err { color: var(--danger, #d64545); font-size: 13px; margin-top: 4px; }
+    select.hm-found { color: var(--accent); }
+    select.hm-found option { color: var(--text); }
+    .nt-input[readonly] { color: var(--muted); border-style: dashed; }
+    .hm-msg { font-size: 13px; margin-top: 8px; }
+    .hm-msg.err { color: var(--error); } .hm-msg.warn { color: var(--warning); }
+    progress { width: 140px; height: 8px; accent-color: var(--accent); }
+    .hm-sec { margin-top: 24px; }
+    #ab-own:not(:empty) + .nt-section { margin-top: 24px; }
+    .hm-sec:first-child { margin-top: 0; }
+    .tb-panel { padding-bottom: 16px; }
+    .hm-third { margin-top: 26px; }
+    .hm-third .px-warn { margin: 10px 0 0; }
+    .hm-rep { font-size: 14px; margin: 4px 0; }
+    .hm-rep.ok { color: var(--success); } .hm-rep.err { color: var(--error); } .hm-rep.warn { color: var(--warning); }
+    details.hm-auth { margin-top: 10px; } details.hm-auth summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+    .hm-chk { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 8px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1><span>pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#standalone-off-the-printer" target="_blank" rel="noopener">Help</a><span id="ver"></span></small></h1>
+<div class="card">
+<div class="nt">
+<div class="tb-shell">
+    <nav class="tb-nav" id="tb-nav" aria-label="Settings">
+        <button type="button" class="tb-menu" id="tb-menu" aria-expanded="false" aria-controls="tb-navin"><span class="tb-burger" aria-hidden="true">☰</span><span id="tb-where">Menu</span></button>
+        <div class="tb-navin" id="tb-navin" role="tablist"></div>
+    </nav>
+    <div class="tb-main">
+
+<!--panels-->
+    <div class="tb-panel" data-panel="printers">
+        <div class="hm-sec">
+            <div class="nt-section">Printers</div>
+            <a class="tb-guide" id="hm-ad-guide" href="https://github.com/noon92/pushraker/blob/main/docs/install-standalone.md#adding-your-printers" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Adding your first printer</b><small>No printers added yet</small></span><span class="tb-go">Guide ›</span></a>
+            <div id="hm-list"><div class="pr-loading">Loading…</div></div>
+        </div>
+
+        <div class="hm-sec">
+            <div class="nt-section">Add a printer<a class="nt-guide" id="hm-ad-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/install-standalone.md#adding-your-printers" target="_blank" rel="noopener">Guide</a></div>
+            <div class="hm-row">
+                <select class="nt-input hm-narrow" id="hm-pick" aria-label="Printer"><option value="manual">Manually enter IP address</option></select>
+                <input class="nt-input hm-narrow" id="hm-range" aria-label="Scanning range" placeholder="192.168.1.0/24" hidden>
+                <button type="button" class="btn btn-secondary" id="hm-scan">Scan</button>
+                <progress id="hm-scanbar" max="100" value="0" hidden></progress>
+                <span class="pr-status" id="hm-scanmsg" role="status"></span>
+            </div>
+            <div class="nt-grid" style="margin:12px 0 0">
+                <div class="nt-field"><label for="hm-addr">IP address</label><div class="hm-ipline"><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-test" disabled>Test</button></div></div>
+                <div class="nt-field"><label for="hm-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What pushraker knows about this model: detected from the printer, or any other you choose, or none (the generic connector)." aria-label="About">?</button></label><select class="nt-input" id="hm-harness"></select></div>
+                <input type="hidden" id="hm-kind" value="">
+                <div class="nt-field"><label for="hm-name">Name <button type="button" class="nt-i pr-info" data-info="How pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label><input class="nt-input" id="hm-name" placeholder="Printy McPrintface" style="font-family:inherit"></div>
+            </div>
+            <div class="hm-detect" id="hm-detect" style="display:none">
+                <div class="hm-found" id="hm-found"></div>
+            </div>
+            <div class="nt-grid" id="hm-bambu" style="margin:12px 0 0;display:none">
+                <div class="nt-field"><label for="hm-serial">Serial number <button type="button" class="nt-i pr-info" data-info="Filled in from the printer when it's found. Otherwise: on the printer's screen (Settings › Device), its label, or Bambu Studio's device list." aria-label="About">?</button></label><input class="nt-input" id="hm-serial" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
+                <div class="nt-field"><label for="hm-code">Access code <button type="button" class="nt-i pr-info" data-info="On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1). Pushraker only reads the printer: it never sends it commands." aria-label="About">?</button></label><input class="nt-input" id="hm-code" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
+            </div>
+            <details class="hm-auth" id="hm-auth"><summary>Authentication</summary>
+                <div class="nt-grid" style="margin:10px 0 0">
+                    <div class="nt-field"><label for="hm-key">API key <button type="button" class="nt-i pr-info" data-info="Only if the printer asks for one. In Fluidd or Mainsail: Settings › Authorization." aria-label="About">?</button></label><input class="nt-input" id="hm-key" autocomplete="off"></div>
+                    <div></div>
+                    <div class="nt-field"><label for="hm-user">User name</label><input class="nt-input" id="hm-user" autocomplete="off"></div>
+                    <div class="nt-field"><label for="hm-pass">Password</label><input class="nt-input" id="hm-pass" type="password" autocomplete="off"></div>
+                </div>
+            </details>
+            <div class="hm-row" style="margin-top:12px"><button type="button" class="btn btn-secondary" id="hm-add">Add printer</button></div>
+            <div id="hm-addout"></div>
+        </div>
+
+    </div>
+
+    <div class="tb-panel" data-panel="hm-about" style="display:none">
+        <div id="hm-own">
+        <div class="hm-sec hm-row hm-addrport">
+            <div>
+                <div class="nt-section">Address <button type="button" class="nt-i pr-info" data-info="The address you open pushraker with, without the port. Mainsail's sidebar link opens it." aria-label="About">?</button></div>
+                <input class="nt-input" id="hm-own-addr" type="text" placeholder="192.168.1.20" aria-label="Address" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="hm-colon">:</div>
+            <div>
+                <div class="nt-section">Port <button type="button" class="nt-i pr-info" id="hm-porttip" data-info="The port these pages and the incoming webhooks are on." aria-label="About">?</button></div>
+                <input class="nt-input" id="hm-port" type="number" min="1024" max="65535" aria-label="Port">
+            </div>
+        </div>
+        <div class="hm-err" id="hm-own-addr-err" hidden></div>
+
+        <div class="hm-sec">
+            <div class="nt-section">Password <button type="button" class="nt-i pr-info" data-info="Password to open pushraker's web UI." aria-label="About">?</button></div>
+            <label class="hm-chk"><input type="checkbox" id="hm-pwuse"> Use a password</label>
+            <input class="nt-input hm-narrow" id="hm-pw" type="password" autocomplete="new-password" aria-label="Password">
+            <form method="post" action="/logout" id="hm-logout" style="margin:10px 0 0" hidden><button class="btn btn-secondary">Log out</button></form>
+        </div>
+        </div>
+    </div>
+
+    <div class="tb-panel" data-panel="hm-info" style="display:none">
+        <div class="nt-section">About</div>
+        <p class="ab-p"><b>pushraker</b> <span id="hm-info-ver"></span> · <a href="https://github.com/noon92/pushraker" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">Guide</a></p>
+        <div class="nt-section" style="margin-top:24px">Updates<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#updates" target="_blank" rel="noopener">Guide</a></div>
+        <div class="bk-row up-row"><button type="button" class="btn btn-secondary" id="hm-up-check" hidden>Check for updates</button><button type="button" class="btn btn-secondary" id="hm-up-go" hidden></button><span class="bk-status" id="hm-up-status"></span><progress id="hm-up-bar" max="100" value="0" hidden></progress></div>
+        <p class="ab-p" id="hm-up-text" hidden></p>
+        <pre class="up-cmd" id="hm-up-cmd" hidden></pre>
+        <div class="nt-section" style="margin-top:24px">License</div>
+        <p class="ab-p">Free software under the <a href="https://github.com/noon92/pushraker/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License</a>, version 3 or later.</p>
+        <div class="nt-section" style="margin-top:24px">No warranty</div>
+        <p class="ab-p">pushraker is free software, provided as is. pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren't responsible for damage to your printer or anything else, including failed prints or notifications that don't arrive. <b>Don't rely on it for safety.</b></p>
+    </div>
+    <div class="tb-panel" data-panel="hm-plugins" style="display:none">
+        <div class="nt-section">Plugins<a class="nt-guide" id="hm-px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></div>
+        <a class="tb-guide" id="hm-px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
+        <div id="hm-px-list"><div class="pr-loading">Loading…</div></div>
+        <div class="hm-third">
+            <div class="nt-section">Third-party plugins</div>
+            <div class="hm-row"><input class="nt-input" id="hm-px-url" placeholder="https://github.com/someone/their-plugin" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-px-add">Add</button></div>
+            <p class="px-warn">Only add plugins you trust.</p>
+            <div id="hm-px-msg" class="hm-msg"></div>
+        </div>
+    </div>
+<!--/panels-->
+
+    </div>
+</div>
+</div>
+<div class="pr-actions">
+    <div class="pr-unsaved" id="unsaved" style="display:none">Unsaved changes</div>
+    <span class="pr-save-wrap"><button type="button" class="btn btn-save" id="save" disabled>Save &amp; Apply</button></span>
+    <button type="button" class="btn btn-secondary" id="discard" disabled>Discard changes</button>
+    <span class="pr-status" id="savemsg" role="status"></span>
+</div>
+</div>
+</div>
+
+<!-- ⚠️ before anything destructive: the red button works after 5 seconds -->
+<div class="pr-modal pr-discard" id="cf" role="alertdialog" aria-labelledby="cf-title">
+    <div class="pr-modal-box">
+        <h3 id="cf-title"></h3>
+        <p id="cf-text"></p>
+        <div id="cf-extra"></div>
+        <div class="pr-buttons">
+            <button type="button" class="btn btn-discard" id="cf-yes" disabled></button>
+            <button type="button" class="btn btn-keep" id="cf-no">Keep</button>
+        </div>
+    </div>
+</div>
+<!--modals-->
+<!-- Adding a printer: its macros, with the user's say-so -->
+<div class="pr-modal" id="hm-mq" role="dialog" aria-labelledby="mq-title" style="z-index:20">
+    <div class="pr-modal-box">
+        <h3 id="hm-mq-title"></h3>
+        <p id="hm-mq-text"></p>
+        <div class="pr-buttons">
+            <button type="button" class="btn btn-save" id="hm-mq-yes" style="margin-left:0">Add macros</button>
+            <button type="button" class="btn btn-secondary" id="hm-mq-no">Skip for now</button>
+        </div>
+    </div>
+</div>
+<!-- Removing a printer: what pushraker added there taken off first -->
+<div class="pr-modal" id="hm-rm" role="dialog" aria-labelledby="hm-rm-title" style="z-index:21">
+    <div class="pr-modal-box">
+        <h3 id="hm-rm-title"></h3>
+        <div id="hm-rm-body"></div>
+        <div class="hm-rm-bar" id="hm-rm-barbox"><progress id="hm-rm-bar" max="100" value="0"></progress><div class="hm-rm-times"><span id="hm-rm-now"></span><span id="hm-rm-max"></span></div></div>
+        <div class="pr-buttons hm-rm-btns" id="hm-rm-btns">
+            <button type="button" class="btn btn-secondary" id="hm-rm-cancel">Cancel</button>
+            <button type="button" class="btn btn-secondary" id="hm-rm-retry">Try again</button>
+            <button type="button" class="btn btn-remove" id="hm-rm-go">Remove anyway</button>
+        </div>
+    </div>
+</div>
+<!--/modals-->
+<!-- Save & Apply: one console, then a report -->
+<div class="pr-modal pr-run" id="run" role="dialog" aria-labelledby="run-title">
+    <div class="pr-modal-box">
+        <h3 id="run-title">Saving</h3>
+        <div class="pr-console" id="con"></div>
+        <div id="rep"></div>
+        <div class="pr-buttons"><button type="button" class="btn btn-secondary" id="run-close" disabled>Close</button></div>
+    </div>
+</div>
+<div class="pr-tip" id="tip" role="tooltip"></div>
+
+<script>
+(function () {
+// Embedded (PUSHRAKER_EMBED): these panels inside a printer's settings page,
+// which has the tab list, the buttons and Save & Apply for everything
+// (PushrakerPage); else this page on its own (no printers yet)
+const EMBED = !!window.PUSHRAKER_EMBED;
+// Embedded, pushraker's own address, port and password go on top of the
+// printer page's About tab (one About everywhere)
+if (EMBED && document.getElementById('ab-own')) {
+    document.getElementById('ab-own').append(document.getElementById('hm-own'));
+    document.querySelector('.tb-panel[data-panel="hm-about"]').remove();
+    document.querySelector('.tb-panel[data-panel="hm-info"]').remove();
+}
+const P = window.PushrakerPage || null;
+const el = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const HARNESS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/porting-guide.md';
+const REMOVE_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#removing-by-hand';
+// Removing a printer, in its own dialog: does it answer, then each thing
+// pushraker added there taken off (each at most step_timeout s). Stops at
+// the first that fails; the user then cancels, tries again or removes
+// anyway. Resolves to what's left on the printer (labels), or null:
+// cancelled, the printer stays
+function unhookSteps(p) {
+    return new Promise(async resolve => {
+        const box = el('hm-rm'), body = el('hm-rm-body'), btns = el('hm-rm-btns');
+        const pid = encodeURIComponent(p.id), name = esc(p.name);
+        let timer = null, count = null;
+        const finish = v => { clearInterval(timer); clearTimeout(count); box.classList.remove('open'); resolve(v); };
+        // The bar: time spent against the most it can take
+        const runBar = maxS => {
+            const bar = el('hm-rm-bar'), t0 = Date.now();
+            el('hm-rm-barbox').style.display = '';
+            bar.max = maxS;
+            el('hm-rm-max').textContent = 'at most ' + (maxS >= 60 ? Math.round(maxS / 6) / 10 + ' min' : maxS + ' s');
+            clearInterval(timer);
+            const tick = () => { const s = Math.min(maxS, (Date.now() - t0) / 1000); bar.value = s; el('hm-rm-now').textContent = Math.floor(s) + ' s'; };
+            tick();
+            timer = setInterval(tick, 250);
+        };
+        const stopBar = () => { clearInterval(timer); el('hm-rm-barbox').style.display = 'none'; };
+        const list = items => '<ul>' + items.map(s => `<li>${esc(s.label)}</li>`).join('') + '</ul>';
+        // Cancel, Try again (when given), Remove anyway after 5 s
+        const choose = retry => {
+            btns.style.display = '';
+            el('hm-rm-retry').style.display = retry ? '' : 'none';
+            const go = el('hm-rm-go');
+            let n = 5;
+            const tick = () => { go.disabled = n > 0; go.textContent = n > 0 ? `Remove anyway (${n})` : 'Remove anyway'; if (n-- > 0) count = setTimeout(tick, 1000); };
+            tick();
+            return new Promise(res => {
+                el('hm-rm-cancel').onclick = () => res('cancel');
+                el('hm-rm-retry').onclick = () => res('retry');
+                go.onclick = () => { if (!go.disabled) res('go'); };
+            });
+        };
+        box.classList.add('open');
+        while (true) {
+            clearTimeout(count);
+            btns.style.display = 'none';
+            el('hm-rm-title').textContent = 'Removing ' + p.name;
+            body.innerHTML = `<p>Checking ${name}…</p>`;
+            runBar(20);
+            let chk;
+            try { chk = await api(`/api/printers/${pid}/removal`, 'POST', {action: 'check'}); }
+            catch (e) { chk = {online: false, error: e.message, steps: [], step_timeout: 20}; }
+            stopBar();
+            const T = chk.step_timeout || 20;
+            const steps = chk.steps || [];
+            if (!steps.length) return finish([]);
+            if (!chk.online) {
+                el('hm-rm-title').textContent = p.name + ' is offline';
+                body.innerHTML = `<p>No answer from ${name}${chk.address ? ' (' + esc(chk.address) + ')' : ''}: ${esc(chk.error || 'not connected')}.</p>` +
+                    `<p>Removing ${name} now leaves these on the printer:</p>` + list(steps) +
+                    `<p class="small">Only what pushraker added is listed. <a href="${REMOVE_GUIDE}" target="_blank" rel="noopener">Removing by hand</a></p>`;
+                const c = await choose(true);
+                if (c === 'cancel') return finish(null);
+                if (c === 'go') return finish(steps.map(s => s.label));
+                continue;
+            }
+            // One step at a time, each shown as it goes
+            const state = steps.map(() => 'todo'), note = steps.map(() => '');
+            const draw = () => {
+                body.innerHTML = '<div class="hm-rm-steps">' + steps.map((s, i) =>
+                    `<div class="${state[i]}">${esc(state[i] === 'done' ? s.name + ' removed' : state[i] === 'now' ? 'Removing the ' + (s.id === 'macros' ? 'macros' : s.name) + '…' : note[i] ? s.name + ': ' + note[i] : s.name)}</div>`).join('') +
+                    `<div class="todo">${name}'s settings</div></div>`;
+            };
+            runBar(T * steps.length);
+            let failed = -1;
+            for (let i = 0; i < steps.length; i++) {
+                state[i] = 'now'; draw();
+                let r;
+                try { r = await api(`/api/printers/${pid}/removal`, 'POST', {action: 'step', step: steps[i].id}); }
+                catch (e) { r = {ok: false, error: e.message}; }
+                if (r.ok) { state[i] = 'done'; continue; }
+                state[i] = 'fail'; note[i] = r.error || 'failed';
+                for (let j = i + 1; j < steps.length; j++) note[j] = 'not tried';
+                failed = i;
+                break;
+            }
+            stopBar();
+            if (failed < 0) return finish([]);
+            el('hm-rm-title').textContent = p.name + ' not removed';
+            draw();
+            const rest = steps.filter((s, i) => state[i] !== 'done');
+            body.insertAdjacentHTML('beforeend', `<p>Removing ${name} now leaves these on the printer:</p>` + list(rest) +
+                `<p class="small"><a href="${REMOVE_GUIDE}" target="_blank" rel="noopener">Removing by hand</a></p>`);
+            const c = await choose(true);
+            if (c === 'cancel') return finish(null);
+            if (c === 'go') return finish(rest.map(s => s.label));
+        }
+    });
+}
+const MACROS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros';
+const PLUGINS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/plugins.md';
+const TAB_KEY = 'pushraker-home-tab';
+let state = {printers: [], harnesses: [], port: 0, password: false, docker: false};
+let plugins = [];
+// Waiting for Save & Apply: printers to add and remove, plugin changes
+let pending = [], removing = new Set(), pxPending = [];
+// First launch: pushraker comes with no warranty; Agree (kept by the
+// server) or Exit (closes the tab). Self-contained: it runs on the
+// printer's page and on standalone's own.
+function agreeGate(get, post) {
+    // Whatever waits for it (the first visit's glow): told once agreed
+    const done = () => { if (window.__agreed) window.__agreed(); };
+    get().then(r => {
+        if (!r || r.agreed) return done();
+        const box = document.createElement('div');
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:1000;padding:20px';
+        box.innerHTML = '<div style="background:#2d2d2d;color:#e0e0e0;border-radius:8px;padding:22px;max-width:460px;width:100%;font:14px/1.5 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif">'
+            + '<h3 style="margin:0 0 12px;font-size:16px;color:#fff">Before you start</h3>'
+            + '<p style="margin:0 0 1.5em">pushraker is free software, provided as is. pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren\'t responsible for damage to your printer or anything else, including failed prints or notifications that don\'t arrive.</p>'
+            + '<p style="margin:0 0 10px"><b>Don\'t rely on it for safety.</b></p>'
+            + '<p style="margin:0 0 20px">For help getting started, see the <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener" style="color:#4fc3f7">guide</a>.</p>'
+            + '<div style="display:flex;gap:8px;justify-content:flex-end">'
+            + '<button type="button" class="btn btn-save" data-a="agree">Agree</button>'
+            + '<button type="button" class="btn btn-secondary" data-a="exit">Exit</button></div></div>';
+        document.body.append(box);
+        box.querySelector('[data-a="agree"]').focus();
+        box.querySelector('[data-a="agree"]').onclick = async () => {
+            try { await post(); box.remove(); done(); }
+            catch (e) { box.querySelector('p').textContent = 'Couldn\'t save that: ' + e.message; }
+        };
+        box.querySelector('[data-a="exit"]').onclick = () => {
+            window.close();
+            // A tab the browser won't let a page close
+            document.body.innerHTML = '<p style="font:16px sans-serif;color:#e0e0e0;padding:40px;text-align:center">You can close this tab.</p>';
+        };
+    }).catch(done);
+}
+agreeGate(() => api('/api/agree'), () => api('/api/agree', 'POST', {}));
+
+async function api(path, method, body) {
+    const r = await fetch(path, {method: method || 'GET', headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((d.error && d.error.message) || ('HTTP ' + r.status));
+    return d;
+}
+
+// ---- tooltips (the round ?) -------------------------------------------
+const tip = el('tip');
+let tipOn = null;
+if (!EMBED) document.addEventListener('click', e => {
+    const b = e.target.closest('.pr-info');
+    if (!b) { if (!e.target.closest('.pr-tip')) { tip.style.display = 'none'; tipOn = null; } return; }
+    e.preventDefault();
+    if (tipOn === b) { tip.style.display = 'none'; tipOn = null; return; }
+    tip.textContent = b.dataset.info;
+    tip.style.display = 'block';
+    const r = b.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    tip.style.top = (r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+    tipOn = b;
+});
+
+// Every tab at least as tall as a printer's Email tab (measured there and
+// kept in this browser; else about that tall)
+function fitTabs() {
+    const wide = innerWidth > 700;
+    let h = 0;
+    try { h = +localStorage.getItem('pushraker-tab-min-' + (wide ? 'wide' : 'narrow')) || 0; } catch (e) { /* private window */ }
+    document.querySelector('.tb-main').style.minHeight = (h || (wide ? 440 : 690)) + 'px';
+}
+if (!EMBED) { fitTabs(); window.addEventListener('resize', fitTabs); }
+
+// ---- the tab list: Pushraker (Printers, Plugins), then the printers ----
+function showTab(k) {
+    document.querySelectorAll('.tb-tab[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === k));
+    document.querySelectorAll('.tb-panel').forEach(p => { p.style.display = p.dataset.panel === k ? '' : 'none'; });
+    try { localStorage.setItem(TAB_KEY, k); } catch (e) { /* private window */ }
+    if (k === 'hm-plugins') loadPlugins();
+    if (k === 'hm-info') upLoad();
+    navWhere();
+}
+// The section holding the open tab is the bold one; on a phone the menu
+// button says where you are
+function navWhere() {
+    if (EMBED) return;
+    const on = document.querySelector('#tb-navin .tb-tab.on');
+    const acc = on && on.closest('.tb-acc');
+    document.querySelectorAll('#tb-navin .tb-acc').forEach(a => a.classList.toggle('cur', a === acc));
+    el('tb-where').textContent = on ? 'Pushraker › ' + on.textContent : 'Menu';
+}
+if (!EMBED) {
+    const navOpen = open => {
+        el('tb-nav').classList.toggle('open', open);
+        el('tb-menu').setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    el('tb-menu').onclick = () => navOpen(!el('tb-nav').classList.contains('open'));
+    el('tb-navin').addEventListener('click', e => { if (e.target.closest('.tb-tab')) navOpen(false); });
+    document.addEventListener('click', e => { if (!e.target.closest('#tb-nav')) navOpen(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') navOpen(false); });
+}
+// Destinations: every printer's; edited on a printer's page (the first
+// one's, opened at that destination). With no printer yet, nothing to send
+function destNav() {
+    const first = [...state.printers].sort((a, b) => a.name.localeCompare(b.name))[0];
+    if (!first) return '';
+    const at = `/p/${encodeURIComponent(first.id)}/#dest=`;
+    return `<div class="tb-acc open"><a class="tb-acc-head" href="${at}" data-go id="hm-dest-head">Destinations</a><div class="tb-acc-body">` +
+        (state.destinations || []).map(d => {
+            // The line on its left (as on a printer's page): on, green; off, red
+            const line = d.on ? ' ds-line" style="--ds-line:#4caf50" title="On' : d.off ? ' ds-line" style="--ds-line:#e5484d" title="Off' : '';
+            return `<a class="tb-tab${line}" data-go href="${at}${encodeURIComponent(d.id)}">${esc(d.name)}</a>`;
+        }).join('') +
+        `<a class="tb-tab ds-add" data-go href="${at}new">+ Add destination</a></div></div>`;
+}
+// Backup & Reset: every printer's, on a printer's page (where the forms are)
+function bkLink() {
+    const first = [...state.printers].sort((a, b) => a.name.localeCompare(b.name))[0];
+    return first ? `<a class="tb-tab" data-go href="/p/${encodeURIComponent(first.id)}/#backup">Backup &amp; Reset</a>` : '';
+}
+function nav() {
+    const n = el('tb-navin');
+    const on = document.querySelector('.tb-tab.on[data-tab]');
+    n.innerHTML = `<div class="tb-acc open"><a class="tb-acc-head" href="/" id="hm-head">Pushraker</a><div class="tb-acc-body">
+<button type="button" class="tb-tab" role="tab" data-tab="hm-about">General</button>
+<button type="button" class="tb-tab" role="tab" data-tab="printers">Printers</button>
+<button type="button" class="tb-tab" role="tab" data-tab="hm-plugins">Plugins</button>
+<button type="button" class="tb-tab" role="tab" data-tab="hm-info">About</button></div></div>` +
+        destNav() +
+        '<div class="tb-label">Printers</div>' +
+        (state.printers.length ? '' : '<button type="button" class="tb-tab ds-add" id="hm-nav-add">+ Add printer</button>') +
+        [...state.printers].sort((a, b) => a.name.localeCompare(b.name)).map(p =>
+            `<div class="tb-acc"><a class="tb-acc-head" data-go href="/p/${encodeURIComponent(p.id)}/">${esc(p.name)}</a></div>`).join('');
+    el('hm-head').onclick = e => { e.preventDefault(); e.target.parentNode.classList.toggle('open'); };
+    if (el('hm-dest-head')) el('hm-dest-head').onclick = e => { e.preventDefault(); e.target.parentNode.classList.toggle('open'); };
+    n.querySelectorAll('.tb-tab[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+    if (el('hm-nav-add')) el('hm-nav-add').onclick = () => showTab('printers');
+    let first = on ? on.dataset.tab : 'printers';
+    // The last tab this browser used, once there's a printer: with none,
+    // adding one comes first
+    if (!on && state.printers.length) { try { first = localStorage.getItem(TAB_KEY) || 'printers'; } catch (e) { /* private */ } }
+    if (location.hash === '#plugins') first = 'hm-plugins';
+    showTab(['hm-plugins', 'hm-about', 'hm-info'].includes(first) ? first : 'printers');
+}
+// Leaving with unsaved changes: the house modal, not the browser's prompt
+let leaving = false;
+if (!EMBED) document.addEventListener('click', async e => {
+    const a = e.target.closest('a[data-go]');
+    if (!a || !anyChange()) return;
+    e.preventDefault();
+    if (await confirmBox('⚠️ Discard changes?', '', 'Discard changes')) { leaving = true; location.href = a.href; }
+});
+if (!EMBED) window.addEventListener('beforeunload', e => { if (!leaving && anyChange()) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---- About › Updates (this page alone; embedded, the printer page's) ------
+const UP_TEXT = {firmware: 'Updates via firmware.', source: 'Update with git.', bespok3d: 'Update via Bespok3d.', docker: 'Update with these commands:'};
+async function upCall(body) {
+    return body ? api('/api/selfupdate', 'POST', body) : api('/api/selfupdate');
+}
+function upShow(d, checked) {
+    const t = el('hm-up-text'), st = el('hm-up-status');
+    el('hm-info-ver').textContent = d.version || '';
+    st.classList.remove('bk-red');
+    el('hm-up-check').hidden = !d.checkable;
+    el('hm-up-go').hidden = true;
+    el('hm-up-cmd').hidden = true;
+    if (!d.checkable) { t.textContent = UP_TEXT[d.method] || ''; t.hidden = !t.textContent; st.textContent = ''; return; }
+    t.hidden = true;
+    if (!checked) { st.textContent = ''; return; }
+    if (d.error && !d.latest) { st.classList.add('bk-red'); st.textContent = 'Couldn\'t check for updates.'; return; }
+    if (!d.newer) { st.textContent = 'Up to date.'; return; }
+    st.textContent = `${d.latest} is available. `;
+    st.insertAdjacentHTML('beforeend', `<a href="https://github.com/noon92/pushraker/releases/tag/v${esc(d.latest)}" target="_blank" rel="noopener">What's new</a>`);
+    if (!d.can_update) { t.textContent = UP_TEXT[d.method] || ''; t.hidden = !t.textContent; }
+    if (d.can_update) { el('hm-up-go').hidden = false; el('hm-up-go').textContent = `Update to ${d.latest}`; el('hm-up-go').onclick = () => upRun(d.latest); }
+    if (d.commands) { el('hm-up-cmd').hidden = false; el('hm-up-cmd').textContent = d.commands; }
+}
+let upBusy = false;
+async function upLoad() {
+    if (EMBED || upBusy) return;
+    try { upShow(await upCall(), false); } catch (e) { /* shown on Check */ }
+}
+if (!EMBED) el('hm-up-check').onclick = async () => {
+    const st = el('hm-up-status');
+    st.classList.remove('bk-red'); st.textContent = 'Checking…';
+    try { upShow(await upCall({action: 'check'}), true); } catch (e) { st.classList.add('bk-red'); st.textContent = String(e.message || e); }
+};
+async function upRun(v) {
+    if (!await confirmBox(`Update to ${v}?`, 'pushraker restarts and is back in about a minute.', 'Update', null, true)) return;
+    upBusy = true;
+    const bar = el('hm-up-bar'), st = el('hm-up-status');
+    const step = (pct, text) => { bar.hidden = false; bar.value = pct; st.classList.remove('bk-red'); st.textContent = `${text} ${pct}%`; };
+    el('hm-up-go').disabled = el('hm-up-check').disabled = true;
+    step(10, 'Installing');
+    try { await upCall({action: 'update'}); } catch (e) {
+        upBusy = false; el('hm-up-go').disabled = el('hm-up-check').disabled = false; bar.hidden = true;
+        st.classList.add('bk-red'); st.textContent = String(e.message || e); return;
+    }
+    const t0 = Date.now(), wait = 300000;
+    while (Date.now() - t0 < wait) {
+        step(Math.min(95, 50 + Math.round((Date.now() - t0) / wait * 45)), 'Restarting');
+        await new Promise(r => setTimeout(r, 3000));
+        try { const d = await upCall(); if (d.version === v) { step(100, 'Updated'); location.reload(); return; } } catch (e) { /* restarting */ }
+    }
+    upBusy = false; el('hm-up-go').disabled = el('hm-up-check').disabled = false; bar.hidden = true;
+    st.classList.add('bk-red'); st.textContent = 'Not back with the new version yet. Reload in a minute.';
+}
+
+// ⚠️ confirm: the red button works after 5 seconds; Keep has the focus
+function confirmBox(title, text, yesText, extra, green) {
+    if (EMBED) return P.confirmDanger(title, text, yesText, extra, green);
+    return new Promise(resolve => {
+        const box = el('cf'), yes = el('cf-yes'), no = el('cf-no');
+        yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
+        no.className = 'btn ' + (green ? 'btn-secondary' : 'btn-keep');
+        no.textContent = green ? 'Cancel' : 'Keep';
+        el('cf-title').textContent = title;
+        el('cf-text').textContent = text;
+        el('cf-text').style.display = text ? '' : 'none';
+        el('cf-extra').textContent = '';
+        if (extra) el('cf-extra').append(extra);
+        let left = 5, timer = null;
+        const tick = () => {
+            yes.disabled = left > 0;
+            yes.textContent = left > 0 ? `${yesText} (${left})` : yesText;
+            if (left-- > 0) timer = setTimeout(tick, 1000);
+        };
+        const done = v => { clearTimeout(timer); document.removeEventListener('keydown', escKey); box.classList.remove('open'); resolve(v); };
+        const escKey = e => { if (e.key === 'Escape') done(false); };
+        yes.onclick = () => { if (!yes.disabled) done(true); };
+        no.onclick = () => done(false);
+        box.onclick = e => { if (e.target === box) done(false); };
+        document.addEventListener('keydown', escKey);
+        box.classList.add('open');
+        no.focus();
+        tick();
+    });
+}
+
+// ---- printers -----------------------------------------------------------
+async function load() {
+    state = await api('/api/printers');
+    fillHarness();
+    if (!scanRange) { scanRange = state.network || ''; fillPick(); }
+    if (!EMBED) { el('ver').textContent = 'standalone ' + state.version; nav(); }
+    resetSettings();
+    render();
+}
+function resetSettings() {
+    el('hm-own-addr').value = state.address || '';
+    addrCheck();
+    el('hm-port').value = state.port;
+    el('hm-port').disabled = state.docker;
+    el('hm-porttip').dataset.info = state.docker
+        ? 'The port these pages and the incoming webhooks are on.'
+        : 'The port these pages and the incoming webhooks are on.';
+    el('hm-pwuse').checked = state.password;
+    el('hm-pw').value = '';
+    pwField();
+    el('hm-logout').hidden = !state.password;
+    dirty();
+}
+// The pushraker address: an address only, no port (or scheme, or path)
+function addrError(v) {
+    v = v.trim();
+    if (!v) return '';
+    if (/:\/\/|\//.test(v)) return 'Enter the address only, like 192.168.1.20';
+    if (/^\[.*\]$/.test(v)) return '';
+    if (/^\[/.test(v) || (v.split(':').length === 2)) return 'Enter the address without a port';
+    return '';
+}
+function addrCheck() {
+    const e = addrError(el('hm-own-addr').value);
+    el('hm-own-addr-err').textContent = e;
+    el('hm-own-addr-err').hidden = !e;
+    return !e;
+}
+el('hm-own-addr').addEventListener('input', () => { addrCheck(); dirty(); });
+function pwField() {
+    const on = el('hm-pwuse').checked;
+    el('hm-pw').disabled = !on;
+    if (!on) el('hm-pw').value = '';
+    el('hm-pw').placeholder = !on ? 'None' : (state.password ? 'Unchanged' : 'Password');
+}
+const harnessOf = p => p.harness && p.harness !== 'generic' ? p.harness : '';
+const shortUrl = u => (u || '').replace(/^(https?|bambu):\/\//, '').replace(/\/$/, '');
+function render() {
+    const list = el('hm-list');
+    // First time (no printers yet): the big guide link; after, the small one
+    const first = !state.printers.length;
+    el('hm-ad-guide').style.display = first ? '' : 'none';
+    el('hm-ad-guide-small').style.display = first ? 'none' : '';
+    // No printers: the guide card above says so
+    if (!state.printers.length && !pending.length) { list.textContent = ''; return; }
+    list.textContent = '';
+    for (const p of state.printers) {
+        const gone = removing.has(p.id);
+        const row = document.createElement('div');
+        row.className = 'px-row hm-prow' + (gone ? ' hm-pending hm-gone' : '');
+        const st = p.connected ? '<span class="px-tag use">Connected</span>' : '<span class="px-tag err">Not connected</span>';
+        row.innerHTML = `<div><b>${esc(p.name)}</b>${st}${gone ? '<span class="px-tag">Removed when you save</span>' : ''}</div>
+<div class="hm-row"><a class="btn btn-secondary" data-go data-pid="${esc(p.id)}" href="/p/${encodeURIComponent(p.id)}/">Settings</a><button type="button" class="btn ${gone ? 'btn-undo' : 'btn-secondary'}" data-rm>${gone ? 'Undo' : 'Remove'}</button></div>
+<small>${esc(p.model || (/^bambu:/.test(p.url || '') ? 'Bambu Lab printer' : 'Klipper printer'))}${p.connector ? ' · ' + esc(p.connector) : ''} · ${esc(shortUrl(p.url))}${!p.connected && p.error ? ' · ' + esc(p.error) : ''}</small>`;
+        if (EMBED) row.querySelector('[data-pid]').onclick = e => { e.preventDefault(); P.switchPrinter(p.id, 'general'); };
+        row.querySelector('[data-rm]').onclick = async () => {
+            if (gone) { removing.delete(p.id); render(); dirty(); return; }
+            if (await askRemove(p)) { removing.add(p.id); render(); dirty(); }
+        };
+        list.append(row);
+    }
+    pending.forEach((q, i) => {
+        const row = document.createElement('div');
+        row.className = 'px-row hm-prow hm-pending';
+        const conn = q.kind === 'bambu' ? 'Bambu Lab' : 'Moonraker';
+        row.innerHTML = `<div><b>${esc(q.name)}</b><span class="px-tag">Added when you save</span></div>
+<div class="hm-row"><button type="button" class="btn btn-secondary" disabled>Settings</button><button type="button" class="btn btn-undo" data-rm>Undo</button></div>
+<small>${esc(q.model || 'Klipper printer')} · ${conn} · ${esc(q.address)}${q.error ? ' · <span style="color:var(--error)">' + esc(q.error) + '</span>' : ''}</small>`;
+        row.querySelector('[data-rm]').onclick = () => { pending.splice(i, 1); fillPick(); render(); dirty(); };
+        list.append(row);
+    });
+}
+// Remove: a backup first if wanted; its harness goes with the last printer
+// that uses it
+function askRemove(p) {
+    const extra = document.createElement('div');
+    extra.style.margin = '-8px 0 18px';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-secondary';
+    b.textContent = 'Download a backup';
+    const m = document.createElement('div');
+    m.className = 'hm-msg';
+    b.onclick = async () => {
+        b.disabled = true;
+        try {
+            const d = await api(`/p/${encodeURIComponent(p.id)}/server/pushraker/backup`, 'POST', {how: 'download'});
+            const blob = new Blob([JSON.stringify(d.result.backup, null, 2)], {type: 'application/json'});
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = d.result.name;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            m.className = 'hm-msg';
+            m.textContent = '✓ ' + d.result.name;
+        } catch (e) { m.className = 'hm-msg err'; m.textContent = e.message; }
+        b.disabled = false;
+    };
+    extra.append(b, m);
+    const h = harnessOf(p);
+    const last = h && !state.printers.some(x => x.id !== p.id && !removing.has(x.id) && harnessOf(x) === h);
+    const text = 'Its notification settings are deleted, and what pushraker added to the printer (macros, Mainsail link) is removed.' + (last ? ` The ${p.harness_name || h} harness is removed too: no other printer uses it.` : '');
+    return confirmBox(`⚠️ Remove ${p.name}?`, text, 'Remove', extra);
+}
+// IP addresses only (a port may follow)
+function ipOk(a) {
+    const portOk = p => p === undefined || (+p >= 1 && +p <= 65535);
+    let m = a.match(/^((?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})(?::(\d{1,5}))?$/);
+    if (m) return portOk(m[2]);
+    m = a.match(/^\[([0-9a-fA-F:]+)\](?::(\d{1,5}))?$/);
+    if (m) return m[1].includes(':') && portOk(m[2]);
+    return /^[0-9a-fA-F:]+$/.test(a) && a.split(':').length > 2;
+}
+const auth = () => ({address: el('hm-addr').value.trim(), api_key: el('hm-key').value.trim(), username: el('hm-user').value.trim(), password: el('hm-pass').value});
+function addMsg(html, cls) { el('hm-addout').innerHTML = html ? `<div class="hm-msg ${cls === undefined ? 'err' : cls}">${html}</div>` : ''; }
+// Bambu Lab: address, serial number and access code (no probe: the
+// connection is the test, on Save & Apply)
+const BAMBU_MODELS = {'030': 'Bambu Lab A1 mini', '039': 'Bambu Lab A1', '01S': 'Bambu Lab P1P', '01P': 'Bambu Lab P1S', '00M': 'Bambu Lab X1 Carbon', '00W': 'Bambu Lab X1', '03W': 'Bambu Lab X1E', '094': 'Bambu Lab H2D', '093': 'Bambu Lab H2S', '22E': 'Bambu Lab P2S'};
+// A serial number typed by hand: its model, and the harness listing it
+function bambuBySerial(serial) {
+    const model = BAMBU_MODELS[serial.slice(0, 3)] || '';
+    const h = model && (state.harnesses || []).find(x => (x.models || []).concat(x.experimental || []).includes(model));
+    return { found: true, kind: 'bambu', model, harness: h ? h.id : '' };
+}
+function setKind(kind) {
+    el('hm-kind').value = kind;
+    const b = kind === 'bambu';
+    el('hm-bambu').style.display = b ? '' : 'none';
+    el('hm-auth').style.display = b ? 'none' : '';
+}
+function addBambu(address, typed) {
+    const serial = el('hm-serial').value.trim().toUpperCase(), code = el('hm-code').value.trim();
+    if (!/^[0-9A-Z]{8,20}$/.test(serial)) return addMsg('Enter the printer\'s serial number');
+    if (!/^\S{4,16}$/.test(code)) return addMsg('Enter the printer\'s access code');
+    const model = BAMBU_MODELS[serial.slice(0, 3)] || 'Bambu Lab printer';
+    const name = typed || model;
+    if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
+        return addMsg('There\'s already a printer called ' + esc(name) + ': give this one another name');
+    pending.push({kind: 'bambu', address, serial, access_code: code, name, model, harness: chosenHarness(), macros: false});
+    addMsg('');
+    for (const id of ['hm-addr', 'hm-name', 'hm-serial', 'hm-code']) el(id).value = '';
+    fillPick();
+    render(); dirty();
+}
+// Test and the harness: what's at the address, and which harness to use:
+// any harness, whatever was detected (a guess can be wrong), or none
+let detected = null;          // the probe's result for the address shown
+let harnessPicked = false;    // the user chose one
+// Typing a Bambu serial number: the model and its harness, as a scan would
+el('hm-serial').addEventListener('input', () => {
+    const serial = el('hm-serial').value.trim().toUpperCase();
+    if (harnessPicked || serial.length < 3 || !BAMBU_MODELS[serial.slice(0, 3)]) return;
+    showDetected(bambuBySerial(serial));
+});
+// Every model any harness covers, by maker: a maker with one model is one
+// line ("Snapmaker U1"); with more, its name over its models, indented
+function harnessOptions() {
+    const makers = {};
+    for (const h of state.harnesses || []) {
+        const maker = h.maker || h.name;
+        // A harness with neither models nor experimental ones: its name
+        const models = (h.models && h.models.length ? h.models
+            : (h.experimental || []).length ? [] : [h.name])
+            .map(m => [m, false]).concat((h.experimental || []).map(m => [m, true]));
+        for (const [m, exp] of models)
+            (makers[maker] = makers[maker] || []).push({h, model: m, exp});
+    }
+    const label = (x, short) => {
+        let t = short && x.model.startsWith(short + ' ') ? x.model.slice(short.length + 1) : x.model;
+        return t + (x.exp ? ' [experimental]' : '') + (x.h.third_party ? ' · third-party' : '');
+    };
+    const opt = (x, short) => `<option value="${esc(x.h.id)}" data-model="${esc(x.model)}" data-conn="${esc(x.h.connector || 'moonraker')}">${esc(label(x, short))}</option>`;
+    return '<option value="" data-conn="">Detect automatically</option>' +
+        Object.keys(makers).sort((a, b) => a.localeCompare(b)).map(mk => {
+        const xs = makers[mk].sort((a, b) => a.model.localeCompare(b.model));
+        return xs.length === 1 ? opt(xs[0], '')
+            : `<optgroup label="${esc(mk)}">${xs.map(x => opt(x, mk)).join('')}</optgroup>`;
+    }).join('') +
+        '<option disabled></option>' +
+        '<option value="moonraker" data-conn="moonraker">None: generic Moonraker connector (Klipper)</option>' +
+        '<option value="bambu" data-conn="bambu">None: generic Bambu Lab connector</option>';
+}
+function fillHarness() {
+    const sel = el('hm-harness'), keep = sel.value;
+    sel.innerHTML = harnessOptions();
+    sel.value = keep;
+    if (sel.value !== keep) sel.value = '';
+}
+function showDetected(r) {
+    detected = r;
+    const box = el('hm-detect');
+    if (!r || !r.found) {
+        box.style.display = 'none';
+        if (!harnessPicked) { fillHarness(); el('hm-harness').value = ''; }
+        return;
+    }
+    harnessPicked = false;
+    const bambu = r.kind === 'bambu';
+    const found = (state.harnesses || []).find(h => h.id === r.harness);
+    const exp = found && (found.experimental || []).some(m => m === r.model);
+    el('hm-found').innerHTML = r.model
+        ? `Detected: <b>${esc(r.model)}</b>` + (exp ? ' <span class="hm-exp">[experimental]</span>' : '')
+        : `Found a ${bambu ? 'Bambu Lab' : 'Klipper'} printer; model not recognised`;
+    const sel = el('hm-harness');
+    sel.innerHTML = harnessOptions();
+    // The detected model's line, else its harness's, else none
+    const opts = [...sel.options];
+    const pick = opts.find(o => found && o.value === found.id && o.dataset.model === r.model)
+        || opts.find(o => found && o.value === found.id)
+        || opts.find(o => o.value === (bambu ? 'bambu' : 'moonraker'));
+    sel.value = pick.value;
+    pick.selected = true;
+    box.style.display = '';
+}
+// Another harness: its protocol (Moonraker or Bambu Lab) goes with it
+el('hm-harness').onchange = () => {
+    const o = el('hm-harness').selectedOptions[0];
+    const conn = o ? o.dataset.conn : '';
+    harnessPicked = !!conn;
+    // Detect automatically: what the printer turned out to be
+    setKind(conn ? (conn === 'bambu' ? 'bambu' : '') : (detected && detected.kind === 'bambu' ? 'bambu' : ''));
+};
+const chosenHarness = () => el('hm-harness').value;
+let lastValid = '';
+el('hm-addr').addEventListener('input', () => {
+    const a = el('hm-addr').value.trim();
+    el('hm-test').disabled = !a;
+    if (detected) showDetected(null);
+    // A typed address that has just become valid: Test connection glows
+    if (ipOk(a) && a !== lastValid && el('hm-pick').value === 'manual') pulse(el('hm-test'));
+    lastValid = ipOk(a) ? a : '';
+});
+el('hm-test').onclick = async () => {
+    const a = el('hm-addr').value.trim();
+    if (!ipOk(a)) return addMsg('Enter the printer\'s IP address, like 192.168.1.50 (add :port if it isn\'t on a usual one)');
+    el('hm-test').disabled = true;
+    addMsg('<progress class="hm-busy"></progress>Testing…', '');
+    let r;
+    try { r = await api('/api/probe', 'POST', auth()); }
+    catch (e) { el('hm-test').disabled = false; return addMsg('' + esc(e.message)); }
+    el('hm-test').disabled = false;
+    if (!r.found) { showDetected(null); return addMsg('' + esc(r.error || 'No printer there')); }
+    addMsg('');
+    if (r.kind === 'bambu') { setKind('bambu'); el('hm-serial').value = r.serial || ''; }
+    else setKind('');
+    if (!el('hm-name').value.trim()) el('hm-name').value = r.model || '';
+    if (r.login) { el('hm-auth').open = true; addMsg('This printer needs authentication: an API key, or a user name and password', 'warn'); }
+    showDetected(r);
+};
+// Add printer: checks it answers, then lists it to be added on Save & Apply
+el('hm-add').onclick = async () => {
+    const address = el('hm-addr').value.trim(), typed = el('hm-name').value.trim();
+    // One printer, once: not at an address already added or waiting to be
+    // (the same IP and port: Klipper instances on one machine differ by port)
+    // (a typed address without a port matches any port on that machine)
+    const where = u => (u || '').replace(/^\w+:\/\//, '').replace(/\/.*$/, '').toLowerCase().split(':');
+    const [h0, p0] = where(address);
+    const dup = [...state.printers.map(p => [p.name, where(p.url)]), ...pending.map(q => [q.name, where(q.address || q.url)])]
+        .find(([, [h, p]]) => h && h === h0 && (!p || !p0 || p === p0));
+    if (dup) return addMsg('Already added, as ' + esc(dup[0]));
+    if (el('hm-kind').value === 'bambu') {
+        if (!/^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(address)) return addMsg('Enter the printer\'s IP address, like 192.168.1.50');
+        if (!el('hm-serial').value.trim()) {
+            // The serial number from the printer itself
+            el('hm-add').disabled = true;
+            addMsg('<progress class="hm-busy"></progress>Checking the printer…', '');
+            try {
+                const r = await api('/api/probe', 'POST', {address});
+                if (r.kind === 'bambu') { el('hm-serial').value = r.serial; if (!harnessPicked) showDetected(r); }
+            } catch (e) {}
+            el('hm-add').disabled = false;
+            addMsg('');
+        }
+        return addBambu(address, typed);
+    }
+    if (!ipOk(address)) return addMsg('Enter the printer\'s IP address, like 192.168.1.50 (add :port if it isn\'t on a usual one)');
+    el('hm-add').disabled = true;
+    addMsg('<progress class="hm-busy"></progress>Checking the printer…', '');
+    let r;
+    try { r = await api('/api/probe', 'POST', auth()); }
+    catch (e) { el('hm-add').disabled = false; return addMsg('' + esc(e.message)); }
+    el('hm-add').disabled = false;
+    if (!r.found) return addMsg('' + esc(r.error || 'No printer there'));
+    if (r.kind === 'bambu' && !harnessPicked) {
+        // A Bambu Lab printer after all: its access code is needed
+        setKind('bambu');
+        el('hm-serial').value = r.serial || '';
+        if (!el('hm-name').value.trim()) el('hm-name').value = r.model || '';
+        el('hm-code').focus();
+        return addMsg('This is a ' + esc(r.model || 'Bambu Lab printer') + ': enter its access code, then Add printer', 'warn');
+    }
+    if (r.login) { el('hm-auth').open = true; return addMsg('This printer needs authentication: an API key, or a user name and password'); }
+    const name = typed || r.model || r.hostname || address;
+    if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
+        return addMsg('There\'s already a printer called ' + esc(name) + ': give this one another name');
+    const pick = chosenHarness();
+    pending.push(Object.assign(auth(), {name, model: r.model || '', harness: pick, macros: false}));
+    addMsg(r.harness || pick ? '' : `No printer harness found for this model. It's added as a plain Klipper printer. <a href="${HARNESS_GUIDE}" target="_blank" rel="noopener">Make a harness</a>`, 'warn');
+    showDetected(null);
+    for (const id of ['hm-addr', 'hm-name', 'hm-key', 'hm-user', 'hm-pass']) el(id).value = '';
+    fillPick();
+    render(); dirty();
+};
+// Glowing three times (the printer page's, when this is inside it)
+function pulse(t) {
+    if (window.PushrakerPage && window.PushrakerPage.pulse) return window.PushrakerPage.pulse(t);
+    t.classList.remove('pr-flash');
+    void t.offsetWidth;
+    t.classList.add('pr-flash');
+    t.addEventListener('animationend', () => t.classList.remove('pr-flash'), { once: true });
+}
+// The dropdown: "Manually enter IP address" until a scan finds printers;
+// then "Found printers…" (blue) over the list, manual entry still last;
+// then "Scanning range: …", which turns into a text box to change it
+const SCAN_MAX_PREFIX = 22;    // as scan.SCAN_MAX_PREFIX (at most 1022 addresses)
+let scanned = [];
+let scanRange = '';
+let pickBefore = 'manual';
+const bareHost = u => (u || '').replace(/^(https?|bambu):\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
+const taken = f => pending.some(q => bareHost(q.address) === f.address) || state.printers.some(p => bareHost(p.url) === f.address);
+function fillPick() {
+    const live = scanned.map((f, i) => [f, i]).filter(([f]) => !taken(f));
+    el('hm-pick').innerHTML = live.length
+        ? '<option value="" disabled selected hidden>Found printers…</option>' +
+          // Every one alike: the model (or what's known), then its address
+          live.map(([f, i]) => `<option value="${i}">${esc(f.model || (f.login ? (f.hostname || 'Printer') + ': needs authentication' : f.objects ? (f.hostname || 'Klipper printer') + ': model not recognised' : (f.hostname || 'Printer') + ': Klipper not running'))} (${esc(f.address)})</option>`).join('') +
+          '<option value="manual">Manually enter IP address</option>'
+        : '<option value="manual">Manually enter IP address</option>';
+    el('hm-pick').insertAdjacentHTML('beforeend', `<option value="range">Scanning range: ${esc(scanRange || 'not set')}</option>`);
+    pickChanged(false);
+}
+function pickChanged(user) {
+    const v = el('hm-pick').value, addr = el('hm-addr');
+    // Blue: "Found printers…", or a printer the scan found
+    el('hm-pick').classList.toggle('hm-found', v !== 'manual' && v !== 'range');
+    if (user) addMsg('');
+    if (v === '' || v === 'manual') {
+        addr.readOnly = false;
+        if (user && v === 'manual') { addr.value = ''; el('hm-name').value = ''; showDetected(null); el('hm-test').disabled = true; addr.focus(); }
+        return;
+    }
+    const f = scanned[Number(v)];
+    addr.value = f.address;
+    addr.readOnly = true;
+    el('hm-test').disabled = false;
+    // Found by the scan: what it is, and the harness to use
+    showDetected(f);
+    el('hm-name').value = f.model || f.hostname || '';
+    setKind(f.kind === 'bambu' ? 'bambu' : '');
+    if (f.kind === 'bambu') { el('hm-serial').value = f.serial || ''; el('hm-code').focus(); }
+    if (f.login) el('hm-auth').open = true;
+    // Ready to add: the button glows
+    if (user) pulse(el('hm-add'));
+}
+el('hm-pick').onchange = () => {
+    if (el('hm-pick').value === 'range') {
+        // The range, edited in place of the dropdown
+        el('hm-pick').value = pickBefore;
+        el('hm-pick').hidden = true;
+        const r = el('hm-range');
+        r.value = scanRange;
+        r.hidden = false;
+        r.focus();
+        r.select();
+        return;
+    }
+    pickBefore = el('hm-pick').value;
+    pickChanged(true);
+};
+// A range the host will scan: IPv4 with a /prefix (or a bare address)
+function rangeOk(v) {
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(v);
+    if (!m || m.slice(1, 5).some(n => Number(n) > 255)) return false;
+    const pre = m[5] === undefined ? 32 : Number(m[5]);
+    return pre >= SCAN_MAX_PREFIX && pre <= 32;
+}
+function rangeError(on) {
+    const msg = el('hm-scanmsg');
+    if (on) {
+        msg.innerHTML = '<span class="hm-bad">Invalid IP range</span> · <a href="#" id="hm-range-reset">Restore to default</a>';
+        el('hm-range-reset').onclick = e => {
+            e.preventDefault();
+            scanRange = state.network || '';
+            msg.textContent = '';
+            fillPick();
+        };
+    } else if (msg.querySelector('.hm-bad')) msg.textContent = '';
+}
+function rangeDone() {
+    const r = el('hm-range');
+    if (r.hidden) return;
+    const v = r.value.trim();
+    if (v) scanRange = v;
+    rangeError(!rangeOk(scanRange));
+    r.hidden = true;
+    el('hm-pick').hidden = false;
+    const keep = pickBefore;
+    fillPick();
+    if ([...el('hm-pick').options].some(o => o.value === keep)) { el('hm-pick').value = keep; pickChanged(false); }
+}
+el('hm-range').onblur = rangeDone;
+el('hm-range').onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); rangeDone(); }
+    else if (e.key === 'Escape') { el('hm-range').value = scanRange; rangeDone(); }
+};
+el('hm-scan').onmousedown = () => rangeDone();
+el('hm-scan').onclick = async () => {
+    rangeDone();
+    if (scanRange && !rangeOk(scanRange)) { rangeError(true); return; }
+    el('hm-scan').disabled = true;
+    el('hm-scanmsg').textContent = '';
+    el('hm-scanbar').value = 0;
+    el('hm-scanbar').hidden = false;
+    // While it scans, the dropdown says what it's scanning
+    const pick = el('hm-pick');
+    pick.innerHTML = `<option>Scanning ${esc(scanRange || state.network || 'the network')}…</option>`;
+    pick.disabled = true;
+    pick.classList.remove('hm-found');
+    try {
+        const d = await api('/api/scan', 'POST', scanRange ? { network: scanRange } : {});
+        let j;
+        for (;;) {
+            j = await api('/api/jobs/' + d.job);
+            const pr = j.progress || {};
+            const pct = pr.total ? Math.floor(100 * pr.done / pr.total) : 0;
+            el('hm-scanbar').value = pct;
+            el('hm-scanmsg').textContent = pct + '%';
+            if (j.done) break;
+            await new Promise(r => setTimeout(r, 500));
+        }
+        el('hm-scanmsg').textContent = '';
+        if (j.error) throw new Error(j.error);
+        scanned = j.result || [];
+        pick.disabled = false;
+        fillPick();
+        const fresh = scanned.map((f, i) => [f, i]).filter(([f]) => !taken(f));
+        // The count, always; one new printer is picked for you
+        // New ones only: an address already added isn't a found printer
+        el('hm-scanmsg').textContent = fresh.length
+            ? `Found ${fresh.length} printer${fresh.length === 1 ? '' : 's'}` : 'No new printers found';
+        if (fresh.length === 1) { pick.value = String(fresh[0][1]); pickBefore = pick.value; pickChanged(true); }
+    } catch (e) { pick.disabled = false; fillPick(); el('hm-scanmsg').textContent = e.message; }
+    el('hm-scanbar').hidden = true;
+    el('hm-scan').disabled = false;
+};
+
+// ---- plugins ------------------------------------------------------------
+async function loadPlugins() {
+    try { plugins = (await api('/api/plugins')).plugins; renderPlugins(); }
+    catch (e) { el('hm-px-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; }
+}
+function renderPlugins() {
+    const list = el('hm-px-list');
+    list.textContent = '';
+    // The big guide card until a plugin is installed; then the small link
+    const first = !plugins.some(x => x.installed);
+    el('hm-px-guide').style.display = first ? '' : 'none';
+    el('hm-px-guide-small').style.display = first ? 'none' : '';
+    const rows = plugins.concat(pxPending.filter(a => a.action === 'repo').map(a => ({id: a.url, name: a.url, third_party: true, installed: false, in_use: [], repo: true})));
+    if (!rows.length) { list.innerHTML = '<div class="px-empty">None available.</div>'; return; }
+    for (const x of rows) {
+        const w = x.repo ? pxPending.find(a => a.action === 'repo' && a.url === x.id) : pxPending.find(a => a.id === x.id);
+        const row = document.createElement('div');
+        row.className = 'px-row' + (w ? ' hm-pending' : '') + (w && w.action === 'remove' ? ' hm-gone' : '');
+        const tags = (x.third_party ? '<span class="px-tag">Third party</span>' : '') +
+            (x.error ? '<span class="px-tag err">Failed</span>' : x.installed ? '<span class="px-tag on">Installed</span>' : '') +
+            (w ? `<span class="px-tag">${w.action === 'remove' ? 'Removed' : 'Added'} when you save</span>` : '');
+        // None of the printers shows its hardware: said, never blocked
+        const notHere = !x.installed && !x.third_party && !x.repo && x.matchable && !x.in_use.length;
+        const here = !x.installed && !x.repo && x.in_use.length > 0;
+        const sub = [x.description, x.in_use.length ? 'For ' + x.in_use.join(', ') : '', x.error || ''].filter(Boolean).map(esc).join(' · ');
+        const link = x.url && !x.repo ? `${sub ? ' · ' : ''}<a href="${esc(x.url)}" target="_blank" rel="noopener">Project page</a>` : '';
+        const guide = x.docs && !x.repo ? `${sub || link ? ' · ' : ''}<a href="${esc(x.docs)}" target="_blank" rel="noopener">Guide</a>` : '';
+        const note = x.installed && x.note ? `<span class="px-note">${esc(x.note)}</span>` : '';
+        row.innerHTML = `<div><b>${esc(x.name)}</b>${tags}<small>${sub}${link}${guide}</small>${note}</div>`;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn ' + (w ? 'btn-undo' : 'btn-secondary');
+        b.textContent = w ? 'Undo' : x.installed ? 'Remove' : 'Install';
+        b.onclick = async () => {
+            if (w) { pxPending = pxPending.filter(a => a !== w); renderPlugins(); dirty(); return; }
+            if (x.installed && !await confirmBox(`⚠️ Remove ${x.name}?`, x.in_use.length ? `${x.in_use.join(', ')}: its notifications stop.` : 'It\'s deleted from this computer.', 'Remove')) return;
+            pxPending.push({action: x.installed ? 'remove' : 'install', id: x.id, name: x.name});
+            renderPlugins(); dirty();
+        };
+        if ((notHere || here) && !w) {
+            const act = document.createElement('div');
+            act.className = 'px-act';
+            const n = document.createElement('small');
+            n.textContent = here ? 'Detected' : 'Not detected';
+            if (here) n.className = 'found';
+            act.append(b, n);
+            row.append(act);
+        } else row.append(b);
+        list.append(row);
+    }
+}
+el('hm-px-add').onclick = () => {
+    const url = el('hm-px-url').value.trim();
+    el('hm-px-msg').textContent = '';
+    if (!/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/?$/.test(url)) { el('hm-px-msg').className = 'hm-msg err'; el('hm-px-msg').textContent = 'A GitHub repository\'s address, like https://github.com/someone/their-plugin'; return; }
+    pxPending.push({action: 'repo', url});
+    el('hm-px-url').value = '';
+    renderPlugins(); dirty();
+};
+
+// ---- Save & Apply / Discard changes ---------------------------------------
+function settingsChanged() {
+    const portChanged = !el('hm-port').disabled && el('hm-port').value !== String(state.port);
+    const pwChanged = el('hm-pwuse').checked !== state.password || !!el('hm-pw').value;
+    const addrChanged = el('hm-own-addr').value.trim() !== (state.address || '');
+    return {portChanged, pwChanged, addrChanged};
+}
+function anyChange() {
+    const {portChanged, pwChanged, addrChanged} = settingsChanged();
+    return portChanged || pwChanged || addrChanged || pending.length > 0 || removing.size > 0 || pxPending.length > 0;
+}
+function dirty() {
+    if (EMBED) { P.markDirty(); return; }
+    const any = anyChange();
+    el('save').disabled = el('discard').disabled = !any;
+    el('unsaved').style.display = any ? '' : 'none';
+}
+for (const id of ['hm-port', 'hm-pw']) el(id).addEventListener('input', dirty);
+function discard() {
+    pending = []; removing = new Set(); pxPending = [];
+    addMsg(''); if (el('savemsg')) el('savemsg').textContent = '';
+    resetSettings(); fillPick(); render(); renderPlugins();
+}
+el('hm-pwuse').addEventListener('change', () => { pwField(); if (el('hm-pwuse').checked) el('hm-pw').focus(); dirty(); });
+if (!EMBED) el('discard').onclick = async () => {
+    if (!anyChange() || !await confirmBox('⚠️ Discard changes?', '', 'Discard changes')) return;
+    discard();
+};
+// Each printer being added: whether to add its macros
+function askMacros(q) {
+    return ask('Adding printer ' + q.name, `${esc(q.model || 'This printer')} requires added macros to take a picture of completed or canceled prints. <a href="${MACROS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`, 'Add macros');
+}
+// A plugin for hardware a printer just added has (asked, never assumed)
+function askPlugin(name, plugin) {
+    return ask('Adding printer ' + name, `${esc(name)} has hardware the ${esc(plugin.name)} plugin supports. Install the plugin? <a href="${PLUGINS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`, 'Install plugin');
+}
+function ask(title, html, yesText) {
+    return new Promise(resolve => {
+        el('hm-mq-title').textContent = title;
+        el('hm-mq-text').innerHTML = html;
+        el('hm-mq-yes').textContent = yesText;
+        const box = el('hm-mq');
+        const done = v => { box.classList.remove('open'); resolve(v); };
+        el('hm-mq-yes').onclick = () => done(true);
+        el('hm-mq-no').onclick = () => done(false);
+        box.classList.add('open');
+        el('hm-mq-yes').focus();
+    });
+}
+// The changes here, applied: password, printers removed, plugins,
+// printers added (with their macros, as the user says), port. say: a
+// console line; rep(kind, html): a report line; lines(all): the add job's
+// console so far. Returns {moveTo, changed: printers added or removed}
+async function apply(say, rep, lines) {
+    const {portChanged, pwChanged, addrChanged} = settingsChanged();
+    const pw = el('hm-pw').value, pwOn = el('hm-pwuse').checked;
+    let changed = false;
+    if (addrChanged) {
+        try {
+            const d = await api('/api/address', 'POST', {address: el('hm-own-addr').value.trim()});
+            state.address = d.address;
+            rep('ok', '✓ Address ' + esc(d.address || 'cleared'));
+        } catch (e) { rep('err', 'Address: ' + esc(e.message)); }
+    }
+    if (pwChanged) {
+        try {
+            await api('/api/password', 'POST', {password: pwOn ? pw : ''});
+            say(pwOn ? 'Password set' : 'Password off');
+            rep('ok', pwOn ? '✓ Password on' : '✓ Password off');
+        } catch (e) { say('!! Password: ' + e.message); rep('err', 'Password: ' + esc(e.message)); }
+    }
+    for (const id of removing) {
+        const p = state.printers.find(x => x.id === id);
+        let left;
+        try { left = await unhookSteps(p); }
+        catch (e) { left = null; say(`!! ${p.name}: ${e.message}`); }
+        if (left === null) {
+            say(p.name + ' not removed');
+            rep('warn', `${esc(p.name)} not removed`);
+            continue;
+        }
+        try {
+            const d = await api('/api/printers/' + encodeURIComponent(id) + '?unhooked=1', 'DELETE');
+            say('Removed ' + p.name + (d.harness_removed ? ` and the ${d.harness_removed} harness` : ''));
+            rep('ok', `✓ ${esc(p.name)} removed` + (d.harness_removed ? ' · harness removed' : ''));
+            if (left.length) rep('warn', `⚠️ Still on ${esc(p.name)}: ${esc(left.join(', '))}. [Removing by hand](${REMOVE_GUIDE})`);
+            changed = true;
+        } catch (e) { say(`!! ${p.name}: ${e.message}`); rep('err', `${esc(p.name)} not removed: ${esc(e.message)}`); }
+    }
+    removing = new Set();
+    for (const a of pxPending) {
+        try {
+            const d = await api('/api/plugins', 'POST', a);
+            if (d.error) throw new Error(d.error);
+            if (window.PushrakerPage && window.PushrakerPage.hxLoad) window.PushrakerPage.hxLoad();
+            say(d.done);
+            rep('ok', '✓ ' + esc(d.done));
+        } catch (e) { say(`!! ${a.name || a.url}: ${e.message}`); rep('err', `${esc(a.name || a.url)}: ${esc(e.message)}`); }
+    }
+    pxPending = [];
+    const failed = [];
+    if (pending.length) {
+        try {
+            const d = await api('/api/apply', 'POST', {printers: pending});
+            let j;
+            for (;;) {
+                j = await api('/api/jobs/' + d.job);
+                lines(j.lines);
+                if (j.done) break;
+                await new Promise(r => setTimeout(r, 700));
+            }
+            j.lines.forEach(l => say(l));
+            (j.result || []).forEach((r, i) => {
+                if (!r.ok) { failed.push(Object.assign(pending[i], {error: r.error})); rep('err', `${esc(r.name)} not added: ${esc(r.error)}`); return; }
+                changed = true;
+                if (r.macros.startsWith('failed')) rep('warn', `✓ ${esc(r.name)} added · macros not added: ${esc(r.macros.slice(8))} (try again on its General tab)`);
+                else rep('ok', `✓ ${esc(r.name)} added` + (r.macros === 'installed' ? ' · macros added' : r.macros === 'present' ? ' · macros already there' : ['older', 'newer', 'different'].includes(r.macros) ? ` · ${r.macros} macros on the printer, not replaced (General tab)` : ''));
+            });
+            if (j.error) rep('err', '' + esc(j.error));
+            // Hardware the new printers have: its plugin, if the user wants it
+            for (const r of (j.result || [])) {
+                for (const x of (r.ok && r.plugins) || []) {
+                    if (!await askPlugin(r.name, x)) { say(`${x.name}: not installed (Plugins tab, any time)`); continue; }
+                    try {
+                        const d = await api('/api/plugins', 'POST', {action: 'install', id: x.id});
+                        if (d.error) throw new Error(d.error);
+                        say(`Installed the ${x.name} plugin`);
+                        rep('ok', `✓ ${esc(x.name)} plugin installed`);
+                    } catch (e) { say(`!! ${x.name}: ${e.message}`); rep('err', `${esc(x.name)} plugin not installed: ${esc(e.message)}`); }
+                }
+            }
+        } catch (e) { say('!! ' + e.message); rep('err', '' + esc(e.message)); failed.push(...pending); }
+    }
+    pending = failed;
+    let moveTo = 0;
+    if (portChanged) {
+        try {
+            const d = await api('/api/port', 'POST', {port: Number(el('hm-port').value)});
+            if (d.moved) { moveTo = d.port; rep('ok', `✓ Port ${d.port}: this page moves there when you close this`); }
+            else rep('ok', `✓ Port ${d.port}`);
+        } catch (e) { rep('err', 'Port: ' + esc(e.message)); }
+    }
+    return {moveTo, changed};
+}
+// Before Save & Apply: a password that can't be empty, and each printer
+// being added asks about its macros. false: not ready ("why" said)
+async function ready(why) {
+    const {pwChanged} = settingsChanged();
+    if (!addrCheck()) { why(el('hm-own-addr-err').textContent); return false; }
+    if (pwChanged && el('hm-pwuse').checked && !state.password && !el('hm-pw').value) { why('Enter a password, or untick Use a password'); return false; }
+    for (const q of pending) q.macros = q.kind === 'bambu' ? false : await askMacros(q);
+    return true;
+}
+window.PushrakerHome = {anyChange, apply, ready, discard, loadPlugins, unhookSteps,
+    removing: () => new Set(removing), printers: () => state.printers,
+    reload: () => load().then(() => { fillPick(); })};
+if (!EMBED) el('save').onclick = async () => {
+    el('save').disabled = el('discard').disabled = true;
+    if (!await ready(t => { el('savemsg').textContent = t; })) { dirty(); return; }
+    const run = el('run'), con = el('con'), out = [], report = [];
+    el('run-title').textContent = 'Saving';
+    el('rep').textContent = '';
+    el('run-close').disabled = true;
+    run.classList.add('open');
+    const show = l => { con.textContent = l.join('\n'); con.scrollTop = con.scrollHeight; };
+    const say = l => { out.push(l.replace(/^!! /, '')); show(out); };
+    const rep = (cls, html) => report.push(`<div class="hm-rep ${cls}">${html}</div>`);
+    const {moveTo} = await apply(say, rep, l => show(out.concat(l)));
+    el('rep').innerHTML = report.join('');
+    el('run-close').disabled = false;
+    el('run-close').focus();
+    el('run-close').onclick = () => {
+        if (moveTo) { leaving = true; location.href = `${location.protocol}//${location.hostname}:${moveTo}/`; return; }
+        run.classList.remove('open');
+        load().then(() => { fillPick(); if (document.querySelector('.tb-tab.on[data-tab="hm-plugins"]')) loadPlugins(); });
+    };
+};
+load().catch(e => { el('hm-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; });
+})();
+</script>
+</body></html>

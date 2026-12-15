@@ -1,0 +1,9 @@
+{{ job.file }}
+{# Printing object by object: the object that reached this layer #}
+{% if event.object %}
+Object {{ event.object.number }} of {{ event.object.count }}: {{ event.object.name }}
+{% endif %}
+{# Time left by the estimation method chosen in settings; the ETA needs the time zone, and is left out when the status card shows it #}
+{% if job.time.remaining %}
+~{{ job.time.remaining }} left{% if job.time.eta and not event.card %}, ETA {{ job.time.eta }}{% endif %}
+{% endif %}

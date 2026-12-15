@@ -1,0 +1,148 @@
+name: publish
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The version is the tag's (v0.2.4 -> 0.2.4), so a release can't
+      # publish the version of the one before it
+      - name: Set the version from the tag
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          sed -i "s/^version = .*/version = \"$v\"/" pyproject.toml
+          sed -i "s/^__version__ = .*/__version__ = \"$v\"/" src/pushraker/__init__.py
+          grep -n "^version" pyproject.toml
+      - run: pip install build && python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write    # PyPI trusted publishing, no token to keep
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  # Release notes from the commit messages since the previous release
+  # (subject as the bullet, the body under it), on the GitHub release,
+  # when the release was published without text of its own
+  notes:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Write the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prev=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
+          range="${prev:+$prev..}$TAG"
+          {
+            echo "## Changes${prev:+ since $prev}"
+            echo
+            git log --no-merges --reverse --format='%x1e%s%x1f%b' "$range" | python3 -c '
+          import sys
+          for entry in sys.stdin.read().split("\x1e"):
+              if not entry.strip():
+                  continue
+              subject, _, body = entry.partition("\x1f")
+              lines = [l for l in body.strip().splitlines()
+                       if not l.startswith(("Co-Authored-By:", "Claude-Session:", "Signed-off-by:"))]
+              print(f"- **{subject.strip()}**")
+              text = "\n".join(lines).strip()
+              if text:
+                  for l in text.splitlines():
+                      print(f"  {l}" if l.strip() else "")
+              print()
+          '
+            echo
+            echo "Install or upgrade: \`pip install --upgrade pushraker\`, then \`python -m pushraker install\`."
+          } > notes.md
+          cat notes.md
+          # A release that already has its own text keeps it
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --notes-file notes.md
+          elif [ -z "$(gh release view "$TAG" --json body -q .body | tr -d '[:space:]')" ]; then
+            gh release edit "$TAG" --notes-file notes.md
+          fi
+
+
+  # The Bespok3d package (install/bespok3d/), built from the version just put on
+  # PyPI and attached to the GitHub release as pushraker-bespok3d-<version>.b3
+  bespok3d:
+    needs: notes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"    # the printers' Python: the wheels are picked for it
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: The package is for this version
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          test "$(cat install/bespok3d/klipper_requirements.txt)" = "pushraker==$v"
+          test "$(python3 -c 'import json; print(json.load(open("install/bespok3d/manifest.json"))["version"])')" = "$v"
+          sh install/bespok3d/tests/run.sh
+      - name: Build it
+        env:
+          PIP_NO_CACHE_DIR: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          # PyPI can take a minute to serve a version it has just accepted
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            # The builder, from npm (the same version as bespok3d-store.yml)
+            npx --yes @bespok3d/builder@0.2.0 build --source ./install/bespok3d \
+              --out "$RUNNER_TEMP/dist" --atom-repo "$GITHUB_REPOSITORY" --bake && break
+            test "$attempt" != 10
+            sleep 30
+          done
+          ls -l "$RUNNER_TEMP/dist"
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The builder names it pushraker-<version>.b3
+          cp "$RUNNER_TEMP/dist/pushraker-${TAG#v}.b3" "pushraker-bespok3d-${TAG#v}.b3"
+          gh release upload "$TAG" "pushraker-bespok3d-${TAG#v}.b3" --clobber
+  # The signed package and its pull request to the Bespok3d store
+  bespok3d-store:
+    needs: bespok3d
+    permissions:
+      contents: write
+    uses: ./.github/workflows/bespok3d-store.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
+
+  # The printer plugin for Kiln OS, Zmod and the FLSUN T1 (install/plugin/),
+  # when the plugin repo is set up (vars.PLUGIN_REPO); skipped otherwise
+  platforms:
+    needs: pypi
+    uses: ./.github/workflows/platforms.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit

@@ -1,0 +1,1164 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""pushraker.settings: validation, the Apprise URLs, the store, the move
+from the extended firmware's INI settings. Run: python tests/test_settings.py
+(also run by test_pushraker.py)."""
+
+import json
+import os
+import re
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+
+import pushraker.settings as st  # noqa: E402
+
+_passes = 0
+_failures = 0
+
+
+def check(name, ok, detail=""):
+    global _passes, _failures
+    if ok:
+        _passes += 1
+        print(f"  ok    {name}")
+    else:
+        _failures += 1
+        print(f"  FAIL  {name}" + (f": {detail}" if detail else ""))
+
+
+ENV = st.Env(cameras={"case": {"snapshot": "http://127.0.0.1/webcam/snapshot.jpg",
+                               "stream": "/webcam/webrtc"}},
+             spoolman_url="http://spoolman:7912",
+             error_index_url="https://wiki.example.com/errors", name="U1")
+
+
+def fresh():
+    return st.defaults("U1")
+
+
+def D(s, kind="push"):
+    """The first destination of a kind (push, email, webhook)."""
+    return next(d for d in s["destinations"] if st.dest_kind(d["type"]) == kind)
+
+
+def with_dest(s, kind="push", **kw):
+    """The settings with the first destination of a kind changed."""
+    out = json.loads(json.dumps(s))
+    D(out, kind).update(kw)
+    return out
+
+
+def P(s, kind="push"):
+    """The settings as the first destination of a kind sees them (what
+    row_url, email_url... take)."""
+    return st.view(s, D(s, kind))
+
+
+def bad(data, what, env=ENV):
+    try:
+        st.validate(dict(enabled=True, **data), fresh(), env)
+        check(what, False, "accepted")
+    except st.ConfigError:
+        check(what, True)
+
+
+def run_settings_tests():
+    print("pushraker.settings")
+    bad(dict(provider="ntfy", server="ftp://x", topic="u1"),
+        "rejects a server that isn't http(s)")
+    bad(dict(provider="ntfy", server="https://ntfy.sh", topic="short"),
+        "rejects a short topic on the public server")
+    bad(dict(provider="telegram", secret="nope"), "rejects a bad bot token")
+    # Dryer rows: off by default; the humidity limit 10 to 90 %, sent to
+    # the component only with Dryer humidity high on
+    d = fresh()
+    check("Dryer rows: off by default, humidity limit 40 %",
+          all(not d["rows"][r]["enabled"] for r in
+              ("dryer_done", "dryer_fault", "dryer_lost", "dryer_humid"))
+          and d["dryer_humidity"] == 40, d["dryer_humidity"])
+    bad(dict(dryer_humidity=95), "Dryer humidity high: rejects 95 %")
+    bad(dict(dryer_humidity="wet"), "...and a word")
+    dh = st.validate(dict(enabled=True, provider="ntfy",
+                          server="https://ntfy.example.com", topic="u1",
+                          dryer_humidity="35",
+                          rows={"dryer_humid": {"enabled": True}}),
+                     fresh(), ENV)
+    dopts = st.render_options(dh, ENV)
+    check("...35 % with the row on: given to the component",
+          dh["dryer_humidity"] == 35 and dopts.get("dryer_humidity") == "35"
+          and "dryer_humid" in dopts, dopts.get("dryer_humidity"))
+    check("...not with it off", "dryer_humidity" not in st.render_options(
+        st.validate(dict(enabled=True, provider="ntfy",
+                         server="https://ntfy.example.com", topic="u1"),
+                    fresh(), ENV), ENV))
+    check("...and exported with its notification",
+          st.ROW_OPTIONS.get("dryer_humid") == ("dryer_humidity",))
+    bad(dict(provider="gotify", gotify_server="ftp://x", secret="A" * 15),
+        "Gotify: rejects a server that isn't http(s)")
+    bad(dict(provider="gotify", gotify_server="https://g.example.com:99999",
+             secret="A" * 15), "Gotify: rejects a port out of range")
+    bad(dict(provider="gotify", gotify_server="https://g.example.com",
+             secret="no"), "Gotify: rejects a bad app token")
+    g = st.validate(dict(enabled=True, provider="gotify",
+                         gotify_server="https://g.example.com:8443/gotify/",
+                         secret="AbC.dEf-123_xyz", printer_url="http://u1",
+                         camera="case"), fresh(), ENV)
+    gurl = st.row_url(P(g), "error", "max", ENV)
+    check("Gotify: URL with port, path, priority and Markdown",
+          gurl == "gotifys://g.example.com:8443/gotify/AbC.dEf-123_xyz"
+                  "?priority=emergency&format=markdown", gurl)
+    gopts = st.render_options(g, ENV)
+    check("Gotify: no pictures, links in the text",
+          gopts["error"].startswith("none, gotifys://g.example.com:8443/")
+          and gopts["web_ui_url"] == "http://u1/"
+          and gopts["camera_url"] == "http://u1/webcam/webrtc", gopts)
+    st.validate(dict(provider="telegram", secret="12345:" + "A" * 35,
+                     telegram_chat="123", printer_url="http://100.64.0.10"),
+                fresh(), ENV)
+    st.validate(dict(provider="ntfy", server="https://ntfy.example.com",
+                     topic="u1", printer_url="http://u1"), fresh(), ENV)
+    check("a dot-less printer host is fine for the other services", True)
+    tg = dict(enabled=True, provider="telegram", secret="12345:" + "A" * 35,
+              telegram_chat="123", printer_url="http://u1/", camera="case")
+    s = st.validate(tg, fresh(), ENV)
+    check("Telegram: a dot-less printer URL is saved as entered (the page "
+          "warns)", st.links(s, "test", ENV)[0] == ("Web UI", "http://u1/"),
+          st.links(s, "test", ENV))
+    bad(dict(provider="discord", secret="https://example.com/x"),
+        "rejects a URL that isn't a Discord webhook")
+
+    s = st.validate(dict(enabled=True, provider="ntfy",
+                         server="https://ntfy.example.com", topic="u1",
+                         printer_url="http://u1", camera="case"), fresh(), ENV)
+    opts = st.render_options(s, ENV)
+    check("options list the enabled notifications",
+          opts["started"].startswith("render, ntfys://ntfy.example.com/u1"),
+          opts.get("started"))
+    pp = st.Env(cameras=ENV.cameras, preprint=True)
+    check("pre-print calibrations finished: a row of its own, on "
+          "printers that have them",
+          "preprint_done" not in opts
+          and st.render_options(s, pp).get("preprint_done", "").startswith(
+              "render, ntfys://ntfy.example.com/u1")
+          and "preprint_done" not in st.render_options(dict(s, rows=dict(
+              s["rows"], preprint_done=dict(s["rows"]["preprint_done"],
+                                            enabled=False))), pp))
+    m = st.parse_section({"started": "on, high, email",
+                          "preprint_done": "true",
+                          "timezone": "Asia/Jerusalem"}, st.defaults("U1"))
+    check("before its row: preprint_done: true takes Print started's "
+          "settings; the saved time zone was the browser's",
+          m["rows"]["preprint_done"] == dict(enabled=True, priority="high",
+                                             email=True, to=None)
+          and m["timezone"] == "browser"
+          and m["browser_timezone"] == "Asia/Jerusalem"
+          and st.time_zone(m) == "Asia/Jerusalem",
+          (m["rows"]["preprint_done"], m["timezone"], m["browser_timezone"]))
+    m = st.parse_section({"preprint_done": "false"}, st.defaults("U1"))
+    check("...and false turns it off",
+          not m["rows"]["preprint_done"]["enabled"]
+          and not m["rows"]["preprint_done"]["email"])
+    t = st.defaults("U1")
+    t.update(provider="telegram", templates={"error": {"topic": "u1-errors"}},
+             custom=[dict(st.CUSTOM_DEFAULT, name="bed", topic="7")])
+    check("Telegram: the notifications whose topic isn't an ID",
+          st.topics_not_for(t) == ["Error"], st.topics_not_for(t))
+    check("...none on ntfy", st.topics_not_for(dict(t, provider="ntfy")) == [])
+    m = st.parse_section({"timezone": "Europe/London",
+                          "browser_timezone": "Asia/Jerusalem"},
+                         st.defaults("U1"))
+    check("a time zone of its own wins over the browser's",
+          st.time_zone(m) == "Europe/London")
+    comp = open(os.path.join(HERE, "..", "src", "pushraker",
+                             "component.py")).read()
+    known = set(re.findall(r'(?:get|num)\(\s*"(\w+)"', comp))
+    rows = {k for k in opts if k.split("_names")[0].split("_email")[0]
+            .split("_webhook")[0]
+            in st.ROW_IDS or k.startswith("macro_") or "@" in k}
+    check("every option is one the component reads",
+          set(opts) - rows <= known, sorted(set(opts) - rows - known))
+    check("a template may set its own priority: the row's push address at "
+          "each other priority",
+          opts["paused"].startswith("snapshot, ntfys://")
+          and "priority=max" in opts["paused@max"]
+          and "paused@default" not in opts and "paused_email@max" not in opts,
+          sorted(k for k in opts if k.startswith("paused")))
+    check("print-by-object goes to the component",
+          opts["complete_objects"] == "each"
+          and opts["first_layer_objects"] == "each")
+    check("the error index link comes from the environment (the harness)",
+          "Error%20page" in opts["error"] and "wiki.example.com" in opts["error"]
+          and "Error%20page" not in st.render_options(
+              s, st.Env(cameras=ENV.cameras)).get("error", ""), opts["error"])
+    bad(dict(provider="ntfy", server="https://ntfy.example.com", topic="u1",
+             first_layer_objects="sometimes"),
+        "rejects a bad print-by-object setting")
+    check("Mainsail sidebar link: hidden by default",
+          st.defaults("U1")["mainsail_link"] == "hidden")
+    bad(dict(provider="ntfy", server="https://ntfy.example.com", topic="u1",
+             mainsail_link="maybe"),
+        "rejects a Mainsail sidebar link that isn't shown or hidden")
+    shw = st.validate(dict(mainsail_link="shown"), fresh(), ENV)
+    check("...shown is kept, written to pushraker.conf and read back",
+          shw["mainsail_link"] == "shown"
+          and "mainsail_link: shown\n" in st.section_lines(shw)
+          and st.parse_section({"mainsail_link": "shown"},
+                               st.defaults("U1"))["mainsail_link"]
+          == "shown")
+    check("Klipper console: every line by default (as before the setting)",
+          st.defaults("U1")["console"] == "all" and opts["console"] == "all")
+    check("...failures and none go to the component",
+          st.render_options(dict(s, console="failures"), ENV)["console"]
+          == "failures")
+    check("...a word in any case, empty for the default",
+          st.validate(dict(console="None"), fresh())["console"] == "none"
+          and st.validate(dict(console=""), fresh())["console"] == "all")
+    bad(dict(provider="ntfy", server="https://ntfy.example.com", topic="u1",
+             console="1"),
+        "rejects a console setting other than all, failures, none")
+    m = st.parse_section({"console": "failures"}, st.defaults("U1"))
+    check("...read from pushraker.conf, and written back",
+          m["console"] == "failures"
+          and "console: failures\n" in st.section_lines(m))
+    check("ntfy buttons from the printer URL",
+          "view%2C%20Web%20UI%2C%20http%3A%2F%2Fu1%2F" in opts["started"])
+    check("no camera: snapshots become no image, no snapshot URL",
+          "snapshot_url" not in st.render_options(
+              dict(s, camera=""), ENV)
+          and st.render_options(dict(s, camera=""), ENV)["paused"]
+          .startswith("none, "))
+    check("an unknown camera name is the same as none",
+          "snapshot_url" not in st.render_options(dict(s, camera="nope"), ENV))
+    check("a webcam named internal stays internal (only the old form's "
+          "settings are converted)",
+          st.validate(dict(camera="internal"), fresh(), ENV)["camera"]
+          == "internal")
+    check("...and read from pushraker.conf, it stays internal",
+          st.parse_section({"camera": "internal"}, fresh())["camera"]
+          == "internal")
+    hv = st.hook_values(s, ENV)
+    check("print hooks: lift and report for complete and cancel, the error "
+          "row for a fault cancel", hv == {"complete": 2, "cancelled": 2,
+                                           "fault": 2}, hv)
+    s2 = dict(s, rows=dict(s["rows"]),
+              templates={"complete": {"image": "none"}})
+    s2["rows"]["error"] = dict(s2["rows"]["error"], enabled=False)
+    hv = st.hook_values(s2, ENV)
+    check("...report only without a picture; cancel row when error is off",
+          hv == {"complete": 1, "cancelled": 2, "fault": 2}, hv)
+    off = dict(s, enabled=False)
+    check("nothing enabled: hooks do nothing",
+          st.hook_values(off, ENV) == {"complete": 0, "cancelled": 0,
+                                       "fault": 0}
+          and st.render_options(off, ENV) == {})
+
+    tok = "12345:" + "TESTTOKEN" + "x" * 26   # format only; GitHub wants 8+ digits
+    t = st.validate(dict(enabled=True, provider="telegram", secret=tok,
+                         telegram_chat="555"), fresh(), ENV)
+    url = st.row_url(P(t), "progress_25", "low", ENV)
+    check("Telegram: HTML, no Apprise icon, low priority is silent",
+          url.startswith(f"tgram://{tok}/555?") and "format=html" in url
+          and "image=no" in url and "silent=yes" in url, url)
+    hook = ("https://discord.com/api/webhooks/1234567890123/"
+            "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abc")
+    d = st.validate(dict(enabled=True, provider="discord", secret=hook,
+                         discord_mention="everyone"), fresh(), ENV)
+    check("Discord: mention only on high/max",
+          "ping=everyone" in st.row_url(P(d), "error", "max", ENV)
+          and "ping" not in st.row_url(P(d), "complete", "default", ENV))
+    w = st.validate(dict(enabled=True, provider="ntfy",
+                         server="https://ntfy.example.com", topic="u1",
+                         webhook_enabled=True,
+                         webhook_url="https://u:p@hooks.example.com/x/abc?k=1",
+                         printer_url="http://u1", camera="case"), fresh(), ENV)
+    w["rows"]["progress"]["enabled"] = False
+    wopts = st.render_options(w, ENV)
+    wurl = st.webhook_url(P(w, "webhook"), "complete", ENV)
+    check("webhook: JSON sender, own query kept, event, printer, links",
+          wurl.startswith("jsons://u:p@hooks.example.com/x/abc?")
+          and "-k=1" in wurl and ":event=complete" in wurl
+          and ":printer=U1" in wurl and ":web_ui=http%3A%2F%2Fu1%2F" in wurl,
+          wurl)
+    check("webhook is added alongside the push service",
+          wopts["complete"].startswith("snapshot, ntfys://")
+          and wopts["complete_webhook"].startswith("snapshot, jsons://"))
+    check("webhook gets notifications that push and email don't",
+          "progress_25_webhook" in wopts and "progress_25" not in wopts)
+    hook_only = st.validate(dict(enabled=True, push_enabled=False,
+                                 webhook_enabled=True,
+                                 webhook_url="http://hooks.local/x"),
+                            fresh(), ENV)
+    check("a webhook alone is enough",
+          st.configured(hook_only)
+          and st.hook_values(hook_only, ENV)["complete"] == 1)
+    bad(dict(push_enabled=False, webhook_enabled=True,
+             webhook_url="ftp://example.com/x"),
+        "rejects a webhook that isn't http(s)")
+    bad(dict(push_enabled=False), "rejects nothing enabled at all")
+    check("push off: no push lines, and the provider's fields aren't checked",
+          "started" not in st.render_options(st.validate(
+              dict(enabled=True, push_enabled=False, provider="ntfy",
+                   server="", email_enabled=True, email_host="smtp.x.com",
+                   email_from="a@x.com", email_to="b@x.com"), fresh(), ENV),
+              ENV))
+    sp = st.validate(dict(enabled=True, provider="ntfy",
+                          server="https://ntfy.example.com", topic="u1"),
+                     fresh(), ENV)
+    no_sp = st.Env(cameras=ENV.cameras)
+    check("Spoolman rows only with Spoolman",
+          "filament_short" in st.render_options(sp, ENV)
+          and "filament_short" not in st.render_options(sp, no_sp)
+          and "spool_switch" in st.render_options(sp, no_sp))
+
+    # The store: pushraker.conf (no secrets) + pushraker.secrets (0600)
+    work = tempfile.mkdtemp(prefix="pushraker_settings_")
+    cfgdir = os.path.join(work, "config")
+    store = st.Store(cfgdir, work, name="U1")
+    check("no file yet: defaults", not store.exists()
+          and store.load()["name"] == "U1" and not store.load()["enabled"])
+    tok = st.validate(dict(enabled=True, provider="ntfy",
+                           server="https://ntfy.example.com", topic="u1",
+                           auth="token", secret="tk_secret123"), fresh(), ENV)
+    store.save(tok)
+    cfg_text = open(store.settings_path).read()
+    sec_text = open(store.secrets_path).read()
+    check("pushraker.conf holds no secret; the secrets file does, mode 0600",
+          "tk_secret123" not in cfg_text and "tk_secret123" in sec_text
+          and oct(os.stat(store.secrets_path).st_mode & 0o777) == "0o600"
+          and cfg_text.startswith("[pushraker]\n")
+          and "\nstarted: on, default, no_email\n" in cfg_text,
+          cfg_text[:300])
+    back = store.load()
+    check("everything comes back", D(back)["secret"] == "tk_secret123"
+          and D(back)["secret_for"] == "ntfy|ntfy.example.com"
+          and D(back)["server"] == "https://ntfy.example.com"
+          and back["rows"] == tok["rows"] and D(back)["auth"] == "token",
+          (D(back)["secret_for"], D(back)["auth"]))
+    check("unchanged files: nothing changed", not store.changed())
+    old_cfg = open(store.settings_path).read()
+    old_sec = open(store.secrets_path).read()
+    original_write = st.Store._write
+    def fail_settings(path, text, mode):
+        if path == store.settings_path:
+            raise OSError("simulated settings write failure")
+        return original_write(path, text, mode)
+    st.Store._write = staticmethod(fail_settings)
+    failed = False
+    try:
+        changed = with_dest(tok, secret="tk_replacement")
+        store.save(changed)
+    except OSError:
+        failed = True
+    finally:
+        st.Store._write = staticmethod(original_write)
+    check("failed settings write restores the previous credentials",
+          failed and open(store.settings_path).read() == old_cfg
+          and open(store.secrets_path).read() == old_sec)
+
+    # ...and when the old secrets can't be put back either: its own error
+    def fail_both(path, text, mode):
+        if path == store.settings_path or text == old_sec:
+            raise OSError("simulated write failure")
+        return original_write(path, text, mode)
+    st.Store._write = staticmethod(fail_both)
+    try:
+        store.save(with_dest(tok, secret="tk_replacement"))
+        raised = None
+    except OSError as e:
+        raised = e
+    finally:
+        st.Store._write = staticmethod(original_write)
+        original_write(store.secrets_path, old_sec, 0o600)
+    check("...not restored: SecretsNotRestored, which says so",
+          isinstance(raised, st.SecretsNotRestored)
+          and "could not be restored" in str(raised), raised)
+    text = open(store.settings_path).read()
+    with open(store.settings_path, "w") as f:
+        f.write(text.replace("\nname: U1\n", "\nname: Edited\n", 1))
+    os.utime(store.settings_path, None)
+    check("a hand edit is noticed and read",
+          store.changed() and store.load()["name"] == "Edited")
+    sw = st.validate(dict(enabled=False, push_enabled=False,
+                          provider="pushover"), back, ENV)
+    check("switching services drops the stored secret (never replayed to "
+          "another host)", D(sw)["secret"] == "" and not D(sw)["secret_for"])
+    try:
+        st.validate(dict(provider="pushover", pushover_user="u" * 30), back,
+                    ENV)
+        check("...and asks for the new service's own token", False)
+    except st.ConfigError as e:
+        check("...and asks for the new service's own token",
+              "another service" in str(e), str(e))
+    moved = st.validate(dict(server="http://NTFY.example.com:8080",
+                             auth="basic", username="me"), back, ENV)
+    check("the same host (port, scheme, path, auth mode changed) keeps it",
+          D(moved)["secret"] == "tk_secret123", D(moved)["secret_for"])
+    try:
+        st.validate(dict(server="https://evil.example.net"), back, ENV)
+        check("another host: refused, the token is never sent there", False)
+    except st.ConfigError as e:
+        check("another host: refused, the token is never sent there",
+              "another service or server" in str(e), str(e))
+    off = st.validate(dict(server="https://evil.example.net",
+                           enabled=False, push_enabled=False), back, ENV)
+    check("...with push off: saved, the token dropped",
+          D(off)["secret"] == "" and not D(off)["secret_for"])
+    typed = st.validate(dict(server="https://new.example.net",
+                             secret="tk_new"), back, ENV)
+    check("...a token typed for the new host is kept", D(typed)["secret"] ==
+          "tk_new" and D(typed)["secret_for"] == "ntfy|new.example.net")
+    old = st.validate({}, with_dest(back, secret_for="ntfy|token|https://"
+                               "ntfy.example.com|"), ENV)
+    check("...also as saved before (the service with its server)",
+          D(old)["secret"] == "tk_secret123"
+          and D(old)["secret_for"] == "ntfy|ntfy.example.com")
+    bare = st.validate({}, with_dest(back, secret_for="ntfy"), ENV)
+    check("...and as saved by 0.3.x (the service alone): bound to the "
+          "server saved with it", D(bare)["secret_for"] ==
+          "ntfy|ntfy.example.com", D(bare)["secret_for"])
+    try:
+        st.validate(dict(server="https://evil.example.net"),
+                    with_dest(back, secret_for="ntfy"), ENV)
+        check("...which then can't move to another host", False)
+    except st.ConfigError as e:
+        check("...which then can't move to another host",
+              "another service or server" in str(e), str(e))
+    try:
+        st.validate({}, with_dest(back, secret_for="ntfy|token|https://a.example|"),
+                    ENV)
+        check("...an old scope for another host isn't carried over", False)
+    except st.ConfigError:
+        check("...an old scope for another host isn't carried over", True)
+    gt = st.validate(dict(provider="gotify", gotify_server="https://g.example",
+                          secret="AbCdEf123456789"), back, ENV)
+    try:
+        st.validate(dict(gotify_server="https://h.example"), gt, ENV)
+        check("Gotify: the same", False)
+    except st.ConfigError as e:
+        check("Gotify: the same", "another service or server" in str(e))
+    saved_conf = open(store.settings_path).read()
+    with open(store.settings_path, "w") as f:
+        f.write(saved_conf.replace("server: https://ntfy.example.com",
+                                   "server: https://evil.example.net"))
+    by_hand = store.load()
+    with open(store.settings_path, "w") as f:
+        f.write(saved_conf)
+    check("the server changed by hand in the file: the token isn't used "
+          "for it", D(by_hand)["server"] == "https://evil.example.net"
+          and D(by_hand)["secret"] == "", D(by_hand)["secret_for"])
+    store.load()
+    check("a notification's own topic also on pushraker's ntfy sender "
+          "(pntfy://, old Apprise)", st.with_topic(
+              "pntfy://ntfy.example.com/main?priority=high", "other")
+          == "pntfy://ntfy.example.com/other?priority=high")
+    same = st.validate(dict(topic="u2"), back, ENV)
+    check("the same service keeps it", D(same)["secret"] == "tk_secret123")
+    mail = dict(enabled=True, provider="ntfy", auth="none",
+                server="https://ntfy.example.com", topic="u1",
+                email_enabled=True, email_host="smtp.gmail.com",
+                email_port=587, email_security="starttls",
+                email_username="me@gmail.com", email_password="app-pass",
+                email_from="me@gmail.com", email_to="me@gmail.com")
+    m = st.validate(mail, fresh(), ENV)
+    store.save(m)
+    check("email password saved with its scope",
+          D(store.load(), "email")["email_password_for"]
+          == "smtp.gmail.com|587|starttls|me@gmail.com")
+    for change in (dict(email_host="smtp.evil.example"),
+                   dict(email_security="none"),
+                   dict(email_username="other@gmail.com")):
+        try:
+            st.validate(dict(mail, email_password="", **change),
+                        store.load(), ENV)
+            check(f"another {list(change)[0]} never gets the saved password",
+                  False)
+        except st.ConfigError as e:
+            check(f"another {list(change)[0]} never gets the saved password",
+                  "another server or account" in str(e), str(e))
+    st.validate(dict(mail, email_password="", email_to="you@gmail.com"),
+                store.load(), ENV)
+    check("the same server and account keeps it", True)
+    st.validate(dict(mail, email_password="new-pass",
+                     email_host="smtp.other.example"), store.load(), ENV)
+    check("a new password for another host is fine", True)
+    store.save(with_dest(with_dest(dict(m, enabled=False), secret=""),
+                         "email", email_password="", email_username=""))
+    check("no secrets left: the secrets file is removed",
+          not os.path.exists(store.secrets_path))
+
+    # The move from the extended firmware's settings
+    ext = os.path.join(work, "extended2.cfg")
+    with open(ext, "w") as f:
+        f.write("[camera]\ninternal: paxx12\n\n[notifications]\nenabled: true\n"
+                "provider: ntfy\nserver: https://ntfy.example.com\ntopic: u1\n"
+                "auth: token\ncamera: internal\nname: Martha\n"
+                "started: off, low, no_image, email\n"
+                "complete: on, high, image, no_email\n")
+    secrets = os.path.join(work, "moonraker.secrets")
+    with open(secrets, "w") as f:
+        f.write("[notifications]\nsecret = tk_old\n"
+                "secret_for = ntfy|token|https://ntfy.example.com|\n"
+                "push_token = tk_old\n")
+    moved = st.import_ini(ext, "notifications", secrets, "notifications",
+                          name="U1")
+    check("extended2.cfg [notifications] + moonraker.secrets are read",
+          moved["enabled"] and moved["name"] == "Martha"
+          and D(moved)["secret"] == "tk_old" and moved["camera"] == "case"
+          and moved["rows"]["started"] == {"enabled": False, "priority": "low",
+                                           "email": True, "to": None}
+          and moved["templates"]["started"] == {"image": "none"}
+          and moved["rows"]["complete"]["priority"] == "high", moved)
+    check("...and pass validation as they are",
+          not st.stored_error(moved, ENV), st.stored_error(moved, ENV))
+    try:
+        st.validate(dict(templates={"started": {
+            "contents": "{{ job.file }}\n{% if job.queue %}\nx"}}),
+                    fresh(), ENV)
+        ok, msg = False, "accepted"
+    except st.ConfigError as e:
+        ok, msg = str(e).startswith("Print started, contents: line "), str(e)
+    check("a template Jinja can't read is refused on save, saying where",
+          ok, msg)
+    t = st.validate(dict(templates={"paused": {
+        "contents": st.template_default("paused")["contents"],
+        "image": "render"}}), fresh(), ENV)
+    check("only what differs from the default is kept",
+          t["templates"] == {"paused": {"image": "render"}}, t["templates"])
+    t2 = st.validate(dict(templates={"paused": None}), t, ENV)
+    check("Reset: back to the default", t2["templates"] == {},
+          t2["templates"])
+    work2 = tempfile.mkdtemp(prefix="pushraker_tpl_")
+    store2 = st.Store(os.path.join(work2, "config"), work2, name="T")
+    store2.save(st.validate(dict(templates={"started": {
+        "title": "Go {{ machine.name }}", "contents": "a\n\nb",
+        "remaining": False, "image": "camera", "camera": "chamber"}}),
+        store2.load(), ENV))
+    back2 = store2.load()
+    check("an edited template goes through pushraker.conf and back",
+          back2["templates"]["started"] == {
+              "title": "Go {{ machine.name }}", "contents": "a\n\nb",
+              "remaining": False, "image": "camera", "camera": "chamber"},
+          back2["templates"])
+    check("the status card: on by default for every notification and "
+          "custom notification", st.template_default("started")["card"]
+          is True and st.CUSTOM_DEFAULT["card"] is True)
+    store2.save(st.validate(dict(
+        templates={"started": {"card": False}},
+        custom=[{"name": "door", "title": "t", "card": False}]),
+        store2.load(), ENV))
+    text2 = open(os.path.join(work2, "config", "pushraker.conf")).read()
+    back3 = store2.load()
+    check("...turned off: started_card: false and card: false in "
+          "pushraker.conf, and read back",
+          "started_card: false" in text2 and "\ncard: false" in text2
+          and back3["templates"]["started"].get("card") is False
+          and back3["custom"][0]["card"] is False, text2)
+    check("0.3.1's first_layer method name is read as slicer_first_layer",
+          st.validate(dict(time_left="first_layer"), fresh())["time_left"]
+          == "slicer_first_layer")
+    check("older settings: provider none means push off",
+          not st.migrate_destinations({"provider": "none",
+                                       "server": "https://n.example.com",
+                                       "topic": "u1"})[0]["enabled"])
+    view = st.public_view(moved, ENV, False, "0.1.0")
+    check("the page never sees a secret",
+          D(view)["secret"] == "" and D(view)["has_secret"]
+          and "secret_for" not in D(view) and view["meta"]["cameras"]["case"]
+          == {"snapshot": True, "stream": True}
+          and view["meta"]["summary"] == "Enabled: ntfy", view["meta"])
+    return _failures
+
+
+def run_destination_tests():
+    """Destinations: several of each kind, each its own line; stored in
+    their own sections; shared in standalone; the old request shape."""
+    print("destinations")
+    nd = st.new_destination
+    s = dict(fresh(), enabled=True, destinations=[
+        dict(nd("ntfy", "a"), server="https://ntfy.example.com", topic="u1"),
+        dict(nd("telegram", "b", "Phone"), secret="12345:" + "A" * 35,
+             telegram_chat="7"),
+        dict(nd("ntfy", "c", "Off"), server="https://n2.example.com",
+             topic="u2", enabled=False),
+        dict(nd("email", "m"), email_host="smtp.x.com", email_from="a@x.com",
+             email_to="b@x.com"),
+        dict(nd("email", "m2", "Email 2"), email_host="smtp.y.com",
+             email_from="a@y.com", email_to="c@y.com")])
+    opts = st.render_options(s, ENV)
+    lines = opts["complete"].split("\n")
+    check("each push destination that's on is a line of the row's, in order",
+          len(lines) == 2 and "ntfys://ntfy.example.com/u1" in lines[0]
+          and lines[1].split(", ", 1)[1].startswith("tgram://"), lines)
+    check("...and at each other priority, in the same order",
+          len(opts["complete@max"].split("\n")) == 2
+          and opts["complete@max"].split("\n")[0].startswith("ntfys://"))
+    check("each email destination too", len(
+        opts["error_email"].split("\n")) == 2, opts.get("error_email"))
+    check("one that's off sends nothing", "n2.example.com" not in
+          json.dumps(opts))
+    check("the summary names them", st.summary(s, ENV)
+          == "Enabled: ntfy, Phone, Email, Email 2", st.summary(s, ENV))
+    work = tempfile.mkdtemp(prefix="pushraker_dest_")
+    store = st.Store(os.path.join(work, "config"), work, name="U1")
+    store.save(s)
+    text = open(store.settings_path).read()
+    back = store.load()
+    check("stored as [pushraker destination <id>] sections, read back",
+          "[pushraker destination b]\ntype: telegram\nname: Phone\n" in text
+          and [d["id"] for d in back["destinations"]]
+          == ["a", "b", "c", "m", "m2"]
+          and back["destinations"][1]["secret"] == "12345:" + "A" * 35
+          and "12345:" not in text, text[-400:])
+    shared = st.DestinationStore(os.path.join(work, "shared"))
+    one = st.Store(os.path.join(work, "p1"), os.path.join(work, "p1"),
+                   shared=shared)
+    two = st.Store(os.path.join(work, "p2"), os.path.join(work, "p2"),
+                   shared=shared)
+    os.makedirs(os.path.join(work, "p1"))
+    os.makedirs(os.path.join(work, "p2"))
+    os.makedirs(os.path.join(work, "shared"))
+    one.save(dict(fresh(), destinations=s["destinations"][:2]))
+    seen = two.load()
+    check("standalone: the destinations are every printer's",
+          [d["id"] for d in seen["destinations"]] == ["a", "b"]
+          and "[pushraker destination" not in open(
+              one.settings_path).read(), seen["destinations"])
+    two.load()
+    one.save(dict(fresh(), destinations=s["destinations"][:1]))
+    check("...seen by the others", two.changed()
+          and len(two.load()["destinations"]) == 1)
+    old = st.validate(dict(enabled=True, provider="ntfy",
+                           server="https://ntfy.example.com", topic="u1",
+                           email_enabled=True, email_host="smtp.x.com",
+                           email_from="a@x.com", email_to="b@x.com"),
+                      fresh(), ENV)
+    check("the old request shape: one push service and one email account "
+          "as destinations", [(d["type"], d["enabled"]) for d in
+                              old["destinations"]]
+          == [("ntfy", True), ("email", True)], old["destinations"])
+    again = st.validate(dict(topic="u9"), old, ENV)
+    check("...and applied to the first of each kind after",
+          len(again["destinations"]) == 2
+          and again["destinations"][0]["topic"] == "u9")
+    return _failures
+
+
+def run_hidden_rows_tests():
+    """Rows a printer can't produce: off by default and left off the page,
+    unless turned on in pushraker.conf; a save from the page keeps them."""
+    print("rows a printer can't produce")
+    gone = ("calibration", "warning", "power_loss")
+    env = st.Env(cameras=ENV.cameras, rows_unavailable=gone)
+    d = st.defaults("Hi", gone)
+    check("they start off (push and email) on that printer",
+          all(not d["rows"][r]["enabled"] and not d["rows"][r]["email"]
+              for r in gone) and d["rows"]["error"]["enabled"],
+          {r: d["rows"][r] for r in gone})
+    check("...and as usual elsewhere",
+          st.defaults("U1")["rows"]["warning"]["enabled"])
+    meta = {m["id"]: m for m in st.public_view(d, env, False, "0")["meta"]["rows"]}
+    check("off and unavailable: hidden on the page",
+          all(meta[r]["hidden"] for r in gone) and not meta["error"]["hidden"])
+    work = tempfile.mkdtemp(prefix="pushraker_hidden_")
+    store = st.Store(os.path.join(work, "config"), work, name="Hi")
+    store.unavailable = gone
+    store.save(store.load())
+    text = open(store.settings_path).read()
+    check("the settings file lists them, off",
+          "\nwarning: off, max, no_email\n" in text, text[-400:])
+    with open(store.settings_path, "w") as f:
+        f.write(text.replace("\nwarning: off, max, no_email\n",
+                             "\nwarning: on, max, no_email\n"))
+    edited = store.load()
+    meta = {m["id"]: m for m in st.public_view(edited, env, False, "0")
+            ["meta"]["rows"]}
+    check("turned on by hand: shown on the page",
+          not meta["warning"]["hidden"] and meta["warning"]["available"] is False
+          and meta["calibration"]["hidden"])
+    # The page sends only the rows it shows; a hidden one keeps its setting
+    edited["rows"]["calibration"]["email"] = False
+    page_rows = {rid: dict(edited["rows"][rid]) for rid in st.ROW_IDS
+                 if rid not in ("calibration", "power_loss")}
+    page_rows["error"]["priority"] = "high"
+    saved = st.validate(dict(enabled=True, provider="ntfy",
+                             server="https://ntfy.example.com", topic="hi",
+                             rows=page_rows), edited, env)
+    store.save(saved)
+    back = store.load()
+    check("a save from the page keeps the rows it doesn't show, and the "
+          "hand-enabled one",
+          back["rows"]["warning"]["enabled"]
+          and not back["rows"]["calibration"]["enabled"]
+          and back["rows"]["error"]["priority"] == "high", back["rows"]["warning"])
+    check("...and the hand-enabled row is sent like any other",
+          "warning" in st.render_options(back, env))
+    return _failures
+
+
+def run_installer_tests():
+    """python -m pushraker install/uninstall on printer.cfg and moonraker.conf."""
+    print("pushraker installer")
+    import pushraker.__main__ as cli
+    work = tempfile.mkdtemp(prefix="pushraker_install_")
+    cfg = os.path.join(work, "printer.cfg")
+    saved = ("[printer]\nkinematics: corexy\n\n"
+             "#*# <---------------------- SAVE_CONFIG ---------------------->\n"
+             "#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.\n"
+             "#*#\n#*# [probe]\n#*# z_offset = 1.234\n")
+    with open(cfg, "w") as f:
+        f.write(saved)
+    cli.ensure_section(cfg, "include pushraker.cfg", "[include pushraker.cfg]\n", "")
+    text = open(cfg).read()
+    check("the include goes before Klipper's SAVE_CONFIG block",
+          text.index("[include pushraker.cfg]") < text.index("#*# <---")
+          and text.endswith("#*# z_offset = 1.234\n")
+          and "\n\n[include pushraker.cfg]\n\n#*# <---" in text, text)
+    check("...and only once", not cli.ensure_section(
+        cfg, "include pushraker.cfg", "[include pushraker.cfg]\n", ""))
+    cli.drop_section(cfg, "include pushraker.cfg", "")
+    text = open(cfg).read()
+    check("uninstall removes just that line; the saved calibration stays",
+          "[include" not in text and "#*# z_offset = 1.234" in text
+          and "[printer]\nkinematics: corexy" in text, text)
+    moon = os.path.join(work, "moonraker.conf")
+    with open(moon, "w") as f:
+        f.write("[server]\nhost: 0.0.0.0\n")
+    cli.ensure_section(moon, "push_notifications", "[push_notifications]\nname: X\n", "")
+    cli.ensure_section(moon, "push_notifications", "[push_notifications]\nname: Y\n", "")
+    cli.drop_section(moon, "push_notifications", "")
+    check("a section is added once and removed whole",
+          open(moon).read() == "[server]\nhost: 0.0.0.0\n\n",
+          repr(open(moon).read()))
+    # The import of older settings: provider none, bad printer URL
+    check("provider none (older settings) becomes push off with a valid provider",
+          [(d["type"], d["enabled"]) for d in st.migrate_destinations(
+              {"provider": "none", "server": "https://n.example.com",
+               "topic": "u1"})] == [("ntfy", False)])
+    for url in ("http://u1:99999", "http://[::1"):
+        try:
+            st.validate(dict(enabled=True, provider="telegram",
+                             secret="12345:" + "A" * 35, telegram_chat="1",
+                             printer_url=url), fresh(), ENV)
+            check(f"a printer URL that urlparse chokes on ({url}) is refused", False)
+        except st.ConfigError:
+            check(f"a printer URL that urlparse chokes on ({url}) is refused", True)
+        except ValueError as e:
+            check(f"a printer URL that urlparse chokes on ({url}) is refused", False,
+                  f"ValueError {e}")
+    # The printer's app as the UI link (Bambu Handy)
+    handy = "bambulab://bbl/home"
+    v = st.validate(dict(enabled=True, provider="telegram",
+                         secret="12345:" + "A" * 35, telegram_chat="1",
+                         printer_url=handy), fresh(), ENV)
+    app_env = st.Env(app_urls=[{"menu": "Bambu Handy", "button": "Handy app",
+                                "url": handy, "default": True}])
+    check("an app link as the UI link: accepted, its button named for it, "
+          "no live camera under it",
+          v["printer_url"] == handy and st.links(v, "complete", app_env)
+          == [("Handy app", handy)], st.links(v, "complete", app_env))
+    for url in ("intent://#Intent;package=a.b;end", "javascript://x",
+                "file:///etc", "bambulab://bbl?x=1", "bambulab://bbl;x"):
+        try:
+            st.validate(dict(enabled=True, provider="telegram",
+                             secret="12345:" + "A" * 35, telegram_chat="1",
+                             printer_url=url), fresh(), ENV)
+            check(f"refused as a UI link: {url}", False)
+        except st.ConfigError:
+            check(f"refused as a UI link: {url}", True)
+    # The Live Camera link: pushraker's live view, an address, or none
+    env_b = st.Env(bridge_url="http://192.168.1.20:4665/p/a1/live",
+                   app_urls=app_env.app_urls)
+    v = st.validate(dict(enabled=True, provider="telegram",
+                         secret="12345:" + "A" * 35, telegram_chat="1",
+                         printer_url=handy, live_camera="bridge"),
+                    fresh(), ENV)
+    check("Live Camera: pushraker's live view next to the Handy app button",
+          st.links(v, "complete", env_b) == [
+              ("Handy app", handy),
+              ("Live Camera", "http://192.168.1.20:4665/p/a1/live")],
+          st.links(v, "complete", env_b))
+    check("...none while pushraker's address isn't set",
+          st.links(v, "complete", app_env) == [("Handy app", handy)],
+          st.links(v, "complete", app_env))
+    v2 = st.validate(dict(v, live_camera="http://cam.lan:8080/"), v, ENV)
+    check("...or an address of your own",
+          ("Live Camera", "http://cam.lan:8080/") in
+          st.links(v2, "complete", env_b))
+    try:
+        st.validate(dict(v, live_camera="javascript://x"), v, ENV)
+        check("a Live Camera link that isn't an address is refused", False)
+    except st.ConfigError:
+        check("a Live Camera link that isn't an address is refused", True)
+    # 0.1.x installed [push_notifications] and push_notifications.py
+    import contextlib
+    import io as _io
+    root = tempfile.mkdtemp(prefix="pushraker_rename_")
+    comps = os.path.join(root, "moonraker", "moonraker", "components")
+    os.makedirs(comps)
+    cfgd = os.path.join(root, "printer_data", "config")
+    os.makedirs(cfgd)
+    open(os.path.join(comps, "push_notifications.py"), "w").write("# old\n")
+    with open(os.path.join(cfgd, "moonraker.conf"), "w") as f:
+        f.write("[server]\nhost: 0.0.0.0\n\n[push_notifications]\nname: Old\n")
+    open(os.path.join(cfgd, "printer.cfg"), "w").write("[printer]\n")
+    with contextlib.redirect_stdout(_io.StringIO()):
+        cli.main(["install", "--moonraker-dir", os.path.join(root, "moonraker"),
+                  "--data-dir", os.path.join(root, "printer_data"), "--name", "X"])
+    moon = open(os.path.join(cfgd, "moonraker.conf")).read()
+    check("install: [pushraker] and pushraker.py replace 0.1.x's names",
+          "[pushraker]" in moon and "[push_notifications]" not in moon
+          and os.path.exists(os.path.join(comps, "pushraker.py"))
+          and not os.path.exists(os.path.join(comps, "push_notifications.py")),
+          moon)
+    include_dir = os.path.join(root, "printer_data", "moonraker_includes")
+    os.makedirs(include_dir)
+    with open(os.path.join(cfgd, "moonraker.conf"), "w") as f:
+        f.write("[server]\nhost: 0.0.0.0\n\n"
+                "[push_notifications]\nname: Old\n")
+    with contextlib.redirect_stdout(_io.StringIO()):
+        cli.main(["install", "--moonraker-dir", os.path.join(root, "moonraker"),
+                  "--data-dir", os.path.join(root, "printer_data"),
+                  "--moonraker-include-dir", include_dir])
+    moon = open(os.path.join(cfgd, "moonraker.conf")).read()
+    check("install with include directory removes the obsolete section",
+          "[push_notifications]" not in moon
+          and os.path.isfile(os.path.join(include_dir, "pushraker.cfg")), moon)
+
+    # A flat Moonraker with moonraker.conf in the firmware (the Creality
+    # Hi): what install.py passes
+    hi = tempfile.mkdtemp(prefix="pushraker_flat_")
+    mdir = os.path.join(hi, "usr", "share", "moonraker")
+    os.makedirs(os.path.join(mdir, "components"))
+    conf = os.path.join(mdir, "moonraker.conf")
+    original = "[server]\nport: 7125\n\n[history]\n"
+    open(conf, "w").write(original)
+    data = os.path.join(hi, "printer_data")
+    os.makedirs(os.path.join(data, "config"))
+    pcfg = os.path.join(data, "config", "printer.cfg")
+    open(pcfg, "w").write("[printer]\n")
+    args = ["--moonraker-dir", mdir, "--data-dir", data,
+            "--moonraker-conf", conf, "--no-klipper",
+            "--backup", ".bak-pushraker", "--site-packages", "/x/lib"]
+    out = _io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = cli.main(["install"] + args)
+    shim = os.path.join(mdir, "components", "pushraker.py")
+    check("the backup is reported, with where it is",
+          f"Backed up {conf} to {conf}.bak-pushraker" in out.getvalue(),
+          out.getvalue())
+    os.environ["PUSHRAKER_INSTALLER"] = "1"
+    out = _io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            cli.main(["install"] + args)
+    finally:
+        del os.environ["PUSHRAKER_INSTALLER"]
+    check("run by install.py: no 'restart Moonraker' advice (it restarts)",
+          "Restart Moonraker" not in out.getvalue(), out.getvalue())
+    check("flat layout: the component file goes in <moonraker-dir>/components",
+          rc == 0 and os.path.isfile(shim)
+          and "'/x/lib'" in open(shim).read()
+          and "sys.path.append" in open(shim).read())
+    check("...moonraker.conf backed up before the change, then [pushraker] added",
+          open(conf + ".bak-pushraker").read() == original
+          and "[pushraker]" in open(conf).read())
+    check("--no-klipper: printer.cfg and the macro file left alone",
+          open(pcfg).read() == "[printer]\n" and not os.path.exists(
+              os.path.join(data, "config", "pushraker.cfg"))
+          and not os.path.exists(pcfg + ".bak-pushraker"))
+    with open(conf) as f:
+        edited = f.read().replace("port: 7125\n", "port: 7125\n# noon's own edit\n")
+    open(conf, "w").write(edited)
+    with contextlib.redirect_stdout(_io.StringIO()):
+        cli.main(["install"] + args)
+    check("installed again: nothing changes, the first backup stays the original",
+          open(conf + ".bak-pushraker").read() == original
+          and open(conf).read().count("[pushraker]") == 1)
+    theme = os.path.join(data, "config", ".theme")
+    os.makedirs(theme, exist_ok=True)
+    navi = os.path.join(theme, "navi.json")
+    import json as _json
+    from pushraker import sidebar as _sb
+    other = {"title": "Wiki", "href": "https://wiki.example.com"}
+    with open(navi, "w") as f:
+        _json.dump([other, _sb.entry()], f)
+    with contextlib.redirect_stdout(_io.StringIO()):
+        cli.main(["uninstall"] + args)
+    check("uninstall: the Mainsail sidebar link goes, other links stay",
+          _json.load(open(navi)) == [other], open(navi).read())
+    check("uninstall: component file and section gone, the rest kept",
+          not os.path.exists(shim) and "[pushraker]" not in open(conf).read()
+          and "# noon's own edit" in open(conf).read()
+          and open(conf + ".bak-pushraker").read() == original)
+    a = cli.parse(["install", "--moonraker-dir", mdir,
+                   "--components-dir", "/elsewhere"])
+    check("--components-dir wins", cli.components_dir(a) == "/elsewhere")
+    return _failures
+
+
+def run_backup_model_tests():
+    print("Which printer model a backup is from")
+    check("from: the model it names",
+          st.backup_model({"from": {"printer": "Creality Hi"}})
+          == "Creality Hi")
+    check("no from: a U1's (only U1s made those)",
+          st.backup_model({"settings": {}}) == "Snapmaker U1")
+    check("from without a printer: unknown", st.backup_model(
+        {"from": {"pushraker": "0.4"}}) == "")
+    check("another model", st.other_model(
+        {"from": {"printer": "Snapmaker U1"}}, "Creality Hi"))
+    check("same model, any case", not st.other_model(
+        {"from": {"printer": "creality hi"}}, "Creality Hi"))
+    check("unknown: not another model", not st.other_model(
+        {"from": {}}, "Creality Hi") and not st.other_model("x", "Hi"))
+
+
+def run_restore_notes_tests():
+    """What the Restore dialog says before restoring (settings.RESTORE_NOTES)."""
+    print("Restore notes")
+    s = st.defaults("Hi")
+    b = st.backup(s, "0.3.7.1", "2026-11-21T00:00:00", model="Creality Hi")
+    check("a backup says where it is from",
+          b["from"] == {"pushraker": "0.3.7.1", "printer": "Creality Hi"})
+    check("same pushraker, same printer, nothing hidden: no lines",
+          st.restore_notes(b, "0.3.7.1", "Creality Hi") == [])
+    check("a local build of the same version counts as the same",
+          st.restore_notes(b, "0.3.7.1+multiprinter", "Creality Hi") == [])
+    old = dict(b, **{"from": {"pushraker": "0.3.6", "printer": "Creality Hi"}})
+    check("older", st.restore_notes(old, "0.3.7.1", "Creality Hi")
+          == ["Backup from pushraker 0.3.6 (older)."])
+    new = dict(b, **{"from": {"pushraker": "0.3.9", "printer": "Creality Hi"}})
+    check("newer", st.restore_notes(new, "0.3.7.1", "Creality Hi")
+          == ["Backup from pushraker 0.3.9 (newer)."])
+    bare = {k: v for k, v in b.items() if k != "from"}
+    check("no \"from\" (made before it existed)",
+          st.restore_notes(bare, "0.3.7.1", "Creality Hi")
+          == ["Backup from an older pushraker."])
+    u1 = dict(b, **{"from": {"pushraker": "0.3.7.1",
+                             "printer": "Snapmaker U1"}})
+    check("another printer model",
+          st.restore_notes(u1, "0.3.7.1", "Creality Hi")
+          == ["Backup from a Snapmaker U1. Some settings may not apply here."])
+    el = dict(b, **{"from": {"pushraker": "0.3.7.1",
+                             "printer": "Elegoo Neptune 4"}})
+    check("...with its article",
+          st.restore_notes(el, "0.3.7.1", "Creality Hi")[0]
+          .startswith("Backup from an Elegoo"))
+    check("rows on in the backup that this printer doesn't show, by name",
+          st.restore_notes(b, "0.3.7.1", "Creality Hi",
+                           ["chamber_waiting", "driver_hot"])
+          == ["Not available on this printer: Waiting for chamber "
+              "temperature, Driver running hot."])
+    off = json.loads(json.dumps(b))
+    off["settings"]["rows"]["driver_hot"].update(enabled=False, email=False)
+    check("...only those it has on",
+          st.restore_notes(off, "0.3.7.1", "Creality Hi", ["driver_hot"]) == [])
+    newer = json.loads(json.dumps(b))
+    newer["settings"]["sound"] = "chime"
+    newer["settings"]["rows"]["door_open"] = {"enabled": True}
+    check("settings this version doesn't know: named, ignored",
+          st.restore_notes(newer, "0.3.7.1", "Creality Hi")
+          == ["Not used by this version: sound, door_open notification."])
+    words = " ".join(st.RESTORE_NOTES.values()).lower()
+    check("the wording never asks the user to set something up",
+          not any(w in words for w in ("set up", "configure", "you need",
+                                       "you must", "please")))
+
+
+def run_secret_guard_tests():
+    """The settings problem the page shows never carries a secret's value."""
+    real = st.validate
+
+    def bad(_old, _s, _env=None):
+        raise st.ConfigError("The token is wrong", "secret")
+    st.validate = bad
+    try:
+        got = st.stored_problem({"secret": "tk_live_value"})
+    finally:
+        st.validate = real
+    check("stored problem: a secret field is named, its value never sent",
+          got["field"] == "secret" and got["value"] == "", got)
+
+
+def run_routing_tests():
+    """Each notification's own destinations, each printer's channel, and
+    settings from before (push on, email on)."""
+    print("routing")
+    nd = st.new_destination
+    base = dict(fresh(), enabled=True, destinations=[
+        dict(nd("ntfy", "a"), server="https://ntfy.example.com", topic="u1"),
+        dict(nd("ntfy", "b", "ntfy 2"), server="https://n2.example.com",
+             topic="old2"),
+        dict(nd("email", "m"), email_host="smtp.x.com", email_from="a@x.com",
+             email_to="b@x.com")])
+    s = json.loads(json.dumps(base))
+    check("before: push on goes to every push destination, email on to "
+          "every email account",
+          st.row_to(s, dict(enabled=True, email=True), "complete")
+          == ["a", "b", "m"]
+          and st.row_to(s, dict(enabled=True, email=False), "x") == ["a", "b"])
+    s["rows"]["complete"]["to"] = ["b"]
+    s["dest_channels"] = {"b": "farm"}
+    opts = st.render_options(s, ENV)
+    check("a notification goes only to its own destinations",
+          len(opts["complete"].split("\n")) == 1
+          and "n2.example.com/farm" in opts["complete"]
+          and "complete_email" not in opts, opts.get("complete"))
+    check("...with their names, line for line",
+          opts["complete_names"] == "ntfy 2")
+    check("...each printer's channel over the destination's own",
+          "n2.example.com/farm" in opts["complete@max"])
+    s2 = json.loads(json.dumps(s))
+    s2["rows"]["complete"]["to"] = []
+    check("none: not sent", "complete" not in st.render_options(s2, ENV))
+    try:
+        st.validate({"rows": {"complete": {"to": ["b"]}},
+                     "dest_channels": {"b": ""}}, s)
+        check("a topic is required where ntfy is used", False)
+    except st.ConfigError as e:
+        check("a topic is required where ntfy is used",
+              "Topic for" in str(e), str(e))
+    rows = {rid: {"to": ["a"]} for rid in st.ROW_IDS}
+    rows["complete"] = {"to": ["a", "m"]}
+    v = st.validate({"rows": rows,
+                     "dest_channels": {"a": "u1", "b": "", "m": "c@x.com"}},
+                    s)
+    check("saved: on, email on, unused ntfy 2 needs no topic",
+          v["rows"]["complete"]["enabled"] and v["rows"]["complete"]["email"]
+          and v["rows"]["complete"]["to"] == ["a", "m"])
+    check("the destinations keep their own topics (a printer's stays its "
+          "own)", [d["topic"] for d in v["destinations"][:2]]
+          == ["u1", "old2"])
+    text = "\n".join(st.settings_lines(v)) if hasattr(st, "settings_lines") \
+        else ""
+    back = st.parse_section({"complete": "on, default, email, to=a+m",
+                             "dest_channels": '{"a": "u1"}'}, fresh())
+    check("written and read back",
+          back["rows"]["complete"]["to"] == ["a", "m"]
+          and back["dest_channels"] == {"a": "u1"}, (back["rows"]["complete"],
+                                                    text[:0]))
+    pv = st.public_view(v, ENV, False, "x")
+    check("the page gets each row's destinations and each channel",
+          pv["rows"]["complete"]["to"] == ["a", "m"]
+          and pv["rows"]["started"]["to"] == ["a"]
+          and pv["dest_channels"]["m"] == "c@x.com")
+
+
+def run_button_tests():
+    print("Buttons/links")
+    env = st.Env(cameras=ENV.cameras,
+                 error_index_url="https://wiki.example.com/errors")
+    base = dict(provider="ntfy",
+                server="https://ntfy.example.com", topic="u1",
+                printer_url="http://192.168.1.5/",
+                live_camera="http://192.168.1.5:8080/")
+    ui = ("Web UI", "http://192.168.1.5/")
+    cam = ("Live Camera", "http://192.168.1.5:8080/")
+    err = ("Error page", "https://wiki.example.com/errors")
+    sp = ("Spoolman", "http://192.168.1.20:7912/")
+    v = st.validate(dict(base, enabled=True), fresh(), env)
+    check("default: Web UI, Live Camera; the error page after them on faults",
+          st.links(v, "complete", env) == [ui, cam]
+          and st.links(v, "error", env) == [ui, cam, err],
+          st.links(v, "error", env))
+    custom = {"kind": "custom", "name": "Spoolman",
+              "url": "http://192.168.1.20:7912/"}
+
+    def with_slots(*slots):
+        return st.validate(dict(base, enabled=True, buttons={
+            "slots": list(slots), "fault": {"kind": "error"}}), fresh(), env)
+    none = {"kind": "none"}
+    v = with_slots({"kind": "camera"}, none, custom)
+    check("slots in their order, None left out",
+          st.links(v, "complete", env) == [cam, sp])
+    check("the fault button: after one", st.links(with_slots(
+        {"kind": "ui"}, none, none), "error", env) == [ui, err])
+    check("...as the first with none", st.links(with_slots(
+        none, none, none), "error", env) == [err])
+    check("...in place of the third with three",
+          st.links(with_slots({"kind": "ui"}, {"kind": "camera"}, custom),
+                   "error", env) == [ui, cam, err])
+    o = st.render_options(st.validate(dict(
+        base, enabled=True, buttons={"slots": [{"kind": "ui"}, none, custom],
+                                     "fault": {"kind": "error"}},
+        rows={"complete": {"enabled": True}, "error": {"enabled": True}}),
+        fresh(), env), env)
+    check("...in ntfy's actions", "Spoolman" in o.get("complete", "")
+          and "Error%20page" in o.get("error", ""), o.get("complete"))
+    check("no error page where the printer has none",
+          st.links(v, "error", st.Env(cameras=ENV.cameras)) == [cam, sp])
+    e = with_slots({"kind": "custom", "name": "", "url": ""}, none, none)
+    check("an empty Custom URL is no button",
+          e["buttons"]["slots"][0] == none)
+    back = st.parse_section({"buttons": json.dumps(v["buttons"])}, fresh())
+    check("written and read back", back["buttons"] == v["buttons"]
+          and any(line.startswith("buttons: ")
+                  for line in st.section_lines(v)), back["buttons"])
+    old = st.parse_section({"printer_url": ""}, fresh())
+    check("from before: an empty UI link had no Web UI or camera buttons",
+          old["buttons"]["slots"] == [none] * 3
+          and old["buttons"]["fault"] == {"kind": "error"})
+    check("...one that was set keeps the defaults", st.parse_section(
+        {"printer_url": "http://u1/"}, fresh())["buttons"]
+        == st.DEFAULT_BUTTONS)
+    bambu = st.Env(app_urls=[{"menu": "Bambu Handy", "button": "Handy app",
+                              "url": "bambulab://bbl/home", "default": True}])
+    hv = st.validate(dict(base, enabled=True, printer_url="http://10.0.0.5/",
+                          live_camera=""), fresh(), bambu)
+    check("Bambu: the UI button is always the Handy app",
+          st.links(hv, "complete", bambu)[0] == (
+              "Handy app", "bambulab://bbl/home"),
+          st.links(hv, "complete", bambu))
+    check("the component isn't sent them without links in the text",
+          "buttons" not in st.render_options(v, env))
+    good = [{"kind": "ui"}, none, none]
+    for raw, what in (
+            ({"slots": [{"kind": "x"}] * 3}, "an unknown kind"),
+            ({"slots": [{"kind": "ui"}] * 2}, "two slots"),
+            ({"slots": [{"kind": "custom", "name": "A, B",
+                         "url": "http://x/"}] + good[1:]},
+             "a comma in a name"),
+            ({"slots": [{"kind": "custom", "name": "A", "url": ""}]
+              + good[1:]}, "a name without an address"),
+            ({"slots": [{"kind": "custom", "name": "A",
+                         "url": "javascript:alert(1)"}] + good[1:]},
+             "a script address")):
+        bad(dict(base, buttons=raw), "rejects " + what)
+
+
+def run_locked_rows_tests():
+    """pushraker errors: its text can't be edited; an edit is dropped."""
+    s = st.defaults("U1")
+    s["templates"] = {"pushraker_error": {"title": "x", "contents": "y"}}
+    d = st.template_default("pushraker_error")
+    check("pushraker errors: a saved edit is ignored",
+          st.template(s, "pushraker_error") == d)
+    check("...and dropped when the templates are cleaned",
+          "pushraker_error" not in st.clean_templates(s["templates"]))
+    check("...on by default, push and email, in Faults",
+          s["rows"]["pushraker_error"]["enabled"]
+          and s["rows"]["pushraker_error"]["email"]
+          and dict((r[0], r[6]) for r in st.ROWS)["pushraker_error"]
+          == "fault")
+    check("Connection lost / restored is in Faults now",
+          dict((r[0], r[6]) for r in st.ROWS)["reconnected"] == "fault")
+
+
+if __name__ == "__main__":
+    run_locked_rows_tests()
+    run_routing_tests()
+    run_backup_model_tests()
+    run_restore_notes_tests()
+    run_secret_guard_tests()
+    run_settings_tests()
+    run_destination_tests()
+    run_hidden_rows_tests()
+    run_installer_tests()
+    run_button_tests()
+    print(f"\n{_passes} passed, {_failures} failed")
+    sys.exit(1 if _failures else 0)
