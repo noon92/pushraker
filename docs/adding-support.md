@@ -1,4 +1,4 @@
-[pushraker](../README.md) › [Porting guide](porting-guide.md) › Adding support for your printer
+[pushraker](../README.md) › Adding support for your printer
 
 # Adding support for your printer
 
@@ -34,9 +34,16 @@ steps below, then send us a diagnostics file.
 10. Start the print again, and cancel it after layer 1.
 11. If your printer has a filament dryer: run a drying cycle of any
     length until it's complete.
-12. In pushraker, go to Pushraker › About › **Download diagnostics**, and
-    send us the file.
+12. In pushraker, go to Pushraker › About › **Download diagnostics**.
 
 Passwords, keys, IP addresses and Wi-Fi names are removed from the
 diagnostics package. **It may still contain identifying information.**
 Use caution when sharing it.
+
+## Next steps
+
+- **Send us the diagnostics file:** open a
+  [printer support issue](https://github.com/noon92/pushraker/issues/new?template=printer-support.yml)
+  and attach it. Issues are public.
+- **Or create the harness yourself** (with or without AI help): the
+  [porting guide](porting-guide.md).
