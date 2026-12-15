@@ -111,8 +111,8 @@ jobs:
           PIP_NO_CACHE_DIR: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
-          # The builder, at a fixed commit
-          npm install --prefix "$RUNNER_TEMP/b3" github:Bespok3d/b3-builder#836f8242b005ce4e3188ee33af72e6b3d7968e62
+          # The builder, from npm (the same version as bespok3d-store.yml)
+          npm install --prefix "$RUNNER_TEMP/b3" @bespok3d/builder@0.2.0
           # PyPI can take a minute to serve a version it has just accepted
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
             "$RUNNER_TEMP/b3/node_modules/.bin/b3-builder" build --source ./install/bespok3d \
