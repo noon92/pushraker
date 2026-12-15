@@ -2252,6 +2252,11 @@ async def test_file_mode():
           and c.printer.key in ("moonraker", "generic")
           and "snapmaker_u1" in {h["id"] for h in v["harnesses"]}
           and "moonraker" not in {h["id"] for h in v["harnesses"]}, v)
+    left = c._ext_missing(list(STATE))
+    check("fresh install: no harness retried in the background either",
+          not c._ext_harnesses() and all(
+              _extensions.REGISTRY.catalog[i].get("kind") != "harness"
+              for i in left), left)
     v = await c._ep_printer(WebRequest("POST", {"harness": "moonraker"}))
     with open(c._harness_path) as f:
         kept = f.read().strip()

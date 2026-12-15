@@ -7983,8 +7983,7 @@ class PushNotifications:
                                        else "moonraker")
         if not self._on_printer:
             self.printer.remote_host = self._host
-        if not self._ext_retrying and extensions.REGISTRY.missing(
-                objs, self._on_printer):
+        if not self._ext_retrying and self._ext_missing(objs):
             # Not downloaded (no network yet): tried again in the
             # background, and the printer picked again when it arrives
             self._ext_retrying = True
@@ -8177,6 +8176,21 @@ class PushNotifications:
             self._quiet_ready = False
         return True
 
+    def _ext_harnesses(self) -> bool:
+        """Whether a harness may be downloaded: only once the printer is
+        chosen, and not when the user chose none (the generic connector).
+        Nothing else is put on the machine without the user's consent."""
+        return self._printer_chosen() and \
+            self._harness not in printers.NO_HARNESS
+
+    def _ext_missing(self, objs: Sequence[str]) -> List[str]:
+        """What this printer needs and doesn't have, of what may be
+        downloaded now (no harness before the printer is chosen)."""
+        reg = extensions.REGISTRY
+        ok = self._ext_harnesses()
+        return [i for i in reg.missing(objs, self._on_printer)
+                if ok or reg.catalog[i].get("kind") != "harness"]
+
     async def _retry_extensions(self, objs: List[str]) -> None:
         """A harness or plugin this printer needs that couldn't be
         downloaded at Klippy ready: tried again, less and less often; once
@@ -8185,9 +8199,10 @@ class PushNotifications:
         try:
             for n, delay in enumerate(EXT_RETRY):
                 await asyncio.sleep(delay)
-                done = await self.eventloop.run_in_thread(
-                    extensions.REGISTRY.ensure, objs, self._on_printer)
-                left = extensions.REGISTRY.missing(objs, self._on_printer)
+                done = await self.eventloop.run_in_thread(functools.partial(
+                    extensions.REGISTRY.ensure, objs, self._on_printer,
+                    harnesses=self._ext_harnesses()))
+                left = self._ext_missing(objs)
                 if n == 0 and left:
                     # Still not here a minute on (not just a slow boot)
                     self._pushraker_error(
@@ -8202,7 +8217,7 @@ class PushNotifications:
                     finally:
                         self._quiet_ready = False
                     return
-                if not extensions.REGISTRY.missing(objs, self._on_printer):
+                if not self._ext_missing(objs):
                     return
         finally:
             self._ext_retrying = False
