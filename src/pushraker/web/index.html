@@ -1053,6 +1053,10 @@
             <label for="pf-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What Pushraker knows about this model. Detect automatically picks it from what Klipper reports. Changed on Save &amp; Apply." aria-label="About">?</button></label>
             <select class="nt-input" id="pf-harness"></select>
         </div>
+        <div class="nt-field" id="pf-name-field" hidden>
+            <label for="pf-name">Name <button type="button" class="nt-i pr-info" data-info="How Pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label>
+            <input class="nt-input" id="pf-name" placeholder="Printy McPrintface" autocomplete="off">
+        </div>
     </div>
     <div class="tb-panel" data-panel="about" role="tabpanel">
         <div class="nt-section">About</div>
@@ -4900,7 +4904,7 @@
         if (input.type === 'number' && input.min !== '' && input.max !== '') {
             const v = Number(input.value), lo = Number(input.min), hi = Number(input.max);
             if (input.value === '' || !Number.isInteger(v) || v < lo || v > hi) bad = `Must be ${lo} to ${hi}.`;
-        } else if (input.id === 'nt-name') {
+        } else if (input.id === 'nt-name' || input.id === 'pf-name') {
             if (input.value && !/^[\p{L}\p{N}_ .()\-]{1,32}$/u.test(input.value)) bad = 'Up to 32 letters, digits, spaces and . ( ) - _';
         } else if (/^bt-.*-(name|url)$/.test(input.id)) {
             // A Custom URL button: both or neither (empty: no button)
@@ -4995,6 +4999,17 @@
         pfSaved = v.needed ? '\u0000' : (v.harness || '');
         el('pf-harness').classList.toggle('pf-auto', !!v.needed && !d.generic && el('pf-harness').value === '');
         el('pf-harness').onchange = () => el('pf-harness').classList.toggle('pf-auto', !!pfView.needed && !d.generic && el('pf-harness').value === '');
+        // Setting up: the printer's name asked here too (General's field)
+        el('pf-name-field').hidden = !v.needed;
+        if (v.needed) {
+            if (!d.generic && (d.name || d.model)) pfName(d.name || d.model);   // the model, as standalone does
+            el('pf-name').value = el('nt-name').value;
+            el('pf-name').oninput = () => { pfName(el('pf-name').value); liveCheck(el('pf-name')); };
+        }
+    }
+    function pfName(t) {
+        el('nt-name').value = t;
+        el('nt-name').dispatchEvent(new Event('input', { bubbles: true }));
     }
     async function pfLoad() {
         if (window.PUSHRAKER_PRINTER) return null;
@@ -5273,7 +5288,7 @@
             try {
                 const setup = !!(pfView && pfView.needed);
                 const pd = (pfView && pfView.detected) || {};
-                const wantMacros = setup ? await pfAskMacros(pd.name || pd.model || 'This printer') : false;
+                const wantMacros = setup ? await pfAskMacros(el('nt-name').value.trim() || pd.name || pd.model || 'This printer') : false;
                 const v = await api('/server/pushraker/printer', 'POST', { harness: el('pf-harness').value });
                 pfRender(v);
                 const d = v.detected || {};
@@ -6169,6 +6184,7 @@
         if (dbgSaved !== null) el('ab-debug').checked = dbgSaved;
         if (pfSaved !== null) el('pf-harness').value = pfSaved;
         render(savedState || state);
+        if (pfView && pfView.needed) el('pf-name').value = el('nt-name').value;
         drawHooks(); if (pxLoaded) pxRender(pxLast);
         markDirty();
         el('pr-status').textContent = 'Changes discarded';
