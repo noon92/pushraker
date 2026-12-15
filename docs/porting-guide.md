@@ -1,23 +1,23 @@
-[pushraker](../README.md) › [Adding support for your printer](adding-support.md) › Porting guide
+[Pushraker](../README.md) › [Adding support for your printer](adding-support.md) › Porting guide
 
-# Porting pushraker to a new printer
+# Porting Pushraker to a new printer
 
 **Scope: printers that run Klipper with Moonraker (§1–§10), and Bambu Lab
 printers (§11).** Other firmware (Prusa, Marlin, RepRapFirmware) can't be
 ported with this guide.
 
-Other firmware needs a new **connector** first: the part of pushraker that
-talks to a printer. pushraker has two, Moonraker's API (Klipper) and Bambu
+Other firmware needs a new **connector** first: the part of Pushraker that
+talks to a printer. Pushraker has two, Moonraker's API (Klipper) and Bambu
 Lab's MQTT. A new one would speak the printer's own interface (PrusaLink,
 OctoPrint for Marlin, RepRapFirmware's HTTP API) and translate its state
-and events into what pushraker reads, as `harnesses/bambu/` does for Bambu
-Lab. That is a larger job than a harness, and pushraker's diagnostics
+and events into what Pushraker reads, as `harnesses/bambu/` does for Bambu
+Lab. That is a larger job than a harness, and Pushraker's diagnostics
 can't be gathered from such a printer until it exists. To ask for one,
 [create an issue](https://github.com/noon92/pushraker/issues/new) with the
 printer, its firmware and how it's reached on the network (its web
 interface or app).
 
-How to write a **harness**: the part of pushraker that knows one kind of
+How to write a **harness**: the part of Pushraker that knows one kind of
 printer. For people, and for the AI assistants helping them. Start from a
 diagnostics file taken after the steps in
 [Adding support for your printer](adding-support.md) (§3), or SSH access
@@ -63,9 +63,9 @@ Tell me what you found and what you propose before writing anything, and never c
 
 ## 1. What a port is
 
-- **The same core on every printer.** pushraker detects what it can: Klipper's objects, Moonraker's features, cameras, web pages, slicer metadata. Detection beats configuration.
-- **The same code on the printer and off it.** pushraker runs either on the printer (a Moonraker component) or **standalone** on another computer (Docker, a Raspberry Pi), and in both cases reads the printer through Moonraker's API. A port that only needs to work standalone needs nothing installed on the printer: skip everything below about Moonraker's Python, `moonraker.conf`, restarts and install.py.
-- **On the printer, pushraker is two things**: one component file in Moonraker's `components/` folder, and a `[pushraker]` section in `moonraker.conf`. Everything else lives outside the firmware:
+- **The same core on every printer.** Pushraker detects what it can: Klipper's objects, Moonraker's features, cameras, web pages, slicer metadata. Detection beats configuration.
+- **The same code on the printer and off it.** Pushraker runs either on the printer (a Moonraker component) or **standalone** on another computer (Docker, a Raspberry Pi), and in both cases reads the printer through Moonraker's API. A port that only needs to work standalone needs nothing installed on the printer: skip everything below about Moonraker's Python, `moonraker.conf`, restarts and install.py.
+- **On the printer, Pushraker is two things**: one component file in Moonraker's `components/` folder, and a `[pushraker]` section in `moonraker.conf`. Everything else lives outside the firmware:
   - the code: `pushraker-install/` next to Moonraker's data folder (install.py), or site-packages (pip);
   - the settings: `<data_path>/config/pushraker.conf` and `<data_path>/pushraker.secrets`.
 - **A harness** (`harnesses/<id>/`, §5) only for what can't be detected: a vendor camera, vendor objects that carry standard values (e.g. layers), the model name, the web UI address, vendor faults or calibrations, a firmware's own power-loss record.
@@ -125,22 +125,22 @@ tests/                    test_pushraker.py (the component against a
 
 Two sources. Use the first when you can; add the second for an install on the printer.
 
-### 3.1 pushraker's own diagnostics (no SSH)
+### 3.1 Pushraker's own diagnostics (no SSH)
 
-Where pushraker already talks to the printer (on it without a harness, or standalone from another computer: Add printer needs only the printer's IP address), the owner opens **Pushraker › About › Download diagnostics** and sends you the .zip. It is gathered over Moonraker's API, changes nothing on the printer, and is scrubbed by `pushraker.scrub` (`tests/test_scrub.py` lists what goes and what stays): anything that looks like an IP or MAC address, e-mail address, phone number, card or bank account number, password, key, token, chat id, notification address, self-hosted server name, serial number or user name in a folder path, whatever its field is called; Wi-Fi and host names; commented-out secrets. Dates, decimals, bed meshes, G-code, versions and object, macro and file names stay, as ports need them. The scrubbing isn't perfect: the owner is told to use caution when sharing it.
+Where Pushraker already talks to the printer (on it without a harness, or standalone from another computer: Add printer needs only the printer's IP address), the owner opens **Pushraker › About › Download diagnostics** and sends you the .zip. It is gathered over Moonraker's API, changes nothing on the printer, and is scrubbed by `pushraker.scrub` (`tests/test_scrub.py` lists what goes and what stays): anything that looks like an IP or MAC address, e-mail address, phone number, card or bank account number, password, key, token, chat id, notification address, self-hosted server name, serial number or user name in a folder path, whatever its field is called; Wi-Fi and host names; commented-out secrets. Dates, decimals, bed meshes, G-code, versions and object, macro and file names stay, as ports need them. The scrubbing isn't perfect: the owner is told to use caution when sharing it.
 
 In it (`harnesses/moonraker/diagnostics.py`):
 
 | File | Holds | Answers |
 |---|---|---|
 | `README.txt` | what's in it, what was removed | |
-| `pushraker.json` | the harness and plugins pushraker chose, MMUs found, notifications it can't send here | what already works |
+| `pushraker.json` | the harness and plugins Pushraker chose, MMUs found, notifications it can't send here | what already works |
 | `state/` | Moonraker's and Klipper's versions, **every Klipper object with its values**, webcams, job history, recent console lines, update manager, system info | `matches`, `status_fields`, layers, calibrations, chamber, drivers, model name (§4.4, 4.5, 4.7) |
 | `logs/` | the logs Moonraker lists from the last 3 days (older files left out, older lines cut) | faults, vendor events, what a print looks like |
-| `standalone-logs/` | standalone only: pushraker's own log (`pushraker.log` and `.1`; each line names its printer). With debug logging on, also the **recording** (§3.3) | what pushraker received and sent, and when; with the recording, every field change |
+| `standalone-logs/` | standalone only: Pushraker's own log (`pushraker.log` and `.1`; each line names its printer). With debug logging on, also the **recording** (§3.3) | what Pushraker received and sent, and when; with the recording, every field change |
 | `config/` | the configuration files, secrets removed | macros, sensors, vendor sections |
 | `gcode/` | the last printed file (or its start, filament and tool change lines, and end) and its metadata | slicer, thumbnails, `SET_PRINT_STATS_INFO` (§4.4) |
-| `api-check.txt` | which parts of Moonraker's API pushraker can use here | §4.1 |
+| `api-check.txt` | which parts of Moonraker's API Pushraker can use here | §4.1 |
 
 That is enough to write and test a harness (§5, §6.2), and all a standalone-only port needs. For what a notification looks like while it happens (a filament change, a power cut), ask for a second download taken just after the event: the logs and console lines then hold it.
 
@@ -231,7 +231,7 @@ in [Adding support for your printer](adding-support.md)
 (calibrations, load and unload, one print with a pause, a runout and a
 power cut, a cancel, a drying cycle), then downloads the diagnostics.
 
-While debug logging is on, pushraker subscribes to **every** printer
+While debug logging is on, Pushraker subscribes to **every** printer
 object and writes a **recording** into `pushraker.log` (two files of
 10 MB): on a printer in Moonraker's logs folder (`logs/` in the
 diagnostics), standalone in `standalone-logs/`. Each recording line is
@@ -317,7 +317,7 @@ names and invented values only.
 
 What `compat.py` covers on old Moonraker:
 
-| Missing | pushraker's way (feature-detected) |
+| Missing | Pushraker's way (feature-detected) |
 |---|---|
 | `moonraker.common` (`JobEvent`, `KlippyState`) | fallback enums |
 | `job_state:state_changed` | the per-state events `job_state:started/paused/…` |
@@ -336,7 +336,7 @@ What `compat.py` covers on old Moonraker:
 | requests | any | same |
 | Pillow | optional, ≥ 8.2 | without: no spool pictures or preview images |
 
-Apprise 1.2.x works, with two quirks pushraker handles (§8). Verify with `check_deps.py` on the printer's own Python (§6.1).
+Apprise 1.2.x works, with two quirks Pushraker handles (§8). Verify with `check_deps.py` on the printer's own Python (§6.1).
 
 ### 4.3 Camera
 
@@ -426,7 +426,7 @@ this script):
 
 ## 5. The harness API
 
-A harness is a subclass of `pushraker.printers.Printer` in the repository's `harnesses/<id>/__init__.py`, exported as `PRINTER`, with a `harness.json` beside it. Harnesses are **not** in the PyPI package: pushraker downloads the one a printer needs at Klippy ready, from the repository at its release tag, checked against `src/pushraker/extensions.json` (regenerate it with `python3 tools/catalog.py` after any change in `harnesses/` or `plugins/`; CI fails otherwise). Keep it to what can't be detected.
+A harness is a subclass of `pushraker.printers.Printer` in the repository's `harnesses/<id>/__init__.py`, exported as `PRINTER`, with a `harness.json` beside it. Harnesses are **not** in the PyPI package: Pushraker downloads the one a printer needs at Klippy ready, from the repository at its release tag, checked against `src/pushraker/extensions.json` (regenerate it with `python3 tools/catalog.py` after any change in `harnesses/` or `plugins/`; CI fails otherwise). Keep it to what can't be detected.
 
 Extra hardware or a firmware add-on that isn't one printer (an MMU, a dryer, a firmware's own recovery) is a **plugin**: `plugins/<id>/` with `plugin.json`, used by the core through `pushraker.extensions.active(id, objects)`. A plugin in its own repository, added by users from the Plugins tab: [Writing a plugin](writing-plugins.md).
 
@@ -458,11 +458,11 @@ PRINTER = Acme
 
 `version`: the harness's own (a plugin's too), shown at the top of the printer's page and in the add-printer console. Raise it with every change to the harness's files: patch for a fix, minor for something added, major for a change that needs the user to do something. `maker` and `models`: how the add-printer list shows it (by maker, a line per model); `experimental`: models it should work on, not yet tested, listed with [experimental]. `model_by`: for a harness covering several models that only a Klipper setting tells apart, `{"config": [section, option], "ranges": [[up to, model], ...]}`; the scan and the connected printer name the first range the value is at most (the Neptune 4 Pro, Plus and Max by `stepper_y` `position_max`).
 
-`standalone_requires`: Python packages the harness needs only off the printer, `[{"pip": "aiortc>=1.6", "import": "aiortc"}]`; pushraker pip-installs them into its data folder when a printer using the harness is added to a standalone install, never on a printer.
+`standalone_requires`: Python packages the harness needs only off the printer, `[{"pip": "aiortc>=1.6", "import": "aiortc"}]`; Pushraker pip-installs them into its data folder when a printer using the harness is added to a standalone install, never on a printer.
 
 `match` keys: `objects_any`, `objects_all`, `object_prefixes_any`, `paths_any` (files on the printer; ignored standalone); all must hold unless `"any": true`. `events`: Moonraker events the harness reports faults on (listened for before it's loaded). In tests, load it with `pushraker.extensions.REGISTRY.module("acme")` (a checkout loads straight from `harnesses/`).
 
-A harness that reads the printer's own disk (files, a local camera socket) only works with pushraker on the printer; standalone, pushraker reaches the printer through Moonraker's API alone. Say which features need the printer's disk.
+A harness that reads the printer's own disk (files, a local camera socket) only works with Pushraker on the printer; standalone, Pushraker reaches the printer through Moonraker's API alone. Say which features need the printer's disk.
 
 ### 5.1 `matches(objects)`
 
@@ -625,7 +625,7 @@ What it detects and does:
 - checks Python ≥ 3.7, `job_state`, apprise ≥ 1.2, Jinja2 ≥ 3.0, requests; refuses and names what's missing; never adds, upgrades or removes a package;
 - gets the wheel from PyPI (sha256-checked) or `--wheel <file>`; unpacks into `pushraker-install/lib` next to the data folder, atomically;
 - has the package write the component file and `[pushraker]` (`moonraker.conf` backed up as `moonraker.conf.bak-pushraker`);
-- restarts Moonraker (never while printing), waits for pushraker to load, **rolls back** if it doesn't, prints the page URL.
+- restarts Moonraker (never while printing), waits for Pushraker to load, **rolls back** if it doesn't, prints the page URL.
 
 Flags: `--uninstall` (`--purge`: settings and secrets too), `--version <x>`, `--wheel <file>`, `--name <printer name>`, `--install-dir <dir>`, `--klipper` (adds the print-end snapshot macro file and its `[include]`), `--no-restart`, `--pid <pid>`.
 
@@ -646,19 +646,19 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| a Discord-webhook URL "not supported" on an old printer | Apprise 1.2 custom schema names must be 2–9 characters | pushraker's schemas are `discordwh://`, `discorddm://`, `pntfy://` |
+| a Discord-webhook URL "not supported" on an old printer | Apprise 1.2 custom schema names must be 2–9 characters | Pushraker's schemas are `discordwh://`, `discorddm://`, `pntfy://` |
 | ntfy 401/403 with a token that works elsewhere | Apprise 1.2's ntfy has no access-token support | `ntfy.py` sends ntfy itself when the installed Apprise can't take a token |
-| a send fails and the log only says "(failed)" | Apprise logs the reason at its own level | pushraker captures Apprise's messages per service and shows the reason on the console |
+| a send fails and the log only says "(failed)" | Apprise logs the reason at its own level | Pushraker captures Apprise's messages per service and shows the reason on the console |
 | ETAs or log times an hour off | the printer's clock or zone differs from the user's | the page's **Time zone** setting; convert vendor log times when reporting |
 | "Unknown" slicer, no render or estimate | old Moonraker's metadata doesn't parse the Orca family | `gmeta.py`/`thumbs.py` read the file (already on) |
 | a restored backup's links open the old printer | UI link restored from another model | restore keeps this printer's UI link and camera when the backup's "from" model differs |
 | Web UI button opens Moonraker's API | the page was served by Moonraker; its port isn't the web UI's | Fill in offers the harness's or the discovered web pages, never `:7125` |
 | no camera picture, the camera "works in the browser" | WebRTC-only camera: no HTTP snapshot | a harness `snapshot()` (§5.5) |
-| the vendor's live page is white for ~45 s | it waits for full ICE gathering before connecting (a STUN server) | not pushraker's; tell the user to wait or reload |
-| pushraker gone after a firmware update | the firmware area (component file, `moonraker.conf`) is reset | re-run the install command; settings survive in user data |
+| the vendor's live page is white for ~45 s | it waits for full ICE gathering before connecting (a STUN server) | not Pushraker's; tell the user to wait or reload |
+| Pushraker gone after a firmware update | the firmware area (component file, `moonraker.conf`) is reset | re-run the install command; settings survive in user data |
 | a tool refuses a write in the firmware area | your permission system | stage the files, the owner runs install.py |
 | *Bed cooled* missing after an update | a Moonraker restart while the bed was hot | resumed at Klippy ready from Moonraker's job history |
-| moonraker.log tracebacks "Command (ss -ltn) failed" | Moonraker's webcam `convert_local` needs `ss` | pushraker converts local addresses itself |
+| moonraker.log tracebacks "Command (ss -ltn) failed" | Moonraker's webcam `convert_local` needs `ss` | Pushraker converts local addresses itself |
 | a camera choice that never gives a picture | an iframe webcam or a dead snapshot URL | not offered unless already chosen |
 | a camera frame shows a person | test captures | keep frames local, delete them, never commit or publish |
 
@@ -693,7 +693,7 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 
 Everything above assumes Moonraker. Bambu Lab printers have no Moonraker
 and nothing can be installed on them, so they get two layers instead of
-one: the **Bambu connector** (`harnesses/bambu/`: how pushraker talks to
+one: the **Bambu connector** (`harnesses/bambu/`: how Pushraker talks to
 any Bambu printer) and a **harness** per model group, as for Klipper
 printers. Ports are only to Klipper printers and Bambu Lab printers for
 now.
@@ -769,13 +769,13 @@ is (the connector's `FALLBACK`, `printers.detect`). A harness
 
    | File | Holds | Answers |
    |---|---|---|
-   | `state.json` | its full status, model and family as pushraker read them, firmware versions, jobs seen | the status fields, AMS kind, chamber sensor |
+   | `state.json` | its full status, model and family as Pushraker read them, firmware versions, jobs seen | the status fields, AMS kind, chamber sensor |
    | `mqtt.jsonl` | a minute of live messages, with times; the `get_version` reply (every module, its `hw_ver` and firmware) | the model code (`protocol.MODELS`), toolheads, AMS units |
    | `announce.txt` | the printer's network announcement (`DevModel.bambu.com`, the model code) | `protocol.MODELS` when `get_version` doesn't name it |
    | `ports.txt` | which ports answer: 8883, 990, 6000 (A1/P1 camera), 322 (RTSP camera) | which camera |
    | `sdcard.txt` | the SD card's file list | |
    | `job/` | the last job's metadata, objects and its G-code (whole, or start, changes and end) | stages (`M1002 gcode_claim_action`), pauses (`M400 U1`), the machine end G-code |
-   | `standalone-logs/` | pushraker's log; with debug logging on, every MQTT message during the steps (§3.3) | each event as it happened |
+   | `standalone-logs/` | Pushraker's log; with debug logging on, every MQTT message during the steps (§3.3) | each event as it happened |
 
 2. Copy `harnesses/bambu_a1/` to `harnesses/bambu_<family>/`: its
    `match` (`bambu_model <key>`, keys in `protocol.MODELS`), its camera
@@ -785,7 +785,7 @@ is (the connector's `FALLBACK`, `printers.detect`). A harness
 3. `tests/test_bambu.py` replays a recording against a stand-in printer:
    record one of the new model and add it as a fixture.
 
-## 12. Adding your harness to pushraker
+## 12. Adding your harness to Pushraker
 
 A harness is a folder: `harness.json` and its Python (§5). Three ways to
 use it:
@@ -795,10 +795,10 @@ use it:
    URL, and **Add**.
 2. **From a file:** zip the folder. Then Pushraker › Plugins ›
    **Third-party plugins** › **Upload**, and choose the .zip.
-3. **In pushraker itself:** submit it to the pushraker project: a pull
+3. **In Pushraker itself:** submit it to the Pushraker project: a pull
    request adding `harnesses/<id>/` (§9's checklist), or a
    [printer support issue](https://github.com/noon92/pushraker/issues/new?template=printer-support.yml)
-   with the files attached. Every pushraker user then gets it.
+   with the files attached. Every Pushraker user then gets it.
 
-The first two are at your own risk: pushraker can't check a harness it
+The first two are at your own risk: Pushraker can't check a harness it
 didn't ship, and says so before adding it.

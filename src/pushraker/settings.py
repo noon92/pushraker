@@ -146,7 +146,7 @@ ROWS = [
     # pushraker's own errors (a destination that fails, a wrong password or
     # token, a template that won't render, a harness or plugin that can't
     # be downloaded, any other error it logs): its text can't be edited
-    ("pushraker_error", "pushraker errors", "🛠️", True, "high", None,
+    ("pushraker_error", "Pushraker errors", "🛠️", True, "high", None,
      "fault", True),
     # The printer: Klipper ready after the printer was switched on (once
     # per boot), and ready again after a Klipper restart (off by default:
@@ -218,7 +218,7 @@ TEMPLATES = [
     ("printer_on", "printer_on", "Printer on", "none", ("none", "camera")),
     ("reconnected", "reconnected", "Connection lost / restored", "none",
      ("none", "camera")),
-    ("pushraker_error", "pushraker_error", "pushraker errors", "none",
+    ("pushraker_error", "pushraker_error", "Pushraker errors", "none",
      ("none",)),
     ("klipper_restart", "klipper_restart", "Klipper restarted", "none",
      ("none", "camera")),
@@ -719,7 +719,7 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
                     PUSHRAKER_NAMES):
                 raise ConfigError(
                     f'Custom notification "{name}": pushraker.{name} is '
-                    "taken by pushraker; choose another name")
+                    "taken by Pushraker; choose another name")
             c["name"] = name
             c["enabled"] = bool(raw.get("enabled", c["enabled"]))
             c["email"] = bool(raw.get("email", c["email"]))
@@ -2520,7 +2520,7 @@ def email_url(s: Dict[str, Any], inline: bool = True) -> str:
     # HTML card (pushraker.email_html) with the image inline; Apprise adds
     # a plain-text version
     params = {"from": s["email_from"], "to": ",".join(recipients(s)),
-              "name": "pushraker", "format": "html",
+              "name": "Pushraker", "format": "html",
               "inline": "yes" if inline else "no"}
     if s["email_security"] != "none":
         params["mode"] = s["email_security"]
@@ -2638,13 +2638,13 @@ def backup_read(data: Any) -> Dict[str, Any]:
     settings) and destinations (None: not in it). A format 1 file is one
     printer with every part, its destinations alongside."""
     if not isinstance(data, dict) or "pushraker_backup" not in data:
-        raise ConfigError("Not a pushraker backup")
+        raise ConfigError("Not a Pushraker backup")
     try:
         fmt = int(data["pushraker_backup"])
     except (TypeError, ValueError):
-        raise ConfigError("Not a pushraker backup")
+        raise ConfigError("Not a Pushraker backup")
     if fmt > BACKUP_FORMAT:
-        raise ConfigError("The backup is from a newer pushraker; "
+        raise ConfigError("The backup is from a newer Pushraker; "
                           "update this one first")
     frm = data.get("from") if isinstance(data.get("from"), dict) else {}
     out: Dict[str, Any] = {
@@ -2706,9 +2706,9 @@ def backup(s: Dict[str, Any], version: str, created: str,
 # the lines that apply, never asking the user to set anything up (noon
 # checks this wording; it lives here alone)
 RESTORE_NOTES = {
-    "older": "Backup from pushraker {version} (older).",
-    "newer": "Backup from pushraker {version} (newer).",
-    "unknown": "Backup from an older pushraker.",
+    "older": "Backup from Pushraker {version} (older).",
+    "newer": "Backup from Pushraker {version} (newer).",
+    "unknown": "Backup from an older Pushraker.",
     "model": "Backup from {article} {model}. Some settings may not apply "
              "here.",
     "hidden": "Not available on this printer: {rows}.",
@@ -2803,8 +2803,8 @@ FILE_CUSTOM_FIELDS = tuple(k for k in CUSTOM_DEFAULT
 # What the Import dialog says, only the lines that apply (noon checks this
 # wording; it lives here alone)
 IMPORT_NOTES = {
-    "older": "From pushraker {version} (older).",
-    "newer": "From pushraker {version} (newer).",
+    "older": "From Pushraker {version} (older).",
+    "newer": "From Pushraker {version} (newer).",
     "model": "From {article} {model}. Some settings may not apply here.",
     "hidden": "Not available on this printer: {name}.",
     "missing": "Uses values this printer doesn't have: {values}.",
@@ -2829,13 +2829,13 @@ def notification_read(data: Any) -> Tuple[str, str, Dict[str, Any],
     them this version doesn't use). A file that isn't one, or names no
     notification this version has, is refused with why."""
     if not isinstance(data, dict) or "pushraker_notification" not in data:
-        raise ConfigError("Not a pushraker notification file")
+        raise ConfigError("Not a Pushraker notification file")
     try:
         fmt = int(data["pushraker_notification"])
     except (TypeError, ValueError):
-        raise ConfigError("Not a pushraker notification file")
+        raise ConfigError("Not a Pushraker notification file")
     if fmt > NOTIFICATION_FORMAT:
-        raise ConfigError("The file is from a newer pushraker; update this "
+        raise ConfigError("The file is from a newer Pushraker; update this "
                           "one first")
     kind = data.get("kind")
     n = data.get("notification")
@@ -3011,15 +3011,15 @@ def backup_settings(data: Any) -> Dict[str, Any]:
     """A backup file's settings, checked enough for the page to load
     them (Save & Apply validates them as any other)."""
     if not isinstance(data, dict) or "pushraker_backup" not in data:
-        raise ConfigError("Not a pushraker backup")
+        raise ConfigError("Not a Pushraker backup")
     if not isinstance(data.get("settings"), dict):
         raise ConfigError("The backup has no settings")
     try:
         fmt = int(data["pushraker_backup"])
     except (TypeError, ValueError):
-        raise ConfigError("Not a pushraker backup")
+        raise ConfigError("Not a Pushraker backup")
     if fmt > 1:
-        raise ConfigError("The backup is from a newer pushraker; "
+        raise ConfigError("The backup is from a newer Pushraker; "
                           "update this one first")
     out = dict(data["settings"])
     if "destinations" not in out:

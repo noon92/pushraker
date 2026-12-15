@@ -1,4 +1,4 @@
-[pushraker](../../README.md) › [Installation](../installation.md) › Other Klipper printers
+[Pushraker](../../README.md) › [Installation](../installation.md) › Other Klipper printers
 
 # Other Klipper printers
 
@@ -15,11 +15,11 @@ python -m pushraker install      # ~/moonraker and ~/printer_data by default
 
 Then restart Moonraker and Klipper.
 
-⚠️ `python -m pushraker install` is what puts pushraker on the printer;
+⚠️ `python -m pushraker install` is what puts Pushraker on the printer;
 `pip install` alone sets nothing up.
 
 **Without pip** (Moonraker came with the printer's firmware), one command
-over SSH. It downloads pushraker, then runs the same `install`:
+over SSH. It downloads Pushraker, then runs the same `install`:
 
 ```sh
 python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"

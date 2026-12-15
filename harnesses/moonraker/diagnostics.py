@@ -313,7 +313,7 @@ def _api_check(url: str, headers: Dict[str, str]) -> str:
         ac.lines.append(f"(stopped: {type(e).__name__}: {e})")
     bad = [n for n, ok in ac.results if ok is False]
     ac.lines.append("")
-    ac.lines.append("Result: " + ("everything pushraker needs works." if not
+    ac.lines.append("Result: " + ("everything Pushraker needs works." if not
                                   bad else f"{len(bad)} problem(s): "
                                   + "; ".join(bad)))
     return "\n".join(ac.lines) + "\n"

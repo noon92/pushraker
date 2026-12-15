@@ -1,17 +1,17 @@
-[pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › [Templates](templates.md) › [Template values](values.md) › pushraker's values
+[Pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › [Templates](templates.md) › [Template values](values.md) › Pushraker's values
 
-# pushraker's values
+# Pushraker's values
 
 A [template](templates.md) is Jinja: everything Jinja does works
 (`if`, `for`, filters, maths), and so does everything Klipper reports
-(`printer.*`). This page is what pushraker adds on top.
+(`printer.*`). This page is what Pushraker adds on top.
 
 Every single value, with examples: [full list](values.md). Which printers
 have which: [by printer](values-by-printer.md).
 
 **On this page:** [Print job](#print-job-values) · [Toolheads](#toolheads) ·
 [event](#event) · [event.time](#eventtime) · [MMU](#mmu) ·
-[pushraker](#pushraker-values) · [machine](#machine)
+[Pushraker](#pushraker-values) · [machine](#machine)
 
 Numbers start at 1: `job.filament1` is the slicer's first filament.
 
@@ -135,7 +135,7 @@ without an AMS.
 {% endfor %}
 ```
 
-## pushraker values
+## Pushraker values
 
 Each notification by its name: `pushraker.complete`,
 `pushraker.bed_cooled`, a custom one's own.
@@ -144,8 +144,8 @@ Each notification by its name: `pushraker.complete`,
 |---|---|
 | `.enabled` `.push` `.email` | Ticked |
 | `.priority` `.image` `.camera` | As set |
-| `.fired` | Sent since pushraker started; `.fired.time`, `.fired.ago` |
-| `.count` `.job_count` | Times sent: since pushraker started, in this print job |
+| `.fired` | Sent since Pushraker started; `.fired.time`, `.fired.ago` |
+| `.count` `.job_count` | Times sent: since Pushraker started, in this print job |
 | `.failed` | The last one didn't get through; `.failed.count` |
 | `.when` `.when.state` `.evaluate` | Custom: its condition, its state, when it's checked |
 

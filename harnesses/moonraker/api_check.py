@@ -191,7 +191,7 @@ def short(v, n=90):
 
 def run(host, port, local, ask):
     base = f"http://{host}:{port}"
-    out(f"Moonraker at {base}" + (" (this printer's own, as pushraker on "
+    out(f"Moonraker at {base}" + (" (this printer's own, as Pushraker on "
                                  "the printer would reach it)" if local
                                  else ""))
     out("")
@@ -202,7 +202,7 @@ def run(host, port, local, ask):
         return
     if st == 401:
         check("without a key or login", False,
-              "401: Moonraker doesn't trust this address. pushraker would "
+              "401: Moonraker doesn't trust this address. Pushraker would "
               "need an API key here (on the printer it can ask Moonraker "
               "for it)")
     else:
@@ -353,7 +353,7 @@ def main():
         (target, "", "")
     port = int(port or 7125)
     local = host in ("127.0.0.1", "localhost")
-    out(f"pushraker Moonraker API check, {time.strftime('%Y-%m-%d %H:%M')}")
+    out(f"Pushraker Moonraker API check, {time.strftime('%Y-%m-%d %H:%M')}")
     out(f"Python {sys.version.split()[0]} on {os.uname().nodename}"
         if hasattr(os, "uname") else f"Python {sys.version.split()[0]}")
     out("")
@@ -363,7 +363,7 @@ def main():
         if ip and not ip.startswith("127."):
             out("")
             out(f"The same Moonraker by its network address ({ip}), as "
-                "pushraker on another computer would reach it:")
+                "Pushraker on another computer would reach it:")
             st, _ = http(f"http://{ip}:{port}", "/server/info")
             check("from the network, without a key or login (only "
                   "matters for standalone)",
@@ -373,12 +373,12 @@ def main():
                   else "not reachable")
     bad = [n for n, ok in results if ok is False]
     out("")
-    out("Result: " + ("everything pushraker needs works." if not bad else
+    out("Result: " + ("everything Pushraker needs works." if not bad else
                       f"{len(bad)} problem(s): " + "; ".join(bad)))
     try:
         with open(REPORT, "w") as f:
             f.write("\n".join(lines) + "\n")
-        print(f"\nSaved to {REPORT}: send it to pushraker's developer "
+        print(f"\nSaved to {REPORT}: send it to Pushraker's developer "
               "(nothing private in it: no keys or passwords).")
     except OSError:
         pass

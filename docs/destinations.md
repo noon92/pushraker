@@ -1,4 +1,4 @@
-[pushraker](../README.md) › [Guide](guide.md) › Destinations
+[Pushraker](../README.md) › [Guide](guide.md) › Destinations
 
 # Destinations
 
