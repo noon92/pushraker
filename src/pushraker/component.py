@@ -18,8 +18,9 @@
 #
 # Images are fetched before sending; when the camera or the thumbnail is not
 # available, the notification is sent without the image. A send that the
-# server answers with an error (or that can't connect) is retried after 6, 10
-# and 30 s; the last retry is without the image. Fault codes use Snapmaker's
+# server answers with an error (or that can't connect) is retried after 6, 10,
+# 14 and 30 s (five attempts, the last a minute after the first); the last
+# retry is without the image. A wrong password or token isn't retried. Fault codes use Snapmaker's
 # format LLLL-IIII-XXXX-CCCC (level-id-index-code).
 #
 # Settings normally come from pushraker.conf (the settings page writes it).
@@ -156,7 +157,7 @@ ROW_IDS = (
     "macro_min", "macro_low", "macro_default", "macro_high", "macro_max",
     "error", "warning", "shutdown", "power_loss", "driver_hot",
     "filament_short", "filament_low", "spool_switch", "slot_empty",
-    "printer_on", "klipper_restart", "reconnected",
+    "printer_on", "klipper_restart", "reconnected", "pushraker_error",
     "dryer_done", "dryer_fault", "dryer_lost", "dryer_humid",
     "updates",
 )
@@ -253,6 +254,8 @@ TITLES = {
     "driver_hot": "🌡️ {name} driver running hot",
     "printer_on": "🟢 {name} is on",
     "reconnected": "🔗 {name} reachable again",
+    "reconnected_lost": "🔗 {name} unreachable",
+    "pushraker_error": "🛠️ {name} pushraker error",
     "klipper_restart": "🔄 {name} Klipper restarted",
     "updates": "⬆️ {name} software updates",
     "bed_cooled": "🛏️ {name} bed cooled to {limit} °C",
@@ -409,7 +412,8 @@ RANK = {"green": 0, "orange": 1, "red": 2}
 BODY_LIMITS = {"pushover": (True, 1024), "ntfy": (False, 4000),
                "telegram": (True, 3500), "discord": (True, 3500)}
 # Discord's embed colour (Apprise notification type) for each notification
-NOTIFY_TYPES = {"complete": "success", "object_complete": "success",
+NOTIFY_TYPES = {"pushraker_error": "warning",
+                "complete": "success", "object_complete": "success",
                 "calibration": "success", "chamber_reached": "success",
                 "chamber_fault": "warning",
                 "driver_hot": "warning", "error": "failure",
@@ -428,7 +432,14 @@ CARD_ROW_STATE = {"complete": "complete", "cancelled": "cancelled",
                   "paused": "paused", "file_pause": "paused"}
 # Notifications that aren't about the printer's state get no status card
 # (software updates: the last print's state and temperatures don't belong)
-NO_CARD_ROWS = frozenset({"updates"})
+NO_CARD_ROWS = frozenset({"updates", "pushraker_error"})
+# pushraker's own errors (the pushraker errors notification): the same
+# error (where, why) is reported at most once in ERROR_EVERY, with how
+# many times it happened since. Shared by every printer of a standalone
+# pushraker: one broken ntfy server is one report, not one a printer.
+ERROR_ROW = "pushraker_error"
+ERROR_EVERY = 3600.
+_ERRORS_SEEN: Dict[Tuple[str, str], List[float]] = {}
 FILE_CAP = 30
 # Emails about one print go in one thread (see _email_prepare). Faults
 # join it while printing and this long after the print ended.
@@ -463,7 +474,16 @@ RECOVERY_SURE_PROGRESS = 0.10
 # Below this file progress, time left comes from the slicer estimate rather
 # than print time / progress (the first layer alone makes that ratio useless)
 EARLY_PROGRESS = 0.10
-SEND_RETRY_DELAYS = (6, 10, 30)
+SEND_RETRY_DELAYS = (6, 10, 14, 30)
+# Failures a retry can't fix: a wrong password or token
+AUTH_CAUSES = ("401", "403", "530", "534", "535")
+# Failures that may only mean there's no internet: the attempt is taken
+# again once the internet is back, not counted (NETWORK_WAIT at most)
+UNREACHABLE_CAUSES = ("timed out", "server not found", "connection refused",
+                      "could not connect")
+# Asked to tell whether there is internet: any one answering is enough
+INTERNET_PROBES = (("1.1.1.1", 443), ("8.8.8.8", 443), ("9.9.9.9", 443))
+INTERNET_POLL = 15.
 # ntfy timestamps messages to the second and its app orders by that time:
 # two sends this far apart can't share a second and swap places
 SEND_GAP = {"ntfy": 2.}   # seconds before each retry of a failed send
@@ -1059,6 +1079,39 @@ def has_network() -> bool:
         return True
 
 
+def has_internet(timeout: float = 3.) -> bool:
+    """True if one of INTERNET_PROBES answers (a TCP connection, nothing
+    sent). Blocking: run it in a thread."""
+    import socket
+    for host, port in INTERNET_PROBES:
+        try:
+            socket.create_connection((host, port), timeout).close()
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def dest_is_local(dest: "Destination") -> bool:
+    """A destination on this network (a self-hosted server by its local
+    address or name): no internet needed to reach it."""
+    import ipaddress
+    for srv in dest.ap:
+        host = str(getattr(srv, "host", None) or getattr(srv, "smtp_host", None)
+                   or "").strip("[]").lower()
+        if not host:
+            return False        # a cloud service (Discord, Telegram, ...)
+        try:
+            ip = ipaddress.ip_address(host)
+            if not (ip.is_private or ip.is_loopback or ip.is_link_local):
+                return False
+        except ValueError:
+            if "." in host and not host.endswith((".local", ".lan",
+                                                  ".home", ".internal")):
+                return False
+    return True
+
+
 class PushNotifications:
     def __init__(self, config: ConfigHelper) -> None:
         self.apprise_log = AppriseLog.install()
@@ -1182,6 +1235,9 @@ class PushNotifications:
         # Standalone: the printer answering again after a time unreachable
         self.server.register_event_handler(
             "pushraker:reconnected", self._on_reconnected)
+        # ...and not answering: Connection lost after reconnect_minutes
+        self.server.register_event_handler(
+            "pushraker:connection_lost", self._on_connection_lost)
         self.server.register_remote_method(REMOTE_METHOD, self._on_remote)
         self.server.register_remote_method(OLD_REMOTE_METHOD, self._on_remote)
         self.server.register_event_handler(
@@ -1282,7 +1338,7 @@ class PushNotifications:
                     "filament_low_grams", "filament_unknown", "driver_temp",
                     "reconnect_minutes",
                     "web_ui_url", "web_ui_label", "camera_url",
-                    "macro_priority",
+                    "macro_priority", "reconnected_priority",
                     "error_index_url", "buttons", "console", "external_gcode", "update_times",
                     "update_days", "update_notify", "update_ignore"):
             v = config.get(key, None)
@@ -1416,7 +1472,7 @@ class PushNotifications:
         # Bed cooled: below this after a print ends (the row: bed_cooled)
         self.bed_cool: float = num(
             "bed_cool_temp", BED_COOL_DEFAULT, 20., 100.)
-        # Connection restored: unreachable at least this many minutes
+        # Connection lost / restored: unreachable at least this many minutes
         self.reconnect_minutes: float = num("reconnect_minutes", 10., 1.,
                                             1440.)
         # Upcoming pause: this many layers before a pause in the file
@@ -1439,6 +1495,10 @@ class PushNotifications:
             self.error_index_url = opts["error_index_url"]
         # RESPOND PREFIX=notify MSG="title || message || priority"
         self.macro_priority: str = get("macro_priority", "default")
+        # Connection lost / restored: restored at the row's priority, lost
+        # one step above it
+        self.reconnected_priority: str = get("reconnected_priority",
+                                             "default")
         # External notifications from G-code and macros (RESPOND
         # PREFIX=notify, notify_custom): allowed unless turned off; the
         # incoming webhooks are separate
@@ -4349,7 +4409,10 @@ class PushNotifications:
         if key == "printer_on":
             return {"uptime": "1 min 12 s"}
         if key == "reconnected":
-            return {"down": "42 min", "down_minutes": 42}
+            return {"kind": "restored", "down": "42 min", "down_minutes": 42}
+        if key == ERROR_ROW:
+            return {"what": "Couldn't send 'Print started' to ntfy",
+                    "cause": "connection refused", "count": 3}
         if key == "updates":
             return {"count": 2, "updates": [
                 {"name": "klipper", "kind": "git_repo",
@@ -5034,6 +5097,8 @@ class PushNotifications:
         key: Optional[str] = None,
         sets: Optional[Dict[str, str]] = None,
         append: str = "",
+        skip: Optional["Destination"] = None,
+        default_priority: Optional[str] = None,
     ) -> bool:
         """Send one notification to each of its destinations; images are
         optional and never block it.
@@ -5066,6 +5131,12 @@ class PushNotifications:
         event = dict(event or {}, _at=time.time())
         await self._parity(key, title, body, event)
         image, dests = row
+        if skip is not None:
+            # (pushraker errors: not through the destination that failed)
+            dests = [d for d in dests if (d.channel, d.name, d.email) !=
+                     (skip.channel, skip.name, skip.email)]
+            if not dests:
+                return False
         # Take a place in each channel's queue now, before any waiting
         tickets = [self._reserve(d.channel, rid) for d in dests]
         try:
@@ -5079,6 +5150,9 @@ class PushNotifications:
             if append:
                 body = self._lines(body, append)
             sets = dict(sets, **given)
+            if default_priority and not sets.get("priority"):
+                # (its template's own priority wins)
+                sets["priority"] = default_priority
             # The status card (Discord, email): the text rendered again
             # with event.card, so it leaves out what the card shows; a
             # template can turn the card off ({% set card = false %})
@@ -5719,8 +5793,9 @@ class PushNotifications:
         result = {} if result is None else result
         shown_title = result.get("title", title)
         pictured = False
-        for attempt in range(attempts):
-            if attempt:
+        attempt, again, auth = 0, False, False
+        while attempt < attempts:
+            if attempt and not again:
                 await asyncio.sleep(SEND_RETRY_DELAYS[attempt - 1])
             await self._wait_network(what, shown_title)
             await t.gate.acquire(t.ticket)
@@ -5764,6 +5839,20 @@ class PushNotifications:
                 break
             cause = short_cause(self.apprise_log.take(dest.channel))
             result.update(cause=cause, attempts=attempts)
+            if cause.startswith(AUTH_CAUSES):
+                # A wrong password or token: retrying can't fix it
+                auth = True
+                result.update(attempts=attempt + 1)
+                logging.error("[pushraker] %s: %s, not retried", what, cause)
+                break
+            if not again and cause in UNREACHABLE_CAUSES and \
+                    not dest_is_local(dest) and \
+                    not await self.eventloop.run_in_thread(has_internet):
+                # No internet: this attempt again once it's back
+                again = await self._wait_internet(what)
+                if again:
+                    continue
+            again = False
             if attempt < attempts - 1:
                 self._console_join(
                     ("fail", shown_title, cause, attempt + 1, attempts,
@@ -5775,13 +5864,34 @@ class PushNotifications:
                     " without the image"
                     if attempt == attempts - 2 and path is not None
                     else "")
+            attempt += 1
         result.update(ok=bool(ok), picture=bool(ok) and pictured)
         if ok:
             logging.info("[pushraker] %s: sent", what)
         else:
-            logging.error("[pushraker] %s: send failed after %d "
-                          "attempts", what, attempts)
+            if not auth:
+                logging.error("[pushraker] %s: send failed after %d "
+                              "attempts", what, attempts)
+            if rid != ERROR_ROW:
+                self._pushraker_error(
+                    f"Couldn't send {shown_title!r} to "
+                    f"{dest.name or dest.channel}",
+                    result.get("cause") or "failed", dest)
         return bool(ok)
+
+    async def _wait_internet(self, what: str) -> bool:
+        """No internet: wait for it (NETWORK_WAIT at most). True once it's
+        back."""
+        logging.info("[pushraker] %s: no internet, waiting up to %ds",
+                     what, NETWORK_WAIT)
+        deadline = time.monotonic() + NETWORK_WAIT
+        while time.monotonic() < deadline:
+            await asyncio.sleep(INTERNET_POLL)
+            if await self.eventloop.run_in_thread(has_internet):
+                logging.info("[pushraker] %s: internet is back", what)
+                return True
+        logging.warning("[pushraker] %s: still no internet", what)
+        return False
 
     @staticmethod
     def _skip(what: str, why: str) -> None:
@@ -5979,6 +6089,8 @@ class PushNotifications:
         except jj.TemplateError as e:
             edited = d is None or (tpl["title"], tpl["contents"]) != d
             logging.warning("[pushraker] %s template: %s", key, e)
+            if key != ERROR_ROW:
+                self._pushraker_error(f"The {key} template", str(e))
             if not edited:
                 return title, body, {}
             if d is None:       # a custom notification: no default
@@ -8707,17 +8819,68 @@ class PushNotifications:
         return base + "live" if base and hasattr(client, "live") else ""
 
     async def _on_reconnected(self, seconds: float = 0., *_a: Any) -> None:
-        """Connection restored: the printer answers again after this
-        pushraker couldn't reach it for `seconds`; sent when that's at
-        least reconnect_minutes."""
+        """Connection lost / restored, restored: the printer answers again
+        after this pushraker couldn't reach it for `seconds`; sent when
+        that's at least reconnect_minutes (so Connection lost went)."""
+        lost = getattr(self, "_lost_task", None)
+        if lost is not None:
+            lost.cancel()
+            self._lost_task = None
         if "reconnected" not in self.rows or \
                 seconds < self.reconnect_minutes * 60:
             return
         down = format_duration(seconds)
         await self._send("reconnected", self._title("reconnected"),
                          f"Unreachable for {down}.",
-                         event={"down": down,
+                         event={"kind": "restored", "down": down,
                                 "down_minutes": int(seconds // 60)})
+
+    async def _on_connection_lost(self, *_a: Any) -> None:
+        """The printer stopped answering (standalone): Connection lost if
+        it still doesn't after reconnect_minutes."""
+        if getattr(self, "_lost_task", None) is None:
+            self._lost_task = asyncio.ensure_future(self._connection_lost())
+
+    async def _connection_lost(self) -> None:
+        wait = self.reconnect_minutes * 60
+        await asyncio.sleep(wait)
+        self._lost_task = None
+        if "reconnected" not in self.rows:
+            return
+        levels = list(PRIORITY_NAMES)
+        base = self.reconnected_priority if \
+            self.reconnected_priority in levels else "default"
+        up = levels[min(levels.index(base) + 1, len(levels) - 1)]
+        down = format_duration(wait)
+        await self._send("reconnected", self._title("reconnected_lost"),
+                         f"No answer for {down}.",
+                         event={"kind": "lost", "down": down,
+                                "down_minutes": int(wait // 60)},
+                         default_priority=up)
+
+    def _pushraker_error(self, what: str, cause: str,
+                         dest: Optional["Destination"] = None) -> None:
+        """pushraker errors: `what` failed, `cause` why. Through the
+        destinations other than `dest` (the one that failed); the same
+        error at most once in ERROR_EVERY, shared by every printer here."""
+        logging.error("[pushraker] pushraker error: %s: %s", what, cause)
+        if ERROR_ROW not in self.rows:
+            return
+        where = f"dest:{dest.channel}:{dest.name}" if dest is not None \
+            else what
+        now = time.monotonic()
+        seen = _ERRORS_SEEN.get((where, cause))
+        if seen is not None and now - seen[0] < ERROR_EVERY:
+            seen[1] += 1
+            return
+        count = int(seen[1]) + 1 if seen is not None else 1
+        _ERRORS_SEEN[(where, cause)] = [now, 0]
+        body = f"{what}: {cause}." + (
+            f"\n{count} times since the last report." if count > 1 else "")
+        asyncio.ensure_future(self._send(
+            ERROR_ROW, self._title(ERROR_ROW), body,
+            event={"what": what, "cause": cause, "count": count},
+            skip=dest))
 
     def _updates_load(self) -> List[str]:
         try:

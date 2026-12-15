@@ -133,14 +133,19 @@ ROWS = [
     # job, again after a pause
     ("driver_hot", "Driver running hot", "🌡️", True, "max", "snapshot",
      "fault", True),
+    # Standalone: the printer unreachable for at least reconnect_minutes
+    # (one priority step above the row's), and answering again after that
+    # (at the row's); off by default
+    ("reconnected", "Connection lost / restored", "🔗", False, "default",
+     None, "fault", False),
+    # pushraker's own errors (a destination that fails, a wrong password or
+    # token, a template that won't render): its text can't be edited
+    ("pushraker_error", "pushraker errors", "🛠️", True, "high", None,
+     "fault", True),
     # The printer: Klipper ready after the printer was switched on (once
     # per boot), and ready again after a Klipper restart (off by default:
     # every RESTART and FIRMWARE_RESTART sends it)
     ("printer_on", "Printer on", "🟢", False, "high", None, "printer", False),
-    # Standalone: the printer answering again after this pushraker couldn't
-    # reach it for at least reconnect_minutes (off by default)
-    ("reconnected", "Connection restored", "🔗", False, "default", None,
-     "printer", False),
     ("klipper_restart", "Klipper restarted", "🔄", False, "default", None,
      "printer", False),
     # Moonraker's update manager, checked at update_times on update_days:
@@ -150,6 +155,9 @@ ROWS = [
      False),
 ]
 ROW_IDS = [r[0] for r in ROWS]
+# Notifications whose text can't be edited (pushraker's own): the editor
+# shows it read-only, and edits are dropped
+LOCKED_ROWS = ("pushraker_error",)
 
 # Notification templates (templates/<key>.title.j2 and <key>.j2): key, the
 # row whose destinations it uses, its name on the page, the image it sends
@@ -200,8 +208,10 @@ TEMPLATES = [
      JOB_IMAGES),
     ("driver_hot", "driver_hot", "Driver running hot", "camera", JOB_IMAGES),
     ("printer_on", "printer_on", "Printer on", "none", ("none", "camera")),
-    ("reconnected", "reconnected", "Connection restored", "none",
+    ("reconnected", "reconnected", "Connection lost / restored", "none",
      ("none", "camera")),
+    ("pushraker_error", "pushraker_error", "pushraker errors", "none",
+     ("none",)),
     ("klipper_restart", "klipper_restart", "Klipper restarted", "none",
      ("none", "camera")),
     ("updates", "updates", "Software updates", "none", ("none",)),
@@ -1430,10 +1440,10 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         try:
             s["reconnect_minutes"] = int(data["reconnect_minutes"])
         except (TypeError, ValueError):
-            raise ConfigError("Connection restored: minutes must be a "
+            raise ConfigError("Connection lost / restored: minutes must be a "
                               "number", "reconnect_minutes")
     if not 1 <= s["reconnect_minutes"] <= 1440:
-        raise ConfigError("Connection restored: 1 to 1440 minutes",
+        raise ConfigError("Connection lost / restored: 1 to 1440 minutes",
                           "reconnect_minutes")
     if "dryer_humidity" in data:
         try:
@@ -1883,7 +1893,8 @@ def clean_templates(tpls: Dict[str, Any],
     from . import engine
     out: Dict[str, Any] = {}
     for key, t in (tpls or {}).items():
-        if key not in TEMPLATE or not isinstance(t, dict):
+        if key not in TEMPLATE or not isinstance(t, dict) or \
+                key in LOCKED_ROWS:
             continue
         d = template_default(key)
         kept: Dict[str, Any] = {}
@@ -1944,7 +1955,8 @@ def template(s: Dict[str, Any], key: str) -> Dict[str, Any]:
     """A notification's template as it stands: its edits over the
     default."""
     t = template_default(key)
-    t.update((s.get("templates") or {}).get(key) or {})
+    if key not in LOCKED_ROWS:
+        t.update((s.get("templates") or {}).get(key) or {})
     return t
 
 
@@ -3283,6 +3295,9 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
                 if rid in hook_on:
                     put(f"{name}_webhook", hook(kind, "macro"), wv)
             continue
+        if rid == "reconnected":
+            # Connection lost goes one step above this
+            out["reconnected_priority"] = s["rows"][rid]["priority"]
         if rid in push_on:
             prio = s["rows"][rid]["priority"]
             put(rid, push(rid, prio, kind), pv)

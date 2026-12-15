@@ -1130,7 +1130,27 @@ def run_button_tests():
              "a script address")):
         bad(dict(base, buttons=raw), "rejects " + what)
 
+
+def run_locked_rows_tests():
+    """pushraker errors: its text can't be edited; an edit is dropped."""
+    s = st.defaults("U1")
+    s["templates"] = {"pushraker_error": {"title": "x", "contents": "y"}}
+    d = st.template_default("pushraker_error")
+    check("pushraker errors: a saved edit is ignored",
+          st.template(s, "pushraker_error") == d)
+    check("...and dropped when the templates are cleaned",
+          "pushraker_error" not in st.clean_templates(s["templates"]))
+    check("...on by default, push and email, in Faults",
+          s["rows"]["pushraker_error"]["enabled"]
+          and s["rows"]["pushraker_error"]["email"]
+          and dict((r[0], r[6]) for r in st.ROWS)["pushraker_error"]
+          == "fault")
+    check("Connection lost / restored is in Faults now",
+          dict((r[0], r[6]) for r in st.ROWS)["reconnected"] == "fault")
+
+
 if __name__ == "__main__":
+    run_locked_rows_tests()
     run_routing_tests()
     run_backup_model_tests()
     run_restore_notes_tests()

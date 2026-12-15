@@ -1,2 +1,6 @@
-{# event.down: how long the printer was unreachable ("42 min"); event.down_minutes the same in whole minutes #}
+{# event.kind: lost (no answer for event.down), or restored (it answers again after event.down); event.down_minutes the same in whole minutes. Lost goes out one priority step above this notification's (restored: at it) #}
+{% if event.kind == "lost" %}
+No answer for {{ event.down }}.
+{% else %}
 Unreachable for {{ event.down }}.
+{% endif %}
