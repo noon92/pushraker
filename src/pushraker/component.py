@@ -1212,6 +1212,9 @@ class PushNotifications:
         # "moonraker": none, a plain Klipper printer
         self._harness = str(app_args.get("pushraker_harness")
                             or config.get("harness", "") or "").strip()
+        # Given by the install (moonraker.conf, or standalone's add): the
+        # printer is chosen
+        self._config_harness = self._harness
         if not self._on_printer:
             # This machine's uptime and boot aren't the printer's: the
             # host asks the printer (harnesses/moonraker/shim.py)
@@ -1238,6 +1241,10 @@ class PushNotifications:
                     self._harness = f.read().strip()
             except OSError:
                 pass
+        # The harness Klipper's objects point to, from the catalogue alone
+        # (nothing downloaded): shown on the Printer page before the user
+        # has chosen
+        self._detected = ""
         # Debug logging (pushraker.debuglog): on a printer, pushraker.log
         # in Moonraker's logs folder (in every diagnostics download), and
         # the choice kept here; standalone, the host set both up
@@ -1306,6 +1313,11 @@ class PushNotifications:
                 name=config.get("name", "Printer"),
                 shared=cfgmod.DestinationStore(shared_dir)
                 if shared_dir else None)
+        # Settings from before this start (an upgrade, not a fresh
+        # install): its printer counts as chosen, Detect automatically, as
+        # the version it had came with its printer's support built in
+        self._prior_settings = self.store is not None and os.path.exists(
+            self.store.settings_path)
         self._apply_options(self._legacy_options(config) if legacy else {})
         self._init_state()
         compat.register_job_events(self.server, self._on_job_event)
@@ -2898,13 +2910,24 @@ class PushNotifications:
                     raise
         return notes
 
+    def _printer_chosen(self) -> bool:
+        """Its printer chosen: standalone (added by the user), a harness
+        set in moonraker.conf, firmware that brings pushraker, settings
+        from before (an upgrade), or saved on Pushraker › Printer."""
+        return (not self._on_printer or bool(self._config_harness)
+                or selfupdate.method() == "firmware"
+                or getattr(self, "_prior_settings", False)
+                or os.path.exists(self._printer_set_path))
+
     def _printer_view(self) -> Dict[str, Any]:
         """What the Printer screen shows: the printer as detected, the
         harness chosen, and every harness one can choose instead."""
-        key = str(getattr(self.printer, "key", "") or "")
-        man = extensions.REGISTRY.manifest(key) or {} \
-            if key not in printers.NO_HARNESS else {}
+        chosen = self._printer_chosen()
+        key = str(getattr(self.printer, "key", "") or "") if chosen \
+            else self._detected
         reg = extensions.REGISTRY
+        man = (reg.manifest(key) or reg.catalog.get(key) or {}) \
+            if key and key not in printers.NO_HARNESS else {}
         # The harnesses for this printer's connector (Klipper's, for now),
         # official and third-party (added from Plugins), by name
         conn = CONNECTOR
@@ -2921,9 +2944,7 @@ class PushNotifications:
         return {
             # Shown once, on a printer install's first launch; not with
             # firmware that brings pushraker (paxx's: always that printer)
-            "needed": self._on_printer
-            and selfupdate.method() != "firmware"
-            and not os.path.exists(self._printer_set_path),
+            "needed": not chosen,
             "detected": {"id": key, "name": man.get("name") or "",
                          "model": self.printer.model(self._hostname),
                          "generic": not man or man.get("connector") == key},
@@ -2934,16 +2955,9 @@ class PushNotifications:
         """On the printer, Pushraker › Printer: the printer as detected and
         the harnesses (GET); the harness chosen ("" to detect it,
         "moonraker" for none), kept here and used at once (POST, on Save &
-        Apply); seen: shown on the first launch (POST)."""
+        Apply)."""
         if not self._on_printer:
             raise self.server.error("Standalone: Add a printer instead", 400)
-        if web_request.get_action() == "POST" and \
-                web_request.get_args().get("seen"):
-            # Shown on the first launch: not again
-            os.makedirs(os.path.dirname(self._printer_set_path), exist_ok=True)
-            with open(self._printer_set_path, "w", encoding="utf-8") as f:
-                f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
-            return self._printer_view()
         if web_request.get_action() == "POST":
             harness = str(web_request.get_args().get("harness") or "").strip()
             known = {h["id"] for h in self._printer_view()["harnesses"]}
@@ -2954,11 +2968,10 @@ class PushNotifications:
                 f.write(harness + "\n")
             with open(self._printer_set_path, "w", encoding="utf-8") as f:
                 f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
-            if harness != self._harness:
-                self._harness = harness
-                # The harness downloaded if needed, and the printer picked
-                # again with it
-                await self._on_klippy_ready()
+            # Chosen with Save & Apply: the harness downloaded now (the
+            # user's consent) if needed, and the printer picked again
+            self._harness = harness
+            await self._on_klippy_ready()
         return self._printer_view()
 
     async def _ep_agree(self, web_request: Any) -> Dict[str, Any]:
@@ -7925,8 +7938,15 @@ class PushNotifications:
             objs = []
         # The harness and plugins this printer needs (downloaded once, at
         # this version: pushraker.extensions), then which printer it is
+        # On a printer install, until its printer is chosen (Pushraker ›
+        # Printer, Save & Apply): nothing downloaded; a plain Klipper
+        # printer, and the harness that would match only named
+        chosen = self._printer_chosen()
+        self._detected = next((i for i in extensions.REGISTRY.wanted(
+            objs, self._on_printer) if extensions.REGISTRY.catalog[i].get(
+                "kind") == "harness"), "")
         try:
-            plain = self._harness in printers.NO_HARNESS
+            plain = self._harness in printers.NO_HARNESS or not chosen
             extra = [self._harness] if self._harness and not plain else []
             await self.eventloop.run_in_thread(functools.partial(
                 extensions.REGISTRY.ensure, objs, self._on_printer, None,
@@ -7941,7 +7961,8 @@ class PushNotifications:
         except Exception as e:
             logging.error("[pushraker] harnesses and plugins: %s", e)
         self.printer = printers.detect(objs, self._on_printer,
-                                       self._harness)
+                                       self._harness if chosen
+                                       else "moonraker")
         if not self._on_printer:
             self.printer.remote_host = self._host
         if not self._ext_retrying and extensions.REGISTRY.missing(

@@ -64,6 +64,19 @@ def check(name, ok, detail=""):
 # ---- stand-in Moonraker ----------------------------------------------------
 
 WORK = tempfile.mkdtemp(prefix="notifications_test_")
+
+
+def printer_chosen(data=None):
+    """As after Pushraker › Printer's Save & Apply: the tests' printer
+    installs have their printer chosen (a fresh install, before that,
+    downloads no harness: tested on its own)."""
+    d = os.path.join(data or os.path.join(WORK, "data"), "pushraker")
+    os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, "printer_set"), "w").close()
+
+
+printer_chosen()
+printer_chosen(os.path.join(WORK, "olddata"))
 PKG = os.path.join(WORK, "moonraker")
 os.makedirs(os.path.join(PKG, "components"))
 open(os.path.join(PKG, "__init__.py"), "w").close()
@@ -2223,29 +2236,29 @@ async def test_file_mode():
           and c.rows == {} and c.store is not None)
     STATE["print_stats"] = ps("standby")
     await server.handlers["server:klippy_ready"]()
-    # Pushraker › Printer, on the printer: what was detected, the
-    # harnesses on offer; the choice kept; opened once on first launch
+    # Pushraker › Printer, on a fresh printer install: nothing downloaded
+    # and a plain Klipper printer until the user saves a printer there; the
+    # harness that would match only named (from the catalogue)
     for f in (c._printer_set_path, c._harness_path):
         if os.path.exists(f):
             os.remove(f)
+    c._prior_settings = False
+    await server.handlers["server:klippy_ready"]()
     v = await c._ep_printer(WebRequest("GET", {}))
-    check("Printer page: opened on a first launch, with the detected "
-          "printer and harnesses to choose from",
-          v["needed"] and "snapmaker_u1" in {h["id"] for h in v["harnesses"]}
-          and "moonraker" not in {h["id"] for h in v["harnesses"]}
-          and v["detected"]["id"], v)
-    v = await c._ep_printer(WebRequest("POST", {"seen": True}))
-    check("Printer page: once seen, not opened again; nothing changed",
-          not v["needed"] and v["harness"] == "" and not os.path.exists(
-              c._harness_path), v)
-    os.remove(c._printer_set_path)
+    check("Printer page, fresh install: needed, the U1 named from the "
+          "catalogue, running as a plain Klipper printer meanwhile",
+          v["needed"] and v["detected"]["id"] == "snapmaker_u1"
+          and not v["detected"]["generic"]
+          and c.printer.key in ("moonraker", "generic")
+          and "snapmaker_u1" in {h["id"] for h in v["harnesses"]}
+          and "moonraker" not in {h["id"] for h in v["harnesses"]}, v)
     v = await c._ep_printer(WebRequest("POST", {"harness": "moonraker"}))
     with open(c._harness_path) as f:
         kept = f.read().strip()
-    check("Printer page: the choice used at once, kept, not shown again",
-          not v["needed"] and v["harness"] == "moonraker"
-          and kept == "moonraker" and c.printer.key in ("moonraker", "generic"),
-          (v, kept))
+    check("Printer page: a choice saved is used at once, kept, and the "
+          "page no longer needed", not v["needed"]
+          and v["harness"] == "moonraker" and kept == "moonraker"
+          and c.printer.key in ("moonraker", "generic"), (v, kept))
     try:
         await c._ep_printer(WebRequest("POST", {"harness": "nonsense"}))
         bad = None
@@ -2253,10 +2266,16 @@ async def test_file_mode():
         bad = str(e)
     check("Printer page: an unknown harness refused", bool(bad), bad)
     v = await c._ep_printer(WebRequest("POST", {"harness": ""}))
-    check("Printer page: Detect automatically again",
+    check("Printer page: Detect automatically saved: the U1's harness used",
           v["harness"] == "" and c.printer.key == "snapmaker_u1", v)
-    os.remove(c._printer_set_path)
     os.remove(c._harness_path)
+    os.remove(c._printer_set_path)
+    c._prior_settings = True
+    check("an upgrade (settings from before): counted as chosen, Detect "
+          "automatically", not (await c._ep_printer(WebRequest("GET", {})))[
+              "needed"])
+    c._prior_settings = False
+    printer_chosen()
     r = await c._ep_extensions(WebRequest("GET", {}))
     check("extensions endpoint: on the printer, every official one listed",
           r["mode"] == "printer" and {"snapmaker_u1", "afc"} <= {
