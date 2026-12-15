@@ -215,6 +215,13 @@ class Printer:
                 "slot_empty" not in self.rows_unavailable:
             self.rows_unavailable = tuple(self.rows_unavailable) + (
                 "slot_empty",)
+        # Filament change started / complete: an MMU plugin that reports
+        # them (Happy Hare)
+        if not any(getattr(m, "FILAMENT_CHANGES", False)
+                   for m in self.mmu_mods) and \
+                "mmu_change" not in self.rows_unavailable:
+            self.rows_unavailable = tuple(self.rows_unavailable) + (
+                "mmu_change",)
         # A filament dryer (pushraker.dryers): its rows only with one
         if not dryers.find(self.objects):
             self.rows_unavailable = tuple(self.rows_unavailable) + tuple(

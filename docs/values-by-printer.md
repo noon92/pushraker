@@ -25,6 +25,7 @@ Which notifications a printer can send, and which template values have data on i
 | Manual calibrations (`calibration`) | ✅ | ❌ | ❌ |
 | Incoming (external) notifications (`macro`) | ✅ | ✅ | ✅ |
 | Filament loaded / unloaded (`filament_change`) | ✅ | ❌ | ❌ |
+| Filament change started / complete (`mmu_change`) | ❌ | ❌ | ❌ |
 | Not enough filament (`filament_short`) | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |
 | Spool running low (`filament_low`) | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |
 | Switched to backup spool (`spool_switch`) | ✅ | ❌ | ❌ |

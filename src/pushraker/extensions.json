@@ -242,10 +242,13 @@
   },
   {
    "connector": "moonraker",
-   "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare).",
+   "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare). Seen only on a Q2 running mainline Klipper with Happy Hare driving the Box; a stock Q2 (Qidi's own Box handling) is untested.",
+   "experimental": [
+    "Qidi Q2"
+   ],
    "files": {
     "__init__.py": "a3b2ec8062e5e06a2c262a58da04a3f00310a64eb262a5cae63bcf4b633f8309",
-    "harness.json": "dd97434b431225b0a84b8ab608f229b7fea85205a83e60e850983fd8d0b3551c"
+    "harness.json": "430a6752006a943d354bc9df0d9fe0b8304a3b44afc92899d5a7bf96c372afc0"
    },
    "id": "qidi",
    "kind": "harness",
@@ -261,8 +264,8 @@
    ],
    "name": "Qidi Q2",
    "rows": [],
-   "size": 1299,
-   "version": "1.0.0"
+   "size": 1464,
+   "version": "1.1.0"
   },
   {
    "connector": "moonraker",
@@ -366,8 +369,8 @@
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "docs": "plugins.md#happy-hare",
    "files": {
-    "__init__.py": "aaff3a7a18626b4a816c452753aab4e1e08ddd9fe3dddb34f9dc28bc3a04c1b7",
-    "plugin.json": "918d215a204c02f1323a6cc310a34d4438a447b1fd2911639ff47f80fbd0eb92"
+    "__init__.py": "7f22ca4de2bf36a61760c7bf49925c002afa0b10a5d35ced6a1077c7732ae449",
+    "plugin.json": "24ac3af2053db4443b189beb665572e226f8241f7d5bbcabe766a8d4f21aa114"
    },
    "id": "happy_hare",
    "kind": "plugin",
@@ -379,9 +382,9 @@
    },
    "name": "Happy Hare",
    "rows": [],
-   "size": 7319,
+   "size": 9493,
    "url": "https://github.com/moggieuk/Happy-Hare",
-   "version": "1.0.0"
+   "version": "1.1.0"
   },
   {
    "description": "pushraker's settings on the printer's screen, for printers with HelixScreen.",
