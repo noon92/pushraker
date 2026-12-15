@@ -91,6 +91,11 @@ ROWS = [
     # outside a print job
     ("filament_change", "Filament loaded / unloaded", "🧵", False, "low",
      "spool", "filament", False),
+    # An MMU's filament change during a print job (Happy Hare): started
+    # and complete, one notification (event.kind); off by default, a
+    # multi-colour print has many
+    ("mmu_change", "Filament change started / complete", "🔀", False,
+     "low", None, "filament", False),
     # Need the Spoolman integration
     ("filament_short", "Not enough filament", "🧵", True, "high", "spool",
      "spoolman", True),
@@ -189,6 +194,8 @@ TEMPLATES = [
     ("macro", "macro", "Incoming (external) notifications", "camera", JOB_IMAGES),
     ("filament_change", "filament_change", "Filament loaded / unloaded",
      "graphic", ("none", "camera", "graphic")),
+    ("mmu_change", "mmu_change", "Filament change started / complete",
+     "none", ("none", "camera")),
     ("chamber_waiting", "chamber_waiting", "Waiting for chamber temperature",
      "camera", JOB_IMAGES),
     ("chamber_reached", "chamber_reached", "Reached chamber temperature",

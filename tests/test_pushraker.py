@@ -458,6 +458,23 @@ async def test_order_and_priority():
           sent[:2] == ["⚠️ U1 Error: fault", "⏳ U1 25%"], sent)
 
 
+async def test_failing_destination_holds_nothing():
+    print("A failing destination doesn't hold up the others' next sends")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    hook = FakeService(log, "webhook", fail=99)
+    server, c = make({}, {"macro_default": [("ntfy", ntfy, False),
+                                            ("webhook", hook, False)]})
+    for n in (1, 2, 3):
+        c._spawn(c._send_unchecked("macro_default", f"#{n}", "x"))
+    await asyncio.sleep(0.3)
+    sent = [e["title"] for e in log if e["channel"] == "ntfy" and e["ok"]]
+    check("ntfy sends #1, #2, #3 at once while the webhook still retries #1",
+          sent == ["#1", "#2", "#3"], sent)
+    await asyncio.sleep(1.2)
+
+
 async def test_expiry_and_independence():
     print("Expiry, retries, independent services")
     reset_world()
@@ -5149,6 +5166,93 @@ async def test_console():
         "server not found", "could not connect"])
 
 
+async def test_hh_changes():
+    print("Happy Hare: filament change started / complete, loads")
+    reset_world()
+    STATE.pop("print_task_config", None)
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    # As the Qidi Q2 recording had it (Dec 2026): QIDI-0, T3 in gate 3
+    STATE["mmu"] = {"gate": 3, "tool": 3, "next_tool": -1, "num_gates": 4,
+                    "operation": "", "filament": "Loaded",
+                    "num_toolchanges": 1, "print_state": "printing",
+                    "ttg_map": [0, 1, 2, 3],
+                    "slicer_tool_map": {"total_toolchanges": 8},
+                    "gate_status": [0, 2, 2, 1],
+                    "gate_material": ["", "PETG", "TPU", "TPU"],
+                    "gate_color": ["", "ffffff", "ffffff", "000000"],
+                    "gate_vendor": ["", "Sunlu", "Imea", "Hobby Lobby"],
+                    "gate_filament_name": ["", "PETG", "TPU White",
+                                           "95A TPU"],
+                    "gate_spool_id": [-1, 20, 24, 1],
+                    "gate_remaining_weight": [-1, 900, 450, 300],
+                    "gate_initial_weight": [-1, 1000, 1000, 1000]}
+    STATE["mmu_machine"] = {"num_units": 1, "unit_0": {
+        "name": "unit0", "display_name": "QIDI-0", "vendor": "QIDI",
+        "num_gates": 4, "first_gate": 0}}
+    server, c = make({}, {"mmu_change": [("ntfy", ntfy, False)],
+                          "filament_change": [("ntfy", ntfy, False)]})
+    await server.handlers["server:klippy_ready"]()
+    await start_job(server)
+    await asyncio.sleep(0.2)
+    check("Happy Hare reports filament changes: the row is offered",
+          "mmu_change" not in c.printer.rows_unavailable,
+          c.printer.rows_unavailable)
+    log.clear()
+
+    async def mmu(**kw):
+        await c._on_status_update({"mmu": kw}, 0)
+        await asyncio.sleep(0.05)
+    # The recorded sequence, field by field
+    await mmu(next_tool=2, operation="toolchange")
+    await mmu(action="Unloading")
+    await mmu(filament="Unknown")
+    await mmu(filament="Unloaded", gate_status=[0, 2, 2, 2])
+    await mmu(gate=2, tool=2, action="Loading")
+    await mmu(filament="Unknown")
+    await mmu(filament="Loaded", action="Purging")
+    await mmu(next_tool=-1, num_toolchanges=2, operation="")
+    await asyncio.sleep(0.3)
+    got = [(e["title"], e["body"]) for e in log]
+    check("started, then complete; no loaded / unloaded during the job",
+          len(got) == 2
+          and got[0] == ("🔀 U1 filament change T3 → T2",
+                         "QIDI-0 slot 4 (95A TPU) → QIDI-0 slot 3 "
+                         "(TPU White).\nChange 2 of 8.")
+          and got[1][0] == "🔀 U1 filament change done: T2"
+          and got[1][1].startswith("Now QIDI-0 slot 3: TPU White. Took ")
+          and got[1][1].endswith("Change 2 of 8."), got)
+
+    # An MMU pause in the middle: no "complete" (the pause says why)
+    log.clear()
+    await mmu(next_tool=3, operation="toolchange")
+    await mmu(next_tool=-1, num_toolchanges=3, operation="pause",
+              print_state="pause_locked")
+    await asyncio.sleep(0.3)
+    check("a filament change that ends in an MMU pause: started only",
+          [e["title"] for e in log] == ["🔀 U1 filament change T2 → T3"],
+          [e["title"] for e in log])
+
+    # Outside a print job: an unload, then a load
+    log.clear()
+    await mmu(operation="", print_state="ready")
+    STATE["print_stats"] = ps("standby")
+    await c._on_status_update({"print_stats": {"state": "standby"}}, 0)
+    c._job_active = False
+    await mmu(filament="Unknown")
+    await mmu(filament="Unloaded")
+    await mmu(gate=1, filament="Unknown")
+    await mmu(filament="Loaded")
+    await asyncio.sleep(0.3)
+    got = [(e["title"], e["body"]) for e in log]
+    check("outside a print job: unloaded (the slot it came from), then "
+          "loaded (the new slot, its spool)",
+          got == [("🧵 U1 filament unloaded",
+                   "QIDI-0 slot 3: TPU White\n450/1000 g left"),
+                  ("🧵 U1 filament loaded",
+                   "QIDI-0 slot 2: PETG\n900/1000 g left")], got)
+
+
 async def test_afc():
     print("AFC: loaded / unloaded, backup lane")
     reset_world()
@@ -6394,6 +6498,19 @@ async def test_dave_printers():
           and n4.chamber_heaters() == []
           and gen.chamber_heaters() == ["heater_generic heater_bed_outer"],
           (n4.key, n4.chamber_heaters()))
+    q2 = pn.printers.detect(fx("qidi-q2-happy-hare"))
+    check("Qidi Q2 (its real object list): the Q2 harness, the chamber "
+          "heater only (not the Box's dryer), no runout sensors (the Box's "
+          "gate, exit and tension sensors aren't), Filament change started "
+          "/ complete offered (Happy Hare)", q2.key == "qidi"
+          and q2.chamber_heaters() == ["heater_generic chamber"]
+          and q2.runout_sensors() == []
+          and "mmu_change" not in q2.rows_unavailable,
+          (q2.key, q2.chamber_heaters(), q2.runout_sensors()))
+    check("...a printer without an MMU plugin: Filament change started / "
+          "complete not offered",
+          "mmu_change" in pn.printers.detect(
+              fx("flsun-t1-pro")).rows_unavailable)
     t1 = pn.printers.detect(fx("flsun-t1-pro"))
     check("FLSUN T1: the A, B and C towers' drivers for Driver running "
           "hot", t1.drivers == {"tmc5160 stepper_a": "A",
@@ -8240,8 +8357,10 @@ async def test_software_updates():
 
 
 async def run_component_tests():
-    for t in (test_order_and_priority, test_expiry_and_independence,
+    for t in (test_order_and_priority, test_failing_destination_holds_nothing,
+              test_expiry_and_independence,
               test_rate_limit, test_reconnected, test_send_errors,
+              test_hh_changes,
               test_fault_dedup,
               test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,

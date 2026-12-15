@@ -31,7 +31,9 @@ Lanes are named as in your AFC config (`mmu.afc.*`).
 
 MMUs run by [Happy Hare ↗](https://github.com/moggieuk/Happy-Hare):
 the Qidi Box, ERCF, Tradrack and others. Their slots (`mmu.happy_hare.*`),
-and the dryer in units that have one: drying done, humidity high.
+the dryer in units that have one (drying done, humidity high), filament
+changes during a print (**Filament change started / complete**), and
+loads and unloads outside one (**Filament loaded / unloaded**).
 
 ## Flashforge VDS
 

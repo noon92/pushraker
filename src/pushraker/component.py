@@ -153,7 +153,7 @@ ROW_IDS = (
     "complete", "cancelled", "bed_cooled",
     "calibration",
     "chamber_waiting", "chamber_reached", "chamber_fault",
-    "filament_change",
+    "filament_change", "mmu_change",
     "macro_min", "macro_low", "macro_default", "macro_high", "macro_max",
     "error", "warning", "shutdown", "power_loss", "driver_hot",
     "filament_short", "filament_low", "spool_switch", "slot_empty",
@@ -260,6 +260,8 @@ TITLES = {
     "updates": "⬆️ {name} software updates",
     "bed_cooled": "🛏️ {name} bed cooled to {limit} °C",
     "filament_loaded": "🧵 {name} filament loaded",
+    "mmu_change_started": "🔀 {name} filament change {frm} → {to}",
+    "mmu_change_done": "🔀 {name} filament change done: {to}",
     "filament_loaded_unknown": "🧵 {name} unknown spool loaded",
     "filament_unloaded": "🧵 {name} filament unloaded",
     "filament_short": "🧵 {name} not enough filament",
@@ -577,7 +579,8 @@ URGENT_ROWS = ("error", "warning", "shutdown", "power_loss",
 EXPIRING_ROWS = ("started", "preprint_done", "layer_started", "first_layer",
                  "progress_25",
                  "progress_50", "progress_75", "object_complete",
-                 "chamber_waiting", "chamber_reached", "filament_change")
+                 "chamber_waiting", "chamber_reached", "filament_change",
+                 "mmu_change")
 STATUS_EXPIRY = 300.
 # Spoolman usage counts as tracked once spools lost this much; if nothing
 # was used by this far into the file, it isn't tracked and the filament
@@ -4578,6 +4581,13 @@ class PushNotifications:
                                        "Black)", "slot": "ACE 1 slot 4",
                               "name": "Elegoo PETG HF Black"}],
                     "quad_replenish": {"on": True, "where": "ACE 1"}}
+        if key == "mmu_change":
+            # (a Qidi Q2's, as it printed: Happy Hare, the Qidi Box)
+            return {"kind": "complete", "from_tool": "T3", "to_tool": "T2",
+                    "from": {"label": "QIDI-0 slot 4", "name": "95A TPU"},
+                    "to": {"label": "QIDI-0 slot 3", "name": "TPU White"},
+                    "number": 3, "total": 8, "seconds": 134,
+                    "duration": "2m"}
         return {}
 
     def _sample_rows(self, key: str) -> List[Dict[str, Any]]:
@@ -5272,12 +5282,21 @@ class PushNotifications:
                 attach = self._thumbnail(filename)
             named = self._named_copy(attach, title, filename)
             report: List[Dict[str, Any]] = []
+
+            async def one(d: Destination, t: Ticket, msg: Tuple[str, str, Any],
+                          c: Optional[Dict[str, Any]]) -> bool:
+                # Its place in this destination's order is given up as soon
+                # as this destination is done: one that is still retrying
+                # elsewhere never holds it up
+                try:
+                    return await self._deliver(rid, d, t, [msg], report, c)
+                finally:
+                    await t.gate.done(t.ticket)
             try:
                 results = self._outcomes(rid, dests, await asyncio.gather(*(
-                    self._deliver(rid, d, t, [(ctitle, cbody, named)], report,
-                                  card)
+                    one(d, t, (ctitle, cbody, named), card)
                     if card and self._takes_card(d) else
-                    self._deliver(rid, d, t, [(title, body, named)], report)
+                    one(d, t, (title, body, named), None)
                     for d, t in zip(dests, tickets)), return_exceptions=True))
                 self._mark_sent(rid, event["_at"], all(results))
                 self._console_report(report)
@@ -7869,6 +7888,12 @@ class PushNotifications:
         self._runout_state, self._runout_at = {}, {}
         self._afc_on = "AFC" in objs
         self._hh_on = "mmu" in objs
+        # Happy Hare's filament changes and loads (_track_hh): what it was
+        # at the last update, and the change under way
+        self._hh_op: Optional[str] = None
+        self._hh_fil: Optional[str] = None
+        self._hh_gate: Optional[int] = None
+        self._hh_change: Optional[Dict[str, Any]] = None
         # AFC lanes (plugins/afc): subscribed through the printer's
         # status_fields
         self._afc_lanes = list(self.printer.afc_lanes)
@@ -7942,6 +7967,16 @@ class PushNotifications:
         self._ace_src = self._ace_sources()
         if self.printer.afc:
             self.printer.afc.seed(self._status)
+        if self._hh_mod() is not None:
+            # Happy Hare as it is now: what later updates are compared with
+            m = self._status.get("mmu") or {}
+            self._hh_op = str(m.get("operation") or "")
+            self._hh_fil = str(m.get("filament") or "")
+            try:
+                g = int(m.get("gate"))
+            except (TypeError, ValueError):
+                g = -1
+            self._hh_gate = g if g >= 0 else None
         self._exist_seen = None
         self._exist_gen += 1
         self._track_filament_change()
@@ -8175,6 +8210,8 @@ class PushNotifications:
         if self.printer.afc and (self.printer.afc_mod.OBJECT in data or any(
                 o in data for o in self._afc_lanes)):
             self._track_afc()
+        if "mmu" in data and self._hh_mod() is not None:
+            self._track_hh()
         for w in self._dryers:
             if any(o in data for o in dryers.subscriptions(w.adapter)):
                 self._track_dryer(w)
@@ -10549,6 +10586,152 @@ class PushNotifications:
             elif not busy and "filament_change" in self.rows and \
                     kind in self.filament_change_events:
                 self._spawn(self._afc_change_alert(obj, kind == "loaded"))
+
+    # ---- Happy Hare: filament changes, loads and unloads ------------------
+
+    def _hh_mod(self) -> Any:
+        """Happy Hare's plugin, when it reports filament changes here."""
+        return next((m for m in getattr(self.printer, "mmu_mods", [])
+                     if getattr(m, "MMU_TYPE", "") == "happy_hare"
+                     and getattr(m, "FILAMENT_CHANGES", False)), None)
+
+    def _hh_slot(self, gate: Any) -> Dict[str, Any]:
+        """A gate as the slot it is: event.mmu (its unit, the slot), and its
+        label and filament for the text."""
+        hh = self._hh_mod()
+        where = hh.gate_slot(self._status, gate) if hh else None
+        ev = mmumod.find(self._mmu_units(), "happy_hare", where[0],
+                         where[1]) if where else None
+        sl = (ev or {}).get("slot") or {}
+        return {"mmu": ev, "label": sl.get("label") or (
+                    f"gate {int(gate) + 1}" if isinstance(gate, int)
+                    and gate >= 0 else "?"),
+                "name": sl.get("name") or "", "slot": sl}
+
+    def _track_hh(self) -> None:
+        """Happy Hare's mmu object changed (the sequence: plugins/
+        happy_hare): a filament change starting or done during a print
+        job (Filament change started / complete), or filament loaded or
+        unloaded outside one (Filament loaded / unloaded)."""
+        hh = self._hh_mod()
+        m = self._status.get("mmu") or {}
+        op, fil = str(m.get("operation") or ""), str(m.get("filament") or "")
+        prev_op, prev_fil = self._hh_op, self._hh_fil
+        self._hh_op, self._hh_fil = op, fil
+        try:
+            gate = int(m.get("gate"))
+        except (TypeError, ValueError):
+            gate = -1
+        if fil == "Loaded" and gate >= 0:
+            last_gate = gate
+        else:
+            last_gate = self._hh_gate
+        if prev_op is None:
+            # The first look: nothing to compare with
+            self._hh_gate = last_gate
+            return
+        if op == "toolchange" and prev_op != "toolchange":
+            to_gate = hh.tool_gate(self._status, m.get("next_tool"))
+            self._hh_change = {"at": time.monotonic(), "from_tool":
+                               m.get("tool"), "to_tool": m.get("next_tool"),
+                               "from_gate": gate if gate >= 0
+                               else self._hh_gate, "to_gate": to_gate}
+            if self._job_active and "mmu_change" in self.rows:
+                self._spawn(self._hh_change_alert("started",
+                                                  dict(self._hh_change)))
+        elif prev_op == "toolchange" and op != "toolchange":
+            ch, self._hh_change = self._hh_change, None
+            # Done ("" again); an MMU pause ("pause") says why itself
+            if op == "" and ch and self._job_active and \
+                    "mmu_change" in self.rows:
+                ch["to_gate"] = gate if gate >= 0 else ch.get("to_gate")
+                self._spawn(self._hh_change_alert("complete", ch))
+        state = self._status["print_stats"].get("state")
+        busy = self._job_active or state in ("printing", "paused") or \
+            op == "toolchange"
+        if fil != prev_fil and fil in ("Loaded", "Unloaded") and \
+                prev_fil and not busy and "filament_change" in self.rows:
+            now = fil == "Loaded"
+            if ("loaded" if now else "unloaded") in \
+                    self.filament_change_events:
+                self._spawn(self._hh_load_alert(
+                    gate if now else self._hh_gate, now))
+        self._hh_gate = last_gate
+
+    async def _hh_change_alert(self, kind: str, ch: Dict[str, Any]) -> None:
+        hh = self._hh_mod()
+        m = self._status.get("mmu") or {}
+
+        def tool(t: Any) -> str:
+            try:
+                return f"T{int(t)}" if int(t) >= 0 else "?"
+            except (TypeError, ValueError):
+                return "?"
+        frm, to = self._hh_slot(ch.get("from_gate")), \
+            self._hh_slot(ch.get("to_gate"))
+        try:
+            number = int(m.get("num_toolchanges") or 0)
+        except (TypeError, ValueError):
+            number = 0
+        if kind == "started":
+            number += 1
+        seconds = time.monotonic() - ch["at"]
+        total = hh.change_total(self._status) if hh else None
+        ft, tt = tool(ch.get("from_tool")), tool(ch.get("to_tool"))
+        side = lambda s: s["label"] + (f" ({s['name']})" if s["name"] else "")
+        if kind == "started":
+            title = self._title("mmu_change_started", frm=ft, to=tt)
+            body = f"{side(frm)} → {side(to)}."
+        else:
+            title = self._title("mmu_change_done", to=tt)
+            body = (f"Now {to['label']}" + (f": {to['name']}" if to["name"]
+                                            else "") +
+                    f". Took {format_duration(seconds)}.")
+        if total:
+            body = self._lines(body, f"Change {number} of {total}.")
+        await self._send("mmu_change", title, body, event={
+            "kind": kind, "from_tool": ft, "to_tool": tt,
+            "from": {"label": frm["label"], "name": frm["name"] or None},
+            "to": {"label": to["label"], "name": to["name"] or None},
+            "mmu": to["mmu"], "number": number, "total": total,
+            "seconds": int(seconds) if kind == "complete" else None,
+            "duration": format_duration(seconds)
+            if kind == "complete" else None})
+
+    async def _hh_load_alert(self, gate: Optional[int], now: bool) -> None:
+        sl = self._hh_slot(gate)
+        slot = sl["slot"]
+        name = sl["name"]
+        remaining = slot.get("grams_left")
+        m = self._status.get("mmu") or {}
+        try:
+            full = float(m.get("gate_initial_weight")[int(gate)])
+            full = full if full > 0 else None
+        except (TypeError, ValueError, IndexError, KeyError):
+            full = None
+        colour = images.parse_hex(slot.get("color")) \
+            if images is not None and slot.get("color") else None
+        title = self._title(
+            "filament_unloaded" if not now else
+            "filament_loaded" if name else "filament_loaded_unknown")
+        left = ""
+        if remaining:
+            left = f"{remaining:.0f}/{full:.0f} g left" if full \
+                else f"{remaining:.0f} g left"
+        body = self._lines(f"{sl['label']}: {name}" if name else sl["label"],
+                           left)
+        row = dict(toolhead=sl["label"], word="", needs="",
+                   status=self._loaded_status(remaining, full),
+                   remaining=remaining, full=full, colour=colour, name=name)
+        await self._send_parts(
+            "filament_change", [(title, body, [row])],
+            event={"loaded": now, "extruder": self._ext_name(0),
+                   "lane": {"label": sl["label"], "name": None},
+                   "mmu": sl["mmu"],
+                   "filament": {"name": name or None,
+                                "grams_left": remaining or None,
+                                "grams_full": full,
+                                "spool_id": slot.get("spool_id")}})
 
     def _afc_mmu(self, obj: str) -> Optional[Dict[str, Any]]:
         """event.mmu for a lane: its AFC unit, with the lane as the slot."""

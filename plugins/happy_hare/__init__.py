@@ -24,14 +24,24 @@ from pushraker import mmu
 MMU_TYPE = "happy_hare"
 GATE_FIELDS = ["gate", "num_gates", "gate_status", "gate_material",
                "gate_color", "gate_vendor", "gate_filament_name",
-               "gate_spool_id", "gate_remaining_weight"]
+               "gate_spool_id", "gate_remaining_weight", "gate_initial_weight"]
+# A filament change and a load or unload, as a real print shows them (a
+# Qidi Q2's recording, Dec 2026): operation becomes "toolchange" with
+# next_tool set; tool and gate change halfway; operation back to "" with
+# next_tool -1 and num_toolchanges one up (an MMU pause instead: operation
+# "pause"). filament: Loaded / Unloaded / Unknown (between).
+CHANGE_FIELDS = ["operation", "tool", "next_tool", "num_toolchanges",
+                 "filament", "ttg_map", "slicer_tool_map", "print_state"]
+# pushraker.component: this MMU reports its filament changes (Filament
+# change started / complete) and its loads and unloads
+FILAMENT_CHANGES = True
 STATUS = {-1: "unknown", 0: "empty", 1: "ready", 2: "ready"}
 
 
 def mmu_fields(objects: Sequence[str]) -> Dict[str, Any]:
     if "mmu" not in objects:
         return {}
-    return {"mmu": list(GATE_FIELDS), "mmu_machine": None}
+    return {"mmu": GATE_FIELDS + CHANGE_FIELDS, "mmu_machine": None}
 
 
 def _at(values: Any, i: int) -> Any:
@@ -39,6 +49,48 @@ def _at(values: Any, i: int) -> Any:
         return values[i]
     except (TypeError, IndexError, KeyError):
         return None
+
+
+def gate_slot(status: Dict[str, Any], gate: Any) -> Optional[tuple]:
+    """Happy Hare's gate (numbered across every unit, from 0) as (unit
+    id, slot number from 1), or None."""
+    try:
+        g = int(gate)
+    except (TypeError, ValueError):
+        return None
+    if g < 0:
+        return None
+    machine = status.get("mmu_machine") or {}
+    for key, u in sorted(machine.items()):
+        if not (key.startswith("unit_") and isinstance(u, dict)):
+            continue
+        first, n = int(u.get("first_gate") or 0), int(u.get("num_gates") or 0)
+        if first <= g < first + n:
+            return str(u.get("name") or key[5:]), g - first + 1
+    if not any(k.startswith("unit_") for k in machine):
+        return "unit0", g + 1
+    return None
+
+
+def tool_gate(status: Dict[str, Any], tool: Any) -> Optional[int]:
+    """The gate a slicer tool is mapped to (ttg_map), or None."""
+    try:
+        t = int(tool)
+        g = int((status.get("mmu") or {}).get("ttg_map")[t])
+    except (TypeError, ValueError, IndexError, KeyError):
+        return None
+    return g if g >= 0 else None
+
+
+def change_total(status: Dict[str, Any]) -> Optional[int]:
+    """How many filament changes the print job's file has, when the slicer
+    said (slicer_tool_map.total_toolchanges)."""
+    try:
+        n = int(((status.get("mmu") or {}).get("slicer_tool_map") or {})
+                .get("total_toolchanges"))
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
 
 
 def mmu_units(status: Dict[str, Any], objects: Sequence[str]

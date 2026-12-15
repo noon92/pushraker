@@ -111,6 +111,7 @@ Otherwise just "paused". In a template: `event.reason`,
 | Notification | Sent | Picture |
 |---|---|---|
 | 🧵 Filament loaded / unloaded (off) | When a toolhead's extruder is loaded or unloaded, outside a print job | Spool |
+| 🔀 Filament change started / complete (off) | Happy Hare: when the MMU starts and finishes changing filament during a print | None |
 | 🧵 Not enough filament | Spoolman: a toolhead has less than the print needs | Spools |
 | 🧵 Spool running low | Spoolman: a spool is down to a set % or weight | Spool |
 | 🔄 Switched to backup spool | When the printer refills from another spool mid-print | Spools |
@@ -126,6 +127,15 @@ Otherwise just "paused". In a template: `event.reason`,
 - Feeding into or out of the feeder doesn't count.
 - Nothing known about the filament: "unknown spool loaded".
 - AFC: the lane, named as AFC names it ("lane2 (T1)").
+- Happy Hare: the slot ("QIDI-0 slot 3") and its spool.
+
+**Filament change started / complete**
+- Started: from which tool and slot to which ("T3 → T2"). Complete: the
+  new slot and how long it took.
+- "Change 3 of 8" when the slicer says how many the file has.
+- One that ends in an MMU pause sends no "complete": *Print paused* says
+  why.
+- In a template, `event.kind` is `started` or `complete`.
 
 **Not enough filament**
 - Red: not enough. Orange: only just (within 20 g or 5%).
