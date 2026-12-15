@@ -78,6 +78,10 @@ instead of these rules.
   half green, half amber, on some printers only; amber, set up but none
   does; red, not set up. Removing one waits for Save & Apply
   (struck out, Undo).
+- **Printers in the menu** (standalone): a thin line on the left of the
+  name, green connected, red not (its tooltip says why). No dot: a long
+  name left no room for the chevron (decided 15 Dec; destinations may
+  follow).
 - **Which notifications go where** (decided 13 Dec): each notification
   has its own destinations (a **Destinations ▾** drop-down of checkboxes;
   with one destination, a checkbox headed by its name). A printer's
