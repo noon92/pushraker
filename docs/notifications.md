@@ -51,7 +51,7 @@ picture and [templates](templates.md).
 
 **Print paused**
 - A pause written into the file (Orca's *add pause* or *change filament*,
-  `PAUSE`, `M600`, `M601`, `M226`, `M0`, `M1`) comes as "👋 paused by the
+  `PAUSE`, `M600`, `M601`, `M226`, `M0`, `M1`, `M25`, Bambu Lab's `M400 U1`) comes as "👋 paused by the
   print job", at the highest priority, with its number, layer and the
   slicer's message.
 - Any other pause says why when something tells: see

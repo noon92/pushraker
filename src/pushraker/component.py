@@ -630,11 +630,12 @@ BED_COOL_MAX = 3 * 3600.
 CONFIG_TAIL = 256 * 1024
 # Pauses the print job itself asks for, put there by the slicer ("add
 # pause", "change filament") or by hand: PAUSE, M601, M226, M0, M1, M600,
-# and Orca's ;PAUSE_PRINT marker (followed by the printer's pause G-code).
+# M25 (Klipper pauses on it too), Bambu Lab's M400 U1, and Orca's
+# ;PAUSE_PRINT marker (followed by the printer's pause G-code).
 # A marker and a command within PAUSE_MERGE bytes are one pause. The
 # pause is told from a person's by virtual_sdcard.file_position, which
 # sits just past the pause line when the file did it.
-RX_PAUSE_CMD = re.compile(rb"^(PAUSE|M601|M226|M0|M1|M600|M400(?=[ \t]+U1\b))"
+RX_PAUSE_CMD = re.compile(rb"^(PAUSE|M601|M226|M0|M1|M600|M25|M400(?=[ \t]+U1\b))"
                           rb"\b[ \t]*([^;\r\n]*)"
                           rb"(?:;[ \t]*([^\r\n]*))?", re.I)
 RX_PAUSE_MARK = re.compile(rb"^;[ \t]*PAUSE_PRINT\b", re.I)

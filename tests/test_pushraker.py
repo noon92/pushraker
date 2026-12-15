@@ -1710,6 +1710,13 @@ async def test_file_pauses():
           == [(12, "Insert magnet now", ""), (40, "swap to the red spool", ""),
               (55, "", "filament change")],
           c._job_pauses)
+    check("every documented pause command is a pause (M25 too, Bambu's "
+          "M400 U1); M250 and a plain M400 aren't",
+          all(pn.RX_PAUSE_CMD.match(x) for x in (
+              b"PAUSE", b"M601", b"M226", b"M0", b"M1", b"M600", b"M25",
+              b"M25 ; pause", b"M400 U1"))
+          and not any(pn.RX_PAUSE_CMD.match(x) for x in (
+              b"M250", b"M2500", b"M400", b"M104 S200")))
     check("started says so", log and log[0]["body"].endswith(
         "\n\n⏸️ Print job contains 3 pauses (layers 12, 40, 55)."),
         log and log[0]["body"])
