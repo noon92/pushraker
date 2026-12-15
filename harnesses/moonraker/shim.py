@@ -20,7 +20,7 @@ What it stands in for, and how:
   file_manager    G-code files and their thumbnails copied here when a
                   print job starts (metadata first, then the file), so
                   the component reads them as on the printer
-  http_client     aiohttp
+  http_client     Tornado (tornado_http.py)
   the printer's uptime and boot: machine.proc_stats, machine.system_info
 
 What doesn't work from another machine (it reads the printer's own disk):
@@ -42,7 +42,9 @@ import time
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 
-import aiohttp
+# Talking to Moonraker: on Tornado, everywhere (Moonraker's own library, so
+# on every printer; standalone installs it). One client, one code path.
+from . import tornado_http as web_client
 
 from pushraker import compat, debuglog, discover
 from .client import MoonrakerClient, RpcError
@@ -428,7 +430,7 @@ class HttpClient:
     async def get(self, url: str, enable_cache: bool = False,
                   **_kw: Any) -> HttpResponse:
         async with self.shim.client.session.get(
-                url, timeout=aiohttp.ClientTimeout(total=30)) as r:
+                url, timeout=web_client.ClientTimeout(total=30)) as r:
             return HttpResponse(r.status, await r.read())
 
 
