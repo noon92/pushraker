@@ -1,2 +1,0 @@
-{# Once per new fault; event.fault_code: the dryer's own error code #}
-{% if event.chamber %}Chamber {{ event.chamber }}: {{ event.fault }}{% else %}{{ event.fault|capitalize }}{% endif %}{% if event.fault_code %} ({{ event.fault_code }}){% endif %}.

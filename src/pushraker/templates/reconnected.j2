@@ -1,7 +1,0 @@
-{# event.kind: lost (no answer for event.down), or restored (it answers again after event.down); event.down_minutes the same in whole minutes. event.lost_priority: one step above this notification's priority #}
-{% if event.kind == "lost" %}
-{% set priority = event.lost_priority %}
-No answer for {{ event.down }}.
-{% else %}
-Unreachable for {{ event.down }}.
-{% endif %}

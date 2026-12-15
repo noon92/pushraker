@@ -1,5 +1,0 @@
-{# pushraker's own: not editable. event.what: what failed; event.cause: why; event.count: times it happened since the last report (sent at most once an hour for the same cause) #}
-{{ event.what }}: {{ event.cause }}.
-{% if event.count > 1 %}
-{{ event.count }} times since the last report.
-{% endif %}
