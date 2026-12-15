@@ -732,6 +732,12 @@ async def test_discord_status_card():
     check("a card that fails: the plain embed goes out",
           emb == {"title": "t", "description": "text",
                   "color": dc.COLOURS["info"]}, emb)
+    side = {p: dc._payload("x", "t", "failure", {"priority": p})["embeds"][0]
+            .get("color") for p in ("min", "low", "default", "high", "max")}
+    check("the side line by priority: blue for min and low, none for "
+          "default, red for high and max", side == {
+              "min": 0x3498DB, "low": 0x3498DB, "default": None,
+              "high": 0xB02626, "max": 0xB02626}, side)
     STATE.pop("extruder", None)
     STATE.pop("heater_bed", None)
 

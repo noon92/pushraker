@@ -981,8 +981,9 @@ el('hm-scan').onclick = async () => {
         fillPick();
         const fresh = scanned.map((f, i) => [f, i]).filter(([f]) => !taken(f));
         // The count, always; one new printer is picked for you
-        el('hm-scanmsg').textContent = !scanned.length ? 'No printers found'
-            : `Found ${scanned.length} printer${scanned.length === 1 ? '' : 's'}` + (fresh.length ? '' : ' (none new)');
+        // New ones only: an address already added isn't a found printer
+        el('hm-scanmsg').textContent = fresh.length
+            ? `Found ${fresh.length} printer${fresh.length === 1 ? '' : 's'}` : 'No new printers found';
         if (fresh.length === 1) { pick.value = String(fresh[0][1]); pickBefore = pick.value; pickChanged(true); }
     } catch (e) { pick.disabled = false; fillPick(); el('hm-scanmsg').textContent = e.message; }
     el('hm-scanbar').hidden = true;
