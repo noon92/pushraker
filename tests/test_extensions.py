@@ -141,6 +141,11 @@ def run_tests():
         got = reg.wanted(fx(fixture))
         check(f"{fixture}: its harness first, then its plugins",
               got[0] == want[0] and set(got) == set(want), got)
+    from pushraker.standalone import scan as sc
+    got = sc.bambu_identify("0309DA542703256")
+    check("a Bambu A1 mini found by its serial: the A1 harness",
+          got["harness"] == "bambu_a1"
+          and got["model"] == "Bambu Lab A1 mini", got)
     n4 = reg.manifest("elegoo_neptune4")
     check("Neptune 4: the model by bed size",
           [ex.model_by_config(n4, {"stepper_y": {"position_max": v}})
