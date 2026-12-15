@@ -67,8 +67,17 @@ Open `http://<that computer>:4665/`.
 3. **Klipper:** **Authentication** only if the printer asks for it (an API
    key, or a user name and password). **Bambu Lab:** its **access code**
    ([Bambu Lab](printers/bambu-lab.md)).
-4. **Add printer**, then **Save & Apply**. For each new printer, you're
-   asked whether to add its [macros](guide.md#print-end-macros).
+4. **Add printer**, then **Save & Apply**. For each new Klipper printer,
+   you're asked whether to add its [macros](guide.md#print-end-macros).
+   **Bambu Lab:** in the slicer (Bambu Studio, Orca), **Printer settings ›
+   Machine G-code › Machine end G-code**, add this as the first line:
+
+   ```
+   M1002 gcode_claim_action : 199 ; pushraker: print done
+   ```
+
+   With this line, the Print complete picture is taken before the
+   printer parks. Files sliced before the change don't have it.
 5. Each printer then has its own settings, in the list on the left. Set
    up its push service there, as in the [guide](guide.md#setup). Its
    **General** tab can change its **Printer harness** later.

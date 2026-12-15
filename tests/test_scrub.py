@@ -132,6 +132,11 @@ def run_scrub_tests():
     kept("an nginx upstream name", "proxy_pass http://apiserver/websocket;")
     gone("a single-label host with a port", "http://naomis-pi:7125/x",
          "naomis-pi")
+    kept("Bambu firmware versions", '"sw_ver": "00.00.06.40", "01.02.00.00"')
+    gone("a module's serial number", '{"name": "ams/0", "sn": "19C06A4B1200214"}',
+         "19C06A4B1200214")
+    gone("an address with a 0 in it", "10.0.0.5 and 192.168.0.199",
+         "10.0.0.5", "192.168.0.199")
     kept("loopback", "http://127.0.0.1:7125/printer/info")
     kept("generic printer user folders", "/home/pi/x /home/lava/y /home/mks/z")
     kept("a long id that isn't a card (fails the network prefix)",
