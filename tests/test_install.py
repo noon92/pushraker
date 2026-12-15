@@ -404,6 +404,38 @@ def run_install_tests():
     check("Klipper down before and after: a loaded pushraker is fine",
           ok_down and not ok_need)
     check("pushraker among failed components: not fine", not ok_failed)
+
+    # With the macros (--klipper): Klipper restarted to load them, and the
+    # settings page's short address printed when it answers
+    calls = []
+    saved = {k: getattr(inst, k) for k in (
+        "run_cli", "restart", "wait_healthy", "klippy_connected", "api",
+        "page_answers", "check_floor")}
+    inst.run_cli = lambda *a_: None
+    inst.restart = lambda *a_: None
+    inst.wait_healthy = lambda *a_, **k_: (True, {})
+    inst.klippy_connected = lambda port: True
+    inst.api = lambda port, path, method="GET", timeout=10.: \
+        calls.append((path, method)) or {}
+    inst.page_answers = lambda port, path: path == inst.PAGE_SHORT
+    inst.check_floor = lambda m_: {"python": [3, 9, 12]}
+
+    class A6(A5):
+        no_restart = False
+        klipper = True
+    try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = inst.install(A6(), m5)
+    finally:
+        for k, v in saved.items():
+            setattr(inst, k, v)
+    text = out.getvalue()
+    check("with the macros: Klipper restarted to load them",
+          rc == 0 and ("/printer/restart", "POST") in calls
+          and "Klipper restarted" in text, (calls, text))
+    check("the settings page's short address printed",
+          ":7125/pushraker\n" in text, text)
     return _failures
 
 
