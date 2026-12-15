@@ -63,6 +63,10 @@ _LOG_TIME = re.compile(
     r"(?P<h4>\d{2}):(?P<mi4>\d{2}):\d{2} (?P<y4>\d{4})")
 GCODE_MAX = 40 * 1024 * 1024        # the last file, whole, up to this
 FILE_MAX = 60 * 1024 * 1024         # any one download
+# On the printer itself, pushraker runs inside Moonraker, on a small
+# computer: far less gathered there (Moonraker kept responsive)
+PRINTER_LOGS_MAX = 20 * 1024 * 1024
+PRINTER_FILE_MAX = 10 * 1024 * 1024
 CONFIG_EXT = (".cfg", ".conf", ".json", ".ini", ".txt", ".yaml", ".yml")
 STATE = ("/server/info", "/printer/info", "/printer/objects/list",
          "/server/webcams/list", "/server/history/list?limit=50",
@@ -186,6 +190,10 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
     "anonymizing" (the page's progress bar)."""
     tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
     notes: List[str] = []
+    on_printer = bool(extra.get("on_printer"))
+    logs_max = PRINTER_LOGS_MAX if on_printer else LOGS_MAX
+    file_max = PRINTER_FILE_MAX if on_printer else FILE_MAX
+    gcode_max = PRINTER_FILE_MAX if on_printer else FILE_MAX * 4
 
     def at(pct: float, stage: str = "gathering") -> None:
         if progress:
@@ -224,14 +232,31 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
             for i, f in enumerate(ordered):
                 at(10 + 45 * i / max(1, len(ordered)))
                 size = int(f.get("size") or 0)
-                if total + size > LOGS_MAX:
+                if size > file_max:
+                    # A long log: its newest part (a compressed one can't
+                    # be cut)
+                    dest = os.path.join(tmp, f"log{len(logs)}")
+                    if total + file_max <= logs_max \
+                            and not f["path"].endswith(".gz") \
+                            and await client.download(
+                                "/server/files/logs/" + urllib.parse.quote(
+                                    f["path"]), dest, file_max, tail=True):
+                        total += file_max
+                        logs.append((f["path"], dest))
+                        notes.append(f"logs/{f['path']}: only its last "
+                                     f"{file_max // (1024 * 1024)} MB")
+                    else:
+                        notes.append(f"Left out (over the size limit): "
+                                     f"logs/{f['path']}")
+                    continue
+                if total + size > logs_max:
                     notes.append(f"Left out (over the size limit): "
                                  f"logs/{f['path']}")
                     continue
                 dest = os.path.join(tmp, f"log{len(logs)}")
                 if await client.download(
                         "/server/files/logs/" + urllib.parse.quote(
-                            f["path"]), dest, FILE_MAX):
+                            f["path"]), dest, file_max):
                     total += size
                     logs.append((f["path"], dest))
         except Exception as e:
@@ -258,7 +283,7 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
                 dest = os.path.join(tmp, f"cfg{len(configs)}")
                 if await client.download(
                         "/server/files/config/" + urllib.parse.quote(p),
-                        dest, FILE_MAX):
+                        dest, file_max):
                     configs.append((p, dest))
         except Exception as e:
             notes.append(f"Configuration: {type(e).__name__}: {e}")
@@ -277,8 +302,11 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
                 dest = os.path.join(tmp, "gcode")
                 ok = await client.download(
                     "/server/files/gcodes/" + urllib.parse.quote(name),
-                    dest, FILE_MAX * 4)
+                    dest, gcode_max)
                 gcode = (name, dest if ok else "", meta)
+                if not ok:
+                    notes.append(f"Last printed file left out: {name} "
+                                 "(over the size limit, or unreadable)")
         except Exception as e:
             notes.append(f"Last printed file: {type(e).__name__}: {e}")
         at(85)

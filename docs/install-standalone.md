@@ -23,13 +23,15 @@ Desktop, OrbStack).
 
 ```sh
 docker build -t pushraker https://github.com/noon92/pushraker.git
-docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data \
+docker run -d --name pushraker --network host -v pushraker-data:/data \
     --restart unless-stopped pushraker
 ```
 
 - Settings and the log (`pushraker.log`) live in the `pushraker-data`
   volume: they survive updates.
-- **Another port:** change the first number, e.g. `-p 8080:4665`.
+- **Docker Desktop (Mac, Windows):** use `-p 4665:4665` instead of
+  `--network host`. Bambu Lab printers are then added by IP address.
+- **Another port:** Pushraker › General › Port.
 - **Update:** run the same two commands again, after
   `docker rm -f pushraker`.
 

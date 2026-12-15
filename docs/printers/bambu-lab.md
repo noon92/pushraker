@@ -15,10 +15,7 @@ same network: [standalone](../install-standalone.md) (Docker or pip).
 Then, on Pushraker's page, **Add printer**:
 
 1. **Scan**, and pick the printer from **Found printers…**. Or type its
-   **IP address** and choose the model under **Printer harness**. In Docker, run
-   with `--network host` (instead of `-p`) for the scan to also hear
-   printers announce themselves (their own names, printers on other
-   subnets).
+   **IP address** and choose the model under **Printer harness**.
 2. **Access code:** on the printer's screen, **Settings › Network**. The
    serial number fills in by itself.
 3. **Add printer**, then **Save & Apply**.
