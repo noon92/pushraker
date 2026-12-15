@@ -10,6 +10,29 @@ AI agents: read this at the start of every session and again after any
 context compaction. Most past mistakes came from working from a summary
 instead of these rules.
 
+## Rule one: never harm the printer
+
+Above every feature: Pushraker must never crash, stall or slow the
+printer, and must never keep it from starting. On a printer it runs
+inside Moonraker, on a small computer that also feeds Klipper; an error
+in its code can't stop Moonraker, but its load can (memory, CPU, a
+blocked event loop), and a starved host can shut Klipper down mid-print.
+
+- **Nothing heavy on Moonraker's event loop.** Files, pictures, scrubbing,
+  zipping, encoding: in Pushraker's own threads at nice 19 (lowprio.py).
+- **Nothing whole in memory that could be large.** Downloads stream to
+  disk in small pieces; anything gathered has a size limit, a much
+  smaller one on a printer than standalone.
+- **Heavy jobs on a printer** (diagnostics) are refused while printing or
+  when memory is short, and stop if Moonraker's memory grows past a
+  budget (bootguard.py).
+- **Starting is protected** (bootguard.py): if Moonraker goes down while
+  Pushraker is starting twice in a row, Pushraker loads paused, the
+  printer starts as if it weren't there, and its page offers to turn it
+  back on. No SSH. Nothing at start may wait on the network for long.
+- Anything new that reads files, the network or the printer in bulk is
+  tested on the smallest printer (the Creality Hi) before it ships.
+
 ## Who it's for
 
 - The settings pages are for an **average user who doesn't read code**:
