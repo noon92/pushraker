@@ -1,20 +1,20 @@
-[pushraker](../README.md) › [Porting guide](porting-guide.md) › Helping support your printer
+[pushraker](../README.md) › [Porting guide](porting-guide.md) › Adding support for your printer
 
-# Helping support your printer
+# Adding support for your printer
 
 pushraker works on your printer, but some notifications don't? Do the
-steps below, then send us a diagnostics file. Skip any step that doesn't
-apply to your printer.
+steps below, then send us a diagnostics file.
+
+**Skip any step that doesn't apply to your printer.**
 
 1. From the printer's screen, run each calibration it has (bed levelling,
    Z offset, input shaping…).
 2. Load filament, then unload it. More than one toolhead, MMU or AMS:
    do it on two of them.
-3. Slice an object of at least 8 layers, with bed levelling on. If you
-   can, add a pause at layer 3. More than one toolhead, MMU or AMS: use
-   two colours. Heated chamber: set a chamber temperature.
+3. Slice an object of at least 8 layers, with bed levelling on. More
+   than one toolhead, MMU or AMS: use two colours. Heated chamber: set a
+   chamber temperature.
 4. Start the print. After layer 1, pause it from the screen, then resume.
-   If you added the pause, it pauses again at layer 3: resume.
 5. Cut the filament above the toolhead with scissors. Let it keep
    printing until the filament runs out and the printer stops. Reload,
    and resume.
