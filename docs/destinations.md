@@ -9,7 +9,8 @@ many as you like under **Destinations**, in any mix.
 - **Send Test** on a tab tests that one.
 - Every printer shares them (standalone).
 - The dot by each: green, notifications go there; amber, none do yet; red,
-  not set up.
+  not set up; half green, half amber: some printers' notifications go
+  there, not every printer's.
 
 ## Which notifications go where
 

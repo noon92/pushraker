@@ -74,8 +74,9 @@ instead of these rules.
   notifications) and the destinations. Restoring onto another model is
   allowed, with a red warning.
 - **Destinations:** each its own tab and settings; any number of each
-  kind. A subtle dot: green, some notification goes there; amber, set up
-  but none does; red, not set up. Removing one waits for Save & Apply
+  kind. A dot: green, some notification of every printer goes there;
+  half green, half amber, on some printers only; amber, set up but none
+  does; red, not set up. Removing one waits for Save & Apply
   (struck out, Undo).
 - **Which notifications go where** (decided 13 Dec): each notification
   has its own destinations (a **Destinations ▾** drop-down of checkboxes;

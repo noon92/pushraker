@@ -76,9 +76,10 @@ on the Snapmaker Discord
 
 GPL-3.0-or-later ([LICENSE](LICENSE)).
 
-pushraker comes with no warranty. You use it at your own risk: its
-authors aren't responsible for damage to your printer or anything else,
-failed prints, or notifications that don't arrive. Don't rely on it for
-safety.
+pushraker is free software, provided as is. pushraker comes with no
+warranty of any kind. Use it at your own risk. Its authors aren't
+responsible for damage to your printer or anything else, including failed
+prints or notifications that don't arrive. **Don't rely on it for
+safety.**
 
 The goose tab icon is from [Noto Emoji ↗](https://github.com/googlefonts/noto-emoji) (Google, Apache License 2.0).
