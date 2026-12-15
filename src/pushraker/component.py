@@ -1100,6 +1100,8 @@ class PushNotifications:
         # printer_data/config, also when moonraker.conf lives elsewhere
         config_dir = compat.config_dir(app_args, data_path)
         self._low_path = os.path.join(data_path, ".pushraker.json")
+        # The no-warranty notice agreed to (first launch), kept here
+        self._agree_path = os.path.join(data_path, "pushraker", "agreed")
         # Software updates: what the last check reported (notify: changes)
         self._updates_path = os.path.join(data_path, "pushraker",
                                           "updates.json")
@@ -1191,6 +1193,7 @@ class PushNotifications:
                 for path, methods, handler in (
                         ("config", ["GET", "POST"], self._ep_config),
                         ("test", ["POST"], self._ep_test),
+                        ("agree", ["GET", "POST"], self._ep_agree),
                         ("objects", ["GET"], self._ep_objects),
                         ("preview", ["POST"], self._ep_preview),
                         ("preview_image", ["POST"],
@@ -2723,6 +2726,16 @@ class PushNotifications:
                 if n == len(tries) - 1:
                     raise
         return notes
+
+    async def _ep_agree(self, web_request: Any) -> Dict[str, Any]:
+        """The no-warranty notice shown on first launch: whether it was
+        agreed to (GET), and agreeing to it (POST), kept on this machine."""
+        if web_request.get_action() == "POST" and \
+                not os.path.exists(self._agree_path):
+            os.makedirs(os.path.dirname(self._agree_path), exist_ok=True)
+            with open(self._agree_path, "w", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
+        return {"agreed": os.path.exists(self._agree_path)}
 
     async def _ep_test(self, web_request: Any) -> Dict[str, Any]:
         """Send a test notification with the settings the page holds (not
