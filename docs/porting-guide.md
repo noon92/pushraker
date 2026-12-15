@@ -121,7 +121,7 @@ In it (`harnesses/moonraker/diagnostics.py`):
 | `pushraker.json` | the harness and plugins pushraker chose, MMUs found, notifications it can't send here | what already works |
 | `state/` | Moonraker's and Klipper's versions, **every Klipper object with its values**, webcams, job history, recent console lines, update manager, system info | `matches`, `status_fields`, layers, calibrations, chamber, drivers, model name (§4.4, 4.5, 4.7) |
 | `logs/` | every log Moonraker lists, rotated ones too | faults, vendor events, what a print looks like |
-| `standalone-logs/` | standalone only: pushraker's own log (`pushraker.log` and `.1`, 5 MB each, debug level, each line names its printer) | what pushraker received and sent, and when |
+| `standalone-logs/` | standalone only: pushraker's own log (`pushraker.log` and `.1`; each line names its printer). With debug logging on, also the **recording** (§3.3) | what pushraker received and sent, and when; with the recording, every field change |
 | `config/` | the configuration files, secrets removed | macros, sensors, vendor sections |
 | `gcode/` | the last printed file (or its start, filament and tool change lines, and end) and its metadata | slicer, thumbnails, `SET_PRINT_STATS_INFO` (§4.4) |
 | `api-check.txt` | which parts of Moonraker's API pushraker can use here | §4.1 |
@@ -210,17 +210,27 @@ Record, and what each answer decides:
 
 ### 3.3 A recording of the printer at work
 
-The owner does the steps in
-[Adding support for your printer](recording-a-printer.md) (calibrations,
-load and unload, one print with a pause, a runout and a power cut, a
-cancel, a drying cycle), then downloads the diagnostics. The logs in it
-carry what happened, with times: match each step to the log lines
-around it.
+The owner turns on **Debug logging** (Pushraker › About), does the steps
+in [Adding support for your printer](recording-a-printer.md)
+(calibrations, load and unload, one print with a pause, a runout and a
+power cut, a cancel, a drying cycle), then downloads the diagnostics.
 
-The diagnostics are otherwise a snapshot. When you need the exact
-**sequence** of field changes (an MMU's filament change, say), a
-recording shows it. The project's own recorders, used with owners we
-work with directly:
+While debug logging is on, pushraker subscribes to **every** printer
+object and writes a **recording** into `pushraker.log` (two files of
+10 MB): on a printer in Moonraker's logs folder (`logs/` in the
+diagnostics), standalone in `standalone-logs/`. Each recording line is
+
+```
+<time> REC [<printer id>] [<unix_time>, "<kind>", <data>]
+```
+
+with the same kinds as the recorder below (`status_all` when it starts
+or reconnects, then `status`, `console`, `event`; Bambu Lab: `mqtt`, each
+report as the printer sent it). Fast values are thinned the same way.
+Match each step to the changes around it: the owner doesn't note times.
+
+The project's own recorders, used with owners we work with directly, have
+the same format in a file of their own:
 
 **Klipper recorder** (`logrecord`): runs on the printer up to 4 hours,
 then sends a `.tar.gz`:

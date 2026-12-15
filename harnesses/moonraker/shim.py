@@ -44,7 +44,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import aiohttp
 
-from pushraker import compat, discover
+from pushraker import compat, debuglog, discover
 from .client import MoonrakerClient, RpcError
 
 # The macros' remote method (pushraker.cfg here, _NTFY_SEND)
@@ -151,9 +151,7 @@ class KlippyAPIs:
         self.shim.status_cb = callback
         self.shim.subscribed = dict(objects)
         try:
-            r = await self.shim.client.call("printer.objects.subscribe",
-                                            {"objects": objects})
-            status = r.get("status") or {}
+            status = await self.shim.subscribe_now()
             self.shim.seen_status(status)
             ps = status.get("print_stats") or {}
             if ps.get("filename") and ps.get("state") in ("printing",
@@ -475,6 +473,12 @@ class Shim:
         self.remote: Dict[str, Callable[..., Any]] = {}
         self.status_cb: Optional[Callable[..., Any]] = None
         self.subscribed: Dict[str, Any] = {}
+        # Debug logging: this printer's recording (pushraker.debuglog),
+        # every notification as the client gets it; and every object
+        # subscribed while it's on
+        self.recorder = debuglog.Recorder(pid)
+        client.tap = self.recorder.notification
+        debuglog.listeners.append(self._debug_changed)
         self.conn = KlippyConnection()
         self.webcams = Webcams(self)
         self.spoolman = Spoolman()
@@ -602,6 +606,51 @@ class Shim:
         if default is KeyError:
             raise ServerError(f"no component {name}")
         return default
+
+    # -- the subscription: what the component asked for; with debug
+    # logging, every object (recorded, pushraker.debuglog) --
+
+    async def subscribe_now(self) -> Dict[str, Any]:
+        objects: Dict[str, Any] = dict(self.subscribed)
+        if debuglog.debug:
+            try:
+                r = await self.client.call("printer.objects.list")
+                for o in r.get("objects") or []:
+                    objects[o] = None
+            except Exception:
+                pass
+        r = await self.client.call("printer.objects.subscribe",
+                                   {"objects": objects})
+        status = r.get("status") or {}
+        if debuglog.debug:
+            self.recorder.status(status, first=True)
+        return status
+
+    def _debug_changed(self, on: bool) -> None:
+        """Debug logging turned on or off: subscribed again (every object,
+        or what the component needs)."""
+        if not self.subscribed or not self.client.connected.is_set():
+            return
+
+        async def again() -> None:
+            try:
+                status = await self.subscribe_now()
+                if not on:
+                    return
+                # (what's new to the component is ignored by it)
+                if self.status_cb is not None:
+                    r = self.status_cb({o: v for o, v in status.items()
+                                        if o in self.subscribed}, None)
+                    if asyncio.iscoroutine(r):
+                        await r
+            except Exception as e:
+                log.warning("[pushraker] debug logging: subscribing: %s", e)
+        asyncio.ensure_future(again())
+
+    def forget(self) -> None:
+        """This printer removed: no more debug logging calls."""
+        if self._debug_changed in debuglog.listeners:
+            debuglog.listeners.remove(self._debug_changed)
 
     # -- the printer's uptime (component._uptime / _boot_id) --
 

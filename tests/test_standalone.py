@@ -12,6 +12,7 @@ files), the Klipper macros installed only on request, the password.
 
 import asyncio
 import json
+import logging
 import os
 import sys
 import tempfile
@@ -365,6 +366,52 @@ async def run_tests():
                   "connection.register_remote_method" in fake.calls)
             check("...and it subscribed to the printer's objects",
                   "printer.objects.subscribe" in fake.calls)
+
+            # Debug logging (Pushraker › About): every object subscribed and
+            # recorded, at once; off again: back to what's needed
+            from pushraker import debuglog
+            subs = []
+            real_answer = fake.answer
+
+            async def answer(method, params):
+                if method == "printer.objects.subscribe":
+                    subs.append(set(params.get("objects") or {}))
+                return await real_answer(method, params)
+            fake.answer = answer
+            got = []
+
+            class Catch(logging.Handler):
+                def emit(self, record):
+                    got.append(record.getMessage())
+            catch = Catch()
+            debuglog.recording_log.addHandler(catch)
+            r = await client.post("/p/u1-martha/server/pushraker/logging",
+                                  json={"debug": True})
+            j = await r.json()
+            ok = await wait_for(lambda: subs)
+            check("debug logging on: every printer object subscribed",
+                  (j.get("result") or j).get("debug") is True and ok
+                  and subs[-1] >= set(fake.objects), (j, subs[-1:]))
+            check("...the first status recorded whole",
+                  any('"status_all"' in g for g in got), got[:2])
+            await fake.push("notify_status_update", [{
+                "idle_timeout": {"state": "Printing"}}, 3.0])
+            await fake.push("notify_gcode_response", ["// hello"])
+            ok = await wait_for(lambda: any('"// hello"' in g for g in got))
+            check("...then each change and console line, naming the printer",
+                  ok and any('"idle_timeout": {"state": "Printing"}' in g
+                             and "[u1-martha]" in g for g in got), got[-3:])
+            n = len(subs)
+            r = await client.post("/p/u1-martha/server/pushraker/logging",
+                                  json={"debug": False})
+            ok = await wait_for(lambda: len(subs) > n)
+            check("debug logging off: subscribed again to what's needed",
+                  ok and not (subs[-1] >= set(fake.objects)
+                              and len(fake.objects) > len(subs[-1])
+                              ) and len(subs[-1]) < len(subs[n - 1]),
+                  [len(x) for x in subs])
+            debuglog.recording_log.removeHandler(catch)
+            fake.answer = real_answer
             with open(os.path.join(data, hostmod.CONFIG)) as f:
                 saved = json.load(f)
             check("saved: the printer, privately",

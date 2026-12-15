@@ -69,6 +69,9 @@ class MoonrakerClient:
         # notify_* method -> handler(*params); remote method -> handler(**)
         self.notify: Dict[str, Handler] = {}
         self.remote: Dict[str, Handler] = {}
+        # Debug logging's recording (pushraker.debuglog): sees every
+        # notification Moonraker sends, as it is (method, params)
+        self.tap: Optional[Callable[[str, Any], None]] = None
         # Requests other programs send pushraker through Moonraker
         # (server.extensions.request, agent "pushraker"): method ->
         # handler(params) -> result
@@ -274,6 +277,11 @@ class MoonrakerClient:
                 continue
             method = data.get("method")
             params = data.get("params")
+            if method and self.tap is not None and "id" not in data:
+                try:
+                    self.tap(method, params)
+                except Exception:
+                    pass
             if "id" in data and method in self.requests:
                 asyncio.ensure_future(self._answer(ws, data["id"],
                                                    self.requests[method],

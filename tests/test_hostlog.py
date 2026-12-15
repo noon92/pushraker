@@ -46,6 +46,12 @@ def run_hostlog_tests():
         check("setup: pushraker.log in the data folder",
               hostlog.path == log and os.path.isfile(log))
 
+        from pushraker import debuglog
+        check("standard by default", debuglog.debug is False)
+        logging.debug("[pushraker] debug line (standard)")
+        debuglog.set_debug(True)
+        check("debug logging kept (a file in the data folder)",
+              os.path.isfile(os.path.join(d, "debug_log")))
         logging.debug("[pushraker] debug line")
 
         async def printer_task():
@@ -61,7 +67,8 @@ def run_hostlog_tests():
         for h in root.handlers:
             h.flush()
         text = open(log, encoding="utf-8").read()
-        check("debug lines are in the file", "debug line" in text, text)
+        check("debug logging: debug lines are in the file; standard: not",
+              "debug line\n" in text and "(standard)" not in text, text)
         check("a line names its printer, inherited by its tasks",
               "[Neptune] root: [pushraker] sent to ntfy" in text, text)
         check("a line with no printer says -", "[-] root: [pushraker] "
@@ -76,8 +83,42 @@ def run_hostlog_tests():
               '<ip> <mac> http://<removed>@h/ '
               '{"access_code": "<removed>"} Bearer <removed>')
 
-        # Rotation: two files at most, each about 5 MB
+        # The recording (debug logging): a printer's changes, throttled
+        rec = debuglog.Recorder("neptune")
+        rec.notification("notify_status_update", [{
+            "mmu": {"operation": "toolchange"},
+            "toolhead": {"position": [1, 2, 3]},
+            "motion_report": {"live_position": [1, 2]}}, 1.0])
+        rec.notification("notify_gcode_response", ["// Tool change requested"])
+        rec.notification("notify_proc_stat_update", [{}])
+        for h in root.handlers + debuglog.recording_log.handlers:
+            h.flush()
+        text = open(log, encoding="utf-8").read()
+        check("debug logging records a printer's changes and console "
+              "lines (positions and proc stats left out)",
+              '"status", {"mmu": {"operation": "toolchange"}}' in text
+              and '"console", "// Tool change requested"' in text
+              and "live_position" not in text and "position" not in
+              text.split("REC [neptune]")[-1].split("console")[0]
+              and "proc_stat" not in text, text[-600:])
+
+        # Debug: two files of 10 MB; back to standard with the file over
+        # 5 MB: rotated at once, then 5 MB a file
         big = "x" * 1000
+        for _ in range(8 * 1024):
+            logging.info(big)
+        for h in root.handlers:
+            h.flush()
+        check("debug logging: one file past 5 MB (10 MB a file)",
+              os.path.getsize(log) > 5 * 1024 * 1024
+              and not os.path.isfile(log + ".1"),
+              os.path.getsize(log))
+        debuglog.set_debug(False)
+        check("back to standard over 5 MB: rotated at once",
+              os.path.isfile(log + ".1") and os.path.getsize(log) < 1024 * 1024,
+              (os.path.getsize(log), os.path.isfile(log + ".1")))
+        check("...and the choice no longer kept",
+              not os.path.isfile(os.path.join(d, "debug_log")))
         for _ in range(11 * 1024):
             logging.info(big)
         for h in root.handlers:
@@ -115,6 +156,12 @@ def run_hostlog_tests():
                 h.close()
         root.setLevel(before[1])
         hostlog.path = None
+        from pushraker import debuglog
+        debuglog.set_debug(False)
+        debuglog.state_file = ""
+        for h in list(debuglog.recording_log.handlers):
+            debuglog.recording_log.removeHandler(h)
+        debuglog.handler = None
     return _failures
 
 

@@ -2214,7 +2214,7 @@ async def test_file_mode():
     check("file mode: endpoints registered, no rows yet",
           set(server.endpoints) == {f"/server/{b}/{p}" for b in (
               "pushraker", "push_notifications")
-              for p in ("config", "test", "agree", "objects", "preview", "hooks",
+              for p in ("config", "test", "logging", "agree", "objects", "preview", "hooks",
                         "preview_image", "codemirror", "codemirror_js",
                         "extensions",
                         "status", "backup", "diagnostics", "screen", "macros",
