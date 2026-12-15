@@ -440,10 +440,11 @@ ERROR_EVERY = 3600.
 _ERRORS_SEEN: Dict[Tuple[str, str], List[float]] = {}
 # A log record already reported (or about reporting): not again
 REPORTED = {"pushraker_reported": True}
-# Set while a pushraker errors notification is being sent: what goes
-# wrong there isn't reported (it would report itself)
-_ERROR_SENDING: contextvars.ContextVar[bool] = contextvars.ContextVar(
-    "pushraker_error_sending", default=False)
+# Set while a pushraker errors notification is being sent (it would report
+# itself), and during Send Test (the page and console already show the
+# user what failed): what goes wrong there isn't reported
+_NO_ERROR_REPORT: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "pushraker_no_error_report", default=False)
 
 
 class ErrorLog(logging.Handler):
@@ -496,7 +497,7 @@ class ErrorLog(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         try:
             if getattr(record, "pushraker_reported", False) or \
-                    _ERROR_SENDING.get() or not self.ours(record):
+                    _NO_ERROR_REPORT.get() or not self.ours(record):
                 return
             comp = self.component()
             if comp is None:
@@ -2869,7 +2870,8 @@ class PushNotifications:
 
     async def _ep_test(self, web_request: Any) -> Dict[str, Any]:
         """Send a test notification with the settings the page holds (not
-        necessarily saved) to every destination they set up."""
+        necessarily saved) to every destination they set up. A failure is
+        shown to the user here, not sent as a pushraker error."""
         assert self.store is not None
         data = dict(web_request.get_args())
         data["enabled"] = True
@@ -2884,7 +2886,12 @@ class PushNotifications:
         try:
             s = cfgmod.validate(data, self.settings, self.env)
             await self.eventloop.run_in_thread(cfgmod.dest_lookups, s)
-            return await self._run_test(s)
+
+            async def quiet() -> Dict[str, Any]:
+                # (its own task: the flag goes no further than the test)
+                _NO_ERROR_REPORT.set(True)
+                return await self._run_test(s)
+            return await asyncio.ensure_future(quiet())
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
 
@@ -8927,7 +8934,7 @@ class PushNotifications:
         shared by every printer here. On the event loop."""
         logging.error("[pushraker] pushraker error: %s: %s", what, cause,
                       extra=REPORTED)
-        if ERROR_ROW not in self.rows or _ERROR_SENDING.get():
+        if ERROR_ROW not in self.rows or _NO_ERROR_REPORT.get():
             return
         if ErrorLog.installed is not None:
             ErrorLog.installed.loop = asyncio.get_running_loop()
@@ -8944,7 +8951,7 @@ class PushNotifications:
             f"\n{count} times since the last report." if count > 1 else "")
         async def send() -> None:
             # What goes wrong while sending this one isn't reported again
-            _ERROR_SENDING.set(True)
+            _NO_ERROR_REPORT.set(True)
             await self._send(ERROR_ROW, self._title(ERROR_ROW), body,
                              event={"what": what, "cause": cause,
                                     "count": count}, skip=dest)
