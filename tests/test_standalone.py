@@ -139,6 +139,10 @@ class FakeMoonraker:
         if data is None:
             return web.json_response({"error": {"message": "no"}},
                                      status=404)
+        rng = request.headers.get("Range", "")
+        if rng.startswith("bytes=-"):
+            # A file's last part, as Moonraker's file handler answers it
+            return web.Response(body=data[-int(rng[7:]):], status=206)
         return web.Response(body=data)
 
     async def h_delete(self, request):

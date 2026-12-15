@@ -1237,6 +1237,7 @@ class PushNotifications:
         # On the printer, its first launch's Printer screen: the harness
         # chosen there ("" detects it) and that it was shown
         self._harness_path = os.path.join(data_path, "pushraker", "harness")
+        self._pf_job: Optional[Dict[str, Any]] = None
         self._printer_set_path = os.path.join(data_path, "pushraker",
                                               "printer_set")
         if self._on_printer and not self._harness:
@@ -2615,6 +2616,12 @@ class PushNotifications:
             # How far along a download in progress is (the page's bar)
             return {"percent": self._diag_percent,
                     "stage": self._diag_stage}
+        if self._on_printer and self._ps_state() in ("printing", "paused"):
+            # Inside Moonraker, on the printer's own small computer: never
+            # while a print could be hurt by the load
+            raise self.server.error("Not while printing: download the "
+                                    "diagnostics when the print is done",
+                                    409)
         client = getattr(self.server, "client", None)
         # The connector this printer is reached through (Bambu Lab's has
         # its own diagnostics)
@@ -2647,9 +2654,11 @@ class PushNotifications:
             self._diag_percent = pct
             self._diag_stage = stage
         try:
+            # Its heavy work (scrubbing, zipping) at the lowest priority,
+            # never on Moonraker's own loop
             name, data = await diag.collect(
-                client, extra, __version__, self.name,
-                self.eventloop.run_in_thread, progress)
+                client, extra, __version__, self.name, lowprio.run,
+                progress)
         except Exception as e:
             logging.exception("[pushraker] diagnostics")
             raise self.server.error(f"Diagnostics failed: {e}", 500)
@@ -2660,8 +2669,9 @@ class PushNotifications:
             # on a printer, pushraker's lines are in Moonraker's log)
             from .standalone import hostlog
             data = await self.eventloop.run_in_thread(hostlog.add_to, data)
-        return {"name": name, "size": len(data),
-                "data": base64.b64encode(data).decode("ascii")}
+        encoded = await lowprio.run(
+            lambda: base64.b64encode(data).decode("ascii"))
+        return {"name": name, "size": len(data), "data": encoded}
 
     async def _ep_notification(self, how: str, args: Dict[str, Any]
                                ) -> Dict[str, Any]:
@@ -2962,8 +2972,12 @@ class PushNotifications:
         Apply)."""
         if not self._on_printer:
             raise self.server.error("Standalone: Add a printer instead", 400)
+        args = web_request.get_args()
+        if web_request.get_action() != "POST" and args.get("job"):
+            # The Save & Apply job's progress: its lines so far, live
+            return dict(self._pf_job or {"done": True, "lines": []})
         if web_request.get_action() == "POST":
-            harness = str(web_request.get_args().get("harness") or "").strip()
+            harness = str(args.get("harness") or "").strip()
             known = {h["id"] for h in self._printer_view()["harnesses"]}
             if harness and harness not in known | set(printers.NO_HARNESS):
                 raise self.server.error(f"No harness {harness}", 400)
@@ -2974,11 +2988,30 @@ class PushNotifications:
                 f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
             # Chosen with Save & Apply: the harness downloaded now (the
             # user's consent) if needed, and the printer picked again; the
-            # console's lines as standalone's Add a printer says them
+            # console's lines as standalone's Add a printer says them, live
+            # with job=1 (the page reads them as they come)
             self._harness = harness
-            reg = extensions.REGISTRY
-            key = harness or self._detected
-            lines: List[str] = []
+            job: Dict[str, Any] = {"done": False, "lines": [], "error": ""}
+            self._pf_job = job
+            task = self._pf_apply(harness, job)
+            if args.get("job"):
+                self._spawn(task)
+                return {"started": True}
+            await task
+            if job["error"]:
+                raise self.server.error(job["error"], 500)
+            view = self._printer_view()
+            view["lines"] = job["lines"]
+            return view
+        return self._printer_view()
+
+    async def _pf_apply(self, harness: str, job: Dict[str, Any]) -> None:
+        """Pushraker › Printer's Save & Apply: the harness downloaded (its
+        lines into job as they come), and the printer picked again."""
+        reg = extensions.REGISTRY
+        key = harness or self._detected
+        lines: List[str] = job["lines"]
+        try:
             if key and key not in printers.NO_HARNESS \
                     and key in reg.catalog and not reg.installed(key):
                 lines.append(f"Downloading the {key} harness"
@@ -2986,11 +3019,13 @@ class PushNotifications:
                 await asyncio.get_event_loop().run_in_executor(
                     lowprio.POOL, reg.install, key, lines)
             await self._on_klippy_ready()
-            view = self._printer_view()
-            view["lines"] = lines + [extensions.harness_line(
-                str(getattr(self.printer, "key", "") or ""), CONNECTOR)]
-            return view
-        return self._printer_view()
+            lines.append(extensions.harness_line(
+                str(getattr(self.printer, "key", "") or ""), CONNECTOR))
+        except Exception as e:
+            job["error"] = str(e)
+        finally:
+            job["view"] = self._printer_view()
+            job["done"] = True
 
     async def _ep_agree(self, web_request: Any) -> Dict[str, Any]:
         """The no-warranty notice shown on first launch: whether it was

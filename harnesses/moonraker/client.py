@@ -369,17 +369,22 @@ class MoonrakerClient:
             return data.get("result") if isinstance(data, dict) else data
 
     async def download(self, path: str, dest: str,
-                       max_bytes: int) -> bool:
-        """A file from Moonraker (/server/files/...) to `dest`; False when
-        it's missing or bigger than max_bytes (nothing kept)."""
+                       max_bytes: int, tail: bool = False) -> bool:
+        """A file from Moonraker (/server/files/...) to `dest`, streamed;
+        False when it's missing or bigger than max_bytes (nothing kept).
+        tail: a bigger file's last max_bytes instead (a long log's newest
+        part)."""
         tmp = dest + ".part"
         got = 0
+        headers = self.headers()
+        if tail:
+            headers = dict(headers, Range=f"bytes=-{max_bytes}")
         try:
             async with self.session.get(
-                    self.url + path, headers=self.headers(),
+                    self.url + path, headers=headers,
                     timeout=web_client.ClientTimeout(total=None,
                                                   sock_read=60)) as r:
-                if r.status != 200:
+                if r.status not in ((200, 206) if tail else (200,)):
                     return False
                 if int(r.headers.get("Content-Length") or 0) > max_bytes:
                     return False

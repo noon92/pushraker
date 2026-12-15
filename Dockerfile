@@ -2,7 +2,7 @@
 # from any machine on the network that can reach their Moonraker.
 #
 #   docker build -t pushraker .
-#   docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data \
+#   docker run -d --name pushraker --network host -v pushraker-data:/data \
 #       --restart unless-stopped pushraker
 #
 # Then open http://<this machine>:4665/ and add the printers.

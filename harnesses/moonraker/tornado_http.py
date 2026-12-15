@@ -13,12 +13,13 @@ their code stays the same. Standalone uses aiohttp itself.
 
 from __future__ import annotations
 
+import asyncio
 import enum
 import json as jsonlib
 import secrets
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
-from tornado import httpclient, websocket
+from tornado import httpclient, httputil, websocket
 
 
 class WSMsgType(enum.Enum):
@@ -59,34 +60,55 @@ class FormData:
 
 
 class _Content:
-    def __init__(self, body: bytes) -> None:
-        self._body = body
+    """The body as it arrives: never held whole (a log or G-code file can
+    be tens of MB, and on a printer that memory is Moonraker's)."""
+
+    def __init__(self, resp: "ClientResponse") -> None:
+        self._resp = resp
 
     async def iter_chunked(self, n: int) -> AsyncIterator[bytes]:
-        for i in range(0, len(self._body), n):
-            yield self._body[i:i + n]
+        async for chunk in self._resp._chunks():
+            for i in range(0, len(chunk), n):
+                yield chunk[i:i + n]
 
 
 class ClientResponse:
-    def __init__(self, r: httpclient.HTTPResponse) -> None:
-        self.status = r.code
-        self.headers = r.headers
-        self._body = r.body or b""
-        self.content = _Content(self._body)
+    def __init__(self, code: int, headers: Any,
+                 queue: "asyncio.Queue[Optional[bytes]]",
+                 task: "asyncio.Future[Any]") -> None:
+        self.status = code
+        self.headers = headers
+        self._q = queue
+        self._task = task
+        self._ended = False
+        self.content = _Content(self)
+
+    async def _chunks(self) -> AsyncIterator[bytes]:
+        while not self._ended:
+            chunk = await self._q.get()
+            if chunk is None:
+                self._ended = True
+                r = self._task.result()
+                if r.code == 599:
+                    # Cut off partway
+                    raise ClientConnectionError(str(r.error or "no answer"))
+                return
+            yield chunk
 
     async def read(self) -> bytes:
-        return self._body
+        return b"".join([c async for c in self._chunks()])
 
     async def text(self) -> str:
-        return self._body.decode("utf-8", "replace")
+        return (await self.read()).decode("utf-8", "replace")
 
     async def json(self, content_type: Any = None) -> Any:
-        text = self._body.decode("utf-8", "replace").strip()
+        text = (await self.read()).decode("utf-8", "replace").strip()
         return jsonlib.loads(text) if text else None
 
 
 class _Request:
-    """`async with session.get(...) as r`: the request runs on entering."""
+    """`async with session.get(...) as r`: the request runs on entering,
+    which returns once the headers are in; the body streams after."""
 
     def __init__(self, method: str, url: str, headers: Optional[Dict] = None,
                  json: Any = None, data: Any = None,
@@ -109,23 +131,55 @@ class _Request:
             self.body = data if isinstance(data, bytes) else str(data).encode()
         t = timeout.total if timeout else None
         self.timeout = float(t) if t else 3600.
+        self._open = True
 
     async def __aenter__(self) -> ClientResponse:
         body = self.body
         if body is None and self.method in ("POST", "PUT", "PATCH"):
             body = b""
+        loop = asyncio.get_event_loop()
+        q: "asyncio.Queue[Optional[bytes]]" = asyncio.Queue()
+        got_headers = loop.create_future()
+        state: Dict[str, Any] = {"code": 0,
+                                 "headers": httputil.HTTPHeaders()}
+
+        def on_header(line: str) -> None:
+            if line.startswith("HTTP/"):
+                state["code"] = httputil.parse_response_start_line(
+                    line.strip()).code
+                state["headers"] = httputil.HTTPHeaders()
+            elif line.strip() == "":
+                if not got_headers.done():
+                    got_headers.set_result(True)
+            else:
+                state["headers"].parse_line(line)
+
+        def on_chunk(chunk: bytes) -> None:
+            # Left the `with` early (too big, an error): the rest dropped
+            if self._open:
+                q.put_nowait(chunk)
+
         req = httpclient.HTTPRequest(
             self.url, method=self.method, headers=self.headers, body=body,
             request_timeout=self.timeout, connect_timeout=20.,
-            allow_nonstandard_methods=True)
-        r = await httpclient.AsyncHTTPClient(
-            max_body_size=1024 * 1024 * 1024).fetch(req, raise_error=False)
-        if r.code == 599:
-            # No answer at all (refused, timed out): raised, as aiohttp does
-            raise ClientConnectionError(str(r.error or "no answer"))
-        return ClientResponse(r)
+            allow_nonstandard_methods=True,
+            header_callback=on_header, streaming_callback=on_chunk)
+        task = asyncio.ensure_future(httpclient.AsyncHTTPClient(
+            max_body_size=1024 * 1024 * 1024).fetch(req, raise_error=False))
+        task.add_done_callback(lambda _t: q.put_nowait(None))
+        await asyncio.wait([got_headers, task],
+                           return_when=asyncio.FIRST_COMPLETED)
+        if not got_headers.done():
+            r = task.result()
+            if r.code == 599:
+                # No answer at all (refused, timed out): raised, as aiohttp
+                # does
+                raise ClientConnectionError(str(r.error or "no answer"))
+            return ClientResponse(r.code, r.headers, q, task)
+        return ClientResponse(state["code"], state["headers"], q, task)
 
     async def __aexit__(self, *_a: Any) -> None:
+        self._open = False
         return None
 
 

@@ -106,7 +106,7 @@ tests/                    test_pushraker.py (the component against a
 - The harness is for the printer the user chose, so it downloads without asking. **Plugins never do**: matching hardware is suggested on the printer's pages and the user installs it.
 - A checkout of this repository (development, tests) loads both straight from `harnesses/` and `plugins/`.
 - A firmware image or an offline printer gets them at build time: `python -m pushraker extensions install <id>`.
-- Chosen by hand instead of detected: standalone's Add printer (when the model isn't recognised), or on the printer `harness:` under `[pushraker]` in `moonraker.conf` (written by `python -m pushraker install --harness`, asked by install.py). `moonraker` or `generic` means none: a plain Klipper printer.
+- Chosen by hand instead of detected: standalone's Add printer (when the model isn't recognised), or on the printer `harness:` under `[pushraker]` in `moonraker.conf` (written by `python -m pushraker install --harness`); on a printer install, otherwise chosen on Pushraker › Printer at first launch. `moonraker` or `generic` means none: a plain Klipper printer.
 - A build from a branch whose harnesses aren't on main yet: `tools/catalog.py --ref <branch>`, so downloads come from that branch.
 
 ## 2. Ground rules

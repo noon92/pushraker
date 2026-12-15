@@ -5226,10 +5226,19 @@
             // (the printer picked again with it), then the macros, then
             // the settings
             try {
-                const v = await api('/server/pushraker/printer', 'POST', { harness: el('pf-harness').value });
-                pfRender(v);
-                (v.lines || []).forEach(l => lines.push(l));
+                // Its lines as they come (a download takes a moment)
+                await api('/server/pushraker/printer', 'POST', { harness: el('pf-harness').value, job: true });
+                let j;
+                for (;;) {
+                    j = await api('/server/pushraker/printer?job=1');
+                    showConsole(lines.concat(j.lines || []));
+                    if (j.done) break;
+                    await new Promise(r => setTimeout(r, 700));
+                }
+                (j.lines || []).forEach(l => lines.push(l));
                 showConsole(lines);
+                if (j.error) throw new Error(j.error);
+                if (j.view) pfRender(j.view);
                 if (wantMacros) {
                     try {
                         await api('/server/pushraker/macros', 'POST', { action: 'add' });

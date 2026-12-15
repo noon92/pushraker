@@ -71,6 +71,13 @@ async def run():
             check("a download over the limit is refused", not await
                   c.download("/server/files/config/printer.cfg",
                              os.path.join(d, "x"), 3))
+            fake.files["logs/klippy.log"] = b"old\n" * 1000 + b"newest\n"
+            ok = await c.download("/server/files/logs/klippy.log",
+                                  os.path.join(d, "t"), 11, tail=True)
+            with open(os.path.join(d, "t"), "rb") as f:
+                got = f.read()
+            check("a long log's newest part (tail)", ok
+                  and got == b"old\nnewest\n", got)
         st, text = await c.fetch("/server/files/config/missing.cfg")
         check("a missing file: 404, told apart", st == 404 and text == "",
               (st, text))
@@ -91,6 +98,7 @@ async def run():
         await c2.close()
         fake.login = False
         await c.close()
+        await streams(th)
         dead = cl.MoonrakerClient("http://127.0.0.1:9")
         dead.start()
         await asyncio.sleep(1.5)
@@ -98,6 +106,58 @@ async def run():
               not dead.connected.is_set() and dead.last_error, dead.last_error)
         await dead.close()
     finally:
+        await srv.close()
+
+
+async def streams(th):
+    """A download arrives in pieces and is never held whole: the first
+    piece is read while the server still holds back the rest (on a
+    printer that memory is Moonraker's; a whole log or G-code file at once
+    took the Creality Hi's Moonraker down)."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+    rest = asyncio.Event()
+    piece = b"x" * 65536
+
+    async def big(request):
+        r = web.StreamResponse()
+        r.content_length = len(piece) * 41
+        await r.prepare(request)
+        await r.write(piece)
+        await rest.wait()
+        for _ in range(40):
+            await r.write(piece)
+        return r
+    app = web.Application()
+    app.router.add_get("/big", big)
+    srv = TestServer(app)
+    await srv.start_server()
+    s = th.ClientSession()
+    try:
+        got = 0
+        first_early = False
+
+        async def read():
+            nonlocal got, first_early
+            async with s.get(f"http://127.0.0.1:{srv.port}/big") as r:
+                async for chunk in r.content.iter_chunked(65536):
+                    if not got:
+                        first_early = not rest.is_set()
+                        rest.set()
+                    got += len(chunk)
+        try:
+            # Held whole, the first piece never comes: the server waits
+            await asyncio.wait_for(read(), 15)
+        except asyncio.TimeoutError:
+            rest.set()
+        check("a download streams: its first piece read before the rest is "
+              "sent, all of it arriving", first_early
+              and got == len(piece) * 41, (first_early, got))
+        async with s.get(f"http://127.0.0.1:{srv.port}/nothing") as r:
+            st = r.status
+        check("a 404's status, its body never read", st == 404, st)
+    finally:
+        await s.close()
         await srv.close()
 
 
