@@ -305,6 +305,8 @@
     /* Destinations: one removed is struck out until saved */
     .tb-tab.ds-gone { text-decoration: line-through; opacity: .6; }
     .tb-tab.ds-add { color: var(--accent); }
+    .nt-offline { color: #e5484d; font-weight: 600; margin: 0 0 8px; }
+    #ds-form.ds-untyped .nt-section, #ds-form.ds-untyped #dp-table, #ds-form.ds-untyped #ds-test { display: none; }
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
     .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
     .ds-gone-note .btn-undo { margin-left: 10px; }
@@ -640,6 +642,7 @@
     <div class="tb-main nt-body">
     <div class="tb-panel" data-panel="general" role="tabpanel">
         <a class="tb-guide" id="tb-general-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#setup" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>Getting started with pushraker</b><small>Setting it up, step by step: where notifications go, then which ones you want</small></span><span class="tb-go">Guide ›</span></a>
+        <div class="nt-offline" id="nt-offline" hidden></div>
         <div class="nt-harness" id="nt-harness"></div>
         <label class="nt-enable nt-enable-main"><input type="checkbox" id="nt-enabled"> Enable notifications</label>
         <div class="nt-grid">
@@ -2023,6 +2026,7 @@
                 const r = await fetch('/api/printers', { credentials: 'same-origin' });
                 const d = await r.json();
                 for (const p of d.printers || []) {
+                    if (p.id === window.PUSHRAKER_PRINTER) offlineLine(p);
                     const dot = document.querySelector(`[data-printer-dot="${CSS.escape(p.id)}"]`);
                     if (!dot) continue;
                     dot.classList.toggle('off', !p.connected);
@@ -4136,7 +4140,7 @@
     // Each one is a push service, an email account or a webhook, with its
     // own tab; the form shows the open one (curId). Removing waits for Save
     // & Apply (struck out, Undo); one added and not saved yet just goes.
-    const destKind = t => t === 'email' ? 'email' : t === 'webhook' ? 'webhook' : 'push';
+    const destKind = t => !t ? '' : t === 'email' ? 'email' : t === 'webhook' ? 'webhook' : 'push';
     const curDest = () => dests.find(d => d.id === curId) || null;
     // The types of the destinations that are on
     const onTypes = () => new Set(dests.filter(d => !d._removed && d.enabled).map(d => d.type));
@@ -4148,7 +4152,7 @@
     const savedSecret = t => { const d = curDest(); return !!d && !!d.has_secret && !!d._orig && d._orig.type === t && d.type === t; };
     const DEST_NAMES = { ntfy: 'ntfy', gotify: 'Gotify', pushover: 'Pushover', telegram: 'Telegram', discord: 'Discord',
         discord_dm: 'Discord', email: 'Email', webhook: 'Webhook' };
-    const defaultDestName = t => DEST_NAMES[t] || t;
+    const defaultDestName = t => DEST_NAMES[t] || t || 'New destination';
     function uniqueName(base, self) {
         const taken = n => dests.some(d => d.id !== self && !d._removed && (d.name || '').toLowerCase() === n.toLowerCase());
         if (!taken(base)) return base;
@@ -4163,6 +4167,7 @@
         const secret = !!t.secret || saved;
         const has = k => !!String(d[k] || '').trim();
         switch (d.type) {
+            case '': return 'Choose a type.';
             case 'ntfy':
                 if (!has('server')) return 'Enter the ntfy server URL.';
                 if (d.auth !== 'none' && !t.secret && !(saved && d.auth === d._orig.auth)) return d.auth === 'token' ? 'Enter the access token.' : 'Enter the password.';
@@ -4203,6 +4208,8 @@
     function fillDest(d) {
         const k = destKind(d.type), t = d._typed || {};
         el('ds-type').value = d.type;
+        // A new one before its type is chosen: only Type and Name
+        el('ds-form').classList.toggle('ds-untyped', !d.type);
         setTypeTip(d.type);
         el('ds-name').value = d.name || '';
         // On wherever a notification sends to it (each printer's own)
@@ -4366,11 +4373,13 @@
     }
     function addDest() {
         storeDest();
-        const d = Object.assign(JSON.parse(JSON.stringify(state.meta.dest_defaults || {})), { type: 'ntfy', enabled: true });
+        // No type until the user picks one (none is a better guess than
+        // another): the list opens by itself
+        const d = Object.assign(JSON.parse(JSON.stringify(state.meta.dest_defaults || {})), { type: '', enabled: true });
         let i = 1;
         while (dests.some(x => x.id === 'd' + i)) i++;
         d.id = 'd' + i;
-        d.name = uniqueName(defaultDestName('ntfy'), d.id);
+        d.name = uniqueName(defaultDestName(''), d.id);
         dests.push(d);
         curId = d.id;
         loadDest(d);
@@ -4378,7 +4387,9 @@
         renderDestNav();
         updateRowDimming();
         markDirty();
-        el('ds-type').focus();
+        const sel = el('ds-type');
+        sel.focus();
+        try { sel.showPicker(); } catch (e) { pulse(sel); }
     }
     el('ds-add-first').onclick = addDest;
     // (Standalone builds its own Pushraker accordion)
@@ -4435,6 +4446,20 @@
     // What's saved (Discard changes goes back to it; a restore or reset
     // puts something else on the page), and the stored secrets a reset
     // drops on saving
+    // Standalone, the printer not answering: since when, and why
+    function offlineLine(p) {
+        const box = el('nt-offline');
+        if (!p || p.connected !== false) { box.hidden = true; return; }
+        let since = '';
+        if (p.offline_since) {
+            const at = new Date(p.offline_since * 1000), now = new Date();
+            const hm = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            since = ' since ' + (at.toDateString() === now.toDateString() ? hm
+                : at.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + hm);
+        }
+        box.textContent = `Printer offline${since}` + (p.error ? ` (${p.error})` : '');
+        box.hidden = false;
+    }
     let savedState = null;
     function render(data) {
         state = data;
@@ -4445,6 +4470,7 @@
         // Standalone, not connected yet: the printer isn't known, so the
         // harness it will run with (chosen or last found), and why not
         const meP = Array.isArray(window.PUSHRAKER_PRINTERS) && window.PUSHRAKER_PRINTERS.find(x => x.id === window.PUSHRAKER_PRINTER);
+        offlineLine(meP);
         el('nt-harness').textContent = meP && meP.connected === false
             ? `${meP.harness_name || 'Generic ' + (meP.connector_name || 'Moonraker') + ' connector'} · not connected${meP.error ? ': ' + meP.error : ''}`
             : hn.generic ? (hn.id === 'bambu' ? 'Generic Bambu Lab connector' : 'Generic Moonraker connector')
@@ -4487,7 +4513,8 @@
         }
         dests = (data.destinations || []).map(d => Object.assign({}, d, { _orig: d._orig || Object.assign({}, d) }));
         if (!dests.some(d => d.id === curId)) curId = dests.length ? dests[0].id : '';
-        el('ds-type').innerHTML = (data.meta.dest_types || []).map(t => `<option value="${esc(t.type)}">${esc(t.label)}</option>`).join('');
+        el('ds-type').innerHTML = '<option value="" disabled>Choose a type…</option>'
+            + (data.meta.dest_types || []).map(t => `<option value="${esc(t.type)}">${esc(t.label)}</option>`).join('');
         el('nt-name').value = data.name;
         // The printer's name in the page header and the browser tab, so
         // each printer's page is easy to tell apart

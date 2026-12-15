@@ -281,6 +281,9 @@ class Printer:
                               or self.conf.get("username")),
                 "connected": self.client.connected.is_set(),
                 "klipper": st, "error": self.client.last_error,
+                # When it stopped answering (Unix time; None: it answers,
+                # or it hasn't answered since pushraker started)
+                "offline_since": getattr(self.shim, "_lost_at", None),
                 "harness": self.harness(), "model": self.model(),
                 "harness_name": self.harness_name(),
                 "connector": self.connector_name()}
@@ -1674,6 +1677,7 @@ class Host:
                         # and why it isn't connected (the General tab)
                         "connected": x.client.connected.is_set(),
                         "error": x.client.last_error or "",
+                        "offline_since": getattr(x.shim, "_lost_at", None),
                         "harness_name": x.harness_name(),
                         "connector_name": x.connector_name()}
                        for x in self.printers.values()]),
