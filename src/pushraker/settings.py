@@ -139,7 +139,8 @@ ROWS = [
     ("reconnected", "Connection lost / restored", "🔗", False, "default",
      None, "fault", False),
     # pushraker's own errors (a destination that fails, a wrong password or
-    # token, a template that won't render): its text can't be edited
+    # token, a template that won't render, a harness or plugin that can't
+    # be downloaded, any other error it logs): its text can't be edited
     ("pushraker_error", "pushraker errors", "🛠️", True, "high", None,
      "fault", True),
     # The printer: Klipper ready after the printer was switched on (once

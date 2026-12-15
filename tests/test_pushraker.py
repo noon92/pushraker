@@ -374,6 +374,10 @@ def make(values, services):
     """A component with fake services: services = {row: [(channel, fake,
     email)]}."""
     server = Server()
+    # Only this test's component reports pushraker errors, afresh
+    if pn.ErrorLog.installed is not None:
+        pn.ErrorLog.installed.components.clear()
+    pn._ERRORS_SEEN.clear()
     os.makedirs(os.path.join(WORK, "data"), exist_ok=True)
     for state in (".pushraker.json", ".push_notifications.json"):
         state = os.path.join(WORK, "data", state)
@@ -593,6 +597,38 @@ async def test_send_errors():
     check("a destination at a local address needs no internet; a cloud "
           "service does", pn.dest_is_local(local)
           and not pn.dest_is_local(cloud))
+
+    # Errors nobody anticipated: any error pushraker logs is reported, from
+    # the event loop or a thread; the same log line once an hour
+    log.clear()
+    ntfy.fail = 0
+    logging.error("[pushraker] something unexpected: %s", "x")
+    logging.error("[pushraker] something unexpected: %s", "y")
+    await asyncio.get_running_loop().run_in_executor(
+        None, lambda: logging.error("[pushraker] from a thread"))
+    try:
+        raise ValueError("bad value")
+    except ValueError:
+        logging.exception("[pushraker] crashed")
+    logging.error("[pushraker] already reported", extra=pn.REPORTED)
+    logging.getLogger("someone.else").error("not ours")
+    await asyncio.sleep(0.4)
+    import html as _html
+    bodies = [_html.unescape(re.sub(r"<[^>]+>", " ", e["body"]))
+              for e in log if e["channel"] == "email"]
+    check("any error pushraker logs is a pushraker error (a thread's too; "
+          "with the exception); another program's isn't",
+          len(bodies) == 4 and "something unexpected: x" in bodies[0]
+          and "something unexpected: y" in bodies[1]
+          and "ValueError: bad value" in bodies[2]
+          and "from a thread" in bodies[3]
+          and not any("not ours" in b for b in bodies), bodies)
+    log.clear()
+    for v in ("p", "q"):
+        logging.error("[pushraker] the same line: %s", v)
+    await asyncio.sleep(0.3)
+    check("...the same log line again within the hour: reported once",
+          len([e for e in log if e["channel"] == "email"]) == 1)
     check("...on the printer the row isn't offered (it can't be cut off "
           "from itself)", "reconnected" in c._missing_services()
           if c._on_printer else True)

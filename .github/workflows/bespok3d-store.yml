@@ -70,10 +70,9 @@ jobs:
           PIP_NO_CACHE_DIR: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
-          npm install --prefix "$RUNNER_TEMP/b3" "$BUILDER"
           # PyPI can take a minute to serve a version it has just accepted
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            "$RUNNER_TEMP/b3/node_modules/.bin/b3-builder" build --source ./install/bespok3d \
+            npx --yes "$BUILDER" build --source ./install/bespok3d \
               --out "$RUNNER_TEMP/dist" --atom-repo "$GITHUB_REPOSITORY" --bake && break
             test "$attempt" != 10
             sleep 30
