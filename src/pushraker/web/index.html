@@ -1364,6 +1364,24 @@
     // browser only
     const apiKey = () => { try { return localStorage.getItem('pushraker.apiKey') || ''; } catch (e) { return ''; } };
 
+    // Copy to the clipboard: the Clipboard API only exists on https (and
+    // localhost), and pushraker is usually opened over plain http on the
+    // network, so the older way there
+    async function copyText(text) {
+        try {
+            if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+        } catch (e) { /* fall through */ }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+        document.body.append(ta);
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        ta.remove();
+        return ok;
+    }
     async function api(path, method, body) {
         const tries = base !== null ? [base] : bases;
         let last;
@@ -1491,8 +1509,8 @@
         });
         box.querySelectorAll('[data-hook-copy]').forEach(b => b.onclick = async () => {
             const url = hookUrl(hooks[+b.dataset.hookCopy]);
-            try { await navigator.clipboard.writeText(url); b.textContent = 'Copied'; }
-            catch (e) { window.getSelection().selectAllChildren(b.previousElementSibling); b.textContent = 'Selected'; }
+            b.textContent = await copyText(url) ? 'Copied' : 'Selected';
+            if (b.textContent === 'Selected') window.getSelection().selectAllChildren(b.previousElementSibling);
             setTimeout(() => { b.textContent = 'Copy'; }, 1500);
         });
         box.querySelectorAll('[data-hook-del]').forEach(b => b.onclick = async () => {
@@ -1967,7 +1985,19 @@
             acc.className = 'tb-acc';
             const head = document.createElement('a');
             head.className = 'tb-acc-head';
-            head.textContent = p.name;
+            // Connected: green; not: red (its tooltip says why). The last
+            // word keeps the dot with it when a long name wraps
+            const cut = p.name.lastIndexOf(' ');
+            head.textContent = cut > 0 ? p.name.slice(0, cut + 1) : '';
+            const tail = document.createElement('span');
+            tail.style.whiteSpace = 'nowrap';
+            tail.textContent = cut > 0 ? p.name.slice(cut + 1) : p.name;
+            const dot = document.createElement('span');
+            dot.className = 'tb-dot' + (p.connected === false ? ' off' : '');
+            dot.dataset.printerDot = p.id;
+            dot.title = p.connected === false ? 'Not connected' + (p.error ? ': ' + p.error : '') : 'Connected';
+            tail.append(dot);
+            head.append(tail);
             head.href = `/p/${encodeURIComponent(p.id)}/`;
             // Opening a printer's accordion opens its General tab
             head.onclick = e => {
@@ -1982,6 +2012,19 @@
             navin.append(acc);
         }
         saPlace(window.PUSHRAKER_PRINTER);
+        // The dots kept up to date
+        setInterval(async () => {
+            try {
+                const r = await fetch('/api/printers', { credentials: 'same-origin' });
+                const d = await r.json();
+                for (const p of d.printers || []) {
+                    const dot = document.querySelector(`[data-printer-dot="${CSS.escape(p.id)}"]`);
+                    if (!dot) continue;
+                    dot.classList.toggle('off', !p.connected);
+                    dot.title = p.connected ? 'Connected' : 'Not connected' + (p.error ? ': ' + p.error : '');
+                }
+            } catch (e) { /* the host restarting: next time */ }
+        }, 15000);
     })();
     document.querySelectorAll('.tb-tab[data-tab]').forEach(b => { b.onclick = () => {
         showTab(b.dataset.tab);
