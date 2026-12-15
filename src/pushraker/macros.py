@@ -20,7 +20,12 @@ from typing import Any, Dict, Optional, Sequence
 from . import __version__, extensions
 
 MACRO_FILE = "pushraker.cfg"
-INCLUDE = f"[include {MACRO_FILE}]"
+# A pattern, not the plain name: Klipper refuses to start on an include
+# whose file is missing, but skips a pattern that matches nothing. The
+# macros left behind or deleted by hand never keep Klipper from starting
+INCLUDE = "[include pushraker.cf[g]]"
+OLD_INCLUDE = f"[include {MACRO_FILE}]"     # before 0.5: replaced on add
+INCLUDES = (INCLUDE, OLD_INCLUDE)
 SAVE_CONFIG = "#*# <---------------------- SAVE_CONFIG"
 # The file's first line once added here (the rest is the package's)
 MACRO_HEAD = "# Added by pushraker"
@@ -52,7 +57,7 @@ async def status(client: Any, objects: Sequence[str] = (),
         "/server/files/config/" + MACRO_FILE)
     cfg = await client.fetch_text("/server/files/config/printer.cfg")
     included = bool(cfg) and any(
-        line.strip().startswith(INCLUDE)
+        line.strip().startswith(INCLUDES)
         for line in cfg.splitlines())
     # Klipper has them, not from the file added here: the printer's
     # own (paxx's U1 firmware, pushraker installed on the printer)
@@ -116,7 +121,13 @@ async def install(client: Any, objects: Sequence[str] = (),
             f"{time.strftime('%Y-%m-%d %H:%M')}. Remove them from "
             "pushraker's page.\n")
     await client.upload("config", MACRO_FILE, (head + ours).encode())
-    if not any(line.strip().startswith(INCLUDE)
+    if any(line.strip().startswith(OLD_INCLUDE) for line in
+           cfg.splitlines()):
+        # The plain include from before: the pattern instead
+        cfg = "".join(INCLUDE + "\n" if line.strip().startswith(OLD_INCLUDE)
+                      else line for line in cfg.splitlines(keepends=True))
+        await client.upload("config", "printer.cfg", cfg.encode())
+    if not any(line.strip().startswith(INCLUDES)
                for line in cfg.splitlines()):
         i = cfg.find(SAVE_CONFIG)
         add = f"\n# pushraker's macros (added from pushraker, "\
@@ -137,7 +148,7 @@ async def remove(client: Any, objects: Sequence[str] = (),
     lines = cfg.splitlines(keepends=True)
     drop = set()
     for i, line in enumerate(lines):
-        if not line.strip().startswith(INCLUDE):
+        if not line.strip().startswith(INCLUDES):
             continue
         drop.add(i)
         j = i - 1
