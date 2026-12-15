@@ -88,9 +88,12 @@ def card_html(card: Dict[str, Any]) -> str:
         ("Bed", _heater(card["bed"]) if card.get("bed") else "")) if v]
     rows = [_row(first)] if first else []
     file = str(card.get("file") or "")
-    if file and state in ("printing", "paused"):
-        if card.get("progress") is not None:
-            p = int(min(max(float(card["progress"]), 0.), 1.) * 100)
+    # A finished print's progress: full
+    done = file and state == "complete"
+    if (file and state in ("printing", "paused")) or done:
+        if done or card.get("progress") is not None:
+            p = 100 if done else \
+                int(min(max(float(card["progress"]), 0.), 1.) * 100)
             rows.append(
                 f'<tr><td colspan="3" style="padding:8px 8px 4px 8px">'
                 f'<div style="{_LABEL}">Progress · {p}%</div>'
@@ -101,6 +104,7 @@ def card_html(card: Dict[str, Any]) -> str:
                 f'font-size:0;line-height:8px">&nbsp;</td>'
                 f'<td style="font-size:0">&nbsp;</td></tr></table>'
                 f'</td></tr>')
+    if file and state in ("printing", "paused"):
         timing = [(k, v) for k, v in (
             ("Print time", str(card.get("print_time") or "")),
             ("ETA", str(card.get("eta_text") or "")),
