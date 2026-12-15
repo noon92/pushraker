@@ -102,7 +102,10 @@ def _ext(ext_id):
     return _extensions.REGISTRY.module(ext_id)
 
 
-pn.SEND_RETRY_DELAYS = (0.2, 0.2, 0.2)
+pn.SEND_RETRY_DELAYS = (0.2, 0.2, 0.2, 0.2)
+pn.INTERNET_POLL = 0.05
+# The tests never ask the internet (the no-internet test sets its own)
+pn.has_internet = lambda *a: True
 # The tests' own sends (delivery, not contents): no template to match
 pn.PushNotifications._send_unchecked = \
     lambda self, *a, **k: self._send(*a, key="_", **k)
@@ -469,22 +472,22 @@ async def test_expiry_and_independence():
     mails = [e for e in log if e["channel"] == "email"]
     check("email isn't held up by a failing push service",
           len(mails) == 1 and mails[0]["t"] - t0 < 0.15)
-    await asyncio.sleep(1.5)
+    await asyncio.sleep(1.9)
     tries = [e for e in log if e["channel"] == "ntfy"
              and e["title"].endswith("25%")]
     check("an expired status notification stops retrying",
           1 <= len(tries) < 4, f"{len(tries)} attempts")
     done = [e for e in log if e["channel"] == "ntfy"
             and e["title"].endswith("complete")]
-    check("complete keeps retrying (never expires)", len(done) == 4,
-          f"{len(done)} attempts")
+    check("complete keeps retrying (never expires): five attempts",
+          len(done) == 5, f"{len(done)} attempts")
     check("last attempt is sent without the image",
           done and done[-1]["attach"] is None and done[0]["attach"])
     pn.STATUS_EXPIRY = 300.
 
 
 async def test_reconnected():
-    print("Connection restored")
+    print("Connection lost / restored")
     reset_world()
     log = []
     ntfy = FakeService(log, "ntfy")
@@ -496,6 +499,100 @@ async def test_reconnected():
     titles = [e["title"] for e in log if e["ok"]]
     check("unreachable 5 min (under 10): nothing; 42 min: sent once",
           len(titles) == 1 and "reachable again" in titles[0], titles)
+
+    # Lost: after the minutes, one step above the row's priority
+    log.clear()
+    prios = []
+    real = c._at_priority
+    c._at_priority = lambda rid, d, p=None, *a: (prios.append(p),
+                                                 real(rid, d, p, *a))[1]
+    c.reconnect_minutes = 0.005             # 0.3 s
+    c.reconnected_priority = "default"
+    await c._on_connection_lost()
+    await c._on_connection_lost()           # (still the one timer)
+    await asyncio.sleep(0.7)
+    titles = [e["title"] for e in log if e["ok"]]
+    check("Connection lost: sent once after the minutes",
+          titles == ["🔗 U1 unreachable"], titles)
+    check("...one priority step above the row's (default: high)",
+          prios == ["high"], prios)
+    log.clear()
+    await c._on_connection_lost()
+    await asyncio.sleep(0.05)
+    await c._on_reconnected(0.1)            # back before the minutes
+    await asyncio.sleep(0.5)
+    check("back before the minutes: neither lost nor restored", not log,
+          [e["title"] for e in log])
+    c._at_priority = real
+
+
+async def test_send_errors():
+    print("Retries: wrong password, no internet; pushraker errors")
+    reset_world()
+    pn._ERRORS_SEEN.clear()
+    log = []
+    ntfy = FakeService(log, "ntfy", fail=99,
+                       why="Failed to send ntfy notification: error=401")
+    mail = FakeService(log, "email")
+    server, c = make({}, {"complete": [("ntfy", ntfy, False)],
+                          "pushraker_error": [("ntfy", ntfy, False),
+                                              ("email", mail, True)]})
+    await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
+    await asyncio.sleep(0.3)
+    tries = [e for e in log if e["channel"] == "ntfy"]
+    check("a wrong password or token (401): one attempt, not retried",
+          len(tries) == 1, f"{len(tries)} attempts")
+    errs = [e for e in log if e["channel"] == "email"]
+    check("...reported at once as a pushraker error, not through the "
+          "destination that failed",
+          len(errs) == 1 and "pushraker error" in errs[0]["title"]
+          and "401" in errs[0]["body"],
+          [(e["channel"], e["title"]) for e in log])
+
+    # The same error again within the hour: not reported again; then with
+    # the count
+    log.clear()
+    for _ in range(2):
+        await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
+    await asyncio.sleep(0.3)
+    check("the same error within the hour: not reported again",
+          not [e for e in log if e["channel"] == "email"])
+    for k in pn._ERRORS_SEEN:
+        pn._ERRORS_SEEN[k][0] -= pn.ERROR_EVERY + 1
+    log.clear()
+    await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
+    await asyncio.sleep(0.3)
+    errs = [e for e in log if e["channel"] == "email"]
+    check("...after the hour: reported again, with how many times",
+          len(errs) == 1 and "3 times since the last report" in
+          errs[0]["body"], [e["body"] for e in errs])
+
+    # Unreachable and no internet: the attempt isn't counted; taken again
+    # once the internet is back
+    pn._ERRORS_SEEN.clear()
+    log.clear()
+    ntfy.fail, ntfy.why = 1, "Connection refused"
+    net = iter([False, False, True])
+    real = pn.has_internet
+    pn.has_internet = lambda *a: next(net, True)
+    await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
+    pn.has_internet = real
+    tries = [e for e in log if e["channel"] == "ntfy"]
+    check("no internet: waited for it, then the same attempt again "
+          "(sent at the second)",
+          len(tries) == 2 and tries[-1]["ok"]
+          and tries[1]["t"] - tries[0]["t"] < 0.2 + 0.15,
+          [(e["ok"], round(e["t"] - tries[0]["t"], 2)) for e in tries])
+    check("...not a pushraker error",
+          not [e for e in log if e["channel"] == "email"])
+
+    # A destination on this network: no internet check
+    local = pn.Destination("ntfy", FakeService([], "ntfy"), False)
+    local.ap.srv.host = "192.168.1.20"
+    cloud = pn.Destination("discord", FakeService([], "discord"), False)
+    check("a destination at a local address needs no internet; a cloud "
+          "service does", pn.dest_is_local(local)
+          and not pn.dest_is_local(cloud))
     check("...on the printer the row isn't offered (it can't be cut off "
           "from itself)", "reconnected" in c._missing_services()
           if c._on_printer else True)
@@ -4933,14 +5030,16 @@ async def test_console():
     check("sent where it went; each failed attempt, same causes joined; "
           "then the final failure", CONSOLE == [
               '!! Failed to send notification "✅ U1 complete" to email, '
-              'webhook (timed out), attempt 1/4, will retry in 0.2 seconds',
+              'webhook (timed out), attempt 1/5, will retry in 0.2 seconds',
               '!! Failed to send notification "✅ U1 complete" to email, '
-              'webhook (timed out), attempt 2/4, will retry in 0.2 seconds',
+              'webhook (timed out), attempt 2/5, will retry in 0.2 seconds',
               '!! Failed to send notification "✅ U1 complete" to email, '
-              'webhook (timed out), attempt 3/4, will retry in 0.2 seconds',
+              'webhook (timed out), attempt 3/5, will retry in 0.2 seconds',
+              '!! Failed to send notification "✅ U1 complete" to email, '
+              'webhook (timed out), attempt 4/5, will retry in 0.2 seconds',
               'Sent notification "✅ U1 complete" to ntfy, with picture',
               '!! Failed to send notification "✅ U1 complete" to email, '
-              'webhook (timed out), attempt 4/4'], CONSOLE)
+              'webhook (timed out), attempt 5/5'], CONSOLE)
     # A delivery that crashes (bug, or Apprise raising) is a failure, not
     # a success, and is logged and shown
     class Boom(FakeService):
@@ -4957,11 +5056,11 @@ async def test_console():
           ok is False and CONSOLE == [
               'Sent notification "✅ U1 complete" to email, with picture',
               '!! Failed to send notification "✅ U1 complete" to ntfy '
-              '(error: RuntimeError), attempt 4/4'], (ok, CONSOLE))
+              '(error: RuntimeError), attempt 5/5'], (ok, CONSOLE))
     # The Klipper console setting: only the failures, or nothing
     for mode, want in (("failures", [
             '!! Failed to send notification "✅ U1 complete" to ntfy '
-            '(error: RuntimeError), attempt 4/4']), ("none", [])):
+            '(error: RuntimeError), attempt 5/5']), ("none", [])):
         log3 = []
         server, c = make({"console": mode}, {"complete": [
             ("ntfy", Boom(log3, "ntfy"), False),
@@ -8074,7 +8173,8 @@ async def test_software_updates():
 
 async def run_component_tests():
     for t in (test_order_and_priority, test_expiry_and_independence,
-              test_rate_limit, test_reconnected, test_fault_dedup,
+              test_rate_limit, test_reconnected, test_send_errors,
+              test_fault_dedup,
               test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,

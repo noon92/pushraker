@@ -227,6 +227,11 @@
     .pr-guide { display: inline-block; font-size: 15px; font-weight: 600; margin-bottom: 8px; }
     /* Its own line above the buttons, never over the preview */
     .pr-off-note { flex: 0 0 100%; color: #ff6b6b; font-weight: 600; font-size: 13px; }
+    .pr-ro-note { flex: 0 0 100%; color: #8a8f98; font-size: 13px; }
+    /* pushraker's own notification: shown, not editable */
+    #pr-data.pr-ro .pr-col-l input, #pr-data.pr-ro .pr-col-l select, #pr-data.pr-ro .pr-col-l textarea,
+    #pr-data.pr-ro .pr-col-l .cm-content, #pr-data.pr-ro .pr-col-l button:not(.nt-i) { pointer-events: none; }
+    #pr-data.pr-ro #pr-data-ok, #pr-data.pr-ro #pr-data-reset, #pr-data.pr-ro #pr-data-delete { display: none; }
     .nt-icon { display: inline-block; width: 24px; }
     .nt-table select.nt-input.nt-layer { width: auto; padding: 4px 6px; display: inline-block; font-family: inherit; }
     .nt-sub { display: block; margin-top: 4px; padding-left: 26px; font-size: 12px; color: #8a8f98; white-space: normal; }
@@ -1216,6 +1221,7 @@
         <div class="pr-buttons">
             <div class="pr-block-pop" id="pr-block-pop" role="alert" style="display:none"></div>
             <div class="pr-off-note" id="pr-off-note" style="display:none">This notification is not enabled.</div>
+            <div class="pr-ro-note" id="pr-ro-note" style="display:none">pushraker's own notification: it can't be edited.</div>
             <button type="button" class="btn btn-save" id="pr-data-ok">Save</button>
             <span class="pr-gap"></span>
             <button type="button" class="btn btn-secondary" id="pr-data-cancel">Cancel</button>
@@ -1582,7 +1588,7 @@
                 ? `<span class="nt-sub">After a print ends, bed below <input class="nt-input nt-layer nt-deg" id="nt-bed-cool" type="number" min="20" max="100" inputmode="numeric" value="${esc(state.bed_cool_temp)}"> °C</span>`
                 : '';
             const recon = meta.id === 'reconnected'
-                ? `<span class="nt-sub">After at least <input class="nt-input nt-layer nt-deg" id="nt-reconnect" type="number" min="1" max="1440" inputmode="numeric" value="${esc(state.reconnect_minutes)}"> min unreachable</span>`
+                ? `<span class="nt-sub">After <input class="nt-input nt-layer nt-deg" id="nt-reconnect" type="number" min="1" max="1440" inputmode="numeric" value="${esc(state.reconnect_minutes)}"> min unreachable, and when it answers again</span>`
                 : '';
             const dryer = meta.id === 'dryer_humid'
                 ? `<span class="nt-sub">A chamber at or over <input class="nt-input nt-layer nt-deg" id="nt-dryer-humidity" type="number" min="10" max="90" inputmode="numeric" value="${esc(state.dryer_humidity)}"> % humidity while it isn't drying</span>`
@@ -2962,10 +2968,26 @@
         el('pr-guide').href = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#'
             + (isCustom(key) ? 'custom-notifications' : 'templates');
     }
+    // pushraker's own notifications (settings.LOCKED_ROWS): the editor
+    // shows them read-only
+    const LOCKED_ROWS = ['pushraker_error'];
+    const isLocked = key => LOCKED_ROWS.includes(key);
+    el('pr-data').addEventListener('keydown', e => {
+        if (editing && isLocked(editing.key) && !['Escape', 'Tab'].includes(e.key)
+            && !e.key.startsWith('Arrow') && !((e.ctrlKey || e.metaKey) && 'ac'.includes(e.key))) {
+            e.preventDefault(); e.stopPropagation();
+        }
+    }, true);
+    ['beforeinput', 'paste', 'drop', 'cut'].forEach(t => el('pr-data').addEventListener(t, e => {
+        if (editing && isLocked(editing.key)) { e.preventDefault(); e.stopPropagation(); }
+    }, true));
     async function openEditor(key) {
         const meta = tplMeta(key);
         if (!meta) return;
         showOffNote(key);
+        el('pr-data').classList.toggle('pr-ro', isLocked(key));
+        el('pr-ro-note').style.display = isLocked(key) ? '' : 'none';
+        el('pr-data-cancel').textContent = isLocked(key) ? 'Close' : 'Cancel';
         editing = Object.assign({ key }, effective(key));
         if (!isCustom(key)) editing.priority = (state.rows[key] || {}).priority || 'default';
         delete imgCache['camera:' + (editing.camera || '')];
@@ -2988,6 +3010,7 @@
         if (isCustom(key) && !editing.name) el('pr-cname').focus({ preventScroll: true });
     }
     async function closeEditor(keep) {
+        if (editing && isLocked(editing.key)) keep = false;
         if (keep && previewError) {
             // Next to Save: why it can't close (the fields are outlined)
             FIELDS.forEach(f => touched.add(f));
