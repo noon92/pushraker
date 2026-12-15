@@ -93,6 +93,9 @@
     /* A plain setting checkbox (About › Debug logging): no panel behind it */
     .ab-chk { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; cursor: pointer; color: var(--text); }
     .pf-found { margin: 0 0 14px; }
+    .pf-found:empty { display: none; }
+    /* Placed as standalone's Printers heading */
+    #pf-panel > .nt-section:first-child { margin-top: 8px; }
     /* Found automatically, not saved yet: blue, as standalone's scan */
     select.pf-auto { color: var(--accent); }
     select.pf-auto option { color: var(--text); }
@@ -1054,7 +1057,7 @@
             <label for="pf-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What Pushraker knows about this model. Detect automatically picks it from what Klipper reports. Changed on Save &amp; Apply." aria-label="About">?</button></label>
             <select class="nt-input" id="pf-harness"></select>
         </div>
-        <div class="nt-field" id="pf-name-field" hidden>
+        <div class="nt-field" id="pf-name-field" style="grid-column:1" hidden>
             <label for="pf-name">Name <button type="button" class="nt-i pr-info" data-info="How Pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label>
             <input class="nt-input" id="pf-name" placeholder="Printy McPrintface" autocomplete="off">
         </div>
@@ -4987,9 +4990,9 @@
     function pfRender(v) {
         pfView = v;
         const d = v.detected || {};
+        // The model detected is in the menu's Detect automatically
         el('pf-found').textContent = d.generic
-            ? 'Not recognised: Pushraker works with it as a generic Klipper printer'
-            : `Detected: ${d.name || d.model}`;
+            ? 'Not recognised: Pushraker works with it as a generic Klipper printer' : '';
         const opt = (val, t) => `<option value="${esc(val)}">${esc(t)}</option>`;
         el('pf-harness').innerHTML = opt('', 'Detect automatically' + (d.generic ? '' : ` (${d.name || d.model})`)) +
             (v.harnesses || []).map(h => opt(h.id, h.name + (h.experimental ? ' [experimental]' : '') + (h.third_party ? ' · third-party' : ''))).join('') +
@@ -5007,6 +5010,10 @@
             if (!d.generic && (d.name || d.model)) pfName(d.name || d.model);   // the model, as standalone does
             el('pf-name').value = el('nt-name').value;
             el('pf-name').oninput = () => { pfName(el('pf-name').value); liveCheck(el('pf-name')); };
+            // General's name changed instead: the same here
+            el('nt-name').addEventListener('input', () => {
+                if (el('pf-name').value !== el('nt-name').value) el('pf-name').value = el('nt-name').value;
+            });
         }
     }
     function pfName(t) {
@@ -5031,7 +5038,6 @@
         const v = await pfLoad();
         if (v && v.needed) {
             ['ds-acc', 'me-acc'].forEach(id => { if (el(id)) el(id).style.display = 'none'; });
-            document.querySelectorAll('#pk-acc .tb-tab').forEach(t => { if (t.dataset.tab !== 'printer') t.style.display = 'none'; });
             document.querySelectorAll('#tb-navin .tb-label').forEach(x => { x.style.display = 'none'; });
             el('mx-wrap').style.display = 'none';
             goToSetting('printer', '#pf-harness');
