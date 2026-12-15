@@ -347,6 +347,14 @@ async def test_host(bp, tmp):
                "job/Cube.gcode.3mf.json"} <= set(z.namelist())
               and CODE not in text and SERIAL not in text
               and name.endswith(".zip"), (name, z.namelist()))
+        check("diagnostics for a new model: the ports, the announcement, "
+              "the job's G-code, every module asked for",
+              {"ports.txt", "announce.txt", "job/Cube.gcode.3mf.gcode"}
+              <= set(z.namelist())
+              and "8883 MQTT" in z.read("ports.txt").decode()
+              and sum(1 for b in printer.requests if b.get("info", {})
+                      .get("command") == "get_version") >= 2,
+              z.namelist())
         check("read only: only pushall and get_version were sent",
               {next(iter(b)) for b in printer.requests} <= {"pushing", "info"},
               printer.requests)

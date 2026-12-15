@@ -42,8 +42,10 @@ from typing import Iterable, List
 
 REMOVED = "<removed>"
 
-IPV4 = re.compile(r"(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}"
-                  r"(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w]|\.\d)")
+# No zero-padded parts: "00.00.06.40" is a Bambu firmware version
+_OCTET = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)"
+IPV4 = re.compile(r"(?<![\w.])(?:" + _OCTET + r"\.){3}" + _OCTET +
+                  r"(?![\w]|\.\d)")
 IPV6 = re.compile(r"(?i)(?<![\w:.])(?=[0-9a-f:]*[a-f][0-9a-f:]*|"
                   r"[0-9a-f:]*::)(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}"
                   r"(?![\w:])")
@@ -82,7 +84,7 @@ _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
                  r"psk|topic|serial_number|serialnumber|email|e_mail|phone|"
                  r"username|login|dest_channels|webhook_url|chat_id|chatid|"
                  r"user_key|userkey|user_id|channel_id|recipient|recipients|"
-                 r"sender)")
+                 r"sender|sn|usn)")
 _SECRET_NAME = (r"(?:[A-Za-z0-9]+[_.-])*" + _SECRET_WORDS +
                 r"(?:[_.-][A-Za-z0-9]+)*(?![A-Za-z0-9])")
 JSON_SECRET = re.compile(r'(?i)("' + _SECRET_NAME + r'"\s*:\s*)'
