@@ -1,0 +1,7 @@
+{# event.kind: started or complete. event.from_tool / event.to_tool: the slicer's tool (T3, T2); event.from / event.to: the slot each is in (event.mmu: the one changed to); event.number: which change of the print job this is, event.total: how many the file has (when it says); event.seconds (complete): how long it took #}
+{% if event.kind == "started" %}
+{{ event.from.label }}{% if event.from.name %} ({{ event.from.name }}){% endif %} → {{ event.to.label }}{% if event.to.name %} ({{ event.to.name }}){% endif %}.
+{% else %}
+Now {{ event.to.label }}{% if event.to.name %}: {{ event.to.name }}{% endif %}. Took {{ event.duration }}.
+{% endif %}
+{% if event.total %}Change {{ event.number }} of {{ event.total }}.{% endif %}
