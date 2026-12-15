@@ -116,7 +116,7 @@ Two sources. Use the first when you can; add the second for an install on the pr
 
 ### 3.1 pushraker's own diagnostics (no SSH)
 
-Where pushraker already talks to the printer (on it without a harness, or standalone from another computer: Add printer needs only the printer's IP address), the owner opens **Pushraker › About › Download diagnostics** and sends you the .zip. It is gathered over Moonraker's API, changes nothing on the printer, and is scrubbed of IP and MAC addresses, Wi-Fi names, passwords, tokens and keys (names of files, printers and people stay: the owner should know that before sending it).
+Where pushraker already talks to the printer (on it without a harness, or standalone from another computer: Add printer needs only the printer's IP address), the owner opens **Pushraker › About › Download diagnostics** and sends you the .zip. It is gathered over Moonraker's API, changes nothing on the printer, and is scrubbed by `pushraker.scrub` (`tests/test_scrub.py` lists what goes and what stays): anything that looks like an IP or MAC address, e-mail address, phone number, card or bank account number, password, key, token, chat id, notification address, self-hosted server name, serial number or user name in a folder path, whatever its field is called; Wi-Fi and host names; commented-out secrets. Dates, decimals, bed meshes, G-code, versions and object, macro and file names stay, as ports need them. The scrubbing isn't perfect: the owner is told to use caution when sharing it.
 
 In it (`harnesses/moonraker/diagnostics.py`):
 
@@ -752,8 +752,20 @@ is (the connector's `FALLBACK`, `printers.detect`). A harness
 
 ### 11.3 Adding another Bambu model
 
-1. Get **Download diagnostics** from one (a minute of its live messages,
-   its state, its SD card list) or the recorder used for the A1 mini.
+1. Get **Download diagnostics** from one, taken after the steps in
+   [Adding support for your printer](adding-support.md) with debug
+   logging on (`harnesses/bambu/diagnostics.py`):
+
+   | File | Holds | Answers |
+   |---|---|---|
+   | `state.json` | its full status, model and family as pushraker read them, firmware versions, jobs seen | the status fields, AMS kind, chamber sensor |
+   | `mqtt.jsonl` | a minute of live messages, with times; the `get_version` reply (every module, its `hw_ver` and firmware) | the model code (`protocol.MODELS`), toolheads, AMS units |
+   | `announce.txt` | the printer's network announcement (`DevModel.bambu.com`, the model code) | `protocol.MODELS` when `get_version` doesn't name it |
+   | `ports.txt` | which ports answer: 8883, 990, 6000 (A1/P1 camera), 322 (RTSP camera) | which camera |
+   | `sdcard.txt` | the SD card's file list | |
+   | `job/` | the last job's metadata, objects and its G-code (whole, or start, changes and end) | stages (`M1002 gcode_claim_action`), pauses (`M400 U1`), the machine end G-code |
+   | `standalone-logs/` | pushraker's log; with debug logging on, every MQTT message during the steps (§3.3) | each event as it happened |
+
 2. Copy `harnesses/bambu_a1/` to `harnesses/bambu_<family>/`: its
    `match` (`bambu_model <key>`, keys in `protocol.MODELS`), its camera
    (RTSP for X1/H2: a `stream` URL in `cameras()`; a picture through an
