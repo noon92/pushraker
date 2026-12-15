@@ -53,6 +53,7 @@ VALUES: Dict[str, Tuple[str, ...]] = {
     'event.layers_left': ('creality', 'generic', 'snapmaker_u1'),
     'event.limit': ('creality', 'generic', 'snapmaker_u1'),
     'event.loaded': ('creality', 'generic', 'snapmaker_u1'),
+    'event.lost_priority': ('creality', 'generic', 'snapmaker_u1'),
     'event.message': ('creality', 'generic', 'snapmaker_u1'),
     'event.minutes': ('creality', 'generic', 'snapmaker_u1'),
     'event.name': ('creality', 'generic', 'snapmaker_u1'),
