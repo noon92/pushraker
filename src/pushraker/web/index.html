@@ -136,6 +136,14 @@
     /* A printer: connected (green) or not (red), a line on its left */
     .tb-acc-head.tb-pstat { border-left-color: #4caf50; }
     .tb-acc-head.tb-pstat.off { border-left-color: #e5484d; }
+    /* A destination: the same line, in line with the printers' (not
+       indented), a stretch for each printer (renderDestNav) */
+    .tb-tab.ds-line { position: relative; }
+    .tb-tab.ds-line::before { content: ""; position: absolute; top: 0; bottom: 0; left: -13px; width: 24px;
+        border-left: 3px solid transparent; border-radius: 8px 0 0 8px; background: var(--ds-line) border-box; pointer-events: none;
+        clip-path: inset(0 calc(100% - 8px) 0 0);
+        -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+        mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); mask-composite: exclude; }
     .tb-acc-body { display: none; flex-direction: column; gap: 4px; padding: 2px 0 6px 10px; }
     .tb-acc.open > .tb-acc-body { display: flex; }
     .tb-main { flex: 1; min-width: 0; }
@@ -293,14 +301,7 @@
     tr.nt-chg td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
     .nt-field .nt-hint a { color: var(--accent); }
     .pr-off-all a { color: var(--accent); margin-left: 8px; cursor: pointer; }
-    /* Destinations: a green dot on the ones set up and on, a red one on
-       those set up but off; one removed is
-       struck out until saved */
-    .tb-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #4caf50; margin-left: 8px; vertical-align: -1px; }
-    .tb-dot.off { background: #e5484d; }
-    .tb-dot.idle { background: #f2b705; }
-    /* In use on some printers, not all: half green, half amber */
-    .tb-dot.some { background: linear-gradient(90deg, #4caf50 50%, #f2b705 50%); }
+    /* Destinations: one removed is struck out until saved */
     .tb-tab.ds-gone { text-decoration: line-through; opacity: .6; }
     .tb-tab.ds-add { color: var(--accent); }
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
@@ -3569,8 +3570,18 @@
         });
         wireTips(t);
     }
-    // Used by some notification on some printer (the dots)
+    // Used by some notification on some printer
     function destUsed(id) { return destUse(id).on > 0; }
+    // Each printer, by name: whether some notification of it sends to the
+    // destination (null: not loaded yet). The destination's line in the
+    // menu has a stretch for each, top to bottom
+    function destByPrinter(id) {
+        const ps = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []) : [{ id: '', name: '' }];
+        return [...ps].sort((a, b) => a.name.localeCompare(b.name)).map(p => {
+            const pg = pageOf(p.id);
+            return { name: p.name || printerName(p.id), used: pg ? pg.keys.some(k => pg.to(k).includes(id)) : null };
+        });
+    }
     // On how many printers some notification sends to it, of how many
     // known (one not loaded yet isn't counted)
     function destUse(id) {
@@ -4319,23 +4330,24 @@
             b.className = 'tb-tab' + (d._removed ? ' ds-gone' : '') + (here && d.id === curId ? ' on' : '');
             b.setAttribute('aria-selected', here && d.id === curId ? 'true' : 'false');
             const name = d.name || defaultDestName(d.type);
-            // Set up and in use on every printer (some notification of
-            // each sends to it): green; on some printers: half green, half
-            // amber; on none: amber; not set up: red
-            const use = destUse(d.id);
-            const dot = d._removed ? '' : destMissing(d) ? 'off' : !use.on ? 'idle' : use.on < use.of ? 'some' : 'on';
-            const dotKey = `${dot}:${use.on}/${use.of}`;
-            if (b.dataset.name !== name || b.dataset.dot !== dotKey) {
+            // A line on the left, in line with the printers': not set up,
+            // red; else a stretch for each printer, by name from the top:
+            // green, some notification of it sends here; amber, none does
+            const segs = destByPrinter(d.id);
+            const missing = destMissing(d);
+            const lineKey = d._removed ? '' : missing ? 'off' : segs.map(s => s.used === null ? '-' : s.used ? '1' : '0').join('');
+            // (className was just set: the line's class again each time)
+            b.classList.toggle('ds-line', !!lineKey);
+            if (b.dataset.name !== name || b.dataset.line !== lineKey) {
                 b.dataset.name = name;
-                b.dataset.dot = dotKey;
+                b.dataset.line = lineKey;
                 b.textContent = name;
-                if (dot) {
-                    const s = document.createElement('span');
-                    s.className = 'tb-dot' + (dot === 'on' ? '' : ' ' + dot);
-                    s.title = dot === 'off' ? 'Not set up' : dot === 'idle' ? 'No notification goes here'
-                        : dot === 'some' ? `In use on ${use.on} of ${use.of} printers` : 'In use';
-                    b.append(s);
-                }
+                const col = s => s.used === null ? '#5c6370' : s.used ? '#4caf50' : '#f2b705';
+                const n = segs.length || 1;
+                b.style.setProperty('--ds-line', missing ? '#e5484d' : 'linear-gradient(to bottom, '
+                    + segs.map((s, i) => `${col(s)} ${(i * 100 / n).toFixed(2)}% ${((i + 1) * 100 / n).toFixed(2)}%`).join(', ') + ')');
+                b.title = !lineKey ? '' : missing ? 'Not set up'
+                    : segs.map(s => (s.name ? s.name + ': ' : '') + (s.used === null ? 'loading' : s.used ? 'in use' : 'no notification goes here')).join('\n');
             }
         });
         have.forEach(b => b.remove());
