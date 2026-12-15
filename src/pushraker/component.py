@@ -144,6 +144,8 @@ PROBE_IMAGE = discover.probe
 NO_PICTURE_SERVICES = ("iframe",)
 # The settings page, served by Moonraker (compat.register_page)
 PAGE_ENDPOINT = "/server/pushraker/page"
+# The same page at a short address (http://<printer>:7125/pushraker)
+PAGE_SHORT = "/pushraker"
 # The 0.1 name, still answered (a Klipper macro file from 0.1 calls it)
 OLD_REMOTE_METHOD = "push_notification"
 MILESTONES = (25, 50, 75)
@@ -1375,6 +1377,11 @@ class PushNotifications:
                                      self._ep_page)
             except Exception as e:
                 logging.error("[pushraker] page endpoint: %s", e)
+            try:
+                compat.register_page(self.server, PAGE_SHORT, self._ep_page)
+            except Exception as e:
+                logging.info("[pushraker] short page address %s: %s",
+                             PAGE_SHORT, e)
             # Incoming webhooks: other programs send notifications with a
             # URL of their own; its key is the only lock (no Moonraker
             # login, so a program outside the network can use it)
@@ -2898,13 +2905,18 @@ class PushNotifications:
         man = extensions.REGISTRY.manifest(key) or {} \
             if key not in printers.NO_HARNESS else {}
         reg = extensions.REGISTRY
+        # The harnesses for this printer's connector (Klipper's, for now),
+        # official and third-party (added from Plugins), by name
+        conn = CONNECTOR
+        third = reg.third_party()
         choices = sorted((
             {"id": i, "name": m.get("name") or i,
              "experimental": bool(m.get("experimental"))
-             and not m.get("models")}
-            for i, m in reg.catalog.items()
+             and not m.get("models"),
+             "third_party": i in third}
+            for i, m in list(reg.catalog.items()) + list(third.items())
             if m.get("kind") == "harness"
-            and (m.get("connector") or "moonraker") == "moonraker"
+            and (m.get("connector") or "moonraker") == conn
             and m.get("connector") != i), key=lambda h: h["name"].lower())
         return {
             # Shown once, on a printer install's first launch; not with
@@ -2915,15 +2927,23 @@ class PushNotifications:
             "detected": {"id": key, "name": man.get("name") or "",
                          "model": self.printer.model(self._hostname),
                          "generic": not man or man.get("connector") == key},
-            "harness": self._harness, "harnesses": choices}
+            "harness": self._harness, "harnesses": choices,
+            "connector": conn}
 
     async def _ep_printer(self, web_request: Any) -> Dict[str, Any]:
-        """On the printer, its first launch's Printer screen: the printer
-        as detected and the harnesses (GET); the harness chosen ("" to
-        detect it, "moonraker" for none), kept here and used at once
-        (POST)."""
+        """On the printer, Pushraker › Printer: the printer as detected and
+        the harnesses (GET); the harness chosen ("" to detect it,
+        "moonraker" for none), kept here and used at once (POST, on Save &
+        Apply); seen: shown on the first launch (POST)."""
         if not self._on_printer:
             raise self.server.error("Standalone: Add a printer instead", 400)
+        if web_request.get_action() == "POST" and \
+                web_request.get_args().get("seen"):
+            # Shown on the first launch: not again
+            os.makedirs(os.path.dirname(self._printer_set_path), exist_ok=True)
+            with open(self._printer_set_path, "w", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
+            return self._printer_view()
         if web_request.get_action() == "POST":
             harness = str(web_request.get_args().get("harness") or "").strip()
             known = {h["id"] for h in self._printer_view()["harnesses"]}

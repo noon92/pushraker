@@ -68,6 +68,7 @@ NEEDS = (("apprise", (1, 2)), ("jinja2", (3, 0)), ("requests", None))
 OPTIONAL = (("PIL", "Pillow", (8, 2)),)
 HEALTHY_WAIT = 60.
 PAGE = "/server/pushraker/page"
+PAGE_SHORT = "/pushraker"     # the same page, where Moonraker serves it
 
 
 class Stop(Exception):
@@ -431,6 +432,17 @@ def fetch_wheel(version, workdir):
     return path
 
 
+
+def page_answers(port, path):
+    """The settings page answers at this address (the short one needs
+    pushraker 0.5 and a Moonraker that serves it)."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}",
+                                    timeout=10) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -779,11 +791,25 @@ def install(a, m):
         raise Stop("pushraker was removed again; Moonraker is "
                    + ("running." if back else
                       "NOT answering: check it (" + m["log"] + ")."))
+    if a.klipper:
+        # Klipper reads the macro file only when it starts: restarted here
+        # (never while printing: checked before installing)
+        if klippy_connected(m["port"]):
+            try:
+                api(m["port"], "/printer/restart", "POST")
+                say("Klipper restarted to load pushraker's macros.")
+            except (OSError, ValueError):
+                warn("Restart Klipper (RESTART in the console) to load "
+                     "pushraker's macros.")
+        else:
+            say("Klipper isn't connected: it loads pushraker's macros when "
+                "it next starts.")
     say("")
     say(f"pushraker {version} is running in Moonraker "
         f"(Python {'.'.join(map(str, probe['python']))}).")
+    page = PAGE_SHORT if page_answers(m["port"], PAGE_SHORT) else PAGE
     say(f"Settings page (served by Moonraker): "
-        f"http://{lan_ip()}:{m['port']}{PAGE}")
+        f"http://{lan_ip()}:{m['port']}{page}")
     say("  (Through the printer's own web interface only where its web "
         "server is set up for it: see the README.)")
     say(f"Settings file: {os.path.join(m['data_path'], 'config', 'pushraker.conf')}")
