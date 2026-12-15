@@ -6,6 +6,17 @@
 printers (§11).** Other firmware (Prusa, Marlin, RepRapFirmware) can't be
 ported with this guide.
 
+Other firmware needs a new **connector** first: the part of pushraker that
+talks to a printer. pushraker has two, Moonraker's API (Klipper) and Bambu
+Lab's MQTT. A new one would speak the printer's own interface (PrusaLink,
+OctoPrint for Marlin, RepRapFirmware's HTTP API) and translate its state
+and events into what pushraker reads, as `harnesses/bambu/` does for Bambu
+Lab. That is a larger job than a harness, and pushraker's diagnostics
+can't be gathered from such a printer until it exists. To ask for one,
+[create an issue](https://github.com/noon92/pushraker/issues/new) with the
+printer, its firmware and how it's reached on the network (its web
+interface or app).
+
 How to write a **harness**: the part of pushraker that knows one kind of
 printer. For people, and for the AI assistants helping them. Start from a
 diagnostics file taken after the steps in
@@ -125,7 +136,7 @@ In it (`harnesses/moonraker/diagnostics.py`):
 | `README.txt` | what's in it, what was removed | |
 | `pushraker.json` | the harness and plugins pushraker chose, MMUs found, notifications it can't send here | what already works |
 | `state/` | Moonraker's and Klipper's versions, **every Klipper object with its values**, webcams, job history, recent console lines, update manager, system info | `matches`, `status_fields`, layers, calibrations, chamber, drivers, model name (§4.4, 4.5, 4.7) |
-| `logs/` | every log Moonraker lists, rotated ones too | faults, vendor events, what a print looks like |
+| `logs/` | the logs Moonraker lists from the last 3 days (older files left out, older lines cut) | faults, vendor events, what a print looks like |
 | `standalone-logs/` | standalone only: pushraker's own log (`pushraker.log` and `.1`; each line names its printer). With debug logging on, also the **recording** (§3.3) | what pushraker received and sent, and when; with the recording, every field change |
 | `config/` | the configuration files, secrets removed | macros, sensors, vendor sections |
 | `gcode/` | the last printed file (or its start, filament and tool change lines, and end) and its metadata | slicer, thumbnails, `SET_PRINT_STATS_INFO` (§4.4) |

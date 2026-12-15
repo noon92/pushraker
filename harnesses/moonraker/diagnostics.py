@@ -37,6 +37,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 import urllib.parse
 import zipfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -44,6 +45,22 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from pushraker.scrub import literals_from, scrub_text
 
 LOGS_MAX = 150 * 1024 * 1024        # logs, uncompressed
+LOG_DAYS = 3                        # logs: only the last this many days
+_MONTHS = {m: i + 1 for i, m in enumerate(
+    "jan feb mar apr may jun jul aug sep oct nov dec".split())}
+# A log line's time, in the ways printers' logs write it
+_LOG_TIME = re.compile(
+    r"(?im)^[ \t\[]*(?:"
+    r"(?P<y>\d{4})-(?P<mo>\d{2})-(?P<d>\d{2})[ T_](?P<h>\d{2}):(?P<mi>\d{2})"
+    r"|(?P<mo2>\d{1,2})/(?P<d2>\d{1,2})/(?P<y2>\d{2,4})[ ,]+(?P<h2>\d{2}):"
+    r"(?P<mi2>\d{2})"
+    r"|(?P<mon>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec) +"
+    r"(?P<d3>\d{1,2}) (?P<h3>\d{2}):(?P<mi3>\d{2})"
+    r"|(?P<unix>1[6-9]\d{8})(?:\.\d+)?[\],\s])"
+    # Klipper's log dates only its starts: "Start printer at Tue Dec 15
+    # 17:13:53 2026"
+    r"|Start printer at \w{3} (?P<mon4>\w{3}) +(?P<d4>\d{1,2}) "
+    r"(?P<h4>\d{2}):(?P<mi4>\d{2}):\d{2} (?P<y4>\d{4})")
 GCODE_MAX = 40 * 1024 * 1024        # the last file, whole, up to this
 FILE_MAX = 60 * 1024 * 1024         # any one download
 CONFIG_EXT = (".cfg", ".conf", ".json", ".ini", ".txt", ".yaml", ".yml")
@@ -68,7 +85,8 @@ What's in it
 - state/: Moonraker's and Klipper's answers (versions, every Klipper
   object and its values, webcams, job history, recent console lines,
   updates, system info).
-- logs/: every log the printer keeps, older ones included.
+- logs/: the printer's logs from the last 3 days (files not changed since
+  then left out, and older lines cut from the rest).
 - config/: the printer's configuration files.
 - gcode/: the last file printed{gcode_note}, and its details.
 - api-check.txt: which parts of Moonraker's API pushraker can use here.
@@ -93,6 +111,55 @@ def scrub(text: str, literals: List[str] = (),
           progress: Optional[Callable[[int], None]] = None) -> str:
     """Any text going into the package (pushraker.scrub)."""
     return scrub_text(text, literals, progress)
+
+
+def _line_time(m: "re.Match[str]", now: float) -> Optional[float]:
+    """A _LOG_TIME match as Unix time (local), or None."""
+    g = m.groupdict()
+    try:
+        if g["unix"]:
+            return float(g["unix"])
+        if g["y"]:
+            y, mo, d, h, mi = (int(g[k]) for k in ("y", "mo", "d", "h", "mi"))
+        elif g["y2"]:
+            y = int(g["y2"])
+            y += 2000 if y < 100 else 0
+            mo, d, h, mi = (int(g[k]) for k in ("mo2", "d2", "h2", "mi2"))
+        elif g["mon"]:
+            # No year (syslog): this year, or last year if that's ahead
+            mo = _MONTHS[g["mon"].lower()]
+            d, h, mi = int(g["d3"]), int(g["h3"]), int(g["mi3"])
+            y = datetime.datetime.fromtimestamp(now).year
+            t = datetime.datetime(y, mo, d, h, mi).timestamp()
+            return t if t <= now + 86400 else datetime.datetime(
+                y - 1, mo, d, h, mi).timestamp()
+        else:
+            mo = _MONTHS.get(g["mon4"].lower()[:3], 0)
+            y, d, h, mi = (int(g[k]) for k in ("y4", "d4", "h4", "mi4"))
+        return datetime.datetime(y, mo, d, h, mi).timestamp()
+    except (ValueError, KeyError, OverflowError):
+        return None
+
+
+def recent(text: str, now: Optional[float] = None,
+           days: float = LOG_DAYS) -> str:
+    """A log's last `days` days: everything from the first line dated
+    since then (logs are written in order; undated lines go with the
+    dated line before them). With no line that recent, from the last
+    dated line (Klipper dates only its starts); with no dated line at
+    all, the whole text."""
+    now = time.time() if now is None else now
+    cutoff = now - days * 86400
+    last = None
+    for m in _LOG_TIME.finditer(text):
+        t = _line_time(m, now)
+        if t is None:
+            continue
+        start = text.rfind("\n", 0, m.start()) + 1
+        if t >= cutoff:
+            return text[start:] if start else text
+        last = start
+    return text if last is None else text[last:]
 
 
 def _text_size(path: str) -> int:
@@ -145,8 +212,15 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
             files = await client.http_json("GET",
                                            "/server/files/list?root=logs")
             total = 0
-            ordered = sorted(files or [], key=lambda x: -float(
-                x.get("modified") or 0))
+            since = time.time() - LOG_DAYS * 86400
+            old = [f for f in files or []
+                   if float(f.get("modified") or 0) < since]
+            if old:
+                notes.append(f"Left out: {len(old)} log files not changed in "
+                             f"the last {LOG_DAYS} days")
+            ordered = sorted((f for f in files or []
+                              if float(f.get("modified") or 0) >= since),
+                             key=lambda x: -float(x.get("modified") or 0))
             for i, f in enumerate(ordered):
                 at(10 + 45 * i / max(1, len(ordered)))
                 size = int(f.get("size") or 0)
@@ -172,6 +246,11 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
                 at(55 + 20 * i / max(1, len(files)))
                 p = str(f.get("path") or "")
                 base = os.path.basename(p).lower()
+                # Klipper's automatic backups (printer-20261215_123456.cfg)
+                # and other backup copies: the current file is enough
+                if re.search(r"-\d{8}_\d{6}\.cfg$|\.(bak|bkp|backup)$|"
+                             r"\.cfg\.\d+$", base):
+                    continue
                 if "secret" in base or base.startswith(".") or \
                         not base.endswith(CONFIG_EXT) or \
                         int(f.get("size") or 0) > 4 * 1024 * 1024:
@@ -299,7 +378,8 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
             put(f"state/{fname}.json", text)
         put("pushraker.json", json.dumps(extra, indent=1, default=str))
         for name, path in logs:
-            put("logs/" + re.sub(r"\.gz$", "", name), _read(path, name))
+            put("logs/" + re.sub(r"\.gz$", "", name),
+                recent(_read(path, name)))
         for name, path in configs:
             put("config/" + name, _read(path, name))
         if gcode:

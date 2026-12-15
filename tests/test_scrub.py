@@ -169,6 +169,34 @@ def run_scrub_tests():
                   "api", {}, [], "now", "test", "P", said.append)
     check("Klipper diagnostics: anonymizing progress rises to 99",
           said and said == sorted(said) and said[-1] == 99, said[-3:])
+
+    # Logs: the last 3 days only, by the dates on their lines
+    import datetime as dt
+    now = dt.datetime(2026, 12, 15, 12, 0).timestamp()
+    iso = ("2026-12-10 08:00:00,1 old\n  traceback line\n"
+           "2026-12-13 09:00:00,1 new\n  its traceback\n")
+    check("logs: lines older than 3 days cut, undated lines kept with "
+          "theirs", diag.recent(iso, now) ==
+          "2026-12-13 09:00:00,1 new\n  its traceback\n",
+          diag.recent(iso, now))
+    crows = "[12/01/26 10:00:00] crowsnest: old\n[12/14/26 10:00:00] new\n"
+    check("logs: Crowsnest's dates (12/14/26)",
+          diag.recent(crows, now) == "[12/14/26 10:00:00] new\n")
+    sysl = "Dec  1 10:00:00 host old\nDec 14 10:00:00 host new\n"
+    check("logs: syslog's dates (no year)",
+          diag.recent(sysl, now) == "Dec 14 10:00:00 host new\n")
+    klippy = ("Start printer at Tue Dec  1 10:00:00 2026 (1)\nStats 1\n"
+              "Start printer at Sun Dec 13 10:00:00 2026 (2)\nStats 2\n")
+    check("logs: Klipper's (dated only where it starts)",
+          diag.recent(klippy, now).startswith("Start printer at Sun Dec 13"))
+    longrun = "Start printer at Tue Dec  1 10:00:00 2026 (1)\nStats 9\n"
+    check("logs: one long Klipper run: from its start",
+          diag.recent(longrun, now) == longrun)
+    check("logs: no dates at all: the whole text",
+          diag.recent("a\nb\n", now) == "a\nb\n")
+    check("logs: Unix times", diag.recent(
+        "[1797000000.1, x]\n[%d.5, y]\n" % (now - 3600), now)
+        .startswith("[%d.5" % (now - 3600)))
     return _failures
 
 
