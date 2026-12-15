@@ -1,4 +1,4 @@
-[pushraker](../../README.md) › [Installation](../installation.md) › Qidi Q2
+[Pushraker](../../README.md) › [Installation](../installation.md) › Qidi Q2
 
 # Qidi Q2
 

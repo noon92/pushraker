@@ -1,8 +1,8 @@
-[pushraker](../README.md) › [Guide](guide.md) › Notifications
+[Pushraker](../README.md) › [Guide](guide.md) › Notifications
 
 # Notifications
 
-Every notification pushraker can send. Each has its own
+Every notification Pushraker can send. Each has its own
 [destinations](destinations.md#which-notifications-go-where), priority,
 picture and [templates](templates.md).
 
@@ -208,7 +208,7 @@ by default.
 | 🔌 Power loss recovery | After boot, when an interrupted print can resume | Camera |
 | 🌡️ Driver running hot | A stepper driver reaches the limit (default 105 °C) | Camera |
 | 🔗 Connection lost / restored (off) | Standalone: the printer unreachable for the set time (default 10 minutes), and answering again after that | None |
-| 🛠️ pushraker errors | pushraker's own errors: a destination that fails, a wrong password or token, a template that won't render, a harness or plugin that can't be downloaded, and any other error it logs | None |
+| 🛠️ Pushraker errors | Pushraker's own errors: a destination that fails, a wrong password or token, a template that won't render, a harness or plugin that can't be downloaded, and any other error it logs | None |
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" /><br>
 <sub>Error notification</sub>
@@ -237,7 +237,7 @@ by default.
   `{% set priority = event.lost_priority %}`.
 - In a template, `event.kind` is `lost` or `restored`.
 
-**pushraker errors**
+**Pushraker errors**
 - Its text can't be edited: **Edit** shows it read-only. Priority and
   destinations can be changed, and it can be turned off.
 - Not sent through the destination that failed.
@@ -286,9 +286,9 @@ How a notification goes out, for anyone looking into a delivery problem.
 - **Attempts:** five, after 0, 6, 16, 30 and 60 seconds. The last one goes
   without the picture, in case the picture is what the server rejects.
 - **Wrong password or token** (401, 403, email login rejected): one
-  attempt, no retry. It goes to **pushraker errors** at once.
+  attempt, no retry. It goes to **Pushraker errors** at once.
 - **No internet:** when a service on the internet can't be reached,
-  pushraker checks whether there's internet at all (a connection to
+  Pushraker checks whether there's internet at all (a connection to
   1.1.1.1, 8.8.8.8 or 9.9.9.9, nothing sent). If there isn't, it waits up
   to 10 minutes and tries the same attempt again; the wait isn't
   counted. A self-hosted server on your own network is never held up for
@@ -297,5 +297,5 @@ How a notification goes out, for anyone looking into a delivery problem.
   and the like) still unsent 5 minutes after they happened are dropped.
   Faults and Print complete never are.
 - **Given up:** after the last attempt; the console says why, and
-  **pushraker errors** reports it.
+  **Pushraker errors** reports it.
 

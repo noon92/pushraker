@@ -579,7 +579,7 @@ async def test_send_errors():
     errs = [e for e in log if e["channel"] == "email"]
     check("...reported at once as a pushraker error, not through the "
           "destination that failed",
-          len(errs) == 1 and "pushraker error" in errs[0]["title"]
+          len(errs) == 1 and "Pushraker error" in errs[0]["title"]
           and "401" in errs[0]["body"],
           [(e["channel"], e["title"]) for e in log])
 
@@ -3265,7 +3265,7 @@ async def test_backup_from():
         notes = (await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "inspect", "backup": u1})))["notes"]
         check("inspect: older, another model, rows this printer hides",
-              notes[0] == "Backup from pushraker 0.3.6 (older)."
+              notes[0] == "Backup from Pushraker 0.3.6 (older)."
               and notes[1].startswith("Backup from a Snapmaker U1.")
               and notes[2].startswith("Not available on this printer:")
               and "Driver running hot" in notes[2], notes)
@@ -3496,7 +3496,7 @@ async def test_notification_files():
                  "Print complete"),
                 ("a bad priority", stock("complete", priority="loud"),
                  "priority"),
-                ("not one", {"pushraker_backup": 1}, "Not a pushraker"),
+                ("not one", {"pushraker_backup": 1}, "Not a Pushraker"),
                 ("a newer format", dict(stock("complete"),
                                         pushraker_notification=9), "newer")):
             try:
@@ -3516,7 +3516,7 @@ async def test_notification_files():
         check("inspect: older, another model, not available here, values "
               "this printer lacks and this version doesn't know, unused "
               "keys", notes == [
-                  "From pushraker 0.3.6 (older).",
+                  "From Pushraker 0.3.6 (older).",
                   "From a Snapmaker U1. Some settings may not apply here.",
                   "Not available on this printer: Warning.",
                   "Uses values this printer doesn't have: "
@@ -3525,7 +3525,7 @@ async def test_notification_files():
                   "Not used by this version: flavour."], notes)
         r = await call("notification_inspect", file=dict(
             stock("complete"), **{"from": {"pushraker": "9.0"}}))
-        check("...newer", r["notes"] == ["From pushraker 9.0 (newer)."],
+        check("...newer", r["notes"] == ["From Pushraker 9.0 (newer)."],
               r["notes"])
         r = await call("notification_inspect", file=dict(custom, notification=dict(
             custom["notification"], when="job.flux > 1")))
@@ -3878,7 +3878,7 @@ async def test_web_pages():
           and "card: 'data:image/jpeg;base64," in page
           and "'remaining', 'card', 'topic'" in page)
     check("...the printer's name in the page header and the browser tab",
-          "'pushraker' + (n ? ' - ' + n : '')" in page
+          "'Pushraker' + (n ? ' - ' + n : '')" in page
           and "document.title = n ?" in page)
     from pushraker import printers as _pr
     check("printer profiles: the Hi's Fluidd, the U1's web UI, none for "

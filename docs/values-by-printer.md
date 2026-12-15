@@ -43,7 +43,7 @@ Which notifications a printer can send, and which template values have data on i
 | Power loss recovery (`power_loss`) | ✅ | ❌ | ❌ |
 | Driver running hot (`driver_hot`) | ✅ | ❌ | ❌ |
 | Connection lost / restored (`reconnected`) | ✅ | ✅ | ✅ |
-| pushraker errors (`pushraker_error`) | ✅ | ✅ | ✅ |
+| Pushraker errors (`pushraker_error`) | ✅ | ✅ | ✅ |
 | Printer on (`printer_on`) | ✅ | ✅ | ✅ |
 | Klipper restarted (`klipper_restart`) | ✅ | ✅ | ✅ |
 | Software updates (`updates`) | ✅ | ✅ | ✅ |

@@ -1,4 +1,4 @@
-# pushraker
+# Pushraker
 
 Push notifications for 3D printers: Klipper printers (through Moonraker)
 and Bambu Lab.
@@ -77,7 +77,7 @@ on the Snapmaker Discord
 
 GPL-3.0-or-later ([LICENSE](LICENSE)).
 
-pushraker is free software, provided as is. pushraker comes with no
+Pushraker is free software, provided as is. Pushraker comes with no
 warranty of any kind. Use it at your own risk. Its authors aren't
 responsible for damage to your printer or anything else, including failed
 prints or notifications that don't arrive. **Don't rely on it for

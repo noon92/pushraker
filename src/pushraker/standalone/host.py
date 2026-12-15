@@ -1836,7 +1836,7 @@ def run(data_dir: str, port: Optional[int] = None,
         await host.runner.setup()
         host.site = web.TCPSite(host.runner, bind, int(host.conf["port"]))
         await host.site.start()
-        print(f"pushraker {__version__} standalone: http://{bind}:"
+        print(f"Pushraker {__version__} standalone: http://{bind}:"
               f"{host.conf['port']}/ (data: {host.data_dir})", flush=True)
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()

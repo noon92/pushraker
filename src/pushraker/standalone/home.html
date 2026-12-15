@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pushraker</title>
+<title>Pushraker</title>
 <!--icon-->
 <!--styles: the printer settings page's own, put in by the host (one look everywhere, docs/design.md)-->
 <style>
@@ -67,7 +67,7 @@
 </head>
 <body>
 <div class="container">
-<h1><span>pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#standalone-off-the-printer" target="_blank" rel="noopener">Help</a><span id="ver"></span></small></h1>
+<h1><span>Pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#standalone-off-the-printer" target="_blank" rel="noopener">Help</a><span id="ver"></span></small></h1>
 <div class="card">
 <div class="nt">
 <div class="tb-shell">
@@ -96,9 +96,9 @@
             </div>
             <div class="nt-grid" style="margin:12px 0 0">
                 <div class="nt-field"><label for="hm-addr">IP address</label><div class="hm-ipline"><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-test" disabled>Test</button></div></div>
-                <div class="nt-field"><label for="hm-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What pushraker knows about this model: detected from the printer, or any other you choose, or none (the generic connector)." aria-label="About">?</button></label><select class="nt-input" id="hm-harness"></select></div>
+                <div class="nt-field"><label for="hm-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What Pushraker knows about this model: detected from the printer, or any other you choose, or none (the generic connector)." aria-label="About">?</button></label><select class="nt-input" id="hm-harness"></select></div>
                 <input type="hidden" id="hm-kind" value="">
-                <div class="nt-field"><label for="hm-name">Name <button type="button" class="nt-i pr-info" data-info="How pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label><input class="nt-input" id="hm-name" placeholder="Printy McPrintface" style="font-family:inherit"></div>
+                <div class="nt-field"><label for="hm-name">Name <button type="button" class="nt-i pr-info" data-info="How Pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label><input class="nt-input" id="hm-name" placeholder="Printy McPrintface" style="font-family:inherit"></div>
             </div>
             <div class="hm-detect" id="hm-detect" style="display:none">
                 <div class="hm-found" id="hm-found"></div>
@@ -125,7 +125,7 @@
         <div id="hm-own">
         <div class="hm-sec hm-row hm-addrport">
             <div>
-                <div class="nt-section">Address <button type="button" class="nt-i pr-info" data-info="The address you open pushraker with, without the port. Mainsail's sidebar link opens it." aria-label="About">?</button></div>
+                <div class="nt-section">Address <button type="button" class="nt-i pr-info" data-info="The address you open Pushraker with, without the port. Mainsail's sidebar link opens it." aria-label="About">?</button></div>
                 <input class="nt-input" id="hm-own-addr" type="text" placeholder="192.168.1.20" aria-label="Address" autocomplete="off" spellcheck="false">
             </div>
             <div class="hm-colon">:</div>
@@ -137,7 +137,7 @@
         <div class="hm-err" id="hm-own-addr-err" hidden></div>
 
         <div class="hm-sec">
-            <div class="nt-section">Password <button type="button" class="nt-i pr-info" data-info="Password to open pushraker's web UI." aria-label="About">?</button></div>
+            <div class="nt-section">Password <button type="button" class="nt-i pr-info" data-info="Password to open Pushraker's web UI." aria-label="About">?</button></div>
             <label class="hm-chk"><input type="checkbox" id="hm-pwuse"> Use a password</label>
             <input class="nt-input hm-narrow" id="hm-pw" type="password" autocomplete="new-password" aria-label="Password">
             <form method="post" action="/logout" id="hm-logout" style="margin:10px 0 0" hidden><button class="btn btn-secondary">Log out</button></form>
@@ -147,7 +147,7 @@
 
     <div class="tb-panel" data-panel="hm-info" style="display:none">
         <div class="nt-section">About</div>
-        <p class="ab-p"><b>pushraker</b> <span id="hm-info-ver"></span> · <a href="https://github.com/noon92/pushraker" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">Guide</a></p>
+        <p class="ab-p"><b>Pushraker</b> <span id="hm-info-ver"></span> · <a href="https://github.com/noon92/pushraker" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">Guide</a></p>
         <div class="nt-section" style="margin-top:24px">Updates<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#updates" target="_blank" rel="noopener">Guide</a></div>
         <div class="bk-row up-row"><button type="button" class="btn btn-secondary" id="hm-up-check" hidden>Check for updates</button><button type="button" class="btn btn-secondary" id="hm-up-go" hidden></button><span class="bk-status" id="hm-up-status"></span><progress id="hm-up-bar" max="100" value="0" hidden></progress></div>
         <p class="ab-p" id="hm-up-text" hidden></p>
@@ -155,7 +155,7 @@
         <div class="nt-section" style="margin-top:24px">License</div>
         <p class="ab-p">Free software under the <a href="https://github.com/noon92/pushraker/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License</a>, version 3 or later.</p>
         <div class="nt-section" style="margin-top:24px">No warranty</div>
-        <p class="ab-p">pushraker is free software, provided as is. pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren't responsible for damage to your printer or anything else, including failed prints or notifications that don't arrive. <b>Don't rely on it for safety.</b></p>
+        <p class="ab-p">Pushraker is free software, provided as is. Pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren't responsible for damage to your printer or anything else, including failed prints or notifications that don't arrive. <b>Don't rely on it for safety.</b></p>
     </div>
     <div class="tb-panel" data-panel="hm-plugins" style="display:none">
         <div class="nt-section">Plugins<a class="nt-guide" id="hm-px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></div>
@@ -305,7 +305,7 @@ function unhookSteps(p) {
                 el('hm-rm-title').textContent = p.name + ' is offline';
                 body.innerHTML = `<p>No answer from ${name}${chk.address ? ' (' + esc(chk.address) + ')' : ''}: ${esc(chk.error || 'not connected')}.</p>` +
                     `<p>Removing ${name} now leaves these on the printer:</p>` + list(steps) +
-                    `<p class="small">Only what pushraker added is listed. <a href="${REMOVE_GUIDE}" target="_blank" rel="noopener">Removing by hand</a></p>`;
+                    `<p class="small">Only what Pushraker added is listed. <a href="${REMOVE_GUIDE}" target="_blank" rel="noopener">Removing by hand</a></p>`;
                 const c = await choose(true);
                 if (c === 'cancel') return finish(null);
                 if (c === 'go') return finish(steps.map(s => s.label));
@@ -365,7 +365,7 @@ function agreeGate(get, post) {
         box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:1000;padding:20px';
         box.innerHTML = '<div style="background:#2d2d2d;color:#e0e0e0;border-radius:8px;padding:22px;max-width:460px;width:100%;font:14px/1.5 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif">'
             + '<h3 style="margin:0 0 12px;font-size:16px;color:#fff">Before you start</h3>'
-            + '<p style="margin:0 0 1.5em">pushraker is free software, provided as is. pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren\'t responsible for damage to your printer or anything else, including failed prints or notifications that don\'t arrive.</p>'
+            + '<p style="margin:0 0 1.5em">pushraker is free software, provided as is. Pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren\'t responsible for damage to your printer or anything else, including failed prints or notifications that don\'t arrive.</p>'
             + '<p style="margin:0 0 10px"><b>Don\'t rely on it for safety.</b></p>'
             + '<p style="margin:0 0 20px">For help getting started, see the <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener" style="color:#4fc3f7">guide</a>.</p>'
             + '<div style="display:flex;gap:8px;justify-content:flex-end">'
@@ -534,7 +534,7 @@ if (!EMBED) el('hm-up-check').onclick = async () => {
     try { upShow(await upCall({action: 'check'}), true); } catch (e) { st.classList.add('bk-red'); st.textContent = String(e.message || e); }
 };
 async function upRun(v) {
-    if (!await confirmBox(`Update to ${v}?`, 'pushraker restarts and is back in about a minute.', 'Update', null, true)) return;
+    if (!await confirmBox(`Update to ${v}?`, 'Pushraker restarts and is back in about a minute.', 'Update', null, true)) return;
     upBusy = true;
     const bar = el('hm-up-bar'), st = el('hm-up-status');
     const step = (pct, text) => { bar.hidden = false; bar.value = pct; st.classList.remove('bk-red'); st.textContent = `${text} ${pct}%`; };
@@ -696,7 +696,7 @@ function askRemove(p) {
     extra.append(b, m);
     const h = harnessOf(p);
     const last = h && !state.printers.some(x => x.id !== p.id && !removing.has(x.id) && harnessOf(x) === h);
-    const text = 'Its notification settings are deleted, and what pushraker added to the printer (macros, Mainsail link) is removed.' + (last ? ` The ${p.harness_name || h} harness is removed too: no other printer uses it.` : '');
+    const text = 'Its notification settings are deleted, and what Pushraker added to the printer (macros, Mainsail link) is removed.' + (last ? ` The ${p.harness_name || h} harness is removed too: no other printer uses it.` : '');
     return confirmBox(`⚠️ Remove ${p.name}?`, text, 'Remove', extra);
 }
 // IP addresses only (a port may follow)

@@ -1,4 +1,4 @@
-[pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › [Templates](templates.md) › Notification files
+[Pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › [Templates](templates.md) › Notification files
 
 # Notification files
 
@@ -42,10 +42,10 @@ notification file as well as a backup.
 |---|---|---|
 | `pushraker_notification` | yes | `1` |
 | `from` | no | `{"pushraker": <version>, "printer": <model>}`: written by Export; used only for the notices. Leave it out when writing a file by hand |
-| `kind` | yes | `"stock"` (one of pushraker's notifications) or `"custom"` |
+| `kind` | yes | `"stock"` (one of Pushraker's notifications) or `"custom"` |
 | `id` | stock | which one (table below) |
 | `name` | custom | its name: up to 32 letters, digits and `_`, starting with a letter. G-code sends it as `pushraker.<name>` |
-| `notification` | yes | its settings (below). Anything left out takes the default. Keys pushraker doesn't know are ignored, and the Import dialog names them |
+| `notification` | yes | its settings (below). Anything left out takes the default. Keys Pushraker doesn't know are ignored, and the Import dialog names them |
 
 ### A stock notification's settings
 
@@ -130,7 +130,7 @@ objects: `printer.heater_bed.temperature`,
 job), `extruders.*` (toolheads), `event.*` (this notification),
 `machine.*` and `pushraker.*`. Every value: [values](values.md). A value
 that isn't there reads `n/a` and is false in `{% if %}`. Filters of
-pushraker's own: `|duration` (`1h 12m`), `|clock` (`09:05`), `|toolhead`
+Pushraker's own: `|duration` (`1h 12m`), `|clock` (`09:05`), `|toolhead`
 (`Toolhead 2`), `|pct`. A template can set the image or priority for one
 notification: `{% set image = "render" %}`, `{% set priority = "high" %}`.
 More: the guide's [Templates](templates.md).

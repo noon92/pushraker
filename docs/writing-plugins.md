@@ -1,8 +1,8 @@
-[pushraker](../README.md) › [Guide](guide.md) › [Plugins](plugins.md) › Writing a plugin
+[Pushraker](../README.md) › [Guide](guide.md) › [Plugins](plugins.md) › Writing a plugin
 
 # Writing a plugin
 
-A plugin adds hardware pushraker doesn't know: an MMU, a dryer. It lives
+A plugin adds hardware Pushraker doesn't know: an MMU, a dryer. It lives
 in your own GitHub repository. Users add it under **Pushraker › Plugins ›
 Third-party plugins**.
 
@@ -21,7 +21,7 @@ my-dryer/
 folder down (`plugins/my_dryer/`) for a repository with several. The
 whole download must be under 5 MB.
 
-pushraker downloads the default branch.
+Pushraker downloads the default branch.
 
 ## plugin.json
 
@@ -47,7 +47,7 @@ pushraker downloads the default branch.
 
 ## \_\_init\_\_.py
 
-pushraker loads the module and looks for these names. Use only absolute
+Pushraker loads the module and looks for these names. Use only absolute
 imports (`from pushraker import mmu`).
 
 ### A dryer
@@ -116,7 +116,7 @@ To update it, remove it and add it again.
 ## Rules
 
 - No network calls, no threads, no blocking work: the plugin runs inside
-  pushraker, on the printer, next to Klipper.
-- Read only your own settings. A plugin can see everything pushraker
+  Pushraker, on the printer, next to Klipper.
+- Read only your own settings. A plugin can see everything Pushraker
   can; users trust you with it.
 - Don't write files outside your plugin's folder.

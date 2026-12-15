@@ -179,8 +179,8 @@ def _dev_dirs() -> List[str]:
 
 # When pushraker doesn't know where to keep downloads (shouldn't happen:
 # the component or the standalone host sets it on start)
-NO_FOLDER = ("pushraker doesn't know where to save downloaded harnesses and "
-             "plugins. Restart pushraker; if this keeps happening, please "
+NO_FOLDER = ("Pushraker doesn't know where to save downloaded harnesses and "
+             "plugins. Restart Pushraker; if this keeps happening, please "
              "report it with the log")
 
 
@@ -438,7 +438,7 @@ class Registry:
                              "trying the next place")
             if data is None:
                 raise RuntimeError(f"{ext_id}/{name}: no copy matching "
-                                   f"pushraker {self.version}'s checksum")
+                                   f"Pushraker {self.version}'s checksum")
             got[name] = data
         lines.append(f"Checksums OK ({len(got)} files)")
         self._write(self._official_dir(ext_id), got)
@@ -459,7 +459,7 @@ class Registry:
                 data = f.read()
             if hashlib.sha256(data).hexdigest() != digest:
                 raise RuntimeError(f"{name}: checksum doesn't match "
-                                   f"pushraker {self.version}")
+                                   f"Pushraker {self.version}")
             got[name] = data
         self._write(self._official_dir(ext_id), got)
         self.forget(ext_id)

@@ -1,10 +1,10 @@
-[pushraker](../../README.md) › [Installation](../installation.md) › Flashforge AD5X, Creator 5
+[Pushraker](../../README.md) › [Installation](../installation.md) › Flashforge AD5X, Creator 5
 
 # Flashforge AD5X, Creator 5
 
 ## Install
 
-On Zmod and Kiln OS, pushraker installs as a plugin, like their own, and
+On Zmod and Kiln OS, Pushraker installs as a plugin, like their own, and
 updates from Software Updates in Mainsail or Fluidd. Then set it up on its
 page: `http://<printer>/server/pushraker/page`.
 
@@ -26,8 +26,8 @@ page: `http://<printer>/server/pushraker/page`.
    is_system_service: False
    ```
 
-After an update: `REBOOT` (`RESTART` doesn't reload pushraker on Zmod).
-Zmod's own notify plugin and pushraker can't be on together.
+After an update: `REBOOT` (`RESTART` doesn't reload Pushraker on Zmod).
+Zmod's own notify plugin and Pushraker can't be on together.
 
 **Kiln OS** (AD5X)
 
@@ -80,7 +80,7 @@ Not on these: error codes, manual calibrations, drivers running hot.
 
 ## Good to know
 
-- On Zmod, power loss recovery only works with pushraker on the printer,
+- On Zmod, power loss recovery only works with Pushraker on the printer,
   not standalone.
-- **From diehard-pushraker:** its add-ons are now part of pushraker. The
+- **From diehard-pushraker:** its add-ons are now part of Pushraker. The
   settings carry over (same files, same places).

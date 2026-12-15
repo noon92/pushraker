@@ -1,4 +1,4 @@
-[pushraker](../README.md) › Guide
+[Pushraker](../README.md) › Guide
 
 # Beginner's guide
 
@@ -103,7 +103,7 @@ Then:
 
 - Restart Klipper.
 - Call `_PRINT_END_NTFY` at the start of your `PRINT_END` macro and
-  `_CANCEL_PRINT_NTFY` at the start of `CANCEL_PRINT`. pushraker never
+  `_CANCEL_PRINT_NTFY` at the start of `CANCEL_PRINT`. Pushraker never
   edits your macros.
 
 **Remove macros** takes both out again. On the Snapmaker U1's extended
@@ -114,7 +114,7 @@ so and offers **Replace macros**.
 
 ### Removing by hand
 
-Removing a printer from pushraker (standalone) takes off what pushraker
+Removing a printer from Pushraker (standalone) takes off what Pushraker
 added to it. When the printer can't be reached, they stay. To remove them
 yourself, in Mainsail or Fluidd's config files:
 
@@ -126,7 +126,7 @@ yourself, in Mainsail or Fluidd's config files:
 
 ## Standalone (off the printer)
 
-pushraker on another computer, watching one printer or several. Nothing
+Pushraker on another computer, watching one printer or several. Nothing
 is installed on the printers.
 [Installing standalone](install-standalone.md).
 
@@ -142,10 +142,10 @@ Each printer gets its own tabs. Destinations are shared.
 
 **Pushraker › General** (Address, Port and Password: standalone only)
 
-- **Address:** the address you open pushraker with. Mainsail's sidebar
+- **Address:** the address you open Pushraker with. Mainsail's sidebar
   link uses it.
 - **Port:** 4665. In Docker, set it with `docker run` (`-p 8080:4665`).
-- **Password:** to open pushraker's web UI. Off by default.
+- **Password:** to open Pushraker's web UI. Off by default.
 
 ## On the printer screen (HelixScreen)
 
@@ -175,14 +175,14 @@ onto. It happens at once, after a 5-second countdown.
 
 ## Reset
 
-**Reset…** puts back what you tick to how pushraker came: parts of each
+**Reset…** puts back what you tick to how Pushraker came: parts of each
 printer's settings, every destination, every plugin (uninstalled), and
-the macros pushraker added to a printer. **Everything** ticks it all. At
+the macros Pushraker added to a printer. **Everything** ticks it all. At
 once, after a 5-second countdown.
 
 ## Updates
 
-**Pushraker › About › Updates**. pushraker never checks by itself:
+**Pushraker › About › Updates**. Pushraker never checks by itself:
 press **Check for updates**.
 
 | Installed with | Update |
@@ -192,14 +192,14 @@ press **Check for updates**.
 | Docker | The commands shown on the page. |
 | The Snapmaker U1's extended firmware | Comes with the firmware (no check). |
 
-Updating restarts pushraker. On the printer, its web interface
+Updating restarts Pushraker. On the printer, its web interface
 reconnects in about a minute. Settings are kept.
 
 ## Diagnostics
 
 **Pushraker › About › Download diagnostics**: one .zip with the logs,
 configuration files, the last file printed, the printer's state and
-pushraker's settings. Standalone, it also holds pushraker's own log, and
+Pushraker's settings. Standalone, it also holds Pushraker's own log, and
 the download covers every printer.
 
 **Debug logging** (Pushraker › About): records everything the printer
@@ -208,7 +208,7 @@ The log files get bigger (2 of 10 MB). Turn it off when you're done.
 
 - Removed: passwords, tokens, keys, IP and MAC addresses, Wi-Fi names.
 - ⚠️ May still contain identifying information.
-- pushraker never sends it anywhere.
+- Pushraker never sends it anywhere.
 
 ## Troubleshooting
 

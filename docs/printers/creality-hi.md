@@ -1,4 +1,4 @@
-[pushraker](../../README.md) › [Installation](../installation.md) › Creality Hi
+[Pushraker](../../README.md) › [Installation](../installation.md) › Creality Hi
 
 # Creality Hi
 
@@ -11,7 +11,7 @@ settings, log in over SSH as `root`, and run:
 python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
 ```
 
-It installs pushraker, restarts Moonraker (never while printing) and
+It installs Pushraker, restarts Moonraker (never while printing) and
 prints the settings page's address:
 `http://<printer>:7125/server/pushraker/page`.
 
@@ -22,10 +22,10 @@ Next: [set it up](../guide.md).
 ### What it changes
 
 - `/usr/share/moonraker/components/pushraker.py`: one small file that
-  loads pushraker.
+  loads Pushraker.
 - `/usr/share/moonraker/moonraker.conf`: a `[pushraker]` section. The
   original is kept as `moonraker.conf.bak-pushraker`.
-- `/mnt/UDISK/pushraker-install/`: pushraker itself.
+- `/mnt/UDISK/pushraker-install/`: Pushraker itself.
 - `/mnt/UDISK/printer_data/config/pushraker.conf`: your settings.
 
 Klipper's configuration, Creality's macros and the printer's own Python

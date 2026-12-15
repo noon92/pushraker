@@ -931,14 +931,14 @@ def run_restore_notes_tests():
           st.restore_notes(b, "0.3.7.1+multiprinter", "Creality Hi") == [])
     old = dict(b, **{"from": {"pushraker": "0.3.6", "printer": "Creality Hi"}})
     check("older", st.restore_notes(old, "0.3.7.1", "Creality Hi")
-          == ["Backup from pushraker 0.3.6 (older)."])
+          == ["Backup from Pushraker 0.3.6 (older)."])
     new = dict(b, **{"from": {"pushraker": "0.3.9", "printer": "Creality Hi"}})
     check("newer", st.restore_notes(new, "0.3.7.1", "Creality Hi")
-          == ["Backup from pushraker 0.3.9 (newer)."])
+          == ["Backup from Pushraker 0.3.9 (newer)."])
     bare = {k: v for k, v in b.items() if k != "from"}
     check("no \"from\" (made before it existed)",
           st.restore_notes(bare, "0.3.7.1", "Creality Hi")
-          == ["Backup from an older pushraker."])
+          == ["Backup from an older Pushraker."])
     u1 = dict(b, **{"from": {"pushraker": "0.3.7.1",
                              "printer": "Snapmaker U1"}})
     check("another printer model",

@@ -1,11 +1,11 @@
-[pushraker](../README.md) › [Guide](guide.md) › Plugins
+[Pushraker](../README.md) › [Guide](guide.md) › Plugins
 
 # Plugins
 
 Plugins add extra hardware: MMUs, dryers, a touchscreen.
 Install them under **Pushraker › Plugins**.
 
-- **Detected** under a plugin's button: pushraker sees its hardware.
+- **Detected** under a plugin's button: Pushraker sees its hardware.
 - **Not detected:** it doesn't. You can install it anyway.
 - Nothing is installed unless you choose it.
 
@@ -43,14 +43,14 @@ not responding, humidity high. Both chambers, A and B.
 
 ## HelixScreen
 
-pushraker's settings on the printer's touchscreen, with
+Pushraker's settings on the printer's touchscreen, with
 [HelixScreen ↗](https://github.com/prestonbrown/helixscreen) 1.1.0 or
 newer: which notifications are on, their priority, each destination on
 or off, and a test.
 
 1. Install the plugin.
 2. In the printer's settings, **General › Add to HelixScreen**.
-3. On the printer: **Settings › Plugins › pushraker**.
+3. On the printer: **Settings › Plugins › Pushraker**.
 
 First written by [DIEHARDave ↗](https://projects.die-hard.net).
 
@@ -58,7 +58,7 @@ First written by [DIEHARDave ↗](https://projects.die-hard.net).
 
 Paste a plugin's GitHub address under **Third-party plugins** and click **Add**.
 
-⚠️ A plugin runs inside pushraker and can read everything pushraker can,
+⚠️ A plugin runs inside Pushraker and can read everything Pushraker can,
 including your destinations' passwords and tokens. Only add plugins you
 trust.
 

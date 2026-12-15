@@ -221,14 +221,14 @@ def check_python(m, probe):
     if py[:2] < MIN_PYTHON:
         problems.append(
             f"Moonraker runs Python {'.'.join(map(str, py))} "
-            f"({m['python']}); pushraker needs Python "
+            f"({m['python']}); Pushraker needs Python "
             f"{'.'.join(map(str, MIN_PYTHON))} or newer.")
     for name, least in NEEDS:
         got = probe.get(name)
         if got is None:
             problems.append(
                 f"Moonraker's Python ({m['python']}) has no '{name}' "
-                f"package; pushraker needs it"
+                f"package; Pushraker needs it"
                 + (f" ({'.'.join(map(str, least))} or newer)" if least
                    else "")
                 + ". install.py never adds packages to Moonraker's "
@@ -236,7 +236,7 @@ def check_python(m, probe):
         elif least and version_tuple(got["version"]) < least:
             problems.append(
                 f"Moonraker's Python has {name} {got['version']}; "
-                f"pushraker needs {'.'.join(map(str, least))} or newer. "
+                f"Pushraker needs {'.'.join(map(str, least))} or newer. "
                 f"install.py doesn't upgrade it.")
     for name, label, least in OPTIONAL:
         got = probe.get(name)
@@ -245,7 +245,7 @@ def check_python(m, probe):
                  f"without spool pictures and preview images.")
         elif version_tuple(got["version"]) < least:
             warn(f"Moonraker's Python has {label} {got['version']}; "
-                 f"pushraker is checked down to "
+                 f"Pushraker is checked down to "
                  f"{'.'.join(map(str, least))}.")
     return problems
 
@@ -401,12 +401,12 @@ def pick_wheel(meta):
                 f.get("filename", "").endswith("-py3-none-any.whl"):
             return f["url"], (f.get("digests") or {}).get("sha256", ""), \
                 f["filename"]
-    raise Stop("PyPI lists no pure-Python wheel for this pushraker version.")
+    raise Stop("PyPI lists no pure-Python wheel for this Pushraker version.")
 
 
 def fetch_wheel(version, workdir):
     url = f"{PYPI}/{version}/json" if version else f"{PYPI}/json"
-    say(f"Looking up pushraker {version or '(latest)'} on PyPI")
+    say(f"Looking up Pushraker {version or '(latest)'} on PyPI")
     try:
         with urllib.request.urlopen(url, timeout=30) as r:
             meta = json.loads(r.read().decode("utf-8"))
@@ -575,20 +575,20 @@ def ask_harness(a):
 def parse(argv):
     p = argparse.ArgumentParser(
         prog="install.py",
-        description="Install pushraker into the running Moonraker.")
+        description="Install Pushraker into the running Moonraker.")
     p.add_argument("--uninstall", action="store_true",
-                   help="take pushraker out again (settings are kept)")
+                   help="take Pushraker out again (settings are kept)")
     p.add_argument("--purge", action="store_true",
                    help="with --uninstall: remove the settings and secrets "
                         "too")
     p.add_argument("--version", default="",
-                   help="the pushraker version from PyPI (default: latest)")
+                   help="the Pushraker version from PyPI (default: latest)")
     p.add_argument("--wheel", default="",
                    help="install this wheel file instead of downloading one")
     p.add_argument("--name", default="",
                    help="the printer's default name in notifications")
     p.add_argument("--install-dir", default="",
-                   help="where pushraker's code goes (default: "
+                   help="where Pushraker's code goes (default: "
                         "pushraker-install/ next to Moonraker's data folder; "
                         "an existing folder must be empty or install.py's)")
     p.add_argument("--harness", default="",
@@ -596,7 +596,7 @@ def parse(argv):
                        f"{k} ({v})" for k, v in HARNESSES) + "; default: "
                        "found automatically (asked when run in a terminal)")
     p.add_argument("--klipper", action="store_true",
-                   help="also add pushraker's Klipper macro file and an "
+                   help="also add Pushraker's Klipper macro file and an "
                         "[include] for it to printer.cfg (for the print-end "
                         "snapshot hooks; Klipper needs a restart)")
     p.add_argument("--no-restart", action="store_true",
@@ -637,7 +637,7 @@ def show(m):
     say(f"  config:     {m['conf']}")
     say(f"  data:       {m['data_path']}")
     say(f"  restart:    {m['restart'][0]} {m['restart'][1]}".rstrip())
-    say(f"  pushraker:  {m['lib']}")
+    say(f"  Pushraker:  {m['lib']}")
 
 
 def check_floor(m):
@@ -649,7 +649,7 @@ def check_floor(m):
         problems.append(
             f"This Moonraker has no job_state component "
             f"({m['components']}/job_state.py; upstream Moonraker has had "
-            f"it since November 2021). pushraker needs its print job "
+            f"it since November 2021). Pushraker needs its print job "
             f"events.")
     if not os.path.isfile(m["conf"]):
         problems.append(f"moonraker.conf isn't at {m['conf']}.")
@@ -664,14 +664,14 @@ def check_floor(m):
     if own and not os.path.realpath(own["file"]).startswith(
             os.path.realpath(m["lib"]) + os.sep):
         problems.append(
-            f"pushraker {own['version']} is already installed in "
+            f"Pushraker {own['version']} is already installed in "
             f"Moonraker's Python ({own['file']}); it would be used instead "
             f"of this one. Update that one with pip and "
             f"'python -m pushraker install', or remove it first.")
     if problems:
-        raise Stop("Can't install pushraker here:\n" + "\n".join(
+        raise Stop("Can't install Pushraker here:\n" + "\n".join(
             "  - " + p for p in problems)
-            + "\nIf this is a printer pushraker should support, report "
+            + "\nIf this is a printer Pushraker should support, report "
               "these lines at https://github.com/noon92/pushraker/issues")
     return probe
 
@@ -771,24 +771,24 @@ def install(a, m):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     write_marker(m, version)
-    say(f"pushraker {version} unpacked into {m['lib']}")
+    say(f"Pushraker {version} unpacked into {m['lib']}")
     run_cli(m, "install", cli_args(m, a))
     if a.no_restart:
-        say("Restart Moonraker to load pushraker.")
+        say("Restart Moonraker to load Pushraker.")
         return 0
     # Klipper down or in error before: not a reason to undo the install
     need_klippy = klippy_connected(m["port"])
     restart(m, m["port"])
     ok, info = wait_healthy(m["port"], True, need_klippy)
     if not ok:
-        warn("Moonraker didn't come back with pushraker loaded within "
-             f"{HEALTHY_WAIT:.0f} s. Taking pushraker out again.")
+        warn("Moonraker didn't come back with Pushraker loaded within "
+             f"{HEALTHY_WAIT:.0f} s. Taking Pushraker out again.")
         for line in log_lines(m["log"]):
             say("  " + line)
         run_cli(m, "uninstall", cli_args(m, a))
         restart(m, m["port"])
         back, _ = wait_healthy(m["port"], False, need_klippy)
-        raise Stop("pushraker was removed again; Moonraker is "
+        raise Stop("Pushraker was removed again; Moonraker is "
                    + ("running." if back else
                       "NOT answering: check it (" + m["log"] + ")."))
     if a.klipper:
@@ -797,15 +797,15 @@ def install(a, m):
         if klippy_connected(m["port"]):
             try:
                 api(m["port"], "/printer/restart", "POST")
-                say("Klipper restarted to load pushraker's macros.")
+                say("Klipper restarted to load Pushraker's macros.")
             except (OSError, ValueError):
                 warn("Restart Klipper (RESTART in the console) to load "
                      "pushraker's macros.")
         else:
-            say("Klipper isn't connected: it loads pushraker's macros when "
+            say("Klipper isn't connected: it loads Pushraker's macros when "
                 "it next starts.")
     say("")
-    say(f"pushraker {version} is running in Moonraker "
+    say(f"Pushraker {version} is running in Moonraker "
         f"(Python {'.'.join(map(str, probe['python']))}).")
     page = PAGE_SHORT if page_answers(m["port"], PAGE_SHORT) else PAGE
     say(f"Settings page (served by Moonraker): "
@@ -853,7 +853,7 @@ def remove_install_dir(m):
 
 def uninstall(a, m):
     if not installed_in(m):
-        say(f"pushraker isn't in this Moonraker ({m['conf']}): nothing to "
+        say(f"Pushraker isn't in this Moonraker ({m['conf']}): nothing to "
             f"take out, nothing restarted.")
         remove_install_dir(m)
         return 0
@@ -865,10 +865,10 @@ def uninstall(a, m):
         ok, _ = wait_healthy(m["port"], False, need_klippy)
         if not ok:
             raise Stop("Moonraker didn't come back healthy without "
-                       f"pushraker; check it ({m['log']}). pushraker's "
+                       f"pushraker; check it ({m['log']}). Pushraker's "
                        f"code is left at {m['install_dir']}.")
     remove_install_dir(m)
-    say("pushraker is uninstalled"
+    say("Pushraker is uninstalled"
         + ("." if a.purge else "; its settings are kept (--purge removes "
            "them)."))
     return 0
@@ -903,9 +903,9 @@ def uninstall_offline(a, why):
     ok, _ = wait_healthy(m["port"], False, False)
     remove_install_dir(m)
     if not ok:
-        raise Stop(f"pushraker is out, but Moonraker didn't answer within "
+        raise Stop(f"Pushraker is out, but Moonraker didn't answer within "
                    f"{HEALTHY_WAIT:.0f} s: check its log ({m['log']}).")
-    say("Moonraker is running again, without pushraker.")
+    say("Moonraker is running again, without Pushraker.")
     return 0
 
 

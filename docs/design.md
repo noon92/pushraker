@@ -1,7 +1,7 @@
-# pushraker design rules
+# Pushraker design rules
 
-For anyone changing pushraker, human or AI agent: read this before
-touching the settings pages, the docs, or how pushraker behaves. These are
+For anyone changing Pushraker, human or AI agent: read this before
+touching the settings pages, the docs, or how Pushraker behaves. These are
 decisions the project owner has made, often more than once. Where this
 file and your own sense of good design disagree, this file wins; ask
 before changing a rule.
@@ -178,7 +178,7 @@ instead of these rules.
 - **Anything destructive** (remove, delete, reset, discard, leaving with
   unsaved changes, overwriting on import):
   - a modal (never the browser's `confirm()`/`alert()`/"Leave site?"
-    prompt for anything inside pushraker),
+    prompt for anything inside Pushraker),
   - ⚠️ in the title,
   - a red button that only works after a **5-second countdown**
     ("Remove (5)"), and a green **Keep editing**/**Keep** button that has
@@ -192,10 +192,10 @@ instead of these rules.
   the macros can be removed, on the printer and standalone. Where they're
   part of the firmware (the U1's extended firmware) there's no section.
 - **No orphans** (decided 13 Dec): removing a printer also takes off
-  what pushraker added to it (macros, Mainsail link, HelixScreen plugin).
+  what Pushraker added to it (macros, Mainsail link, HelixScreen plugin).
   Reset covers everything: an Everything box, every printer's parts,
   destinations, plugins, and "Remove macros" indented under a printer
-  that has pushraker's.
+  that has Pushraker's.
 - Mid-print saves that can't take effect now are refused, not saved for
   later.
 
@@ -205,9 +205,9 @@ instead of these rules.
   consent.** Say what will change (in plain words, with a Learn more link
   to the exact files and lines) and let them say no ("Skip for now").
   Changes can be undone the same way (Add macros / Remove macros).
-- pushraker never edits the user's own macros, and never retracts
+- Pushraker never edits the user's own macros, and never retracts
   filament the slicer didn't ask for.
-- On a printer, pushraker and anything it starts run at the lowest CPU
+- On a printer, Pushraker and anything it starts run at the lowest CPU
   and disk priority: it must never be why a print fails.
 - Diagnostic scripts say what they gather, what they redact and what they
   change, and ask before any change.
@@ -217,7 +217,7 @@ instead of these rules.
 - The same code runs on the printer and off it (Docker, an SBC, any
   computer). Anything that assumes "this machine is the printer" is a bug
   off the printer: addresses (the page's own address is the machine
-  pushraker runs on, not the printer's), cameras, files, uptime.
+  Pushraker runs on, not the printer's), cameras, files, uptime.
 - Standalone holds any mix of printers, several of the same model too.
   Each printer has its own settings.
 - **Harnesses** (one per printer type) are never added on their own: a
@@ -251,7 +251,7 @@ instead of these rules.
   Install (every way), What works, Good to know. `docs/installation.md`
   lists them. The Beginner's guide opens with Setup.
 - Every doc under docs/ but this one starts with a breadcrumb line above
-  its title: `[pushraker](../README.md) › [Guide](guide.md) › Page`,
+  its title: `[Pushraker](../README.md) › [Guide](guide.md) › Page`,
   following the guide's tree (a printer's page sits under Installation).
   A new page gets one; the generated values pages get theirs from
   tests/gen_values.py.

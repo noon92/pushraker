@@ -105,8 +105,8 @@ async def install(client: Any, objects: Sequence[str] = (),
     st = await status(client, objects, model)
     if st["elsewhere"]:
         # Never a second copy: Klipper would run whichever came last
-        raise RuntimeError("This printer already has pushraker's macros "
-                           "(its firmware's, or pushraker installed on "
+        raise RuntimeError("This printer already has Pushraker's macros "
+                           "(its firmware's, or Pushraker installed on "
                            "it): nothing added")
     cfg = await client.fetch_text("/server/files/config/printer.cfg")
     if cfg is None:

@@ -1,4 +1,4 @@
-[pushraker](../../README.md) › [Installation](../installation.md) › Bambu Lab A1 and A1 mini
+[Pushraker](../../README.md) › [Installation](../installation.md) › Bambu Lab A1 and A1 mini
 
 # Bambu Lab A1 and A1 mini
 
@@ -12,7 +12,7 @@ own harness, the same protocol and camera).
 Nothing goes on the printer. Pushraker runs on another computer on the
 same network: [standalone](../install-standalone.md) (Docker or pip).
 
-Then, on pushraker's page, **Add printer**:
+Then, on Pushraker's page, **Add printer**:
 
 1. **Scan**, and pick the printer from **Found printers…**. Or type its
    **IP address** and choose the model under **Printer harness**. In Docker, run
@@ -23,7 +23,7 @@ Then, on pushraker's page, **Add printer**:
    serial number fills in by itself.
 3. **Add printer**, then **Save & Apply**.
 
-LAN Only mode isn't needed: pushraker only reads the printer.
+LAN Only mode isn't needed: Pushraker only reads the printer.
 
 Next: [set it up](../guide.md).
 
@@ -59,8 +59,8 @@ Without it, the picture is taken after the printer parks.
   that code's page on Bambu's wiki. See
   [Buttons/links](../buttons-links.md).
 - **Live Camera link:** **Pushraker's live view** (standalone: the
-  printer's camera, served by pushraker, about one picture a second; it
-  needs pushraker's address set under **Pushraker › General**, and to be
+  printer's camera, served by Pushraker, about one picture a second; it
+  needs Pushraker's address set under **Pushraker › General**, and to be
   reachable there), a **Custom URL**, or **None**.
 
 Not on Bambu printers: macros, the Klipper console, notifications from

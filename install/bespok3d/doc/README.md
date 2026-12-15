@@ -1,4 +1,4 @@
-# pushraker
+# Pushraker
 
 Push and email notifications for your print jobs, with a camera picture or the model preview.
 
@@ -27,7 +27,7 @@ up a service. Tokens and passwords stay on the printer.
 ## Pictures at the end of a print
 
 The printer's own `PRINT_END` and `CANCEL_PRINT` park the toolhead and lower the bed. To take the
-picture before that, this plugin runs pushraker's `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`
+picture before that, this plugin runs Pushraker's `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`
 macros first: they lift the toolhead a little and report the event, then the printer's own macro
 carries on. The printer's macros themselves are not changed.
 
@@ -38,6 +38,6 @@ carries on. The printer's macros themselves are not changed.
 - Your settings are kept in `pushraker.conf`, beside `moonraker.conf`. Uninstalling the plugin
   leaves that file where it is.
 - `PRINT_END` and `CANCEL_PRINT` are taken over while the plugin is installed (see above). Another
-  plugin or macro that replaces those two commands may run before or after pushraker's macros.
+  plugin or macro that replaces those two commands may run before or after Pushraker's macros.
 
 Full guide: https://github.com/noon92/pushraker/blob/main/docs/guide.md

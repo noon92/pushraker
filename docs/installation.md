@@ -1,4 +1,4 @@
-[pushraker](../README.md) › Installation
+[Pushraker](../README.md) › Installation
 
 # Installation
 
