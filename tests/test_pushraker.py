@@ -2273,10 +2273,32 @@ async def test_file_mode():
     except Exception as e:
         bad = str(e)
     check("Printer page: an unknown harness refused", bool(bad), bad)
+    r = await c._ep_printer(WebRequest("POST", {"harness": "moonraker",
+                                                "job": True}))
+    for _ in range(100):
+        j = await c._ep_printer(WebRequest("GET", {"job": "1"}))
+        if j["done"]:
+            break
+        await asyncio.sleep(0.02)
+    check("Printer page as a job: started, its lines read while it runs, "
+          "then done with the page's view", r == {"started": True}
+          and j["done"] and not j["error"] and j["lines"][-1].startswith(
+              "No harness") and j["view"]["harness"] == "moonraker", j)
     v = await c._ep_printer(WebRequest("POST", {"harness": ""}))
     check("Printer page: Detect automatically saved: the U1's harness used",
           v["harness"] == "" and c.printer.key == "snapmaker_u1"
           and (v.get("lines") or [""])[-1].startswith("Harness: "), v)
+    was = c._status["print_stats"].get("state")
+    c._status["print_stats"]["state"] = "printing"
+    try:
+        await c._ep_diagnostics(WebRequest("POST", {}))
+        refused = ""
+    except Exception as e:
+        refused = str(e)
+    c._status["print_stats"]["state"] = was
+    check("diagnostics on a printer: refused while it's printing (the load "
+          "could hurt the print)", c._on_printer and "Not while printing"
+          in refused, refused)
     os.remove(c._harness_path)
     os.remove(c._printer_set_path)
     c._prior_settings = True
@@ -2424,6 +2446,9 @@ async def test_file_mode():
     hand_edit("name: Edited")
     os.utime(os.path.join(WORK, "data", "config", "pushraker.conf"), None)
     pn.SETTINGS_POLL = 0.1
+    # A watcher at the short interval now (the component's own may be
+    # partway through a 20 s wait)
+    fast_watch = asyncio.ensure_future(c._watch_settings())
     await asyncio.sleep(0.5)
     check("a hand edit to pushraker.conf is applied", c.name == "Edited",
           c.name)
@@ -2432,6 +2457,7 @@ async def test_file_mode():
     with open(conf_path, "w") as f:
         f.write(text.replace("name: Edited\n", "name: Edited2\n", 1))
     os.utime(os.path.join(WORK, "data", "config", "pushraker.conf"), None)
+    fast_watch.cancel()
     pn.SETTINGS_POLL = 20.
     view = await server.endpoints["/server/pushraker/config"](
         WebRequest("GET"))
