@@ -1967,10 +1967,13 @@
             head.className = 'tb-acc-head';
             head.textContent = p.name;
             head.href = `/p/${encodeURIComponent(p.id)}/`;
+            // Opening a printer's accordion opens its General tab
             head.onclick = e => {
                 e.preventDefault();
-                if (p.id === window.PUSHRAKER_PRINTER) acc.classList.toggle('open');
-                else switchPrinter(p.id);
+                if (p.id !== window.PUSHRAKER_PRINTER) { switchPrinter(p.id, 'general'); return; }
+                const open = !acc.classList.contains('open');
+                acc.classList.toggle('open', open);
+                if (open) showTab('general');
             };
             acc.append(head);
             saAccs[p.id] = acc;
@@ -3381,7 +3384,7 @@
                 to: k => toOf(k), setTo: (k, ids) => setTo(k, ids), chan };
         }
         const c = ctxs[pid] ? ctxs[pid].page : others[pid] && others[pid].page;
-        if (!c) return null;
+        if (!c) return null;     // not loaded (yet): others[pid] says why
         const keys = Object.keys(c.rows || {}).concat((c.custom || []).map((x, i) => 'c:' + i));
         const get = k => k.startsWith('c:') ? c.custom[Number(k.slice(2))] : c.rows[k];
         return { live: false, name: printerName(pid), keys,
@@ -3390,11 +3393,13 @@
             chan: c.dest_channels || (c.dest_channels = {}) };
     }
     // Another printer's notifications, for the destination tab (standalone)
+    // All at once, each shown as it arrives; one that failed is tried
+    // again next time (a destination tab opened)
     async function loadOthers() {
         const me = window.PUSHRAKER_PRINTER;
         if (!me) return;
-        for (const p of window.PUSHRAKER_PRINTERS || []) {
-            if (p.id === me || ctxs[p.id] || others[p.id]) continue;
+        const one = async p => {
+            others[p.id] = { loading: true };
             try {
                 const data = await apiAt(p.id, '/server/pushraker/config');
                 const shown = new Set((data.meta.rows || []).filter(m => !m.hidden && !(m.group === 'spoolman' && !data.meta.spoolman)).map(m => m.id));
@@ -3402,10 +3407,13 @@
                 Object.keys(data.rows || {}).forEach(rid => { if (shown.has(rid)) rows[rid] = { to: [...(data.rows[rid].to || [])], enabled: data.rows[rid].enabled, priority: data.rows[rid].priority, email: data.rows[rid].email }; });
                 const page = { rows, custom: JSON.parse(JSON.stringify(data.custom || [])), dest_channels: Object.assign({}, data.dest_channels || {}) };
                 others[p.id] = { data, page, saved: JSON.stringify(page) };
-            } catch (e) { /* offline: left out */ }
-        }
-        renderDestNav();
-        dpRender();
+            } catch (e) { others[p.id] = { error: e.message || 'not reachable' }; }
+            renderDestNav();
+            dpRender();
+        };
+        await Promise.all((window.PUSHRAKER_PRINTERS || [])
+            .filter(p => p.id !== me && !ctxs[p.id] && !(others[p.id] && (others[p.id].page || others[p.id].loading)))
+            .map(one));
     }
     function countMenu(cell, pg, d) {
         const n = pg.keys.filter(k => pg.to(k).includes(d.id)).length, m = pg.keys.length;
@@ -3473,7 +3481,15 @@
         t.innerHTML = `<thead><tr><th>Printer</th><th class="c">Notifications ${infoButton(TIP_COUNT)}</th>${label ? `<th class="ch">${esc(label)} ${infoButton(chanTip(d.type))}</th>` : '<th></th>'}</tr></thead><tbody></tbody>`;
         ids.forEach(pid => {
             const pg = pageOf(pid);
-            if (!pg) return;
+            if (!pg) {
+                // Every printer has its row: one still loading, or one
+                // that couldn't be read, says so
+                const o = others[pid] || {};
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>${esc(printerName(pid))}</td><td class="c" colspan="2"><span class="dt-none">${o.error ? 'Couldn\'t load: ' + esc(o.error) : 'Loading…'}</span></td>`;
+                t.tBodies[0].append(tr);
+                return;
+            }
             const tr = document.createElement('tr');
             tr.innerHTML = `<td>${esc(pg.name)}</td><td class="c"></td><td></td>`;
             countMenu(tr.children[1], pg, d);
@@ -4247,6 +4263,8 @@
         loadDest(curDest());
         showTab('dest');
         renderDestNav();
+        // Printers that couldn't be read before: tried again
+        if (window.PUSHRAKER_PRINTER) loadOthers();
     }
     function addDest() {
         storeDest();
@@ -4882,7 +4900,7 @@
             if (gone.has(id) || ctxs[id] || JSON.stringify(o.page) === o.saved) continue;
             jobs.push({ id, payload: Object.assign({}, o.page, { destinations: payload.destinations }), queued: [] });
         }
-        if (!home && !jobs.length) return;
+        if (!home && !jobs.length) { el('pr-status').textContent = 'Nothing to save'; return; }
         if (home && !await H.ready(showError)) return;
         const many = jobs.length > 1 || home;
         busy(true, 'Saving…');
