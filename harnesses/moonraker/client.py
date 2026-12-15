@@ -18,7 +18,9 @@ import secrets
 import urllib.parse
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 
-import aiohttp
+# Talking to Moonraker: on Tornado, everywhere (Moonraker's own library, so
+# on every printer; standalone installs it). One client, one code path.
+from . import tornado_http as web_client
 
 from pushraker import __version__
 
@@ -46,7 +48,7 @@ class MoonrakerClient:
     client)."""
 
     def __init__(self, url: str, api_key: str = "",
-                 session: Optional[aiohttp.ClientSession] = None,
+                 session: Optional[web_client.ClientSession] = None,
                  username: str = "", password: str = "",
                  agent: str = "") -> None:
         self.url = url.rstrip("/")
@@ -61,9 +63,11 @@ class MoonrakerClient:
         # printer's own pushraker and any standalone ones never clash and
         # other programs (HelixScreen) can be pointed at one of them
         self.agent = agent or AGENT
-        self._session = session
-        self._own_session = session is None
-        self._ws: Optional[aiohttp.ClientWebSocketResponse] = None
+        # (A session passed in from elsewhere isn't Tornado's: its own)
+        self._session = session if isinstance(
+            session, web_client.ClientSession) else None
+        self._own_session = self._session is None
+        self._ws: Optional[web_client.ClientWebSocketResponse] = None
         self._ids = itertools.count(1)
         self._pending: Dict[int, asyncio.Future] = {}
         # notify_* method -> handler(*params); remote method -> handler(**)
@@ -97,9 +101,9 @@ class MoonrakerClient:
         return urllib.parse.urlsplit(self.url).hostname or "127.0.0.1"
 
     @property
-    def session(self) -> aiohttp.ClientSession:
+    def session(self) -> web_client.ClientSession:
         if self._session is None or self._session.closed:
-            self._session = aiohttp.ClientSession()
+            self._session = web_client.ClientSession()
             self._own_session = True
         return self._session
 
@@ -116,7 +120,7 @@ class MoonrakerClient:
                 self.url + "/access/login",
                 json={"username": self.username, "password": self.password,
                       "source": "moonraker"},
-                timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)) as r:
+                timeout=web_client.ClientTimeout(total=REQUEST_TIMEOUT)) as r:
             data = await r.json(content_type=None)
             if r.status >= 400:
                 msg = ((data or {}).get("error") or {}).get("message") \
@@ -231,9 +235,8 @@ class MoonrakerClient:
                 raise
             except Exception as e:
                 # In words: refused, no answer, a login needed
-                from pushraker.standalone.scan import _why
-                self.last_error = _why(e)["error"] if not isinstance(
-                    e, RpcError) else str(e)
+                self.last_error = str(e) if isinstance(e, RpcError) \
+                    else web_client.why(e)
                 log.info("[pushraker] %s: %s", self.url, self.last_error)
             finally:
                 self._ws = None
@@ -253,11 +256,11 @@ class MoonrakerClient:
             delay = next(delays, delay)
             await asyncio.sleep(delay)
 
-    async def _read(self, ws: aiohttp.ClientWebSocketResponse) -> None:
+    async def _read(self, ws: web_client.ClientWebSocketResponse) -> None:
         async for msg in ws:
-            if msg.type != aiohttp.WSMsgType.TEXT:
-                if msg.type in (aiohttp.WSMsgType.ERROR,
-                                aiohttp.WSMsgType.CLOSED):
+            if msg.type != web_client.WSMsgType.TEXT:
+                if msg.type in (web_client.WSMsgType.ERROR,
+                                web_client.WSMsgType.CLOSED):
                     break
                 continue
             try:
@@ -298,7 +301,7 @@ class MoonrakerClient:
                 asyncio.ensure_future(self._dispatch(
                     self.remote[method], [], kw))
 
-    async def _answer(self, ws: aiohttp.ClientWebSocketResponse, rid: Any,
+    async def _answer(self, ws: web_client.ClientWebSocketResponse, rid: Any,
                       fn: Callable[[Any], Awaitable[Any]],
                       params: Any) -> None:
         """A request relayed by Moonraker from another program: its answer
@@ -356,7 +359,7 @@ class MoonrakerClient:
     async def _http_json(self, method: str, path: str, **kw: Any) -> Any:
         async with self.session.request(
                 method, self.url + path, headers=self.headers(),
-                timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+                timeout=web_client.ClientTimeout(total=REQUEST_TIMEOUT),
                 **kw) as r:
             data = await r.json(content_type=None)
             if r.status >= 400:
@@ -374,7 +377,7 @@ class MoonrakerClient:
         try:
             async with self.session.get(
                     self.url + path, headers=self.headers(),
-                    timeout=aiohttp.ClientTimeout(total=None,
+                    timeout=web_client.ClientTimeout(total=None,
                                                   sock_read=60)) as r:
                 if r.status != 200:
                     return False
@@ -399,7 +402,7 @@ class MoonrakerClient:
                      path: str = "") -> Any:
         """A file into one of Moonraker's roots (config: printer.cfg and
         the macro file), in folder `path` under it."""
-        form = aiohttp.FormData()
+        form = web_client.FormData()
         form.add_field("root", root)
         if path:
             form.add_field("path", path)
@@ -413,7 +416,7 @@ class MoonrakerClient:
         can't be reached (so a missing file, 404, is told apart)."""
         async with self.session.get(
                 self.url + path, headers=self.headers(),
-                timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)) as r:
+                timeout=web_client.ClientTimeout(total=REQUEST_TIMEOUT)) as r:
             return r.status, (await r.text() if r.status == 200 else "")
 
     async def delete_file(self, path: str) -> Any:
@@ -424,7 +427,7 @@ class MoonrakerClient:
         try:
             async with self.session.get(
                     self.url + path, headers=self.headers(),
-                    timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
+                    timeout=web_client.ClientTimeout(total=REQUEST_TIMEOUT)
                     ) as r:
                 if r.status != 200:
                     return None
