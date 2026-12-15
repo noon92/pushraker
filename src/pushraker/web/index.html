@@ -90,6 +90,8 @@
     .nt { font-size: 14px; }
     .nt-enable { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--item); border-radius: 6px; margin-bottom: 16px; cursor: pointer; color: #fff; font-weight: 500; }
     .nt-enable.nt-sec { font-weight: 600; margin-bottom: 12px; }
+    /* A plain setting checkbox (About › Debug logging): no panel behind it */
+    .ab-chk { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; cursor: pointer; color: var(--text); }
     .nt input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; flex: none; }
     .bk-wrap { margin-top: 16px; padding-bottom: 12px; }
     /* Tabs: a list on the left; on a phone, a bar that scrolls sideways */
@@ -1047,7 +1049,7 @@
         <div class="nt-section" style="margin-top:24px">No warranty</div>
         <p class="ab-p">pushraker is free software, provided as is. pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren't responsible for damage to your printer or anything else, including failed prints or notifications that don't arrive. <b>Don't rely on it for safety.</b></p>
         <div class="nt-section" style="margin-top:24px">Logging</div>
-        <label class="nt-enable"><input type="checkbox" id="ab-debug"> Debug logging <button type="button" class="nt-i pr-info" data-info="Records everything your printer reports, for adding support for it. The log files get bigger (2 of 10 MB). Turn it off when you're done." data-guide="adding-support" aria-label="About">?</button></label>
+        <label class="ab-chk"><input type="checkbox" id="ab-debug"> Debug logging <button type="button" class="nt-i pr-info" data-info="Records everything your printer reports, for adding support for it. The log files get bigger (2 of 10 MB). Turn it off when you're done." data-guide="adding-support" aria-label="About">?</button></label>
         <div class="nt-section" style="margin-top:24px">Diagnostics<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">Guide</a></div>
         <p class="ab-p">Download printer diagnostics and logs.</p>
         <ul class="ab-list">
@@ -5408,6 +5410,12 @@
     let abFile = null;
     if (window.PUSHRAKER_PRINTER) el('ab-per-printer').hidden = false;
     // Standalone: every printer's, gathered by the host as a job
+    // Done: the bar full and "Ready" while the file comes to the browser
+    function ready() {
+        const bar = el('ab-bar');
+        bar.value = 100; bar.style.display = '';
+        el('ab-status').textContent = 'Ready';
+    }
     async function diagAll(show) {
         const r = await fetch('/api/diagnostics', { method: 'POST', credentials: 'same-origin' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -5415,9 +5423,10 @@
         for (;;) {
             await new Promise(res => setTimeout(res, 700));
             const j = await (await fetch(`/api/jobs/${jid}`, { credentials: 'same-origin' })).json();
-            if (j.progress) show(j.progress.done || 0);
+            if (j.progress) show(j.progress.done || 0, j.progress.stage, j.progress.percent, j.progress.printer);
             if (j.done) {
                 if (j.error) throw new Error(j.error);
+                ready();
                 const f = await fetch(`/api/diagnostics/${jid}`, { credentials: 'same-origin' });
                 if (!f.ok) throw new Error(`HTTP ${f.status}`);
                 return { name: j.result.name, blob: await f.blob() };
@@ -5430,10 +5439,17 @@
         b.disabled = true;
         el('ab-share').style.display = 'none';
         const bar = el('ab-bar');
-        const show = pct => { bar.value = pct; bar.style.display = ''; el('ab-status').textContent = `Gathering ${pct}%`; };
+        // Gathering, then Anonymizing, each with its percent; standalone,
+        // the printer it's on (the bar: all printers together)
+        const show = (pct, stage, own, printer) => {
+            bar.value = pct; bar.style.display = '';
+            const what = stage === 'anonymizing' ? 'Anonymizing' : 'Gathering';
+            const n = own === undefined ? pct : own;
+            el('ab-status').textContent = (printer && (window.PUSHRAKER_PRINTERS || []).length > 1 ? printer + ': ' : '') + `${what} ${n}%`;
+        };
         show(0);
         const poll = setInterval(async () => {
-            try { show((await api('/server/pushraker/diagnostics', 'POST', { action: 'progress' })).percent || 0); } catch (e) { /* the download itself reports */ }
+            try { const r = await api('/server/pushraker/diagnostics', 'POST', { action: 'progress' }); show(r.percent || 0, r.stage); } catch (e) { /* the download itself reports */ }
         }, 700);
         const stop = () => { clearInterval(poll); bar.style.display = 'none'; };
         try {
@@ -5446,6 +5462,8 @@
                 d = { name: all.name, size: blob.size };
             } else {
                 d = await api('/server/pushraker/diagnostics', 'POST', {});
+                clearInterval(poll);
+                ready();
                 stop();
                 const bin = atob(d.data), bytes = new Uint8Array(bin.length);
                 for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);

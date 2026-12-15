@@ -89,25 +89,40 @@ def redact(text: str, literals: List[str] = ()) -> str:
     return scrub_text(text, literals)
 
 
-def scrub(text: str, literals: List[str] = ()) -> str:
+def scrub(text: str, literals: List[str] = (),
+          progress: Optional[Callable[[int], None]] = None) -> str:
     """Any text going into the package (pushraker.scrub)."""
-    return scrub_text(text, literals)
+    return scrub_text(text, literals, progress)
+
+
+def _text_size(path: str) -> int:
+    """About how much text a file holds (a .gz: its unpacked size)."""
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            if f.read(2) == b"\x1f\x8b":
+                f.seek(-4, os.SEEK_END)
+                size = int.from_bytes(f.read(4), "little") or size * 6
+        return size
+    except OSError:
+        return 0
 
 
 async def collect(client: Any, extra: Dict[str, Any], version: str,
                   printer: str, run_in_thread: Callable[..., Any],
-                  progress: Optional[Callable[[int], None]] = None,
+                  progress: Optional[Callable[..., None]] = None,
                   ) -> Tuple[str, bytes]:
     """(file name, the .zip). `client`: the connector's MoonrakerClient;
     `extra`: pushraker.json; `run_in_thread`: the work that isn't I/O
     (unzipping, scrubbing, zipping) at the lowest priority; `progress`:
-    told how far along it is, 0 to 100 (the page's progress bar)."""
+    told how far along it is (0 to 100) and the stage, "gathering" then
+    "anonymizing" (the page's progress bar)."""
     tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
     notes: List[str] = []
 
-    def at(pct: float) -> None:
+    def at(pct: float, stage: str = "gathering") -> None:
         if progress:
-            progress(int(pct))
+            progress(int(pct), stage)
     try:
         at(2)
         state: Dict[str, Any] = {}
@@ -189,14 +204,16 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
             notes.append(f"Last printed file: {type(e).__name__}: {e}")
         at(85)
         api = await run_in_thread(_api_check, client.url, client.headers())
-        at(92)
+        at(100)
         made = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
         name = re.sub(r"[^A-Za-z0-9._-]+", "-", printer).strip("-") \
             or "printer"
+        at(0, "anonymizing")
         data = await run_in_thread(_zip, state, logs, configs, gcode, api,
-                                   extra, notes, made, version, printer)
-        at(100)
+                                   extra, notes, made, version, printer,
+                                   lambda pct: at(pct, "anonymizing"))
+        at(100, "anonymizing")
         return f"pushraker-diagnostics-{name}-{stamp}.zip", data
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -255,18 +272,31 @@ def _gcode_text(path: str) -> Tuple[str, bool]:
 def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
          configs: List[Tuple[str, str]], gcode: Any, api: str,
          extra: Dict[str, Any], notes: List[str], made: str, version: str,
-         printer: str) -> bytes:
+         printer: str, say: Optional[Callable[[int], None]] = None) -> bytes:
     literals = literals_from(state)
     buf = io.BytesIO()
     gcode_note = ""
+    # Progress by how much text is anonymized, of about how much there is
+    states = {path: json.dumps(value, indent=1, default=str)
+              for path, value in state.items()}
+    total = max(1, sum(len(t) for t in states.values())
+                + sum(_text_size(p) for _, p in logs + configs)
+                + (min(_text_size(gcode[1]), GCODE_MAX)
+                   if gcode and gcode[1] else 0))
+    done = [0]
+
+    def moved(n: int) -> None:
+        if say:
+            say(min(99, int(100 * (done[0] + n) / total)))
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED,
                          compresslevel=6) as z:
         def put(name: str, text: str) -> None:
-            z.writestr(name, scrub(text, literals))
-        for path, value in state.items():
+            z.writestr(name, scrub(text, literals, moved))
+            done[0] += len(text)
+            moved(0)
+        for path, text in states.items():
             fname = re.sub(r"[^A-Za-z0-9._-]+", "_", path.strip("/"))[:80]
-            put(f"state/{fname}.json", json.dumps(value, indent=1,
-                                                  default=str))
+            put(f"state/{fname}.json", text)
         put("pushraker.json", json.dumps(extra, indent=1, default=str))
         for name, path in logs:
             put("logs/" + re.sub(r"\.gz$", "", name), _read(path, name))

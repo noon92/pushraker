@@ -333,10 +333,20 @@ async def test_host(bp, tmp):
         diag = importlib.import_module(
             exmod.REGISTRY.module("bambu").__name__ + ".diagnostics")
         diag.RECORD = 1.
+        stages = []
         name, data_ = await diag.collect(
             p.client, {"x": 1}, "test", "A1",
             lambda fn, *a: asyncio.get_event_loop().run_in_executor(
-                None, fn, *a))
+                None, fn, *a), lambda pct, stage: stages.append(
+                    (stage, pct)))
+        check("diagnostics progress: gathering up to 100%, then "
+              "anonymizing up to 100%",
+              stages and stages[0][0] == "gathering"
+              and ("gathering", 100) in stages
+              and stages[-1] == ("anonymizing", 100)
+              and stages.index(("gathering", 100)) < next(
+                  i for i, x in enumerate(stages) if x[0] == "anonymizing"),
+              stages)
         import io
         import zipfile
         z = zipfile.ZipFile(io.BytesIO(data_))
