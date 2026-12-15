@@ -646,11 +646,12 @@ async def test_discord_status_card():
     await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
     emb = Payloads.posted[-1]["embeds"][0]
     fields = {f["name"]: f["value"] for f in emb.get("fields", [])}
-    check("complete: its state before Klipper shows it, total time, file",
+    check("complete: its state before Klipper shows it, progress full, "
+          "total time, file",
           fields.get("Status") == "✅ Complete"
           and fields.get("Total time") == pn.format_duration(1900.)
-          and "Progress" not in fields and fields.get("File") == "Benchy",
-          fields)
+          and "100%" in fields.get("Progress", "")
+          and fields.get("File") == "Benchy", fields)
     await c._send_unchecked("error", "⚠️ U1 Error", "Heater fault")
     emb = Payloads.posted[-1]["embeds"][0]
     check("a failure is red", emb["color"] == dc.COLOURS["failure"], emb)
@@ -767,9 +768,9 @@ async def test_email_card():
     _s, page, _h = c._email_prepare("complete", "✅ U1 complete", "Benchy.gcode",
                                     None, done)
     text = re.sub(r"<[^>]+>", " ", page)
-    check("complete: total time, no progress; heaters off show no target",
-          "3h 58m" in text and "Progress" not in text and "31°C" in text
-          and "31°C /" not in text, text)
+    check("complete: progress full, total time; heaters off show no target",
+          "3h 58m" in text and "Progress · 100%" in text and "31°C" in text
+          and "31°C /" not in text and "1h 52m" not in text, text)
     _s, page, _h = c._email_prepare("complete", "✅ U1 complete",
                                     "Benchy.gcode", None, None)
     check("no card: the email as before", "Progress" not in page

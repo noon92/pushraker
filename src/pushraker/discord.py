@@ -218,10 +218,14 @@ def card_embed(embed: Dict[str, Any], card: Dict[str, Any],
         if card.get("layer") and card.get("layers"):
             fields.append({"name": "Layer", "value": "%d / %d" % (
                 int(card["layer"]), int(card["layers"])), "inline": True})
-    elif file and state in ("complete", "cancelled", "error") \
-            and card.get("total_time"):
-        fields.append({"name": "Total time",
-                       "value": str(card["total_time"]), "inline": True})
+    elif file and state in ("complete", "cancelled", "error"):
+        if state == "complete":
+            # A finished print's progress: full
+            fields.append({"name": "Progress", "value": _progress_bar(1.0),
+                           "inline": False})
+        if card.get("total_time"):
+            fields.append({"name": "Total time",
+                           "value": str(card["total_time"]), "inline": True})
     if file and state in CARD_STATES and state != "standby":
         fields.append({"name": "File", "value": escape(file)[:FIELD_VALUE_MAX],
                        "inline": False})
