@@ -93,6 +93,8 @@
     /* A plain setting checkbox (About › Debug logging): no panel behind it */
     .ab-chk { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; cursor: pointer; color: var(--text); }
     .pf-found { margin: 0 0 14px; }
+    /* The last section of a tab clear of the Save & Apply bar */
+    #mx-wrap, #hx-wrap { margin-bottom: 20px; }
     .nt input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; flex: none; }
     .bk-wrap { margin-top: 16px; padding-bottom: 12px; }
     /* Tabs: a list on the left; on a phone, a bar that scrolls sideways */
@@ -639,7 +641,7 @@
     <nav class="tb-nav" id="tb-nav" aria-label="Settings">
         <button type="button" class="tb-menu" id="tb-menu" aria-expanded="false" aria-controls="tb-navin"><span class="tb-burger" aria-hidden="true">☰</span><span id="tb-where">Menu</span></button>
         <div class="tb-navin" id="tb-navin" role="tablist">
-            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="backup">General</button><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button><button type="button" class="tb-tab" role="tab" data-tab="about">About</button></div></div>
+            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="backup">General</button><button type="button" class="tb-tab" role="tab" data-tab="printer" id="pf-tab" style="display:none">Printer</button><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button><button type="button" class="tb-tab" role="tab" data-tab="about">About</button></div></div>
             <div class="tb-acc tb-dests here open" id="ds-acc"><a class="tb-acc-head" href="#" id="ds-head">Destinations</a><div class="tb-acc-body" id="ds-body"></div></div>
             <div class="tb-label">Printers</div>
             <div class="tb-acc here open" id="me-acc"><a class="tb-acc-head" href="#" id="me-head">Printer</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="general">General</button><button type="button" class="tb-tab" role="tab" data-tab="buttons">Buttons/links</button><button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button><button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button></div></div>
@@ -1041,6 +1043,14 @@
         <div class="nt-section" style="margin-top:24px">Reset</div>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="rs-open">Reset…</button><span class="bk-status" id="rs-status"></span></div>
     </div>
+    <div class="tb-panel" data-panel="printer" role="tabpanel" id="pf-panel">
+        <div class="nt-section">Printer</div>
+        <p class="pf-found" id="pf-found"></p>
+        <div class="nt-field">
+            <label for="pf-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What pushraker knows about this model. Detect automatically picks it from what Klipper reports. Changed on Save &amp; Apply." aria-label="About">?</button></label>
+            <select class="nt-input" id="pf-harness"></select>
+        </div>
+    </div>
     <div class="tb-panel" data-panel="about" role="tabpanel">
         <div class="nt-section">About</div>
         <p class="ab-p"><b>pushraker</b> <span id="ab-ver"></span> · <a href="https://github.com/noon92/pushraker" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">Guide</a></p>
@@ -1118,21 +1128,6 @@
     </div>
 </div>
 
-<div class="pr-modal bk-modal" id="pf-modal" role="dialog" aria-labelledby="pf-title">
-    <div class="pr-modal-box">
-        <h3 id="pf-title">Your printer</h3>
-        <p class="pf-found" id="pf-found"></p>
-        <div class="bk-to">
-            <label for="pf-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What pushraker knows about this model. Detect automatically picks it from what Klipper reports. Changeable later." aria-label="About">?</button></label>
-            <select class="nt-input" id="pf-harness"></select>
-        </div>
-        <label class="ab-chk" id="pf-macros-row" style="display:none"><input type="checkbox" id="pf-macros" checked> Add pushraker's print-end macros <button type="button" class="nt-i pr-info" data-info="Take the Print complete and Cancelled pictures before the printer parks. Your own macros aren't changed." data-guide="print-end-macros" aria-label="About">?</button></label>
-        <div class="pr-data-err" id="pf-err" style="display:none"></div>
-        <div class="pr-buttons">
-            <button type="button" class="btn btn-save" id="pf-go">Continue</button>
-        </div>
-    </div>
-</div>
 <div class="pr-modal bk-modal" id="dg-modal" role="dialog" aria-labelledby="dg-title">
     <div class="pr-modal-box">
         <h3 id="dg-title">Download diagnostics</h3>
@@ -4965,45 +4960,46 @@
     // First launch: pushraker comes with no warranty; Agree (kept by the
     // server) or Exit (closes the tab). Self-contained: it runs on the
     // printer's page and on standalone's own.
-    // On a printer install's first launch, after the notice: which printer
-    // this is (detected, or another harness, or none), and the print-end
-    // macros if they aren't there. Not standalone (Add a printer does it)
-    async function printerGate(then) {
-        let v;
-        try { v = await api('/server/pushraker/printer'); } catch (e) { return then(); }
-        if (!v || !v.needed) return then();
+    // On a printer install: Pushraker › Printer, the printer as detected
+    // and its harness (changed with Save & Apply). Not standalone (Add a
+    // printer does it there). pfSaved: the harness as saved; null until read
+    var pfSaved = null, pfView = null;
+    function pfChanged() { return pfSaved !== null && el('pf-harness').value !== pfSaved; }
+    function pfRender(v) {
+        pfView = v;
         const d = v.detected || {};
         el('pf-found').textContent = d.generic
-            ? 'Not recognised: pushraker works with it as a generic Klipper printer.'
-            : `Detected: ${d.name || d.model}.`;
+            ? 'Not recognised: pushraker works with it as a generic Klipper printer'
+            : `Detected: ${d.name || d.model}`;
         const opt = (val, t) => `<option value="${esc(val)}">${esc(t)}</option>`;
         el('pf-harness').innerHTML = opt('', 'Detect automatically' + (d.generic ? '' : ` (${d.name || d.model})`)) +
-            (v.harnesses || []).map(h => opt(h.id, h.name + (h.experimental ? ' [experimental]' : ''))).join('') +
+            (v.harnesses || []).map(h => opt(h.id, h.name + (h.experimental ? ' [experimental]' : '') + (h.third_party ? ' · third-party' : ''))).join('') +
+            '<option disabled></option>' +
             opt('moonraker', 'None: generic Moonraker connector (Klipper)');
         el('pf-harness').value = v.harness || '';
-        let ask = false;
+        pfSaved = v.harness || '';
+    }
+    async function pfLoad() {
+        if (window.PUSHRAKER_PRINTER) return null;
         try {
-            const m = await api('/server/pushraker/macros');
-            ask = !m.elsewhere && !(m.file && m.included);
-        } catch (e) { /* no macros here */ }
-        el('pf-macros-row').style.display = ask ? '' : 'none';
-        el('pf-modal').classList.add('open');
-        el('pf-go').onclick = async () => {
-            const b = el('pf-go');
-            b.disabled = true;
-            el('pf-err').style.display = 'none';
-            try {
-                await api('/server/pushraker/printer', 'POST', { harness: el('pf-harness').value });
-                if (ask && el('pf-macros').checked) await api('/server/pushraker/macros', 'POST', { action: 'add' });
-                el('pf-modal').classList.remove('open');
-                // The page again, with the printer as chosen
-                location.reload();
-            } catch (e) {
-                el('pf-err').textContent = '⚠️ ' + e.message;
-                el('pf-err').style.display = '';
-                b.disabled = false;
-            }
-        };
+            const v = await api('/server/pushraker/printer');
+            el('pf-tab').style.display = '';
+            // The printer's own things on its page: the harness, and the
+            // print-end macros (added or removed there, with consent)
+            el('pf-panel').append(el('mx-wrap'));
+            pfRender(v);
+            return v;
+        } catch (e) { return null; }
+    }
+    // First launch, after the notice: the Printer page, its harness glowing
+    async function printerGate(then) {
+        const v = await pfLoad();
+        if (v && v.needed) {
+            goToSetting('printer', '#pf-harness');
+            try { await api('/server/pushraker/printer', 'POST', { seen: true }); } catch (e) { /* shown again next time */ }
+            return;
+        }
+        then();
     }
     function agreeGate(get, post) {
         // Whatever waits for it (the first visit's glow): told once agreed;
@@ -5116,7 +5112,7 @@
 
     async function save() {
         showError('');
-        const dbg = dbgChanged();
+        const dbg = dbgChanged(), pf = pfChanged();
         let payload;
         // Pushraker's own changes (standalone: printers, plugins, port,
         // password), this printer's, and every other printer's kept
@@ -5156,9 +5152,9 @@
             if (gone.has(id) || ctxs[id] || JSON.stringify(o.page) === o.saved) continue;
             jobs.push({ id, payload: Object.assign({}, o.page, { destinations: payload.destinations }), queued: [] });
         }
-        if (!home && !jobs.length && !dbg) { el('pr-status').textContent = 'Nothing to save'; return; }
+        if (!home && !jobs.length && !dbg && !pf) { el('pr-status').textContent = 'Nothing to save'; return; }
         if (home && !await H.ready(showError)) return;
-        const many = jobs.length > 1 || home || (dbg && jobs.length > 0);
+        const many = jobs.length > 1 || home || ((dbg || pf) && jobs.length > 0);
         busy(true, 'Saving…');
         runStart('Save & Apply', 'Saving...');
         const lines = [];
@@ -5235,6 +5231,17 @@
                     if (d) openDest(d.id);
                 }
             }
+        }
+        if (pf) {
+            // The printer picked again with the harness chosen (downloaded
+            // first if needed)
+            try {
+                const v = await api('/server/pushraker/printer', 'POST', { harness: el('pf-harness').value });
+                pfRender(v);
+                const d = v.detected || {};
+                lines.push(`Printer harness: ${d.generic ? 'none (generic Klipper printer)' : (d.name || d.model)}.`);
+                after = after || location.pathname;   // the page again, with it
+            } catch (e) { ok = false; lines.push(`!! Printer harness: ${e.message}`); }
         }
         if (dbg) {
             try {
@@ -6058,7 +6065,7 @@
     function dirtyPrinters() {
         if (!state) return [];
         const page = collect(false), out = [];
-        if ((window.PushrakerHome && window.PushrakerHome.anyChange()) || dbgChanged()) out.push('pushraker');
+        if ((window.PushrakerHome && window.PushrakerHome.anyChange()) || dbgChanged() || pfChanged()) out.push('pushraker');
         if (queued.length > 0 || JSON.stringify(page) !== saved) out.push(window.PUSHRAKER_PRINTER || '');
         for (const [id, c] of Object.entries(ctxs)) {
             if (c.queued.length || JSON.stringify(Object.assign({}, c.page, { destinations: page.destinations })) !== c.saved) out.push(id);
@@ -6116,6 +6123,7 @@
         for (const k of Object.keys(others)) delete others[k];
         if (window.PushrakerHome) window.PushrakerHome.discard();
         if (dbgSaved !== null) el('ab-debug').checked = dbgSaved;
+        if (pfSaved !== null) el('pf-harness').value = pfSaved;
         render(savedState || state);
         drawHooks(); if (pxLoaded) pxRender(pxLast);
         markDirty();

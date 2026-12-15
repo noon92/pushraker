@@ -2219,25 +2219,30 @@ async def test_file_mode():
                         "extensions",
                         "status", "backup", "diagnostics", "screen", "macros",
                         "updates_check", "selfupdate")}
-          | {"/server/pushraker/page", "/server/pushraker/hook"}
+          | {"/server/pushraker/page", "/pushraker", "/server/pushraker/hook"}
           and c.rows == {} and c.store is not None)
     STATE["print_stats"] = ps("standby")
     await server.handlers["server:klippy_ready"]()
-    # The first launch's Printer screen, on the printer: what was
-    # detected, the harnesses on offer; the choice kept, shown once
+    # Pushraker › Printer, on the printer: what was detected, the
+    # harnesses on offer; the choice kept; opened once on first launch
     for f in (c._printer_set_path, c._harness_path):
         if os.path.exists(f):
             os.remove(f)
     v = await c._ep_printer(WebRequest("GET", {}))
-    check("Printer screen: needed on a first launch, with the detected "
+    check("Printer page: opened on a first launch, with the detected "
           "printer and harnesses to choose from",
           v["needed"] and "snapmaker_u1" in {h["id"] for h in v["harnesses"]}
           and "moonraker" not in {h["id"] for h in v["harnesses"]}
           and v["detected"]["id"], v)
+    v = await c._ep_printer(WebRequest("POST", {"seen": True}))
+    check("Printer page: once seen, not opened again; nothing changed",
+          not v["needed"] and v["harness"] == "" and not os.path.exists(
+              c._harness_path), v)
+    os.remove(c._printer_set_path)
     v = await c._ep_printer(WebRequest("POST", {"harness": "moonraker"}))
     with open(c._harness_path) as f:
         kept = f.read().strip()
-    check("Printer screen: the choice used at once, kept, not shown again",
+    check("Printer page: the choice used at once, kept, not shown again",
           not v["needed"] and v["harness"] == "moonraker"
           and kept == "moonraker" and c.printer.key in ("moonraker", "generic"),
           (v, kept))
@@ -2246,9 +2251,9 @@ async def test_file_mode():
         bad = None
     except Exception as e:
         bad = str(e)
-    check("Printer screen: an unknown harness refused", bool(bad), bad)
+    check("Printer page: an unknown harness refused", bool(bad), bad)
     v = await c._ep_printer(WebRequest("POST", {"harness": ""}))
-    check("Printer screen: Detect automatically again",
+    check("Printer page: Detect automatically again",
           v["harness"] == "" and c.printer.key == "snapmaker_u1", v)
     os.remove(c._printer_set_path)
     os.remove(c._harness_path)
