@@ -4566,6 +4566,24 @@ async def test_fault_emoji():
               for g, (_, e) in zip(got, cases)), got)
 
 
+async def test_fault_texts_per_printer():
+    print("Fault texts: each printer's own (standalone runs several)")
+    u1 = (os.path.join(HERE, "..", "harnesses", "snapmaker_u1",
+                       "exception_en-GB.json"),)
+    ex = dict(level=1, id=525, index=2, code=11,
+              message="preload fail: motor_speed")
+    before = pn.describe(ex, u1)
+    pn.exception_text(())            # another printer, with none
+    pn.exception_text(("/nonexistent.json",))
+    after = pn.describe(ex, u1)
+    check("the U1's text stays the U1's after other printers look theirs up",
+          "Filament Pre-loading Anomaly" in before and after == before,
+          (before, after))
+    check("a printer without texts: the firmware's message",
+          pn.describe(ex).endswith("preload fail: motor_speed"),
+          pn.describe(ex))
+
+
 async def test_send_gap():
     print("ntfy: sends at least the gap apart (second-resolution order)")
     reset_world()
@@ -8425,7 +8443,7 @@ async def run_component_tests():
               test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_fault_texts_per_printer, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
               test_driver_hot, test_dryer, test_printer_on, test_bed_cooled, test_pushraker_values, test_incoming_webhooks,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
