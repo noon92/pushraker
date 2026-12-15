@@ -77,8 +77,9 @@ instead of these rules.
   kind. Removing one waits for Save & Apply (struck out, Undo).
 - **Status lines in the menu** (decided 15 Dec; no dots: a long name left
   no room for the chevron): a thin line on the left of the name, with the
-  accordion head's rounded ends, in line with the printers' (a
-  destination's isn't indented). A printer (standalone): green
+  accordion head's rounded ends, as far from the name as a printer's (so
+  a destination's is indented, where an open tab's blue line would be).
+  A printer (standalone): green
   connected, red not (its tooltip says why). A destination: red, not set
   up; otherwise one stretch for each printer, in name order from the
   top: green, some notification of it goes there; amber, none does.
