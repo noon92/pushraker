@@ -201,6 +201,21 @@ BAMBU_MODELS = {"030": "Bambu Lab A1 mini", "039": "Bambu Lab A1",
                 "00M": "Bambu Lab X1 Carbon", "00W": "Bambu Lab X1",
                 "03W": "Bambu Lab X1E", "094": "Bambu Lab H2D",
                 "093": "Bambu Lab H2S", "22E": "Bambu Lab P2S"}
+# The Bambu client's model object for each (bambu_model <key>), which the
+# harnesses match (harnesses/bambu/protocol.py MODELS)
+BAMBU_KEYS = {"030": "a1_mini", "039": "a1", "01S": "p1p", "01P": "p1s",
+              "00M": "x1c", "00W": "x1", "03W": "x1e", "094": "h2d",
+              "093": "h2s", "22E": "p2s"}
+
+
+def bambu_identify(serial: str) -> Dict[str, Any]:
+    """A Bambu printer's model and the harness that fits it, by its serial
+    number (as identify does for Klipper's objects)."""
+    key = BAMBU_KEYS.get(serial[:3], "")
+    out = identify(["bambu_model " + key] if key else [])
+    out.pop("objects", None)
+    out["model"] = BAMBU_MODELS.get(serial[:3], "Bambu Lab printer")
+    return out
 
 
 def _cert_names(der: bytes) -> List[str]:
@@ -247,10 +262,9 @@ async def probe_bambu(session: Any, address: str,
     if len(names) < 2 or "BBL" not in names[0]:
         return {"found": False}
     serial = names[-1].strip().upper()
-    return {"found": True, "protocol": "bambu", "kind": "bambu",
-            "serial": serial, "url": "bambu://" + split[0],
-            "model": BAMBU_MODELS.get(serial[:3], "Bambu Lab printer"),
-            "harness": "", "hostname": ""}
+    return dict({"found": True, "protocol": "bambu", "kind": "bambu",
+                 "serial": serial, "url": "bambu://" + split[0],
+                 "hostname": ""}, **bambu_identify(serial))
 
 
 # Bambu Lab printers announce themselves (SSDP NOTIFY) every few seconds:
@@ -280,12 +294,12 @@ def parse_announce(data: bytes) -> Dict[str, str]:
 def announce_entry(ip: str, head: Dict[str, str]) -> Dict[str, Any]:
     """What an announcement tells: the scan's fields for one printer."""
     serial = (head.get("usn") or "").strip().upper()
-    return {"found": True, "protocol": "bambu", "kind": "bambu",
-            "serial": serial, "url": "bambu://" + ip, "address": ip,
-            "model": BAMBU_MODELS.get(serial[:3], "Bambu Lab printer"),
-            "harness": "", "hostname": head.get("devname.bambu.com", ""),
-            "firmware": head.get("devversion.bambu.com", ""),
-            "mode": head.get("devconnect.bambu.com", "")}
+    return dict({"found": True, "protocol": "bambu", "kind": "bambu",
+                 "serial": serial, "url": "bambu://" + ip, "address": ip,
+                 "hostname": head.get("devname.bambu.com", ""),
+                 "firmware": head.get("devversion.bambu.com", ""),
+                 "mode": head.get("devconnect.bambu.com", "")},
+                **bambu_identify(serial))
 
 
 class _Announcements(asyncio.DatagramProtocol):
