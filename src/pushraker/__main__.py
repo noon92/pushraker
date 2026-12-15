@@ -262,8 +262,16 @@ def drop_section(conf: str, section: str, owner: str) -> bool:
 
 
 def macro_file() -> str:
-    # The Moonraker connector's (harnesses/moonraker/pushraker.cfg)
+    """The Moonraker connector's macro file (harnesses/moonraker/
+    pushraker.cfg). From a checkout, its own copy; installed, the
+    connector is downloaded (checked against this release's checksums)
+    into a folder of its own here: pushraker keeps its downloads under
+    Moonraker's data folder itself, as Moonraker's user, once it runs."""
     from . import extensions
+    import tempfile
+    if not extensions.REGISTRY.install_dir:
+        extensions.REGISTRY.configure(
+            tempfile.mkdtemp(prefix="pushraker-install-"))
     return extensions.REGISTRY.macro_file()
 
 
