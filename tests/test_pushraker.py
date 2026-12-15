@@ -623,6 +623,38 @@ async def test_send_errors():
                   "something unexpected: x", "something unexpected: y",
                   "crashed: ValueError: bad value", "from a thread"))
           and not any("not ours" in b for b in bodies), bodies)
+    # Send Test: what fails is shown on the page and the console, not sent
+    # as a pushraker error; and that stays inside the test
+    log.clear()
+
+    class Req:
+        def get_args(self):
+            return {}
+
+    async def run_test(s):
+        logging.error("[pushraker] test: webhook failed")
+        return {}
+
+    async def nothing():
+        return None
+    saved = (c.store, c._refresh, c._run_test, pn.cfgmod.validate,
+             pn.cfgmod.dest_lookups)
+    c.store, c._refresh, c._run_test = object(), nothing, run_test
+    pn.cfgmod.validate = lambda *a: {}
+    pn.cfgmod.dest_lookups = lambda s: None
+    try:
+        await c._ep_test(Req())
+    finally:
+        (c.store, c._refresh, c._run_test, pn.cfgmod.validate,
+         pn.cfgmod.dest_lookups) = saved
+    logging.error("[pushraker] after the test")
+    await asyncio.sleep(0.3)
+    bodies = [_html.unescape(re.sub(r"<[^>]+>", " ", e["body"]))
+              for e in log if e["channel"] == "email"]
+    check("Send Test: a failure isn't a pushraker error; the next error "
+          "after it is", len(bodies) == 1 and "after the test" in bodies[0],
+          bodies)
+
     log.clear()
     for v in ("p", "q"):
         logging.error("[pushraker] the same line: %s", v)
