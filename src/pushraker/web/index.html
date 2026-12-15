@@ -4989,7 +4989,27 @@
         runStart('Send Test', 'Sending a test notification (this can take up to a minute)…');
         const failed = 'Test failed.' + guideLink('troubleshooting', 'Troubleshooting');
         try {
-            const data = await api('/server/pushraker/test', 'POST', payload);
+            // One destination's Send Test, standalone: once from every
+            // printer (each with its own channel and name)
+            const all = (typeof only === 'string' && only && Array.isArray(window.PUSHRAKER_PRINTERS))
+                ? window.PUSHRAKER_PRINTERS : [];
+            let data;
+            if (all.length > 1) {
+                const lines = [];
+                let okAll = true;
+                for (const p of all) {
+                    const mine = p.id === window.PUSHRAKER_PRINTER;
+                    const body = mine ? payload : Object.assign({}, (ctxs[p.id] && ctxs[p.id].page) || {},
+                        { destinations: payload.destinations, dest: only });
+                    lines.push(`— ${printerName(p.id)} —`);
+                    try {
+                        const r = await apiAt(p.id, '/server/pushraker/test', 'POST', body);
+                        lines.push(...((r && r.lines) || []));
+                        okAll = okAll && !!(r && r.ok);
+                    } catch (e) { lines.push('!! ' + e.message); okAll = false; }
+                }
+                data = { lines, ok: okAll };
+            } else data = await api('/server/pushraker/test', 'POST', payload);
             showConsole(data.lines || []);
             if (data.ok) el('pr-status').textContent = 'Test sent';
             else el('pr-status').innerHTML = failed;
