@@ -78,7 +78,8 @@ addresses, phone numbers, card and bank account numbers, notification
 addresses, self-hosted server names, Wi-Fi and host names, user names in
 folder paths, and any file named like a secrets file.
 
-It may still contain identifying information. Use caution when sharing.
+It may still contain identifying information. Use caution when sharing
+it.
 {notes}"""
 
 

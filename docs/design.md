@@ -50,8 +50,11 @@ instead of these rules.
   in the same sentence (a vague pronoun reference) makes the reader
   guess. "Couldn't reach Snapmaker U1", not "couldn't reach it"; "Look
   over the diagnostics file", not "look it over".
+- **Drop a trailing "it" the sentence doesn't need.** "Use caution when
+  sharing", not "use caution when sharing it". "It" is fine where it
+  reads naturally; a tacked-on object reads awkwardly.
 - **Docs: complete sentences, no colloquialisms.** Write "Use caution
-  when sharing it" rather than casual phrasings ("look it over", "don't
+  when sharing" rather than casual phrasings ("look it over", "don't
   post it"). Every step is a whole sentence a reader can act on.
 - **Docs for owners: keep it simple.** Write for someone who isn't
   technical. Every step says what to do and what they'll see; nothing
