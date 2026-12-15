@@ -40,6 +40,7 @@ from typing import Any, Dict, List, Optional
 from aiohttp import web
 
 from .. import __version__, extensions, lowprio, macros, selfupdate
+from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
 from . import hostlog, scan
 
@@ -70,21 +71,6 @@ def connector(name: str = CONNECTOR) -> Any:
                            f"{reg._failed.get(name) or 'see the log'}")
     return mod
 
-
-def download_size(ext_id: str) -> str:
-    """" (62 KB)": an official harness's or plugin's download size, for
-    the console; "" when not known."""
-    size = int((extensions.REGISTRY.catalog.get(ext_id) or {}).get("size")
-               or 0)
-    if not size:
-        return ""
-    return f" ({size / 1024:.0f} KB)" if size < 1024 * 1024 else \
-        f" ({size / 1024 / 1024:.1f} MB)"
-
-
-def is_connector(ext_id: str) -> bool:
-    man = extensions.REGISTRY.manifest(ext_id) or {}
-    return bool(man.get("connector")) and man.get("connector") == ext_id
 
 log = logging.getLogger(__name__)
 
@@ -126,20 +112,6 @@ def hash_password(password: str, salt: Optional[str] = None) -> Dict[str, str]:
     return {"salt": salt, "hash": h}
 
 
-
-def harness_line(harness: str, connector: str) -> str:
-    """The console's line for the harness a printer is added with: its
-    name and version, or the generic connector."""
-    reg = extensions.REGISTRY
-    entry = reg.catalog.get(harness) or reg.third_party().get(harness) \
-        if harness and not is_connector(harness) else None
-    if entry:
-        v = entry.get("version")
-        return f"Harness: {entry.get('name') or harness}" + \
-            (f" {v}" if v else "")
-    return ("No harness: the generic Bambu Lab connector"
-            if connector == "bambu" else
-            "No harness: the generic Moonraker connector (Klipper)")
 
 class Request:
     """Moonraker's WebRequest, for the component's endpoints."""

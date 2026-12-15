@@ -895,3 +895,36 @@ def active(ext_id: str, objects: Sequence[str],
     if not man or not matches(man, objects, on_printer):
         return None
     return REGISTRY.module(ext_id)
+
+
+# The console's words for downloads and the harness a printer uses
+# (standalone's Add a printer, and a printer install's Printer screen)
+def download_size(ext_id: str) -> str:
+    """" (62 KB)": an official harness's or plugin's download size, for
+    the console; "" when not known."""
+    size = int((REGISTRY.catalog.get(ext_id) or {}).get("size")
+               or 0)
+    if not size:
+        return ""
+    return f" ({size / 1024:.0f} KB)" if size < 1024 * 1024 else \
+        f" ({size / 1024 / 1024:.1f} MB)"
+
+
+def is_connector(ext_id: str) -> bool:
+    man = REGISTRY.manifest(ext_id) or {}
+    return bool(man.get("connector")) and man.get("connector") == ext_id
+
+
+def harness_line(harness: str, connector: str) -> str:
+    """The console's line for the harness a printer is added with: its
+    name and version, or the generic connector."""
+    reg = REGISTRY
+    entry = reg.catalog.get(harness) or reg.third_party().get(harness) \
+        if harness and not is_connector(harness) else None
+    if entry:
+        v = entry.get("version")
+        return f"Harness: {entry.get('name') or harness}" + \
+            (f" {v}" if v else "")
+    return ("No harness: the generic Bambu Lab connector"
+            if connector == "bambu" else
+            "No harness: the generic Moonraker connector (Klipper)")
