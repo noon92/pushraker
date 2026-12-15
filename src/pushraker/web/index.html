@@ -136,10 +136,11 @@
     /* A printer: connected (green) or not (red), a line on its left */
     .tb-acc-head.tb-pstat { border-left-color: #4caf50; }
     .tb-acc-head.tb-pstat.off { border-left-color: #e5484d; }
-    /* A destination: the same line, in line with the printers' (not
-       indented), a stretch for each printer (renderDestNav) */
+    /* A destination: the same line, as far from its name as a printer's
+       (where an open tab's blue line goes), a stretch for each printer
+       (renderDestNav) */
     .tb-tab.ds-line { position: relative; }
-    .tb-tab.ds-line::before { content: ""; position: absolute; top: 0; bottom: 0; left: -13px; width: 24px;
+    .tb-tab.ds-line::before { content: ""; position: absolute; top: 0; bottom: 0; left: -3px; width: 24px;
         border-left: 3px solid transparent; border-radius: 8px 0 0 8px; background: var(--ds-line) border-box; pointer-events: none;
         clip-path: inset(0 calc(100% - 8px) 0 0);
         -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
@@ -4330,7 +4331,7 @@
             b.className = 'tb-tab' + (d._removed ? ' ds-gone' : '') + (here && d.id === curId ? ' on' : '');
             b.setAttribute('aria-selected', here && d.id === curId ? 'true' : 'false');
             const name = d.name || defaultDestName(d.type);
-            // A line on the left, in line with the printers': not set up,
+            // A line on the left, as a printer's: not set up,
             // red; else a stretch for each printer, by name from the top:
             // green, some notification of it sends here; amber, none does
             const segs = destByPrinter(d.id);
