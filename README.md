@@ -51,6 +51,7 @@ Tested on two printers:
 | Snapmaker U1 | Built into the [Snapmaker U1 Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware) | `http://<printer>/notifications/` |
 | Snapmaker U1, stock firmware | With [Bespok3d](https://bespok3d.app/) ([below](#install-with-bespok3d-snapmaker-u1-on-stock-firmware)) | `http://<printer>/server/pushraker/page` |
 | Creality Hi | Stock firmware; one command over SSH ([below](#install-on-the-creality-hi)) | `http://<printer>:7125/server/pushraker/page` |
+| Flashforge AD5X on Kiln OS; AD5X, Adventurer 5M, Creator 5 on Zmod; FLSUN T1 Pro | The printer plugin, from the printer's own plugin manager ([guide](docs/install-kiln-zmod-flsun.md)); not tested in this form yet | `http://<printer>/server/pushraker/page` |
 
 **Other printers are untested.** They get the generic profile, written
 for stock Klipper. What differs between printers lives in
@@ -267,12 +268,18 @@ Then open `http://<printer>/notifications/`.
 - `src/pushraker/__main__.py` — `python -m pushraker install|uninstall|status`
 - `install.py` — the one-line install over SSH (standard library only; not
   part of the package)
+- `packaging/` — the printer plugin for Kiln OS, Zmod and the FLSUN T1:
+  `build.py` and each platform's files, published by
+  `.github/workflows/platforms.yml` at each release
+  ([packaging/README.md](packaging/README.md))
 - `docs/guide.md` — the user guide
 - `docs/porting-guide.md` — bringing pushraker to another printer
 - `tests/` — `python tests/test_pushraker.py` (the component against a
   stand-in Moonraker; also runs `test_settings.py`)
 - `tests/test_install.py` — install.py against a fake `/proc` (also run by
   `test_pushraker.py`)
+- `tests/test_packaging.py` — the printer plugin, built from the source
+  tree and checked per platform (also run by `test_pushraker.py`)
 - `tests/check_deps.py` — whether pushraker works with the Apprise, Pillow and
   Jinja2 of a printer's Python, without sending anything: copy it and the
   package to the printer and run `<Moonraker's python> check_deps.py <dir
