@@ -2214,7 +2214,7 @@ async def test_file_mode():
     check("file mode: endpoints registered, no rows yet",
           set(server.endpoints) == {f"/server/{b}/{p}" for b in (
               "pushraker", "push_notifications")
-              for p in ("config", "test", "logging", "agree", "objects", "preview", "hooks",
+              for p in ("config", "test", "logging", "agree", "printer", "objects", "preview", "hooks",
                         "preview_image", "codemirror", "codemirror_js",
                         "extensions",
                         "status", "backup", "diagnostics", "screen", "macros",
@@ -2223,6 +2223,35 @@ async def test_file_mode():
           and c.rows == {} and c.store is not None)
     STATE["print_stats"] = ps("standby")
     await server.handlers["server:klippy_ready"]()
+    # The first launch's Printer screen, on the printer: what was
+    # detected, the harnesses on offer; the choice kept, shown once
+    for f in (c._printer_set_path, c._harness_path):
+        if os.path.exists(f):
+            os.remove(f)
+    v = await c._ep_printer(WebRequest("GET", {}))
+    check("Printer screen: needed on a first launch, with the detected "
+          "printer and harnesses to choose from",
+          v["needed"] and "snapmaker_u1" in {h["id"] for h in v["harnesses"]}
+          and "moonraker" not in {h["id"] for h in v["harnesses"]}
+          and v["detected"]["id"], v)
+    v = await c._ep_printer(WebRequest("POST", {"harness": "moonraker"}))
+    with open(c._harness_path) as f:
+        kept = f.read().strip()
+    check("Printer screen: the choice used at once, kept, not shown again",
+          not v["needed"] and v["harness"] == "moonraker"
+          and kept == "moonraker" and c.printer.key in ("moonraker", "generic"),
+          (v, kept))
+    try:
+        await c._ep_printer(WebRequest("POST", {"harness": "nonsense"}))
+        bad = None
+    except Exception as e:
+        bad = str(e)
+    check("Printer screen: an unknown harness refused", bool(bad), bad)
+    v = await c._ep_printer(WebRequest("POST", {"harness": ""}))
+    check("Printer screen: Detect automatically again",
+          v["harness"] == "" and c.printer.key == "snapmaker_u1", v)
+    os.remove(c._printer_set_path)
+    os.remove(c._harness_path)
     r = await c._ep_extensions(WebRequest("GET", {}))
     check("extensions endpoint: on the printer, every official one listed",
           r["mode"] == "printer" and {"snapmaker_u1", "afc"} <= {
