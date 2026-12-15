@@ -1,0 +1,1903 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""The standalone web server: port 4665 by default ("HONK" on a phone
+keypad).
+
+  /                       the printers: add, remove, the Klipper macros,
+                          the password
+  /p/<id>/                a printer's settings page (the same page as on
+                          the printer)
+  /p/<id>/server/pushraker/...   its API, and its incoming webhooks
+  /login, /logout
+
+Everything is behind the optional password except the incoming webhooks,
+which have their own keys. The settings, one folder per printer, are under
+the data folder (--data, /data in Docker): standalone.json (the printers,
+their API keys, the password's hash: kept private, mode 600),
+printers/<id>/config/pushraker.conf and its secrets, extensions/ (the
+harnesses and plugins, shared).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+from html import escape as html_escape
+import hmac
+import ipaddress
+import json
+import logging
+import os
+import re
+import urllib.parse
+import secrets
+import shutil
+import time
+from typing import Any, Dict, List, Optional
+
+from aiohttp import web
+
+from .. import __version__, extensions, lowprio, macros, selfupdate
+from .. import settings as cfgmod
+from . import hostlog, scan
+
+# How pushraker reaches a printer from here is a harness of its own (a
+# connector: harnesses/moonraker/), downloaded when the first printer
+# that uses it is added and removed with the last (docs/design.md)
+# Removing a printer: at most this long taking pushraker's things off it
+# (without the page's steps)
+UNHOOK_TIMEOUT = 15.
+# ...and with them: the check, and each thing taken off
+STEP_TIMEOUT = 20.
+CONNECTOR = "moonraker"
+
+
+def connector(name: str = CONNECTOR) -> Any:
+    """The connector's module, downloaded first when it isn't
+    here yet (blocking: call it from a worker thread). Raises when it
+    can't be had."""
+    reg = extensions.REGISTRY
+    if not reg.installed(name):
+        lines: List[str] = []
+        reg.install(name, lines)
+    # What it needs off the printer (the Bambu connector's MQTT library)
+    reg.requirements_for(name, [])
+    mod = reg.module(name)
+    if mod is None:
+        raise RuntimeError(f"The {name} connector didn't load: "
+                           f"{reg._failed.get(name) or 'see the log'}")
+    return mod
+
+
+def download_size(ext_id: str) -> str:
+    """" (62 KB)": an official harness's or plugin's download size, for
+    the console; "" when not known."""
+    size = int((extensions.REGISTRY.catalog.get(ext_id) or {}).get("size")
+               or 0)
+    if not size:
+        return ""
+    return f" ({size / 1024:.0f} KB)" if size < 1024 * 1024 else \
+        f" ({size / 1024 / 1024:.1f} MB)"
+
+
+def is_connector(ext_id: str) -> bool:
+    man = extensions.REGISTRY.manifest(ext_id) or {}
+    return bool(man.get("connector")) and man.get("connector") == ext_id
+
+log = logging.getLogger(__name__)
+
+PORT = 4665
+CONFIG = "standalone.json"
+COOKIE = "pushraker_session"
+SESSION_DAYS = 30
+PBKDF2_ROUNDS = 200_000
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+MACRO_FILE = macros.MACRO_FILE
+INCLUDE = macros.INCLUDE
+PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The macros themselves: pushraker.macros (the same on the printer)
+MACRO_OBJECT = macros.MACRO_OBJECT
+macro_version = macros.macro_version
+_body = macros._body
+# Open without the password: the incoming webhooks (they check their own
+# key) and the login page
+OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/hook)$")
+HOOK = re.compile(r"^/p/[^/]+/server/pushraker/hook$")
+# Where to go after logging in: this host's own pages only
+NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+/?)?$")
+# Names this host answers to without being told (standalone.json's
+# "allowed_hosts" adds others, e.g. a reverse proxy's): another name is a
+# DNS rebinding page, not the user
+LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal")
+LOGIN_TRIES = 5            # wrong passwords per address per minute
+
+
+def slug(name: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:32]
+    return s or "printer"
+
+
+def hash_password(password: str, salt: Optional[str] = None) -> Dict[str, str]:
+    salt = salt or secrets.token_hex(16)
+    h = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt),
+                            PBKDF2_ROUNDS).hex()
+    return {"salt": salt, "hash": h}
+
+
+
+def harness_line(harness: str, connector: str) -> str:
+    """The console's line for the harness a printer is added with: its
+    name and version, or the generic connector."""
+    reg = extensions.REGISTRY
+    entry = reg.catalog.get(harness) or reg.third_party().get(harness) \
+        if harness and not is_connector(harness) else None
+    if entry:
+        v = entry.get("version")
+        return f"Harness: {entry.get('name') or harness}" + \
+            (f" {v}" if v else "")
+    return ("No harness: the generic Bambu Lab connector"
+            if connector == "bambu" else
+            "No harness: the generic Moonraker connector (Klipper)")
+
+class Request:
+    """Moonraker's WebRequest, for the component's endpoints."""
+
+    def __init__(self, action: str, args: Dict[str, Any]) -> None:
+        self.action = action
+        self.args = args
+
+    def get_action(self) -> str:
+        return self.action
+
+    def get_args(self) -> Dict[str, Any]:
+        return self.args
+
+
+RX_HOSTNAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?"
+                         r"(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*")
+
+
+def address_error(addr: str) -> str:
+    """Why this isn't a pushraker address (a host name or IP address, no
+    port, scheme or path), or ""."""
+    if not addr:
+        return ""
+    if "://" in addr or "/" in addr:
+        return "Enter the address only, like 192.168.1.20"
+    if addr.startswith("["):
+        return "" if addr.endswith("]") and _ip(addr[1:-1]) else \
+            "Enter the address without a port"
+    if ":" in addr:
+        return "" if _ip(addr) and addr.count(":") > 1 else \
+            "Enter the address without a port"
+    if _ip(addr) or RX_HOSTNAME.fullmatch(addr):
+        return ""
+    return "Not an address"
+
+
+def browser_port(host_header: str) -> int:
+    """The port in a Host header; 0 when it names none."""
+    h = host_header.strip()
+    tail = h.rsplit("]", 1)[1] if h.startswith("[") else (
+        h if h.count(":") == 1 else "")
+    if ":" in tail:
+        try:
+            return int(tail.rsplit(":", 1)[1])
+        except ValueError:
+            return 0
+    return 0
+
+
+def browser_host(host_header: str) -> str:
+    """The address in a Host header, without its port; "" for a loopback
+    or anything that isn't an address."""
+    h = host_header.strip()
+    if h.startswith("["):
+        h = h[1:h.find("]")] if "]" in h else ""
+    elif h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    if not h or h == "localhost" or address_error(h):
+        return ""
+    try:
+        if ipaddress.ip_address(h).is_loopback:
+            return ""
+    except ValueError:
+        pass
+    return h
+
+def _ip(s: str) -> bool:
+    try:
+        ipaddress.ip_address(s)
+        return True
+    except ValueError:
+        return False
+
+
+class Printer:
+    """One printer: its Moonraker client, the stand-in server, its
+    component."""
+
+    def __init__(self, host: "Host", conf: Dict[str, Any]) -> None:
+        self.host = host
+        self.conf = conf
+        self.id = conf["id"]
+        mr = connector(conf.get("connector") or conf.get("connection")
+                         or CONNECTOR)
+        self.client = mr.MoonrakerClient(
+            conf["url"], conf.get("api_key", ""), host.session,
+            conf.get("username", ""), conf.get("password", ""),
+            agent=host.agent())
+        data = os.path.join(host.data_dir, "printers", self.id)
+        os.makedirs(os.path.join(data, "config"), exist_ok=True)
+        if hasattr(self.client, "cache"):
+            # A connector's own files (Bambu: the job's 3MF)
+            self.client.cache = os.path.join(data, "connector")
+        self.shim = mr.Shim(self.id, self.client, data, {
+            "pushraker_extensions": os.path.join(host.data_dir,
+                                                 "extensions"),
+            # Where notifications go: shared by every printer
+            "pushraker_destinations": host.data_dir,
+            # A harness chosen when the printer was added (its model
+            # wasn't recognised); "" = by what it reports
+            "pushraker_harness": conf.get("harness", "")})
+        from ..component import PushNotifications
+        self.component = PushNotifications(mr.Config(self.shim, {
+            "name": conf.get("name") or self.id}))
+
+    def display_name(self) -> str:
+        """The name the user gave it: its Printer name setting once its
+        settings are loaded (renamed on its General tab), else the name it
+        was added with."""
+        s = getattr(self.component, "settings", None) or {}
+        return str(s.get("name") or self.conf.get("name") or self.id)
+
+    def start(self) -> None:
+        # Its connection's tasks (and so its notifications) log as it
+        hostlog.PRINTER.set(self.display_name())
+        try:
+            self.client.start()
+        finally:
+            hostlog.PRINTER.set("")
+
+    async def close(self) -> None:
+        try:
+            await self.component.close()
+        except Exception:
+            pass
+        self.shim.forget()
+        await self.client.close()
+
+    def summary(self) -> Dict[str, Any]:
+        st = self.shim.conn.state.name.lower()
+        key = str(getattr(self.component.printer, "key", "generic"))
+        if key != "generic" and self.conf.get("detected") != key:
+            # Kept, so removing it while it's offline still knows
+            self.conf["detected"] = key
+            self.host.save()
+        return {"id": self.id, "name": self.display_name(),
+                "url": self.conf["url"],
+                "login": bool(self.conf.get("api_key")
+                              or self.conf.get("username")),
+                "connected": self.client.connected.is_set(),
+                "klipper": st, "error": self.client.last_error,
+                # When it stopped answering (Unix time; None: it answers,
+                # or it hasn't answered since pushraker started)
+                "offline_since": getattr(self.shim, "_lost_at", None),
+                "harness": self.harness(), "model": self.model(),
+                "harness_name": self.harness_name(),
+                "connector": self.connector_name()}
+
+    def harness_name(self) -> str:
+        key = self.harness()
+        return "" if key == "generic" else str(
+            (extensions.REGISTRY.manifest(key) or {}).get("name") or key)
+
+    def harness(self) -> str:
+        """The printer's harness: as detected while connected, else the
+        one chosen by hand or last detected (kept in its conf)."""
+        key = str(getattr(self.component.printer, "key", "generic"))
+        if key != "generic":
+            return key
+        return str(self.conf.get("harness") or self.conf.get("detected")
+                   or "generic")
+
+    def connector_name(self) -> str:
+        """How pushraker talks to it (its connector), for the printers
+        list: "Moonraker", "Bambu Lab"."""
+        cid = str(self.conf.get("connector") or self.conf.get("connection")
+                  or CONNECTOR)
+        name = str((extensions.REGISTRY.manifest(cid) or {}).get("name")
+                   or cid)
+        return name
+
+    def model(self) -> str:
+        """The printer's model, as its harness knows it ("" when none)."""
+        key = self.harness()
+        if key == "generic":
+            return ""
+        model = str(getattr(self.component.printer, "model_name", "") or "")
+        if model and model != "Creality printer":
+            return model
+        return str((extensions.REGISTRY.manifest(key) or {}).get("name")
+                   or model)
+
+
+class Host:
+    def __init__(self, data_dir: str, port: Optional[int] = None) -> None:
+        self.data_dir = os.path.abspath(data_dir)
+        os.makedirs(self.data_dir, exist_ok=True)
+        self.path = os.path.join(self.data_dir, CONFIG)
+        self.conf = self._load()
+        # Where harnesses and plugins are downloaded: set now, so the very
+        # first printer added (before any printer exists) has somewhere
+        extensions.REGISTRY.configure(os.path.join(self.data_dir,
+                                                   "extensions"))
+        if port:
+            self.conf["port"] = port
+        self.session: Any = None
+        self.printers: Dict[str, Printer] = {}
+        # Long steps the page follows (adding a printer, a scan): id ->
+        # {"lines", "done", "result", "error"}
+        self.jobs: Dict[str, Dict[str, Any]] = {}
+        self._tries: Dict[str, List[float]] = {}
+        # The web server, so the port can move while running (run() sets
+        # them; tests leave them None)
+        self.runner: Any = None
+        self.site: Any = None
+        self.bind = "0.0.0.0"
+
+    # -- settings --
+
+    def _load(self) -> Dict[str, Any]:
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                conf = json.load(f)
+        except FileNotFoundError:
+            conf = {}
+        except ValueError as e:
+            raise SystemExit(f"{self.path}: {e}")
+        conf.setdefault("port", PORT)
+        conf.setdefault("printers", [])
+        conf.setdefault("password", None)
+        conf.setdefault("secret", secrets.token_hex(32))
+        return conf
+
+    def save(self) -> None:
+        tmp = self.path + ".part"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(self.conf, f, indent=1)
+        os.replace(tmp, self.path)
+
+    # -- the password --
+
+    def _token(self, expires: int) -> str:
+        msg = str(expires).encode()
+        sig = hmac.new(bytes.fromhex(self.conf["secret"]), msg,
+                       hashlib.sha256).hexdigest()
+        return f"{expires}.{sig}"
+
+    def _valid(self, token: str) -> bool:
+        try:
+            exp, _sig = token.split(".", 1)
+            return int(exp) > time.time() and hmac.compare_digest(
+                token, self._token(int(exp)))
+        except Exception:
+            return False
+
+    def authorised(self, request: web.Request) -> bool:
+        if not self.conf.get("password"):
+            return True
+        return self._valid(request.cookies.get(COOKIE, ""))
+
+    async def check_password(self, password: str) -> bool:
+        pw = self.conf.get("password") or {}
+        if not pw:
+            return True
+        got = (await asyncio.get_event_loop().run_in_executor(
+            None, hash_password, password, pw["salt"]))["hash"]
+        return hmac.compare_digest(got, pw["hash"])
+
+    def host_allowed(self, host: str) -> bool:
+        host = host.strip().lower()
+        if host.startswith("["):             # [IPv6]:port
+            name = host[1:host.index("]")] if "]" in host else ""
+        elif host.count(":") == 1:           # name:port
+            name = host.rsplit(":", 1)[0]
+        else:                                # name, or a bare IPv6
+            name = host
+        if not name:
+            return False
+        try:
+            ipaddress.ip_address(name)
+            return True
+        except ValueError:
+            pass
+        if name == "localhost" or "." not in name or \
+                name.endswith(LOCAL_SUFFIXES):
+            return True
+        return name in [str(h).lower() for h in
+                        self.conf.get("allowed_hosts") or []]
+
+    # -- printers --
+
+    def _add(self, conf: Dict[str, Any]) -> Printer:
+        p = Printer(self, conf)
+        p.component.page_url = lambda pid=p.id: self.page_url(pid)
+        # What pushraker adds to the printer from its page (HelixScreen's
+        # plugin), kept in its records here
+        p.component.on_added = lambda what, on, pp=p: self.record_added(
+            pp, what, on)
+        self.printers[p.id] = p
+        p.start()
+        return p
+
+    async def ensure_connector(self, say: Any = None,
+                               name: str = CONNECTOR) -> None:
+        """The connector here before a printer needs it (its
+        download in a worker thread, never on the event loop)."""
+        reg = extensions.REGISTRY
+        if not reg.installed(name) and say:
+            say("Downloading the %s connector%s…" % (
+                "Bambu Lab" if name == "bambu" else "Moonraker",
+                download_size(name)))
+        await asyncio.get_event_loop().run_in_executor(
+            lowprio.POOL, connector, name)
+
+    async def add_printer(self, name: str, url: str,
+                          api_key: str = "", username: str = "",
+                          password: str = "", harness: str = "",
+                          kind: str = "") -> Printer:
+        name = name.strip()[:60]
+        url = url.strip().rstrip("/")
+        if kind == "bambu":
+            url = "bambu://" + re.sub(r"^\w+://", "", url)
+        elif not re.match(r"^https?://[^\s/]+", url):
+            url = "http://" + url
+        if not name:
+            raise ValueError("Give the printer a name")
+        # One printer, once: not again at an address already added
+        # (the same IP and port: Klipper instances on one machine differ
+        # by port)
+        def where(u: str) -> str:
+            return urllib.parse.urlsplit(u).netloc.lower()
+        same = next((x for x in self.printers.values()
+                     if where(x.conf["url"]) == where(url)), None)
+        if same is not None:
+            raise ValueError(f"Already added, as {same.display_name()}")
+        if harness and not extensions.REGISTRY.manifest(harness):
+            raise ValueError(f"No harness {harness!r}")
+        await self.ensure_connector(name=kind or CONNECTOR)
+        base = slug(name)
+        pid, n = base, 2
+        while pid in self.printers:
+            pid, n = f"{base}-{n}", n + 1
+        conf = {"id": pid, "name": name, "url": url,
+                "api_key": api_key.strip()}
+        if username:
+            # Kept to log in again (standalone.json is private, mode 600)
+            conf.update(username=username.strip(), password=password)
+        if harness:
+            conf["harness"] = harness
+        if kind == "bambu":
+            # The serial number and LAN access code, as the login
+            conf["connector"] = "bambu"
+        self.conf["printers"].append(conf)
+        self.save()
+        return self._add(conf)
+
+    def agent(self) -> str:
+        """This install's name on every printer's Moonraker: pushraker-
+        and six characters, made once and kept (standalone.json). Never
+        plain "pushraker": that's the printer's own pushraker's."""
+        name = str(self.conf.get("agent") or "")
+        if not re.fullmatch(r"pushraker-[0-9a-f]{6}", name):
+            name = "pushraker-" + secrets.token_hex(3)
+            self.conf["agent"] = name
+            try:
+                self.save()
+            except Exception:
+                pass
+        return name
+
+    async def unhook(self, p: Printer) -> List[str]:
+        """Everything pushraker put on a printer, taken off again (no
+        orphans): the macros added from here, Mainsail's sidebar link,
+        the HelixScreen screen plugin. Returns what couldn't be removed.
+        A printer that isn't connected isn't tried (it may be gone for
+        good), and the whole thing gives up after UNHOOK_TIMEOUT: removing
+        a printer never waits on it."""
+        every = ["macros", "Mainsail sidebar link", "HelixScreen plugin"]
+        if not p.client.connected.is_set():
+            return every
+        done: List[str] = []
+        try:
+            left = await asyncio.wait_for(self._unhook(p, done),
+                                          UNHOOK_TIMEOUT)
+        except asyncio.TimeoutError:
+            log.info("[pushraker] %s: not answering, removed without "
+                     "taking off what pushraker added", p.conf.get("name"))
+            return [x for x in every if x not in done]
+        return left
+
+    async def _unhook(self, p: Printer, done: List[str]) -> List[str]:
+        left: List[str] = []
+        try:
+            st = await self.macro_status(p)
+            if st["file"] and st["included"] and not st["elsewhere"]:
+                await self.macro_remove(p)
+        except Exception as e:
+            log.info("[pushraker] %s: macros not removed: %s",
+                     p.conf.get("name"), e)
+            left.append("macros")
+        done.append("macros")
+        try:
+            msg = await p.component._sidebar_remote(False)
+            if "not changed" in (msg or ""):
+                left.append("Mainsail sidebar link")
+        except Exception:
+            left.append("Mainsail sidebar link")
+        done.append("Mainsail sidebar link")
+        try:
+            folder = "config/helixscreen/plugins/pushraker"
+            mark = await p.client.fetch_text(
+                f"/server/files/{folder}/.installed-by-pushraker")
+            # Only when this install put it there (another pushraker's
+            # stays)
+            if mark is not None and mark.split()[2:3] == [p.client.agent]:
+                await p.client.http_json(
+                    "DELETE", f"/server/files/directory?path={folder}"
+                    "&force=true")
+        except Exception:
+            left.append("HelixScreen plugin")
+        return left
+
+    async def remove_printer(self, pid: str, unhook: bool = True) -> str:
+        """A printer and its settings removed, with everything pushraker
+        put on it (unhook); its harness too when no other printer uses it
+        (the page said so first). Returns the harness removed, or ""."""
+        p = self.printers.get(pid)
+        if p is None:
+            raise KeyError(pid)
+        # (the page took them off step by step, or the user chose to leave
+        # them: unhook=False)
+        self.left_behind = await self.unhook(p) if unhook else []
+        self.printers.pop(pid, None)
+        key = p.harness()
+        await p.close()
+        self.conf["printers"] = [c for c in self.conf["printers"]
+                                 if c["id"] != pid]
+        folder = os.path.join(self.data_dir, "printers", pid)
+        if os.path.isdir(folder):
+            shutil.rmtree(folder, ignore_errors=True)
+        gone = ""
+        reg = extensions.REGISTRY
+        if key != "generic" and reg.installed(key) and not any(
+                x.harness() == key for x in self.printers.values()):
+            loc = reg.location(key) or ""
+            # Only a download of ours (a firmware image's copy stays)
+            if reg.install_dir and loc.startswith(reg.install_dir):
+                await asyncio.get_event_loop().run_in_executor(
+                    lowprio.POOL, reg.remove, key)
+                gone = key
+        # A connector goes with the last printer that uses it (the
+        # Moonraker one also carries the Bambu one: kept while either has
+        # printers)
+        used = {str(x.conf.get("connector") or CONNECTOR)
+                for x in self.printers.values()}
+        if "bambu" in used:
+            used.add(CONNECTOR)
+        for cid in ("bambu", CONNECTOR):
+            if cid in used or not reg.installed(cid):
+                continue
+            loc = reg.location(cid) or ""
+            if reg.install_dir and loc.startswith(reg.install_dir):
+                await asyncio.get_event_loop().run_in_executor(
+                    lowprio.POOL, reg.remove, cid)
+        self.save()
+        return gone
+
+    # -- the Klipper macros (with the user's consent only) --
+
+    async def macro_status(self, p: Printer) -> Dict[str, Any]:
+        return await macros.status(p.client, p.component.printer.objects,
+                                   p.model())
+
+    async def macro_install(self, p: Printer) -> Dict[str, Any]:
+        r = await macros.install(p.client, p.component.printer.objects,
+                                 p.model())
+        self.record_added(p, "macros", True)
+        return r
+
+    async def macro_remove(self, p: Printer) -> Dict[str, Any]:
+        r = await macros.remove(p.client, p.component.printer.objects,
+                                p.model())
+        self.record_added(p, "macros", False)
+        return r
+
+    # -- what pushraker added to a printer (kept, so removing a printer
+    # knows what to take off without asking it) --
+
+    def record_added(self, p: Printer, what: str, on: bool) -> None:
+        added = set(p.conf.get("added") or [])
+        if on == (what in added):
+            return
+        if on:
+            added.add(what)
+        else:
+            added.discard(what)
+        p.conf["added"] = sorted(added)
+        self.save()
+
+    def added_to(self, p: Printer) -> List[Dict[str, str]]:
+        """What pushraker put on this printer, by its own records: the
+        macros added from here, the Mainsail sidebar link when the
+        printer's settings show it, the HelixScreen plugin it added."""
+        added = set(p.conf.get("added") or [])
+        s = p.component.settings or {}
+        out = []
+        if "macros" in added:
+            out.append({"id": "macros", "name": "Macros",
+                        "label": "Macros: pushraker.cfg and its include "
+                        "line"})
+        if s.get("mainsail_link") == "shown":
+            out.append({"id": "sidebar", "name": "Mainsail sidebar link",
+                        "label": "Mainsail sidebar link"})
+        if "helixscreen" in added:
+            out.append({"id": "helixscreen", "name": "HelixScreen plugin",
+                        "label": "HelixScreen plugin"})
+        return out
+
+    async def unhook_step(self, p: Printer, step: str) -> None:
+        """One of them taken off (raises when it can't be)."""
+        if step == "macros":
+            st = await self.macro_status(p)
+            if st["file"] and st["included"] and not st["elsewhere"]:
+                await self.macro_remove(p)
+            else:
+                self.record_added(p, "macros", False)
+        elif step == "sidebar":
+            msg = await p.component._sidebar_remote(False)
+            if "not changed" in (msg or ""):
+                raise RuntimeError(msg)
+        elif step == "helixscreen":
+            folder = "config/helixscreen/plugins/pushraker"
+            mark = await p.client.fetch_text(
+                f"/server/files/{folder}/.installed-by-pushraker")
+            if mark is not None and mark.split()[2:3] == [p.client.agent]:
+                await p.client.http_json(
+                    "DELETE", f"/server/files/directory?path={folder}"
+                    "&force=true")
+            self.record_added(p, "helixscreen", False)
+        else:
+            raise ValueError(f"Unknown step {step!r}")
+
+    # -- the web server --
+
+    def app(self) -> web.Application:
+        app = web.Application(middlewares=[self._auth],
+                              client_max_size=20 * 1024 * 1024)
+        r = app.router
+        r.add_get("/", self.h_index)
+        r.add_get("/login", self.h_login_page)
+        r.add_post("/login", self.h_login)
+        r.add_post("/logout", self.h_logout)
+        r.add_get("/api/printers", self.h_printers)
+        r.add_get("/api/agree", self.h_agree)
+        r.add_post("/api/agree", self.h_agree)
+        r.add_post("/api/printers", self.h_add)
+        r.add_delete("/api/printers/{pid}", self.h_remove)
+        r.add_post("/api/printers/{pid}/removal", self.h_removal)
+        r.add_get("/api/printers/{pid}/macros", self.h_macros)
+        r.add_post("/api/printers/{pid}/macros", self.h_macros_install)
+        r.add_delete("/api/printers/{pid}/macros", self.h_macros_remove)
+        r.add_get("/api/macros", self.h_macros_text)
+        r.add_get("/api/plugins", self.h_plugins)
+        r.add_post("/api/plugins", self.h_plugins)
+        r.add_post("/api/apply", self.h_apply)
+        r.add_post("/api/printers/{pid}/restart", self.h_restart)
+        r.add_post("/api/password", self.h_password)
+        r.add_get("/api/selfupdate", self.h_selfupdate)
+        r.add_post("/api/selfupdate", self.h_selfupdate)
+        r.add_post("/api/test", self.h_test)
+        r.add_post("/api/printers/{pid}/address", self.h_address)
+        r.add_post("/api/printers/{pid}/harness", self.h_harness)
+        r.add_post("/api/port", self.h_port)
+        r.add_post("/api/address", self.h_own_address)
+        r.add_post("/api/probe", self.h_probe)
+        r.add_post("/api/scan", self.h_scan)
+        r.add_get("/api/jobs/{jid}", self.h_job)
+        r.add_post("/api/diagnostics", self.h_diagnostics)
+        r.add_get("/api/diagnostics/{jid}", self.h_diagnostics_file)
+        r.add_get("/p/{pid}", self.h_page_redirect)
+        r.add_get("/p/{pid}/", self.h_page)
+        r.add_route("*", "/p/{pid}/server/pushraker/{name:.+}", self.h_api)
+        r.add_get("/p/{pid}/machine/system_info", self.h_system_info)
+        r.add_get("/p/{pid}/live", self.h_live_page)
+        r.add_get("/p/{pid}/live.mjpeg", self.h_live)
+        app.on_startup.append(self._startup)
+        app.on_cleanup.append(self._cleanup)
+        return app
+
+    async def _startup(self, _app: web.Application) -> None:
+        import aiohttp
+        self.session = aiohttp.ClientSession()
+        for cid in dict.fromkeys(str(c.get("connector") or CONNECTOR)
+                                 for c in self.conf["printers"]):
+            try:
+                await self.ensure_connector(name=cid)
+            except Exception:
+                log.exception("[pushraker] the %s connector", cid)
+        for conf in self.conf["printers"]:
+            try:
+                self._add(conf)
+            except Exception:
+                log.exception("[pushraker] printer %s", conf.get("id"))
+
+    async def _cleanup(self, _app: web.Application) -> None:
+        for p in list(self.printers.values()):
+            await p.close()
+        if self.session is not None:
+            await self.session.close()
+
+    @web.middleware
+    async def _auth(self, request: web.Request, handler: Any) -> Any:
+        hook = bool(HOOK.match(request.path))
+        if not hook and not self.host_allowed(request.host or ""):
+            return web.Response(status=421, text="Unknown host name: add "
+                                "it to allowed_hosts in standalone.json")
+        if request.method not in ("GET", "HEAD", "OPTIONS") and not hook:
+            # Another site's page posting here (CSRF): browsers say where
+            # a request comes from; programs (curl) send neither header
+            origin = request.headers.get("Origin")
+            site = request.headers.get("Sec-Fetch-Site", "")
+            if site == "cross-site" or (origin and origin != "null" and
+                                        origin.split("://", 1)[-1]
+                                        != request.host):
+                return web.json_response({"error": {
+                    "message": "Refused: from another site"}}, status=403)
+        if OPEN.match(request.path) or self.authorised(request):
+            return await handler(request)
+        if request.path.startswith("/api/") or (
+                request.path.startswith("/p/")
+                and "/server/" in request.path):
+            return web.json_response(
+                {"error": {"message": "Log in first"}}, status=401)
+        raise web.HTTPFound("/login?next=" + request.path)
+
+    def _printer(self, request: web.Request) -> Printer:
+        p = self.printers.get(request.match_info["pid"])
+        if p is None:
+            raise web.HTTPNotFound(text="No such printer")
+        hostlog.PRINTER.set(p.display_name())
+        return p
+
+    async def h_index(self, request: web.Request) -> web.Response:
+        # With printers, the Pushraker tabs are in every printer's page (one
+        # Save & Apply for everything): the first one's, at Printers
+        if self.printers:
+            first = sorted(self.printers.values(), key=lambda x: str(
+                x.display_name()).lower())[0]
+            raise web.HTTPFound(f"/p/{first.id}/#printers")
+        return web.Response(text=INDEX_HTML, content_type="text/html")
+
+    async def h_login_page(self, request: web.Request) -> web.Response:
+        return web.Response(text=LOGIN_HTML, content_type="text/html")
+
+    async def h_login(self, request: web.Request) -> web.Response:
+        form = await request.post()
+        nxt = str(request.query.get("next") or "/")
+        if not NEXT_RE.match(nxt):
+            nxt = "/"
+        who = request.remote or ""
+        now = time.monotonic()
+        tries = [t for t in self._tries.get(who, []) if now - t < 60]
+        self._tries[who] = tries
+        if len(tries) >= LOGIN_TRIES:
+            return web.Response(text=LOGIN_HTML.replace(
+                "<!--err-->", "<p class=err>Too many tries: wait a "
+                "minute.</p>"), content_type="text/html", status=429)
+        if not await self.check_password(str(form.get("password") or "")):
+            tries.append(now)
+            await asyncio.sleep(1)
+            return web.Response(text=LOGIN_HTML.replace(
+                "<!--err-->", "<p class=err>Wrong password.</p>"),
+                content_type="text/html", status=401)
+        resp = web.HTTPFound(nxt)
+        exp = int(time.time()) + SESSION_DAYS * 86400
+        resp.set_cookie(COOKIE, self._token(exp), max_age=SESSION_DAYS
+                        * 86400, httponly=True, samesite="Lax")
+        raise resp
+
+    async def h_logout(self, request: web.Request) -> web.Response:
+        resp = web.HTTPFound("/login")
+        resp.del_cookie(COOKIE)
+        raise resp
+
+    def harnesses(self) -> List[Dict[str, str]]:
+        """Every harness one can choose for a printer, by name."""
+        reg = extensions.REGISTRY
+        third = reg.third_party()
+        out = [{"id": i, "name": m.get("name") or i,
+                # Listed by maker, one line per model it covers
+                "maker": m.get("maker") or "",
+                "models": list(m.get("models") or []),
+                # Moonraker or Bambu Lab: which protocol it's for
+                "connector": m.get("connector") or CONNECTOR,
+                # Models it should work with, untested yet
+                "experimental": list(m.get("experimental") or []),
+                "third_party": i in third}
+               for i, m in list(reg.catalog.items()) + list(third.items())
+               if m.get("kind") == "harness" and not is_connector(i)]
+        return sorted(out, key=lambda h: h["name"].lower())
+
+    async def h_harness(self, request: web.Request) -> web.Response:
+        """A printer's harness changed after it was added (its General tab,
+        on Save & Apply): "" detects it again; its connector stays. The
+        harness is downloaded if needed, then the printer reconnected, its
+        settings unchanged."""
+        p = self._printer(request)
+        body = await request.json()
+        harness = str(body.get("harness") or "")
+        conn = p.conf.get("connector") or CONNECTOR
+        reg = extensions.REGISTRY
+        if harness and harness != conn:
+            man = reg.manifest(harness)
+            if not man or man.get("kind") != "harness" or \
+                    (man.get("connector") or CONNECTOR) != conn:
+                return web.json_response({"error": {"message": (
+                    f"No {conn} harness {harness!r}")}}, status=400)
+            if harness in reg.catalog and not reg.installed(harness):
+                lines: List[str] = []
+                await asyncio.get_event_loop().run_in_executor(
+                    lowprio.POOL, reg.install, harness, lines)
+        if harness:
+            p.conf["harness"] = harness
+        else:
+            p.conf.pop("harness", None)
+        self.save()
+        await p.close()
+        self.printers.pop(p.id, None)
+        self._add(p.conf)
+        return web.json_response({"harness": harness,
+                                  "line": harness_line(harness, conn)})
+
+    async def h_address(self, request: web.Request) -> web.Response:
+        """A printer's new address (its General tab, next to the name): it
+        must answer there; then reconnected, its settings unchanged."""
+        p = self._printer(request)
+        body = await request.json()
+        address = str(body.get("address") or "").strip()
+        if not scan.is_ip_address(address):
+            return web.json_response({"error": {"message": (
+                "IP address: like 192.168.1.50 (add :port if its Moonraker "
+                "isn't on a usual one)")}}, status=400)
+        key = p.conf.get("api_key") or ""
+        r = await scan.probe(self.session, address,
+                             {"X-Api-Key": key} if key else {})
+        if not r.get("found") or not r.get("url"):
+            return web.json_response({"error": {"message": r.get("error") or
+                                      f"No printer answers at {address}"}},
+                                     status=400)
+        if r["url"] != p.conf["url"]:
+            p.conf["url"] = r["url"]
+            self.save()
+            await p.close()
+            self.printers.pop(p.id, None)
+            self._add(p.conf)
+        return web.json_response({"address": scan.host_of(r["url"]),
+                                  "url": r["url"]})
+
+    async def h_test(self, request: web.Request) -> web.Response:
+        """Send Test from the Pushraker page: every destination that's on,
+        as saved (through a printer: destinations are every printer's)."""
+        first = sorted(self.printers.values(),
+                       key=lambda p: p.conf.get("name", "").lower())
+        if not first:
+            return web.json_response({"ok": False,
+                                      "lines": ["Add a printer first."]})
+        comp = first[0].component
+        try:
+            res = await comp._run_test(dict(comp.settings, enabled=True,
+                                            name="pushraker"))
+        except cfgmod.ConfigError as e:
+            return web.json_response({"ok": False, "lines": [str(e)]})
+        return web.json_response(res)
+
+    async def h_agree(self, request: web.Request) -> web.Response:
+        """The no-warranty notice (first launch): agreed to or not, kept in
+        standalone.json for this whole install."""
+        if request.method == "POST" and not self.conf.get("agreed"):
+            self.conf["agreed"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            self.save()
+        return web.json_response({"agreed": bool(self.conf.get("agreed"))})
+
+    async def h_printers(self, request: web.Request) -> web.Response:
+        if not self.conf.get("address"):
+            # The pushraker address, by default: the one this browser used
+            # (not a loopback: a printer can't reach that)
+            guess = browser_host(request.host or "")
+            if guess:
+                self.conf["address"] = guess
+                self.save()
+        # The port browsers reach this on (Docker's -p 8080:4665 isn't the
+        # port this listens on), for the sidebar link
+        seen = browser_port(request.host or "")
+        if seen and seen != self.conf.get("public_port"):
+            self.conf["public_port"] = seen
+            self.save()
+        return web.json_response({
+            "printers": sorted((p.summary() for p in self.printers.values()),
+                               key=lambda x: x["name"].lower()),
+            "password": bool(self.conf.get("password")),
+            "port": int(self.conf.get("port") or PORT),
+            "address": str(self.conf.get("address") or ""),
+            "docker": in_docker(),
+            "harnesses": self.harnesses(),
+            "network": scan.network_guess(request.host or ""),
+            # Where every printer's notifications go (edited on a printer's
+            # page): names and whether each is set up and on (green
+            # dot) or set up and off (red dot)
+            "destinations": [
+                {"id": d["id"], "name": d["name"],
+                 "on": bool(d["enabled"]) and cfgmod.dest_ready({}, d),
+                 "off": not d["enabled"] and cfgmod.dest_ready({}, d)}
+                for d in cfgmod.DestinationStore(self.data_dir).load()],
+            "version": __version__})
+
+    # -- long steps, followed by the page --
+
+    def _job(self, coro_fn: Any) -> str:
+        jid = secrets.token_hex(8)
+        job: Dict[str, Any] = {"lines": [], "done": False, "result": None,
+                               "error": ""}
+        self.jobs[jid] = job
+
+        async def run() -> None:
+            try:
+                job["result"] = await coro_fn(job["lines"].append)
+            except Exception as e:
+                job["error"] = str(e) or type(e).__name__
+                job["lines"].append("Failed: " + job["error"])
+            finally:
+                job["done"] = True
+                # Forgotten after a while
+                await asyncio.sleep(600)
+                self.jobs.pop(jid, None)
+        asyncio.ensure_future(run())
+        return jid
+
+    async def h_diagnostics(self, request: web.Request) -> web.Response:
+        """Pushraker › About › Download diagnostics, standalone: every
+        printer's diagnostics (each made by that printer's own pushraker),
+        one .zip per printer inside one .zip, so a printer's can be
+        deleted before sharing; plus this install's own summary. A job:
+        the page follows its progress and fetches the file when done."""
+        import base64
+        import io
+        import zipfile
+        # One printer, or all of them (pushraker's own log either way)
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        only = str((body or {}).get("printer") or "")
+        printers = [p for p in self.printers.values()
+                    if not only or p.id == only]
+        # Overall percent across the printers, and the current printer's
+        # stage ("gathering", then "anonymizing")
+        prog: Dict[str, Any] = {"done": 0, "total": 100,
+                                "stage": "gathering", "failed": []}
+
+        async def run(say: Any) -> Any:
+            buf = io.BytesIO()
+            summary: Dict[str, Any] = {
+                "pushraker": __version__, "standalone": True,
+                "docker": in_docker(),
+                "extensions": sorted(
+                    e for e in list(extensions.REGISTRY.catalog)
+                    + list(extensions.REGISTRY.third_party())
+                    if extensions.REGISTRY.installed(e)),
+                "printers": []}
+            used = set()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                for i, p in enumerate(printers):
+                    name = str(p.conf.get("name") or p.id)
+                    safe = re.sub(r"[^\w .-]+", "_", name).strip() or p.id
+                    while safe in used:
+                        safe += "_"
+                    used.add(safe)
+                    entry = {"name": name, "file": "", "connected":
+                             bool(getattr(p.client, "connected", None) and
+                                  p.client.connected.is_set()),
+                             "connector": p.conf.get("connector") or
+                             p.conf.get("connection") or CONNECTOR}
+                    say(f"{name}: gathering…")
+                    prog.update(printer=name, stage="gathering", percent=0)
+                    ep = p.shim.endpoints.get("/server/pushraker/diagnostics")
+                    if ep is None or not entry["connected"]:
+                        # Offline: said, logged (in pushraker.log, gathered
+                        # last), and the others still gathered
+                        entry["error"] = "offline" if ep else "not running"
+                        err = p.client.last_error if ep else ""
+                        say(f"{name}: {entry['error']}, not gathered"
+                            + (f" ({err})" if err else ""))
+                        prog["failed"].append(
+                            f"{name}: not gathered ({err or entry['error']})")
+                        log.warning("[pushraker] diagnostics: %s: %s, not "
+                                    "gathered%s", name, entry["error"],
+                                    f" ({err})" if err else "")
+                        z.writestr(safe + " - not gathered.txt",
+                                   f"{name}: {entry['error']}"
+                                   + (f" ({err})" if err else "") + "\n")
+                        summary["printers"].append(entry)
+                        prog["done"] = int((i + 1) * 100
+                                           / max(1, len(printers)))
+                        continue
+                    handler = ep[1]
+
+                    async def watch(handler: Any = handler, i: int = i) -> None:
+                        while True:
+                            await asyncio.sleep(0.7)
+                            try:
+                                r = await handler(Request(
+                                    "POST", {"action": "progress"}))
+                                pct = int(r.get("percent") or 0)
+                                stage = str(r.get("stage") or "gathering")
+                            except Exception:
+                                pct, stage = 0, "gathering"
+                            # Each printer: gathering is its first half,
+                            # anonymizing its second
+                            part = pct / 200. + (
+                                .5 if stage == "anonymizing" else 0.)
+                            prog["stage"] = stage
+                            prog["percent"] = pct
+                            prog["printer"] = name
+                            prog["done"] = int((i + part) * 100
+                                               / max(1, len(printers)))
+                    w = asyncio.ensure_future(watch())
+                    try:
+                        # bundled: pushraker's own log goes in once, below
+                        d = await handler(Request("POST", {"bundled": True}))
+                        # Already compressed: stored as it is
+                        z.writestr(safe + ".zip",
+                                   base64.b64decode(d["data"]),
+                                   compress_type=zipfile.ZIP_STORED)
+                        entry["file"] = safe + ".zip"
+                        say(f"{name}: {d['size'] / 1048576:.1f} MB")
+                    except Exception as e:
+                        entry["error"] = str(e) or type(e).__name__
+                        z.writestr(safe + " - failed.txt",
+                                   f"{name}: diagnostics failed: "
+                                   f"{entry['error']}\n")
+                        say(f"{name}: failed: {entry['error']}")
+                        prog["failed"].append(
+                            f"{name}: not gathered ({entry['error']})")
+                        log.warning("[pushraker] diagnostics: %s: failed: %s",
+                                    name, entry["error"])
+                    finally:
+                        w.cancel()
+                    summary["printers"].append(entry)
+                    prog["done"] = int((i + 1) * 100 / max(1, len(printers)))
+                z.writestr("pushraker.json", json.dumps(summary, indent=2))
+                # This install's own log, last: it holds how this download
+                # went (a printer offline, a failure)
+                say("pushraker's own log")
+                hostlog.write_to(z)
+            stamp = time.strftime("%Y%m%d-%H%M")
+            return {"name": f"pushraker-diagnostics-{stamp}.zip",
+                    "data": buf.getvalue()}
+        jid = self._job(run)
+        self.jobs[jid]["progress"] = prog
+        return web.json_response({"job": jid})
+
+    async def h_diagnostics_file(self, request: web.Request
+                                 ) -> web.Response:
+        """The finished diagnostics .zip of a job, once."""
+        job = self.jobs.get(request.match_info["jid"])
+        res = job.get("result") if job else None
+        if not job or not job["done"] or not isinstance(res, dict) \
+                or "data" not in res:
+            raise web.HTTPNotFound()
+        data = res.pop("data")
+        return web.Response(body=data, content_type="application/zip",
+                            headers={"Content-Disposition":
+                                     f'attachment; filename="{res["name"]}"'})
+
+    async def h_job(self, request: web.Request) -> web.Response:
+        job = self.jobs.get(request.match_info["jid"])
+        if job is None:
+            raise web.HTTPNotFound()
+        res = job.get("result")
+        if isinstance(res, dict) and isinstance(res.get("data"), bytes):
+            # A file (diagnostics): its size here, the bytes from its own URL
+            job = dict(job, result={"name": res.get("name"),
+                                    "size": len(res["data"])})
+        return web.json_response(job, dumps=_dumps)
+
+    async def _auth_headers(self, body: Dict[str, Any]) -> Dict[str, str]:
+        """A connection test's login: an API key, or a user's token."""
+        key = str(body.get("api_key") or "").strip()
+        user = str(body.get("username") or "").strip()
+        if user:
+            urls = scan.base_urls(str(body.get("address") or ""))
+            mr = await asyncio.get_event_loop().run_in_executor(
+                lowprio.POOL, connector)
+            for base in urls:
+                c = mr.MoonrakerClient(base, "", self.session, user,
+                                       str(body.get("password") or ""))
+                try:
+                    await c.login()
+                    return c.headers()
+                except mr.RpcError as e:
+                    if e.code in (401, 403):
+                        raise ValueError("The user name or password is "
+                                         "wrong") from None
+                except Exception:
+                    continue
+            return {}
+        return {"X-Api-Key": key} if key else {}
+
+    async def h_probe(self, request: web.Request) -> web.Response:
+        """The add-printer form's Test: what answers at that address, its
+        model and the harness that fits, or what's wrong."""
+        body = await request.json()
+        address = str(body.get("address") or "").strip()
+        if not scan.is_ip_address(address):
+            return web.json_response({"found": False, "error_kind": "not_ip",
+                                      "error": "Enter the printer's IP "
+                                               "address, like 192.168.1.50 "
+                                               "(add :port if its Moonraker "
+                                               "isn't on a usual one)"})
+        try:
+            headers = await self._auth_headers(body)
+        except ValueError as e:
+            return web.json_response({"found": True, "login": True,
+                                      "error_kind": "login",
+                                      "error": str(e)})
+        r = await scan.probe(self.session, address, headers)
+        if r.get("login") and headers:
+            r["error"] = "The API key was refused"
+        return web.json_response(r)
+
+    async def h_scan(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        network = str(body.get("network") or "").strip() or \
+            scan.network_guess(request.host or "")
+        if not network:
+            return web.json_response({"error": {"message": "Open this page "
+                                      "by this machine's IP address to "
+                                      "scan its network"}}, status=400)
+        try:
+            scan.check_network(network)
+        except ValueError as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=400)
+        known = {scan.host_of(p.conf["url"]) for p in self.printers.values()}
+
+        prog: Dict[str, int] = {"done": 0, "total": 0}
+
+        async def run(say: Any) -> Any:
+            found = await scan.scan(self.session, network, say,
+                                    progress=prog)
+            for f in found:
+                f["added"] = f["address"] in known
+            return found
+        jid = self._job(run)
+        # Read by the page while the scan runs: its progress bar
+        self.jobs[jid]["progress"] = prog
+        return web.json_response({"job": jid})
+
+    def _check_new(self, body: Dict[str, Any]) -> Optional[str]:
+        name = str(body.get("name") or "").strip()
+        address = str(body.get("address") or body.get("url") or "").strip()
+        if not name or not scan.is_ip_address(address):
+            return "Give the printer a name and its IP address"
+        if body.get("kind") == "bambu":
+            serial = str(body.get("serial") or "").strip()
+            code = str(body.get("access_code") or "").strip()
+            if not re.fullmatch(r"[0-9A-Za-z]{8,20}", serial):
+                return "Give the printer's serial number"
+            if not re.fullmatch(r"\S{4,16}", code):
+                return "Give the printer's access code"
+        return None
+
+    async def _add_bambu(self, body: Dict[str, Any], say: Any) -> Printer:
+        """A Bambu Lab printer: its address, serial number and access code
+        (no probe first: the connection itself is the test)."""
+        name = str(body.get("name") or "").strip()
+        address = str(body.get("address") or "").strip()
+        serial = str(body.get("serial") or "").strip().upper()
+        code = str(body.get("access_code") or "").strip()
+        await self.ensure_connector(say, "bambu")
+        await self.ensure_connector(say)
+        # Its harness, by the model the serial number names (the printer
+        # would find it too, but here it shows in the console)
+        reg = extensions.REGISTRY
+        chosen = str(body.get("harness") or "")
+        family = {"030": "a1_mini", "039": "a1"}.get(serial[:3], "")
+        harness = chosen or (next((
+            i for i, e in reg.catalog.items()
+            if e.get("kind") == "harness" and
+            f"bambu_model {family}" in ((e.get("match") or {})
+                                        .get("objects_any") or [])),
+            "") if family else "")
+        if harness == "bambu":
+            say("The generic Bambu Lab connector, no harness: chosen")
+        elif harness and harness in reg.catalog and \
+                not reg.installed(harness):
+            say(f"Downloading the {harness} harness{download_size(harness)}…")
+            lines: List[str] = []
+            await asyncio.get_event_loop().run_in_executor(
+                lowprio.POOL, reg.install, harness, lines)
+        elif not harness:
+            say("No harness for this Bambu Lab model yet: added with the "
+                "basics only")
+        say(harness_line(harness, "bambu"))
+        p = await self.add_printer(name, address, "", serial, code,
+                                   harness=chosen, kind="bambu")
+        say(f"Added {p.conf['name']}; connecting…")
+        try:
+            await asyncio.wait_for(p.client.connected.wait(), 30)
+            say("Connected")
+        except asyncio.TimeoutError:
+            say("Not connected yet: " + (p.client.last_error
+                                          or "still trying"))
+        return p
+
+    async def _add_one(self, body: Dict[str, Any], say: Any) -> Printer:
+        """One printer: what's there, its harness (and what that needs off
+        the printer, the Hi's WebRTC library) downloaded, then added."""
+        if body.get("kind") == "bambu":
+            return await self._add_bambu(body, say)
+        name = str(body.get("name") or "").strip()
+        address = str(body.get("address") or body.get("url") or "").strip()
+        chosen = str(body.get("harness") or "")
+        headers = await self._auth_headers(body)
+        reg = extensions.REGISTRY
+        say(f"Looking at {address}…")
+        r = await scan.probe(self.session, address, headers)
+        if not r.get("found"):
+            raise RuntimeError(r.get("error") or "No printer there")
+        if r.get("login") and not headers:
+            raise RuntimeError(r.get("error"))
+        url = r["url"]
+        await self.ensure_connector(say)
+        found = r.get("harness") or ""
+        harness = chosen or found
+        if found:
+            say(f"Found {r.get('model') or found} at {url}")
+        else:
+            say(f"Found a Klipper printer at {url}: no printer harness for "
+                "this model" + (f"; using {harness}" if harness else ""))
+        if harness:
+            loop = asyncio.get_event_loop()
+            if harness in reg.catalog and not reg.installed(harness):
+                say(f"Downloading the {harness} harness"
+                    f"{download_size(harness)}…")
+                lines: List[str] = []
+                await loop.run_in_executor(lowprio.POOL, reg.install,
+                                           harness, lines)
+                for line in lines:
+                    say(line)
+            lines = []
+            await loop.run_in_executor(
+                lowprio.POOL,
+                lambda: reg.requirements_for(harness, lines, True))
+            for line in lines:
+                say(line)
+        say(harness_line(harness, CONNECTOR))
+        p = await self.add_printer(
+            name, url, str(body.get("api_key") or ""),
+            str(body.get("username") or ""),
+            str(body.get("password") or ""),
+            chosen if chosen and chosen != found else "")
+        say(f"Added {p.conf['name']}; connecting…")
+        try:
+            await asyncio.wait_for(p.client.connected.wait(), 10)
+            say("Connected")
+        except asyncio.TimeoutError:
+            say("Not connected yet: " + (p.client.last_error
+                                          or "still trying"))
+        return p
+
+    async def h_add(self, request: web.Request) -> web.Response:
+        """One printer added, followed on the page as a job."""
+        body = await request.json()
+        err = self._check_new(body)
+        if err:
+            return web.json_response({"error": {"message": err}}, status=400)
+        try:
+            if body.get("kind") != "bambu":
+                await self._auth_headers(body)
+        except ValueError as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=400)
+
+        async def run(say: Any) -> Any:
+            return (await self._add_one(body, say)).summary()
+        return web.json_response({"job": self._job(run)})
+
+    async def h_apply(self, request: web.Request) -> web.Response:
+        """Save & Apply's printers: each added in turn (and its macros
+        installed, where the user said yes), one console, then a report:
+        [{"name", "ok", "error", "macros"}]."""
+        body = await request.json()
+        todo = body.get("printers") or []
+        for b in todo:
+            err = self._check_new(b)
+            if err:
+                return web.json_response({"error": {"message": err}},
+                                         status=400)
+
+        async def run(say: Any) -> Any:
+            report = []
+            for b in todo:
+                name = str(b.get("name") or "").strip()
+                if report:
+                    say("")            # a blank line between printers
+                say(f"— {name} —")
+                item = {"name": name, "ok": False, "error": "",
+                        "macros": "skipped"}
+                try:
+                    p = await self._add_one(b, say)
+                    item["ok"] = True
+                    item["id"] = p.id
+                except Exception as e:
+                    item["error"] = str(e) or type(e).__name__
+                    say("Failed: " + item["error"])
+                    report.append(item)
+                    continue
+                if b.get("macros"):
+                    say("Adding macros…")
+                    try:
+                        if not p.client.connected.is_set():
+                            raise RuntimeError("not connected")
+                        st = await self.macro_status(p)
+                        if st["elsewhere"] or st["current"]:
+                            item["macros"] = "present"
+                            say("Macros: already on this printer")
+                        elif st["file"]:
+                            # Never replaced without being asked: the
+                            # General tab offers it
+                            item["macros"] = st["compare"]
+                            say(f"Macros not replaced: this printer has "
+                                f"{st['compare']} ones (replace them from "
+                                "its General tab)")
+                        else:
+                            await self.macro_install(p)
+                            item["macros"] = "installed"
+                            say("Macros added (they take effect when the "
+                                "printer restarts)")
+                    except Exception as e:
+                        item["macros"] = "failed: " + (str(e) or
+                                                       type(e).__name__)
+                        say("Macros not added: " + item["macros"][8:])
+                # Hardware it has whose plugin isn't installed: offered on
+                # the page next (never installed unasked)
+                item["plugins"] = await self._suggest(p)
+                for x in item["plugins"]:
+                    say(f"Found hardware for the {x['name']} plugin")
+                report.append(item)
+            return report
+        return web.json_response({"job": self._job(run)})
+
+    async def _suggest(self, p: Printer) -> List[Dict[str, str]]:
+        """Plugins for hardware a newly added printer has (once its
+        objects are known: waited for a few seconds)."""
+        for _ in range(20):
+            objs = list(getattr(p.component.printer, "objects", []) or [])
+            if objs:
+                break
+            await asyncio.sleep(.5)
+        else:
+            return []
+        try:
+            return extensions.REGISTRY.suggested(objs, False)
+        except Exception:
+            return []
+
+    async def h_port(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        try:
+            port = int(body.get("port"))
+        except (TypeError, ValueError):
+            port = 0
+        if in_docker():
+            return web.json_response({"error": {"message": "In Docker, the "
+                                      "port is set by the docker run "
+                                      "command's -p"}}, status=400)
+        if not 1024 <= port <= 65535:
+            return web.json_response({"error": {"message": "A port from "
+                                      "1024 to 65535"}}, status=400)
+        if port == int(self.conf.get("port") or PORT):
+            return web.json_response({"port": port, "moved": False})
+        moved = False
+        if self.runner is not None:
+            # Open the new port first, so a port in use changes nothing;
+            # the old one closes once this answer has gone out
+            site = web.TCPSite(self.runner, self.bind, port)
+            try:
+                await site.start()
+            except OSError as e:
+                return web.json_response({"error": {"message": f"Port {port}"
+                                          f" can't be used: {e.strerror}"}},
+                                         status=400)
+            old, self.site, moved = self.site, site, True
+            if old is not None:
+                async def close() -> None:
+                    await asyncio.sleep(3)
+                    await old.stop()
+                asyncio.ensure_future(close())
+        self.conf["port"] = port
+        # Not in Docker: browsers reach it on the port it listens on
+        self.conf["public_port"] = port
+        self.save()
+        asyncio.ensure_future(self._relink())
+        return web.json_response({"port": port, "moved": moved})
+
+    async def h_removal(self, request: web.Request) -> web.Response:
+        """Removing a printer, step by step (the page shows each):
+        {action: "check"}: does it answer (at most STEP_TIMEOUT), and what
+        pushraker added there; {action: "step", step}: one of those taken
+        off, at most STEP_TIMEOUT. Then DELETE with ?unhooked=1."""
+        p = self._printer(request)
+        body = await request.json()
+        action = str(body.get("action") or "")
+        if action == "check":
+            online, error = True, ""
+            if (p.conf.get("connector") or CONNECTOR) != CONNECTOR:
+                # No HTTP API (Bambu Lab): its own connection says
+                online = p.client.connected.is_set()
+                error = "" if online else (p.client.last_error or
+                                           "not connected")
+            else:
+                try:
+                    await asyncio.wait_for(p.client.http_json(
+                        "GET", "/server/info"), STEP_TIMEOUT)
+                except asyncio.TimeoutError:
+                    online, error = False, "timed out"
+                except Exception as e:
+                    online, error = False, scan.why_text(e)
+            return web.json_response({"online": online, "error": error,
+                                      "address": scan.address_of(
+                                          p.conf["url"]),
+                                      "steps": self.added_to(p),
+                                      "step_timeout": STEP_TIMEOUT})
+        if action == "step":
+            try:
+                await asyncio.wait_for(
+                    self.unhook_step(p, str(body.get("step") or "")),
+                    STEP_TIMEOUT)
+            except asyncio.TimeoutError:
+                return web.json_response({"ok": False, "error": (
+                    f"no answer after {STEP_TIMEOUT:g} s")})
+            except Exception as e:
+                return web.json_response({"ok": False, "error": str(e)})
+            return web.json_response({"ok": True})
+        return web.json_response({"error": {"message": "Invalid request"}},
+                                 status=400)
+
+    async def h_remove(self, request: web.Request) -> web.Response:
+        try:
+            gone = await self.remove_printer(
+                request.match_info["pid"],
+                unhook=request.query.get("unhooked") != "1")
+        except KeyError:
+            raise web.HTTPNotFound()
+        return web.json_response({"removed": True, "harness_removed": gone,
+                                  "left": getattr(self, "left_behind", [])})
+
+    async def h_macros(self, request: web.Request) -> web.Response:
+        p = self._printer(request)
+        try:
+            return web.json_response(await self.macro_status(p))
+        except Exception as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=502)
+
+    async def h_macros_install(self, request: web.Request) -> web.Response:
+        p = self._printer(request)
+        try:
+            return web.json_response(await self.macro_install(p))
+        except Exception as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=502)
+
+    async def h_macros_remove(self, request: web.Request) -> web.Response:
+        p = self._printer(request)
+        try:
+            return web.json_response(await self.macro_remove(p))
+        except Exception as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=502)
+
+    async def h_macros_text(self, request: web.Request) -> web.Response:
+        """What installing the macros adds (shown before asking)."""
+        with open(extensions.REGISTRY.macro_file(), encoding="utf-8") as f:
+            return web.json_response({"macros": f.read(),
+                                      "include": INCLUDE})
+
+    def plugins(self) -> List[Dict[str, Any]]:
+        """The Pushraker tab's Plugins: the official plugins and every
+        third-party addition (harnesses come and go with their printers,
+        so the official ones aren't listed). "in_use": the printers that
+        need it."""
+        reg = extensions.REGISTRY
+        out = []
+        for x in reg.overview([], on_printer=False):
+            if x["kind"] == "harness" and not x["third_party"]:
+                continue
+            man = reg.manifest(x["id"]) or {}
+            users = sorted(
+                p.display_name() for p in self.printers.values()
+                if extensions.matches(man, list(p.component.printer.objects),
+                                      False)
+                or p.harness() == x["id"])
+            out.append({"id": x["id"], "name": x["name"],
+                        "description": x["description"],
+                        "url": man.get("url") or x.get("source") or "",
+                        "third_party": x["third_party"],
+                        "kind": x["kind"], "installed": x["installed"],
+                        "matchable": x["matchable"],
+                        "note": x.get("note") or "",
+                        "docs": x.get("docs") or "",
+                        "in_use": users, "error": x["error"]})
+        return sorted(out, key=lambda x: (x["third_party"],
+                                          x["name"].lower()))
+
+    async def h_plugins(self, request: web.Request) -> web.Response:
+        """GET: the list. POST {"action": "install"|"remove", "id"} or
+        {"action": "repo", "url"} (third party, at the user's risk)."""
+        error, done = "", ""
+        if request.method == "POST":
+            body = await request.json()
+            action = str(body.get("action") or "")
+            reg = extensions.REGISTRY
+            loop = asyncio.get_event_loop()
+            try:
+                ext_id = str(body.get("id") or "")
+                if action == "install":
+                    lines: List[str] = []
+                    await loop.run_in_executor(lowprio.POOL, reg.install,
+                                               ext_id, lines)
+                    done = f"Installed {ext_id}"
+                elif action == "remove":
+                    if ext_id not in reg.catalog and \
+                            ext_id not in reg.third_party():
+                        raise RuntimeError(f"Not installed: {ext_id}")
+                    await loop.run_in_executor(lowprio.POOL, reg.remove,
+                                               ext_id)
+                    done = f"Removed {ext_id}"
+                elif action == "repo":
+                    got = await loop.run_in_executor(
+                        lowprio.POOL, reg.install_repo,
+                        str(body.get("url") or ""))
+                    done = "Added " + ", ".join(got)
+                else:
+                    raise RuntimeError("Unknown action")
+            except Exception as e:
+                error = str(e) or type(e).__name__
+            if not error:
+                # At once, on every printer that's connected
+                for p in list(self.printers.values()):
+                    try:
+                        await p.component._repick()
+                    except Exception as e:
+                        log.warning("[pushraker] %s: plugins: %s",
+                                    p.conf.get("name"), e)
+        return web.json_response({"plugins": self.plugins(), "done": done,
+                                  "error": error})
+
+    async def h_restart(self, request: web.Request) -> web.Response:
+        """FIRMWARE_RESTART, when the user presses it (the macros take
+        effect then); refused while printing."""
+        p = self._printer(request)
+        try:
+            st = await p.client.call("printer.objects.query", {
+                "objects": {"print_stats": ["state"]}})
+            state = ((st.get("status") or {}).get("print_stats") or {}) \
+                .get("state")
+            if state in ("printing", "paused"):
+                return web.json_response({"error": {
+                    "message": "Not while printing"}}, status=409)
+            await p.client.call("printer.firmware_restart")
+        except Exception as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=502)
+        return web.json_response({"restarted": True})
+
+    def page_url(self, printer_id: str) -> str:
+        """A printer's page here as the printers' web UIs reach it (the
+        Mainsail sidebar link): "" until the pushraker address is set."""
+        addr = str(self.conf.get("address") or "")
+        if not addr:
+            return ""
+        port = int(self.conf.get("public_port") or self.conf.get("port")
+                   or PORT)
+        return f"http://{addr}:{port}/p/{printer_id}/"
+
+    async def _relink(self) -> None:
+        """The address or port changed: each printer's sidebar link is
+        written again."""
+        for p in list(self.printers.values()):
+            c = p.component
+            if c._sidebar_want:
+                c._sidebar_want = None
+                try:
+                    await c._mainsail_link()
+                except Exception as e:
+                    log.info("[pushraker] %s: sidebar link: %s", p.id, e)
+
+    async def h_own_address(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        addr = str(body.get("address") or "").strip()
+        err = address_error(addr)
+        if err:
+            return web.json_response({"error": {"message": err}},
+                                     status=400)
+        self.conf["address"] = addr
+        self.save()
+        asyncio.ensure_future(self._relink())
+        return web.json_response({"address": addr})
+
+    async def h_selfupdate(self, request: web.Request) -> web.Response:
+        """Updating standalone pushraker (pushraker.selfupdate): how it was
+        installed and the newest release (GET); with pip, the update and a
+        restart (POST), not while any printer is printing."""
+        if request.method == "GET":
+            return web.json_response(selfupdate.status())
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        action = str(body.get("action") or "")
+        how = selfupdate.method()
+        if how not in selfupdate.CHECKABLE or \
+                action not in ("check", "update"):
+            return web.json_response({"error": {
+                "message": "Invalid request"}}, status=400)
+        try:
+            new, err = await selfupdate.latest(), ""
+        except Exception as e:
+            new, err = "", f"Couldn't reach PyPI: {e}"
+        if action == "check":
+            return web.json_response(selfupdate.status(new, err))
+        if how != "pip":
+            return web.json_response({"error": {
+                "message": "Not updated from here"}}, status=400)
+        if not new or not selfupdate.newer(new):
+            return web.json_response({"error": {
+                "message": err or "Already up to date"}}, status=400)
+        if any(p.component._busy() for p in self.printers.values()
+               if getattr(p, "component", None) is not None):
+            return web.json_response({"error": {
+                "message": "Not while printing"}}, status=409)
+        try:
+            await selfupdate.pip_install(new)
+        except Exception as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=502)
+        asyncio.get_event_loop().call_later(1., selfupdate.restart_self)
+        return web.json_response({"version": new, "restarting": True})
+
+    async def h_password(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        pw = str(body.get("password") or "")
+        self.conf["password"] = (await asyncio.get_event_loop()
+                                 .run_in_executor(None, hash_password, pw)) \
+            if pw else None
+        self.conf["secret"] = secrets.token_hex(32)
+        self.save()
+        resp = web.json_response({"password": bool(pw)})
+        if pw:
+            exp = int(time.time()) + SESSION_DAYS * 86400
+            resp.set_cookie(COOKIE, self._token(exp), max_age=SESSION_DAYS
+                            * 86400, httponly=True, samesite="Lax")
+        return resp
+
+    async def h_page_redirect(self, request: web.Request) -> web.Response:
+        raise web.HTTPFound(request.path + "/")
+
+    async def h_page(self, request: web.Request) -> web.Response:
+        p = self._printer(request)
+        page = await p.component._ep_page(Request("GET", {}))
+        def js(v: Any) -> str:
+            return json.dumps(v).replace("</", "<\\/")
+        boot = "<script>window.PUSHRAKER_BASE=%s;window.PUSHRAKER_PRINTER=%s;"\
+               "window.PUSHRAKER_PRINTERS=%s;window.PUSHRAKER_HARNESSES=%s;"\
+               "</script>" % (
+                   js(f"/p/{p.id}"), js(p.id),
+                   js([{"id": x.id, "name": x.display_name(),
+                        "address": scan.address_of(x.conf["url"]),
+                        # The harness chosen when added ("": detected)
+                        "harness": x.conf.get("harness") or "",
+                        "connector": x.conf.get("connector") or CONNECTOR,
+                        # Not connected: the harness it will run with,
+                        # and why it isn't connected (the General tab)
+                        "connected": x.client.connected.is_set(),
+                        "error": x.client.last_error or "",
+                        "offline_since": getattr(x.shim, "_lost_at", None),
+                        "harness_name": x.harness_name(),
+                        "connector_name": x.connector_name()}
+                       for x in self.printers.values()]),
+                   js(self.harnesses()))
+        boot += "<script>window.PUSHRAKER_EMBED=true;</script>"
+        page = page.replace("</head>", boot + _HOME_STYLE + "</head>", 1) \
+            if "</head>" in page else boot + page
+        # The Pushraker panels with the printer's tabs, their script after
+        # the page's (it uses window.PushrakerPage)
+        page = page.replace('<div class="tb-main nt-body">',
+                            '<div class="tb-main nt-body">' + _HOME_PANELS, 1)
+        i = page.rindex("</body>")
+        page = page[:i] + _HOME_MODALS + _HOME_SCRIPT + page[i:]
+        return web.Response(text=page, content_type="text/html")
+
+    async def h_system_info(self, request: web.Request) -> web.Response:
+        """The printer's own system info (its network interfaces, for the
+        page's UI link Fill in: wlan0, eth0, tailscale0)."""
+        p = self._printer(request)
+        try:
+            res = await p.client.http_json("GET", "/machine/system_info")
+        except Exception as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=502)
+        return web.json_response({"result": res})
+
+    async def h_live_page(self, request: web.Request) -> web.Response:
+        """The Live Camera link's bridge: the printer's camera, live, on a
+        page of its own (a Bambu Lab printer's, which has no web UI)."""
+        p = self._printer(request)
+        if not hasattr(p.client, "live"):
+            raise web.HTTPNotFound(text="No live view for this printer")
+        name = html_escape(p.display_name())
+        return web.Response(content_type="text/html", text=(
+            "<!doctype html><html><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, "
+            "initial-scale=1\"><title>" + name + "</title><style>"
+            "html,body{margin:0;height:100%;background:#000}"
+            "img{width:100%;height:100%;object-fit:contain}</style>"
+            "</head><body><img src=\"live.mjpeg\" alt=\"" + name +
+            ", live\"></body></html>"))
+
+    async def h_live(self, request: web.Request) -> web.StreamResponse:
+        """The camera as MJPEG: each picture as the printer sends it."""
+        p = self._printer(request)
+        if not hasattr(p.client, "live"):
+            raise web.HTTPNotFound(text="No live view for this printer")
+        resp = web.StreamResponse(headers={
+            "Content-Type": "multipart/x-mixed-replace; boundary=frame",
+            "Cache-Control": "no-store"})
+        await resp.prepare(request)
+        try:
+            async for jpg in p.client.live():
+                await resp.write(b"--frame\r\nContent-Type: image/jpeg\r\n"
+                                 b"Content-Length: " + str(len(jpg)).encode()
+                                 + b"\r\n\r\n" + jpg + b"\r\n")
+        except (ConnectionResetError, asyncio.CancelledError):
+            pass
+        return resp
+
+    async def h_api(self, request: web.Request) -> web.Response:
+        p = self._printer(request)
+        path = "/server/pushraker/" + request.match_info["name"]
+        ep = p.shim.endpoints.get(path)
+        if ep is None:
+            return web.json_response({"error": {"message": "Not found"}},
+                                     status=404)
+        methods, handler, kw = ep
+        if request.method not in methods:
+            return web.json_response({"error": {
+                "message": "Method not allowed"}}, status=405)
+        args: Dict[str, Any] = dict(request.query)
+        if request.can_read_body:
+            try:
+                body = await request.json()
+            except Exception:
+                body = None
+            if isinstance(body, dict):
+                args.update(body)
+        try:
+            res = await handler(Request(request.method, args))
+        except Exception as e:
+            if type(e).__name__ != "ServerError":
+                log.exception("[pushraker] %s", path)
+                return web.json_response({"error": {"message": str(e)}},
+                                         status=500)
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=getattr(e, "status_code", 400))
+        if kw.get("wrap_result") is False:
+            return web.Response(text=str(res), content_type="text/html")
+        return web.json_response({"result": res}, dumps=_dumps)
+
+
+def _dumps(obj: Any) -> str:
+    return json.dumps(obj, default=str)
+
+
+def in_docker() -> bool:
+    """Running in pushraker's Docker image (its Dockerfile sets this):
+    there the port is the docker run command's to set."""
+    return os.environ.get("PUSHRAKER_DOCKER") == "1"
+
+
+def run(data_dir: str, port: Optional[int] = None,
+        bind: str = "0.0.0.0") -> None:
+    hostlog.setup(data_dir)
+    host = Host(data_dir, port)
+    host.save()
+    host.bind = bind
+
+    async def main() -> None:
+        import signal
+        host.runner = web.AppRunner(host.app())
+        await host.runner.setup()
+        host.site = web.TCPSite(host.runner, bind, int(host.conf["port"]))
+        await host.site.start()
+        print(f"pushraker {__version__} standalone: http://{bind}:"
+              f"{host.conf['port']}/ (data: {host.data_dir})", flush=True)
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                loop.add_signal_handler(sig, stop.set)
+            except NotImplementedError:   # Windows
+                pass
+        try:
+            await stop.wait()
+        finally:
+            await host.runner.cleanup()
+
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
+
+
+ICON_LINK = """<link rel="icon" href="data:image/svg+xml,%3Csvg version='1.1' id='Art' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' x='0px' y='0px'%0A%09 viewBox='13 2 44 44' style='enable-background:new 0 0 128 128;' xml:space='preserve'%3E%3Cpath style='fill:%23FD774D;' d='M59.33,103.7c-0.45,2.26-2.28,11.09-3.3,12.27c-0.79,0.92-3.18,2.16-5.4,2.59%0A%09c-1.73,0.33-3.53,0.23-4.64,0.81c-1.41,0.74-2.57,2.3-2.42,3.6c0.12,1.06,2.49,1.17,4.63,1.27c4.25,0.18,11.87-0.21,13.68-0.67%0A%09c1.46-0.37,2.62-0.62,2.71-2.34c0.09-1.63-1.23-1.92-1.23-3.42c0-1.51,3.04-12.6,3.04-12.6L59.33,103.7z'/%3E%3Cpath style='fill:%23FD774D;' d='M81.94,102.03c0,0,2.84,5.24,3.92,7.92c0.35,0.87,0.67,2.02,0.63,3.28%0A%09c-0.05,1.45-0.88,2.83-2.77,3.92c-1.89,1.09-3.85,1.68-4.78,1.81c-1.18,0.17-1.74,1.01-1.68,1.89c0.08,1.22,1.18,1.12,2.23,1.16%0A%09c1.58,0.05,7.68,0.06,9.4-0.58c0.67-0.25,3.36-1.86,5.14-3.91c1.58-1.81,2.31-4.05,2.26-4.76c-0.17-2.23-2.1-3.04-2.94-3.49%0A%09c-1.81-0.97-5.82-10.06-5.82-10.06L81.94,102.03z'/%3E%3Cpath style='fill:%23F1F6F7;' d='M32.41,6.2c0,0,7.01-2.35,12.95,0s12.44,8.69,12.82,16.82c0.38,8.13-2.67,12.71-2.41,18.17%0A%09c0.25,5.46,0.89,9.15,2.03,10.29s4.07,3.69,4.07,3.69s9.95-0.61,10.96-0.4c1,0.21,4.33,1.9,4.33,1.9s9.4,4.86,10.56,5.54%0A%09c1.16,0.69,8.61,4.38,10.03,4.49s8.77,0.84,11.2,0.32c2.43-0.53-7.99,14.47-7.99,14.47s-7.34,16.07-24.81,18.17%0A%09c-17.47,2.1-19.8-0.58-21.78-2.21c-1.98-1.63-20.33-19.25-20.69-31.53s9.06-21.58,10.61-28.13s1.93-11.41-2.34-13.4%0A%09s-6.61-1.58-7.64-1.93c-1.03-0.34-4.4-3.3-4.4-3.3L32.41,6.2z'/%3E%3Cpath style='fill:%23B4B5B7;' d='M30.34,6.81c0,0,7.34-5.87,18.77-0.25c5.54,2.72,9.3,8.91,9.78,17.72%0A%09c0.38,6.86-2.12,10.73-1.98,19.27c0.12,7.74,5.42,10.31,5.42,10.31s2.93-0.8,7.86-0.13c2.81,0.38,7.39,2.84,7.23,3.08%0A%09c-0.1,0.14-5.09-1.37-7.59-1.45c-5.06-0.16-7.7,0.1-12.29,1.95c-2.04,0.82-3.48,1.83-3.7,1.65c-0.27-0.22,0.33-1.1,0.95-1.67%0A%09c1.4-1.29,3.43-2.09,4.04-2.39c0.17-0.08-1.2-1.19-2.3-2.96c-1.02-1.64-2.26-4.11-2.18-8.89c0.15-8.76,3.57-14.02,1.82-22.48%0A%09c-1.53-7.38-6.63-13.66-14.99-14.39C34.36,5.57,30.76,8.9,30.76,8.9L30.34,6.81z'/%3E%3Cpath style='fill:%23302F2F;' d='M39.9,9.85c-1.17-0.06-2.23,0.91-2.3,2.87c-0.06,1.8,1.04,2.74,2.17,2.74c1.29,0,2.21-1.26,2.24-2.71%0A%09C42.04,10.96,41.25,9.93,39.9,9.85z'/%3E%3Cpath style='fill:%23FFFFFF;' d='M46.57,15.47c0.51,0.75-0.22,1.86-2.55,3.25c-2.52,1.5-3.72,1.64-4.03,1.1%0A%09c-1.07-1.83,0.53-3.47,2.17-4.41C43.92,14.4,45.85,14.4,46.57,15.47z'/%3E%3Cpath style='fill:%23FFFFFF;' d='M52.17,64.68c-0.99,2.96-1.09,7.07-0.05,8.81c1.04,1.73,2.99,1.96,3.86,0.84%0A%09c1.22-1.59,2.75-5.57,3.63-6.53c0.88-0.95,3.44-2.75,9.2-4.31c5.76-1.57,9.73-2.29,10.27-2.44c0.53-0.15,1.11-0.84,0.15-1.68%0A%09c-0.95-0.84-5.92-2.26-8.1-2.41c-2.68-0.19-5.53-0.26-8.39,0.38C60.11,57.93,53.42,60.93,52.17,64.68z'/%3E%3Cpath style='fill:%23B4B5B7;' d='M86.98,61.81c-0.09,0.16,0.84,0.96,2.7,2.12c1.82,1.14,7.55,4.39,10.15,4.44%0A%09c1.99,0.04,5.04,0.08,5.57,0.2c0.67,0.15,0.82,0.71,0.67,1.15c-0.15,0.45-1.76,3.46-4.16,5.61c-2.94,2.63-6.31,3.71-6.35,3.9%0A%09c-0.04,0.19,2.15,0.85,2.67,0.93s0.97,0.52,0.59,1.08c-0.37,0.56-3.49,3.16-6.35,4.42s-7.22,2.94-11.17,3.17%0A%09c-5.14,0.29-10.99-0.2-15.69-1.82c-4.71-1.62-9.64-4.21-12.97-8.51c-3.04-3.92-3.04-8.16-3.03-10.07c0.02-3.24,1.64-6.13,1.92-6.63%0A%09c0.42-0.73,0.59-1.33-0.29-1.07c-0.88,0.26-3.98,2.42-4.62,7.25c-0.55,4.09,0.38,7.97,2.31,11.04c2.62,4.16,6.78,7.29,11.84,10.29%0A%09c4.68,2.78,7.39,3.96,8.64,4.56c1.24,0.6,2.73,2.13,0.44,3.94c-2.29,1.81-10.06,0.98-13.07-0.86c-3.01-1.85-9.35-6.84-15.1-15.16%0A%09c-4.08-5.91-6.94-11.97-6.94-17.89c0-5.78,3.11-10.95,6.02-16.59c3.08-5.95,7.43-13.92,4.76-19.95c-1.97-4.46-7.78-4.33-10.28-5.02%0A%09c-2.53-0.7-4.66-2.35-4.66-2.35l-0.84,2.74c0,0,3.36,1.04,5.24,1.51c3.22,0.79,7.16,0.69,8.43,3.66c1.58,3.68,0.69,8.1-4.08,17.4%0A%09C35,53.8,32.28,58.36,32.34,64.2c0.07,7.43,3.32,14.63,9.89,23.02s8.8,9.5,9.61,10.51s2.6,5.66,4.75,7.68%0A%09c3.8,3.56,8.25,3.66,10.68,2.75s4.58-4.36,4.58-4.36s5.21,0.55,8.14,0.14c2.93-0.4,8.69-1.34,14.78-6.71%0A%09c5.81-5.12,9.13-14.64,9.13-14.64s8.45-13.11,9.26-15.73s-1.41-2.33-2.72-2.02c-0.82,0.19-5.62,1.1-10.15,1.39%0A%09C98.27,66.36,87.04,61.7,86.98,61.81z'/%3E%3Cpath style='fill:%23FE6011;' d='M33.15,13.85c0,0,0.01-3.73-0.18-5.33c-0.22-1.9-0.61-2.4-1.36-2.72c-0.91-0.39-3.05,0-4,2.35%0A%09c-0.69,1.68-2.05,4.17-2.38,4.55c-0.33,0.38-1.87,0.89-4.1,1.45c-2.67,0.67-4.13,0.94-4.98,1.61c-1.13,0.88-1.8,2.74-1.4,4.01%0A%09c0.26,0.82,2.1,1.03,4.56,1.39c2.61,0.38,10.88,1.99,11.7,1.84s3.76-1.79,3.98-3.94C35.17,17.46,33.2,14.76,33.15,13.85z'/%3E%3C/svg%3E">"""
+
+LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pushraker</title><!--icon--><style>
+body{background:#1a1a1a;color:#e0e0e0;font-family:system-ui,sans-serif;
+display:flex;align-items:center;justify-content:center;min-height:90vh;
+margin:0 16px}form{background:#2d2d2d;padding:24px;border-radius:10px;
+width:100%;max-width:320px}h1{color:#4fc3f7;font-size:22px;margin:0 0 16px}
+input{width:100%;box-sizing:border-box;padding:9px;border-radius:6px;
+border:1px solid #555;background:#1a1a1a;color:#e0e0e0;font-size:15px}
+button{margin-top:12px;width:100%;padding:9px;border:0;border-radius:6px;
+background:#2e7d32;color:#fff;font-size:15px;cursor:pointer}
+.err{color:#e57373;font-size:14px}</style></head><body>
+<form method="post"><h1>pushraker</h1><!--err-->
+<input type="password" name="password" placeholder="Password" autofocus
+autocomplete="current-password" aria-label="Password">
+<button>Log in</button></form></body></html>"""
+
+# The login page gets the same tab icon as the others
+LOGIN_HTML = LOGIN_HTML.replace("<!--icon-->", ICON_LINK)
+
+# The printers page: the Pushraker tab (standalone/home.html), with the
+# printer settings page's own styles put in, so every page looks the same
+# (docs/design.md: one look everywhere)
+_HERE = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(_HERE, "home.html"), encoding="utf-8") as _f:
+    INDEX_HTML = extensions.docs_links(_f.read())
+with open(os.path.join(_HERE, "..", "web", "index.html"),
+          encoding="utf-8") as _f:
+    _page = _f.read()
+_STYLE = _page[_page.index("<style>"):_page.index("</style>") + 8]
+# The Pushraker panels (printers, plugins, port, password) in every
+# printer's page, so one Save & Apply covers them and every printer
+_HOME_STYLE = INDEX_HTML[INDEX_HTML.index("<style>"):
+                         INDEX_HTML.index("</style>") + 8]
+_HOME_PANELS = INDEX_HTML[INDEX_HTML.index("<!--panels-->"):
+                          INDEX_HTML.index("<!--/panels-->")]
+_HOME_MODALS = INDEX_HTML[INDEX_HTML.index("<!--modals-->"):
+                          INDEX_HTML.index("<!--/modals-->")]
+_s = INDEX_HTML.rindex("<script>")
+_HOME_SCRIPT = INDEX_HTML[_s:INDEX_HTML.index("</script>", _s) + 9]
+INDEX_HTML = INDEX_HTML.replace("<!--icon-->", ICON_LINK, 1).replace(
+    "<!--styles: the printer settings page's own, put in by the host (one "
+    "look everywhere, docs/design.md)-->", _STYLE, 1)

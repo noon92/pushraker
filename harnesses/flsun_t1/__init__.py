@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""FLSUN T1 (harness): a delta (steppers a, b, c on TMC5160s) on FLSUN's
+Debian with Klipper and Moonraker. Taken from DIEHARDave's T1 Pro
+(https://projects.die-hard.net), Dec 2026.
+
+The generic printer covers the rest: the towers' drivers for Driver
+running hot, the webcams Moonraker lists, the web UIs (Fluidd on 80,
+Mainsail on 81).
+
+Here: which model it is (the Pro by Klipper's host name, FLSunT1Pro), and
+power-loss recovery: FLSUN's power_loss_recover keeps was_interrupted,
+sd_filename, z_pos and print_duration in save_variables (it has no status
+of its own); the printer's screen offers to resume.
+"""
+from __future__ import annotations
+import os
+from typing import Any, Dict, Optional, Sequence
+
+from pushraker.printers import Printer
+
+OBJECTS = ("t1_power_loss", "t1_box_light")
+
+
+class FlsunT1(Printer):
+    name = "FLSUN T1"
+    model_name = "FLSUN T1"
+
+    @classmethod
+    def matches(cls, objects: Sequence[str]) -> bool:
+        return any(o in objects for o in OBJECTS)
+
+    def model(self, hostname: str = "") -> str:
+        return "FLSUN T1 Pro" if "pro" in hostname.lower() else self.name
+
+
+    RESUME = {"flsun": "The printer's screen offers to resume it."}
+
+    @staticmethod
+    async def _variables(query: Any) -> Dict[str, Any]:
+        res = await query({"save_variables": ["variables"]})
+        v = (res.get("save_variables") or {}).get("variables")
+        return v if isinstance(v, dict) else {}
+
+    async def recovery_kind(self, query: Any) -> str:
+        if "save_variables" in self.objects and \
+                "was_interrupted" in await self._variables(query):
+            return "flsun"
+        return ""
+
+    async def interrupted_print(self, query: Any
+                                ) -> Optional[Dict[str, Any]]:
+        if self.recovery != "flsun":
+            return None
+        v = await self._variables(query)
+        if v.get("was_interrupted") is not True:
+            return None
+
+        def number(x: Any) -> Optional[float]:
+            try:
+                return float(x)
+            except (TypeError, ValueError):
+                return None
+        return {"file": os.path.basename(str(v.get("sd_filename") or "")),
+                "z": number(v.get("z_pos")),
+                "duration": number(v.get("print_duration")),
+                "resume": self.recovery_resume()}
+
+
+PRINTER = FlsunT1

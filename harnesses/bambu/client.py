@@ -1,0 +1,826 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""A Bambu Lab printer, made to look like a Moonraker to the rest of
+pushraker: BambuClient has MoonrakerClient's interface (harnesses/
+moonraker/client.py), so the Moonraker connector's Shim and the unchanged
+component run on it.
+
+What it does:
+  MQTT (8883)   subscribes to device/<serial>/report: the printer pushes a
+                full status once (pushall, asked for at connect and every
+                PUSHALL_EVERY) and then only what changed. Merged here.
+  status        translated into the Klipper objects the component reads
+                (print_stats, virtual_sdcard, display_status, extruder,
+                heater_bed, fan, idle_timeout, webhooks, toolhead,
+                filament_switch_sensor) plus "bambu" (everything the
+                printer reported, for templates) and "bambu_model <key>"
+                (which printer: the harness matches on it); changes are
+                pushed as notify_status_update
+  faults        new HMS codes and print errors -> notify_exception_
+                notification, with Bambu's own texts (protocol.py)
+  files         the job's .gcode.3mf from the SD card (FTPS, 990): its
+                plate's G-code, thumbnail and metadata, as Moonraker's file
+                API would give them
+  history       print jobs, worked out from gcode_state
+
+Read only: nothing is ever sent to the printer but pushall and
+get_version (printer.gcode.script is accepted and dropped)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import time
+import urllib.parse
+from typing import Any, Awaitable, Callable, Dict, List, Optional
+
+from . import protocol as bp
+from .moonraker import moonraker
+
+# The Moonraker connector's error: the Shim catches that one
+RpcError = moonraker().RpcError
+
+log = logging.getLogger(__name__)
+
+Handler = Callable[..., Any]
+PUSHALL_EVERY = 300.        # seconds between full status reports asked for
+QUIET_PUSHALL = 60.         # ask again after this long with nothing heard
+CONNECT_TIMEOUT = 20.
+RECONNECT_MAX = 30.
+# The job file copied for metadata, at most this big
+FILE_MAX = 300 * 1024 * 1024
+
+# Every live client, by printer address: the harness's snapshot() finds
+# its printer's here
+CLIENTS: Dict[str, "BambuClient"] = {}
+
+
+def _merge(into: Dict[str, Any], new: Dict[str, Any]) -> None:
+    for k, v in new.items():
+        if isinstance(v, dict) and isinstance(into.get(k), dict):
+            _merge(into[k], v)
+        else:
+            into[k] = v
+
+
+
+def _external_spool(t: Dict[str, Any], active: bool) -> Dict[str, Any]:
+    """printer.external_spool: the spool on the printer's holder. Grams
+    left only for Bambu's own (RFID) spools: the printer says 100% for any
+    other."""
+    material = str(t.get("tray_type") or "")
+    try:
+        remain = float(t.get("remain"))
+        weight = float(t.get("tray_weight") or 0)
+    except (TypeError, ValueError):
+        remain, weight = -1., 0.
+    grams = round(remain / 100. * weight) if 0 <= remain <= 100 and \
+        weight > 0 and str(t.get("tag_uid") or "").strip("0") else None
+    return {"status": "loaded" if active else "ready" if material
+            else "empty",
+            "material": material,
+            "color": str(t.get("tray_color") or "")[:6],
+            "brand": str(t.get("tray_sub_brands") or ""),
+            "grams": grams, "active": active}
+
+def _num(v: Any, default: float = 0.) -> float:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return default
+
+
+class Job:
+    """One print job, from gcode_state."""
+
+    def __init__(self, n: int, filename: str, now: float) -> None:
+        self.id = "%06X" % n
+        self.filename = filename
+        self.start = now
+        self.end: Optional[float] = None
+        self.status = "in_progress"
+        self.printing_since: Optional[float] = None
+        self.printed = 0.            # seconds in RUNNING, not paused
+        self.meta: Dict[str, Any] = {}
+
+    def print_duration(self, now: float) -> float:
+        extra = now - self.printing_since if self.printing_since else 0.
+        return self.printed + extra
+
+    def record(self, now: float) -> Dict[str, Any]:
+        end = self.end or now
+        return {"job_id": self.id, "filename": self.filename,
+                "status": self.status, "start_time": self.start,
+                "end_time": self.end, "total_duration": end - self.start,
+                "print_duration": self.print_duration(end),
+                "filament_used": 0., "metadata": dict(self.meta),
+                "exists": True}
+
+
+class BambuClient:
+    """One Bambu printer. `url`: bambu://<address>. The serial number
+    comes as `username` and the LAN access code as `password` (the
+    printer's settings keep them there)."""
+
+    # Which connector this is (its diagnostics.py)
+    CONNECTOR = "bambu"
+
+    def __init__(self, url: str, api_key: str = "", session: Any = None,
+                 username: str = "", password: str = "",
+                 agent: str = "") -> None:
+        if "://" not in url:
+            url = "bambu://" + url
+        self.url = url.rstrip("/")
+        self.serial = (username or "").strip().upper()
+        self.code = (password or "").strip()
+        self.api_key = api_key
+        self.agent = agent or "pushraker"
+        self.family, self.model_name = bp.model(self.serial)
+        # MoonrakerClient's interface (the Shim sets and reads these)
+        self.notify: Dict[str, Handler] = {}
+        self.remote: Dict[str, Handler] = {}
+        # Debug logging's recording (pushraker.debuglog): each report from
+        # the printer, as it came (method "mqtt")
+        self.tap: Optional[Callable[[str, Any], None]] = None
+        # The live view (live()): viewers, the latest picture
+        self._viewers = 0
+        self._live_task: Optional[asyncio.Task] = None
+        self._frame = b""
+        self._frame_n = 0
+        self._frame_cond = asyncio.Condition()
+        # The last stage seen (stg_cur), for the end-of-print marker
+        self._stage = -1
+        self.requests: Dict[str, Callable[[Any], Awaitable[Any]]] = {}
+        # No macros on a Bambu: no remote methods
+        self.remote_missing: set = {"pushraker"}
+        self.remote_taken: set = set()
+        self.on_connect: Optional[Callable[[], Awaitable[None]]] = None
+        self.on_disconnect: Optional[Callable[[], Awaitable[None]]] = None
+        self.connected = asyncio.Event()
+        self.last_error = ""
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._mqtt: Any = None
+        self._task: Optional[asyncio.Task] = None
+        self._closing = False
+        # What the printer reported (merged), and when last
+        self.raw: Dict[str, Any] = {}
+        self.version: Dict[str, Any] = {}
+        self._heard = 0.
+        self._full = asyncio.Event()
+        self._sent: Dict[str, Dict[str, Any]] = {}
+        self._subscribed = False
+        self._t0 = time.monotonic()
+        # Jobs (history), newest last
+        self.jobs: List[Job] = []
+        # The menu calibration running (machine_state_manager.main_state)
+        self._cal_state = 9
+        self._job_n = int(time.time()) & 0xFFFFF
+        self._state = ""
+        self._hms_seen: set = set()
+        self._error_seen = 0
+        # The job file's contents, by its name on the SD card
+        self.files: Dict[str, Dict[str, Any]] = {}
+        self._file_tasks: Dict[str, asyncio.Future] = {}
+        self.cache = ""
+
+    # ---- MoonrakerClient's interface ------------------------------------
+
+    @property
+    def host(self) -> str:
+        return urllib.parse.urlsplit(self.url).hostname or ""
+
+    @property
+    def session(self) -> Any:
+        raise RpcError("no HTTP session on a Bambu printer")
+
+    def start(self) -> None:
+        self._loop = asyncio.get_event_loop()
+        CLIENTS[self.host] = self
+        if self._task is None:
+            self._task = asyncio.ensure_future(self._run())
+
+    async def close(self) -> None:
+        self._closing = True
+        if CLIENTS.get(self.host) is self:
+            CLIENTS.pop(self.host, None)
+        self._stop_mqtt()
+        if self._task:
+            self._task.cancel()
+            try:
+                await self._task
+            except BaseException:
+                pass
+
+    async def login(self) -> None:
+        return None
+
+    async def call(self, method: str, params: Optional[Dict[str, Any]] = None,
+                   timeout: float = 30.) -> Any:
+        p = params or {}
+        if method == "printer.info":
+            return {"state": "ready" if self.connected.is_set() else
+                    "startup", "state_message": "Printer is ready",
+                    "hostname": self.model_name, "software_version":
+                    (self.version.get("ota") or ""), "app": "Bambu Lab"}
+        if method == "printer.objects.list":
+            return {"objects": list(self._status().keys())}
+        if method in ("printer.objects.query", "printer.objects.subscribe"):
+            if method.endswith("subscribe"):
+                self._subscribed = True
+            st = self._status()
+            want = p.get("objects") or {}
+            out: Dict[str, Any] = {}
+            for obj, fields in want.items():
+                if obj not in st:
+                    continue
+                if fields:
+                    out[obj] = {f: st[obj][f] for f in fields
+                                if f in st[obj]}
+                else:
+                    out[obj] = dict(st[obj])
+            if method.endswith("subscribe"):
+                self._sent = json.loads(json.dumps(st, default=str))
+            return {"status": out, "eventtime": self._ept()}
+        if method == "printer.gcode.script":
+            # Read only: pushraker's macros don't exist on a Bambu
+            return "ok"
+        if method == "server.config":
+            return {"config": {}}
+        if method == "server.webcams.list":
+            return {"webcams": []}
+        if method == "server.history.list":
+            limit = int(p.get("limit") or 50)
+            now = time.time()
+            jobs = [j.record(now) for j in reversed(self.jobs)][:limit]
+            return {"count": len(jobs), "jobs": jobs}
+        if method == "server.history.get_job":
+            now = time.time()
+            for j in self.jobs:
+                if j.id == p.get("uid"):
+                    return {"job": j.record(now)}
+            raise RpcError("job not found", 404)
+        if method == "server.job_queue.status":
+            return {"queued_jobs": [], "queue_state": "ready"}
+        if method == "server.files.metadata":
+            return await self._metadata(str(p.get("filename") or ""))
+        if method == "machine.proc_stats":
+            return {}
+        if method == "machine.system_info":
+            return {"system_info": {"network": {}}}
+        raise RpcError(f"{method}: not on a Bambu printer", -32601)
+
+    async def http_json(self, method: str, path: str, **kw: Any) -> Any:
+        raise RpcError("no HTTP API on a Bambu printer")
+
+    async def download(self, path: str, dest: str,
+                       limit: int = FILE_MAX) -> bool:
+        """/server/files/gcodes/<name>: the job's G-code (its plate's,
+        from the 3MF), or .thumbs/<name>.png: its thumbnail."""
+        rel = urllib.parse.unquote(path.split("/server/files/gcodes/", 1)[-1])
+        name = rel
+        thumb = False
+        if "/.thumbs/" in "/" + rel:
+            thumb = True
+            name = rel.split(".thumbs/", 1)[1].rsplit(".png", 1)[0]
+            folder = rel.split(".thumbs/", 1)[0]
+            name = folder + name
+        f = await self._file(name)
+        data = (f or {}).get("thumbnail" if thumb else "gcode")
+        if not data or len(data) > limit:
+            return False
+        os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
+        with open(dest + ".part", "wb") as out:
+            out.write(data)
+        os.replace(dest + ".part", dest)
+        return True
+
+    async def upload(self, *a: Any, **k: Any) -> Any:
+        raise RpcError("read only")
+
+    async def delete_file(self, path: str) -> Any:
+        raise RpcError("read only")
+
+    async def fetch(self, path: str) -> Any:
+        return 404, ""
+
+    async def fetch_text(self, path: str) -> Optional[str]:
+        return None
+
+    # ---- the camera (the harness's snapshot()) --------------------------
+
+    def snapshot(self) -> bytes:
+        """Blocking: called in a thread."""
+        return bp.snapshot(self.host, self.code)
+
+    async def live(self) -> Any:
+        """The camera's pictures for pushraker's live view (the Live Camera
+        link's bridge): one connection to the printer however many watch,
+        open only while someone does; each JPEG passed on as it is (no
+        re-encoding)."""
+        self._viewers += 1
+        try:
+            if self._live_task is None or self._live_task.done():
+                self._live_task = asyncio.ensure_future(self._live_run())
+            seen = -1
+            while not self._closing:
+                async with self._frame_cond:
+                    await self._frame_cond.wait_for(
+                        lambda: self._frame_n != seen or self._live_task.done())
+                if self._frame_n == seen:
+                    break           # the camera stopped
+                seen = self._frame_n
+                yield self._frame
+        finally:
+            self._viewers -= 1
+
+    async def _live_run(self) -> None:
+        loop = asyncio.get_event_loop()
+        q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=2)
+
+        def pump() -> None:
+            try:
+                for jpg in bp.frames(self.host, self.code,
+                                     lambda: self._viewers <= 0
+                                     or self._closing):
+                    loop.call_soon_threadsafe(self._put_frame, q, jpg)
+            except Exception as e:
+                log.info("[pushraker] %s camera: %s", self.host, e)
+            loop.call_soon_threadsafe(q.put_nowait, None)
+        fut = loop.run_in_executor(None, pump)
+        while True:
+            jpg = await q.get()
+            if jpg is None:
+                break
+            async with self._frame_cond:
+                self._frame, self._frame_n = jpg, self._frame_n + 1
+                self._frame_cond.notify_all()
+        await fut
+        async with self._frame_cond:
+            self._frame_cond.notify_all()
+
+    @staticmethod
+    def _put_frame(q: Any, jpg: bytes) -> None:
+        if q.full():
+            try:
+                q.get_nowait()          # behind: drop the older picture
+            except Exception:
+                pass
+        q.put_nowait(jpg)
+
+    # ---- MQTT ------------------------------------------------------------
+
+    async def _run(self) -> None:
+        delay = 1.
+        while not self._closing:
+            try:
+                if not self.serial or not self.code:
+                    raise RpcError("the serial number and access code are "
+                                   "needed")
+                await self._connect()
+                delay = 1.
+                await self._watch()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                self.last_error = str(e) or type(e).__name__
+                log.info("[pushraker] %s: %s", self.host, self.last_error)
+            finally:
+                self._stop_mqtt()
+                await self._lost()
+            if self._closing:
+                break
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, RECONNECT_MAX)
+
+    async def _connect(self) -> None:
+        import paho.mqtt.client as mqtt
+        loop = self._loop or asyncio.get_event_loop()
+        up = asyncio.Event()
+        failed: List[str] = []
+        try:
+            c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
+                            client_id=f"{self.agent}-{os.getpid()}")
+        except AttributeError:
+            c = mqtt.Client(client_id=f"{self.agent}-{os.getpid()}")
+        c.username_pw_set(bp.USER, self.code)
+        c.tls_set_context(bp.tls())
+        try:
+            c.connect_timeout = CONNECT_TIMEOUT
+        except Exception:
+            pass
+
+        def on_connect(cl: Any, _u: Any, _f: Any, rc: Any, *_r: Any) -> None:
+            bad = rc.is_failure if hasattr(rc, "is_failure") else rc != 0
+            if bad:
+                failed.append("the printer refused the access code"
+                              if "auth" in str(rc).lower() or
+                              str(rc) in ("4", "5") else f"refused: {rc}")
+                loop.call_soon_threadsafe(up.set)
+                return
+            # Ready once the subscription is in place: a pushall asked
+            # for before that would be answered to no one
+            cl.subscribe(f"device/{self.serial}/report")
+
+        def on_subscribe(*_a: Any) -> None:
+            loop.call_soon_threadsafe(up.set)
+
+        def on_disconnect(_c: Any, _u: Any, *_r: Any) -> None:
+            loop.call_soon_threadsafe(self._dropped.set)
+
+        def on_message(_c: Any, _u: Any, msg: Any) -> None:
+            try:
+                body = json.loads(msg.payload)
+            except Exception:
+                return
+            if self.tap is not None:
+                loop.call_soon_threadsafe(self.tap, "mqtt", body)
+            loop.call_soon_threadsafe(self._report, body)
+
+        self._dropped = asyncio.Event()
+        c.on_connect, c.on_disconnect, c.on_message = \
+            on_connect, on_disconnect, on_message
+        c.on_subscribe = on_subscribe
+        await loop.run_in_executor(None, c.connect, self.host, bp.MQTT_PORT, 30)
+        c.loop_start()
+        self._mqtt = c
+        try:
+            await asyncio.wait_for(up.wait(), CONNECT_TIMEOUT)
+        except asyncio.TimeoutError:
+            raise RpcError("no answer from the printer")
+        if failed:
+            raise RpcError(failed[0])
+        self._full.clear()
+        self._pushall()
+        self._request({"info": {"sequence_id": "1",
+                                "command": "get_version"}})
+        try:
+            await asyncio.wait_for(self._full.wait(), CONNECT_TIMEOUT)
+        except asyncio.TimeoutError:
+            raise RpcError("connected, but the printer sent no status "
+                           "(wrong serial number?)")
+        # The model it names itself (get_version): a moment more, so the
+        # harness is picked by it; the serial's prefix if it doesn't come
+        for _ in range(30):
+            if self.version:
+                break
+            await asyncio.sleep(0.1)
+        # What's already wrong when we connect isn't news: only later ones
+        # are reported
+        self._hms_seen = {(int(_num(h.get("attr"))), int(_num(h.get("code"))))
+                          for h in self.raw.get("hms") or []
+                          if isinstance(h, dict)}
+        self._error_seen = int(_num(self.raw.get("print_error")))
+        self.last_error = ""
+        self.connected.set()
+        self._subscribed = False
+        if self.on_connect:
+            await self.on_connect()
+
+    async def _watch(self) -> None:
+        last_all = time.monotonic()
+        while not self._closing:
+            try:
+                await asyncio.wait_for(self._dropped.wait(), 5.)
+                raise RpcError("the connection dropped")
+            except asyncio.TimeoutError:
+                pass
+            now = time.monotonic()
+            if now - last_all >= PUSHALL_EVERY or \
+                    now - self._heard >= QUIET_PUSHALL:
+                last_all = now
+                self._pushall()
+
+    def _stop_mqtt(self) -> None:
+        c, self._mqtt = self._mqtt, None
+        if c is not None:
+            try:
+                c.loop_stop()
+                c.disconnect()
+            except Exception:
+                pass
+
+    async def _lost(self) -> None:
+        was = self.connected.is_set()
+        self.connected.clear()
+        if was and self.on_disconnect:
+            try:
+                await self.on_disconnect()
+            except Exception:
+                log.exception("[pushraker] on_disconnect")
+
+    def _request(self, payload: Dict[str, Any]) -> None:
+        if self._mqtt is not None:
+            self._mqtt.publish(f"device/{self.serial}/request",
+                               json.dumps(payload))
+
+    def _pushall(self) -> None:
+        self._request({"pushing": {"sequence_id": str(int(time.time())),
+                                   "command": "pushall"}})
+
+    def _report(self, body: Dict[str, Any]) -> None:
+        """One message from the printer (in the event loop)."""
+        self._heard = time.monotonic()
+        info = body.get("info")
+        if isinstance(info, dict) and info.get("command") == "get_version":
+            self.version = {str(m.get("name")): m.get("sw_ver")
+                            for m in info.get("module") or []
+                            if isinstance(m, dict)}
+            # The model as the printer names it (its serial's prefix may
+            # be one this doesn't know)
+            found = bp.model_from_modules(info.get("module"))
+            if found:
+                self.family, self.model_name = found
+        p = body.get("print")
+        if not isinstance(p, dict):
+            return
+        _merge(self.raw, p)
+        if p.get("command") == "push_status" and "gcode_state" in p and \
+                "nozzle_temper" in p:
+            self._full.set()
+        self._track_job()
+        if self.connected.is_set():
+            self._faults(p)
+            if self._subscribed:
+                self._push_changes()
+            self._end_marker()
+
+    def _end_marker(self) -> None:
+        """The slicer's end G-code reached pushraker's line (M1002
+        gcode_claim_action : 199, stage 199) while printing: the print is
+        done, before the printer parks. Reported like Klipper's print-end
+        hook, so the picture is taken now. Once per stage change."""
+        r = self.raw
+        try:
+            stage = int(r.get("stg_cur"))
+        except (TypeError, ValueError):
+            stage = -1
+        was, self._stage = self._stage, stage
+        if stage != bp.END_STAGE or was == bp.END_STAGE or \
+                str(r.get("gcode_state") or "") != "RUNNING":
+            return
+        fn = self.remote.get("pushraker")
+        if fn is not None:
+            self._call(lambda: fn(event="complete"))
+
+    # ---- jobs ------------------------------------------------------------
+
+    def _track_job(self) -> None:
+        r, now = self.raw, time.time()
+        state = str(r.get("gcode_state") or "")
+        if state == self._state:
+            return
+        old, self._state = self._state, state
+        job = self.jobs[-1] if self.jobs else None
+        active = state in ("PREPARE", "SLICING", "RUNNING", "PAUSE")
+        # A calibration from the printer's menu (print_type "system", e.g.
+        # auto_cali_for_user_param.gcode) runs like a print but isn't a
+        # print job: machine_state_manager reports it instead
+        if active and str(r.get("print_type") or "") == "system" and \
+                (job is None or job.status != "in_progress"):
+            return
+        if active and (job is None or job.status != "in_progress"):
+            # (joined mid-job: a job all the same, from now)
+            name = str(r.get("gcode_file") or r.get("subtask_name") or "")
+            name = name.lstrip("/")
+            self._job_n += 1
+            job = Job(self._job_n, name, now)
+            self.jobs = self.jobs[-49:] + [job]
+            if name:
+                self._prefetch(name)
+        if job is None:
+            return
+        if job.printing_since and state != "RUNNING":
+            job.printed += now - job.printing_since
+            job.printing_since = None
+        if state == "RUNNING" and not job.printing_since:
+            job.printing_since = now
+        if job.status == "in_progress" and state in ("FINISH", "FAILED",
+                                                     "IDLE") and old:
+            job.end = now
+            err = int(_num(r.get("print_error")))
+            job.status = "completed" if state == "FINISH" else (
+                "cancelled" if state == "IDLE" or not err or
+                err in bp.CANCEL_ERRORS else "error")
+
+    # ---- faults ----------------------------------------------------------
+
+    def _faults(self, p: Dict[str, Any]) -> None:
+        cb = self.notify.get("notify_exception_notification")
+        if "hms" in p and isinstance(p["hms"], list):
+            now = set()
+            for h in p["hms"]:
+                if not isinstance(h, dict):
+                    continue
+                attr, code = int(_num(h.get("attr"))), int(_num(h.get("code")))
+                key = (attr, code)
+                now.add(key)
+                if key in self._hms_seen or cb is None:
+                    continue
+                sev = (code >> 16) & 0xFFFF
+                text = bp.hms_text(attr, code) or "No description known"
+                self._call(cb, {
+                    "id": attr, "index": 0, "code": code,
+                    "level": 2 if sev in (1, 2) else 1,
+                    "display": bp.hms_code(attr, code), "message": text,
+                    "severity": bp.SEVERITY.get(sev, "")})
+            self._hms_seen = now
+        if "print_error" in p:
+            err = int(_num(p.get("print_error")))
+            if err and err != self._error_seen and cb is not None and \
+                    err not in bp.CANCEL_ERRORS:
+                paused = self.raw.get("gcode_state") in ("PAUSE", "FAILED")
+                self._call(cb, {
+                    "id": err >> 16, "index": 1, "code": err & 0xFFFF,
+                    "level": 2 if paused else 1,
+                    "display": bp.error_code(err),
+                    "message": bp.error_text(err) or "No description known"})
+            self._error_seen = err
+
+    def _call(self, fn: Handler, *args: Any) -> None:
+        try:
+            r = fn(*args)
+            if asyncio.iscoroutine(r):
+                asyncio.ensure_future(r)
+        except Exception:
+            log.exception("[pushraker] %s", getattr(fn, "__name__", fn))
+
+    # ---- Klipper-style status --------------------------------------------
+
+    def _ept(self) -> float:
+        return time.monotonic() - self._t0
+
+    def _status(self) -> Dict[str, Dict[str, Any]]:
+        r = self.raw
+        now = time.time()
+        gs = str(r.get("gcode_state") or "IDLE")
+        job = self.jobs[-1] if self.jobs else None
+        err = int(_num(r.get("print_error")))
+        state = {"RUNNING": "printing", "PREPARE": "printing",
+                 "SLICING": "printing", "PAUSE": "paused",
+                 "FINISH": "complete"}.get(gs, "standby")
+        if gs == "FAILED":
+            state = "cancelled" if not err or err in bp.CANCEL_ERRORS \
+                else "error"
+        if job is None and state in ("complete", "cancelled", "error"):
+            state = "standby"       # nothing this connection saw ended
+        system = str(r.get("print_type") or "") == "system"
+        if system and (job is None or job.status != "in_progress"):
+            state = "standby"       # a calibration, not a print job
+        filename = job.filename if job else ""
+        meta = (self.files.get(filename) or {}).get("meta") or {}
+        pct = _num(r.get("mc_percent")) / 100.
+        stg = int(_num(r.get("stg_cur"), -1))
+        layer = int(_num(r.get("layer_num")))
+        total = int(_num(r.get("total_layer_num")))
+        msg = ""
+        if err and err not in bp.CANCEL_ERRORS and state in ("paused", "error"):
+            msg = bp.error_text(err) or bp.error_code(err)
+        printing = state in ("printing", "paused")
+        ft = _num(meta.get("filament_total"))
+        out: Dict[str, Dict[str, Any]] = {
+            "webhooks": {"state": "ready", "state_message": "Printer is ready"},
+            "print_stats": {
+                "state": state, "filename": filename,
+                "print_duration": round(job.print_duration(now), 1)
+                if job else 0.,
+                "total_duration": round((job.end or now) - job.start, 1)
+                if job else 0.,
+                "filament_used": round(ft * pct, 1) if ft else 0.,
+                "message": msg,
+                "info": {"total_layer": total or None,
+                         "current_layer": layer if total else None}},
+            "virtual_sdcard": {"progress": pct, "is_active": state == "printing",
+                               "file_path": filename, "file_position": 0},
+            "display_status": {"progress": pct, "message": None},
+            "idle_timeout": {"state": "Printing" if printing else "Ready"},
+            "extruder": {"temperature": _num(r.get("nozzle_temper")),
+                         "target": _num(r.get("nozzle_target_temper")),
+                         "power": 0., "can_extrude": True},
+            "heater_bed": {"temperature": _num(r.get("bed_temper")),
+                           "target": _num(r.get("bed_target_temper")),
+                           "power": 0.},
+            "fan": {"speed": round(_num(r.get("cooling_fan_speed")) / 15., 2)},
+            "toolhead": {"estimated_print_time": round(self._ept(), 1),
+                         "homed_axes": "xyz"},
+            "filament_switch_sensor filament": {
+                "filament_detected": int(_num(r.get("hw_switch_state"))) == 1,
+                "enabled": True},
+            "bambu": dict(json.loads(json.dumps(r, default=str)),
+                          stage=bp.STAGES.get(stg, "") if stg not in (-1, 255)
+                          else "", model=self.model_name,
+                          serial=self.serial, firmware=self.version),
+        }
+        out["bambu_model " + (self.family or "unknown")] = {
+            "name": self.model_name}
+        # Calibrations from the printer's menu, as Snapmaker's machine
+        # state: main_state the calibration running (bp.CAL_STAGES; 9
+        # until the first one is known), 0 idle, 7 failed
+        cal = bp.CAL_STAGES.get(stg)
+        if system and gs in ("PREPARE", "SLICING", "RUNNING", "PAUSE"):
+            if cal is not None:
+                self._cal_state = cal
+            main = self._cal_state
+        elif system and gs == "FAILED":
+            main, self._cal_state = 7, 9
+        else:
+            main, self._cal_state = 0, 9
+        out["machine_state_manager"] = {"main_state": main,
+                                        "action_code": 1}
+        # The spool on the printer's own holder, with or without an AMS
+        vt = r.get("vt_tray")
+        if isinstance(vt, dict) and vt:
+            out["external_spool"] = _external_spool(
+                vt, str((r.get("ams") or {}).get("tray_now")) == "254")
+        return out
+
+    def _push_changes(self) -> None:
+        cb = self.notify.get("notify_status_update")
+        if cb is None:
+            return
+        st = json.loads(json.dumps(self._status(), default=str))
+        diff: Dict[str, Dict[str, Any]] = {}
+        for obj, fields in st.items():
+            if obj == "toolhead":
+                continue            # its clock ticks; queried when needed
+            old = self._sent.get(obj) or {}
+            ch = {k: v for k, v in fields.items() if old.get(k) != v}
+            # The durations tick every second: sent with other changes
+            if set(ch) <= {"print_duration", "total_duration"}:
+                continue
+            diff[obj] = ch
+        if not diff:
+            return
+        for obj, ch in diff.items():
+            self._sent.setdefault(obj, {}).update(ch)
+        if "print_stats" in diff:
+            for k in ("print_duration", "total_duration"):
+                diff["print_stats"][k] = st["print_stats"][k]
+        self._call(cb, diff, self._ept())
+
+    # ---- the job's file --------------------------------------------------
+
+    def _prefetch(self, name: str) -> None:
+        if name not in self._file_tasks and name not in self.files:
+            self._file_tasks[name] = asyncio.ensure_future(self._fetch(name))
+
+    async def _file(self, name: str) -> Optional[Dict[str, Any]]:
+        if name in self.files:
+            return self.files[name]
+        self._prefetch(name)
+        try:
+            return await asyncio.shield(self._file_tasks[name])
+        except Exception:
+            return None
+
+    async def _fetch(self, name: str) -> Optional[Dict[str, Any]]:
+        loop = asyncio.get_event_loop()
+        folder = self.cache or os.path.join(
+            os.path.expanduser("~"), ".cache", "pushraker-bambu",
+            self.serial or "printer")
+        os.makedirs(folder, exist_ok=True)
+        dest = os.path.join(folder, "job.3mf")
+        try:
+            where = await loop.run_in_executor(
+                None, bp.download, self.host, self.code, name, dest, FILE_MAX)
+            if where is None:
+                log.info("[pushraker] %s: %s isn't on the SD card", self.host,
+                         name)
+                return None
+            got = await loop.run_in_executor(None, bp.read_3mf, dest, 0)
+            got["path"] = where
+            got["size"] = os.path.getsize(dest)
+            got["modified"] = time.time()
+            self.files = {name: got}       # only the current job's
+            if self._subscribed:
+                self._push_changes()
+            return got
+        except Exception as e:
+            log.info("[pushraker] %s: the job's file %s: %s", self.host,
+                     name, e)
+            return None
+        finally:
+            self._file_tasks.pop(name, None)
+
+    async def _metadata(self, filename: str) -> Dict[str, Any]:
+        f = await self._file(filename)
+        if not f:
+            raise RpcError(f"{filename}: no metadata", 404)
+        meta = dict(f.get("meta") or {})
+        meta.update(filename=filename, size=f.get("size"),
+                    modified=f.get("modified"))
+        png = f.get("thumbnail")
+        if png:
+            w, h = bp.png_size(png)
+            meta["thumbnails"] = [{
+                "width": w, "height": h, "size": len(png),
+                "relative_path": f".thumbs/{os.path.basename(filename)}.png"}]
+        return meta
+
+
+# The interface the standalone host builds printers with
+MoonrakerClient = BambuClient
+__all__ = ["BambuClient", "MoonrakerClient", "RpcError", "CLIENTS"]

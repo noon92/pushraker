@@ -1,0 +1,414 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""Bambu Lab's local network API, the parts that aren't MQTT: TLS, the
+A1/P1 camera (port 6000), the SD card (implicit FTPS, port 990), a sliced
+.gcode.3mf's contents, the printer's model from its serial number, and the
+texts of HMS and print error codes (NOTICE.md).
+
+All blocking: called in threads. Credentials are always the printer's
+serial number and its LAN access code (user "bblp")."""
+
+from __future__ import annotations
+
+import ftplib
+import gzip
+import json
+import os
+import re
+import socket
+import ssl
+import struct
+import zipfile
+from typing import Any, Dict, Optional, Tuple
+
+MQTT_PORT = 8883
+FTPS_PORT = 990
+CAMERA_PORT = 6000
+USER = "bblp"
+
+# Models by the first three characters of the serial number (as printed
+# on the printer and in Bambu Studio's device list)
+MODELS: Dict[str, Tuple[str, str]] = {
+    "030": ("a1_mini", "Bambu Lab A1 mini"),
+    "039": ("a1", "Bambu Lab A1"),
+    "01S": ("p1p", "Bambu Lab P1P"),
+    "01P": ("p1s", "Bambu Lab P1S"),
+    "00M": ("x1c", "Bambu Lab X1 Carbon"),
+    "00W": ("x1", "Bambu Lab X1"),
+    "03W": ("x1e", "Bambu Lab X1E"),
+    "094": ("h2d", "Bambu Lab H2D"),
+    "093": ("h2s", "Bambu Lab H2S"),
+    "22E": ("p2s", "Bambu Lab P2S"),
+}
+
+# print.stg_cur: what the printer is doing (ha-bambulab's
+# CURRENT_STAGE_IDS, Bambu's own G-code sets them: M1002
+# gcode_claim_action). 255 and -1: nothing.
+STAGES: Dict[int, str] = {
+    0: "Printing", 1: "Auto bed leveling", 2: "Heatbed preheating",
+    3: "Vibration compensation", 4: "Changing filament", 5: "M400 pause",
+    6: "Paused: filament runout", 7: "Heating hotend",
+    8: "Calibrating extrusion", 9: "Scanning bed surface",
+    10: "Inspecting first layer", 11: "Identifying build plate type",
+    12: "Calibrating Micro Lidar", 13: "Homing toolhead",
+    14: "Cleaning nozzle tip", 15: "Checking extruder temperature",
+    16: "Paused by the user", 17: "Paused: front cover falling",
+    18: "Calibrating Micro Lidar", 19: "Calibrating extrusion flow",
+    20: "Paused: nozzle temperature malfunction",
+    21: "Paused: heatbed temperature malfunction",
+    22: "Unloading filament", 23: "Paused: skipped step",
+    24: "Loading filament", 25: "Calibrating motor noise",
+    26: "Paused: AMS lost", 27: "Paused: heatbreak fan speed low",
+    28: "Paused: chamber temperature control error",
+    29: "Cooling chamber", 30: "Paused by G-code",
+    31: "Motor noise showoff",
+    32: "Paused: nozzle filament covered detected",
+    33: "Paused: cutter error", 34: "Paused: first layer error",
+    35: "Paused: nozzle clog", 49: "Heating chamber",
+    50: "Cooling heatbed", 51: "Printing calibration lines",
+    52: "Checking material", 54: "Waiting for heatbed temperature",
+    55: "Checking material position", 64: "Preparing hotend",
+}
+# Stages that are a pause for a reason other than the user's
+# The end-of-print marker users add to the slicer's machine end G-code,
+# before the park: M1002 gcode_claim_action : 199 (a stage number Bambu
+# doesn't use)
+END_STAGE = 199
+END_GCODE = "M1002 gcode_claim_action : 199 ; pushraker: print done"
+PAUSE_STAGES = {6, 17, 20, 21, 23, 26, 27, 28, 30, 32, 33, 34, 35}
+RUNOUT_STAGES = {6}
+# print_error codes that only say the job was cancelled
+CANCEL_ERRORS = {0x0300400C, 0x0500400E}
+# HMS severity (the top 16 bits of an HMS code)
+SEVERITY = {1: "fatal", 2: "serious", 3: "common", 4: "info"}
+
+# A calibration from the printer's menu, named by the stages it runs
+# (machine_state_manager.main_state, see BambuPrinter.calibrations)
+CAL_STAGES = {1: 1, 9: 1, 3: 2, 25: 3}
+
+
+# The model by the code the printer gives in get_version (its modules'
+# project_name: the A1 mini says N1), more certain than a serial prefix.
+# From ha-bambulab and Bambuddy; N1 checked on an A1 mini
+PROJECTS: Dict[str, Tuple[str, str]] = {
+    "N1": ("a1_mini", "Bambu Lab A1 mini"),
+    "N2S": ("a1", "Bambu Lab A1"),
+    "N9": ("a2l", "Bambu Lab A2L"),
+    "C11": ("p1p", "Bambu Lab P1P"),
+    "C12": ("p1s", "Bambu Lab P1S"),
+    "N10": ("h3c", "Bambu Lab H3C"),
+    "N11": ("p3c", "Bambu Lab P3C"),
+}
+# Or the name some firmware gives (product_name of the ota module)
+PRODUCTS: Dict[str, Tuple[str, str]] = {
+    "Bambu Lab " + n: (k, "Bambu Lab " + n) for k, n in (
+        ("a1", "A1"), ("a1_mini", "A1 mini"), ("a2l", "A2L"),
+        ("p1p", "P1P"), ("p1s", "P1S"), ("p2s", "P2S"), ("p3c", "P3C"),
+        ("h2c", "H2C"), ("h3c", "H3C"), ("h2d", "H2D"),
+        ("h2d_pro", "H2D Pro"), ("h2s", "H2S"), ("x2d", "X2D"),
+        ("x1e", "X1E"), ("x1c", "X1 Carbon"), ("x1", "X1"))}
+
+
+def model(serial: str) -> Tuple[str, str]:
+    """(family key, name) from a serial number; ("", "Bambu Lab printer")
+    when the prefix isn't known."""
+    return MODELS.get(serial[:3].upper(), ("", "Bambu Lab printer"))
+
+
+def model_from_modules(modules: Any) -> Optional[Tuple[str, str]]:
+    """(family key, name) from get_version's modules, or None."""
+    for m in modules or []:
+        if not isinstance(m, dict):
+            continue
+        name = str(m.get("product_name") or "").strip()
+        if name in PRODUCTS:
+            return PRODUCTS[name]
+    for m in modules or []:
+        if isinstance(m, dict) and m.get("name") in ("ota", "esp32"):
+            code = str(m.get("project_name") or "").strip()
+            if code in PROJECTS:
+                return PROJECTS[code]
+    return None
+
+
+def tls() -> ssl.SSLContext:
+    """The printer's own certificate (Bambu's CA, CN = its serial) isn't
+    checked: on the LAN, the access code is the protection. TLS 1.2: its
+    first message fits in one packet (a TLS 1.3 hello with a post-quantum
+    key share gets dropped by some VPN tunnels)."""
+    c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    c.check_hostname = False
+    c.verify_mode = ssl.CERT_NONE
+    c.maximum_version = ssl.TLSVersion.TLSv1_2
+    return c
+
+
+# ---- error texts ----------------------------------------------------------
+
+_TEXTS: Optional[Dict[str, Dict[str, Any]]] = None
+
+
+def _texts() -> Dict[str, Dict[str, Any]]:
+    global _TEXTS
+    if _TEXTS is None:
+        try:
+            with gzip.open(os.path.join(os.path.dirname(__file__),
+                                        "hms_en.json.gz")) as f:
+                _TEXTS = json.load(f)
+        except Exception:
+            _TEXTS = {}
+    return _TEXTS
+
+
+def _text(kind: str, code: str) -> str:
+    v = (_texts().get(kind) or {}).get(code.upper())
+    if isinstance(v, dict):
+        # {text: [models it applies to]}: the first is fine for us
+        for t in v:
+            return str(t).strip()
+    if isinstance(v, str):
+        return v.strip()
+    return ""
+
+
+def hms_code(attr: int, code: int) -> str:
+    """HMS_0300_0100_0001_0007, as Bambu writes it."""
+    full = "%08X%08X" % (attr & 0xFFFFFFFF, code & 0xFFFFFFFF)
+    return "HMS_" + "_".join(full[i:i + 4] for i in range(0, 16, 4))
+
+
+def hms_text(attr: int, code: int) -> str:
+    return _text("device_hms", "%08X%08X" % (attr & 0xFFFFFFFF,
+                                             code & 0xFFFFFFFF))
+
+
+def error_code(err: int) -> str:
+    """0300_400C, as the printer's screen writes a print_error."""
+    h = "%08X" % (err & 0xFFFFFFFF)
+    return h[:4] + "_" + h[4:]
+
+
+def error_text(err: int) -> str:
+    return _text("device_error", "%08X" % (err & 0xFFFFFFFF))
+
+
+def wiki_url(code: str) -> str:
+    """Bambu's wiki page for an HMS code (HMS_0300_...)."""
+    return "https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/" + \
+        code.replace("HMS_", "").lower()
+
+
+# ---- camera ---------------------------------------------------------------
+
+def _read(s: ssl.SSLSocket, n: int) -> bytes:
+    buf = b""
+    while len(buf) < n:
+        chunk = s.recv(n - len(buf))
+        if not chunk:
+            raise ConnectionError("the camera closed the connection")
+        buf += chunk
+    return buf
+
+
+def snapshot(host: str, code: str, timeout: float = 15.) -> bytes:
+    """One JPEG from the A1/P1 camera stream (port 6000). Raises with the
+    reason when there's none."""
+    login = struct.pack("<IIII", 0x40, 0x3000, 0, 0) + \
+        USER.encode().ljust(32, b"\0") + code.encode().ljust(32, b"\0")
+    with socket.create_connection((host, CAMERA_PORT), timeout=timeout) as raw:
+        with tls().wrap_socket(raw, server_hostname=host) as s:
+            s.sendall(login)
+            for _ in range(5):
+                size = struct.unpack("<I", _read(s, 16)[:4])[0]
+                if not 0 < size < 16 * 1024 * 1024:
+                    raise ValueError(f"not a camera stream (frame of {size} bytes)")
+                jpg = _read(s, size)
+                if jpg[:2] == b"\xff\xd8" and jpg[-2:] == b"\xff\xd9":
+                    return jpg
+    raise ValueError("no complete picture from the camera")
+
+
+def frames(host: str, code: str, stop: Any, timeout: float = 15.) -> Any:
+    """The camera's pictures as they come (port 6000: a JPEG at a time,
+    about one a second on an A1 mini), until stop() is true. Blocking: in
+    a thread. Raises with the reason when the camera can't be read."""
+    login = struct.pack("<IIII", 0x40, 0x3000, 0, 0) + \
+        USER.encode().ljust(32, b"\0") + code.encode().ljust(32, b"\0")
+    with socket.create_connection((host, CAMERA_PORT), timeout=timeout) as raw:
+        with tls().wrap_socket(raw, server_hostname=host) as s:
+            s.sendall(login)
+            while not stop():
+                size = struct.unpack("<I", _read(s, 16)[:4])[0]
+                if not 0 < size < 16 * 1024 * 1024:
+                    raise ValueError(f"not a camera stream (frame of {size} bytes)")
+                jpg = _read(s, size)
+                if jpg[:2] == b"\xff\xd8" and jpg[-2:] == b"\xff\xd9":
+                    yield jpg
+
+
+# ---- SD card (implicit FTPS) ------------------------------------------------
+
+class _FTPS(ftplib.FTP_TLS):
+    """Implicit FTPS: TLS from the first byte, and on the data connections
+    reusing the control connection's session (the printer requires it)."""
+
+    def __init__(self, *a: Any, **k: Any) -> None:
+        super().__init__(*a, **k)
+        self._sock: Any = None
+
+    @property
+    def sock(self) -> Any:
+        return self._sock
+
+    @sock.setter
+    def sock(self, value: Any) -> None:
+        if value is not None and not isinstance(value, ssl.SSLSocket):
+            value = self.context.wrap_socket(value)
+        self._sock = value
+
+    def ntransfercmd(self, cmd: str, rest: Any = None) -> Any:
+        conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
+        conn = self.context.wrap_socket(conn, session=self.sock.session)
+        return conn, size
+
+
+def ftps(host: str, code: str, timeout: float = 30.) -> _FTPS:
+    f = _FTPS(context=tls(), timeout=timeout)
+    f.connect(host, FTPS_PORT)
+    f.login(USER, code)
+    f.prot_p()
+    return f
+
+
+def find_file(f: _FTPS, name: str) -> Optional[str]:
+    """Where a job's file is on the SD card: as given, at the top, in
+    /cache or /model."""
+    if not name:
+        return None
+    base = name.rsplit("/", 1)[-1]
+    tries = [name if name.startswith("/") else "/" + name]
+    tries += [f"{d}/{base}" for d in ("", "/cache", "/model")]
+    for path in dict.fromkeys(tries):
+        try:
+            f.size(path)
+            return path
+        except Exception:
+            continue
+    return None
+
+
+def download(host: str, code: str, name: str, dest: str,
+             limit: int) -> Optional[str]:
+    """A job's file from the SD card to `dest` (at most `limit` bytes);
+    the path it had there, or None when it isn't there."""
+    f = ftps(host, code)
+    try:
+        path = find_file(f, name)
+        if path is None:
+            return None
+        part = dest + ".part"
+        got = [0]
+        with open(part, "wb") as out:
+            def write(b: bytes) -> None:
+                got[0] += len(b)
+                if got[0] > limit:
+                    raise ValueError("file too large")
+                out.write(b)
+            f.retrbinary("RETR " + path, write)
+        os.replace(part, dest)
+        return path
+    finally:
+        try:
+            f.quit()
+        except Exception:
+            pass
+
+
+# ---- a sliced .gcode.3mf -------------------------------------------------
+
+def _meta_values(xml: str, tag: str) -> Dict[str, str]:
+    return dict(re.findall(r'<%s key="([^"]+)" value="([^"]*)"' % tag, xml))
+
+
+def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
+    """What pushraker needs from a sliced 3MF: its plate's G-code (bytes),
+    thumbnail (PNG bytes), Moonraker-style metadata, and object names.
+    `plate`: 1-based; 0 = the first plate that has G-code."""
+    out: Dict[str, Any] = {"gcode": None, "thumbnail": None, "meta": {},
+                           "objects": [], "plate": plate}
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        if not plate:
+            gc = sorted(n for n in names
+                        if re.fullmatch(r"Metadata/plate_\d+\.gcode", n))
+            plate = int(re.search(r"\d+", gc[0]).group()) if gc else 1
+        out["plate"] = plate
+        g = f"Metadata/plate_{plate}.gcode"
+        if g in names:
+            out["gcode"] = z.read(g)
+        for t in (f"Metadata/plate_{plate}.png",
+                  f"Metadata/plate_no_light_{plate}.png"):
+            if t in names:
+                out["thumbnail"] = z.read(t)
+                break
+        meta: Dict[str, Any] = {}
+        if "Metadata/slice_info.config" in names:
+            xml = z.read("Metadata/slice_info.config").decode("utf-8",
+                                                              "replace")
+            # The plate's own block
+            blocks = re.findall(r"<plate>(.*?)</plate>", xml, re.S)
+            blk = ""
+            for b in blocks:
+                if _meta_values(b, "metadata").get("index") == str(plate):
+                    blk = b
+                    break
+            blk = blk or (blocks[0] if blocks else xml)
+            v = _meta_values(blk, "metadata")
+            try:
+                meta["estimated_time"] = float(v.get("prediction") or 0) or None
+            except ValueError:
+                pass
+            try:
+                meta["filament_weight_total"] = float(v.get("weight") or 0) or None
+            except ValueError:
+                pass
+            used_m = 0.
+            fils = []
+            for attrs in re.findall(r"<filament ([^>]*)/>", blk):
+                a = dict(re.findall(r'(\w+)="([^"]*)"', attrs))
+                try:
+                    used_m += float(a.get("used_m") or 0)
+                except ValueError:
+                    pass
+                fils.append(a)
+            if used_m:
+                meta["filament_total"] = round(used_m * 1000., 1)
+            if fils:
+                meta["filament_type"] = ";".join(a.get("type", "")
+                                                 for a in fils)
+                meta["filament_colors"] = [a.get("color", "") for a in fils]
+            out["objects"] = re.findall(r'<object [^>]*name="([^"]*)"', blk)
+            out["filaments"] = fils
+        head = (out["gcode"] or b"")[:4096].decode("utf-8", "replace")
+        m = re.search(r"generated by (\S+) (\S+)", head)
+        if m:
+            meta["slicer"], meta["slicer_version"] = m.group(1), m.group(2)
+        m = re.search(r"total layer number: (\d+)", head)
+        if m:
+            meta["layer_count"] = int(m.group(1))
+        m = re.search(r"max_z_height: ([\d.]+)", head)
+        if m:
+            meta["object_height"] = float(m.group(1))
+        out["meta"] = meta
+    return out
+
+
+def png_size(png: bytes) -> Tuple[int, int]:
+    if png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) >= 24:
+        return struct.unpack(">II", png[16:24])
+    return 0, 0
+
+
+

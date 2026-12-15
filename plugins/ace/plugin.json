@@ -1,0 +1,13 @@
+{
+  "id": "ace",
+  "name": "multiACE",
+  "version": "1.0.0",
+  "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
+  "match": {
+    "objects_all": [
+      "ace"
+    ]
+  },
+  "url": "https://github.com/multiace/multiace",
+  "docs": "plugins.md#multiace"
+}
