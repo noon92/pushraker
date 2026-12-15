@@ -2500,7 +2500,7 @@ def email_url(s: Dict[str, Any], inline: bool = True) -> str:
     # HTML card (pushraker.email_html) with the image inline; Apprise adds
     # a plain-text version
     params = {"from": s["email_from"], "to": ",".join(recipients(s)),
-              "name": s["name"], "format": "html",
+              "name": "pushraker", "format": "html",
               "inline": "yes" if inline else "no"}
     if s["email_security"] != "none":
         params["mode"] = s["email_security"]
