@@ -144,6 +144,31 @@ def run_scrub_tests():
     kept("words after Basic aren't a credential", "BASIC VARIABLES")
     kept("key = value across lines isn't joined",
          "serial_number:\n  hardware_desc: QIDI")
+    # Progress, as it goes (the page's Anonymizing bar)
+    seen = []
+    big = "line from 192.168.0.5 at 12:00\n" * 20000
+    out = S.scrub_text(big, (), seen.append)
+    check("progress: rising, ending at the whole length",
+          seen and seen == sorted(seen) and seen[-1] == len(big)
+          and len(seen) > 2 and "192.168" not in out, seen[-3:])
+    # The Klipper diagnostics' package: anonymizing reports up to 99 as it
+    # goes (100 comes from collect when the file is made)
+    import importlib.util
+    import tempfile
+    spec = importlib.util.spec_from_file_location(
+        "mr_diag", os.path.join(HERE, "..", "harnesses", "moonraker",
+                                "diagnostics.py"))
+    diag = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(diag)
+    with tempfile.TemporaryDirectory() as d:
+        log = os.path.join(d, "klippy.log")
+        with open(log, "w") as f:
+            f.write("Sent to 10.0.0.7\n" * 30000)
+        said = []
+        diag._zip({"/server/info": {"x": 1}}, [("klippy.log", log)], [], None,
+                  "api", {}, [], "now", "test", "P", said.append)
+    check("Klipper diagnostics: anonymizing progress rises to 99",
+          said and said == sorted(said) and said[-1] == 99, said[-3:])
     return _failures
 
 

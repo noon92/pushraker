@@ -1268,8 +1268,10 @@ class PushNotifications:
         self._hooks_warned = False
         # Mainsail's sidebar link as last applied (None: not yet)
         self._sidebar_want: Optional[bool] = None
-        # Download diagnostics: how far along (0 to 100)
+        # Download diagnostics: how far along (0 to 100) and the stage
+        # ("gathering", then "anonymizing")
         self._diag_percent = 0
+        self._diag_stage = "gathering"
         # Standalone: this printer's page on the machine pushraker runs on,
         # for the sidebar link (set by the host; "" until the pushraker
         # address is set)
@@ -2576,7 +2578,8 @@ class PushNotifications:
         page to download. Never sent anywhere by pushraker."""
         if web_request.get_args().get("action") == "progress":
             # How far along a download in progress is (the page's bar)
-            return {"percent": self._diag_percent}
+            return {"percent": self._diag_percent,
+                    "stage": self._diag_stage}
         client = getattr(self.server, "client", None)
         # The connector this printer is reached through (Bambu Lab's has
         # its own diagnostics)
@@ -2603,9 +2606,11 @@ class PushNotifications:
             "settings": cfgmod.backup(s, __version__, "")["settings"]
             if s else None}
         self._diag_percent = 0
+        self._diag_stage = "gathering"
 
-        def progress(pct: int) -> None:
+        def progress(pct: int, stage: str = "gathering") -> None:
             self._diag_percent = pct
+            self._diag_stage = stage
         try:
             name, data = await diag.collect(
                 client, extra, __version__, self.name,

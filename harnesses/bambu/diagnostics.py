@@ -58,12 +58,13 @@ CHANGE_LINE = re.compile(
 
 
 
-def _scrub(text: str, serial: str, literals: List[str] = ()) -> str:
+def _scrub(text: str, serial: str, literals: List[str] = (),
+           moved: Optional[Callable[[int], None]] = None) -> str:
     """Everything private out (pushraker.scrub); the serial keeps its
     first three characters, the model."""
     if serial:
         text = text.replace(serial, serial[:3] + "<serial>")
-    return scrub_text(text, literals)
+    return scrub_text(text, literals, moved)
 
 
 def _no_ips(x: Any) -> Any:
@@ -134,7 +135,9 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
     """(file name, the .zip), like the Moonraker connector's collect().
     `client`: the BambuClient."""
     notes: List[str] = []
-    say = progress or (lambda _p: None)
+    def say(pct: int, stage: str = "gathering") -> None:
+        if progress:
+            progress(int(pct), stage)
     say(2)
     # Live messages for RECORD seconds, from a full status on
     msgs: List[Dict[str, Any]] = []
@@ -206,27 +209,33 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
         x for x in (getattr(client, "code", ""),
                     getattr(client, "access_code", "")) if x and len(x) >= 4]
 
+    texts = {
+        "README.txt": __doc__.split("\n", 2)[2].strip() + "\n\n"
+        + (("Notes:\n" + "\n".join(notes) + "\n") if notes else "")
+        + f"\npushraker {version}, {datetime.datetime.now():%Y-%m-%d %H:%M}\n",
+        "pushraker.json": json.dumps(extra, indent=1, default=str),
+        "state.json": json.dumps(_no_ips(state), indent=1, default=str),
+        "mqtt.jsonl": "\n".join(json.dumps(_no_ips(m), default=str)
+                                for m in msgs) + "\n",
+        "sdcard.txt": sd, "ports.txt": ports, "announce.txt": announce}
+    texts.update(files)
+    total = max(1, sum(len(t) for t in texts.values()))
+    say(100)
+
     def build() -> bytes:
         buf = io.BytesIO()
+        done = [0]
+
+        def moved(n: int) -> None:
+            say(min(99, int(100 * (done[0] + n) / total)), "anonymizing")
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            def put(n: str, text: str) -> None:
-                z.writestr(n, _scrub(text, serial, literals))
-            put("README.txt", __doc__.split("\n", 2)[2].strip() + "\n\n"
-                + (("Notes:\n" + "\n".join(notes) + "\n") if notes else "")
-                + f"\npushraker {version}, {datetime.datetime.now():%Y-%m-%d %H:%M}\n")
-            put("pushraker.json", json.dumps(extra, indent=1, default=str))
-            put("state.json", json.dumps(_no_ips(state), indent=1,
-                                         default=str))
-            put("mqtt.jsonl", "\n".join(
-                json.dumps(_no_ips(m), default=str) for m in msgs) + "\n")
-            put("sdcard.txt", sd)
-            put("ports.txt", ports)
-            put("announce.txt", announce)
-            for n, t in files.items():
-                put(n, t)
+            for n, t in texts.items():
+                z.writestr(n, _scrub(t, serial, literals, moved))
+                done[0] += len(t)
         return buf.getvalue()
+    say(0, "anonymizing")
     data = await run_in_thread(build)
-    say(100)
+    say(100, "anonymizing")
     safe = re.sub(r"[^A-Za-z0-9_-]+", "-", printer).strip("-") or "printer"
     return (f"pushraker-diagnostics-{safe}-"
             f"{datetime.datetime.now():%Y%m%d-%H%M}.zip", data)

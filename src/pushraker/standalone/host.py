@@ -979,7 +979,10 @@ class Host:
         import io
         import zipfile
         printers = list(self.printers.values())
-        prog: Dict[str, int] = {"done": 0, "total": 100}
+        # Overall percent across the printers, and the current printer's
+        # stage ("gathering", then "anonymizing")
+        prog: Dict[str, Any] = {"done": 0, "total": 100,
+                                "stage": "gathering"}
 
         async def run(say: Any) -> Any:
             buf = io.BytesIO()
@@ -1005,6 +1008,7 @@ class Host:
                              "connector": p.conf.get("connector") or
                              p.conf.get("connection") or CONNECTOR}
                     say(f"{name}: gathering…")
+                    prog.update(printer=name, stage="gathering", percent=0)
                     ep = p.shim.endpoints.get("/server/pushraker/diagnostics")
                     if ep is None:
                         entry["error"] = "not running"
@@ -1019,9 +1023,17 @@ class Host:
                                 r = await handler(Request(
                                     "POST", {"action": "progress"}))
                                 pct = int(r.get("percent") or 0)
+                                stage = str(r.get("stage") or "gathering")
                             except Exception:
-                                pct = 0
-                            prog["done"] = int((i + pct / 100.) * 100
+                                pct, stage = 0, "gathering"
+                            # Each printer: gathering is its first half,
+                            # anonymizing its second
+                            part = pct / 200. + (
+                                .5 if stage == "anonymizing" else 0.)
+                            prog["stage"] = stage
+                            prog["percent"] = pct
+                            prog["printer"] = name
+                            prog["done"] = int((i + part) * 100
                                                / max(1, len(printers)))
                     w = asyncio.ensure_future(watch())
                     try:

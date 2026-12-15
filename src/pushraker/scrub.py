@@ -38,7 +38,7 @@ names, macro comments). The download says so."""
 from __future__ import annotations
 
 import re
-from typing import Iterable, List
+from typing import Callable, Iterable, List, Optional
 
 REMOVED = "<removed>"
 
@@ -94,6 +94,26 @@ KV_SECRET = re.compile(r"(?im)^([ \t]*(?:[#;]+[ \t]*)?" + _SECRET_NAME +
 # name=value in a URL, or loose in a log line (" key=abc")
 QUERY_SECRET = re.compile(r"(?im)((?:^|[?&;\s,(])" + _SECRET_NAME +
                           r"=)[^&\s\"'#,)]+")
+# The same three, fast: a plain pattern finds every name and value, and
+# the name is checked against the secret words in Python
+_WORDSET = set(_SECRET_WORDS[3:-1].split("|"))
+_JSON_PAIR = re.compile(r'("([A-Za-z0-9_.-]+)"\s*:\s*)'
+                        r'("(?:[^"\\]|\\.)*"|-?\d[\d.]*)')
+_KV_PAIR = re.compile(r"(?m)^([ \t]*(?:[#;]+[ \t]*)?([A-Za-z0-9_.-]+)"
+                      r"[ \t]*[:=][ \t]*)(\S.*)$")
+_QUERY_PAIR = re.compile(r"(?m)((?:^|[?&;\s,(])([A-Za-z0-9_.-]+)=)"
+                         r"[^&\s\"'#,)]+")
+
+
+def _secret_name(name: str) -> bool:
+    """A name with one of the secret words as a whole part of it."""
+    parts = re.split(r"[_.-]", name.lower())
+    if not all(parts):
+        return False
+    # Whole parts, or a run of them joined by "_" ("chat_id", "api_key")
+    return any("_".join(parts[i:j]) in _WORDSET
+               for i in range(len(parts))
+               for j in range(i + 1, min(len(parts), i + 3) + 1))
 # Notification addresses Apprise uses: everything after the scheme
 NOTIFY_URL = re.compile(r"(?i)\b(ntfys?|gotifys?|pover|tgram|discord|"
                         r"mailtos?|jsons?|xmls?|forms?|pushover|telegram|"
@@ -219,36 +239,79 @@ def _host(m: "re.Match[str]") -> str:
     return m.group(1) + "<host>"
 
 
-def scrub_text(text: str, literals: Iterable[str] = ()) -> str:
-    """Everything that looks private out of a piece of text."""
-    if not text:
-        return text
-    for lit in sorted({str(x) for x in literals if x and len(str(x)) >= 3},
-                      key=len, reverse=True):
-        text = text.replace(lit, REMOVED)
-    text = NOTIFY_URL.sub(lambda m: m.group(1) + "://" + REMOVED, text)
-    text = DISCORD_HOOK.sub(r"\1" + REMOVED, text)
-    text = URL_CRED.sub(r"\1" + REMOVED + "@", text)
-    text = AUTH_HEADER.sub(r"\1" + REMOVED, text)
-    text = BEARER.sub(lambda m: (m.group(1) or m.group(3)) +
-                      (m.group(2) or m.group(4)) + REMOVED, text)
-    text = JWT.sub(REMOVED, text)
-    text = BLOB.sub("<blob>", text)
+# A rule is only run on a part of the text that could hold a match: most
+# of a log has no "@", no "://" and no secret names, so most rules skip it
+# (several times faster on large logs)
+_PART = 64 * 1024
+_SECRET_WORD = re.compile(r"(?<![a-z0-9])" + _SECRET_WORDS + r"(?![a-z0-9])")
+# Four hex pairs in a row (a MAC has six): not a time ("12:34:56")
+_HEXPAIR = re.compile(r"[0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}[:-]"
+                      r"[0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}")
+# A run of base64 characters long enough to be a blob
+_B64RUN = re.compile(r"[A-Za-z0-9+/]{60,}={0,2}")
+_IP6ISH = re.compile(r"(?i)[0-9a-f]{0,4}:[0-9a-f]{0,4}:")
+
+
+def _parts(text: str) -> List[str]:
+    """The text in pieces of about _PART characters, cut at line ends."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        j = text.find("\n", min(n, i + _PART))
+        j = n if j < 0 else j + 1
+        out.append(text[i:j])
+        i = j
+    return out
+
+
+def _scrub_part(text: str) -> str:
+    low = text.lower()
+    url = "://" in text
+    if url:
+        text = NOTIFY_URL.sub(lambda m: m.group(1) + "://" + REMOVED, text)
+        text = DISCORD_HOOK.sub(r"\1" + REMOVED, text)
+        text = URL_CRED.sub(r"\1" + REMOVED + "@", text)
+    if "authorization" in low or "api-key" in low or "cookie" in low:
+        text = AUTH_HEADER.sub(r"\1" + REMOVED, text)
+    if "bearer" in low or "basic" in low or "token" in low:
+        text = BEARER.sub(lambda m: (m.group(1) or m.group(3)) +
+                          (m.group(2) or m.group(4)) + REMOVED, text)
+    if "eyJ" in text:
+        text = JWT.sub(REMOVED, text)
+    if "+" in text or "/" in text:
+        text = _B64RUN.sub(lambda m: "<blob>" if (
+            "+" in m.group(0) or "/" in m.group(0)) and any(
+            c.isdigit() for c in m.group(0)) else m.group(0), text)
     text = TELEGRAM_TOKEN.sub(REMOVED, text)
-    text = JSON_SECRET.sub(r'\1"' + REMOVED + '"', text)
-    text = KV_SECRET.sub(lambda m: m.group(1) + REMOVED, text)
-    text = QUERY_SECRET.sub(r"\1" + REMOVED, text)
-    text = EMAIL.sub("<email>", text)
-    text = URL_HOST.sub(_host, text)
-    text = UUID.sub("<uuid>", text)
-    text = SERIAL_PATH.sub(r"\1<id>", text)
-    text = MAC.sub("<mac>", text)
-    text = HEX_ID.sub("<id>", text)
-    text = IPV6.sub("<ip>", text)
-    text = IPV4.sub(lambda m: m.group(0) if m.group(0) in (
-        "127.0.0.1", "0.0.0.0") else "<ip>", text)
-    text = HOME_USER.sub(lambda m: m.group(0) if m.group(2).lower()
-                         in GENERIC_USERS else m.group(1) + "<user>", text)
+    if _SECRET_WORD.search(low):
+        if '"' in text:
+            text = _JSON_PAIR.sub(lambda m: m.group(1) + '"' + REMOVED + '"'
+                                  if _secret_name(m.group(2))
+                                  else m.group(0), text)
+        text = _KV_PAIR.sub(lambda m: m.group(1) + REMOVED
+                            if _secret_name(m.group(2)) else m.group(0), text)
+        if "=" in text:
+            text = _QUERY_PAIR.sub(lambda m: m.group(1) + REMOVED
+                                   if _secret_name(m.group(2))
+                                   else m.group(0), text)
+    if "@" in text:
+        text = EMAIL.sub("<email>", text)
+    if url:
+        text = URL_HOST.sub(_host, text)
+    if "-" in text:
+        text = UUID.sub("<uuid>", text)
+    if "/dev/serial/" in text:
+        text = SERIAL_PATH.sub(r"\1<id>", text)
+    if _HEXPAIR.search(text):
+        text = MAC.sub("<mac>", text)
+        text = HEX_ID.sub("<id>", text)
+    if "::" in text or _IP6ISH.search(text):
+        text = IPV6.sub("<ip>", text)
+    if "." in text:
+        text = IPV4.sub(lambda m: m.group(0) if m.group(0) in (
+            "127.0.0.1", "0.0.0.0") else "<ip>", text)
+    if "/home/" in text or "Users" in text:
+        text = HOME_USER.sub(lambda m: m.group(0) if m.group(2).lower()
+                             in GENERIC_USERS else m.group(1) + "<user>", text)
     text = IBAN.sub("<iban>", text)
     text = CARD.sub(lambda m: "<card>" if looks_like_card(m.group(1))
                     else m.group(0), text)
@@ -257,6 +320,24 @@ def scrub_text(text: str, literals: Iterable[str] = ()) -> str:
     text = LONG_TOKEN.sub(lambda m: REMOVED if _token_like(m.group(0))
                           else m.group(0), text)
     return text
+
+
+def scrub_text(text: str, literals: Iterable[str] = (),
+               progress: Optional[Callable[[int], None]] = None) -> str:
+    """Everything that looks private out of a piece of text. `progress`:
+    called with how many characters are done, as it goes."""
+    if not text:
+        return text
+    for lit in sorted({str(x) for x in literals if x and len(str(x)) >= 3},
+                      key=len, reverse=True):
+        text = text.replace(lit, REMOVED)
+    out, done = [], 0
+    for part in _parts(text):
+        out.append(_scrub_part(part))
+        done += len(part)
+        if progress:
+            progress(done)
+    return "".join(out)
 
 
 def literals_from(state: object) -> List[str]:
