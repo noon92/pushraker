@@ -211,8 +211,8 @@ Record, and what each answer decides:
 ### 3.3 A recording of the printer at work
 
 The owner does the steps in
-[Helping support your printer](recording-a-printer.md) (calibrations,
-load and unload, one print with pauses, a runout and a power cut, a
+[Adding support for your printer](recording-a-printer.md) (calibrations,
+load and unload, one print with a pause, a runout and a power cut, a
 cancel, a drying cycle), then downloads the diagnostics. The logs in it
 carry what happened, with times: match each step to the log lines
 around it.
