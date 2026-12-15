@@ -202,6 +202,10 @@ configuration files, the last file printed, the printer's state and
 pushraker's settings. Standalone, it also holds pushraker's own log, and
 the download covers every printer.
 
+**Debug logging** (Pushraker › About): records everything the printer
+reports, for [adding support for your printer](recording-a-printer.md).
+The log files get bigger (2 of 10 MB). Turn it off when you're done.
+
 - Removed: passwords, tokens, keys, IP and MAC addresses, Wi-Fi names.
 - ⚠️ May still contain identifying information.
 - pushraker never sends it anywhere.

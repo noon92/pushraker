@@ -1046,6 +1046,8 @@
         <p class="ab-p">Free software under the <a href="https://github.com/noon92/pushraker/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License</a>, version 3 or later.</p>
         <div class="nt-section" style="margin-top:24px">No warranty</div>
         <p class="ab-p">pushraker is free software, provided as is. pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren't responsible for damage to your printer or anything else, including failed prints or notifications that don't arrive. <b>Don't rely on it for safety.</b></p>
+        <div class="nt-section" style="margin-top:24px">Logging</div>
+        <label class="nt-enable"><input type="checkbox" id="ab-debug"> Debug logging <button type="button" class="nt-i pr-info" data-info="Records everything your printer reports, for adding support for it. The log files get bigger (2 of 10 MB). Turn it off when you're done." data-guide="recording-a-printer" aria-label="About">?</button></label>
         <div class="nt-section" style="margin-top:24px">Diagnostics<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">Guide</a></div>
         <p class="ab-p">Download printer diagnostics and logs.</p>
         <ul class="ab-list">
@@ -3610,6 +3612,7 @@
         templates: 'templates.md', images: 'templates.md#priority-topic-image',
         'custom-notifications': 'templates.md#custom-notifications',
         'pushraker-values': 'pushraker-values.md#pushraker-values',
+        'recording-a-printer': 'recording-a-printer.md',
         'print-job-values': 'pushraker-values.md#print-job-values',
         event: 'pushraker-values.md#event', mmu: 'pushraker-values.md#mmu',
         ntfy: 'destinations.md#ntfy', 'ntfy-server': 'destinations.md#ntfy-server',
@@ -4956,6 +4959,16 @@
         }).catch(done);
     }
     // (Standalone: its own page asks, once for the whole install)
+    // Debug logging (pushraker.debuglog): at once, not with Save & Apply
+    (async () => {
+        const box = el('ab-debug');
+        try { box.checked = !!((await api('/server/pushraker/logging')) || {}).debug; } catch (e) { /* older */ }
+        box.onchange = async () => {
+            try {
+                box.checked = !!((await api('/server/pushraker/logging', 'POST', { debug: box.checked })) || {}).debug;
+            } catch (e) { box.checked = !box.checked; }
+        };
+    })();
     if (!window.PUSHRAKER_EMBED) agreeGate(() => api('/server/pushraker/agree'), () => api('/server/pushraker/agree', 'POST', {}));
 
     async function switchPrinter(id, toTab) {
