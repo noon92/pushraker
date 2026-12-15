@@ -13,8 +13,10 @@
 #       A direct message from the user's own bot. Discord only lets a bot
 #       message someone it shares a server with.
 #
-# Each notification is one embed: the title, the text (Markdown), a colour
-# from the notification type, and the image inside the embed.
+# Each notification is one embed: the title, the text (Markdown), the side
+# line's colour from the priority (Discord has no priorities of its own:
+# red for high and max, blue for min and low, none for default), and the
+# image inside the embed.
 #
 # With the status card on (discord_card), the component hands over the
 # printer's state for each message (hold_card) and the embed gets fields:
@@ -25,7 +27,7 @@
 #   File
 #   footer: the printer's name, and the time it was sent
 #
-# colored by the printer's state, and red for failures.
+# (its colour, too, is the priority's).
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 
@@ -47,6 +49,9 @@ TIMEOUT = (10., 60.)      # connect, read: same as the component
 # Embed bar colours, matching the spool pictures
 COLOURS = {"info": 0x5F6269, "success": 0x24743A, "warning": 0xC46800,
            "failure": 0xB02626}
+# The side line by priority (?priority=): default has none
+PRIORITY_COLOURS = {"max": 0xB02626, "high": 0xB02626,
+                    "low": 0x3498DB, "min": 0x3498DB}
 TITLE_MAX = 256
 TEXT_MAX = 4096
 # Error codes: https://discord.com/developers/docs/topics/opcodes-and-status-codes
@@ -249,6 +254,13 @@ def _payload(body: str, title: str, notify_type: Any, qsd: Dict[str, str],
         except Exception as e:
             # The message goes out all the same, as the plain embed
             log.warning("Discord: status card left out (%s)", e)
+    if qsd.get("priority"):
+        # Discord has no priorities: the side line stands in for them
+        colour = PRIORITY_COLOURS.get(str(qsd["priority"]))
+        if colour is None:
+            embed.pop("color", None)
+        else:
+            embed["color"] = colour
     payload: Dict[str, Any] = {"embeds": [embed]}
     if qsd.get("silent") == "yes":
         payload["flags"] = SUPPRESS_NOTIFICATIONS
