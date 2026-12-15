@@ -198,7 +198,7 @@ by default.
 | 🔌 Power loss recovery | After boot, when an interrupted print can resume | Camera |
 | 🌡️ Driver running hot | A stepper driver reaches the limit (default 105 °C) | Camera |
 | 🔗 Connection lost / restored (off) | Standalone: the printer unreachable for the set time (default 10 minutes), and answering again after that | None |
-| 🛠️ pushraker errors | pushraker's own errors: a destination that fails, a wrong password or token, a template that won't render | None |
+| 🛠️ pushraker errors | pushraker's own errors: a destination that fails, a wrong password or token, a template that won't render, a harness or plugin that can't be downloaded, and any other error it logs | None |
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" /><br>
 <sub>Error notification</sub>
@@ -223,7 +223,8 @@ by default.
 
 **Connection lost / restored**
 - Lost goes out one priority step above the one you set (high by
-  default), restored at it.
+  default), restored at it. Its template does that:
+  `{% set priority = event.lost_priority %}`.
 - In a template, `event.kind` is `lost` or `restored`.
 
 **pushraker errors**
@@ -276,8 +277,6 @@ How a notification goes out, for anyone looking into a delivery problem.
   without the picture, in case the picture is what the server rejects.
 - **Wrong password or token** (401, 403, email login rejected): one
   attempt, no retry. It goes to **pushraker errors** at once.
-- **No network:** before each attempt, pushraker waits up to 10 minutes
-  for this machine to have a network. That wait isn't an attempt.
 - **No internet:** when a service on the internet can't be reached,
   pushraker checks whether there's internet at all (a connection to
   1.1.1.1, 8.8.8.8 or 9.9.9.9, nothing sent). If there isn't, it waits up

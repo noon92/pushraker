@@ -392,11 +392,9 @@ HOOK_ENDPOINT = "/server/pushraker/hook"
 # big, decoded
 API_PICTURE_MAX = 10 * 1024 * 1024
 # (runout_exception_id: printers.py)
-# Before each attempt, wait this long at most for the printer to have a
-# network (Wi-Fi is often not up yet right after boot). Waiting doesn't
-# count as an attempt; nothing has been sent, so it can't cause doubles.
-NETWORK_WAIT = 600.
-NETWORK_POLL = 5.
+# No internet when a send needs it: wait this long at most for it to
+# return. Waiting doesn't count as an attempt (nothing was delivered).
+INTERNET_WAIT = 600.
 # Spoolman notifications: how often to read the spools' remaining weight
 # during a print. A toolhead is "may be insufficient" (orange) when it has
 # enough by less than max(20 g, 5% of what it needs).
@@ -440,6 +438,88 @@ NO_CARD_ROWS = frozenset({"updates", "pushraker_error"})
 ERROR_ROW = "pushraker_error"
 ERROR_EVERY = 3600.
 _ERRORS_SEEN: Dict[Tuple[str, str], List[float]] = {}
+# A log record already reported (or about reporting): not again
+REPORTED = {"pushraker_reported": True}
+# Set while a pushraker errors notification is being sent: what goes
+# wrong there isn't reported (it would report itself)
+_ERROR_SENDING: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "pushraker_error_sending", default=False)
+
+
+class ErrorLog(logging.Handler):
+    """Every error pushraker logs, anticipated or not, as a pushraker
+    errors notification: one handler for the process, sent by the
+    component of the printer it's about (standalone: by the log line's
+    printer, else the first). Errors logged from a thread are sent on the
+    event loop."""
+
+    installed: Optional["ErrorLog"] = None
+
+    def __init__(self) -> None:
+        super().__init__(logging.ERROR)
+        self.components: List["PushNotifications"] = []
+        self.loop: Optional[asyncio.AbstractEventLoop] = None
+
+    @classmethod
+    def add(cls, comp: "PushNotifications") -> None:
+        if cls.installed is None:
+            cls.installed = cls()
+            logging.getLogger().addHandler(cls.installed)
+        cls.installed.components.append(comp)
+
+    @classmethod
+    def remove(cls, comp: "PushNotifications") -> None:
+        if cls.installed is not None and comp in cls.installed.components:
+            cls.installed.components.remove(comp)
+
+    @staticmethod
+    def ours(record: logging.LogRecord) -> bool:
+        """pushraker's, its harnesses' and plugins' (their lines start
+        "[pushraker]"), not another program's in the same process."""
+        return str(record.msg).startswith("[pushraker]") or \
+            record.name.startswith("pushraker")
+
+    def component(self) -> Optional["PushNotifications"]:
+        comps = [c for c in self.components if ERROR_ROW in c.rows]
+        if not comps:
+            return None
+        try:
+            from .standalone import hostlog
+            name = hostlog.PRINTER.get()
+        except Exception:
+            name = ""
+        for c in comps:
+            if name and name in (c.name, (c.settings or {}).get("name")):
+                return c
+        return comps[0]
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            if getattr(record, "pushraker_reported", False) or \
+                    _ERROR_SENDING.get() or not self.ours(record):
+                return
+            comp = self.component()
+            if comp is None:
+                return
+            what = record.getMessage()
+            if what.startswith("[pushraker] "):
+                what = what[len("[pushraker] "):]
+            what = what.splitlines()[0][:300] if what else "Error"
+            cause = "see the log"
+            if record.exc_info and record.exc_info[1] is not None:
+                e = record.exc_info[1]
+                cause = f"{type(e).__name__}: {e}"[:300]
+            where = f"log:{record.pathname}:{record.lineno}"
+            try:
+                loop = asyncio.get_running_loop()
+                self.loop = loop
+                comp._pushraker_error(what, cause, key=where)
+            except RuntimeError:
+                if self.loop is not None and not self.loop.is_closed():
+                    self.loop.call_soon_threadsafe(
+                        comp._pushraker_error, what, cause, None, where)
+        except Exception:
+            pass
 FILE_CAP = 30
 # Emails about one print go in one thread (see _email_prepare). Faults
 # join it while printing and this long after the print ended.
@@ -478,7 +558,7 @@ SEND_RETRY_DELAYS = (6, 10, 14, 30)
 # Failures a retry can't fix: a wrong password or token
 AUTH_CAUSES = ("401", "403", "530", "534", "535")
 # Failures that may only mean there's no internet: the attempt is taken
-# again once the internet is back, not counted (NETWORK_WAIT at most)
+# again once the internet is back, not counted (INTERNET_WAIT at most)
 UNREACHABLE_CAUSES = ("timed out", "server not found", "connection refused",
                       "could not connect")
 # Asked to tell whether there is internet: any one answering is enough
@@ -1061,24 +1141,6 @@ class Destination(NamedTuple):
     name: str = ""           # the destination's name (a template picks by it)
 
 
-def has_network() -> bool:
-    """True if any interface other than loopback has an active route.
-
-    Read from /proc, so it costs nothing and sends nothing. Unknown (no
-    /proc) counts as a network."""
-    try:
-        with open("/proc/net/route") as f:
-            next(f, None)
-            for line in f:
-                fields = line.split()
-                if len(fields) > 3 and fields[0] != "lo" and \
-                        int(fields[3], 16) & 0x1:
-                    return True
-        return False
-    except (OSError, ValueError):
-        return True
-
-
 def has_internet(timeout: float = 3.) -> bool:
     """True if one of INTERNET_PROBES answers (a TCP connection, nothing
     sent). Blocking: run it in a thread."""
@@ -1115,6 +1177,8 @@ def dest_is_local(dest: "Destination") -> bool:
 class PushNotifications:
     def __init__(self, config: ConfigHelper) -> None:
         self.apprise_log = AppriseLog.install()
+        # Errors pushraker logs: the pushraker errors notification
+        ErrorLog.add(self)
         # Failed attempts waiting CONSOLE_GROUP to be joined into one line
         self._console_pending: Dict[Tuple[Any, ...], List[str]] = {}
         self.server = config.get_server()
@@ -1314,6 +1378,7 @@ class PushNotifications:
     async def close(self) -> None:
         """Moonraker shutting down or restarting (it reuses the process):
         stop the settings watcher and whatever else is in flight."""
+        ErrorLog.remove(self)
         for task in list(self._tasks):
             task.cancel()
         self._tasks.clear()
@@ -4409,7 +4474,8 @@ class PushNotifications:
         if key == "printer_on":
             return {"uptime": "1 min 12 s"}
         if key == "reconnected":
-            return {"kind": "restored", "down": "42 min", "down_minutes": 42}
+            return {"kind": "restored", "down": "42 min", "down_minutes": 42,
+                    "lost_priority": "high"}
         if key == ERROR_ROW:
             return {"what": "Couldn't send 'Print started' to ntfy",
                     "cause": "connection refused", "count": 3}
@@ -5098,7 +5164,6 @@ class PushNotifications:
         sets: Optional[Dict[str, str]] = None,
         append: str = "",
         skip: Optional["Destination"] = None,
-        default_priority: Optional[str] = None,
     ) -> bool:
         """Send one notification to each of its destinations; images are
         optional and never block it.
@@ -5150,9 +5215,6 @@ class PushNotifications:
             if append:
                 body = self._lines(body, append)
             sets = dict(sets, **given)
-            if default_priority and not sets.get("priority"):
-                # (its template's own priority wins)
-                sets["priority"] = default_priority
             # The status card (Discord, email): the text rendered again
             # with event.card, so it leaves out what the card shows; a
             # template can turn the card off ({% set card = false %})
@@ -5576,22 +5638,6 @@ class PushNotifications:
             return self._thumbnail(filename)
         return None
 
-    async def _wait_network(self, rid: str, title: str = "") -> None:
-        if has_network():
-            return
-        logging.info("[pushraker] %s: no network, waiting up to "
-                     "%ds", rid, NETWORK_WAIT)
-        if title:
-            self._console_join(("wait", title), "")
-        deadline = time.monotonic() + NETWORK_WAIT
-        while time.monotonic() < deadline:
-            await asyncio.sleep(NETWORK_POLL)
-            if has_network():
-                logging.info("[pushraker] %s: network is up", rid)
-                return
-        logging.warning("[pushraker] %s: still no network, "
-                        "trying anyway", rid)
-
     async def _deliver(
         self, rid: str, dest: Destination, t: Ticket,
         msgs: List[Tuple[str, str, Optional[str]]],
@@ -5730,8 +5776,8 @@ class PushNotifications:
         await asyncio.sleep(CONSOLE_GROUP)
         channels = self._console_pending.pop(key, [])
         if key[0] == "wait":
-            self._console(f"Waiting up to {NETWORK_WAIT / 60:.0f} minutes "
-                          f"for network to return, to send notification "
+            self._console(f"Waiting up to {INTERNET_WAIT / 60:.0f} minutes "
+                          f"for the internet to return, to send notification "
                           f"\"{key[1]}\"")
             return
         _kind, title, cause, attempt, attempts, retry = key
@@ -5797,7 +5843,6 @@ class PushNotifications:
         while attempt < attempts:
             if attempt and not again:
                 await asyncio.sleep(SEND_RETRY_DELAYS[attempt - 1])
-            await self._wait_network(what, shown_title)
             await t.gate.acquire(t.ticket)
             try:
                 if self._expired(rid, t):
@@ -5843,13 +5888,14 @@ class PushNotifications:
                 # A wrong password or token: retrying can't fix it
                 auth = True
                 result.update(attempts=attempt + 1)
-                logging.error("[pushraker] %s: %s, not retried", what, cause)
+                logging.error("[pushraker] %s: %s, not retried", what, cause,
+                              extra=REPORTED)
                 break
             if not again and cause in UNREACHABLE_CAUSES and \
                     not dest_is_local(dest) and \
                     not await self.eventloop.run_in_thread(has_internet):
                 # No internet: this attempt again once it's back
-                again = await self._wait_internet(what)
+                again = await self._wait_internet(what, shown_title)
                 if again:
                     continue
             again = False
@@ -5871,7 +5917,7 @@ class PushNotifications:
         else:
             if not auth:
                 logging.error("[pushraker] %s: send failed after %d "
-                              "attempts", what, attempts)
+                              "attempts", what, attempts, extra=REPORTED)
             if rid != ERROR_ROW:
                 self._pushraker_error(
                     f"Couldn't send {shown_title!r} to "
@@ -5879,12 +5925,14 @@ class PushNotifications:
                     result.get("cause") or "failed", dest)
         return bool(ok)
 
-    async def _wait_internet(self, what: str) -> bool:
-        """No internet: wait for it (NETWORK_WAIT at most). True once it's
+    async def _wait_internet(self, what: str, title: str = "") -> bool:
+        """No internet: wait for it (INTERNET_WAIT at most). True once it's
         back."""
         logging.info("[pushraker] %s: no internet, waiting up to %ds",
-                     what, NETWORK_WAIT)
-        deadline = time.monotonic() + NETWORK_WAIT
+                     what, INTERNET_WAIT)
+        if title:
+            self._console_join(("wait", title), "")
+        deadline = time.monotonic() + INTERNET_WAIT
         while time.monotonic() < deadline:
             await asyncio.sleep(INTERNET_POLL)
             if await self.eventloop.run_in_thread(has_internet):
@@ -7757,7 +7805,7 @@ class PushNotifications:
                     extensions.REGISTRY.ensure_requirements, objs, False,
                     extra))
         except Exception as e:
-            logging.warning("[pushraker] harnesses and plugins: %s", e)
+            logging.error("[pushraker] harnesses and plugins: %s", e)
         self.printer = printers.detect(objs, self._on_printer,
                                        self._harness)
         if not self._on_printer:
@@ -7950,10 +7998,16 @@ class PushNotifications:
         it's here, Klippy ready runs again (no Klipper restarted sent)."""
         self._ext_retrying = True
         try:
-            for delay in EXT_RETRY:
+            for n, delay in enumerate(EXT_RETRY):
                 await asyncio.sleep(delay)
                 done = await self.eventloop.run_in_thread(
                     extensions.REGISTRY.ensure, objs, self._on_printer)
+                left = extensions.REGISTRY.missing(objs, self._on_printer)
+                if n == 0 and left:
+                    # Still not here a minute on (not just a slow boot)
+                    self._pushraker_error(
+                        "Couldn't download " + ", ".join(left),
+                        "pushraker keeps trying", key="ext:" + ",".join(left))
                 if done and not compat.klippy_shutdown(self.server):
                     logging.info("[pushraker] downloaded %s: picking the "
                                  "printer again", ", ".join(done))
@@ -8833,7 +8887,8 @@ class PushNotifications:
         await self._send("reconnected", self._title("reconnected"),
                          f"Unreachable for {down}.",
                          event={"kind": "restored", "down": down,
-                                "down_minutes": int(seconds // 60)})
+                                "down_minutes": int(seconds // 60),
+                                "lost_priority": self._lost_priority()})
 
     async def _on_connection_lost(self, *_a: Any) -> None:
         """The printer stopped answering (standalone): Connection lost if
@@ -8847,27 +8902,37 @@ class PushNotifications:
         self._lost_task = None
         if "reconnected" not in self.rows:
             return
-        levels = list(PRIORITY_NAMES)
-        base = self.reconnected_priority if \
-            self.reconnected_priority in levels else "default"
-        up = levels[min(levels.index(base) + 1, len(levels) - 1)]
+        up = self._lost_priority()
         down = format_duration(wait)
         await self._send("reconnected", self._title("reconnected_lost"),
                          f"No answer for {down}.",
                          event={"kind": "lost", "down": down,
-                                "down_minutes": int(wait // 60)},
-                         default_priority=up)
+                                "down_minutes": int(wait // 60),
+                                "lost_priority": up})
+
+    def _lost_priority(self) -> str:
+        """Connection lost's priority (event.lost_priority, set by its
+        template): one step above the row's."""
+        levels = list(PRIORITY_NAMES)
+        base = self.reconnected_priority if \
+            self.reconnected_priority in levels else "default"
+        return levels[min(levels.index(base) + 1, len(levels) - 1)]
 
     def _pushraker_error(self, what: str, cause: str,
-                         dest: Optional["Destination"] = None) -> None:
+                         dest: Optional["Destination"] = None,
+                         key: Optional[str] = None) -> None:
         """pushraker errors: `what` failed, `cause` why. Through the
         destinations other than `dest` (the one that failed); the same
-        error at most once in ERROR_EVERY, shared by every printer here."""
-        logging.error("[pushraker] pushraker error: %s: %s", what, cause)
-        if ERROR_ROW not in self.rows:
+        error (`key`: where it comes from) at most once in ERROR_EVERY,
+        shared by every printer here. On the event loop."""
+        logging.error("[pushraker] pushraker error: %s: %s", what, cause,
+                      extra=REPORTED)
+        if ERROR_ROW not in self.rows or _ERROR_SENDING.get():
             return
-        where = f"dest:{dest.channel}:{dest.name}" if dest is not None \
-            else what
+        if ErrorLog.installed is not None:
+            ErrorLog.installed.loop = asyncio.get_running_loop()
+        where = key or (f"dest:{dest.channel}:{dest.name}"
+                        if dest is not None else what)
         now = time.monotonic()
         seen = _ERRORS_SEEN.get((where, cause))
         if seen is not None and now - seen[0] < ERROR_EVERY:
@@ -8877,10 +8942,13 @@ class PushNotifications:
         _ERRORS_SEEN[(where, cause)] = [now, 0]
         body = f"{what}: {cause}." + (
             f"\n{count} times since the last report." if count > 1 else "")
-        asyncio.ensure_future(self._send(
-            ERROR_ROW, self._title(ERROR_ROW), body,
-            event={"what": what, "cause": cause, "count": count},
-            skip=dest))
+        async def send() -> None:
+            # What goes wrong while sending this one isn't reported again
+            _ERROR_SENDING.set(True)
+            await self._send(ERROR_ROW, self._title(ERROR_ROW), body,
+                             event={"what": what, "cause": cause,
+                                    "count": count}, skip=dest)
+        asyncio.ensure_future(send())
 
     def _updates_load(self) -> List[str]:
         try:

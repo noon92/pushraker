@@ -137,6 +137,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.layers_left` |  | `3` | In: `upcoming_pause`. |
 | `event.limit` |  | `40` | In: `bed_cooled`, `driver_hot`, `dryer_humid`. |
 | `event.loaded` |  | `yes` | In: `filament_change`. |
+| `event.lost_priority` |  | `high` | In: `reconnected`. |
 | `event.message` |  | `Probe triggered at z=0.012` | In: custom (evaluate `console`), `macro`. |
 | `event.minutes` |  | `0` | In: `dryer_done`, `dryer_fault`, `dryer_humid`. |
 | `event.name` |  | `my_notification` | In: `custom`, custom (evaluate `console`), custom (evaluate `excluded`), custom (evaluate `layer`), custom (evaluate `object`), custom (evaluate `progress`), custom (evaluate `tool`). |
