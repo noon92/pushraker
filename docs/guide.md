@@ -97,7 +97,8 @@ head parks over the part. **Add macros** changes two things on the
 printer:
 
 - a file, `pushraker.cfg`, in its config folder;
-- one line, `[include pushraker.cfg]`, in `printer.cfg`.
+- one line, `[include pushraker.cf[g]]`, in `printer.cfg`. Written this
+  way, Klipper still starts if the file is ever missing.
 
 Then:
 
@@ -118,8 +119,10 @@ Removing a printer from Pushraker (standalone) takes off what Pushraker
 added to it. When the printer can't be reached, they stay. To remove them
 yourself, in Mainsail or Fluidd's config files:
 
-- **Macros:** delete `pushraker.cfg`, and the line `[include pushraker.cfg]`
-  from `printer.cfg`. Then restart Klipper.
+- **Macros:** first take the `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`
+  lines out of your own macros. Then delete `pushraker.cfg`, and the line
+  `[include pushraker.cf[g]]` (or `[include pushraker.cfg]`) from
+  `printer.cfg`. Then restart Klipper.
 - **Mainsail sidebar link:** in `.theme/navi.json`, delete the entry
   titled "Push notifications".
 - **HelixScreen plugin:** delete the folder `helixscreen/plugins/pushraker`.

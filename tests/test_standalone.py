@@ -610,7 +610,7 @@ async def run_tests():
             check("macros: not installed, and what would change is shown",
                   not m["file"] and not m["included"]
                   and "[gcode_macro" in m["macros"]
-                  and m["include"] == "[include pushraker.cfg]", m)
+                  and m["include"] == "[include pushraker.cf[g]]", m)
             check("...nothing changed by looking",
                   "config/pushraker.cfg" not in fake.files)
             before = fake.files["config/printer.cfg"]
@@ -625,7 +625,7 @@ async def run_tests():
                   "and when", head.startswith("# Added by pushraker ")
                   and " on 20" in head, head)
             check("...the include before SAVE_CONFIG's block",
-                  cfg.index("[include pushraker.cfg]")
+                  cfg.index("[include pushraker.cf[g]]")
                   < cfg.index("#*# <----") and cfg.endswith(
                       "#*# z_offset = 1.2\n"))
             r = await client.post("/api/printers/u1-martha/removal",
@@ -638,7 +638,18 @@ async def run_tests():
             await client.post("/api/printers/u1-martha/macros")
             check("...installing again adds no second include",
                   fake.files["config/printer.cfg"].decode().count(
-                      "[include pushraker.cfg]") == 1)
+                      "[include pushraker.cf") == 1)
+            # The plain include from before 0.5: a missing file would stop
+            # Klipper, so adding the macros again turns it into the pattern
+            fake.files["config/printer.cfg"] = fake.files[
+                "config/printer.cfg"].replace(b"[include pushraker.cf[g]]",
+                                              b"[include pushraker.cfg]")
+            await client.post("/api/printers/u1-martha/macros")
+            cfg = fake.files["config/printer.cfg"].decode()
+            check("...an old plain include becomes the pattern Klipper skips "
+                  "when the file is missing", "[include pushraker.cf[g]]"
+                  in cfg and "[include pushraker.cfg]" not in cfg
+                  and cfg.count("[include pushraker.cf") == 1, cfg)
             # A different copy already there: older, newer, never replaced
             # unasked
             from pushraker.standalone import host as _hm
@@ -1064,7 +1075,7 @@ async def test_on_printer():
             st = await mac.install(c.server.client, [])
             check("on the printer: macros added (file and include)",
                   st["file"] and st["included"] and st["current"]
-                  and b"[include pushraker.cfg]"
+                  and b"[include pushraker.cf[g]]"
                   in fake.files["config/printer.cfg"], st)
             check("...version 2: they report through the console line",
                   st["console"], st)

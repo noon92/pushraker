@@ -49,6 +49,9 @@ MOONRAKER_INCLUDE = "pushraker.cfg"
 HELIX_ID = "pushraker"
 HELIX_MARKER = ".installed-by-pushraker"
 KLIPPER_INCLUDE = "pushraker.cfg"
+# printer.cfg includes it by a pattern (macros.INCLUDE): Klipper skips a
+# pattern that matches nothing, so a missing file never stops Klipper
+KLIPPER_INCLUDE_AS = "pushraker.cf[g]"
 SHIM = '''# pushraker: Moonraker loads components from this folder; this file hands
 # over to the installed package. Written by `python -m pushraker install`.
 import sys
@@ -375,11 +378,15 @@ def cmd_install(a: argparse.Namespace) -> int:
         if write(p["klipper_include"], macros, owner=a.owner):
             changed.append(p["klipper_include"])
         if not a.klipper_include_dir:
-            if not any(is_header(ln, f"include {KLIPPER_INCLUDE}")
+            if not any(is_header(ln, f"include {KLIPPER_INCLUDE_AS}")
                        for ln in read_lines(p["printer_cfg"])):
                 backup(p["printer_cfg"], a.backup)
-            if ensure_section(p["printer_cfg"], f"include {KLIPPER_INCLUDE}",
-                              f"[include {KLIPPER_INCLUDE}]\n", a.owner):
+            # The plain include from before 0.5: the pattern instead
+            drop_section(p["printer_cfg"], f"include {KLIPPER_INCLUDE}",
+                         a.owner)
+            if ensure_section(p["printer_cfg"],
+                              f"include {KLIPPER_INCLUDE_AS}",
+                              f"[include {KLIPPER_INCLUDE_AS}]\n", a.owner):
                 changed.append(p["printer_cfg"])
     store = p["store"]
     if not store.exists():
@@ -440,9 +447,10 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
                 backup(p["moonraker_conf"], a.backup)
             if drop_section(p["moonraker_conf"], section, a.owner):
                 removed.append(f"[{section}] in {p['moonraker_conf']}")
-    if not a.klipper_include_dir and drop_section(
-            p["printer_cfg"], f"include {KLIPPER_INCLUDE}", a.owner):
-        removed.append(f"[include {KLIPPER_INCLUDE}] in {p['printer_cfg']}")
+    for inc in (KLIPPER_INCLUDE_AS, KLIPPER_INCLUDE):
+        if not a.klipper_include_dir and drop_section(
+                p["printer_cfg"], f"include {inc}", a.owner):
+            removed.append(f"[include {inc}] in {p['printer_cfg']}")
     # Mainsail's sidebar link (sidebar.py)
     try:
         msg = sidebar.apply(os.path.dirname(p["store"].settings_path), False)

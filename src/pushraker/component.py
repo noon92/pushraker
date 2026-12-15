@@ -122,7 +122,7 @@ from . import selfupdate
 from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
-from . import extensions, lowprio, printers
+from . import bootguard, extensions, lowprio, printers
 from . import templating as tp
 from . import engine as jj
 from . import defaults as dflt
@@ -1206,6 +1206,9 @@ class PushNotifications:
         # Harnesses and plugins (pushraker.extensions) go under the data
         # folder; standalone, the host says this isn't the printer itself
         self._on_printer = not app_args.get("pushraker_remote")
+        # Its starts counted, on the printer (bootguard.py)
+        self._guard = bootguard.BootGuard(data_path) \
+            if self._on_printer else None
         # The printer's address as seen from here: its loopback on the
         # printer; standalone, the address the host reaches it by
         self._host = str(app_args.get("pushraker_host") or "127.0.0.1")
@@ -1430,7 +1433,10 @@ class PushNotifications:
 
     async def close(self) -> None:
         """Moonraker shutting down or restarting (it reuses the process):
-        stop the settings watcher and whatever else is in flight."""
+        stop the settings watcher and whatever else is in flight. Stopping
+        on purpose isn't a failed start (bootguard.py)."""
+        if self._guard is not None:
+            self._guard.good()
         ErrorLog.remove(self)
         for task in list(self._tasks):
             task.cancel()
@@ -1444,6 +1450,14 @@ class PushNotifications:
         start reading the printer over its API (load_component)."""
         if self._on_printer and getattr(self.server, "host", None):
             self.server.client.start()
+        if self._guard is not None:
+            self._spawn(self._steady())
+
+    async def _steady(self) -> None:
+        """Moonraker running steadily with Pushraker: a good start."""
+        await asyncio.sleep(bootguard.STABLE)
+        if self._guard is not None:
+            self._guard.good()
 
     def _legacy_options(self, config: ConfigHelper) -> Dict[str, str]:
         """The options of a [pushraker] section that carries the
@@ -2622,6 +2636,16 @@ class PushNotifications:
             raise self.server.error("Not while printing: download the "
                                     "diagnostics when the print is done",
                                     409)
+        budget = None
+        if self._on_printer:
+            # Never when the printer is short of memory, and stopped if
+            # it grows too much while it runs (bootguard.py)
+            free = bootguard.free_mb()
+            if 0 <= free < bootguard.MIN_FREE_MB:
+                raise self.server.error(
+                    f"Not now: the printer has only {free} MB of memory "
+                    "free", 409)
+            budget = bootguard.Budget()
         client = getattr(self.server, "client", None)
         # The connector this printer is reached through (Bambu Lab's has
         # its own diagnostics)
@@ -2653,6 +2677,8 @@ class PushNotifications:
         def progress(pct: int, stage: str = "gathering") -> None:
             self._diag_percent = pct
             self._diag_stage = stage
+            if budget is not None:
+                budget.check()
         try:
             # Its heavy work (scrubbing, zipping) at the lowest priority,
             # never on Moonraker's own loop
@@ -11235,10 +11261,69 @@ class _HostedConfig:
         return getattr(self._config, name)
 
 
-def load_component(config: ConfigHelper) -> PushNotifications:
+class Paused:
+    """Pushraker loaded inert (bootguard.py): starts in a row didn't get
+    to running steadily, or the connector isn't here yet. Nothing
+    connected, downloaded or run; only a page that says so, and a way
+    to turn Pushraker back on."""
+
+    def __init__(self, config: Any, guard: Any, why: str) -> None:
+        self.server = config.get_server()
+        self.guard = guard
+        self.why = why
+        logging.warning("[pushraker] paused: %s", why)
+        for path in (PAGE_ENDPOINT, PAGE_SHORT):
+            try:
+                compat.register_page(self.server, path, self._ep_page)
+            except Exception as e:
+                logging.info("[pushraker] paused page %s: %s", path, e)
+        try:
+            self.server.register_endpoint(
+                "/server/pushraker/resume", ["POST"], self._ep_resume)
+        except Exception as e:
+            logging.info("[pushraker] resume endpoint: %s", e)
+
+    async def _ep_page(self, web_request: Any) -> str:
+        return PAUSED_PAGE.replace("{why}", html.escape(self.why))
+
+    async def _ep_resume(self, web_request: Any) -> Dict[str, Any]:
+        self.guard.resume()
+        return {"resumed": True}
+
+
+# The page while paused: plain, nothing loaded from anywhere
+PAUSED_PAGE = """<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pushraker paused</title><style>
+body{background:#1a1a1a;color:#e0e0e0;font:15px system-ui,sans-serif;
+margin:0;padding:24px 16px}main{max-width:560px;margin:0 auto}
+h1{font-size:20px;color:#fff}button{background:#4fc3f7;color:#000;border:0;
+border-radius:8px;padding:10px 16px;font-size:15px;cursor:pointer}
+p.m{color:#888}</style></head><body><main><h1>Pushraker paused itself</h1>
+<p>{why}</p><p>Your printer works as usual: Pushraker isn't running, so
+no notifications are sent.</p>
+<p><button id="go">Turn Pushraker back on</button></p>
+<p class="m" id="msg"></p></main><script>
+document.getElementById('go').onclick = async () => {
+  const m = document.getElementById('msg');
+  m.textContent = 'Turning it back on…';
+  try {
+    await fetch('/server/pushraker/resume', {method: 'POST'});
+    await fetch('/server/restart', {method: 'POST'});
+    m.textContent = 'Moonraker is restarting with Pushraker. This page reloads in 30 seconds.';
+    setTimeout(() => location.reload(), 30000);
+  } catch (e) { m.textContent = 'Not turned on: ' + e; }
+};
+</script></body></html>"""
+
+CONNECTOR_WAIT = 20.    # seconds a start waits for the connector's download
+
+
+def load_component(config: ConfigHelper) -> Any:
     """On the printer: Moonraker hosts the component (its pages, its
     endpoints, its start), and everything else goes over the printer's
-    own API on 127.0.0.1, as off the printer (harnesses/moonraker)."""
+    own API on 127.0.0.1, as off the printer (harnesses/moonraker).
+    First, it never keeps the printer from starting (bootguard.py)."""
     server = config.get_server()
     try:
         app_args = server.get_app_args()
@@ -11248,11 +11333,31 @@ def load_component(config: ConfigHelper) -> PushNotifications:
         return PushNotifications(config)
     data_path = app_args.get("data_path") or os.path.expanduser(
         "~/printer_data")
+    guard = bootguard.BootGuard(data_path)
+    if guard.paused():
+        guard.pause()
+        return Paused(config, guard,
+                      "Moonraker stopped while Pushraker was starting, "
+                      f"{bootguard.TRIPS} times in a row, so Pushraker "
+                      "paused itself to keep your printer starting.")
+    guard.starting()
     reg = extensions.REGISTRY
     reg.configure(app_args.get("pushraker_extensions")
                   or os.path.join(data_path, "pushraker", "extensions"))
     if not reg.installed(CONNECTOR):
-        reg.install(CONNECTOR, [])     # once; the firmware may carry it
+        # Once (the installer normally fetched it already). Never longer
+        # than CONNECTOR_WAIT at start: without it yet, paused until the
+        # next start, the download finishing in the background
+        t = threading.Thread(target=reg.install, args=(CONNECTOR, []),
+                             daemon=True)
+        t.start()
+        t.join(CONNECTOR_WAIT)
+        if t.is_alive() or not reg.installed(CONNECTOR):
+            guard.good()
+            return Paused(config, guard,
+                          "Pushraker couldn't download what it needs yet "
+                          "(no internet?). It tries again when Moonraker "
+                          "next starts.")
     mr = reg.module(CONNECTOR)
     if mr is None:
         raise config.error(
