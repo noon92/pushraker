@@ -28,8 +28,7 @@ three characters (the model). Removed: passwords, keys, tokens, IP and
 MAC addresses, e-mail addresses, phone numbers, card and bank account
 numbers, Wi-Fi and host names, user names in folder paths.
 
-It may still contain identifying information. Use caution when sharing
-it."""
+It may still contain identifying information. Use caution when sharing."""
 
 from __future__ import annotations
 

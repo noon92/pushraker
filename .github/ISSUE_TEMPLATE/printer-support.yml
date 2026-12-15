@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         First do the steps in [Adding support for your printer](https://github.com/noon92/pushraker/blob/main/docs/adding-support.md).
-        **This issue is public.** The diagnostics file may still contain identifying information. Use caution when sharing it.
+        **This issue is public.** The diagnostics file may still contain identifying information. Use caution when sharing.
   - type: input
     id: printer
     attributes:

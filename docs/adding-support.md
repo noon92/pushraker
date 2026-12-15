@@ -38,7 +38,7 @@ steps below, then send us a diagnostics file.
 
 Passwords, keys, IP addresses and Wi-Fi names are removed from the
 diagnostics package. **It may still contain identifying information.**
-Use caution when sharing it.
+Use caution when sharing.
 
 ## Next steps
 
