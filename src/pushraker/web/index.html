@@ -1049,6 +1049,7 @@
     <div class="tb-panel" data-panel="printer" role="tabpanel" id="pf-panel">
         <div class="nt-section">Printer</div>
         <p class="pf-found" id="pf-found"></p>
+        <div class="nt-grid">
         <div class="nt-field">
             <label for="pf-harness">Printer harness <button type="button" class="nt-i pr-info" data-info="What Pushraker knows about this model. Detect automatically picks it from what Klipper reports. Changed on Save &amp; Apply." aria-label="About">?</button></label>
             <select class="nt-input" id="pf-harness"></select>
@@ -1056,6 +1057,7 @@
         <div class="nt-field" id="pf-name-field" hidden>
             <label for="pf-name">Name <button type="button" class="nt-i pr-info" data-info="How Pushraker identifies this printer in notifications and in the web UI." aria-label="About">?</button></label>
             <input class="nt-input" id="pf-name" placeholder="Printy McPrintface" autocomplete="off">
+        </div>
         </div>
     </div>
     <div class="tb-panel" data-panel="about" role="tabpanel">
@@ -5204,11 +5206,34 @@
         }
         if (!home && !jobs.length && !dbg && !pf) { el('pr-status').textContent = 'Nothing to save'; return; }
         if (home && !await H.ready(showError)) return;
-        const many = jobs.length > 1 || home || ((dbg || pf) && jobs.length > 0);
+        // Setting up the printer: the macros question before anything runs
+        const setup = pf && !!(pfView && pfView.needed);
+        const pd = (pfView && pfView.detected) || {};
+        const wantMacros = setup ? await pfAskMacros(el('nt-name').value.trim() || pd.name || pd.model || 'This printer') : false;
+        const many = jobs.length > 1 || home || ((dbg || (pf && !setup)) && jobs.length > 0);
         busy(true, 'Saving…');
         runStart('Save & Apply', 'Saving...');
         const lines = [];
         let ok = true, after = null;
+        if (pf) {
+            // First, as standalone's Add a printer: the harness downloaded
+            // (the printer picked again with it), then the macros, then
+            // the settings
+            try {
+                const v = await api('/server/pushraker/printer', 'POST', { harness: el('pf-harness').value });
+                pfRender(v);
+                (v.lines || []).forEach(l => lines.push(l));
+                showConsole(lines);
+                if (wantMacros) {
+                    try {
+                        await api('/server/pushraker/macros', 'POST', { action: 'add' });
+                        lines.push('Macros added. They take effect when Klipper restarts.');
+                    } catch (e) { ok = false; lines.push(`!! Macros: ${e.message}`); }
+                    showConsole(lines);
+                }
+                after = after || location.pathname;   // the page again, with it
+            } catch (e) { ok = false; lines.push(`!! Printer harness: ${e.message}`); showConsole(lines); }
+        }
         if (home) {
             const repH = (cls, html) => {
                 const t = html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/^[✓✗] /, '');
@@ -5281,26 +5306,6 @@
                     if (d) openDest(d.id);
                 }
             }
-        }
-        if (pf) {
-            // The printer picked again with the harness chosen (downloaded
-            // first if needed); setting up, the macros question first
-            try {
-                const setup = !!(pfView && pfView.needed);
-                const pd = (pfView && pfView.detected) || {};
-                const wantMacros = setup ? await pfAskMacros(el('nt-name').value.trim() || pd.name || pd.model || 'This printer') : false;
-                const v = await api('/server/pushraker/printer', 'POST', { harness: el('pf-harness').value });
-                pfRender(v);
-                const d = v.detected || {};
-                lines.push(`Printer harness: ${d.generic ? 'none (generic Klipper printer)' : (d.name || d.model)}.`);
-                if (wantMacros) {
-                    try {
-                        await api('/server/pushraker/macros', 'POST', { action: 'add' });
-                        lines.push('Macros added. They take effect when Klipper restarts.');
-                    } catch (e) { ok = false; lines.push(`!! Macros: ${e.message}`); }
-                }
-                after = after || location.pathname;   // the page again, with it
-            } catch (e) { ok = false; lines.push(`!! Printer harness: ${e.message}`); }
         }
         if (dbg) {
             try {

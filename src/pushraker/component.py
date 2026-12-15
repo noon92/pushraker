@@ -2973,9 +2973,23 @@ class PushNotifications:
             with open(self._printer_set_path, "w", encoding="utf-8") as f:
                 f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
             # Chosen with Save & Apply: the harness downloaded now (the
-            # user's consent) if needed, and the printer picked again
+            # user's consent) if needed, and the printer picked again; the
+            # console's lines as standalone's Add a printer says them
             self._harness = harness
+            reg = extensions.REGISTRY
+            key = harness or self._detected
+            lines: List[str] = []
+            if key and key not in printers.NO_HARNESS \
+                    and key in reg.catalog and not reg.installed(key):
+                lines.append(f"Downloading the {key} harness"
+                             f"{extensions.download_size(key)}…")
+                await asyncio.get_event_loop().run_in_executor(
+                    lowprio.POOL, reg.install, key, lines)
             await self._on_klippy_ready()
+            view = self._printer_view()
+            view["lines"] = lines + [extensions.harness_line(
+                str(getattr(self.printer, "key", "") or ""), CONNECTOR)]
+            return view
         return self._printer_view()
 
     async def _ep_agree(self, web_request: Any) -> Dict[str, Any]:
