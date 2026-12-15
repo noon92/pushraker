@@ -1225,6 +1225,17 @@ class PushNotifications:
         self._low_path = os.path.join(data_path, ".pushraker.json")
         # The no-warranty notice agreed to (first launch), kept here
         self._agree_path = os.path.join(data_path, "pushraker", "agreed")
+        # On the printer, its first launch's Printer screen: the harness
+        # chosen there ("" detects it) and that it was shown
+        self._harness_path = os.path.join(data_path, "pushraker", "harness")
+        self._printer_set_path = os.path.join(data_path, "pushraker",
+                                              "printer_set")
+        if self._on_printer and not self._harness:
+            try:
+                with open(self._harness_path, encoding="utf-8") as f:
+                    self._harness = f.read().strip()
+            except OSError:
+                pass
         # Debug logging (pushraker.debuglog): on a printer, pushraker.log
         # in Moonraker's logs folder (in every diagnostics download), and
         # the choice kept here; standalone, the host set both up
@@ -1331,6 +1342,7 @@ class PushNotifications:
                         ("test", ["POST"], self._ep_test),
                         ("logging", ["GET", "POST"], self._ep_logging),
                         ("agree", ["GET", "POST"], self._ep_agree),
+                        ("printer", ["GET", "POST"], self._ep_printer),
                         ("objects", ["GET"], self._ep_objects),
                         ("preview", ["POST"], self._ep_preview),
                         ("preview_image", ["POST"],
@@ -2878,6 +2890,56 @@ class PushNotifications:
                 if n == len(tries) - 1:
                     raise
         return notes
+
+    def _printer_view(self) -> Dict[str, Any]:
+        """What the Printer screen shows: the printer as detected, the
+        harness chosen, and every harness one can choose instead."""
+        key = str(getattr(self.printer, "key", "") or "")
+        man = extensions.REGISTRY.manifest(key) or {} \
+            if key not in printers.NO_HARNESS else {}
+        reg = extensions.REGISTRY
+        choices = sorted((
+            {"id": i, "name": m.get("name") or i,
+             "experimental": bool(m.get("experimental"))
+             and not m.get("models")}
+            for i, m in reg.catalog.items()
+            if m.get("kind") == "harness"
+            and (m.get("connector") or "moonraker") == "moonraker"
+            and m.get("connector") != i), key=lambda h: h["name"].lower())
+        return {
+            # Shown once, on a printer install's first launch; not with
+            # firmware that brings pushraker (paxx's: always that printer)
+            "needed": self._on_printer
+            and selfupdate.method() != "firmware"
+            and not os.path.exists(self._printer_set_path),
+            "detected": {"id": key, "name": man.get("name") or "",
+                         "model": self.printer.model(self._hostname),
+                         "generic": not man or man.get("connector") == key},
+            "harness": self._harness, "harnesses": choices}
+
+    async def _ep_printer(self, web_request: Any) -> Dict[str, Any]:
+        """On the printer, its first launch's Printer screen: the printer
+        as detected and the harnesses (GET); the harness chosen ("" to
+        detect it, "moonraker" for none), kept here and used at once
+        (POST)."""
+        if not self._on_printer:
+            raise self.server.error("Standalone: Add a printer instead", 400)
+        if web_request.get_action() == "POST":
+            harness = str(web_request.get_args().get("harness") or "").strip()
+            known = {h["id"] for h in self._printer_view()["harnesses"]}
+            if harness and harness not in known | set(printers.NO_HARNESS):
+                raise self.server.error(f"No harness {harness}", 400)
+            os.makedirs(os.path.dirname(self._harness_path), exist_ok=True)
+            with open(self._harness_path, "w", encoding="utf-8") as f:
+                f.write(harness + "\n")
+            with open(self._printer_set_path, "w", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
+            if harness != self._harness:
+                self._harness = harness
+                # The harness downloaded if needed, and the printer picked
+                # again with it
+                await self._on_klippy_ready()
+        return self._printer_view()
 
     async def _ep_agree(self, web_request: Any) -> Dict[str, Any]:
         """The no-warranty notice shown on first launch: whether it was
