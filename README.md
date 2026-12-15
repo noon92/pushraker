@@ -44,7 +44,8 @@ Then: [the beginner's guide](docs/guide.md).
 - **Other Klipper printers:** anything with Klipper and Moonraker.
 - **Other Bambu Lab printers:** the P1, X1 and H2 series, untested.
 
-What works on each: [features by printer](docs/printers.md). Adding a
+What works on each: [features by printer](docs/printers.md). Want yours
+supported? [Record your printer](docs/recording-a-printer.md). Adding a
 printer: [porting guide](docs/porting-guide.md).
 
 <img width="520" alt="A sample of Not enough filament by email, with the spools the printer would refill from" src="docs/screenshots/email-not-enough-filament.png" /><br>

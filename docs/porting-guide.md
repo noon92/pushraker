@@ -10,6 +10,19 @@ For a person or an AI agent with this repository and either SSH access to
 the printer or a diagnostics file from it (§3.1). It assumes no knowledge
 of the project's history. Placeholders look like `<this>`.
 
+**Asking an AI agent to port your printer?** Give it this repository and
+this prompt:
+
+```text
+Port pushraker to my printer, a <maker and model> (<firmware, e.g.
+stock / Klipper with Happy Hare / Zmod>). Follow docs/porting-guide.md
+exactly, including the rules for AI agents at its top. Use the files I
+give you: <the diagnostics .zip and/or the recorder's .tar.gz, and my
+list of the times I did each step in docs/recording-a-printer.md>.
+Start with the survey (section 3), tell me what you found and what you
+propose, and wait for my go-ahead before changing anything on my printer.
+```
+
 > **If you are an AI agent**
 > - Work **read-only** until the printer's owner says otherwise. Read files, logs and HTTP GETs; change nothing.
 > - **Ask the owner before** anything that restarts Moonraker or Klipper, installs or removes anything, writes outside your own scratch folder, or runs a vendor binary. Never start, pause or cancel a print, move an axis or heat anything unless the owner explicitly asks for that one action.
@@ -194,6 +207,69 @@ Record, and what each answer decides:
 | PyPI reachable | the `reach` section | install from PyPI or `--wheel` |
 
 **Never date a Moonraker by the printer's age.** Vendors ship old Moonraker on new hardware. Detect features, not versions.
+
+### 3.3 A recording of the printer at work
+
+The diagnostics (3.1) are a snapshot. To build notifications you need to
+see the **sequence**: which fields change, in what order, when something
+happens. The owner records the printer while doing the steps in
+[Recording a printer](recording-a-printer.md) (every step is named after
+the notification it's for) and writes down the time of each.
+
+**Klipper recorder** (`logrecord`): runs on the printer up to 4 hours,
+then sends a `.tar.gz`:
+
+| File | Holds |
+|---|---|
+| `recording.jsonl` | one JSON array a line: `[unix_time, kind, data]` |
+| `recorder-notes.txt` | when it ran, anything it changed and put back (e.g. Happy Hare's log level) |
+| `state.json` | the full snapshot at the start, by API path (`/printer/objects/query (all)`, `/server/webcams/list`, `/server/pushraker/status`, ...) |
+| `home_*/printer_data/logs/` | klippy.log, moonraker.log, the MMU's log... (the tail of each) |
+| `home_*/printer_data/config/` | the configuration, secrets removed |
+| `survey.txt`, `printer_data_dirs.txt` | the machine (Python, OS, folders) |
+
+`kind` in `recording.jsonl`:
+- `status_all`: once, first: every subscribed object with all its fields.
+- `status`: what changed since (a Moonraker `notify_status_update`: only
+  the changed fields). Fast-changing values (temperatures, positions,
+  progress) are kept at most every few seconds.
+- `console`: a console line (`notify_gcode_response`).
+- `event`: any other Moonraker notification (`notify_history_changed`,
+  `notify_active_spool_set`, a vendor's own...).
+- `note`: the recorder's own remarks.
+
+**Bambu recorder:** runs on another computer (it survives the printer's
+power cut); one JSON report a line from the printer's MQTT, plus its own
+log and the camera frames it took. §11.
+
+**How to read one** (what worked on the Qidi Q2, Dec 2026):
+1. Replay it into a dict of the current state, and print only the
+   **changes** of the fields you care about, with the time
+   (`HH:MM:SS field old → new`). Leave out the noisy ones (timelapse
+   frames, pressure advance lines, positions).
+2. Match the owner's list of times to the changes around them. That gives
+   the exact sequence for each step: e.g. a Happy Hare filament change is
+   `operation` → `toolchange`, `action` Unloading … Loading … Purging,
+   `gate`/`tool` switch, then `operation` → "" with `num_toolchanges` + 1.
+3. Look for what **isn't** what it seems: a field that changes for more
+   than one reason (Happy Hare marks a gate empty (`gate_status` 0) both on
+   a real runout and when a load fails with filament still there). Decide
+   from fields that tell them apart, never from console text.
+4. Note what didn't happen (a step skipped, a feature off in the owner's
+   settings: check `/server/pushraker/status` in `state.json` for the
+   rows that are off) before concluding something doesn't work.
+5. Write the sequence down (the project keeps one per printer) and build
+   tests from it: seed the fake state from `status_all`, feed the
+   recorded changes one by one (`_on_status_update`), check what's sent.
+   The object list from `status_all` (its keys) becomes
+   `tests/fixtures/objects-<printer>.json`: object names only, check them
+   for anything private first.
+
+**Privacy:** treat every file as private. Scrub before quoting anything
+anywhere (issues, commits, docs, tests): IP and MAC addresses, e-mail
+addresses, phone numbers, serial numbers, access codes, tokens, Wi-Fi
+names, NFC tag ids, people's names in file names. Fixtures get object
+names and invented values only.
 
 ## 4. Decision tables
 
