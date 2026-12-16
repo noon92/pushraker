@@ -73,6 +73,7 @@ _dm_channels: Dict[Tuple[str, str], str] = {}
 # Status cards waiting to be sent, by the message's title: the component
 # sets one before Apprise sends and takes it back after
 _cards: Dict[str, Dict[str, Any]] = {}
+_holds: Dict[str, int] = {}
 _cards_lock = threading.Lock()
 log = logging.getLogger("apprise")
 
@@ -140,13 +141,22 @@ def _post(url: str, headers: Dict[str, str], payload: Dict[str, Any],
 def hold_card(title: str, card: Dict[str, Any]) -> None:
     """The status card for the next message with this title."""
     with _cards_lock:
-        _cards[title] = card
+        # Held once for each Discord destination the message goes to:
+        # the first one done mustn't take the card from the others
+        if _cards.get(title) is card:
+            _holds[title] = _holds.get(title, 1) + 1
+        else:
+            _cards[title] = card
+            _holds[title] = 1
 
 
 def drop_card(title: str, card: Dict[str, Any]) -> None:
     with _cards_lock:
         if _cards.get(title) is card:
-            del _cards[title]
+            _holds[title] = _holds.get(title, 1) - 1
+            if _holds[title] <= 0:
+                del _cards[title]
+                _holds.pop(title, None)
 
 
 def _held_card(title: str) -> Optional[Dict[str, Any]]:
