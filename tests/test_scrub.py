@@ -197,6 +197,23 @@ def run_scrub_tests():
     check("logs: Unix times", diag.recent(
         "[1797000000.1, x]\n[%d.5, y]\n" % (now - 3600), now)
         .startswith("[%d.5" % (now - 3600)))
+    # A compressed log never unpacks whole into memory: its last part
+    import gzip
+    with tempfile.TemporaryDirectory() as d:
+        gz = os.path.join(d, "log0")
+        with gzip.open(gz, "wb") as f:
+            f.write(b"old line\n" * 300000 + b"the newest line\n")
+        text = diag._read(gz, "nginx.log.1.gz", 64 * 1024)
+        check("a compressed log: unpacked, only its last part kept",
+              len(text) == 64 * 1024 and text.endswith("the newest line\n"),
+              len(text))
+        check("...a small one whole",
+              diag._read(gz, "x.gz") == "old line\n" * 300000
+              + "the newest line\n")
+        plain = os.path.join(d, "log1")
+        with open(plain, "w") as f:
+            f.write("plain\n")
+        check("...a plain one as it is", diag._read(plain, "x.log") == "plain\n")
     # Never megabytes in one search: one search can't be interrupted, and
     # on a printer Moonraker waits for it (Rule one)
     class Spy:
