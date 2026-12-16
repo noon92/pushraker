@@ -82,9 +82,12 @@ class BootGuard:
 
     @staticmethod
     def _recent(d: Dict[str, Any]) -> list:
+        # Within a day either way: a time far ahead of the clock is from
+        # another setting of it (a printer with no clock until it's
+        # online), not from today
         now = time.time()
         return [t for t in d.get("crashes") or []
-                if isinstance(t, (int, float)) and now - t < DAY]
+                if isinstance(t, (int, float)) and abs(now - t) < DAY]
 
     def starting(self) -> None:
         """A start: counted until it proves good. The last run, if it
