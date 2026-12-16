@@ -1440,6 +1440,52 @@ async def test_scan_strangers():
           "address, no error", list(heard) == ["10.0.0.7"], heard)
 
 
+async def test_universal_rows():
+    """Pushraker's own notifications (Pushraker › General) are one setting
+    for every printer: a save on one printer copies them to the others,
+    and nothing else."""
+    print("Pushraker's notifications, shared")
+    from pushraker.standalone import host as hostmod
+    from pushraker import extensions as exmod
+    Request = hostmod.Request
+    fa, fb = FakeMoonraker(), FakeMoonraker()
+    ma, mb = TestServer(fa.app()), TestServer(fb.app())
+    await ma.start_server()
+    await mb.start_server()
+    with tempfile.TemporaryDirectory() as data:
+        exmod.REGISTRY.install_dir = None
+        host = hostmod.Host(data)
+        client = TestClient(TestServer(host.app()))
+        await client.start_server()
+        try:
+            _st, ja = await add_printer(client, address=f"127.0.0.1:{ma.port}",
+                                        name="Alpha")
+            _st, jb = await add_printer(client, address=f"127.0.0.1:{mb.port}",
+                                        name="Beta")
+            a = host.printers[ja["result"]["id"]].component
+            b = host.printers[jb["result"]["id"]].component
+            b_name = b.settings["name"]
+            await a._ep_config(Request("POST", {
+                "name": "Alpha2",
+                "rows": {"pushraker_error": {"enabled": False,
+                                             "priority": "max",
+                                             "email": False, "to": []},
+                         "pushraker_update": {"enabled": False,
+                                              "priority": "low",
+                                              "email": False, "to": []}}}))
+            check("a save on one printer: the others get Pushraker's "
+                  "notifications", b.settings["rows"]["pushraker_error"][
+                      "priority"] == "max"
+                  and b.settings["rows"]["pushraker_update"]["priority"]
+                  == "low", b.settings["rows"]["pushraker_error"])
+            check("...and nothing else", b.settings["name"] == b_name,
+                  b.settings["name"])
+        finally:
+            await client.close()
+    await ma.close()
+    await mb.close()
+
+
 async def test_tailscale():
     """Away from home with Tailscale: each printer's 4via6 route and name;
     advertised through Tailscale's socket (the computer's other routes
@@ -1757,5 +1803,6 @@ if __name__ == "__main__":
     asyncio.run(test_diagnostics())
     asyncio.run(test_scan_strangers())
     asyncio.run(test_tailscale())
+    asyncio.run(test_universal_rows())
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

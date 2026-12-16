@@ -253,6 +253,10 @@ DragonBreath, or Snapmaker's own chamber wait.
 
 ## Pushraker
 
+Pushraker errors and Pushraker updates are set in **Pushraker › General**,
+once for every printer. Incoming (external) notifications is in each
+printer's Stock notifications.
+
 | Notification | Sent | Picture |
 |---|---|---|
 | ⚠️ Pushraker errors | Pushraker's own errors: a destination that fails, a wrong password or token, a template that won't render, a harness or plugin that can't be downloaded, and any other error it logs | None |

@@ -2102,6 +2102,22 @@ class PushNotifications:
         if msg:
             logging.info("[pushraker] %s", msg)
 
+    # Standalone: called after this printer's settings are saved (the host
+    # copies Pushraker's own notifications to the other printers)
+    on_saved: Any = None
+
+    async def take_universal(self, src: Dict[str, Any]) -> None:
+        """Pushraker's own notifications' settings from another printer's
+        save (standalone): stored and applied here, nothing else changed."""
+        assert self.store is not None
+        s = json.loads(json.dumps(self.settings))
+        if not cfgmod.copy_universal(src, s):
+            return
+        opts = cfgmod.render_options(s, self.env)
+        self.store.save(s)
+        self.settings = self._own_camera(s)
+        self._apply_options(opts)
+
     def on_added(self, what: str, on: bool) -> None:
         """Something pushraker put on the printer (standalone: the host
         keeps a record, for removing the printer later)."""
@@ -2407,6 +2423,13 @@ class PushNotifications:
         self._apply_options(opts)
         await self._push_hooks()
         await self._mainsail_link()
+        if self.on_saved is not None:
+            # Standalone: Pushraker's own notifications onto the others
+            try:
+                await self.on_saved(s)
+            except Exception as e:
+                logging.info("[pushraker] copying Pushraker's "
+                             "notifications to the other printers: %s", e)
         for v in cfgmod.push_views(s):
             if v["provider"] == "gotify":
                 notes.append(f"{v['dest_name']}: text only (Gotify doesn't "

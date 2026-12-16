@@ -55,6 +55,7 @@
     progress { width: 140px; height: 8px; accent-color: var(--accent); }
     .hm-sec { margin-top: 24px; }
     .ts-status { color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
+    .ts-intro { font-size: 14px; margin: 4px 0 6px; max-width: 640px; }
     .hm-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
     .hm-dot.on { background: var(--success); }
     .hm-dot.off { background: var(--error); }
@@ -193,6 +194,7 @@
     </div>
     <div class="tb-panel" data-panel="hm-tailscale" style="display:none">
         <div class="nt-section">Tailscale <button type="button" class="nt-i pr-info" data-info="Open each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-168-0-215-via-7." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/tailscale.md" target="_blank" rel="noopener">Guide</a></div>
+        <p class="ts-intro">Tailscale is a private VPN service that can be used to securely access your printers' user interfaces from anywhere.</p>
         <p class="ts-status" id="ts-status"></p>
         <div class="ts-row"><label for="ts-site">Site number</label> <input class="nt-input ts-site" id="ts-site" type="number" min="1" max="65535" aria-label="Site number"> <button type="button" class="nt-i pr-info" data-info="Part of every printer's Tailscale name (…-via-7). Each home network on your tailnet with its own Pushraker needs a different one." aria-label="About">?</button><span class="ts-site-err" id="ts-site-err"></span></div>
         <table class="ts-table"><thead><tr><th></th><th>Printer</th><th>Tailscale name</th><th class="ts-rc"></th></tr></thead><tbody id="ts-list"></tbody></table>

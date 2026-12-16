@@ -170,6 +170,10 @@ ROW_IDS = [r[0] for r in ROWS]
 # Notifications whose text can't be edited (pushraker's own): the editor
 # shows it read-only, and edits are dropped
 LOCKED_ROWS = ("pushraker_error",)
+# Pushraker's own notifications, set once for every printer (Pushraker ›
+# General): on standalone each printer keeps a copy, and a save on one
+# copies them to the others (copy_universal)
+UNIVERSAL_ROWS = ("pushraker_error", "pushraker_update")
 
 # Notification templates (templates/<key>.title.j2 and <key>.j2): key, the
 # row whose destinations it uses, its name on the page, the image it sends
@@ -1466,6 +1470,28 @@ def _slot_path(s: Dict[str, Any], kind: str) -> str:
         if isinstance(b, dict) and b.get("kind") == kind and b.get("path"):
             return str(b["path"])
     return ""
+
+
+def copy_universal(src: Dict[str, Any], dst: Dict[str, Any]) -> bool:
+    """Pushraker's own notifications' settings (where they go, priority,
+    text) from one printer's settings onto another's. True when that
+    changed anything."""
+    before = json.dumps([dst["rows"].get(r) for r in UNIVERSAL_ROWS]
+                        + [(dst.get("templates") or {}).get(r)
+                           for r in UNIVERSAL_ROWS], sort_keys=True)
+    for rid in UNIVERSAL_ROWS:
+        if rid in src.get("rows", {}):
+            dst["rows"][rid] = json.loads(json.dumps(src["rows"][rid]))
+        tpl = (src.get("templates") or {}).get(rid)
+        dst.setdefault("templates", {})
+        if tpl is None:
+            dst["templates"].pop(rid, None)
+        else:
+            dst["templates"][rid] = json.loads(json.dumps(tpl))
+    after = json.dumps([dst["rows"].get(r) for r in UNIVERSAL_ROWS]
+                       + [(dst.get("templates") or {}).get(r)
+                          for r in UNIVERSAL_ROWS], sort_keys=True)
+    return before != after
 
 
 def has_app_ui(env: Optional[Env]) -> bool:
