@@ -9,7 +9,10 @@ got and how its send went.
 One folder per notification under <data>/pushraker/history/:
 entry.json and its pictures (one copy each, shared by the destinations
 that got it). The newest `keep` are kept (KEEP_CHOICES; 0: none, and
-nothing is stored). Blocking file work: call from a thread.
+nothing is stored). How many are kept is Pushraker's, for every printer
+(Pushraker › General): KEEP, kept in <folder>/history_keep (load_keep;
+standalone: the host's data folder). Blocking file work: call from a
+thread.
 
 entry.json:
   {"id", "time" (epoch s), "rid", "key" (its template), "label" (its
@@ -28,10 +31,64 @@ import re
 import shutil
 import threading
 import time
+import weakref
 from typing import Any, Dict, List, Optional
 
 KEEP_CHOICES = (0, 9, 27, 54, 99)
 KEEP_DEFAULT = 27
+KEEP = KEEP_DEFAULT
+_keep_file = ""
+# Every printer's history in this process (standalone: all of them)
+INSTANCES: "weakref.WeakSet[History]" = weakref.WeakSet()
+
+
+def load_keep(folder: str) -> int:
+    """How many are kept, from the file in `folder` (the default when
+    there's none or it's odd)."""
+    global KEEP, _keep_file
+    _keep_file = os.path.join(folder, "history_keep")
+    try:
+        with open(_keep_file, encoding="utf-8") as f:
+            n = int(f.read().strip())
+        KEEP = n if n in KEEP_CHOICES else KEEP_DEFAULT
+    except (OSError, ValueError):
+        KEEP = KEEP_DEFAULT
+    for h in list(INSTANCES):
+        h.set_keep(KEEP)
+    return KEEP
+
+
+def set_keep_all(n: int) -> int:
+    """Pushraker › General's Keep: saved, and every printer's history
+    trimmed to it (or emptied: off)."""
+    global KEEP
+    if n not in KEEP_CHOICES:
+        raise ValueError("Keep 0, 9, 27, 54 or 99")
+    KEEP = n
+    if _keep_file:
+        try:
+            os.makedirs(os.path.dirname(_keep_file), exist_ok=True)
+            with open(_keep_file, "w", encoding="utf-8") as f:
+                f.write(f"{n}\n")
+        except OSError:
+            pass
+    for h in list(INSTANCES):
+        h.set_keep(n)
+    return n
+
+
+def totals() -> Dict[str, int]:
+    """Every printer's history together: how many, and their size."""
+    count = size = 0
+    for h in list(INSTANCES):
+        count += len(h._ids())
+        size += h.size()
+    return {"count": count, "size": size}
+
+
+def clear_all() -> None:
+    for h in list(INSTANCES):
+        h.clear()
 RX_ID = re.compile(r"^\d{13}-\d{3}$")
 # Pictures bigger than this are kept as they are but not served larger
 PICTURE_MAX = 10 * 1024 * 1024
@@ -97,11 +154,13 @@ class Entry:
 
 
 class History:
-    def __init__(self, folder: str, keep: int = KEEP_DEFAULT) -> None:
+    def __init__(self, folder: str, keep: Optional[int] = None) -> None:
         self.folder = folder
+        keep = KEEP if keep is None else keep
         self.keep = keep if keep in KEEP_CHOICES else KEEP_DEFAULT
         self._lock = threading.Lock()
         self._last = ""
+        INSTANCES.add(self)
 
     def new_id(self) -> str:
         with self._lock:
