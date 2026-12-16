@@ -140,6 +140,22 @@ def run():
               and not bg.BootGuard(data).paused()
               and not bg.BootGuard(data).info().get("crashes"),
               bg.BootGuard(data).info())
+        # A crash noted when the clock was right, the next before the
+        # clock is set (no clock until online): not "twice in a day"
+        g.resume()
+        g.starting()
+        g.good()
+        g.starting()            # a crash, today
+        g.good()
+        real = bg.time.time
+        bg.time.time = lambda: real() - 200 * bg.DAY
+        try:
+            g.starting()        # a crash, the clock months behind
+            check("a crash long before or after another by the clock: "
+                  "not twice in a day", not g.paused(), g.info())
+        finally:
+            bg.time.time = real
+        g.resume()
         # A garbled record never stops a start
         with open(g.path, "w") as f:
             f.write("{nonsense")
