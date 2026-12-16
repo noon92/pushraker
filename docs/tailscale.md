@@ -39,16 +39,18 @@ On the computer Pushraker runs on:
 2. Open Tailscale's [Machines ↗](https://console.tailscale.com/admin/machines)
    page, click this computer's name, then **Subnets › Review**. Approve the
    routes the tab lists.
-3. Press **Test** next to each printer: Pushraker checks the printer
-   answers on its Tailscale address.
-4. Optional: **Use as UI links**. The notifications' buttons then open the
-   printers from anywhere.
+3. Press **Test**: Pushraker checks each ticked printer answers on its
+   Tailscale address. **Not reached?** The computer advertising the routes
+   doesn't always reach them itself: tap **Check from phone** on a phone
+   with Tailscale. The printer's page opening there means it works.
+4. Optional: **Use as remote access IP**. The notifications' buttons then
+   open the printers from anywhere.
 
 Ticked or unticked a printer, or a printer's address changed? Do steps 1
 and 2 again. An unticked printer's route leaves the list in the admin
 console.
 
-## Test says not reached
+## Not reached from the phone either
 
 - The routes aren't approved yet (step 2).
 - MagicDNS is off.
@@ -56,8 +58,6 @@ console.
 - The printer is on another network than this computer (another site,
   reached through another Tailscale router): set this up on a computer on
   the printer's own network instead, with its own site number.
-- The computer that advertises the routes may not reach its own routes:
-  try the printer's Tailscale name from another device on your tailnet.
 
 ## See what this computer advertises
 
