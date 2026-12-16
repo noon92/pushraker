@@ -38,11 +38,19 @@ rm -f "${CONFIG_DIR}/pushraker-plugin.conf"
 
 msg "Restarting Moonraker and Klipper"
 sudo systemctl restart moonraker
-state=$(curl -s -m 5 "http://127.0.0.1:7125/printer/objects/query?print_stats=state" \
-    | sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p')
+# Klipper is restarted only when it says nothing is printing: no answer
+# (Moonraker still starting) is never taken for "idle"
+state=""
+for _ in $(seq 15); do
+    state=$(curl -s -m 5 "http://127.0.0.1:7125/printer/objects/query?print_stats=state" \
+        | sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p')
+    [ -z "$state" ] || break
+    sleep 2
+done
 case "$state" in
+    standby|complete|cancelled|error) sudo systemctl restart klipper ;;
     printing|paused) echo "A print is $state; Klipper drops the pushraker macros at its next restart." ;;
-    *) sudo systemctl restart klipper ;;
+    *) echo "Klipper didn't say whether it is printing; it drops the pushraker macros at its next restart." ;;
 esac
 
 msg "Done. Delete ~/pushraker to finish."
