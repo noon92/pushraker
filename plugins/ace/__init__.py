@@ -20,6 +20,9 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from pushraker import mmu
 
 MMU_TYPE = "ace"
+# Its web panel: paxx's extended firmware serves it on the printer's web
+# page at /multiace/ (the MMU button in Buttons/links)
+MMU_UI = {"name": "multiACE", "path": "/multiace/"}
 OBJECT = "ace"
 
 

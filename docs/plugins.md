@@ -8,6 +8,8 @@ Install them under **Pushraker › Plugins**.
 - **Detected** under a plugin's button: Pushraker sees its hardware.
 - **Not detected:** it doesn't. You can install it anyway.
 - Nothing is installed unless you choose it.
+- A printer with hardware a plugin is for, without the plugin: a banner
+  at the top of the settings page says so, with a link to Plugins.
 
 [multiACE](#multiace) · [AFC](#afc) · [Happy Hare](#happy-hare) · [BMCU](#bmcu) ·
 [Flashforge VDS](#flashforge-vds) · [HelixScreen](#helixscreen) ·
