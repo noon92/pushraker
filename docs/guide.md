@@ -19,7 +19,8 @@ Nothing is sent until you set up Pushraker.
 
 The tabs:
 
-- **Pushraker:** General (backup, notification history, reset), Printers (standalone
+- **Pushraker:** General (backup, notification history, Pushraker's own
+  notifications, reset), Printers (standalone
   only), Plugins, [Tailscale](tailscale.md) (standalone only), About.
 - **Destinations:** one tab each.
 - **Your printer:** General, [Buttons/links](buttons-links.md), Stock
