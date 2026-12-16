@@ -46,9 +46,11 @@ REMOVED = "<removed>"
 _OCTET = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)"
 IPV4 = re.compile(r"(?<![\w.])(?:" + _OCTET + r"\.){3}" + _OCTET +
                   r"(?![\w]|\.\d)")
+# With an IPv4 address as its end too ("::ffff:192.168.1.5")
 IPV6 = re.compile(r"(?i)(?<![\w:.])(?=[0-9a-f:]*[a-f][0-9a-f:]*|"
-                  r"[0-9a-f:]*::)(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}"
-                  r"(?![\w:])")
+                  r"[0-9a-f:]*::)(?:[0-9a-f]{0,4}:){2,7}"
+                  r"(?:(?:" + _OCTET + r"\.){3}" + _OCTET +
+                  r"|[0-9a-f]{0,4})(?![\w:])")
 MAC = re.compile(r"(?i)(?<![\w:-])(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}"
                  r"(?![\w:-])")
 # NFC tag ids and the like: 4 or more colon-separated hex bytes
@@ -61,7 +63,13 @@ UUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}"
 # Credentials inside a URL: scheme://user:pass@ and scheme://token@
 URL_CRED = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/@\s:\"']+"
                       r"(?::[^/@\s\"']*)?@")
-TELEGRAM_TOKEN = re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{30,}\b")
+# Also as Telegram's own API has it: ".../bot123456:AA.../sendMessage"
+TELEGRAM_TOKEN = re.compile(r"(?:\b|(?<=bot))\d{6,12}:[A-Za-z0-9_-]{30,}\b")
+# An ntfy.sh topic is the only lock on it: https://ntfy.sh/<topic>
+NTFY_TOPIC = re.compile(r"(?i)(\bhttps?://ntfy\.sh/)(?!docs(?![\w-])|static/|"
+                        r"v1/|app(?![\w-]))[^\s\"'<>/?#]+")
+# A Pushover user key in a URL: "user" says nothing, the value does
+URL_USER = re.compile(r"(?i)([?&]user=)[A-Za-z0-9]{20,}")
 DISCORD_HOOK = re.compile(r"(?i)(discord(?:app)?\.com/api/webhooks/)"
                           r"[^\s\"'<>]+")
 JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
@@ -84,7 +92,7 @@ _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
                  r"psk|topic|serial_number|serialnumber|email|e_mail|phone|"
                  r"username|login|dest_channels|webhook_url|chat_id|chatid|"
                  r"user_key|userkey|user_id|channel_id|recipient|recipients|"
-                 r"sender|sn|usn)")
+                 r"sender|sn|usn|ssid|essid)")
 _SECRET_NAME = (r"(?:[A-Za-z0-9]+[_.-])*" + _SECRET_WORDS +
                 r"(?:[_.-][A-Za-z0-9]+)*(?![A-Za-z0-9])")
 JSON_SECRET = re.compile(r'(?i)("' + _SECRET_NAME + r'"\s*:\s*)'
@@ -99,6 +107,9 @@ QUERY_SECRET = re.compile(r"(?im)((?:^|[?&;\s,(])" + _SECRET_NAME +
 _WORDSET = set(_SECRET_WORDS[3:-1].split("|"))
 _JSON_PAIR = re.compile(r'("([A-Za-z0-9_.-]+)"\s*:\s*)'
                         r'("(?:[^"\\]|\\.)*"|-?\d[\d.]*)')
+# The same as Python prints a dict in a log: {'token': 'abc'}
+_PY_PAIR = re.compile(r"('([A-Za-z0-9_.-]+)'\s*:\s*)"
+                      r"('(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|-?\d[\d.]*)")
 _KV_PAIR = re.compile(r"(?m)^([ \t]*(?:[#;]+[ \t]*)?([A-Za-z0-9_.-]+)"
                       r"[ \t]*[:=][ \t]*)(\S.*)$")
 _QUERY_PAIR = re.compile(r"(?m)((?:^|[?&;\s,(])([A-Za-z0-9_.-]+)=)"
@@ -136,7 +147,10 @@ PUBLIC_HOSTS = (
     "anthropic.com", "ellis3dp.com", "wikipedia.org", "kiauh.dev",
     "launchpad.net", "raspberrypi.com", "raspberrypi.org", "kernel.org",
     "nginx.org", "gnu.org", "freedesktop.org", "mozilla.org")
-HOME_USER = re.compile(r"(/home/|/Users/|\\Users\\)([^/\\\s\"']+)")
+# A name with spaces ("C:\Users\Paula Cohen\") only up to a next folder
+HOME_USER = re.compile(r"(/home/|/Users/|\\Users\\)"
+                       r"([^/\\\s\"']+(?: [^/\\\s\"']+){1,3}(?=[/\\])"
+                       r"|[^/\\\s\"']+)")
 GENERIC_USERS = {"pi", "mks", "lava", "root", "biqu", "klipper", "debian",
                  "orangepi", "rock", "ubuntu", "user", "admin", "creality",
                  "sovol", "qidi", "fly", "armbian", "radxa", "<user>",
@@ -280,6 +294,10 @@ def _scrub_part(text: str) -> str:
     if url:
         text = NOTIFY_URL.sub(lambda m: m.group(1) + "://" + REMOVED, text)
         text = DISCORD_HOOK.sub(r"\1" + REMOVED, text)
+        if "ntfy.sh/" in low:
+            text = NTFY_TOPIC.sub(r"\1" + REMOVED, text)
+        if "user=" in low:
+            text = URL_USER.sub(r"\1" + REMOVED, text)
         text = URL_CRED.sub(r"\1" + REMOVED + "@", text)
     if "authorization" in low or "api-key" in low or "cookie" in low:
         text = AUTH_HEADER.sub(r"\1" + REMOVED, text)
@@ -298,6 +316,10 @@ def _scrub_part(text: str) -> str:
             text = _JSON_PAIR.sub(lambda m: m.group(1) + '"' + REMOVED + '"'
                                   if _secret_name(m.group(2))
                                   else m.group(0), text)
+        if "'" in text:
+            text = _PY_PAIR.sub(lambda m: m.group(1) + "'" + REMOVED + "'"
+                                if _secret_name(m.group(2))
+                                else m.group(0), text)
         text = _KV_PAIR.sub(lambda m: m.group(1) + REMOVED
                             if _secret_name(m.group(2)) else m.group(0), text)
         if "=" in text:

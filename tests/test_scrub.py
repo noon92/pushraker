@@ -56,6 +56,31 @@ def run_scrub_tests():
     gone("phone: bare with a leading 0", "contact 0541234567", "0541234567")
     gone("card number (Luhn)", "card 4111 1111 1111 1111", "4111 1111")
     gone("IBAN", "IL62 0108 0000 0009 9999 999", "0108 0000")
+    gone("IPv6 ending in an IPv4 address", "from ::ffff:192.168.1.57 ok",
+         "168.1.57", "ffff")
+    gone("Telegram token in Telegram's own API address",
+         "POST https://api.telegram.org/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs"
+         "0K5PALDsaw/sendMessage", "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw")
+    gone("an ntfy.sh topic in a web address",
+         "POST https://ntfy.sh/paula_printer HTTP/1.1", "paula_printer")
+    kept("...not ntfy's documentation", "see https://ntfy.sh/docs/publish/")
+    gone("a Pushover user key in a web address",
+         "https://api.pushover.net/1/messages.json?token=azGDORePK8gMaC0QOYAM"
+         "yEEuzJnyUi&user=uQiRzpo4DXghDmr9QzzfQu27cmVRsG",
+         "uQiRzpo4DXghDmr9QzzfQu27cmVRsG", "azGDORePK8gMaC0QOYAMyEEuzJnyUi")
+    kept("...not a short user= value", "GET /x?user=pi&page=2")
+    gone("secrets in a dict as Python logs it",
+         "config: {'token': 'abc123', 'name': 'x', 'password': \"hunter2\"}",
+         "abc123", "hunter2")
+    kept("...other values in it stay", "{'name': 'Voron', 'layers': 12}")
+    gone("a Wi-Fi name by its label", 'ssid="CohenFamily"\nESSID: Cohen5G\n',
+         "CohenFamily", "Cohen5G")
+    gone("a Windows user name with a space",
+         "; file = C:\\Users\\Paula Cohen\\Desktop\\Benchy.3mf",
+         "Paula", "Cohen")
+    gone("...and a Mac's", "/Users/Paula Cohen/Documents/x.gcode", "Cohen")
+    kept("...not the words after a maker's user name",
+         "copied /home/pi to the stick and /home/mks too")
     gone("password = in a config", "password = hunter2\n", "hunter2")
     gone("a commented-out password", "# password: hunter2\n", "hunter2")
     gone("a long base64 blob", "data = gASVygMAAAAAAAB9lCiMAXaUSwWMBGZ0b2iUjBtudW1weS5wb2x5bm9t+/aW",
