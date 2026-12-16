@@ -14,6 +14,7 @@ their code stays the same. Standalone uses aiohttp itself.
 from __future__ import annotations
 
 import asyncio
+import logging
 import enum
 import json as jsonlib
 import secrets
@@ -155,9 +156,12 @@ class _Request:
                 state["headers"].parse_line(line)
 
         def on_chunk(chunk: bytes) -> None:
-            # Left the `with` early (too big, an error): the rest dropped
-            if self._open:
-                q.put_nowait(chunk)
+            # Left the `with` early (too big, an error): the transfer
+            # stopped, not read to its end and dropped (on a printer that
+            # was Moonraker sending itself a whole G-code file)
+            if not self._open:
+                raise _Left()
+            q.put_nowait(chunk)
 
         req = httpclient.HTTPRequest(
             self.url, method=self.method, headers=self.headers, body=body,
@@ -167,6 +171,8 @@ class _Request:
         task = asyncio.ensure_future(httpclient.AsyncHTTPClient(
             max_body_size=1024 * 1024 * 1024).fetch(req, raise_error=False))
         task.add_done_callback(lambda _t: q.put_nowait(None))
+        # A transfer stopped on leaving ends in an error nobody asks for
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())
         await asyncio.wait([got_headers, task],
                            return_when=asyncio.FIRST_COMPLETED)
         if not got_headers.done():
@@ -185,6 +191,20 @@ class _Request:
 
 class ClientConnectionError(Exception):
     pass
+
+
+class _Left(Exception):
+    """Raised into Tornado to stop a transfer nobody reads any more."""
+
+
+def _not_left(record: Any) -> bool:
+    """Tornado logs what a streaming callback raises as "Uncaught
+    exception": not this one, which is how a transfer is stopped."""
+    exc = record.exc_info[1] if record.exc_info else None
+    return not isinstance(exc, _Left)
+
+
+logging.getLogger("tornado.application").addFilter(_not_left)
 
 
 def why(e: BaseException) -> str:

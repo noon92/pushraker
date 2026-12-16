@@ -153,6 +153,33 @@ async def streams(th):
         check("a download streams: its first piece read before the rest is "
               "sent, all of it arriving", first_early
               and got == len(piece) * 41, (first_early, got))
+        # A download given up on (over the size limit) stops: the rest
+        # is never sent (on a printer, Moonraker sending itself the file)
+        sent = [0]
+
+        async def huge(request):
+            r = web.StreamResponse()
+            await r.prepare(request)
+            try:
+                for _ in range(3000):       # ~200 MB if nobody stops it
+                    await r.write(piece)
+                    sent[0] += len(piece)
+                    await asyncio.sleep(0)
+            except (ConnectionError, asyncio.CancelledError):
+                pass
+            return r
+        app.router._frozen = False
+        app.router.add_get("/huge", huge)
+        async with s.get(f"http://127.0.0.1:{srv.port}/huge") as r:
+            async for chunk in r.content.iter_chunked(65536):
+                break                       # too big: left
+        for _ in range(100):
+            before = sent[0]
+            await asyncio.sleep(0.05)
+            if sent[0] == before:
+                break
+        check("a download given up on stops: the rest is never sent",
+              sent[0] < 20 * 1024 * 1024, f"{sent[0] // (1024 * 1024)} MB")
         async with s.get(f"http://127.0.0.1:{srv.port}/nothing") as r:
             st = r.status
         check("a 404's status, its body never read", st == 404, st)
