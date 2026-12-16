@@ -1429,6 +1429,42 @@ def check_updates(s: Dict[str, Any]) -> None:
     s["update_ignore"] = ", ".join(names)
 
 
+def _swap_host(url: str, old: str, new: str) -> str:
+    """url with its host `old` changed to `new` (its own port kept)."""
+    try:
+        u = urlparse(url)
+        if not u.hostname or u.hostname.lower() != old.lower():
+            return url
+        port = f":{u.port}" if u.port else ""
+    except ValueError:
+        return url
+    host = f"[{new}]" if ":" in new else new
+    return u._replace(netloc=host + port).geturl()
+
+
+def _follow_ui_host(old_url: str, s: Dict[str, Any]) -> None:
+    """The UI link's address changed (a new IP, a Tailscale name): the
+    other links on this printer's buttons that used the old one (a typed
+    Live Camera link, Custom URL buttons) change with it."""
+    new_url = s.get("printer_url") or ""
+    if not old_url or not new_url or is_app_url(old_url) or \
+            is_app_url(new_url):
+        return
+    try:
+        old, new = urlparse(old_url).hostname, urlparse(new_url).hostname
+    except ValueError:
+        return
+    if not old or not new or old.lower() == new.lower():
+        return
+    lc = s.get("live_camera") or ""
+    if lc and lc != "bridge":
+        s["live_camera"] = _swap_host(lc, old, new)
+    bt = s.get("buttons") or {}
+    for b in list(bt.get("slots") or []) + [bt.get("fault") or {}]:
+        if isinstance(b, dict) and b.get("kind") == "custom" and b.get("url"):
+            b["url"] = _swap_host(str(b["url"]), old, new)
+
+
 def validate(data: Dict[str, Any], current: Dict[str, Any],
              env: Optional[Env] = None) -> Dict[str, Any]:
     """Merge submitted JSON over current settings and validate."""
@@ -1624,6 +1660,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                 raise ValueError("host or port")
         except ValueError:
             raise ConfigError("UI link must look like http://100.64.0.1")
+    _follow_ui_host(current.get("printer_url") or "", s)
     if "destinations" in data:
         s["destinations"] = validate_destinations(
             data["destinations"], current.get("destinations") or [], s)

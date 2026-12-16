@@ -8,8 +8,9 @@ re-reads it when it changes. Nothing needs a restart.
 
 Tokens and passwords are in `printer_data/pushraker.secrets`, never here.
 
-Standalone only: the countdown is in `<data>/standalone.json`, as
-`"countdown": 5`, for every printer. Each printer's file is
+Standalone only: the countdown is in `<data>/pushraker.conf`, for every
+printer ([Settings set by hand](install-standalone.md#settings-set-by-hand)).
+Each printer's file is
 `<data>/printers/<id>/config/pushraker.conf`, and the destinations every
 printer shares are in `<data>/destinations.conf` and
 `<data>/destinations.secrets`.

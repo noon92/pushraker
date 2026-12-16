@@ -23,6 +23,7 @@ harnesses and plugins, shared).
 from __future__ import annotations
 
 import asyncio
+import configparser
 import hashlib
 from html import escape as html_escape
 import hmac
@@ -35,7 +36,7 @@ import urllib.parse
 import secrets
 import shutil
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from aiohttp import web
 
@@ -75,7 +76,20 @@ def connector(name: str = CONNECTOR) -> Any:
 log = logging.getLogger(__name__)
 
 PORT = 4665
-CONFIG = "standalone.json"
+CONFIG = "standalone.json"     # Pushraker's own record (printers, password)
+# The settings a person edits by hand: the same name as on a printer
+HAND_CONF = "pushraker.conf"
+HAND_CONF_TEXT = """\
+# Pushraker's own settings, for every printer (each printer's are in
+# printers/<id>/config/pushraker.conf). Read when they're used: no restart.
+[pushraker]
+# Seconds before a confirmation's red button works (Reset, Remove,
+# Restore, Discard changes); 0: no countdown
+countdown: 5
+# Names besides the local ones that may open Pushraker (a reverse
+# proxy's), comma-separated
+allowed_hosts:
+"""
 COOKIE = "pushraker_session"
 SESSION_DAYS = 30
 PBKDF2_ROUNDS = 200_000
@@ -93,7 +107,7 @@ OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/hook)$")
 HOOK = re.compile(r"^/p/[^/]+/server/pushraker/hook$")
 # Where to go after logging in: this host's own pages only
 NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+/?)?$")
-# Names this host answers to without being told (standalone.json's
+# Names this host answers to without being told (pushraker.conf's
 # "allowed_hosts" adds others, e.g. a reverse proxy's): another name is a
 # DNS rebinding page, not the user
 LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal")
@@ -302,6 +316,14 @@ class Host:
         os.makedirs(self.data_dir, exist_ok=True)
         self.path = os.path.join(self.data_dir, CONFIG)
         self.conf = self._load()
+        self.hand_path = os.path.join(self.data_dir, HAND_CONF)
+        self._hand: Tuple[float, Dict[str, str]] = (-1., {})
+        if not os.path.exists(self.hand_path):
+            try:
+                with open(self.hand_path, "w", encoding="utf-8") as f:
+                    f.write(HAND_CONF_TEXT)
+            except OSError:
+                pass
         # Where harnesses and plugins are downloaded: set now, so the very
         # first printer added (before any printer exists) has somewhere
         extensions.REGISTRY.configure(os.path.join(self.data_dir,
@@ -341,15 +363,45 @@ class Host:
         conf.setdefault("secret", secrets.token_hex(32))
         return conf
 
+    def hand(self) -> Dict[str, str]:
+        """pushraker.conf's [pushraker] (the settings edited by hand), read
+        again when the file changes."""
+        try:
+            mtime = os.path.getmtime(self.hand_path)
+        except OSError:
+            return {}
+        if mtime != self._hand[0]:
+            cp = configparser.ConfigParser(interpolation=None,
+                                           inline_comment_prefixes=("#",))
+            try:
+                cp.read(self.hand_path, encoding="utf-8")
+                sec = dict(cp["pushraker"]) if cp.has_section("pushraker") \
+                    else {}
+            except (configparser.Error, OSError, UnicodeDecodeError) as e:
+                log.warning("[pushraker] %s: %s", self.hand_path, e)
+                sec = {}
+            self._hand = (mtime, sec)
+        return self._hand[1]
+
     def countdown(self) -> int:
         """Seconds before a confirmation's red button works (Reset,
-        Remove, Restore, Discard changes...): standalone.json's
-        "countdown", 0 to 60; 0: no countdown. The default 5."""
+        Remove, Restore, Discard changes...): pushraker.conf's countdown
+        (an older standalone.json's "countdown" too), 0 to 60; 0: no
+        countdown. The default 5."""
+        v = self.hand().get("countdown") or self.conf.get("countdown", 5)
         try:
-            n = int(self.conf.get("countdown", 5))
+            n = int(v)
         except (TypeError, ValueError):
             return 5
         return min(max(n, 0), 60)
+
+    def allowed_hosts(self) -> List[str]:
+        """pushraker.conf's allowed_hosts (comma-separated), with an older
+        standalone.json's."""
+        typed = [h.strip().lower() for h in re.split(
+            r"[,\s]+", self.hand().get("allowed_hosts") or "") if h.strip()]
+        return typed + [str(h).lower() for h in
+                        self.conf.get("allowed_hosts") or []]
 
     def save(self) -> None:
         tmp = self.path + ".part"
@@ -405,8 +457,7 @@ class Host:
         if name == "localhost" or "." not in name or \
                 name.endswith(LOCAL_SUFFIXES):
             return True
-        return name in [str(h).lower() for h in
-                        self.conf.get("allowed_hosts") or []]
+        return name in self.allowed_hosts()
 
     # -- printers --
 
@@ -758,7 +809,7 @@ class Host:
         hook = bool(HOOK.match(request.path))
         if not hook and not self.host_allowed(request.host or ""):
             return web.Response(status=421, text="Unknown host name: add "
-                                "it to allowed_hosts in standalone.json")
+                                "it to allowed_hosts in pushraker.conf")
         if request.method not in ("GET", "HEAD", "OPTIONS") and not hook:
             # Another site's page posting here (CSRF): browsers say where
             # a request comes from; programs (curl) send neither header

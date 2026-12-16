@@ -1039,6 +1039,23 @@ async def run_tests():
             r = await client.get("/api/printers",
                                  headers={"Host": "pushraker.local:4665"})
             check("...a local name is fine", r.status == 200)
+            # pushraker.conf (made on the first start, the same name as a
+            # printer's): allowed_hosts and countdown, read when used
+            text = open(host.hand_path).read()
+            with open(host.hand_path, "w") as f:
+                f.write(text.replace("allowed_hosts:",
+                                     "allowed_hosts: evil.example, x.ts.net")
+                        .replace("countdown: 5", "countdown: 0"))
+            os.utime(host.hand_path, (time.time() + 5, time.time() + 5))
+            r = await client.get("/api/printers",
+                                 headers={"Host": "evil.example"})
+            check("pushraker.conf: a name in allowed_hosts is let in, and "
+                  "the countdown read (0: none), without a restart",
+                  r.status == 200 and host.countdown() == 0
+                  and "countdown: 5" in text, (r.status, host.countdown()))
+            with open(host.hand_path, "w") as f:
+                f.write(text)
+            os.utime(host.hand_path, (time.time() + 9, time.time() + 9))
             r = await client.post("/p/u1-martha/server/pushraker/hook",
                                   json={"key": "nope"},
                                   headers={"Origin": "http://elsewhere"})
