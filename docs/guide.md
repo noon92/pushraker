@@ -211,8 +211,7 @@ The log files get bigger (2 of 10 MB). Turn it off when you're done.
 
 - Removed: passwords, keys and tokens; IP, MAC and e-mail addresses;
   phone and card numbers; notification and server addresses; Wi-Fi
-  names, serial numbers and user names. Not names or words you typed
-  yourself.
+  names, serial numbers and user names.
 - ⚠️ May still contain identifying information.
 - Pushraker never sends it anywhere.
 
