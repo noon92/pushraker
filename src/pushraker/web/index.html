@@ -628,6 +628,9 @@
     .bt-chip { border: 1px solid #5a5a5a; border-radius: 6px; padding: 7px 6px; font-size: 12px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 31px; }
     .bt-chip.bt-none { border-style: dotted; border-color: #444; }
     .bt-chip.bt-fault { border-style: dashed; border-color: #e57373; color: #ef9a9a; }
+    /* Room for the scrollbar always: tabs long enough to scroll don't
+       shift the page sideways (0.4.7) */
+    html { scrollbar-gutter: stable; }
     .bt-set { margin-top: 6px; }
     /* The buttons' settings: one under another, a line between button 3
        and Fault (the sample notification above stays a row) */
