@@ -764,6 +764,27 @@ async def run_tests():
             check("...AFC with its project page",
                   afc["name"] == "AFC"
                   and afc["url"].startswith("https://github.com/"), afc)
+            # A plugin uploaded as a .zip (Upload .zip)
+            import base64 as _b64
+            import io as _io
+            import json as _json
+            import zipfile as _zf
+            buf = _io.BytesIO()
+            with _zf.ZipFile(buf, "w") as z:
+                z.writestr("my_dryer/plugin.json", _json.dumps({
+                    "id": "my_dryer", "name": "My dryer",
+                    "match": {"objects_all": ["my_dryer"]}}))
+                z.writestr("my_dryer/__init__.py", "")
+            r = await client.post("/api/plugins", json={
+                "action": "upload", "name": "my_dryer.zip",
+                "data": _b64.b64encode(buf.getvalue()).decode()})
+            d = await r.json()
+            check("a plugin uploaded as a .zip: added, listed as third party",
+                  d["done"] == "Added my_dryer" and not d["error"] and any(
+                      x["id"] == "my_dryer" and x["third_party"]
+                      for x in d["plugins"]), d)
+            r = await client.post("/api/plugins", json={
+                "action": "remove", "id": "my_dryer"})
             check("the Pushraker tab has the printer page's styles and icon",
                   ".tb-nav {" in hostmod.INDEX_HTML
                   and 'rel="icon"' in hostmod.INDEX_HTML

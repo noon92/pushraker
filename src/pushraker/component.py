@@ -3620,6 +3620,12 @@ class PushNotifications:
                 list(v) if isinstance(v, (list, tuple, set)) else [v])
             sets[name] = "\n".join(str(x).strip() for x in items
                                    if str(x).strip())
+        # {% set send = false %}: not sent at all (logic too long for
+        # "when", or a stock notification only sometimes)
+        send = cv.get("send", tv.get("send"))
+        if send is not None and str(send).strip().lower() in (
+                "false", "no", "off", "0", "none", ""):
+            sets["send"] = "false"
         # {% set card = false %}: no status card on this one
         card = cv.get("card", tv.get("card"))
         if card is not None:
@@ -4962,8 +4968,9 @@ class PushNotifications:
 
     async def _ep_extensions(self, web_request: Any) -> Dict[str, Any]:
         """The Plugins tab: GET lists the harnesses and plugins and where
-        each stands on this printer. POST action=install|remove (id) or
-        repo (url: a third-party GitHub repository, at the user's risk).
+        each stands on this printer. POST action=install|remove (id),
+        repo (url: a third-party GitHub repository) or upload (name, data:
+        a .zip, base64), the last two at the user's risk.
         What changes takes effect at once: the printer and its plugins
         are worked out again (_repick)."""
         args = dict(web_request.get_args())
@@ -4986,6 +4993,13 @@ class PushNotifications:
                 elif action == "repo":
                     got = await self.eventloop.run_in_thread(
                         reg.install_repo, str(args.get("url") or ""))
+                    log.append("Installed " + ", ".join(got))
+                elif action == "upload":
+                    # A .zip the user chose (base64 in the request)
+                    blob = await self.eventloop.run_in_thread(
+                        _b64_file, str(args.get("data") or ""))
+                    got = await self.eventloop.run_in_thread(
+                        reg.install_upload, blob, str(args.get("name") or ""))
                     log.append("Installed " + ", ".join(got))
                 else:
                     raise RuntimeError("Unknown action")
@@ -5519,7 +5533,10 @@ class PushNotifications:
     def _picked(dests: List[Destination],
                 sets: Dict[str, str]) -> Optional[List[Destination]]:
         """What {% set destinations = [...] %} / {% set skip = [...] %}
-        leave (by name, any case); None: neither was set."""
+        leave (by name, any case); None: neither was set. {% set send =
+        false %}: none."""
+        if sets.get("send") == "false":
+            return []
         if "destinations" not in sets and "skip" not in sets:
             return None
         def names(key: str) -> Set[str]:
@@ -11262,6 +11279,16 @@ class _HostedConfig:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._config, name)
+
+
+def _b64_file(data: str) -> bytes:
+    """An uploaded file sent as base64, at most extensions' size limit."""
+    if len(data) > extensions.MAX_REPO_BYTES * 4 // 3 + 8:
+        raise RuntimeError("The file is over 5 MB")
+    try:
+        return base64.b64decode(data, validate=True)
+    except ValueError:
+        raise RuntimeError("Not a file") from None
 
 
 class Paused:

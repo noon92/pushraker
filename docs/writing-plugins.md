@@ -3,8 +3,8 @@
 # Writing a plugin
 
 A plugin adds hardware Pushraker doesn't know: an MMU, a dryer. It lives
-in your own GitHub repository. Users add it under **Pushraker › Plugins ›
-Third-party plugins**.
+in your own GitHub repository, or a .zip of its folder. Users add it under
+**Pushraker › Plugins › Third-party plugins**.
 
 For a new printer, write a harness instead: see the
 [porting guide](porting-guide.md).
