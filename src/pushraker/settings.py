@@ -1167,11 +1167,24 @@ def _parse_row(row: Dict[str, Any], raw: str) -> Any:
 
 
 def read_ini(path: str) -> configparser.RawConfigParser:
+    """A settings file, as much of it as can be read: one odd byte or
+    line never makes the whole file read as empty (a new install's
+    settings, which the next save would then write over the real ones,
+    emptying the secrets file with them). A byte-order mark (Windows
+    editors), bytes that aren't UTF-8 and lines that aren't settings are
+    passed over."""
     cfg = configparser.RawConfigParser(strict=False, interpolation=None)
     try:
-        cfg.read(path, encoding="utf-8")
-    except (configparser.Error, UnicodeDecodeError):
-        pass
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return cfg
+    # Nothing before the first [section] is a setting
+    first = re.search(r"(?m)^[ \t]*\[", text)
+    try:
+        cfg.read_string(text[first.start():] if first else "")
+    except configparser.Error:
+        pass        # a line that isn't a setting: the rest is kept
     return cfg
 
 
@@ -1911,10 +1924,16 @@ def clean_templates(tpls: Dict[str, Any],
             if field not in t:
                 continue
             v = t[field]
-            if field == "title":
-                v = clean_text(v, TITLE_MAX)
-            elif field == "contents":
-                v = clean_text(v, CONTENTS_MAX)
+            if field in ("title", "contents"):
+                try:
+                    v = clean_text(v, TITLE_MAX if field == "title"
+                                   else CONTENTS_MAX)
+                except ConfigError:
+                    if strict:
+                        raise
+                    # Stored (edited by hand): this one follows the
+                    # default; the rest of the settings still load
+                    continue
             elif field == "image":
                 v = str(v)
                 if v not in TEMPLATE[key][4]:
@@ -1925,7 +1944,9 @@ def clean_templates(tpls: Dict[str, Any],
             elif field == "camera":
                 v = str(v or "")
                 if not RX_CAMERA.fullmatch(v):
-                    raise ConfigError("Invalid camera")
+                    if strict:
+                        raise ConfigError("Invalid camera")
+                    continue
             elif field == "topic":
                 v = str(v or "").strip()
                 if v and not RX_TOPIC.fullmatch(v):

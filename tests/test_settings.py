@@ -8,6 +8,7 @@ from the extended firmware's INI settings. Run: python tests/test_settings.py
 
 import json
 import os
+import shutil
 import re
 import sys
 import tempfile
@@ -1172,7 +1173,45 @@ def run_locked_rows_tests():
           dict((r[0], r[6]) for r in st.ROWS)["reconnected"] == "fault")
 
 
+def run_odd_file_tests():
+    """A pushraker.conf with something odd in it (edited by hand, on
+    Windows, by another program) still loads: read as empty, it was a new
+    install's settings, and the next save wrote those over the real
+    ones."""
+    print("A settings file with something odd in it")
+    base = "[pushraker]\nenabled: true\nname: Mine\n"
+    odd = {
+        "a byte-order mark (a Windows editor)":
+            ("\ufeff" + base).encode("utf-8"),
+        "a byte that isn't UTF-8":
+            base.encode() + b"printer_url: http://caf\xe9.local\n",
+        "a line before [pushraker]": ("oops\n" + base).encode(),
+        "a line that isn't a setting": (base + "oops\nlayers_complete: 3\n")
+            .encode(),
+        "a template over the size limit":
+            (base + "started_contents: " + "x" * 6000 + "\n").encode(),
+        "a title over the size limit":
+            (base + "started_title: " + "x" * 1500 + "\n").encode(),
+        "a template's camera that can't be one":
+            (base + "started_camera: " + "c" * 80 + "\n").encode(),
+    }
+    for what, data in odd.items():
+        work = tempfile.mkdtemp()
+        store = st.Store(os.path.join(work, "config"), work, name="New")
+        os.makedirs(os.path.dirname(store.settings_path), exist_ok=True)
+        with open(store.settings_path, "wb") as f:
+            f.write(data)
+        try:
+            s = store.load()
+            got = (s["name"], s["enabled"])
+        except Exception as e:
+            got = repr(e)
+        check(f"{what}: the rest still loads", got == ("Mine", True), got)
+        shutil.rmtree(work, ignore_errors=True)
+
+
 if __name__ == "__main__":
+    run_odd_file_tests()
     run_locked_rows_tests()
     run_routing_tests()
     run_backup_model_tests()
