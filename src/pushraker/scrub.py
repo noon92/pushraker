@@ -292,9 +292,10 @@ def _parts(text: str) -> List[str]:
 def _scrub_part(text: str) -> str:
     low = text.lower()
     url = "://" in text
+    if "/api/webhooks/" in low:
+        text = DISCORD_HOOK.sub(r"\1" + REMOVED, text)
     if url:
         text = NOTIFY_URL.sub(lambda m: m.group(1) + "://" + REMOVED, text)
-        text = DISCORD_HOOK.sub(r"\1" + REMOVED, text)
         if "ntfy.sh/" in low:
             text = NTFY_TOPIC.sub(r"\1" + REMOVED, text)
         if "user=" in low:
