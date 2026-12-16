@@ -795,6 +795,17 @@ async def test_discord_status_card():
     print("Discord status card")
     import pushraker.discord as dc
     reset_world()
+    # A message to two Discord destinations: the card is there for both
+    # (the first one done used to take it away from the second)
+    card = {"status": "Printing"}
+    dc.hold_card("Print started", card)
+    dc.hold_card("Print started", card)
+    dc.drop_card("Print started", card)
+    check("status card: held for each Discord destination of a message",
+          dc._held_card("Print started") is card)
+    dc.drop_card("Print started", card)
+    check("...and gone once the last one is done",
+          dc._held_card("Print started") is None and not dc._holds)
 
     class Payloads(FakeService):
         """Discord stand-in: what discord.py would post."""
