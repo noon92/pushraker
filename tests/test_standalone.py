@@ -537,6 +537,11 @@ async def run_tests():
                 gdir, ".thumbs", "benchy-300x300.png")))
             check("...and its metadata", p.shim.files.get_metadata_storage()
                   .get("benchy.gcode", {}).get("estimated_time") == 600)
+            ready = [getattr(fn, "__name__", "") for fn in
+                     p.shim.handlers.get("pushraker:file_ready", [])]
+            check("...the component reads the file once it's here (the "
+                  "first print of a file starts before its download ends)",
+                  "_on_file_ready" in ready, ready)
 
             started = [e for e in p.shim.handlers if "job_state" in e]
             check("the component listens for print job events",
@@ -688,9 +693,19 @@ async def run_tests():
             r = await client.delete("/api/printers/u1-martha/macros")
             m = await r.json()
             removed = m
+            # Removed, Klipper not restarted yet: it still has them, and
+            # they're Pushraker's, so adding them again is allowed
+            fake.objects.append("gcode_macro _NTFY_HOOKS")
+            m2 = await (await client.get(
+                "/api/printers/u1-martha/macros")).json()
+            check("removed, then Klipper still has them (not restarted "
+                  "yet): Pushraker's own, adding allowed", not m2["elsewhere"]
+                  and p.client.macros_removed, m2)
+            await p.component._on_klippy_ready()
+            check("...Klipper restarted: no longer taken as Pushraker's",
+                  not p.client.macros_removed)
             # The printer has them already (its firmware's): never a
             # second copy
-            fake.objects.append("gcode_macro _NTFY_HOOKS")
             r = await client.get("/api/printers/u1-martha/macros")
             m2 = await r.json()
             r = await client.post("/api/printers/u1-martha/macros")
@@ -1070,6 +1085,11 @@ async def run_tests():
             check("the password kept only as a salted hash",
                   "hunter2" not in json.dumps(saved)
                   and len(saved["password"]["hash"]) == 64)
+            # Logging out ends every session, not only this browser's
+            other = host._token(int(time.time()) + 3600)
+            await client.post("/logout", allow_redirects=False)
+            check("logging out ends every signed-in browser's session",
+                  not host._valid(other))
         finally:
             await client.close()
             await msrv.close()
@@ -1146,17 +1166,22 @@ async def test_on_printer():
                   not st["file"] and not st["included"] and st["stub"]
                   and mac.is_stub(fake.files["config/pushraker.cfg"]
                                   .decode()), st)
-            # Removed, Klipper not restarted yet: it still has them. On a
-            # printer install those can only be its own, so adding again
-            # works (standalone can't tell them from firmware's)
+            # Removed, Klipper not restarted yet: it still has them, and
+            # Pushraker removed them, so adding again works
             fake.objects.append(mac.MACRO_OBJECT)
+            st = await mac.install(c.server.client, [])
+            check("...Klipper still has the ones Pushraker removed: added "
+                  "again", st["file"] and st["included"]
+                  and not st["elsewhere"], st)
+            await mac.remove(c.server.client, [])
+            c.server.client.macros_removed = False      # Klipper restarted
             try:
                 await mac.install(c.server.client, [])
                 refused = ""
             except RuntimeError as e:
                 refused = str(e)
             st = await mac.install(c.server.client, [], own_only=True)
-            check("...Klipper still has removed ones: refused as another "
+            check("...Klipper's own after a restart: refused as another "
                   "copy standalone, added on a printer install",
                   "already has" in refused and st["file"] and st["included"]
                   and not st["elsewhere"], (refused, st))
@@ -1347,6 +1372,57 @@ async def test_port_move():
             await host.runner.cleanup()
 
 
+async def test_scan_strangers():
+    """A scan finds printers, not routers: a sign-in page is not Moonraker
+    asking for a key; an announcement's Location that isn't an IP."""
+    print("scan: not printers")
+    import aiohttp
+    from pushraker.standalone import scan
+    app = web.Application()
+
+    async def router(request):
+        return web.Response(status=401, text="<html>Router login</html>",
+                            content_type="text/html")
+
+    async def moon(request):
+        return web.json_response({"error": {"code": 401,
+                                            "message": "Unauthorized"}},
+                                 status=401)
+    app.router.add_get("/server/info", router)
+    app2 = web.Application()
+    app2.router.add_get("/server/info", moon)
+    runs = []
+    try:
+        ports = []
+        for a in (app, app2):
+            r = web.AppRunner(a)
+            await r.setup()
+            site = web.TCPSite(r, "127.0.0.1", 0)
+            await site.start()
+            runs.append(r)
+            ports.append(site._server.sockets[0].getsockname()[1])
+        async with aiohttp.ClientSession() as sess:
+            got = await scan.probe_moonraker(sess, f"127.0.0.1:{ports[0]}")
+            check("a router's 401 sign-in page: not a printer",
+                  not got.get("found"), got)
+            got = await scan.probe_moonraker(sess, f"127.0.0.1:{ports[1]}")
+            check("...Moonraker's 401: a printer that wants a key",
+                  got.get("found") and got.get("login"), got)
+    finally:
+        for r in runs:
+            await r.cleanup()
+    heard = {}
+    pr = scan._Announcements(heard)
+    msg = (b"NOTIFY * HTTP/1.1\r\nLocation: http://printer.local/\r\n"
+           b"USN: 0309ABC\r\nNT: urn:bambulab-com:device:3dprinter:1\r\n\r\n")
+    try:
+        pr.datagram_received(msg, ("10.0.0.7", 2021))
+    except Exception as e:
+        heard = {"error": repr(e)}
+    check("an announcement whose Location isn't an IP: its sender's "
+          "address, no error", list(heard) == ["10.0.0.7"], heard)
+
+
 async def test_diagnostics():
     """About › Download diagnostics: logs (rotated ones too), config
     without secrets, scrubbed, in a zip."""
@@ -1447,6 +1523,29 @@ async def test_diagnostics():
             check("off the printer, a relayed get_config gets the settings",
                   "result" in got and "rows" in got["result"]
                   and "meta" in got["result"], list(got))
+            # Only what HelixScreen changes, and nothing else relayed
+            name_was = got["result"].get("name")
+            for ws in fake.ws:
+                if not ws.closed:
+                    await ws.send_json({"jsonrpc": "2.0", "method":
+                                        "post_config", "params": {
+                                            "name": "Hijacked",
+                                            "rows": {"complete": {
+                                                "priority": "high",
+                                                "to": []}}}, "id": 79})
+                    await ws.send_json({"jsonrpc": "2.0", "method":
+                                        "macros", "params": {}, "id": 80})
+            await wait_for(lambda: 79 in fake.relayed, 5)
+            res = (fake.relayed.get(79) or {}).get("result") or {}
+            check("a relayed settings change: only HelixScreen's part "
+                  "(a priority), not the name or destinations",
+                  res.get("name") == name_was
+                  and res["rows"]["complete"]["priority"] == "high",
+                  (res.get("name"), (res.get("rows") or {}).get("complete")))
+            relayed = sorted(p.client.requests)
+            check("...and nothing but settings and test relayed",
+                  relayed == ["get_config", "post_config", "test"]
+                  and 80 not in fake.relayed, relayed)
             # HelixScreen: added and removed on the user's say-so
             url = f"/p/{pid}/server/pushraker/screen"
             r = await client.get(url)
@@ -1488,5 +1587,6 @@ if __name__ == "__main__":
     asyncio.run(test_webrtc())
     asyncio.run(test_port_move())
     asyncio.run(test_diagnostics())
+    asyncio.run(test_scan_strangers())
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

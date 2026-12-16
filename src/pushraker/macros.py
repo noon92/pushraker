@@ -103,7 +103,11 @@ async def status(client: Any, objects: Sequence[str] = (),
             "objects") or []
     except Exception:
         objs = list(objects)
-    elsewhere = not own_only and MACRO_OBJECT in set(objs) \
+    # ...unless Pushraker removed its own and Klipper hasn't restarted
+    # since: Klipper still has those, and they're not another copy
+    removed = bool(getattr(client, "macros_removed", False))
+    elsewhere = not own_only and not removed \
+        and MACRO_OBJECT in set(objs) \
         and not (theirs is not None and included)
     # Macros Klipper has that report through the console line (version
     # 2, pushraker 0.4.6 and newer: they have via_console); older ones
@@ -185,6 +189,12 @@ async def remove(client: Any, objects: Sequence[str] = (),
     if cfg is None:
         raise RuntimeError("Couldn't read printer.cfg")
     await client.upload("config", MACRO_FILE, STUB.encode())
+    # Klipper keeps the macros until it restarts (the component clears
+    # this then): adding them again before that is safe
+    try:
+        client.macros_removed = True
+    except AttributeError:
+        pass
     if any(line.strip().startswith(OLD_INCLUDE)
            for line in cfg.splitlines()):
         cfg = "".join(INCLUDE + "\n" if line.strip().startswith(OLD_INCLUDE)

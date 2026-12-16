@@ -386,6 +386,8 @@ class FileManager:
                 "/server/files/gcodes/" + _quote(filename), dest, GCODE_MAX)
             if ok:
                 self._prune(keep=dest)
+                # The job started before its file was here: read it now
+                self.shim.send_event("pushraker:file_ready", filename)
         finally:
             self._fetching.pop(filename, None)
 
@@ -440,6 +442,35 @@ class KlippyConnection:
 
 
 AGENT_PREFIX = "/server/pushraker/"
+# What reaches Pushraker through the printer's Moonraker (anyone who can
+# reach that Moonraker, past standalone's password): HelixScreen's plugin's
+# settings and test, and only what that plugin changes (_screen_only)
+RELAYED = ("config", "test")
+SCREEN_ROW_KEYS = ("enabled", "priority", "email")
+
+
+async def _screen_only(handler: Callable[..., Any],
+                       args: Dict[str, Any]) -> Dict[str, Any]:
+    """A settings change through the relay: only what HelixScreen's plugin
+    changes. Notifications on or off as a whole; each notification on or
+    off, its priority, email; each destination on or off (the rest of
+    each destination as it is)."""
+    out: Dict[str, Any] = {}
+    if "enabled" in args:
+        out["enabled"] = bool(args["enabled"])
+    rows = args.get("rows")
+    if isinstance(rows, dict):
+        out["rows"] = {str(k): {x: v[x] for x in SCREEN_ROW_KEYS if x in v}
+                       for k, v in rows.items() if isinstance(v, dict)}
+    dests = args.get("destinations")
+    if isinstance(dests, list):
+        on = {str(d.get("id")): bool(d.get("enabled")) for d in dests
+              if isinstance(d, dict) and "id" in d and "enabled" in d}
+        cur = await handler(_Request("GET", {}))
+        out["destinations"] = [
+            dict(d, enabled=on.get(str(d.get("id")), d.get("enabled")))
+            for d in (cur or {}).get("destinations") or []]
+    return out
 
 
 class _Request:
@@ -595,15 +626,20 @@ class Shim:
             # server.extensions.request {agent: "pushraker", method:
             # "get_config"} as server.pushraker.get_config would on it
             name = path[len(AGENT_PREFIX):]
+            if name not in RELAYED:
+                return
             for m in methods:
                 rpc = name if len(methods) == 1 else f"{m.lower()}_{name}"
-                self.client.requests[rpc] = self._relay(handler, m)
+                self.client.requests[rpc] = self._relay(handler, m, name)
 
     @staticmethod
-    def _relay(handler: Callable[..., Any], action: str) -> Any:
+    def _relay(handler: Callable[..., Any], action: str,
+               name: str = "") -> Any:
         async def call(params: Any) -> Any:
-            args = params if isinstance(params, dict) else {}
-            return await handler(_Request(action, dict(args)))
+            args = dict(params) if isinstance(params, dict) else {}
+            if name == "config" and action == "POST":
+                args = await _screen_only(handler, args)
+            return await handler(_Request(action, args))
         return call
 
     @property

@@ -624,6 +624,8 @@ PL_WAIT_TIME = 60.
 BOOT_WINDOW = 600.
 # Seconds between tries at a harness or plugin that couldn't be downloaded
 EXT_RETRY = (60, 120, 300, 600, 1800, 3600, 3600, 3600)
+EXT_WAIT = 10.      # seconds Klipper ready waits for their download, at most
+HOOK_RATE = 6       # notifications a minute from one incoming webhook
 # Printer on: Klipper's first ready this long after boot at most counts as
 # the printer being switched on (BOOT_WINDOW); the boot's ID makes it once
 # per boot, also when Moonraker restarts soon after (the tests swap both)
@@ -683,6 +685,12 @@ def uptime_text(seconds: float) -> str:
     """How long ago the printer booted: "45 s", "2 min 5 s"."""
     t = max(0, int(seconds))
     return f"{t // 60} min {t % 60} s" if t >= 60 else f"{t} s"
+
+
+def cam_shown(url: str) -> str:
+    """A camera's address for the log: without its query (a token)."""
+    u = str(url or "")
+    return u.split("?", 1)[0] + ("?…" if "?" in u else "")
 
 
 def shown(filename: str) -> str:
@@ -1238,6 +1246,7 @@ class PushNotifications:
         self._host = str(app_args.get("pushraker_host") or "127.0.0.1")
         self._ext_retrying = False
         self._quiet_ready = False
+        self._hook_times: Dict[str, List[float]] = {}
         # A harness chosen by hand: standalone's add-printer, or
         # [pushraker] harness: on the printer (the installer asks).
         # "moonraker": none, a plain Klipper printer
@@ -1379,6 +1388,9 @@ class PushNotifications:
         # ...and not answering: Connection lost after reconnect_minutes
         self.server.register_event_handler(
             "pushraker:connection_lost", self._on_connection_lost)
+        # ...and a job's file, downloaded after the job started
+        self.server.register_event_handler(
+            "pushraker:file_ready", self._on_file_ready)
         self.server.register_remote_method(REMOTE_METHOD, self._on_remote)
         self.server.register_remote_method(OLD_REMOTE_METHOD, self._on_remote)
         self.server.register_event_handler(
@@ -1470,8 +1482,18 @@ class PushNotifications:
         for task in list(self._tasks):
             task.cancel()
         self._tasks.clear()
+        # (cancelled before it ran: its own finally never cleared this)
+        self._ext_retrying = False
+        lost = getattr(self, "_lost_task", None)
+        if lost is not None:
+            lost.cancel()
+            self._lost_task = None
         if self._on_printer and getattr(self.server, "host", None):
-            # On the printer: the API connection load_component opened
+            # On the printer: the API connection load_component opened,
+            # and the debug logging listener it holds
+            forget = getattr(self.server, "forget", None)
+            if forget is not None:
+                forget()
             await self.server.client.close()
 
     async def component_init(self) -> None:
@@ -2973,6 +2995,12 @@ class PushNotifications:
             for k in {k for x in parts for k in cfgmod.part_keys(src, x)}:
                 if k in src:
                     data[k] = src[k]
+                if k == "templates":
+                    # Saving merges templates into what's stored: one
+                    # edited since the backup goes back to its default
+                    data[k] = dict({t: None for t in (
+                        self.settings or {}).get("templates") or {}},
+                        **(src.get(k) or {}))
             here = self.printer.model(self._hostname)
             theirs = str(printer.get("model") or "")
             data = self._restore_clean(data, bool(
@@ -3059,6 +3087,8 @@ class PushNotifications:
             # The Save & Apply job's progress: its lines so far, live
             return dict(self._pf_job or {"done": True, "lines": []})
         if web_request.get_action() == "POST":
+            if self._busy():
+                raise self.server.error("Not while printing", 409)
             harness = str(args.get("harness") or "").strip()
             known = {h["id"] for h in self._printer_view()["harnesses"]}
             if harness and harness not in known | set(printers.NO_HARNESS):
@@ -5036,28 +5066,33 @@ class PushNotifications:
         reg = extensions.REGISTRY
         log: List[str] = []
         error = ""
+        # On the printer: at the lowest priority, and never while printing
+        loop = asyncio.get_event_loop()
+
+        def low(fn: Callable[..., Any], *a: Any) -> Awaitable[Any]:
+            return loop.run_in_executor(lowprio.POOL, fn, *a)
         if action:
             try:
                 ext_id = str(args.get("id") or "")
+                if self._on_printer and self._busy():
+                    raise RuntimeError("Not while printing")
                 if action == "install":
-                    await self.eventloop.run_in_thread(reg.install, ext_id,
-                                                       log)
+                    await low(reg.install, ext_id, log)
                 elif action == "remove":
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():
                         raise RuntimeError(f"Not installed: {ext_id}")
-                    await self.eventloop.run_in_thread(reg.remove, ext_id)
+                    await low(reg.remove, ext_id)
                     log.append(f"Removed {ext_id}")
                 elif action == "repo":
-                    got = await self.eventloop.run_in_thread(
-                        reg.install_repo, str(args.get("url") or ""))
+                    got = await low(reg.install_repo,
+                                    str(args.get("url") or ""))
                     log.append("Installed " + ", ".join(got))
                 elif action == "upload":
                     # A .zip the user chose (base64 in the request)
-                    blob = await self.eventloop.run_in_thread(
-                        _b64_file, str(args.get("data") or ""))
-                    got = await self.eventloop.run_in_thread(
-                        reg.install_upload, blob, str(args.get("name") or ""))
+                    blob = await low(_b64_file, str(args.get("data") or ""))
+                    got = await low(reg.install_upload, blob,
+                                    str(args.get("name") or ""))
                     log.append("Installed " + ", ".join(got))
                 else:
                     raise RuntimeError("Unknown action")
@@ -5109,7 +5144,7 @@ class PushNotifications:
                 self._snapshot_why, url)
             if tmp is None:
                 logging.info("[pushraker] editor snapshot from %s: %s",
-                             url, why)
+                             cam_shown(url), why)
                 # The picture a notification would carry instead
                 tmp = await self.eventloop.run_in_thread(
                     self._problem_picture, why)
@@ -5233,8 +5268,8 @@ class PushNotifications:
         data, why = self._picture(url)
         if data is None:
             if not quiet:
-                logging.warning("[pushraker] no snapshot from %s: %s", url,
-                                why)
+                logging.warning("[pushraker] no snapshot from %s: %s",
+                                cam_shown(url), why)
             # No stand-in picture: the notification says why in its text
             return SnapshotProblem("", why)
         tmpdir = tempfile.mkdtemp(prefix="pushraker_")
@@ -6664,24 +6699,9 @@ class PushNotifications:
                     "stall_sent": False, "used": False, "faults": set(),
                     "fault": None, "connected": None,
                     "wait_start": 0., "announced": False, "gen": 0}
-        self._by_object = await self.eventloop.run_in_thread(
-            self._is_by_object, filename)
-        self._job_sliced = await self.eventloop.run_in_thread(
-            self._sliced_at, filename)
-        self._job_slicer = await self.eventloop.run_in_thread(
-            self._slicer_settings, filename)
-        self._job_m73 = await self.eventloop.run_in_thread(
-            self._scan_m73, filename)
         self._layer1_pd = None
-        self._job_pauses = await self.eventloop.run_in_thread(
-            self._scan_pauses, filename)
         self._pauses_seen = set()
-        # Upcoming pause: a job joined part-way (Moonraker restarted) has
-        # already had the ones it is past or inside the window of
-        self._upcoming_sent = {
-            i for i, p in enumerate(self._job_pauses)
-            if p["layer"] and int(layer) >= 1
-            and int(layer) >= p["layer"] - self.upcoming_layers}
+        await self._scan_job_file(filename, int(layer))
         self._obj_start = {}
         self._obj_first_sent = set()
         self._obj_cur = self._status["exclude_object"].get("current_object")
@@ -7462,11 +7482,14 @@ class PushNotifications:
         of their own (in a Klipper macro written inside {% raw %} ...
         {% endraw %}, so Klipper passes it on): rendered here, with the same
         values as any template. One that fails is sent as written, with
-        why."""
+        why. From an incoming webhook (source): plain text, never run as a
+        template (the notification's own template has them as
+        event.title and event.message)."""
         # \n in a G-code message: a line break
         title, message = title.replace("\\n", " "), \
             message.replace("\\n", "\n")
-        texts = [t for t in (title, message) if "{{" in t or "{%" in t]
+        texts = [] if source else \
+            [t for t in (title, message) if "{{" in t or "{%" in t]
         sets: Dict[str, str] = {}
         if texts:
             try:
@@ -7527,6 +7550,14 @@ class PushNotifications:
         if hook is None:
             raise self.server.error("unknown key", 401)
         source = hook["name"]
+        # At most HOOK_RATE a minute from one webhook
+        now = time.monotonic()
+        times = [t for t in self._hook_times.get(source, []) if now - t < 60]
+        if len(times) >= HOOK_RATE:
+            raise self.server.error(
+                f"too many: at most {HOOK_RATE} a minute", 429)
+        times.append(now)
+        self._hook_times[source] = times
         name = str(args.get("notification") or "").strip()
         if name:
             customs = (self.settings or {}).get("custom") or []
@@ -8177,8 +8208,12 @@ class PushNotifications:
         first_ready = not self._ready_once or \
             bool(getattr(self.server, "new_boot", False))
         self._ready_once = True
-        # Klipper restarted: its macro variables are back at their defaults
+        # Klipper restarted: its macro variables are back at their defaults,
+        # and macros Pushraker removed are gone from it
         self.hook_values = {}
+        client = getattr(self.server, "client", None)
+        if getattr(client, "macros_removed", False):
+            client.macros_removed = False
         kapis: APIComp = self.server.lookup_component("klippy_apis")
         chamber = {}
         try:
@@ -8197,9 +8232,18 @@ class PushNotifications:
         try:
             plain = self._harness in printers.NO_HARNESS or not chosen
             extra = [self._harness] if self._harness and not plain else []
-            await self.eventloop.run_in_thread(functools.partial(
-                extensions.REGISTRY.ensure, objs, self._on_printer, None,
-                extra, harnesses=not plain))
+            # Never long: without the network, the printer is read with
+            # what's here, the download carrying on (and retried) behind
+            fetch = asyncio.ensure_future(self.eventloop.run_in_thread(
+                functools.partial(extensions.REGISTRY.ensure, objs,
+                                  self._on_printer, None, extra,
+                                  harnesses=not plain)))
+            try:
+                await asyncio.wait_for(asyncio.shield(fetch), EXT_WAIT)
+            except asyncio.TimeoutError:
+                logging.info("[pushraker] harnesses and plugins: still "
+                             "downloading; carrying on without them")
+                fetch.add_done_callback(self._late_extensions)
             if not self._on_printer:
                 # Off the printer, what a harness needs there (the Hi's
                 # WebRTC library); normally already installed with the
@@ -8441,6 +8485,25 @@ class PushNotifications:
         return [i for i in reg.missing(objs, self._on_printer)
                 if ok or reg.catalog[i].get("kind") != "harness"]
 
+    def _late_extensions(self, fetch: "asyncio.Future") -> None:
+        """Klipper ready's download, finished after it carried on: the
+        printer picked again with what arrived."""
+        if fetch.cancelled() or fetch.exception() is not None or \
+                not fetch.result():
+            return
+        self._spawn(self._ready_again(fetch.result()))
+
+    async def _ready_again(self, done: List[str]) -> None:
+        if compat.klippy_shutdown(self.server):
+            return
+        logging.info("[pushraker] downloaded %s: picking the printer again",
+                     ", ".join(done))
+        self._quiet_ready = True
+        try:
+            await self._on_klippy_ready()
+        finally:
+            self._quiet_ready = False
+
     async def _retry_extensions(self, objs: List[str]) -> None:
         """A harness or plugin this printer needs that couldn't be
         downloaded at Klippy ready: tried again, less and less often; once
@@ -8536,7 +8599,7 @@ class PushNotifications:
         if found:
             self.env = await self._env()
             logging.info("[pushraker] cameras Moonraker doesn't list: %s",
-                         ", ".join(f"{n} ({c['snapshot']})"
+                         ", ".join(f"{n} ({cam_shown(c['snapshot'])})"
                                    for n, c in found.items()))
         self._cams_checked = True
         if self.settings is not None:
@@ -8744,6 +8807,38 @@ class PushNotifications:
             logging.warning("[pushraker] could not read %s: %s",
                             shown(filename), e)
             return None
+
+    async def _scan_job_file(self, filename: str, layer: int) -> None:
+        """What the job's file says: by object, slicer, M73, pauses."""
+        run = self.eventloop.run_in_thread
+        self._by_object = await run(self._is_by_object, filename)
+        self._job_sliced = await run(self._sliced_at, filename)
+        self._job_slicer = await run(self._slicer_settings, filename)
+        self._job_m73 = await run(self._scan_m73, filename)
+        self._job_pauses = await run(self._scan_pauses, filename)
+        # Upcoming pause: a job joined part-way (Moonraker restarted) has
+        # already had the ones it is past or inside the window of
+        self._upcoming_sent = {
+            i for i, p in enumerate(self._job_pauses)
+            if p["layer"] and layer >= 1
+            and layer >= p["layer"] - self.upcoming_layers}
+
+    async def _on_file_ready(self, filename: str) -> None:
+        """Standalone: the job's file arrived after the job started (its
+        first print here): read it now for the rest of the job."""
+        if not self._job_active or filename != self._job_filename:
+            return
+        try:
+            self._gcode_bytes = self._get_gcode_bytes(filename)
+            layer = int((self._status["print_stats"].get("info") or {})
+                        .get("current_layer") or 0)
+            sent = set(self._upcoming_sent)
+            await self._scan_job_file(filename, layer)
+            self._upcoming_sent |= sent
+            logging.info("[pushraker] %s read after its download",
+                         shown(filename))
+        except Exception as e:
+            logging.warning("[pushraker] reading %s: %s", shown(filename), e)
 
     def _is_by_object(self, filename: str) -> bool:
         """Whether the slicer's config block (at the end of the file) says
@@ -10891,7 +10986,9 @@ class PushNotifications:
         """The connection went: sent if it hasn't come back after
         dryers.LOST_WAIT."""
         await asyncio.sleep(dryers.LOST_WAIT)
-        if not w.still_offline(gen) or "dryer_lost" not in self.rows:
+        # (Klipper ready again since: that dryer is watched anew)
+        if w not in self._dryers or not w.still_offline(gen) or \
+                "dryer_lost" not in self.rows:
             return
         w.lost_sent = True
         why = w.adapter.error(dryers.reading(w.adapter, self._status))
@@ -11595,7 +11692,12 @@ document.getElementById('go').onclick = async () => {
 };
 </script></body></html>"""
 
-CONNECTOR_WAIT = 20.    # seconds a start waits for the connector's download
+def _fetch_quietly(reg: Any, ext_id: str) -> None:
+    try:
+        lowprio.lower_this_thread()
+        reg.install(ext_id, [])
+    except Exception as e:
+        logging.warning("[pushraker] downloading %s: %s", ext_id, e)
 
 
 def load_component(config: ConfigHelper) -> Any:
@@ -11613,7 +11715,7 @@ def load_component(config: ConfigHelper) -> Any:
     data_path = app_args.get("data_path") or os.path.expanduser(
         "~/printer_data")
     guard = bootguard.BootGuard(data_path)
-    # This start first counted (it tells whether the last run crashed)
+    # This start first counted
     guard.starting()
     if guard.paused():
         why = guard.why()
@@ -11636,19 +11738,16 @@ def _load(config: ConfigHelper, server: Any, app_args: Dict[str, Any],
     reg.configure(app_args.get("pushraker_extensions")
                   or os.path.join(data_path, "pushraker", "extensions"))
     if not reg.installed(CONNECTOR):
-        # Once (the installer normally fetched it already). Never longer
-        # than CONNECTOR_WAIT at start: without it yet, paused until the
-        # next start, the download finishing in the background
-        t = threading.Thread(target=reg.install, args=(CONNECTOR, []),
-                             daemon=True)
-        t.start()
-        t.join(CONNECTOR_WAIT)
-        if t.is_alive() or not reg.installed(CONNECTOR):
-            guard.stopped()     # not a failed start, nor a crash
-            return Paused(config, guard,
-                          "Pushraker couldn't download what it needs yet "
-                          "(no internet?). It tries again when Moonraker "
-                          "next starts.")
+        # (The installer normally fetched it already.) Moonraker's start
+        # never waits on the network: downloaded in the background, and
+        # Pushraker paused until the next start
+        threading.Thread(target=_fetch_quietly, args=(reg, CONNECTOR),
+                         daemon=True).start()
+        guard.stopped()     # not a failed start
+        return Paused(config, guard,
+                      "Pushraker is downloading what it needs (it needs "
+                      "the internet once). When that's done, turn it back "
+                      "on.")
     mr = reg.module(CONNECTOR)
     if mr is None:
         raise config.error(

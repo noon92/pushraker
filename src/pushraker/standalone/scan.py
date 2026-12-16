@@ -118,6 +118,19 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
             async with session.get(base + "/server/info", headers=headers,
                                    timeout=to) as r:
                 if r.status in (401, 403):
+                    # Moonraker's refusal is its JSON error; a router's
+                    # sign-in page isn't a printer
+                    try:
+                        body = await r.json(content_type=None)
+                    except Exception:
+                        body = None
+                    if not (isinstance(body, dict)
+                            and isinstance(body.get("error"), dict)):
+                        first = first or {
+                            "error_kind": "not_moonraker",
+                            "error": "Something answers there, but it "
+                                     "isn't Moonraker"}
+                        continue
                     return {"found": True, "protocol": "moonraker",
                             "url": base, "login": True,
                             "error_kind": "login",
@@ -309,7 +322,13 @@ class _Announcements(asyncio.DatagramProtocol):
     def datagram_received(self, data: bytes, addr: Any) -> None:
         head = parse_announce(data)
         if head:
-            ip = (head.get("location") or "").strip() or addr[0]
+            # Location: the printer's IP. Anything else there (a URL, a
+            # name) is not used: the address it came from is
+            loc = (head.get("location") or "").strip()
+            try:
+                ip = str(ipaddress.ip_address(loc))
+            except ValueError:
+                ip = addr[0]
             self.heard[ip] = head
 
 

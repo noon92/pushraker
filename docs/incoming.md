@@ -61,6 +61,9 @@ curl -X POST "http://<printer>/server/pushraker/hook?key=<key>" \
 - One of your custom notifications instead:
   `{"notification": "bed_cool", "values": {"where": "Box Riser"}}`. Its
   template gets each value as `event.<name>`.
+- `title` and `message` are plain text, never run as a template. The
+  notification's template has them as `event.title` and `event.message`.
+- At most 6 a minute from one webhook; more are refused (HTTP 429).
 - The answer says whether it was queued: `{"queued": true}`.
 - It works while Klipper is shut down or busy, unlike G-code.
 

@@ -1029,6 +1029,23 @@ def run_routing_tests():
     s2 = json.loads(json.dumps(s))
     s2["rows"]["complete"]["to"] = []
     check("none: not sent", "complete" not in st.render_options(s2, ENV))
+    # Old shapes: "off" typed over "on" in the file; a request or backup
+    # from before destinations (push on/off)
+    row = st._parse_row(dict(enabled=True, to=None), "off, high, to=a+b")
+    check("a row typed \"off\" with a list: off, sent nowhere",
+          not row["enabled"] and row["to"] == [], row)
+    cur = json.loads(json.dumps(s))
+    cur["rows"]["complete"]["to"] = ["a", "b"]
+    out = st.validate(dict(rows={"complete": {"enabled": False}}), cur, ENV)
+    check("a request with push off and no list: off (not still sent to "
+          "the old list)", st.row_to(out, out["rows"]["complete"],
+                                     "complete") == [],
+          out["rows"]["complete"])
+    out = st.validate(dict(rows={"complete": {"enabled": False,
+                                              "email": True}}), cur, ENV)
+    check("...push off, email on: the email account only",
+          st.row_to(out, out["rows"]["complete"], "complete") == ["m"],
+          out["rows"]["complete"])
     try:
         st.validate({"rows": {"complete": {"to": ["b"]}},
                      "dest_channels": {"b": ""}}, s)

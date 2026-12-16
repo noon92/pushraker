@@ -1481,6 +1481,11 @@
                 try { data = JSON.parse(text); } catch (e) { data = null; }
                 if (r.status === 404 && base === null && (!data || !data.error)) { last = new Error('not here'); continue; }
                 base = b;
+                // Standalone: its own sign-in ran out, not Moonraker's key
+                if (r.status === 401 && Array.isArray(window.PUSHRAKER_PRINTERS)) {
+                    location.href = '/login?next=' + encodeURIComponent(location.pathname);
+                    throw new Error('Signed out: sign in again');
+                }
                 if (r.status === 401 || r.status === 403) { const e = new Error('Moonraker needs an API key'); e.auth = true; throw e; }
                 if (!r.ok) {
                     const msg = data && data.error && data.error.message ? data.error.message : `HTTP ${r.status}`;
@@ -2436,10 +2441,12 @@
         try {
             const r = await api('/server/pushraker/objects?key=' + encodeURIComponent(key));
             catalogues[key] = (r && r.categories) || [];
+            return catalogues[key];
         } catch (e) {
-            catalogues[key] = [];
+            // Not kept: the next opening asks again
+            console.warn('[pushraker] values:', e.message);
+            return [];
         }
-        return catalogues[key];
     }
     const FMT_INFO = {
         decimals: 'Decimal places: Jinja\'s round().',
@@ -3252,14 +3259,14 @@
     ['pr-cname'].forEach(id => { el(id).onfocus = () => { el('pr-blocks').style.display = ''; }; });
 
     // Reset: back to the default, after a confirmation that only works
-    // after 3 seconds (also Delete and the rename warning)
+    // after 5 seconds (also Delete and the rename warning)
     function confirmReset(text, title, label) {
         return new Promise(resolve => {
             const box = el('pr-reset'), yes = el('pr-reset-yes'), no = el('pr-reset-no');
             el('pr-reset-text').textContent = text;
             el('pr-reset-title').textContent = title || '⚠️ Reset this notification?';
             label = label || 'Reset';
-            let left = 3, timer = null;
+            let left = 5, timer = null;
             const tick = () => {
                 yes.disabled = left > 0;
                 yes.textContent = left > 0 ? `${label} (${left})` : label;
@@ -3459,7 +3466,12 @@
         el('pr-cm-close').onclick = () => el('pr-cm').classList.remove('open');
         if (el('pr-cm-install')) el('pr-cm-install').onclick = () => run('install', 'Installing…');
         if (el('pr-cm-update')) el('pr-cm-update').onclick = () => run('update', 'Checking…');
-        if (el('pr-cm-remove')) el('pr-cm-remove').onclick = () => run('remove', 'Removing…');
+        if (el('pr-cm-remove')) el('pr-cm-remove').onclick = async () => {
+            el('pr-cm').classList.remove('open');
+            const yes = await confirmDanger('⚠️ Remove CodeMirror?', 'Notifications are edited in plain text boxes again.', 'Remove');
+            el('pr-cm').classList.add('open');
+            if (yes) run('remove', 'Removing…');
+        };
         el('pr-cm').classList.add('open');
     }
     el('pr-cm-link').onclick = async () => {
@@ -4520,14 +4532,19 @@
         // Printers that couldn't be read before: tried again
         if (window.PUSHRAKER_PRINTER) loadOthers();
     }
+    // Every id a destination had on this page: never given out again (a
+    // removed, unsaved one's ticks would come back with it)
+    const destIdsUsed = new Set();
     function addDest() {
         storeDest();
         // No type until the user picks one (none is a better guess than
         // another): the list opens by itself
         const d = Object.assign(JSON.parse(JSON.stringify(state.meta.dest_defaults || {})), { type: '', enabled: true });
         let i = 1;
-        while (dests.some(x => x.id === 'd' + i)) i++;
+        dests.forEach(x => destIdsUsed.add(x.id));
+        while (destIdsUsed.has('d' + i)) i++;
         d.id = 'd' + i;
+        destIdsUsed.add(d.id);
         d.name = uniqueName(defaultDestName(''), d.id);
         dests.push(d);
         curId = d.id;
@@ -4563,9 +4580,12 @@
         updateRowDimming();
         markDirty();
     };
-    el('ds-remove').onclick = () => {
+    el('ds-remove').onclick = async () => {
         const d = curDest();
         if (!d) return;
+        if (!await confirmDanger(`⚠️ Remove ${d.name || 'this destination'}?`,
+            'Its notifications stop going there once you Save & Apply.', 'Remove')) return;
+        if (curDest() !== d) return;
         if (!d._orig) {
             // Never saved: nothing to wait for
             dests = dests.filter(x => x !== d);
@@ -4650,7 +4670,8 @@
         // Standalone: this printer's address (the host's, saved there)
         const me = Array.isArray(window.PUSHRAKER_PRINTERS) && window.PUSHRAKER_PRINTERS.find(x => x.id === window.PUSHRAKER_PRINTER);
         el('nt-addr-field').style.display = me ? '' : 'none';
-        if (me) el('nt-addr').value = me.address || '';
+        // (an unsaved one, coming back to this printer: as it was left)
+        if (me) el('nt-addr').value = data._address !== undefined ? data._address : (me.address || '');
         // Standalone: its harness, changeable (its connector isn't)
         el('nt-hn-field').style.display = me ? '' : 'none';
         if (me) {
@@ -4660,7 +4681,7 @@
             el('nt-hn').innerHTML = opt('', 'Detect automatically') +
                 hs.map(h => opt(h.id, h.name + ((h.experimental || []).length && !(h.models || []).length ? ' [experimental]' : '') + (h.third_party ? ' · third-party' : ''))).join('') +
                 opt(conn, conn === 'bambu' ? 'None: generic Bambu Lab connector' : 'None: generic Moonraker connector (Klipper)');
-            el('nt-hn').value = me.harness || '';
+            el('nt-hn').value = data._harness !== undefined ? data._harness : (me.harness || '');
         }
         dests = (data.destinations || []).map(d => Object.assign({}, d, { _orig: d._orig || Object.assign({}, d) }));
         if (!dests.some(d => d.id === curId)) curId = dests.length ? dests[0].id : '';
@@ -5067,6 +5088,10 @@
         const r = await fetch(`/p/${encodeURIComponent(id)}${path}`, { method: method || 'GET', headers, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
         let d = null;
         try { d = JSON.parse(await r.text()); } catch (e) { d = null; }
+        if (r.status === 401) {
+            location.href = '/login?next=' + encodeURIComponent(location.pathname);
+            throw new Error('Signed out: sign in again');
+        }
         if (!r.ok) throw new Error(d && d.error && d.error.message ? d.error.message : `HTTP ${r.status}`);
         return d ? d.result : null;
     }
@@ -5719,7 +5744,9 @@
         const jid = (await r.json()).job;
         for (;;) {
             await new Promise(res => setTimeout(res, 700));
-            const j = await (await fetch(`/api/jobs/${jid}`, { credentials: 'same-origin' })).json();
+            const jr = await fetch(`/api/jobs/${jid}`, { credentials: 'same-origin' });
+            if (!jr.ok) throw new Error(jr.status === 401 ? 'Signed out: sign in again' : `HTTP ${jr.status}`);
+            const j = await jr.json();
             if (j.progress) show(j.progress.done || 0, j.progress.stage, j.progress.percent, j.progress.printer);
             if (j.progress) showFailed(j.progress.failed);
             if (j.done) {
@@ -6223,6 +6250,9 @@
             Object.assign(merged, p.options || {});
             ['secret', 'email_password', 'webhook_url'].forEach(k => { delete merged[k]; });
             merged.meta = state.meta;
+            // The destinations as they stand here, with their saved-token
+            // marks (the payload has only what was typed)
+            merged.destinations = dests;
             render(merged);
             customs = kept;
             renderCustomRows();

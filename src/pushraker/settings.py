@@ -1171,6 +1171,9 @@ def _parse_row(row: Dict[str, Any], raw: str) -> Any:
             image = p == "image"
         elif p.startswith("to="):
             row["to"] = [x for x in p[3:].split("+") if RX_DEST_ID.fullmatch(x)]
+    # "off" (typed by hand over "on"): off, whatever its list says
+    if not row["enabled"] and row.get("to"):
+        row["to"] = []
     return False if image is False else row
 
 
@@ -1511,6 +1514,18 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         r["email"] = bool(row.get("email", r["email"]))
         if "to" in row:
             r["to"] = clean_to(row["to"])
+        elif ("enabled" in row or "email" in row) and \
+                r.get("to") is not None:
+            # The shape from before destinations (push on/off, email
+            # on/off; HelixScreen's plugin) over a row with its own list:
+            # off is off everywhere, push off keeps the email accounts, on
+            # keeps its own list (a row without one follows the flags)
+            if not r["enabled"]:
+                r["to"] = [d["id"] for d in s.get("destinations") or []
+                           if dest_kind(d["type"]) == "email"] \
+                    if r["email"] else []
+            elif not r.get("to"):
+                r["to"] = None
     if "dest_channels" in data:
         s["dest_channels"] = clean_channels(data["dest_channels"])
     if "buttons" in data:
