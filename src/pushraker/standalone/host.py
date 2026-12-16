@@ -1645,6 +1645,8 @@ class Host:
                         "matchable": x["matchable"],
                         "note": x.get("note") or "",
                         "docs": x.get("docs") or "",
+                        # " (62 KB)": for "Downloading the … plugin"
+                        "size": download_size(x["id"]),
                         "in_use": users, "error": x["error"]})
         return sorted(out, key=lambda x: (x["third_party"],
                                           x["name"].lower()))
@@ -1654,6 +1656,8 @@ class Host:
         {"action": "repo", "url"} or {"action": "upload", "name", "data":
         a .zip, base64} (third party, at the user's risk)."""
         error, done = "", ""
+        # What it did, for the console (an install: each download)
+        lines: List[str] = []
         if request.method == "POST":
             body = await request.json()
             action = str(body.get("action") or "")
@@ -1662,7 +1666,6 @@ class Host:
             try:
                 ext_id = str(body.get("id") or "")
                 if action == "install":
-                    lines: List[str] = []
                     await loop.run_in_executor(lowprio.POOL, reg.install,
                                                ext_id, lines)
                     done = f"Installed {ext_id}"
@@ -1699,6 +1702,7 @@ class Host:
                         log.warning("[pushraker] %s: plugins: %s",
                                     p.conf.get("name"), e)
         return web.json_response({"plugins": self.plugins(), "done": done,
+                                  "lines": lines or ([done] if done else []),
                                   "error": error})
 
     async def h_restart(self, request: web.Request) -> web.Response:

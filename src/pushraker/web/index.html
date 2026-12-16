@@ -1677,10 +1677,15 @@
             try {
                 if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
                 else if (q.kind === 'plugin') {
+                    if (q.action === 'install') say(`Downloading the ${q.name} plugin${q.size || ''}…`);
                     const d = await call('/server/pushraker/extensions', q.action === 'repo' ? { action: 'repo', url: q.id }
                         : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data } : { action: q.action, id: q.id });
                     if (d.error) throw new Error(d.error);
-                    say(`${q.action === 'remove' ? 'Removed' : ['repo', 'upload'].includes(q.action) ? 'Added' : 'Installed'} ${q.name}${d.restart ? ' (takes effect when Klipper starts)' : ''}`);
+                    // What it did, once (an install: each download)
+                    const log = d.log && d.log.length ? d.log
+                        : [`${q.action === 'remove' ? 'Removed' : ['repo', 'upload'].includes(q.action) ? 'Added' : 'Installed'} ${q.name}`];
+                    log.forEach(l => say(l));
+                    if (d.restart) say('It takes effect when Klipper starts');
                 }
             } catch (e) { ok = false; say(`!! ${q.name}: ${e.message}`); }
         }
@@ -2512,7 +2517,7 @@
             btn.textContent = x.installed ? 'Remove' : 'Install';
             btn.onclick = async () => {
                 if (x.installed && !await confirmDanger(`⚠️ Remove ${x.name}?`, x.needed ? `This printer uses ${x.name}: its notifications stop.` : `${x.name} is deleted from the printer once you save.`, 'Remove')) return;
-                queue({ kind: 'plugin', action: x.installed ? 'remove' : 'install', id: x.id, name: x.name });
+                queue({ kind: 'plugin', action: x.installed ? 'remove' : 'install', id: x.id, name: x.name, size: typeof x.size === 'number' && x.size ? ` (${x.size < 1048576 ? Math.round(x.size / 1024) + ' KB' : (x.size / 1048576).toFixed(1) + ' MB'})` : (x.size || '') });
                 pxRender(pxLast);
             };
             if (notHere || here) {
