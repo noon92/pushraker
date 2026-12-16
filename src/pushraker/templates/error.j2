@@ -4,3 +4,7 @@
 {% endif %}
 {# The error code and what the screen says (or Klipper's message) #}
 {{ event.fault.text or event.message }}
+{# Ended while Pushraker couldn't reach the printer (standalone): when #}
+{% if event.unseen %}
+Ended {% if event.ended_ago %}{{ event.ended_ago }} ago, {% endif %}while Pushraker couldn't reach the printer.
+{% endif %}

@@ -2449,8 +2449,13 @@ class PushNotifications:
             if how == "reset_now":
                 fresh = cfgmod.defaults(self.store.default_name,
                                         self.store.unavailable)
-                out2, _, _ = cfgmod.reset(
+                out2, _, keys = cfgmod.reset(
                     json.loads(json.dumps(s)), fresh, args.get("sections"))
+                if "templates" in keys:
+                    # Saving merges templates into what's stored: each
+                    # edited one named, to go back to its default
+                    out2["templates"] = {
+                        k: None for k in (s.get("templates") or {})}
                 return {"notes": await self._save(out2)}
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
@@ -6706,12 +6711,70 @@ class PushNotifications:
             logging.warning("[pushraker] unknown hook event: %s",
                             event)
 
+    async def _report_unseen_end(self, ps: Dict[str, Any]) -> None:
+        """A print job that ended while the printer couldn't be reached:
+        Print complete, Print cancelled or Print error now, saying how
+        long ago (Moonraker's job history has its end)."""
+        ago = None
+        try:
+            hist = self.server.lookup_component("history", None)
+            ids = list(getattr(hist, "cached_job_ids", None) or [])
+            job = await hist.get_job(ids[-1]) if ids else None
+            if isinstance(job, dict) and job.get("end_time") and \
+                    str(job.get("filename") or "") == \
+                    str(ps.get("filename") or ""):
+                ago = max(0., time.time() - float(job["end_time"]))
+        except Exception as e:
+            logging.debug("[pushraker] job history: %s", e)
+        logging.info("[pushraker] %s ended (%s) while the printer couldn't "
+                     "be reached", ps.get("filename"), ps.get("state"))
+        try:
+            await self._report_unseen(ps, ago)
+        finally:
+            self._job_active = False
+            self._pause_now = None
+
+    async def _report_unseen(self, ps: Dict[str, Any],
+                             ago: Optional[float]) -> None:
+        state = str(ps.get("state"))
+        if state in ("complete", "cancelled"):
+            await self._report_end(state, ps, ended_ago=ago)
+            return
+        self._job_done_sent = True
+        if "error" not in self.rows:
+            return
+        filename = ps.get("filename") or ""
+        detail = ps.get("message") or "Print failed"
+        event: Dict[str, Any] = {"kind": "error", "file": shown(filename),
+                                 "message": detail}
+        await self._send("error", self._title("error", kind="error"),
+                         self._lines(f"{shown(filename)}\n{detail}",
+                                     self._ended_line(ago)),
+                         event=dict(event, **self._ended_event(ago)))
+
+    @staticmethod
+    def _ended_line(ago: Optional[float]) -> str:
+        """For a job that ended while the printer couldn't be reached."""
+        if ago is None:
+            return "Ended while Pushraker couldn't reach the printer."
+        return (f"Ended {format_duration(ago)} ago, while Pushraker "
+                "couldn't reach the printer.")
+
+    @staticmethod
+    def _ended_event(ago: Optional[float]) -> Dict[str, Any]:
+        """event.unseen, event.ended_ago, event.ended_minutes."""
+        return {"unseen": True,
+                "ended_ago": format_duration(ago) if ago is not None else "",
+                "ended_minutes": int(ago // 60) if ago is not None else None}
+
     async def _report_end(
         self, event: str, ps: Dict[str, Any], from_hook: bool = False,
-        fault_reported: bool = False
+        fault_reported: bool = False, ended_ago: Any = False
     ) -> None:
         """`fault_reported`: the fault behind this cancel was already sent
-        with its pause, so this is a plain cancel that names it."""
+        with its pause, so this is a plain cancel that names it.
+        `ended_ago`: seconds (None: unknown) since a job ended while the
+        printer couldn't be reached; False: it ended now."""
         self._job_done_sent = True
         filename = ps.get("filename") or ""
         ex = self._live_fault(ps)
@@ -6755,6 +6818,9 @@ class PushNotifications:
         row = self.rows.get(rid)
         if row is None:
             return
+        if ended_ago is not False:
+            body = self._lines(body, self._ended_line(ended_ago))
+            event = dict(event, **self._ended_event(ended_ago))
         # Grab the snapshot right away: the hook reports once the toolhead
         # has lifted, and the stock macro keeps raising it from there
         snapshot = await self._fetch_snapshot(key=rid) \
@@ -8281,12 +8347,27 @@ class PushNotifications:
         self._cal_hold += 1
         ps = self._status["print_stats"]
         if ps.get("state") in ("printing", "paused"):
-            # Started before Moonraker: track it without re-notifying
-            await self._start_job(ps.get("filename") or "", query=False)
-            self._start_filament_watch(ps.get("filename") or "",
-                                       self._progress(), check_start=False)
+            fn = ps.get("filename") or ""
+            if self._job_active and fn and fn == self._job_filename:
+                # The same job, Klipper back mid-print (a FIRMWARE_RESTART
+                # of an MCU, a reconnect): its tracking carries on (job
+                # number, layer times, pauses, time left)
+                logging.info("[pushraker] Klipper ready again during %s: "
+                             "still tracking it", fn)
+            else:
+                # Started before Moonraker: track it without re-notifying
+                await self._start_job(fn, query=False)
+                self._start_filament_watch(fn, self._progress(),
+                                           check_start=False)
         else:
-            self._job_active = False
+            if self._job_active and not self._job_done_sent and \
+                    ps.get("state") in ("complete", "cancelled", "error"):
+                # It ended while the printer couldn't be reached
+                # (standalone): reported now, with how long ago (the job's
+                # values kept for it until then)
+                self._spawn(self._report_unseen_end(dict(ps)))
+            else:
+                self._job_active = False
         # A print that ended just before a restart: its Bed cooled
         self._spawn(self._resume_bed_watch())
         # Not while a print job runs: nothing is waiting to be resumed
