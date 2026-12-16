@@ -1132,7 +1132,10 @@ class AppriseLog(logging.Handler):
     def install(cls) -> "AppriseLog":
         if cls.installed is None:
             log = logging.getLogger("apprise")
-            cls.installed = cls(log.getEffectiveLevel())
+            # Never its debug lines (they hold URLs with tokens), also
+            # where everything is logged at debug (standalone's
+            # pushraker.log)
+            cls.installed = cls(max(logging.INFO, log.getEffectiveLevel()))
             log.addHandler(cls.installed)
             log.setLevel(logging.DEBUG)
             log.propagate = False

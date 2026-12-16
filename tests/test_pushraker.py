@@ -2233,6 +2233,41 @@ async def test_mainsail_link():
         WebRequest("POST", dict(mainsail_link="shown")))
     check("...shown again: back", _json.load(open(cnavi)) == [other,
                                                              sb.entry()])
+    # Apprise's debug lines (URLs with tokens) never reach the log, also
+    # where the log takes everything (standalone's pushraker.log)
+    alog = logging.getLogger("apprise")
+    was = (pn.AppriseLog.installed, alog.level, alog.propagate,
+           list(alog.handlers), logging.getLogger().level)
+    seen = []
+
+    class Seen(logging.Handler):
+        def emit(self, record):
+            seen.append(record.getMessage())
+    catch = Seen(logging.DEBUG)
+    try:
+        for h in list(alog.handlers):
+            alog.removeHandler(h)
+        pn.AppriseLog.installed = None
+        alog.setLevel(logging.NOTSET)
+        logging.getLogger().setLevel(logging.DEBUG)
+        logging.getLogger().addHandler(catch)
+        pn.AppriseLog.install()
+        alog.debug("Telegram POST URL: https://api.telegram.org/"
+                   "bot123456:SECRET/sendMessage")
+        alog.warning("Failed to send")
+        check("Apprise's debug lines aren't passed on to a log at debug "
+              "level, its warnings are", seen == ["Failed to send"], seen)
+    finally:
+        logging.getLogger().removeHandler(catch)
+        logging.getLogger().setLevel(was[4])
+        for h in list(alog.handlers):
+            alog.removeHandler(h)
+        for h in was[3]:
+            alog.addHandler(h)
+        pn.AppriseLog.installed = was[0]
+        alog.setLevel(was[1])
+        alog.propagate = was[2]
+
     # Every error from an endpoint is Moonraker's own kind (a bare one
     # reads as "Internal Server Error" on the page)
     for what, data in (("a number where a list goes",
