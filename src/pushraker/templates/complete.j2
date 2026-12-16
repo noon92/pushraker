@@ -18,3 +18,7 @@ Next job: {{ job.queue.next.name }}
 Notification will be sent via {% if pushraker.push.enabled and pushraker.bed_cooled.push and pushraker.email.enabled and pushraker.bed_cooled.email %}push & email{% elif pushraker.push.enabled and pushraker.bed_cooled.push %}push{% else %}email{% endif %} when bed has cooled
 {% endif %}
 {% endif %}
+{# Ended while Pushraker couldn't reach the printer (standalone): when #}
+{% if event.unseen %}
+Ended {% if event.ended_ago %}{{ event.ended_ago }} ago, {% endif %}while Pushraker couldn't reach the printer.
+{% endif %}
