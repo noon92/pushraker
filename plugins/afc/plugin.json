@@ -1,13 +1,14 @@
 {
   "id": "afc",
-  "name": "AFC",
-  "version": "1.0.0",
+  "name": "Automated Filament Control (AFC Klipper Add-on)",
+  "type": "hardware",
+  "version": "1.0.1",
   "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
   "match": {
     "objects_all": [
       "AFC"
     ]
   },
-  "url": "https://github.com/ArmoredTurtle/AFC-Klipper-Add-On",
+  "url": "https://github.com/AFCProject/AFC-Klipper-Add-On",
   "docs": "plugins.md#afc"
 }

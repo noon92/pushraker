@@ -134,6 +134,10 @@
     .px-tag.err { background: var(--error); color: #fff; }
     .px-row .btn { flex: 0 0 auto; }
     .px-act { flex: 0 0 auto; text-align: center; }
+    .px-pair { flex: 0 0 auto; display: flex; gap: 6px; }
+    .px-gear { padding-left: 10px; padding-right: 10px; }
+    .px-gear-list label { display: block; margin: 6px 0; }
+    .px-gear-list small { color: var(--text-muted); }
     .px-act small { margin-top: 4px; }
     .px-act small.found { color: var(--success); }
     .px-empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
@@ -1622,7 +1626,7 @@
             el('pr-danger-text').style.display = text ? '' : 'none';
             el('pr-danger-extra').textContent = '';
             if (extra) el('pr-danger-extra').append(extra);
-            let left = countdown(), timer = null;
+            let left = green ? 0 : countdown(), timer = null;
             const tick = () => {
                 yes.disabled = left > 0;
                 yes.textContent = left > 0 ? `${yesLabel} (${left})` : yesLabel;
@@ -2515,9 +2519,9 @@
                 continue;
             }
             btn.textContent = x.installed ? 'Remove' : 'Install';
+            // A removal is confirmed at Save & Apply (one box for all)
             btn.onclick = async () => {
-                if (x.installed && !await confirmDanger(`⚠️ Remove ${x.name}?`, x.needed ? `This printer uses ${x.name}: its notifications stop.` : `${x.name} is deleted from the printer once you save.`, 'Remove')) return;
-                queue({ kind: 'plugin', action: x.installed ? 'remove' : 'install', id: x.id, name: x.name, size: typeof x.size === 'number' && x.size ? ` (${x.size < 1048576 ? Math.round(x.size / 1024) + ' KB' : (x.size / 1048576).toFixed(1) + ' MB'})` : (x.size || '') });
+                queue({ needed: !!x.needed, kind: 'plugin', action: x.installed ? 'remove' : 'install', id: x.id, name: x.name, size: typeof x.size === 'number' && x.size ? ` (${x.size < 1048576 ? Math.round(x.size / 1024) + ' KB' : (x.size / 1048576).toFixed(1) + ' MB'})` : (x.size || '') });
                 pxRender(pxLast);
             };
             if (notHere || here) {
@@ -5613,6 +5617,10 @@
             runEnd('Not saved', false);
             return;
         }
+        // Plugins removed from this printer: one box for all of them
+        const pxGone = queued.filter(q => q.kind === 'plugin' && q.action === 'remove');
+        if (pxGone.length && !await confirmDanger(`⚠️ Remove ${pxGone.map(q => q.name).join(', ')}?`,
+            pxGone.some(q => q.needed) ? 'This printer uses them: their notifications stop.' : 'Deleted from the printer.', 'Remove')) return;
         try { payload = collect(meDirty); } catch (e) { showError(e.message); return; }
         // This printer, then every other one with changes (the same
         // destinations for all: they're shared)
