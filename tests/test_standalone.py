@@ -1814,6 +1814,42 @@ async def test_diagnostics():
             await msrv.close()
 
 
+async def test_mmu_panel():
+    """An MMU plugin's web panel: the first of its places that answers is
+    the one used; a place that's "not found" isn't."""
+    from types import SimpleNamespace
+    from pushraker.component import PushNotifications as PN
+    app = web.Application()
+    app.router.add_get("/panel/", lambda r: web.Response(text="ok"))
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]
+    try:
+        class Loop:
+            async def run_in_thread(self, f, *a):
+                return await asyncio.get_running_loop().run_in_executor(
+                    None, f, *a)
+        mod = SimpleNamespace(MMU_UI=[
+            {"name": "X", "port": port, "path": "/missing/"},
+            {"name": "X", "port": port, "path": "/panel/"}])
+        me = SimpleNamespace(
+            _on_printer=False, _host="127.0.0.1", eventloop=Loop(),
+            settings={}, printer=SimpleNamespace(mmu_mods=[mod]),
+            _answers=PN._answers)
+        me._probe_host = lambda: PN._probe_host(me)
+        me._web_port = lambda: PN._web_port(me)
+        found = await PN._find_mmu_ui(me)
+        check("MMU panel: the place that answers is used",
+              found == [{"name": "X", "port": port, "path": "/panel/"}], found)
+        mod.MMU_UI = [{"name": "X", "port": port, "path": "/missing/"}]
+        check("MMU panel: none answers, no button",
+              await PN._find_mmu_ui(me) == [])
+    finally:
+        await runner.cleanup()
+
+
 if __name__ == "__main__":
     if web is None:
         print("aiohttp isn't installed: skipped")
@@ -1827,5 +1863,6 @@ if __name__ == "__main__":
     asyncio.run(test_scan_strangers())
     asyncio.run(test_tailscale())
     asyncio.run(test_universal_rows())
+    asyncio.run(test_mmu_panel())
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

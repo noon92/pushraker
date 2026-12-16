@@ -2031,10 +2031,7 @@ class PushNotifications:
                           app_urls=list(getattr(self.printer, "app_urls",
                                                 None) or []),
                           bridge_url=self._bridge_url(),
-                          mmu_ui=[dict(m.MMU_UI) for m in getattr(
-                              self.printer, "mmu_mods", []) or []
-                              if isinstance(getattr(m, "MMU_UI", None),
-                                            dict)],
+                          mmu_ui=list(self._mmu_ui_found),
                           rows_missing=self.printer.missing_rows()
                           | self._missing_services(),
                           ntfy_token=ntfy is None or ntfy.apprise_has_token(),
@@ -2106,6 +2103,72 @@ class PushNotifications:
         self._sidebar_want = want
         if msg:
             logging.info("[pushraker] %s", msg)
+
+    # This printer's MMU's web panel (an MMU plugin's MMU_UI: one place,
+    # or the places it may be, tried in order), where it answered at
+    # Klippy ready: [{"name", "port", "path"}]
+    _mmu_ui_found: List[Dict[str, Any]] = []
+
+    def _probe_host(self) -> str:
+        """The printer's address on its network, as a phone there reaches
+        it: standalone, the one Pushraker connects to; on the printer, its
+        own (never 127.0.0.1: a panel only there can't be opened from a
+        phone)."""
+        if not self._on_printer:
+            return str(self._host or "")
+        import socket
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            # No packet is sent: this only picks the outgoing interface
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+        except OSError:
+            return ""
+        finally:
+            s.close()
+
+    def _web_port(self) -> Optional[int]:
+        """The printer's web page's port (the UI link's), None for 80."""
+        try:
+            return urllib.parse.urlsplit(
+                str(self.settings.get("printer_url") or "")).port
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _answers(url: str) -> bool:
+        """Something answers at url (blocking, in a thread): any reply but
+        "not found" or a proxy's "no backend"; a login page counts."""
+        import urllib.error
+        import urllib.request
+        try:
+            with urllib.request.urlopen(url, timeout=3) as r:
+                return r.status < 400
+        except urllib.error.HTTPError as e:
+            return e.code in (401, 403)
+        except Exception:
+            return False
+
+    async def _find_mmu_ui(self) -> List[Dict[str, Any]]:
+        """Each MMU plugin's web panel, at the first of its places that
+        answers from this printer's network address."""
+        host = self._probe_host()
+        if not host:
+            return []
+        h = f"[{host}]" if ":" in host else host
+        found = []
+        for mod in getattr(self.printer, "mmu_mods", []) or []:
+            ui = getattr(mod, "MMU_UI", None)
+            places = ui if isinstance(ui, (list, tuple)) else \
+                [ui] if isinstance(ui, dict) else []
+            for place in places:
+                path = str(place.get("path") or "/")
+                port = place.get("port") or self._web_port()
+                url = f"http://{h}{f':{port}' if port else ''}{path}"
+                if await self.eventloop.run_in_thread(self._answers, url):
+                    found.append(dict(place))
+                    break
+        return found
 
     # Standalone: Pushraker's own notifications (errors, updates) are
     # Pushraker's, not a printer's: the host keeps them (universal() gives
@@ -8552,6 +8615,11 @@ class PushNotifications:
         # multiACE: its plugin (plugins/ace) reads it
         self._ace_on = self.printer.ace_mod is not None
         await self.printer.find_mmu(self._query)
+        # The MMU's web panel: where it answers, found once now
+        try:
+            self._mmu_ui_found = await self._find_mmu_ui()
+        except Exception as e:
+            logging.info("[pushraker] MMU panel not looked for: %s", e)
         self._runout_sensors = self.printer.runout_sensors()
         for obj in self._runout_sensors:
             self._status.setdefault(obj, {})

@@ -152,6 +152,7 @@
     /* A printer: connected (green) or not (red), a line on its left */
     .tb-acc-head.tb-pstat { border-left-color: #4caf50; }
     .tb-acc-head.tb-pstat.off { border-left-color: #e5484d; }
+    .tb-acc-head.tb-pstat.mute { border-left-color: #e5b300; }
     /* A destination: the same line, as far from its name as a printer's
        (where an open tab's blue line goes), a stretch for each printer
        (renderDestNav) */
@@ -2152,11 +2153,24 @@
     // The header and the browser tab: the printer's name, except (several
     // printers, standalone) on a tab that isn't the printer's own
     let titleName = '';
-    function headTitle() {
+    // A printer's line in the menu: green, yellow, red
+    function pstat(head, p) {
+        const mute = p.connected !== false && p.enabled === false;
+        head.classList.toggle('off', p.connected === false);
+        head.classList.toggle('mute', mute);
+        head.title = p.connected === false ? 'Not connected' + (p.error ? ': ' + p.error : '')
+            : mute ? 'Connected, notifications are disabled' : 'Connected';
+    }
+    // The open tab is this printer's (or there's only one printer)
+    function onMyTab() {
         const on = document.querySelector('#tb-navin .tb-tab.on[data-tab]');
         const several = Array.isArray(window.PUSHRAKER_PRINTERS) && window.PUSHRAKER_PRINTERS.length > 1;
-        const mine = !several || !on || !!(on.closest('.tb-acc') && on.closest('.tb-acc').querySelector('.tb-pstat'));
-        const n = mine ? titleName : '';
+        return !several || !on || !!(on.closest('.tb-acc') && on.closest('.tb-acc').querySelector('.tb-pstat'));
+    }
+    function headTitle() {
+        const n = onMyTab() ? titleName : '';
+        // "<printer>: notifications are disabled" only on that printer's tabs
+        if (el('nt-enabled')) el('pr-off-all').style.display = el('nt-enabled').checked || !onMyTab() ? 'none' : '';
         document.querySelector('h1 > span').textContent = 'Pushraker' + (n ? ' - ' + n : '');
         document.title = n ? `${n} · Pushraker` : 'Pushraker';
     }
@@ -2293,13 +2307,13 @@
             acc.className = 'tb-acc';
             const head = document.createElement('a');
             head.className = 'tb-acc-head';
-            // Connected: a green line on its left; not: red (its tooltip
+            // Connected: a green line on its left; connected with its
+            // notifications off: yellow; not connected: red (its tooltip
             // says why)
             head.textContent = p.name;
             head.classList.add('tb-pstat');
-            head.classList.toggle('off', p.connected === false);
             head.dataset.printerDot = p.id;
-            head.title = p.connected === false ? 'Not connected' + (p.error ? ': ' + p.error : '') : 'Connected';
+            pstat(head, p);
             head.href = `/p/${encodeURIComponent(p.id)}/`;
             // Opening a printer's accordion opens its General tab
             head.onclick = e => {
@@ -2323,8 +2337,7 @@
                     if (p.id === window.PUSHRAKER_PRINTER) offlineLine(p);
                     const dot = document.querySelector(`[data-printer-dot="${CSS.escape(p.id)}"]`);
                     if (!dot) continue;
-                    dot.classList.toggle('off', !p.connected);
-                    dot.title = p.connected ? 'Connected' : 'Not connected' + (p.error ? ': ' + p.error : '');
+                    pstat(dot, p);
                 }
             } catch (e) { /* the host restarting: next time */ }
         }, 15000);
@@ -4523,7 +4536,7 @@
         const on = el('nt-enabled').checked;
         el('nt-root').classList.toggle('nt-disabled', !on);
         // Red, right above Save & Apply, on every tab
-        el('pr-off-all').style.display = on ? 'none' : '';
+        el('pr-off-all').style.display = on || !onMyTab() ? 'none' : '';
         // Standalone: which printer
         const who = window.PUSHRAKER_PRINTER ? (el('nt-name').value.trim() || (state && state.name) || '') : '';
         el('pr-off-text').textContent = who ? `${who}: notifications are disabled` : 'Notifications are disabled';
