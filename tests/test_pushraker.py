@@ -2808,6 +2808,16 @@ async def test_file_mode():
         check("reset now: general back to new, saved at once, rows kept",
               c.settings["name"] == fresh["name"]
               and c.settings["bed_cool_temp"] == 51, c.settings["name"])
+        edited = dict(c.settings, templates={"complete": {
+            "contents": "My own words {{ job.file }}"}})
+        await c._save(edited)
+        had = bool(c.settings["templates"].get("complete"))
+        await ep(WebRequest("POST", {"how": "reset_now",
+                                     "sections": ["stock"]}))
+        check("reset now, stock notifications: an edited template back to "
+              "its default too", had and not c.settings["templates"]
+              .get("complete") and not c.store.load()["templates"]
+              .get("complete"), c.settings["templates"])
         await c._save(snap)
         back = await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "restore", "backup": bk["backup"]}))
@@ -6767,6 +6777,61 @@ async def test_more_notifications():
         STATE["print_stats"] = real[4]
         c.rows.clear()
         c.rows.update(real[5])
+        c._job_active = False
+    # Klipper ready again mid-print (a FIRMWARE_RESTART of an MCU, a
+    # reconnect): the same job's tracking carries on
+    real_ps, real_once = STATE.get("print_stats"), c._ready_once
+    c._ready_once = True
+    try:
+        STATE["print_stats"] = {"state": "printing",
+                                "filename": "same_job.gcode", "info": {}}
+        c._job_active, c._job_filename = True, "same_job.gcode"
+        c._job_pauses = [{"at": 1.}, {"at": 2.}]
+        n = c._job_number
+        await c._on_klippy_ready()
+        await asyncio.sleep(0.2)
+        check("Klipper ready again during the same job: still tracked "
+              "(job number and pauses kept)", c._job_number == n
+              and len(c._job_pauses) == 2 and c._job_active,
+              (n, c._job_number, c._job_pauses))
+        STATE["print_stats"] = {"state": "printing",
+                                "filename": "other_job.gcode", "info": {}}
+        await c._on_klippy_ready()
+        await asyncio.sleep(0.2)
+        check("...another file printing: tracked as a new job",
+              c._job_number == n + 1 and c._job_filename == "other_job.gcode",
+              (n, c._job_number, c._job_filename))
+        # The job ended while the printer couldn't be reached (standalone):
+        # reported when it answers again, saying so
+        for state, title in (("complete", "complete"),
+                             ("cancelled", "cancelled"), ("error", "error")):
+            log.clear()
+            STATE["print_stats"] = {"state": state, "message": "Oops",
+                                    "filename": "other_job.gcode",
+                                    "print_duration": 600, "info": {}}
+            c._job_active, c._job_done_sent = True, False
+            had = c.rows.get(state)
+            c.rows[state] = had or c.rows["complete"]
+            await c._on_klippy_ready()
+            await asyncio.sleep(0.4)
+            if had is None:
+                del c.rows[state]
+            got = [x for x in log if title in x["title"].lower()]
+            check(f"ended while unreachable ({state}): reported on "
+                  "reconnect, saying so", got and "while Pushraker couldn't "
+                  "reach the printer" in got[-1]["body"] and
+                  not c._job_active, log)
+        log.clear()
+        STATE["print_stats"] = {"state": "complete",
+                                "filename": "other_job.gcode", "info": {}}
+        c._job_active, c._job_done_sent = True, True
+        await c._on_klippy_ready()
+        await asyncio.sleep(0.3)
+        check("...already reported (the print hook): not again",
+              not [x for x in log if "complete" in x["title"].lower()], log)
+    finally:
+        STATE["print_stats"] = real_ps
+        c._ready_once = real_once
         c._job_active = False
     log.clear()
     STATE.pop("webhooks", None)
