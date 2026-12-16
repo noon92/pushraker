@@ -2161,9 +2161,9 @@
         };
         // General (address, port, password, backup and reset) first; a new
         // install still opens on Printers
-        pbody.append(bkTab, saTab('Printers', 'printers', '/'), saTab('Plugins', 'hm-plugins', '/#plugins'), abTab);
+        pbody.append(bkTab, saTab('Printers', 'printers', '/'), saTab('Plugins', 'hm-plugins', '/#plugins'), saTab('Tailscale', 'hm-tailscale', '/#tailscale'), abTab);
         pacc.append(phead, pbody);
-        if (/^#(backup|printers|plugins)$/.test(location.hash)) pacc.classList.add('open');
+        if (/^#(backup|printers|plugins|tailscale)$/.test(location.hash)) pacc.classList.add('open');
         navin.append(pacc);
         navin.append(destAcc);
         const label = document.createElement('div');
@@ -2461,7 +2461,7 @@
         } catch (e) { /* private window */ }
         // From a link to one of the Pushraker tabs (standalone: / opens
         // the first printer's page at #printers)
-        const hashTab = { '#backup': 'backup', '#printers': 'printers', '#plugins': 'hm-plugins' }[location.hash];
+        const hashTab = { '#backup': 'backup', '#printers': 'printers', '#plugins': 'hm-plugins', '#tailscale': 'hm-tailscale' }[location.hash];
         // This printer's first visit in this browser: General, unless a
         // link asked for another tab
         fresh = !hashTab && firstVisit();

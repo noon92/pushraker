@@ -66,12 +66,30 @@ def version_ok(version: str) -> bool:
     return bool(m) and tuple(int(x) for x in m.groups()) >= MIN_VERSION
 
 
-def commands(routes: List[str], keep: List[str]) -> str:
-    """What to run on the computer when Pushraker can't reach Tailscale:
-    `set --advertise-routes` replaces the whole list, so the computer's
-    other routes go in it too."""
-    allr = list(dict.fromkeys(list(keep) + list(routes)))
-    return "tailscale set --advertise-routes=" + ",".join(allr)
+# The computer's advertised routes, one per line, without the exit node's
+# (0.0.0.0/0, ::/0: the exit node setting keeps those)
+READ_ROUTES = (
+    "tailscale debug prefs"
+    " | awk '/\"AdvertiseRoutes\": *null/{exit} /\"AdvertiseRoutes\"/{f=1}"
+    " f{print} f&&/\\]/{exit}'"
+    " | grep -oE '[0-9a-f:.]+/[0-9]+'"
+    " | grep -vxE '0\\.0\\.0\\.0/0|::/0'")
+
+
+def site_prefix(site: int) -> str:
+    return f"{VIA_PREFIX}{int(site):x}:"
+
+
+def commands(routes: List[str], site: int) -> str:
+    """What to run on the computer when Pushraker can't reach Tailscale.
+    `set --advertise-routes` replaces the whole list, so the command reads
+    the routes advertised now, drops this site's earlier ones (Pushraker's)
+    and adds these: the computer's own routes and exit node stay."""
+    return (f'ROUTES="{",".join(routes)}"\n'
+            'tailscale set --advertise-routes="$( { '
+            f"{READ_ROUTES} | grep -v '^{site_prefix(site)}'; "
+            "echo \"$ROUTES\" | tr , '\\n'; }"
+            ' | grep . | sort -u | paste -sd, - )"')
 
 
 class LocalAPI:
