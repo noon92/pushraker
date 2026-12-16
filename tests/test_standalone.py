@@ -694,17 +694,27 @@ async def run_tests():
             r = await client.get("/api/printers/u1-martha/macros")
             m2 = await r.json()
             r = await client.post("/api/printers/u1-martha/macros")
+            from pushraker import macros as _mac
             check("macros already on the printer (its own): said so, and "
                   "adding refused", m2["elsewhere"] and r.status != 200
-                  and "config/pushraker.cfg" not in fake.files, m2)
+                  and _mac.is_stub(fake.files["config/pushraker.cfg"]
+                                   .decode()), m2)
             fake.objects.remove("gcode_macro _NTFY_HOOKS")
             m = removed
-            check("removed on request: printer.cfg as it was, file gone",
-                  not m["file"] and not m["included"]
-                  and [x for x in fake.files["config/printer.cfg"]
-                       .decode().splitlines() if x.strip()]
-                  == [x for x in before.decode().splitlines() if x.strip()]
-                  and "config/pushraker.cfg" not in fake.files, m)
+            kept = [x for x in fake.files["config/printer.cfg"]
+                    .decode().splitlines() if x.strip()]
+            check("removed on request: do-nothing stand-ins left (a "
+                  "PRINT_END that still calls them keeps working), still "
+                  "included by the pattern, printer.cfg otherwise as it was",
+                  not m["file"] and not m["included"] and m["stub"]
+                  and _mac.is_stub(fake.files["config/pushraker.cfg"]
+                                   .decode())
+                  and "[gcode_macro _PRINT_END_NTFY]" in fake.files[
+                      "config/pushraker.cfg"].decode()
+                  and "[include pushraker.cf[g]]" in kept
+                  and [x for x in kept if "pushraker" not in x]
+                  == [x for x in before.decode().splitlines() if x.strip()],
+                  m)
 
             # Save & Apply: several printers in one go, with a report (the
             # printer already has older macros: not replaced unasked)
@@ -1080,9 +1090,10 @@ async def test_on_printer():
             check("...version 2: they report through the console line",
                   st["console"], st)
             st = await mac.remove(c.server.client, [])
-            check("...and removed, nothing left", not st["file"]
-                  and not st["included"] and b"pushraker"
-                  not in fake.files["config/printer.cfg"], st)
+            check("...and removed: only the do-nothing stand-ins left",
+                  not st["file"] and not st["included"] and st["stub"]
+                  and mac.is_stub(fake.files["config/pushraker.cfg"]
+                                  .decode()), st)
             # Removed, Klipper not restarted yet: it still has them. On a
             # printer install those can only be its own, so adding again
             # works (standalone can't tell them from firmware's)

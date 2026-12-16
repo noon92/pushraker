@@ -31,6 +31,30 @@ SAVE_CONFIG = "#*# <---------------------- SAVE_CONFIG"
 MACRO_HEAD = "# Added by pushraker"
 # A macro of pushraker's own: Klipper has it when the macros are in
 MACRO_OBJECT = "gcode_macro _NTFY_HOOKS"
+# What removing the macros leaves: the ones a user's own macros call,
+# doing nothing. A PRINT_END that still calls _PRINT_END_NTFY would stop
+# at an unknown command (the rest of it not run) if they were gone
+STUB_HEAD = "# Pushraker's macros, removed"
+STUB = f"""{STUB_HEAD}: these do nothing, so your own macros that
+# still call them keep working. Take those calls out, then delete this
+# file and its [include] in printer.cfg.
+
+[gcode_macro _PRINT_END_NTFY]
+gcode:
+    {{% set nothing = 0 %}}
+
+[gcode_macro _CANCEL_PRINT_NTFY]
+gcode:
+    {{% set nothing = 0 %}}
+
+[gcode_macro _NTFY_PAUSE_REASON]
+gcode:
+    {{% set nothing = 0 %}}
+"""
+
+
+def is_stub(text: Optional[str]) -> bool:
+    return (text or "").startswith(STUB_HEAD)
 
 
 RX_MACRO_VERSION = re.compile(r"^# pushraker macros version: (\d+)\s*$", re.M)
@@ -65,8 +89,11 @@ async def status(client: Any, objects: Sequence[str] = (),
         ours = f.read()
     theirs = await client.fetch_text(
         "/server/files/config/" + MACRO_FILE)
+    stub = is_stub(theirs)
+    if stub:
+        theirs = None           # removed: nothing of Pushraker's to keep
     cfg = await client.fetch_text("/server/files/config/printer.cfg")
-    included = bool(cfg) and any(
+    included = not stub and bool(cfg) and any(
         line.strip().startswith(INCLUDES)
         for line in cfg.splitlines())
     # Klipper has them, not from the file added here: the printer's
@@ -107,7 +134,7 @@ async def status(client: Any, objects: Sequence[str] = (),
         # method): it shares these macros
         "printer_pushraker": "pushraker" in getattr(client, "remote_taken",
                                                     ()),
-            "macros": ours, "include": INCLUDE}
+            "macros": ours, "include": INCLUDE, "stub": stub}
 
 
 async def install(client: Any, objects: Sequence[str] = (),
@@ -150,30 +177,17 @@ async def install(client: Any, objects: Sequence[str] = (),
 
 async def remove(client: Any, objects: Sequence[str] = (),
                  model: str = "", own_only: bool = False) -> Dict[str, Any]:
-    """Undo macro_install: the include line (and the comment above it)
-    out of printer.cfg, then the file. Only from the user's button."""
+    """Undo install, safely: the file becomes the do-nothing stand-ins
+    (STUB), still included (by the pattern), so a PRINT_END or
+    CANCEL_PRINT that still calls them keeps working. Only from the
+    user's button."""
     cfg = await client.fetch_text("/server/files/config/printer.cfg")
     if cfg is None:
         raise RuntimeError("Couldn't read printer.cfg")
-    lines = cfg.splitlines(keepends=True)
-    drop = set()
-    for i, line in enumerate(lines):
-        if not line.strip().startswith(INCLUDES):
-            continue
-        drop.add(i)
-        j = i - 1
-        if j >= 0 and lines[j].startswith("# pushraker's macros"):
-            drop.add(j)
-            # and the blank lines install put around them
-            if j - 1 >= 0 and not lines[j - 1].strip():
-                drop.add(j - 1)
-            if i + 1 < len(lines) and not lines[i + 1].strip():
-                drop.add(i + 1)
-    new = "".join(x for k, x in enumerate(lines) if k not in drop)
-    if new != cfg:
-        await client.upload("config", "printer.cfg", new.encode())
-    if await client.fetch_text("/server/files/config/" + MACRO_FILE) \
-            is not None:
-        await client.http_json(
-            "DELETE", "/server/files/config/" + MACRO_FILE)
+    await client.upload("config", MACRO_FILE, STUB.encode())
+    if any(line.strip().startswith(OLD_INCLUDE)
+           for line in cfg.splitlines()):
+        cfg = "".join(INCLUDE + "\n" if line.strip().startswith(OLD_INCLUDE)
+                      else line for line in cfg.splitlines(keepends=True))
+        await client.upload("config", "printer.cfg", cfg.encode())
     return await status(client, objects, model, own_only)
