@@ -1644,7 +1644,7 @@ async def test_tailscale():
                 "action": "links", "ids": [pid]})).json()
             cfg = await p.component._ep_config(Request("GET", {}))
             check("Use for the UI link: the Tailscale name, its port kept",
-                  cfg["printer_url"] == "http://192-168-77-5-via-42:4408"
+                  cfg["printer_url"] == "http://192-168-77-5-via-42:4408/"
                   and d["linked"] == ["TS"], cfg["printer_url"])
             d = await (await client.get("/api/tailscale")).json()
             check("...Test tries the UI link's port first",

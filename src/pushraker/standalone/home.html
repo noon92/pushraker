@@ -193,13 +193,14 @@
         <p class="ab-p">Pushraker is free software, provided as is. Pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren't responsible for damage to your printer or anything else, including failed prints or notifications that don't arrive. <b>Don't rely on it for safety.</b></p>
     </div>
     <div class="tb-panel" data-panel="hm-tailscale" style="display:none">
-        <div class="nt-section">Tailscale <button type="button" class="nt-i pr-info" data-info="Open each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-168-0-215-via-7." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/tailscale.md" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section">Tailscale <button type="button" class="nt-i pr-info" data-info="Open each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-168-0-215-via-7." aria-label="About">?</button></div>
+        <a class="tb-guide" href="https://github.com/noon92/pushraker/blob/main/docs/tailscale.md" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>Reaching your printers from anywhere</b><small>Setting up Tailscale, step by step</small></span><span class="tb-go">Guide ›</span></a>
         <p class="ts-intro">Tailscale is a private VPN service that can be used to securely access your printers' user interfaces from anywhere.</p>
         <p class="ts-status" id="ts-status"></p>
         <div class="ts-row"><label for="ts-site">Site number</label> <input class="nt-input ts-site" id="ts-site" type="number" min="1" max="65535" aria-label="Site number"> <button type="button" class="nt-i pr-info" data-info="Part of every printer's Tailscale name (…-via-7). Each home network on your tailnet with its own Pushraker needs a different one." aria-label="About">?</button><span class="ts-site-err" id="ts-site-err"></span></div>
         <table class="ts-table"><thead><tr><th></th><th>Printer</th><th>Tailscale name</th><th class="ts-rc"></th></tr></thead><tbody id="ts-list"></tbody></table>
         <ol class="ts-steps">
-            <li><a href="https://tailscale.com/download" target="_blank" rel="noopener">Install Tailscale</a> on this computer and sign in.</li>
+            <li><a href="https://tailscale.com/download" target="_blank" rel="noopener">Install Tailscale</a> on the computer running Pushraker, and sign in.</li>
             <li id="ts-s1-cmd" hidden>Copy this into Terminal on this computer and run it (on Linux, as root). It adds the ticked printers to the routes this computer advertises, then lists them.<pre class="up-cmd" id="ts-cmd"></pre><button type="button" class="btn btn-secondary" id="ts-copy">Copy</button></li>
             <li id="ts-s1-api" hidden>Tick the printers, then Save &amp; Apply: Pushraker advertises them.</li>
             <li>Open Tailscale's <a href="https://console.tailscale.com/admin/machines" target="_blank" rel="noopener">Machines</a> page, click this computer's name, then <b>Subnets › Review</b>. Approve these routes:<table class="ts-approve"><thead><tr><th>Printer</th><th>Route</th></tr></thead><tbody id="ts-approve"></tbody></table></li>
@@ -709,7 +710,7 @@ function upShow(d, checked) {
     el('hm-up-cmd').hidden = true;
     if (!d.checkable) { t.textContent = UP_TEXT[d.method] || ''; t.hidden = !t.textContent; st.textContent = ''; return; }
     t.hidden = true;
-    if (!checked) { st.textContent = ''; return; }
+    if (!checked && !d.newer) { st.textContent = ''; return; }
     if (d.error && !d.latest) { st.classList.add('bk-red'); st.textContent = 'Couldn\'t check for updates.'; return; }
     if (!d.newer) { st.textContent = 'Up to date.'; return; }
     st.textContent = `${d.latest} is available. `;

@@ -55,10 +55,8 @@ Without it, the picture is taken after the printer parks.
   limitation of Bambu's app, and harmless. Faults with an HMS code link
   that code's page on Bambu's wiki. See
   [Buttons/links](../buttons-links.md).
-- **Live Camera link:** **Pushraker's live view** (standalone: the
-  printer's camera, served by Pushraker, about one picture a second; it
-  needs Pushraker's address set under **Pushraker › General**, and to be
-  reachable there), a **Custom URL**, or **None**.
+- **Live Camera:** the [camera bridge](#camera-bridge) (standalone), a
+  **Custom URL** button, or none.
 
 Not on Bambu printers: macros, the Klipper console, notifications from
 G-code and macros (incoming webhooks work), the Mainsail link,
@@ -68,6 +66,15 @@ A calibration started from the printer's menu (**Settings ›
 Calibration**) is a calibration, not a print: **Manual calibrations**
 says when each part is done (bed levelling, vibration compensation, motor
 noise).
+
+## Camera bridge
+
+Standalone only. Bambu printers have no web page for their camera, so
+Pushraker shows it: about one picture a second, at Pushraker's own
+address. Choose **Live Camera (bridge)** for a button in **Buttons/links**
+to switch it on; with no such button it's off and its page isn't served.
+It needs Pushraker's address set under **Pushraker › General**, reachable
+from where you open it.
 
 ## Other Bambu Lab printers
 
