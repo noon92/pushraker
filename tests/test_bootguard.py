@@ -124,6 +124,22 @@ def run():
         asyncio.run(c._ep_resume(None))
         check("turned back on from the page: the next start runs",
               not bg.BootGuard(data).paused())
+        # Pushraker failing to load isn't Moonraker failing to start, and
+        # Moonraker restarted after it isn't Moonraker crashing
+        g.resume()
+        boot[0] = "same-boot"
+        loaded = []
+        for n in range(bg.TRIPS + 2):
+            try:
+                loaded.append(comp.load_component(FakeConfig(FakeServer(data))))
+            except Exception:
+                loaded.append(None)     # FakeServer can't host it
+        check("Pushraker failing to load, Moonraker restarted each time: "
+              "never paused, no crash noted",
+              not any(isinstance(c, comp.Paused) for c in loaded)
+              and not bg.BootGuard(data).paused()
+              and not bg.BootGuard(data).info().get("crashes"),
+              bg.BootGuard(data).info())
         # A garbled record never stops a start
         with open(g.path, "w") as f:
             f.write("{nonsense")

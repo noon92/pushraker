@@ -11374,6 +11374,19 @@ def load_component(config: ConfigHelper) -> Any:
         why = guard.why()
         guard.pause()
         return Paused(config, guard, why)
+    try:
+        return _load(config, server, app_args, data_path, guard)
+    except Exception:
+        # Pushraker failing to load (a setting, a connector that won't
+        # load) leaves Moonraker running without it: not a failed start,
+        # nor, at the next restart, a crash
+        guard.stopped()
+        raise
+
+
+def _load(config: ConfigHelper, server: Any, app_args: Dict[str, Any],
+          data_path: str, guard: Any) -> Any:
+    """load_component, once this start is counted."""
     reg = extensions.REGISTRY
     reg.configure(app_args.get("pushraker_extensions")
                   or os.path.join(data_path, "pushraker", "extensions"))
