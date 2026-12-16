@@ -105,6 +105,9 @@ it.
 {notes}"""
 
 
+_STEP = 64 * 1024        # a log is searched this much at a time
+
+
 def redact(text: str, literals: List[str] = ()) -> str:
     """A config file: secrets, addresses and anything else private out
     (pushraker.scrub)."""
@@ -155,14 +158,22 @@ def recent(text: str, now: Optional[float] = None,
     now = time.time() if now is None else now
     cutoff = now - days * 86400
     last = None
-    for m in _LOG_TIME.finditer(text):
-        t = _line_time(m, now)
-        if t is None:
-            continue
-        start = text.rfind("\n", 0, m.start()) + 1
-        if t >= cutoff:
-            return text[start:] if start else text
-        last = start
+    # Searched a piece at a time, cut at line ends: megabytes of undated
+    # lines (Klipper's log) searched in one go can't be interrupted, and
+    # Moonraker waits for it
+    pos, n = 0, len(text)
+    while pos < n:
+        end = text.find("\n", min(n, pos + _STEP), pos + 2 * _STEP)
+        end = min(n, pos + 2 * _STEP) if end < 0 else end + 1
+        for m in _LOG_TIME.finditer(text, pos, end):
+            t = _line_time(m, now)
+            if t is None:
+                continue
+            start = text.rfind("\n", 0, m.start()) + 1
+            if t >= cutoff:
+                return text[start:] if start else text
+            last = start
+        pos = end
     return text if last is None else text[last:]
 
 

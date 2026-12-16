@@ -197,6 +197,47 @@ def run_scrub_tests():
     check("logs: Unix times", diag.recent(
         "[1797000000.1, x]\n[%d.5, y]\n" % (now - 3600), now)
         .startswith("[%d.5" % (now - 3600)))
+    # Never megabytes in one search: one search can't be interrupted, and
+    # on a printer Moonraker waits for it (Rule one)
+    class Spy:
+        """A pattern that notes the longest stretch it was run on."""
+        def __init__(self, pattern):
+            self.pattern, self.longest = pattern, 0
+
+        def finditer(self, text, pos=0, endpos=None):
+            end = len(text) if endpos is None else endpos
+            self.longest = max(self.longest, end - pos)
+            return self.pattern.finditer(text, pos, end)
+    big = "Start printer at Tue Dec  1 10:00:00 2026 (1)\n" + \
+        "Stats 1.5: gcodein=0 mcu: mcu_awake=0.002 freq=71999920\n" * 40000
+    spy = diag._LOG_TIME = Spy(diag._LOG_TIME)
+    try:
+        out = diag.recent(big, now)
+    finally:
+        diag._LOG_TIME = spy.pattern
+    check("logs: megabytes of undated lines searched a piece at a time",
+          out == big and 0 < spy.longest <= 2 * diag._STEP, spy.longest)
+    old_then_new = big + "2026-12-13 09:00:00,1 new\nmore\n"
+    check("...and still cut at the first recent line",
+          diag.recent(old_then_new, now) == "2026-12-13 09:00:00,1 new\nmore\n")
+    import json
+    import re
+    oneline = json.dumps({f"k{i}": {"name": f"part{i}", "token": f"tok{i}x",
+                                    "at": "http://voron.lan/x"}
+                          for i in range(20000)})
+    parts = S._parts(oneline)
+    check("a file that is one long line is scrubbed a piece at a time",
+          "".join(parts) == oneline
+          and max(len(p) for p in parts) <= 2 * S._PART,
+          max(len(p) for p in parts))
+    out = S.scrub_text(oneline)
+    check("...with every secret in it still removed",
+          not re.search(r"tok\d+x", out) and "voron.lan" not in out and '"part19999"' in out,
+          out[-200:])
+    nobreaks = "x" * (5 * S._PART)
+    check("...even with nowhere to cut",
+          "".join(S._parts(nobreaks)) == nobreaks
+          and max(len(p) for p in S._parts(nobreaks)) <= 2 * S._PART)
     return _failures
 
 
