@@ -18,7 +18,7 @@ printer shares are in `<data>/destinations.conf` and
 ```ini
 [pushraker]
 enabled: true
-remote_host: 100.64.0.10      # Printer remote access IP or hostname: the Web UI and Live Camera buttons open http://<it><the button's own port and path>
+remote_host: 100.64.0.10      # Remote access IP or hostname: the Web UI and Live Camera buttons open http://<it><the button's own port and path>
 printer_url: http://100.64.0.10/   # made from remote_host and the Web UI button (kept for templates and webhooks)
 camera: case                 # a camera name from the page; none: no camera; empty: the printer's own, if it has one
 name: U1
@@ -34,7 +34,8 @@ update_ignore:               # update manager entries left out, e.g. system, mai
 # When printing by object: each | once
 first_layer_objects: each
 complete_objects: each
-progress_marks: 25,50,75     # the Progress row's percentages
+progress_marks: 25,50,75     # the Progress row's ticked marks (its three slots, named 25, 50, 75)
+progress_values: 25,50,75    # each slot's percentage, 1 to 99
 time_left:                   # time-left method; empty for the printer's default
 console: all                 # Klipper console lines about sends: all | failures | none
 mainsail_link: hidden        # "Push notifications" in Mainsail's sidebar: shown | hidden

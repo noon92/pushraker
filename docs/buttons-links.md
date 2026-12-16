@@ -19,7 +19,7 @@ you pick.
 **Fault:** only on errors, warnings and shutdowns. It comes after your
 buttons, or takes button 3's place when all three are in use.
 
-**Web UI and Live Camera** open `http://` + **General › Printer remote
+**Web UI and Live Camera** open `http://` + **General › Remote
 access IP or hostname**, then the button's own port and path, shown under
 it (`:4408/`, `/webcam/?action=stream`). Live Camera left empty: the
 printer's camera. Bambu printers: both are fixed (the app, Pushraker's live
@@ -27,7 +27,7 @@ view).
 
 ## Away from home
 
-Set **General › Printer remote access IP or hostname** to one that works
+Set **General › Remote access IP or hostname** to one that works
 anywhere, such as the printer's Tailscale name ([Tailscale](tailscale.md),
 standalone: **Use as remote access IP** fills it in). The buttons keep
 their ports and paths, Spoolman follows, and a Custom URL on the old

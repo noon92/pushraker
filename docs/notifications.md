@@ -28,7 +28,7 @@ picture and [templates](templates.md).
 | ▶️ Print resumed (off) | After a pause | Camera |
 | 🎬 First layer started (off) | When the first layer begins | Camera |
 | 🔍 Layer complete (off) | After the 1st, 2nd or 3rd layer | Camera |
-| ⏳ Progress (off) | At 25, 50 and/or 75% | Camera |
+| ⏳ Progress (off) | At up to three percentages you choose (25, 50 and 75 by default) | Camera |
 | ⏱️ Status report (off) | Every 5 to 720 minutes of print time | Camera |
 | ✅ Print complete | When the print job ends | Camera |
 | 🚫 Print cancelled | When it's cancelled | Camera |

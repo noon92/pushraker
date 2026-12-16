@@ -16,6 +16,7 @@ file manager never serves it), as Moonraker does with its own secrets.
 from __future__ import annotations
 import configparser
 import io
+import ipaddress
 import json
 import os
 import re
@@ -376,7 +377,23 @@ RX_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 RX_HOST = re.compile(r"[A-Za-z0-9.\-]{1,253}")
 # The printer's remote access IP or hostname (General): a name or an
 # address, no port (a button's own part after it has the port and path)
-RX_REMOTE_HOST = re.compile(r"[A-Za-z0-9.\-]{1,253}|\[?[0-9A-Fa-f:]{2,39}\]?")
+RX_HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+RX_REMOTE_NAME = re.compile(rf"(?=.{{1,253}}$){RX_HOST_LABEL}(?:\.{RX_HOST_LABEL})*\.?")
+
+
+def remote_host_ok(host: str) -> bool:
+    """A valid IPv4 or IPv6 address, or a valid host name (letters,
+    digits and hyphens in dot-separated parts; no scheme, port or
+    slashes). All-number names must be real IPv4 addresses."""
+    h = host.strip()
+    try:
+        ipaddress.ip_address(h.strip("[]"))
+        return True
+    except ValueError:
+        pass
+    if not RX_REMOTE_NAME.fullmatch(h):
+        return False
+    return not all(p.isdigit() for p in h.rstrip(".").split("."))
 # A Web UI or Live Camera button's address after the IP or hostname:
 # a port and/or a path (":4408/", "/webcam/?action=stream")
 RX_LINK_PATH = re.compile(r"(:\d{1,5})?(/[^\s\"<>]{0,500})?")
@@ -389,7 +406,7 @@ STRING_FIELDS = ("printer_url", "live_camera", "remote_host",
                  "first_layer_objects",
                  "filament_change_events",
                  "complete_objects",
-                 "progress_marks", "time_left", "console",
+                 "progress_marks", "progress_values", "time_left", "console",
                  "mainsail_link", "update_times", "update_days",
                  "update_notify", "update_ignore")
 INT_FIELDS = ("layers_complete", "filament_low_percent",
@@ -603,6 +620,9 @@ def _defaults(name: str) -> Dict[str, Any]:
         "hooks": [],
         # The Progress row: which of 25, 50, 75 % it reports
         "progress_marks": "25,50,75",
+        # The Progress row's three percentages, one per mark slot (the
+        # slots keep their names 25, 50, 75: progress_marks ticks them)
+        "progress_values": "25,50,75",
         # Time-left method (component.TIME_METHODS and the printer's own);
         # "" for the printer's default
         "time_left": "",
@@ -1759,6 +1779,13 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         raise ConfigError("Progress: 25, 50 and/or 75 %")
     s["progress_marks"] = ",".join(
         str(m) for m in PROGRESS_MARKS if str(m) in marks)
+    vals = [v.strip() for v in str(s.get("progress_values") or
+                                    "25,50,75").split(",")]
+    if len(vals) != 3 or not all(v.isdigit() and 1 <= int(v) <= 99
+                                 for v in vals):
+        raise ConfigError("Progress: three percentages, 1 to 99",
+                          "progress_values")
+    s["progress_values"] = ",".join(str(int(v)) for v in vals)
 
     for key in STRING_FIELDS:
         if RX_CONTROL.search(s[key]):
@@ -1793,7 +1820,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             not RX_TIMEZONE.fullmatch(s["browser_timezone"]):
         raise ConfigError("Invalid time zone")
     s["remote_host"] = (s.get("remote_host") or "").strip()
-    if s["remote_host"] and not RX_REMOTE_HOST.fullmatch(s["remote_host"]):
+    if s["remote_host"] and not remote_host_ok(s["remote_host"]):
         raise ConfigError("Remote access IP or hostname: a name or address "
                           "only, like 192.168.1.20 or u1.home (a port goes "
                           "on the button, in Buttons/links)", "remote_host")
@@ -2214,6 +2241,18 @@ def template(s: Dict[str, Any], key: str) -> Dict[str, Any]:
     if key not in LOCKED_ROWS:
         t.update((s.get("templates") or {}).get(key) or {})
     return t
+
+
+def progress_values(s: Dict[str, Any]) -> Dict[int, int]:
+    """Each mark slot (25, 50, 75) and its percentage."""
+    try:
+        vals = [int(v) for v in str(s.get("progress_values") or
+                                    "25,50,75").split(",")]
+        if len(vals) == 3 and all(1 <= v <= 99 for v in vals):
+            return dict(zip(PROGRESS_MARKS, vals))
+    except ValueError:
+        pass
+    return dict(zip(PROGRESS_MARKS, PROGRESS_MARKS))
 
 
 def progress_marks(s: Dict[str, Any]) -> List[int]:
