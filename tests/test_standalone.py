@@ -1453,6 +1453,37 @@ async def test_tailscale():
           and ts.via_name(7, "192.168.0.215") == "192-168-0-215-via-7")
     check("...versions before 1.102.3 not used",
           ts.version_ok("1.102.3-tabc") and not ts.version_ok("1.98.1"))
+    # The command shown without the socket, run by sh against a fake
+    # tailscale: the computer's routes, exit node and another site's route
+    # kept, this site's earlier route replaced
+    import subprocess
+    with tempfile.TemporaryDirectory() as tdir:
+        fake_ts = os.path.join(tdir, "tailscale")
+        with open(fake_ts, "w") as f:
+            f.write('#!/bin/sh\nif [ "$1 $2" = "debug prefs" ]; then cat '
+                    '"$PREFS"; else echo "$2"; fi\n')
+        os.chmod(fake_ts, 0o755)
+        prefs_f = os.path.join(tdir, "prefs.json")
+        old = ts.via6(72, "192.168.0.1")
+        other = ts.via6(7, "192.168.0.1")
+        new = [ts.via6(72, "192.168.0.215"), ts.via6(72, "10.6.9.107")]
+
+        def run(advertised):
+            with open(prefs_f, "w") as f:
+                json.dump({"ControlURL": "x", "AdvertiseRoutes": advertised,
+                           "Other": ["10.0.0.0/8"]}, f, indent="\t")
+            return subprocess.run(
+                ["sh", "-c", ts.commands(new, 72)], capture_output=True,
+                text=True, env={**os.environ, "PREFS": prefs_f,
+                                "PATH": tdir + ":" + os.environ["PATH"]}
+            ).stdout.strip()
+        got = run(["192.168.0.0/23", "0.0.0.0/0", "::/0", old, other])
+        check("the command keeps the computer's routes and replaces "
+              "Pushraker's", got == "--advertise-routes=" + ",".join(
+                  sorted(["192.168.0.0/23", other] + new)), got)
+        got = run(None)
+        check("...with none advertised yet",
+              got == "--advertise-routes=" + ",".join(sorted(new)), got)
     # A fake tailscaled on a Unix socket
     prefs = {"AdvertiseRoutes": ["10.9.0.0/24"]}
     tsapp = web.Application()
@@ -1495,11 +1526,20 @@ async def test_tailscale():
             d = await (await client.get("/api/tailscale")).json()
             site = d["site"]
             me = d["printers"][0]
-            check("without Tailscale's socket: the route, name and the "
-                  "command to run", not d["socket"]
+            check("without Tailscale's socket: the route, name, Test "
+                  "address and the command to run (keeping the computer's "
+                  "routes)", not d["socket"] and me["on"]
                   and me["via"] == f"127-0-0-1-via-{site}"
-                  and d["command"] == "tailscale set --advertise-routes="
-                  + me["route"], d)
+                  and me["test"] == f"http://127-0-0-1-via-{site}/"
+                  and d["command"].startswith(f'ROUTES="{me["route"]}"\n')
+                  and "tailscale debug prefs" in d["command"]
+                  and ts.site_prefix(site) in d["command"], d)
+            d = await (await client.post("/api/tailscale", json={
+                "action": "choose", "ids": []})).json()
+            check("...unticked: not in the command", not d["printers"][0]["on"]
+                  and d["command"].startswith('ROUTES=""'), d["command"])
+            d = await (await client.post("/api/tailscale", json={
+                "action": "choose", "ids": [pid]})).json()
             r = await client.post("/api/tailscale",
                                   json={"action": "advertise"})
             check("...advertise refused", r.status == 409)
@@ -1535,6 +1575,10 @@ async def test_tailscale():
             check("Use for the UI link: the Tailscale name, its port kept",
                   cfg["printer_url"] == "http://127-0-0-1-via-42:4408"
                   and d["linked"] == ["TS"], cfg["printer_url"])
+            d = await (await client.get("/api/tailscale")).json()
+            check("...Test opens the name with the UI link's port",
+                  d["printers"][0]["test"] == "http://127-0-0-1-via-42:4408/",
+                  d["printers"][0])
         finally:
             ts.SOCKET = real_sock
             await client.close()
