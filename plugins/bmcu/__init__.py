@@ -23,6 +23,9 @@ from pushraker import mmu
 OBJECT = "bmcu"
 FIELDS = ["devices", "loaded_tool", "active_tool", "last_error"]
 MMU_TYPE = "bmcu"
+# Its web panel (BMCU-Klipper's bmcu_panel, on the printer): the MMU
+# button in Buttons/links
+MMU_UI = {"name": "BMCU", "port": 8291, "path": "/"}
 
 
 def mmu_fields(objects: Sequence[str]) -> Dict[str, List[str]]:
