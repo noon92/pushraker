@@ -521,15 +521,17 @@ def remove_by_hand(m):
             os.remove(shim)
             say(f"  Removed {shim}")
     try:
-        with open(m["conf"], encoding="utf-8") as f:
+        with open(m["conf"], encoding="utf-8",
+                  errors="surrogateescape") as f:
             lines = f.read().splitlines(True)
     except OSError:
         return
     out, skip = [], False
     for ln in lines:
-        s = ln.strip()
-        if s.startswith("[") and s.endswith("]"):
-            skip = s.replace(" ", "").lower() == "[pushraker]"
+        # A header, with or without a comment after it
+        head = re.match(r"^(\[.*?\])\s*(?:[#;].*)?$", ln.strip())
+        if head:
+            skip = head.group(1).replace(" ", "").lower() == "[pushraker]"
             if skip:
                 continue
         if not skip:
@@ -537,7 +539,8 @@ def remove_by_hand(m):
     if out != lines:
         if not os.path.exists(m["conf"] + BACKUP):
             shutil.copy2(m["conf"], m["conf"] + BACKUP)
-        with open(m["conf"] + ".tmp", "w", encoding="utf-8") as f:
+        with open(m["conf"] + ".tmp", "w", encoding="utf-8",
+                  errors="surrogateescape") as f:
             f.write("".join(out))
         os.replace(m["conf"] + ".tmp", m["conf"])
         say(f"  Removed [pushraker] from {m['conf']}")

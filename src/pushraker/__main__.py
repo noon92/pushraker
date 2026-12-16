@@ -27,6 +27,7 @@ passes what it found in the running Moonraker.
 from __future__ import annotations
 import argparse
 import os
+import re
 import shutil
 import sys
 from typing import List, Optional
@@ -150,15 +151,17 @@ def write(path: str, text: str, mode: int = 0o644,
     """Write if different; returns whether it changed. Files take the
     owner of their directory unless --owner says otherwise."""
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
             if f.read() == text:
                 return False
-    except (OSError, UnicodeDecodeError):
+    except OSError:
         pass
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
+    # Bytes that aren't UTF-8 (read_lines) go back as they were
+    with os.fdopen(fd, "w", encoding="utf-8",
+                   errors="surrogateescape") as f:
         f.write(text)
     os.chmod(tmp, mode)
     chown(tmp, owner, os.path.dirname(path))
@@ -203,17 +206,31 @@ SAVE_CONFIG_HEADER = "#*# <---------------------- SAVE_CONFIG"
 
 
 def read_lines(conf: str) -> List[str]:
+    """A config file's lines; none when there is no such file. A file
+    that's there is never taken for empty: what is written back from
+    these lines replaces it. Bytes that aren't UTF-8 (a ° typed in
+    Latin-1, a maker's comments in GBK) are kept as they are; a file
+    that can't be read is an error, not an empty file."""
     try:
-        with open(conf, encoding="utf-8") as f:
+        with open(conf, encoding="utf-8", errors="surrogateescape") as f:
             return f.read().splitlines(True)
-    except (OSError, UnicodeDecodeError):
+    except FileNotFoundError:
         return []
 
 
+_HEADER = re.compile(r"^(\[.*?\])\s*(?:[#;].*)?$")
+
+
+def header(line: str) -> str:
+    """A line's section header ("[name]", a comment after it left off),
+    or "" when the line isn't one."""
+    m = _HEADER.match(line.strip())
+    return m.group(1) if m else ""
+
+
 def is_header(line: str, section: str) -> bool:
-    s = line.strip()
-    return s.startswith("[") and s.endswith("]") and \
-        s.lower().replace(" ", "") == f"[{section}]".lower().replace(" ", "")
+    return header(line).lower().replace(" ", "") == \
+        f"[{section}]".lower().replace(" ", "")
 
 
 def ensure_section(conf: str, section: str, text: str, owner: str) -> bool:
@@ -253,7 +270,7 @@ def drop_section(conf: str, section: str, owner: str) -> bool:
                 continue
             skipping = True
             continue
-        if skipping and ((s.startswith("[") and s.endswith("]"))
+        if skipping and (header(ln)
                          or ln.startswith(SAVE_CONFIG_HEADER)):
             skipping = False
         if not skipping:
