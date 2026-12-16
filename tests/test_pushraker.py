@@ -7506,6 +7506,15 @@ async def test_template_limits():
         "indent": "{{ 'a'|indent(999999999) }}",
         "zfill": "{{ '1'.zfill(999999999) }}",
         "lipsum": "{{ lipsum(n=1000) }}",
+        # Joined to itself a few times over: 100 MB
+        "~ blowing up": "{% set a = 'x' * 90000 %}{% set b = a~a~a~a %}"
+                        "{{ b|length }}",
+        "+ blowing up": "{% set a = 'x' * 90000 %}{{ (a + a)|length }}",
+        "list + blowing up": "{% set a = [0] * 90000 %}{{ (a + a)|length }}",
+        "%*d": "{{ '%*d' % (200000000, 1) }}",
+        "|format %*d": "{{ '%*d'|format(200000000, 1) }}",
+        "pct decimals": "{{ 0.5|pct(100000000) }}",
+        "a filter's result": "{{ (['x' * 9000] * 20)|string|length }}",
     }
     bad = []
     for what, text in refused.items():
@@ -7522,6 +7531,9 @@ async def test_template_limits():
             "{{ 'a'|center(5) }}|": "  a  |",
             # Large numbers passed to a call are fine (review finding 3)
             "{{ '%d'|format(1795282110) }}": "1795282110",
+            "{{ 'a' ~ 1 ~ none ~ 2.5 }}|{{ 'a' + 'b' }}{{ 1 + 2 }}"
+            "{{ [1] + [2] }}": "a1None2.5|ab31, 2",
+            "{{ 0.425|pct(1) }}": "42.5%",
             "{{ '{:,}'.format(1795282110) }}": "1,795,282,110",
             "{% macro m(s) %}{{ s + 1 }}{% endmacro %}{{ m(200000) }}":
             "200001",
@@ -7545,6 +7557,27 @@ async def test_template_limits():
         stopped = True
     check("a loop that runs too long stops itself",
           stopped and time.monotonic() - t0 < 1. and sys.gettrace() is None)
+    # Inside one line too: filters over a long list never reach the next
+    # line of the template, where the tracer looks
+    t0 = time.monotonic()
+    try:
+        jj.render("{% set a = ['abc'] * 100000 %}{{ a" + "|map('upper')"
+                  "|map('lower')" * 40 + "|map('length')|sum }}", {},
+                  seconds=0.3)
+        stopped = False
+    except jj.TemplateTimeout:
+        stopped = True
+    check("...filters over a long list too", stopped
+          and time.monotonic() - t0 < 1.5, time.monotonic() - t0)
+    # A format text of "{" and colons: read once, not once per colon (a
+    # search nothing can stop, so Moonraker itself waited for it)
+    t0 = time.monotonic()
+    try:
+        jj.render("{{ ('{' ~ ':' * 60000)|format }}", {})
+    except jj.TemplateError:
+        pass
+    check("a format text of thousands of colons is checked at once",
+          time.monotonic() - t0 < 1., time.monotonic() - t0)
 
     # A When that runs too long: not checked again until it's changed
     reset_world()
