@@ -1444,6 +1444,15 @@ def check_updates(s: Dict[str, Any]) -> None:
     s["update_ignore"] = ", ".join(names)
 
 
+def _port_ok(url: str) -> bool:
+    """An address's port, if it has one, is 1 to 65535."""
+    try:
+        p = urlparse(url).port
+    except ValueError:
+        return False
+    return p is None or 0 < p < 65536
+
+
 def _host_in_url(host: str) -> str:
     host = host.strip("[]")
     return f"[{host}]" if ":" in host else host
@@ -1508,15 +1517,18 @@ def derive_links(s: Dict[str, Any], env: Optional[Env] = None) -> None:
     host = (s.get("remote_host") or "").strip()
     if not host:
         return
-    root = "http://" + _host_in_url(host)
     pu = s.get("printer_url") or ""
-    if not has_app_ui(env) and not is_app_url(pu):
-        s["printer_url"] = root + (_slot_path(s, "ui") or _after_host(pu)
-                                   or "/")
     lc = s.get("live_camera") or ""
+    # The links' own scheme kept (https behind a reverse proxy)
+    def root(old: str) -> str:
+        return ("https://" if old.startswith("https://") else "http://") \
+            + _host_in_url(host)
+    if not has_app_ui(env) and not is_app_url(pu):
+        s["printer_url"] = root(pu) + (_slot_path(s, "ui")
+                                       or _after_host(pu) or "/")
     if lc != "bridge":
         cam = _slot_path(s, "camera")
-        s["live_camera"] = root + cam if cam else ""
+        s["live_camera"] = root(lc or pu) + cam if cam else ""
 
 
 def migrate_remote(s: Dict[str, Any]) -> None:
@@ -1789,9 +1801,11 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             and not is_app_url(s["printer_url"]):
         raise ConfigError("UI link must look like http://100.64.0.1")
     lc = s.get("live_camera") or ""
-    if lc and lc != "bridge" and not RX_PRINTER_URL.fullmatch(lc):
+    if lc and lc != "bridge" and not (RX_PRINTER_URL.fullmatch(lc)
+                                      and _port_ok(lc)):
         raise ConfigError("Live Camera link must look like "
-                          "http://100.64.0.1:8080/", "live_camera")
+                          "http://100.64.0.1:8080/ (port 1 to 65535)",
+                          "live_camera")
     if s["printer_url"] and not is_app_url(s["printer_url"]):
         try:
             u = urlparse(s["printer_url"])
@@ -2342,10 +2356,13 @@ def _clean_button(raw: Any) -> Dict[str, str]:
     if kind in ("ui", "camera"):
         path = str(raw.get("path") or "").strip()
         if path:
-            if not RX_LINK_PATH.fullmatch(path):
+            m = re.match(r":(\d+)", path)
+            if not RX_LINK_PATH.fullmatch(path) or (
+                    m and not 1 <= int(m.group(1)) <= 65535):
                 raise ConfigError("Button address after the IP or hostname: "
-                                  "a port and/or path, like :4408/ or "
-                                  "/webcam/?action=stream", "buttons")
+                                  "a port (1 to 65535) and/or path, like "
+                                  ":4408/ or /webcam/?action=stream",
+                                  "buttons")
             out["path"] = path
     if kind == "custom":
         name = str(raw.get("name") or "").strip()
@@ -2357,9 +2374,11 @@ def _clean_button(raw: Any) -> Dict[str, str]:
             raise ConfigError("Button name: up to 24 letters, digits, "
                               "spaces and . ( ) - & ' ! / + # (no commas)",
                               "buttons")
-        if not (RX_PRINTER_URL.fullmatch(url) or is_app_url(url)):
+        if not ((RX_PRINTER_URL.fullmatch(url) and _port_ok(url))
+                or is_app_url(url)):
             raise ConfigError("Button address must look like "
-                              "http://100.64.0.1", "buttons")
+                              "http://100.64.0.1 (a port 1 to 65535)",
+                              "buttons")
         out.update(name=name, url=url)
     return out
 

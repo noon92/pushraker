@@ -472,24 +472,26 @@ class Host:
         # plugin), kept in its records here
         p.component.on_added = lambda what, on, pp=p: self.record_added(
             pp, what, on)
-        p.component.on_saved = lambda s, pp=p: self.share_universal(pp, s)
+        p.component.universal = lambda: self.conf.get("universal")
+        p.component.set_universal = self.set_universal
         self.printers[p.id] = p
         p.start()
         return p
 
-    async def share_universal(self, src: "Printer", s: Dict[str, Any]
-                              ) -> None:
-        """Pushraker's own notifications (Pushraker › General) are set once
-        for every printer: one printer's save copies them to the others."""
+    async def set_universal(self, u: Dict[str, Any]) -> None:
+        """Pushraker's own notifications (Pushraker › General): one
+        setting, kept here, applied to every printer's sends."""
+        self.conf["universal"] = u
+        self.save()
         for p in list(self.printers.values()):
             comp = getattr(p, "component", None)
-            if p is src or comp is None or comp.store is None:
+            if comp is None or comp.store is None:
                 continue
             try:
-                await comp.take_universal(s)
+                await comp.take_universal(u)
             except Exception as e:
                 log.info("[pushraker] %s: Pushraker's notifications not "
-                         "copied: %s", p.display_name(), e)
+                         "applied: %s", p.display_name(), e)
 
     async def ensure_connector(self, say: Any = None,
                                name: str = CONNECTOR) -> None:
@@ -1795,6 +1797,15 @@ class Host:
                     pass
                 if not ip:
                     err = f"{host}: no IPv4 address"
+            if ip:
+                a = ipaddress.IPv4Address(ip)
+                if a.is_loopback or a.is_unspecified or a.is_link_local \
+                        or a.is_multicast:
+                    # This computer itself (or no real address): never
+                    # routed to from the tailnet
+                    err = f"{ip}: this computer itself, can't be reached " \
+                          "this way"
+                    ip = ""
             item = {"id": p.id, "name": p.display_name(), "ip": ip,
                     "error": err, "route": "", "via": "", "port": None,
                     "on": self.ts_chosen(p.id)}
@@ -1841,6 +1852,13 @@ class Host:
             if not 1 <= n <= tailscale.SITE_MAX:
                 return web.json_response({"error": {"message": (
                     f"Site number: 1 to {tailscale.SITE_MAX}")}}, status=400)
+            # The earlier site numbers: their routes are dropped too
+            old = self.ts_site()
+            if old != n:
+                sites = [int(x) for x in self.conf.get("tailscale_old_sites")
+                         or [] if str(x).isdigit() and int(x) != n]
+                self.conf["tailscale_old_sites"] = list(dict.fromkeys(
+                    sites + [old]))[-20:]
             self.conf["tailscale_site"] = n
             self.save()
         elif action == "choose":
@@ -1860,7 +1878,9 @@ class Host:
             return web.json_response({"id": p["id"], "ok": ok,
                                       "detail": detail})
         routes = [p["route"] for p in printers if p["route"] and p["on"]]
-        old_site = tailscale.site_prefix(site)
+        old_sites = [int(x) for x in self.conf.get("tailscale_old_sites")
+                     or [] if str(x).isdigit()]
+        dropped = tuple(tailscale.site_prefix(n) for n in [site] + old_sites)
         mine = [str(r) for r in self.conf.get("tailscale_routes") or []]
         info: Dict[str, Any] = {"socket": api.present, "site": site,
                                 "printers": printers}
@@ -1882,7 +1902,7 @@ class Host:
                     "Tailscale %s: update it first (1.102.3 or newer)"
                     % (info.get("version") or "?"))}}, status=409)
             keep = [r for r in current if r not in mine
-                    and not r.lower().startswith(old_site)]
+                    and not r.lower().startswith(dropped)]
             try:
                 current = await api.set_routes(
                     list(dict.fromkeys(keep + routes)))
@@ -1909,8 +1929,8 @@ class Host:
                 done.append(p["name"])
             info["linked"] = done
         info["advertised"] = [r for r in (current or []) if r in routes]
-        info["command"] = tailscale.commands(routes, site)
-        info["command_rest"] = tailscale.command_rest(site)
+        info["command"] = tailscale.commands(routes, site, old_sites)
+        info["command_rest"] = tailscale.command_rest(site, old_sites)
         return web.json_response(info)
 
     async def h_selfupdate(self, request: web.Request) -> web.Response:

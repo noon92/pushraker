@@ -82,23 +82,27 @@ def site_prefix(site: int) -> str:
     return f"{VIA_PREFIX}{int(site):x}:"
 
 
-def command_rest(site: int) -> str:
+def command_rest(site: int, old_sites: List[int] = ()) -> str:
     """The command after its ROUTES= line (the page fills that in from the
-    printers ticked)."""
+    printers ticked). Pushraker's routes of this site and of the site
+    numbers it had before are dropped first."""
+    drop = "|".join(site_prefix(n) for n in dict.fromkeys(
+        [int(site)] + [int(x) for x in old_sites]))
     return ('tailscale set --advertise-routes="$( { '
-            f"{READ_ROUTES} | grep -v '^{site_prefix(site)}'; "
+            f"{READ_ROUTES} | grep -vE '^({drop})'; "
             "echo \"$ROUTES\" | tr , '\\n'; }"
             ' | grep . | sort -u | paste -sd, - )"'
             f' && echo "Advertised now:" && {{ {READ_ROUTES} || echo none; }}')
 
 
-def commands(routes: List[str], site: int) -> str:
+def commands(routes: List[str], site: int,
+             old_sites: List[int] = ()) -> str:
     """What to run on the computer when Pushraker can't reach Tailscale.
     `set --advertise-routes` replaces the whole list, so the command reads
     the routes advertised now, drops this site's earlier ones (Pushraker's)
     and adds these: the computer's own routes and exit node stay. Then it
     prints what's advertised."""
-    return f'ROUTES="{",".join(routes)}"\n' + command_rest(site)
+    return f'ROUTES="{",".join(routes)}"\n' + command_rest(site, old_sites)
 
 
 # Ports tried by Test: an answer on any (even a refusal) means the printer

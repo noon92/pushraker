@@ -72,7 +72,11 @@ def base_urls(address: str) -> List[str]:
     a scheme or port as given; a bare address on each MOONRAKER_PORTS."""
     a = address.strip().rstrip("/")
     if "://" in a:
-        return [a]
+        try:
+            port = urllib.parse.urlsplit(a).port
+        except ValueError:
+            return []
+        return [a] if port is None or 0 < port < 65536 else []
     hp = split_address(a)
     host, port = hp if hp else (a, None)
     if port:

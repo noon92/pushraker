@@ -411,8 +411,8 @@
     body.pr-locked { overflow: hidden; }
     .pr-data-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) !important; }
     .pr-prevwrap { margin-top: 12px; }
-    .pr-imgwrap { margin-top: 18px; }
-    .pr-topicwrap, .pr-priowrap, .pr-cardwrap, .pr-limitwrap { margin-top: 18px; max-width: 340px; }
+    .pr-imgwrap { margin-top: 8px; }
+    .pr-topicwrap, .pr-priowrap, .pr-cardwrap, .pr-limitwrap { margin-top: 6px; max-width: 340px; }
     .pr-cardwrap label { display: flex; gap: 6px; align-items: center; }
     .pr-cardwrap.off label, .pr-cardwrap.off .pr-lbl > span { opacity: .45; }
     .pr-cardwrap.off input { cursor: not-allowed; }
@@ -1369,7 +1369,7 @@
                 <input class="nt-input pr-code" id="pr-topic" maxlength="64" spellcheck="false" autocomplete="off">
             </div>
             <div class="pr-limitwrap">
-                <div class="pr-lbl"><span>At most one every</span> <button type="button" class="nt-i pr-info" data-info="One sent within this time of the last is dropped, not delayed." aria-label="About">?</button></div>
+                <div class="pr-lbl"><span>At most one every</span> <button type="button" class="nt-i pr-info" data-info="Notifications sent within this time since the previous notification are dropped." aria-label="About">?</button></div>
                 <select class="nt-input" id="pr-limit"><option value="0">No limit</option><option value="1">1 minute</option><option value="2">2 minutes</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
             </div>
             </div>
@@ -1951,6 +1951,25 @@
     }
     // The stock rows: Stock notifications' table and Pushraker › General's
     const UNIVERSAL_ROWS = ['pushraker_error', 'pushraker_update'];
+    const SA = Array.isArray(window.PUSHRAKER_PRINTERS);
+    // Pushraker › General's Pushraker notifications, as the page has them
+    function uniPayload() {
+        if (!state || !state.meta) return null;
+        const kindOf = {};
+        dests.filter(d => !d._removed).forEach(d => { kindOf[d.id] = destKind(d.type); });
+        const rows = {}, templates = {};
+        state.meta.rows.forEach(meta => {
+            if (!UNIVERSAL_ROWS.includes(meta.id) || !rowTr(meta.id)) return;
+            const to = toOf(meta.id).filter(x => kindOf[x]);
+            rows[meta.id] = { enabled: to.length > 0, priority: state.rows[meta.id].priority, email: to.some(x => kindOf[x] === 'email'), to };
+        });
+        (state.meta.templates || []).forEach(t => {
+            if (UNIVERSAL_ROWS.includes(t.row) && !LOCKED_ROWS.includes(t.key)) templates[t.key] = isEdited(t.key) ? effective(t.key) : null;
+        });
+        return { rows, templates };
+    }
+    let savedUni = null;
+    const uniChanged = () => SA && savedUni !== null && JSON.stringify(uniPayload()) !== savedUni;
     const rowQ = sel => [...el('nt-rows').querySelectorAll(sel), ...el('nt-prows').querySelectorAll(sel)];
     const rowTr = id => el('nt-rows').querySelector(`tr[data-row="${id}"]`) || el('nt-prows').querySelector(`tr[data-row="${id}"]`);
     function wireEditButtons() {
@@ -4036,7 +4055,8 @@
     }
     function remoteRoot() {
         const h = (el('nt-remote-host') && el('nt-remote-host').value.trim()) || '';
-        return 'http://' + (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h);
+        const https = typeof uiLink === 'function' && /^https:/.test(uiLink());
+        return (https ? 'https://' : 'http://') + (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h);
     }
     function remoteChanged() {
         const h = el('nt-remote-host').value.trim();
@@ -5010,6 +5030,7 @@
         el('pr-loading').classList.add('pr-hidden');
         el('nt-root').classList.remove('pr-hidden');
         saved = JSON.stringify(collect(false));
+        savedUni = JSON.stringify(uniPayload());
         savedTpl = JSON.stringify(tplEdits);
         savedCustoms = JSON.stringify(Object.fromEntries(customs.map(c => [c._id, pickCustom(c)])));
         // Just loaded or saved: nothing to discard, nothing changed
@@ -5067,6 +5088,9 @@
         live.forEach(d => { kindOf[d.id] = destKind(d.type); });
         state.meta.rows.forEach(meta => {
             if (!rowTr(meta.id)) return;
+            // Standalone: Pushraker's own notifications are Pushraker's,
+            // saved on their own (uniPayload), not with a printer
+            if (SA && UNIVERSAL_ROWS.includes(meta.id)) return;
             const to = toOf(meta.id).filter(x => kindOf[x]);
             rows[meta.id] = {
                 enabled: to.length > 0,
@@ -5089,6 +5113,7 @@
         // equals the default is dropped on save), null for the default
         const templates = {};
         (state.meta.templates || []).forEach(t => {
+            if (SA && UNIVERSAL_ROWS.includes(t.row)) return;
             templates[t.key] = isEdited(t.key) ? effective(t.key) : null;
         });
         const payload = {
@@ -5201,7 +5226,8 @@
             else if (!/^([A-Za-z0-9.\-]{1,253}|\[?[0-9A-Fa-f:]{2,39}\]?)$/.test(v)) bad = 'A name or address only, like 192.168.1.20 or u1.home (a port goes on the button, in Buttons/links).';
         } else if (/^bt-.*-path$/.test(input.id)) {
             const v = input.value.trim();
-            if (v && !/^(:\d{1,5})?(\/[^\s"<>]{0,500})?$/.test(v)) bad = 'A port and/or path, like :4408/ or /webcam/?action=stream';
+            const pm = /^:(\d+)/.exec(v);
+            if (v && (!/^(:\d{1,5})?(\/[^\s"<>]{0,500})?$/.test(v) || (pm && (+pm[1] < 1 || +pm[1] > 65535)))) bad = 'A port (1 to 65535) and/or path, like :4408/ or /webcam/?action=stream';
         } else if (/^bt-.*-(name|url)$/.test(input.id)) {
             // A Custom URL button: both or neither (empty: no button)
             const base = input.id.replace(/-(name|url)$/, '');
@@ -5465,7 +5491,7 @@
 
     async function save() {
         showError('');
-        const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged();
+        const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged(), uni = uniChanged();
         let payload;
         // Pushraker's own changes (standalone: printers, plugins, port,
         // password), this printer's, and every other printer's kept
@@ -5505,7 +5531,7 @@
             if (gone.has(id) || ctxs[id] || JSON.stringify(o.page) === o.saved) continue;
             jobs.push({ id, payload: Object.assign({}, o.page, { destinations: payload.destinations }), queued: [] });
         }
-        if (!home && !jobs.length && !dbg && !upa && !pf && !hk) { el('pr-status').textContent = 'Nothing to save'; return; }
+        if (!home && !jobs.length && !dbg && !upa && !pf && !hk && !uni) { el('pr-status').textContent = 'Nothing to save'; return; }
         // Not ready (a Pushraker setting that can't be used): why, right of
         // Save & Apply
         if (home && !await H.ready(t => { el('pr-status').innerHTML = `<span style="color:var(--error)">⚠️ Not saved: ${esc(t)}</span>`; })) return;
@@ -5624,6 +5650,13 @@
                 upAuto(await upCall({ action: 'auto', on: el('up-auto').checked }));
                 lines.push(`Check for updates automatically ${upAutoSaved ? 'on' : 'off'}.`);
             } catch (e) { ok = false; lines.push(`!! Check for updates automatically: ${e.message}`); }
+        }
+        if (uni) {
+            try {
+                await api('/server/pushraker/universal', 'POST', uniPayload());
+                savedUni = JSON.stringify(uniPayload());
+                lines.push('Pushraker notifications: saved for every printer.');
+            } catch (e) { ok = false; lines.push(`!! Pushraker notifications: ${e.message}`); }
         }
         if (hk) {
             try {
@@ -6632,7 +6665,7 @@
     function dirtyPrinters() {
         if (!state) return [];
         const page = collect(false), out = [];
-        if ((window.PushrakerHome && window.PushrakerHome.anyChange()) || dbgChanged() || upAutoChanged() || hkChanged() || pfChanged()) out.push('pushraker');
+        if ((window.PushrakerHome && window.PushrakerHome.anyChange()) || dbgChanged() || upAutoChanged() || hkChanged() || pfChanged() || uniChanged()) out.push('pushraker');
         if (queued.length > 0 || JSON.stringify(page) !== saved) out.push(window.PUSHRAKER_PRINTER || '');
         for (const [id, c] of Object.entries(ctxs)) {
             if (c.queued.length || JSON.stringify(Object.assign({}, c.page, { destinations: page.destinations })) !== c.saved) out.push(id);
