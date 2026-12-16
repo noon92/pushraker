@@ -6990,6 +6990,27 @@ async def test_template_variants():
     await c._report_end("cancelled", STATE["print_stats"], from_hook=True)
     check("error: cancelled by a fault", log
           and log[-1]["title"] == "⚠️ U1 Error: cancelled", log and log[-1])
+    # Print complete with a camera of its own: that camera's picture
+    asked = []
+    real_sync, real_row = c._fetch_snapshot_sync, c.rows.get("complete")
+    real_fetch = c._fetch_snapshot
+    c._fetch_snapshot = pn.PushNotifications._fetch_snapshot.__get__(c)
+    c._fetch_snapshot_sync = lambda quiet=False, url=None: asked.append(url)
+    c.rows["complete"] = ("snapshot", list((real_row or ("", []))[1]))
+    c.snapshot_urls["complete"] = "http://own.camera/snapshot"
+    c._job_done_sent = False
+    try:
+        await c._report_end("complete", ps("complete"), from_hook=True)
+    finally:
+        c._fetch_snapshot_sync = real_sync
+        c._fetch_snapshot = real_fetch
+        c.snapshot_urls.pop("complete", None)
+        if real_row is None:
+            c.rows.pop("complete", None)
+        else:
+            c.rows["complete"] = real_row
+    check("print complete with its own camera: that camera is asked",
+          asked[:1] == ["http://own.camera/snapshot"], asked)
     log.clear()
     STATE["print_stats"] = ps("printing")
     ex = dict(level=2, id=523, index=0, code=12, message="heater")
