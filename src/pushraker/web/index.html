@@ -5130,7 +5130,7 @@
         return !bad;
     }
     // (Not the Pushraker panels' own fields: they check their own)
-    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]), #nt-name, #bt-set input';
+    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #bt-set input';
     document.addEventListener('input', e => {
         if (e.target.matches && e.target.matches(LIVE) && !e.target.closest('.pr-modal')) liveCheck(e.target);
     });

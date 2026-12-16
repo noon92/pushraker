@@ -63,14 +63,23 @@
     .ts-table td code { font-size: 12px; white-space: nowrap; }
     .ts-table td:first-child { width: 22px; }
     .ts-test { padding: 4px 10px; font-size: 13px; }
-    .ts-res { font-size: 12px; margin-left: 6px; }
+    .ts-res { font-size: 12px; }
     .ts-res.ok { color: var(--success); }
     .ts-res.bad { color: var(--error); }
     .ts-steps { margin: 10px 0 0; padding-left: 22px; max-width: 640px; }
     .ts-steps > li { margin: 0 0 14px; line-height: 1.5; }
     .ts-steps pre { margin: 8px 0; }
-    .ts-approve { margin: 6px 0 0; padding-left: 18px; font-size: 12px; }
+    .ts-approve { margin: 6px 0 0; border-collapse: collapse; font-size: 13px; }
+    .ts-approve th { text-align: left; color: var(--muted); font-weight: normal; padding: 2px 16px 2px 0; }
+    .ts-approve td { padding: 2px 16px 2px 0; }
     .ts-approve code { font-size: 12px; }
+    .ts-table th.ts-rc, .ts-table td.ts-rc { width: 260px; }
+    .ts-rrow { display: none; }
+    @media (max-width: 600px) {
+        .ts-table .ts-rc { display: none; }
+        .ts-rrow:not(:empty) { display: table-row; }
+        .ts-rrow td { padding-top: 0; }
+    }
     #ab-own:not(:empty) + .nt-section { margin-top: 24px; }
     .hm-sec:first-child { margin-top: 0; }
     .tb-panel { padding-bottom: 16px; }
@@ -179,13 +188,13 @@
         <div class="nt-section">Tailscale <button type="button" class="nt-i pr-info" data-info="Open each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-168-0-215-via-7." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/tailscale.md" target="_blank" rel="noopener">Guide</a></div>
         <p class="ts-status" id="ts-status"></p>
         <div class="ts-row"><label for="ts-site">Site number</label> <input class="nt-input ts-site" id="ts-site" type="number" min="1" max="65535" aria-label="Site number"> <button type="button" class="nt-i pr-info" data-info="Part of every printer's Tailscale name (…-via-7). Each home network on your tailnet with its own Pushraker needs a different one." aria-label="About">?</button></div>
-        <table class="ts-table"><thead><tr><th></th><th>Printer</th><th>Tailscale name</th><th></th></tr></thead><tbody id="ts-list"></tbody></table>
+        <table class="ts-table"><thead><tr><th></th><th>Printer</th><th>Tailscale name</th><th class="ts-rc"></th></tr></thead><tbody id="ts-list"></tbody></table>
         <ol class="ts-steps">
             <li id="ts-s1-cmd" hidden>Copy this into Terminal on this computer and run it (on Linux, as root). It adds the ticked printers to the routes this computer advertises, then lists them.<pre class="up-cmd" id="ts-cmd"></pre><button type="button" class="btn btn-secondary" id="ts-copy">Copy</button></li>
             <li id="ts-s1-api" hidden>Tick the printers, then Save &amp; Apply: Pushraker advertises them.</li>
-            <li>Open Tailscale's <a href="https://console.tailscale.com/admin/machines" target="_blank" rel="noopener">Machines</a> page, click this computer's name, then <b>Subnets › Review</b>. Approve the new routes:<ul class="ts-approve" id="ts-approve"></ul></li>
-            <li>Press <b>Test</b> next to each printer.</li>
-            <li>Optional: <button type="button" class="btn btn-secondary" id="ts-links">Use as UI links</button> <span class="bk-status" id="ts-msg"></span><br>The notifications' buttons then open the printers from anywhere.</li>
+            <li>Open Tailscale's <a href="https://console.tailscale.com/admin/machines" target="_blank" rel="noopener">Machines</a> page, click this computer's name, then <b>Subnets › Review</b>. Approve these routes:<table class="ts-approve"><thead><tr><th>Printer</th><th>Route</th></tr></thead><tbody id="ts-approve"></tbody></table></li>
+            <li>Press <button type="button" class="btn btn-secondary" id="ts-test">Test</button></li>
+            <li>Optional: <button type="button" class="btn btn-secondary" id="ts-links">Use as remote access IP</button> <span class="bk-status" id="ts-msg"></span></li>
         </ol>
     </div>
     <div class="tb-panel" data-panel="hm-plugins" style="display:none">
@@ -458,7 +467,22 @@ if (!EMBED) { fitTabs(); window.addEventListener('resize', fitTabs); }
 
 // ---- the tab list: Pushraker (Printers, Plugins), then the printers ----
 // ---- Away from home (Tailscale): standalone.tailscale ----
-let tsData = null, tsSel = null;
+// Copy to the clipboard: the Clipboard API only exists on https (and
+// localhost), and Pushraker is usually opened over plain http, so the
+// older way there
+async function copyText(text) {
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } }
+    catch (e) { /* fall through */ }
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.append(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+}
+let tsData = null, tsSel = null, tsRes = {};
 // The printers ticked: as changed on the page, else as saved
 const tsOn = p => tsSel ? tsSel.has(p.id) : p.on;
 function tsChanged() {
@@ -476,10 +500,14 @@ function tsShow(d) {
         + (d.magicdns ? '' : ' Turn MagicDNS on in Tailscale for the names.');
     el('ts-status').textContent = st;
     const adv = new Set(d.advertised || []);
-    el('ts-list').innerHTML = (d.printers || []).map(p => `<tr><td><input type="checkbox" class="ts-on" data-id="${esc(p.id)}"${tsOn(p) ? ' checked' : ''}${p.route ? '' : ' disabled'} aria-label="${esc(p.name)}"></td><td>${esc(p.name)}<br><span class="ts-status">${esc(p.ip || p.error)}</span></td><td>${p.via ? `<code>${esc(p.via)}</code>` : ''}${d.socket && adv.has(p.route) ? '<br><span class="ts-status">✓ Advertised</span>' : ''}</td><td>${p.route ? `<button type="button" class="btn btn-secondary ts-test" data-id="${esc(p.id)}">Test</button><span class="ts-res" data-res="${esc(p.id)}"></span>` : ''}</td></tr>`).join('')
+    const res = p => { const t = tsRes[p.id]; if (!t) return '';
+        return t.busy ? '<span class="ts-res">Testing…</span>'
+            : t.ok ? `<span class="ts-res ok">Reached</span>`
+            : `<span class="ts-res bad">Not reached: ${esc(t.detail)}.</span> <a class="ts-res" href="${esc(t.link)}" target="_blank" rel="noopener">Check from phone</a>`; };
+    el('ts-list').innerHTML = (d.printers || []).map(p => `<tr><td><input type="checkbox" class="ts-on" data-id="${esc(p.id)}"${tsOn(p) ? ' checked' : ''}${p.route ? '' : ' disabled'} aria-label="${esc(p.name)}"></td><td>${esc(p.name)}<br><span class="ts-status">${esc(p.ip || p.error)}</span></td><td>${p.via ? `<code>${esc(p.via)}</code>` : ''}${d.socket && adv.has(p.route) ? '<br><span class="ts-status">✓ Advertised</span>' : ''}</td><td class="ts-rc">${res(p)}</td></tr>`
+        + (res(p) ? `<tr class="ts-rrow"><td></td><td colspan="2">${res(p)}</td></tr>` : '')).join('')
         || '<tr><td colspan="4">No printers yet.</td></tr>';
     el('ts-list').querySelectorAll('.ts-on').forEach(c => c.onchange = tsTick);
-    el('ts-list').querySelectorAll('.ts-test').forEach(b => b.onclick = () => tsTest(b));
     tsSteps();
 }
 // Steps 1 and 2: the command and the routes to approve, for the printers ticked
@@ -489,23 +517,29 @@ function tsSteps() {
     el('ts-s1-cmd').hidden = api;
     el('ts-s1-api').hidden = !api;
     el('ts-cmd').textContent = `ROUTES="${on.map(p => p.route).join(',')}"\n` + (d.command_rest || '');
-    el('ts-approve').innerHTML = on.map(p => `<li><code>${esc(p.route)}</code> ${esc(p.name)}</li>`).join('') || '<li>None ticked.</li>';
+    el('ts-approve').innerHTML = on.map(p => `<tr><td>${esc(p.name)}</td><td><code>${esc(p.route)}</code></td></tr>`).join('') || '<tr><td colspan="2">None ticked.</td></tr>';
     el('ts-links').disabled = !on.some(p => p.via);
+    el('ts-test').disabled = !on.length;
 }
 function tsTick() {
     tsSel = new Set([...el('ts-list').querySelectorAll('.ts-on:checked')].map(c => c.dataset.id));
     tsSteps();
     dirty();
 }
-async function tsTest(b) {
-    const r = el('ts-list').querySelector(`[data-res="${CSS.escape(b.dataset.id)}"]`);
-    b.disabled = true; r.className = 'ts-res'; r.textContent = 'Testing…';
-    try {
-        const t = await api('/api/tailscale', 'POST', { action: 'test', id: b.dataset.id });
-        r.className = 'ts-res ' + (t.ok ? 'ok' : 'bad');
-        r.textContent = (t.ok ? '✓ Reached' : '✗ Not reached') + ` (${t.detail})`;
-    } catch (e) { r.className = 'ts-res bad'; r.textContent = '✗ ' + e.message; }
-    b.disabled = false;
+// Step 3: each ticked printer, reached on its Tailscale address from here?
+async function tsTestAll() {
+    const ps = (tsData.printers || []).filter(p => p.route && tsOn(p));
+    ps.forEach(p => { tsRes[p.id] = { busy: true }; });
+    el('ts-test').disabled = true;
+    tsShow(tsData);
+    await Promise.all(ps.map(async p => {
+        try {
+            const t = await api('/api/tailscale', 'POST', { action: 'test', id: p.id });
+            tsRes[p.id] = { ok: t.ok, detail: t.detail, link: `http://${p.via}${p.port ? ':' + p.port : ''}/` };
+        } catch (e) { tsRes[p.id] = { ok: false, detail: e.message, link: `http://${p.via}/` }; }
+        tsShow(tsData);
+    }));
+    el('ts-test').disabled = false;
 }
 async function tsLoad() {
     try { tsShow(await api('/api/tailscale')); }
@@ -536,7 +570,7 @@ el('ts-site').addEventListener('change', tsSite);
 el('ts-links').onclick = async () => {
     if (!await tsSite()) return;
     const ps = (tsData.printers || []).filter(p => p.via && tsOn(p));
-    if (!await confirmBox('Use the Tailscale names as UI links?',
+    if (!await confirmBox('Use the Tailscale names as remote access IPs?',
         `${ps.map(p => p.name).join(', ')}: the UI link becomes its Tailscale name (its port kept), and the camera and other links on the old address follow. Bambu Lab printers keep the Handy app.`, 'Use as UI links', null, true)) return;
     try {
         const d = await api('/api/tailscale', 'POST', { action: 'links', ids: ps.map(p => p.id) });
@@ -544,9 +578,9 @@ el('ts-links').onclick = async () => {
         el('ts-msg').textContent = (d.linked || []).length ? '✓ UI links set: ' + d.linked.join(', ') : 'Nothing to change.';
     } catch (e) { el('ts-msg').textContent = '!! ' + e.message; }
 };
+el('ts-test').onclick = tsTestAll;
 el('ts-copy').onclick = async () => {
-    try { await navigator.clipboard.writeText(el('ts-cmd').textContent); el('ts-copy').textContent = 'Copied'; }
-    catch (e) { const r = document.createRange(); r.selectNodeContents(el('ts-cmd')); getSelection().removeAllRanges(); getSelection().addRange(r); }
+    el('ts-copy').textContent = await copyText(el('ts-cmd').textContent) ? 'Copied' : 'Selected';
     setTimeout(() => { el('ts-copy').textContent = 'Copy'; }, 1500);
 };
 tsLoad();
