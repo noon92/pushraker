@@ -163,7 +163,7 @@
         <div id="hm-px-list"><div class="pr-loading">Loading…</div></div>
         <div class="hm-third">
             <div class="nt-section">Third-party plugins</div>
-            <div class="hm-row"><input class="nt-input" id="hm-px-url" placeholder="https://github.com/someone/their-plugin" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-px-add">Add</button></div>
+            <div class="hm-row"><input class="nt-input" id="hm-px-url" placeholder="https://github.com/someone/their-plugin" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-px-add">Add</button><button type="button" class="btn btn-secondary" id="hm-px-up">Upload .zip</button><input type="file" id="hm-px-file" accept=".zip,application/zip" hidden></div>
             <p class="px-warn">Only add plugins you trust.</p>
             <div id="hm-px-msg" class="hm-msg"></div>
         </div>
@@ -1053,10 +1053,10 @@ function renderPlugins() {
     const first = !plugins.some(x => x.installed);
     el('hm-px-guide').style.display = first ? '' : 'none';
     el('hm-px-guide-small').style.display = first ? 'none' : '';
-    const rows = plugins.concat(pxPending.filter(a => a.action === 'repo').map(a => ({id: a.url, name: a.url, third_party: true, installed: false, in_use: [], repo: true})));
+    const rows = plugins.concat(pxPending.filter(a => a.action === 'repo' || a.action === 'upload').map(a => ({id: a.url || a.name, name: a.url || a.name, third_party: true, installed: false, in_use: [], repo: true})));
     if (!rows.length) { list.innerHTML = '<div class="px-empty">None available.</div>'; return; }
     for (const x of rows) {
-        const w = x.repo ? pxPending.find(a => a.action === 'repo' && a.url === x.id) : pxPending.find(a => a.id === x.id);
+        const w = x.repo ? pxPending.find(a => (a.action === 'repo' && a.url === x.id) || (a.action === 'upload' && a.name === x.id)) : pxPending.find(a => a.id === x.id);
         const row = document.createElement('div');
         row.className = 'px-row' + (w ? ' hm-pending' : '') + (w && w.action === 'remove' ? ' hm-gone' : '');
         const tags = (x.third_party ? '<span class="px-tag">Third party</span>' : '') +
@@ -1098,6 +1098,25 @@ el('hm-px-add').onclick = () => {
     if (!/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/?$/.test(url)) { el('hm-px-msg').className = 'hm-msg err'; el('hm-px-msg').textContent = 'A GitHub repository\'s address, like https://github.com/someone/their-plugin'; return; }
     pxPending.push({action: 'repo', url});
     el('hm-px-url').value = '';
+    renderPlugins(); dirty();
+};
+
+// A harness or plugin from a .zip on this computer (never a connector)
+el('hm-px-up').onclick = () => el('hm-px-file').click();
+el('hm-px-file').onchange = async () => {
+    const f = el('hm-px-file').files[0];
+    el('hm-px-file').value = '';
+    el('hm-px-msg').textContent = '';
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) { el('hm-px-msg').className = 'hm-msg err'; el('hm-px-msg').textContent = 'The file is over 5 MB'; return; }
+    const data = await new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result).split(',')[1] || '');
+        r.onerror = () => no(r.error);
+        r.readAsDataURL(f);
+    }).catch(e => { el('hm-px-msg').className = 'hm-msg err'; el('hm-px-msg').textContent = String(e); return null; });
+    if (data === null) return;
+    pxPending.push({action: 'upload', name: f.name, data});
     renderPlugins(); dirty();
 };
 

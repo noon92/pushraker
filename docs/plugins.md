@@ -56,7 +56,9 @@ First written by [DIEHARDave ↗](https://projects.die-hard.net).
 
 ## Third-party plugins
 
-Paste a plugin's GitHub address under **Third-party plugins** and click **Add**.
+Paste a plugin's GitHub address under **Third-party plugins** and click
+**Add**, or click **Upload .zip** and choose the plugin's file. Harnesses
+are added the same way. Connectors are only Pushraker's own.
 
 ⚠️ A plugin runs inside Pushraker and can read everything Pushraker can,
 including your destinations' passwords and tokens. Only add plugins you
