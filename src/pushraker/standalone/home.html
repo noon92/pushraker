@@ -1275,7 +1275,7 @@ function renderPlugins() {
         b.onclick = async () => {
             if (w) { pxPending = pxPending.filter(a => a !== w); renderPlugins(); dirty(); return; }
             if (x.installed && !await confirmBox(`⚠️ Remove ${x.name}?`, x.in_use.length ? `${x.in_use.join(', ')}: its notifications stop.` : `${x.name} is deleted from this computer.`, 'Remove')) return;
-            pxPending.push({action: x.installed ? 'remove' : 'install', id: x.id, name: x.name});
+            pxPending.push({action: x.installed ? 'remove' : 'install', id: x.id, name: x.name, size: x.size || ''});
             renderPlugins(); dirty();
         };
         if ((notHere || here) && !w) {
@@ -1411,11 +1411,13 @@ async function apply(say, rep, lines) {
     removing = new Set();
     for (const a of pxPending) {
         try {
+            // Said before the download, so the console isn't blank
+            if (a.action === 'install') say(`Downloading the ${a.name} plugin${a.size || ''}…`);
             const d = await api('/api/plugins', 'POST', a);
             if (d.error) throw new Error(d.error);
             if (window.PushrakerPage && window.PushrakerPage.hxLoad) window.PushrakerPage.hxLoad();
-            say(d.done);
-            rep('ok', '✓ ' + esc(d.done));
+            // Once, in the console (no summary line repeating it)
+            (d.lines || []).forEach(l => say(l));
         } catch (e) { say(`!! ${a.name || a.url}: ${e.message}`); rep('err', `${esc(a.name || a.url)}: ${esc(e.message)}`); }
     }
     pxPending = [];
@@ -1444,10 +1446,10 @@ async function apply(say, rep, lines) {
                 for (const x of (r.ok && r.plugins) || []) {
                     if (!await askPlugin(r.name, x)) { say(`${x.name}: not installed (Plugins tab, any time)`); continue; }
                     try {
+                        say(`Downloading the ${x.name} plugin…`);
                         const d = await api('/api/plugins', 'POST', {action: 'install', id: x.id});
                         if (d.error) throw new Error(d.error);
-                        say(`Installed the ${x.name} plugin`);
-                        rep('ok', `✓ ${esc(x.name)} plugin installed`);
+                        (d.lines || []).forEach(l => say(l));
                     } catch (e) { say(`!! ${x.name}: ${e.message}`); rep('err', `${esc(x.name)} plugin not installed: ${esc(e.message)}`); }
                 }
             }
