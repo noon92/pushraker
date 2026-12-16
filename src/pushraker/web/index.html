@@ -90,6 +90,11 @@
     .nt { font-size: 14px; }
     .nt-enable { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--item); border-radius: 6px; margin-bottom: 16px; cursor: pointer; color: #fff; font-weight: 500; }
     .nt-enable.nt-sec { font-weight: 600; margin-bottom: 12px; }
+    /* A newer Pushraker: a banner above the page, closed per version */
+    .up-banner { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+    .up-banner[hidden] { display: none; }
+    .up-banner span { flex: 1; }
+    .up-banner-x { background: none; border: 0; color: inherit; font-size: 16px; cursor: pointer; padding: 2px 6px; }
     /* A plain setting checkbox (About › Debug logging): no panel behind it */
     .ab-chk { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; cursor: pointer; color: var(--text); }
     .pf-found { margin: 0 0 14px; }
@@ -644,6 +649,7 @@
 <body>
 <div class="container">
 <h1><span>Pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank">Help</a><span id="pr-version"></span></small></h1>
+<div class="up-banner" id="up-banner" role="status" hidden><span id="up-banner-text"></span><button type="button" class="up-banner-x" id="up-banner-x" aria-label="Close">✕</button></div>
 <div class="card">
 <div class="pr-loading" id="pr-loading">Loading settings…</div>
 <div class="nt pr-hidden" id="nt-root">
@@ -1074,6 +1080,7 @@
         <div class="bk-row up-row"><button type="button" class="btn btn-secondary" id="up-check" hidden>Check for updates</button><button type="button" class="btn btn-secondary" id="up-go" hidden></button><span class="bk-status" id="up-status"></span><progress id="up-bar" max="100" value="0" hidden></progress></div>
         <p class="ab-p" id="up-text" hidden></p>
         <pre class="up-cmd" id="up-cmd" hidden></pre>
+        <label class="ab-chk" id="up-auto-wrap" hidden><input type="checkbox" id="up-auto"> Check for updates automatically <button type="button" class="nt-i pr-info" data-info="Once a day. When there's a new version: a banner here, and the Pushraker updates notification." aria-label="About">?</button></label>
         <div class="nt-section" style="margin-top:24px">License</div>
         <p class="ab-p">Free software under the <a href="https://github.com/noon92/pushraker/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License</a>, version 3 or later.</p>
         <div class="nt-section" style="margin-top:24px">No warranty</div>
@@ -1399,7 +1406,7 @@
 (function () {
     'use strict';
     const PRIORITY_LABELS = { min: 'Min', low: 'Low', default: 'Default', high: 'High', max: 'Max' };
-    const GROUP_LABELS = { chamber: 'Chamber temperature', dryer: 'Dryer', fault: 'Faults', filaments: 'Filaments', printer: 'Printer', system: 'System' };
+    const GROUP_LABELS = { chamber: 'Chamber temperature', dryer: 'Dryer', fault: 'Faults', filaments: 'Filaments', printer: 'Printer', pushraker: 'Pushraker' };
     const el = id => document.getElementById(id);
     // A destination's topic (ntfy) and recipients (email) are each
     // printer's (its General tab): not on the destination. Authentication
@@ -1861,7 +1868,35 @@
     }
     const UP_TEXT = { firmware: 'Updates via firmware.', source: 'Update with git.', bespok3d: 'Update via Bespok3d.', docker: 'Update with these commands:' };
     let upLoaded = false, upBusy = false;
+    // Check for updates automatically: applied with Save & Apply (as
+    // Debug logging); upAutoSaved: as it is now, null until read
+    var upAutoSaved = null;
+    function upAutoChanged() { return upAutoSaved !== null && el('up-auto').checked !== upAutoSaved; }
+    function upAuto(d) {
+        el('up-auto-wrap').hidden = !d.auto_offered;
+        if (!d.auto_offered) return;
+        if (upAutoSaved === null || !upAutoChanged()) el('up-auto').checked = !!d.auto;
+        upAutoSaved = !!d.auto;
+    }
+    // A newer Pushraker (the last check, automatic or not): a banner at the
+    // top, until closed for that version (this browser)
+    function upBanner(d) {
+        const b = el('up-banner');
+        let shut = '';
+        try { shut = localStorage.getItem('pushraker-update-closed') || ''; } catch (e) { /* none */ }
+        if (!d || !d.newer || !d.latest || shut === d.latest) { b.hidden = true; return; }
+        const how = { bespok3d: ' Update in Bespok3d.', docker: '', source: ' Update with git.' }[d.method] ?? '';
+        el('up-banner-text').innerHTML = `${d.security ? '⚠️ Security update: ' : ''}Pushraker ${esc(d.latest)} is available${d.date ? ` (${esc(d.date)})` : ''}. <a href="https://github.com/noon92/pushraker/releases/tag/v${esc(d.latest)}" target="_blank" rel="noopener">What's new</a> · <a href="#" id="up-banner-go">Update</a>${esc(how)}`;
+        el('up-banner-go').onclick = e => { e.preventDefault(); showTab('about'); upShow(d, true); };
+        el('up-banner-x').onclick = () => {
+            try { localStorage.setItem('pushraker-update-closed', d.latest); } catch (e) { /* none */ }
+            b.hidden = true;
+        };
+        b.hidden = false;
+    }
     function upShow(d, checked) {
+        upAuto(d);
+        upBanner(d);
         const t = el('up-text'), st = el('up-status');
         st.classList.remove('bk-red');
         el('up-check').hidden = !d.checkable;
@@ -1910,6 +1945,8 @@
         st.classList.add('bk-red'); st.textContent = 'Not back with the new version yet. Reload in a minute, or download diagnostics.';
     }
     window.PushrakerUpdates = { load: () => upLoad() };
+    // At load: what the last automatic check found (no new check)
+    upCall().then(d => { upAuto(d); upBanner(d); }).catch(() => { /* not now */ });
 
     // Taking someone to a setting: its tab opened, the setting scrolled
     // into view, glowing three times. Every link to a setting goes
@@ -5227,7 +5264,7 @@
 
     async function save() {
         showError('');
-        const dbg = dbgChanged(), pf = pfChanged();
+        const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged();
         let payload;
         // Pushraker's own changes (standalone: printers, plugins, port,
         // password), this printer's, and every other printer's kept
@@ -5267,13 +5304,13 @@
             if (gone.has(id) || ctxs[id] || JSON.stringify(o.page) === o.saved) continue;
             jobs.push({ id, payload: Object.assign({}, o.page, { destinations: payload.destinations }), queued: [] });
         }
-        if (!home && !jobs.length && !dbg && !pf) { el('pr-status').textContent = 'Nothing to save'; return; }
+        if (!home && !jobs.length && !dbg && !upa && !pf) { el('pr-status').textContent = 'Nothing to save'; return; }
         if (home && !await H.ready(showError)) return;
         // Setting up the printer: the macros question before anything runs
         const setup = pf && !!(pfView && pfView.needed);
         const pd = (pfView && pfView.detected) || {};
         const wantMacros = setup ? await pfAskMacros(el('nt-name').value.trim() || pd.name || pd.model || 'This printer') : false;
-        const many = jobs.length > 1 || home || ((dbg || (pf && !setup)) && jobs.length > 0);
+        const many = jobs.length > 1 || home || ((dbg || upa || (pf && !setup)) && jobs.length > 0);
         busy(true, 'Saving…');
         runStart('Save & Apply', 'Saving...');
         const lines = [];
@@ -5378,6 +5415,12 @@
                     if (d) openDest(d.id);
                 }
             }
+        }
+        if (upa) {
+            try {
+                upAuto(await upCall({ action: 'auto', on: el('up-auto').checked }));
+                lines.push(`Check for updates automatically ${upAutoSaved ? 'on' : 'off'}.`);
+            } catch (e) { ok = false; lines.push(`!! Check for updates automatically: ${e.message}`); }
         }
         if (dbg) {
             try {
@@ -6201,7 +6244,7 @@
     function dirtyPrinters() {
         if (!state) return [];
         const page = collect(false), out = [];
-        if ((window.PushrakerHome && window.PushrakerHome.anyChange()) || dbgChanged() || pfChanged()) out.push('pushraker');
+        if ((window.PushrakerHome && window.PushrakerHome.anyChange()) || dbgChanged() || upAutoChanged() || pfChanged()) out.push('pushraker');
         if (queued.length > 0 || JSON.stringify(page) !== saved) out.push(window.PUSHRAKER_PRINTER || '');
         for (const [id, c] of Object.entries(ctxs)) {
             if (c.queued.length || JSON.stringify(Object.assign({}, c.page, { destinations: page.destinations })) !== c.saved) out.push(id);
@@ -6259,6 +6302,7 @@
         for (const k of Object.keys(others)) delete others[k];
         if (window.PushrakerHome) window.PushrakerHome.discard();
         if (dbgSaved !== null) el('ab-debug').checked = dbgSaved;
+        if (upAutoSaved !== null) el('up-auto').checked = upAutoSaved;
         if (pfSaved !== null) el('pf-harness').value = pfSaved;
         render(savedState || state);
         if (pfView && pfView.needed) el('pf-name').value = el('nt-name').value;

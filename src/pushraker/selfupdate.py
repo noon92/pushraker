@@ -49,8 +49,20 @@ METHODS = ("firmware", "bespok3d", "installer", "pip", "docker", "source")
 DOCKER_COMMANDS = (
     "docker rm -f pushraker\n"
     "docker build -t pushraker https://github.com/noon92/pushraker.git\n"
-    "docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data "
+    "docker run -d --name pushraker --network host -v pushraker-data:/data "
     "--restart unless-stopped pushraker")
+# A release whose GitHub title says "(security)" is a security update
+GITHUB_RELEASE = ("https://api.github.com/repos/noon92/pushraker/releases/"
+                  "tags/v{version}")
+# Check for updates automatically (About): at start, then once a day
+AUTO_EVERY = 24 * 3600.
+AUTO_FIRST = 120.       # after start: not while the printer is starting up
+# How to update, for the notification (by install method)
+HOW = {"pip": "Update: Pushraker › About › Update.",
+       "installer": "Update: Pushraker › About › Update.",
+       "docker": "Update with the commands on Pushraker › About.",
+       "bespok3d": "Update in Bespok3d.",
+       "source": "Update with git."}
 RX_VERSION = re.compile(r"^\d+(\.\d+){1,3}$")
 
 log = logging.getLogger(__name__)
@@ -97,6 +109,63 @@ def method(pkg: Optional[str] = None,
     return "pip"
 
 
+# Check for updates automatically: on unless this file exists (Pushraker ›
+# About; load_auto points it at the data folder); what the last check found
+auto = True
+auto_file = ""
+notified_file = ""
+last: Dict[str, Any] = {}
+
+
+def load_auto(folder: str) -> None:
+    """Where the choice and the last version notified are kept."""
+    global auto, auto_file, notified_file
+    auto_file = os.path.join(folder, "no_update_check")
+    notified_file = os.path.join(folder, "update_notified")
+    auto = not os.path.exists(auto_file)
+
+
+def set_auto(on: bool) -> None:
+    global auto
+    auto = bool(on)
+    if not auto_file:
+        return
+    try:
+        if auto:
+            if os.path.exists(auto_file):
+                os.remove(auto_file)
+        else:
+            os.makedirs(os.path.dirname(auto_file), exist_ok=True)
+            with open(auto_file, "w") as f:
+                f.write("Check for updates automatically: off\n")
+    except OSError as e:
+        log.warning("[pushraker] update check setting: %s", e)
+
+
+def notified() -> str:
+    """The last version a notification went out for."""
+    try:
+        with open(notified_file, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def mark_notified(version: str) -> None:
+    try:
+        os.makedirs(os.path.dirname(notified_file), exist_ok=True)
+        with open(notified_file, "w", encoding="utf-8") as f:
+            f.write(version + "\n")
+    except OSError as e:
+        log.warning("[pushraker] update check: %s", e)
+
+
+def checks_itself(how: str = "") -> bool:
+    """Where Pushraker checks for its own updates (not where the firmware
+    brings it)."""
+    return (how or method()) in CHECKABLE
+
+
 def _key(v: str) -> Tuple[int, ...]:
     return tuple(int(x) for x in v.split("+")[0].split("."))
 
@@ -122,12 +191,50 @@ async def latest(opener: Any = None) -> str:
     return await lowprio.run(_fetch_latest, opener)
 
 
+def _fetch_info(opener: Any = None) -> Dict[str, Any]:
+    """The newest release: its version, its date (PyPI) and whether it is
+    a security update (its GitHub release's title says "(security)")."""
+    opener = opener or urllib.request.urlopen
+    with opener(PYPI, timeout=TIMEOUT) as r:
+        d = json.loads(r.read().decode("utf-8"))
+    v = str(d["info"]["version"])
+    if not RX_VERSION.match(v):
+        raise ValueError(f"PyPI gave an odd version: {v!r}")
+    files = (d.get("releases") or {}).get(v) or d.get("urls") or []
+    date = str((files[0] if files else {}).get("upload_time") or "")[:10]
+    security = False
+    try:
+        with opener(GITHUB_RELEASE.format(version=v), timeout=TIMEOUT) as r:
+            title = str(json.loads(r.read().decode("utf-8")).get("name")
+                        or "")
+        security = "(security)" in title.lower()
+    except Exception as e:
+        log.info("[pushraker] update check: release title: %s", e)
+    return {"latest": v, "date": date, "security": security}
+
+
+async def check(opener: Any = None) -> Dict[str, Any]:
+    """Asks PyPI (and GitHub) now; kept as `last` for the page."""
+    import time
+    info = await lowprio.run(_fetch_info, opener)
+    last.clear()
+    last.update(info, checked=time.time())
+    return info
+
+
 def status(latest_version: str = "", error: str = "",
            pkg: Optional[str] = None) -> Dict[str, Any]:
-    """What the About tab shows."""
+    """What the About tab shows. Without latest_version: what the last
+    automatic check found (the banner)."""
     how = method(pkg)
+    latest_version = latest_version or str(last.get("latest") or "")
     return {"version": __version__, "method": how,
             "latest": latest_version,
+            "date": str(last.get("date") or "")
+            if latest_version == last.get("latest") else "",
+            "security": bool(last.get("security"))
+            if latest_version == last.get("latest") else False,
+            "auto": auto, "auto_offered": checks_itself(how),
             "newer": bool(latest_version) and newer(latest_version),
             "can_update": how in ("pip", "installer"),
             # Check for updates: only where the user can get the new
