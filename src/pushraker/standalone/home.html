@@ -59,6 +59,7 @@
     .hm-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
     .hm-dot.on { background: var(--success); }
     .hm-dot.off { background: var(--error); }
+    .hm-dot.mute { background: #e5b300; }
     .hm-perr { color: var(--error); font-size: 13px; margin-left: 10px; }
     .ts-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
     .ts-site { width: 110px; }
@@ -841,7 +842,8 @@ function render() {
         const gone = removing.has(p.id);
         const row = document.createElement('div');
         row.className = 'px-row hm-prow' + (gone ? ' hm-pending hm-gone' : '');
-        const st = `<span class="hm-dot ${p.connected ? 'on' : 'off'}" title="${p.connected ? 'Connected' : 'Not connected'}"></span>`;
+        const mute = p.connected && p.enabled === false;
+        const st = `<span class="hm-dot ${!p.connected ? 'off' : mute ? 'mute' : 'on'}" title="${!p.connected ? 'Not connected' : mute ? 'Connected, notifications are disabled' : 'Connected'}"></span>`;
         row.innerHTML = `<div>${st}<b>${esc(p.name)}</b>${!p.connected && p.error ? `<span class="hm-perr">${esc(p.error)}</span>` : ''}${gone ? '<span class="px-tag">Removed when you save</span>' : ''}</div>
 <div class="hm-row"><a class="btn btn-secondary" data-go data-pid="${esc(p.id)}" href="/p/${encodeURIComponent(p.id)}/">Settings</a><button type="button" class="btn ${gone ? 'btn-undo' : 'btn-secondary'}" data-rm>${gone ? 'Undo' : 'Remove'}</button></div>
 <small>${esc(p.model || (/^bambu:/.test(p.url || '') ? 'Bambu Lab printer' : 'Klipper printer'))}${p.connector ? ' · ' + esc(p.connector) : ''} · ${esc(shortUrl(p.url))}</small>`;

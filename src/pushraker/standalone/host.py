@@ -269,6 +269,9 @@ class Printer:
                 "login": bool(self.conf.get("api_key")
                               or self.conf.get("username")),
                 "connected": self.client.connected.is_set(),
+                # Its notifications switched on (Settings › General)
+                "enabled": bool((self.component.settings or {}).get(
+                    "enabled")),
                 "klipper": st, "error": self.client.last_error,
                 # When it stopped answering (Unix time; None: it answers,
                 # or it hasn't answered since pushraker started)
@@ -2016,6 +2019,8 @@ class Host:
                         # Not connected: the harness it will run with,
                         # and why it isn't connected (the General tab)
                         "connected": x.client.connected.is_set(),
+                        "enabled": bool((x.component.settings or {}).get(
+                            "enabled")),
                         "error": x.client.last_error or "",
                         "offline_since": getattr(x.shim, "_lost_at", None),
                         "harness_name": x.harness_name(),
