@@ -1757,9 +1757,9 @@ class Host:
 
     async def _ts_printers(self, site: int) -> List[Dict[str, Any]]:
         """Each printer: its IPv4 address (a name looked up), its 4via6
-        route and MagicDNS name, whether it's ticked, and the address its
-        Test opens (the Tailscale name, with the UI link's port when the
-        UI link is on the printer's own address)."""
+        route and MagicDNS name, whether it's ticked, and the port Test
+        tries first (the UI link's, when the UI link is on the printer's
+        own address)."""
         out = []
         loop = asyncio.get_event_loop()
         for p in sorted(self.printers.values(),
@@ -1778,7 +1778,7 @@ class Host:
                 if not ip:
                     err = f"{host}: no IPv4 address"
             item = {"id": p.id, "name": p.display_name(), "ip": ip,
-                    "error": err, "route": "", "via": "", "test": "",
+                    "error": err, "route": "", "via": "", "port": None,
                     "on": self.ts_chosen(p.id)}
             if ip:
                 item["route"] = tailscale.via6(site, ip)
@@ -1792,8 +1792,7 @@ class Host:
                         port = u.port
                 except Exception:
                     pass
-                item["test"] = f"http://{item['via']}" + (
-                    f":{port}" if port else "") + "/"
+                item["port"] = port
             out.append(item)
         return out
 
@@ -1806,7 +1805,8 @@ class Host:
         (Pushraker's earlier ones replaced, the rest kept). action=choose
         (ids): the printers ticked. action=links (ids): those printers' UI
         links on their Tailscale names (the other links on their buttons
-        follow)."""
+        follow). action=test (id): whether that printer answers on its
+        4via6 address from here."""
         body: Dict[str, Any] = {}
         if request.method == "POST":
             try:
@@ -1831,6 +1831,16 @@ class Host:
             self.save()
         site = self.ts_site()
         printers = await self._ts_printers(site)
+        if action == "test":
+            p = next((x for x in printers if x["id"] == str(body.get("id"))
+                      and x["route"]), None)
+            if not p:
+                return web.json_response({"error": {"message":
+                                                    "No such printer"}},
+                                         status=404)
+            ok, detail = await tailscale.reach(p["route"], p["port"])
+            return web.json_response({"id": p["id"], "ok": ok,
+                                      "detail": detail})
         routes = [p["route"] for p in printers if p["route"] and p["on"]]
         old_site = tailscale.site_prefix(site)
         mine = [str(r) for r in self.conf.get("tailscale_routes") or []]
@@ -1885,6 +1895,7 @@ class Host:
             info["linked"] = done
         info["advertised"] = [r for r in (current or []) if r in routes]
         info["command"] = tailscale.commands(routes, site)
+        info["command_rest"] = tailscale.command_rest(site)
         return web.json_response(info)
 
     async def h_selfupdate(self, request: web.Request) -> web.Response:
