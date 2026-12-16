@@ -1436,7 +1436,7 @@ class PushNotifications:
         stop the settings watcher and whatever else is in flight. Stopping
         on purpose isn't a failed start (bootguard.py)."""
         if self._guard is not None:
-            self._guard.good()
+            self._guard.stopped()
         ErrorLog.remove(self)
         for task in list(self._tasks):
             task.cancel()
@@ -11293,6 +11293,10 @@ class Paused:
         self.guard.resume()
         return {"resumed": True}
 
+    async def close(self) -> None:
+        """Moonraker stopping on purpose: not a crash."""
+        self.guard.stopped()
+
 
 # The page while paused: plain, nothing loaded from anywhere
 PAUSED_PAGE = """<!doctype html><html><head><meta charset="utf-8">
@@ -11337,13 +11341,12 @@ def load_component(config: ConfigHelper) -> Any:
     data_path = app_args.get("data_path") or os.path.expanduser(
         "~/printer_data")
     guard = bootguard.BootGuard(data_path)
-    if guard.paused():
-        guard.pause()
-        return Paused(config, guard,
-                      "Moonraker stopped while Pushraker was starting, "
-                      f"{bootguard.TRIPS} times in a row, so Pushraker "
-                      "paused itself to keep your printer starting.")
+    # This start first counted (it tells whether the last run crashed)
     guard.starting()
+    if guard.paused():
+        why = guard.why()
+        guard.pause()
+        return Paused(config, guard, why)
     reg = extensions.REGISTRY
     reg.configure(app_args.get("pushraker_extensions")
                   or os.path.join(data_path, "pushraker", "extensions"))
@@ -11356,7 +11359,7 @@ def load_component(config: ConfigHelper) -> Any:
         t.start()
         t.join(CONNECTOR_WAIT)
         if t.is_alive() or not reg.installed(CONNECTOR):
-            guard.good()
+            guard.stopped()     # not a failed start, nor a crash
             return Paused(config, guard,
                           "Pushraker couldn't download what it needs yet "
                           "(no internet?). It tries again when Moonraker "

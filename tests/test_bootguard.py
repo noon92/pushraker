@@ -3,8 +3,9 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Pushraker never keeps a printer from starting (bootguard.py): starts
-that didn't get to running steadily are counted; after TRIPS in a row
+"""Pushraker never keeps a printer from starting or running
+(bootguard.py): starts that didn't get to running steadily, and Moonraker
+crashes while the computer stayed up, are counted; past the limit
 Pushraker loads paused, with a page to turn it back on.
 
   python3 tests/test_bootguard.py
@@ -60,27 +61,51 @@ class FakeConfig:
 def run():
     from pushraker import bootguard as bg
     from pushraker import component as comp
+    boot = ["boot-1"]
+    bg.boot_id = lambda: boot[0]
     with tempfile.TemporaryDirectory() as data:
         g = bg.BootGuard(data)
         check("a fresh printer: not paused", not g.paused())
-        g.starting()
-        check("one start that didn't finish: not paused yet",
-              not g.paused())
-        g.good()
-        g.starting()
+        # Starts that never got to running steadily (each a power cut)
+        for n in range(bg.TRIPS):
+            boot[0] = f"cut-{n}"
+            g.starting()
+            check(f"start {n + 1}, the ones before it unfinished: not "
+                  "paused yet", not g.paused(), g.info())
+        boot[0] = "cut-x"
         g.starting()
         check(f"{bg.TRIPS} starts in a row that didn't get to running "
-              "steadily: paused", g.paused(), g.info())
+              "steadily, then another: paused", g.paused()
+              and "times in a row" in g.why(), g.info())
         g.resume()
-        check("turned back on: not paused, the count cleared",
+        check("turned back on: not paused, the record cleared",
               not g.paused() and not g.info())
+        # A good start, then power cuts and deliberate stops: no crash
+        boot[0] = "a"
         g.starting()
         g.good()
+        boot[0] = "b"           # power cut: a new boot
         g.starting()
-        check("a good start in between: the count starts again",
-              not g.paused(), g.info())
+        g.good()
+        g.stopped()             # Moonraker restarted on purpose
+        g.starting()
+        g.good()
+        check("power cuts and deliberate restarts: never a crash",
+              not g.paused() and not g.info().get("crashes"), g.info())
+        # Moonraker killed while the computer stayed up (same boot)
+        g.starting()            # previous run never stopped: a crash
+        g.good()
+        check("one crash: noted, not paused", not g.paused()
+              and len(g.info().get("crashes") or []) == 1, g.info())
+        g.starting()
+        check(f"{bg.CRASHES} crashes in a day: paused, saying why",
+              g.paused() and "crashed" in g.why(), g.why())
+        g.resume()
         # Moonraker loading it: paused, a page and a way back, nothing else
-        g.starting()
+        for n in range(bg.TRIPS):
+            boot[0] = f"z{n}"
+            g.starting()
+        boot[0] = "z-last"
         srv = FakeServer(data)
         c = comp.load_component(FakeConfig(srv))
         check("paused: Moonraker gets an inert component, not Pushraker",
@@ -93,7 +118,8 @@ def run():
         check("...the page says why and offers to turn it back on",
               "paused itself" in page and "Turn Pushraker back on" in page
               and "times in a row" in page)
-        check("...paused stays paused (another start doesn't clear it)",
+        asyncio.run(c.close())
+        check("...paused stays paused (stopping doesn't clear it)",
               bg.BootGuard(data).paused())
         asyncio.run(c._ep_resume(None))
         check("turned back on from the page: the next start runs",
