@@ -2476,14 +2476,17 @@ class PushNotifications:
             raise self.server.error("The macros need the Moonraker "
                                     "connector, which isn't here", 400)
         objs = list(self.printer.objects)
+        # Installed on the printer, not by its firmware: any macros Klipper
+        # has are this Pushraker's own (removed ones until Klipper restarts)
+        own = self._on_printer and selfupdate.method() != "firmware"
         if web_request.get_action() == "GET":
-            return await macros.status(client, objs)
+            return await macros.status(client, objs, own_only=own)
         action = str(web_request.get_args().get("action") or "")
         try:
             if action == "add":
-                return await macros.install(client, objs)
+                return await macros.install(client, objs, own_only=own)
             if action == "remove":
-                return await macros.remove(client, objs)
+                return await macros.remove(client, objs, own_only=own)
         except RuntimeError as e:
             raise self.server.error(str(e), 400)
         raise self.server.error("Invalid request", 400)

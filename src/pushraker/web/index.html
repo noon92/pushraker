@@ -151,6 +151,9 @@
        (where an open tab's blue line goes), a stretch for each printer
        (renderDestNav) */
     .tb-tab.ds-line { position: relative; }
+    .dp-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+    .dp-dot.on { background: var(--success); }
+    .dp-dot.off { background: var(--warning); }
     .tb-tab.ds-line::before { content: ""; position: absolute; top: 0; bottom: 0; left: -3px; width: 24px;
         border-left: 3px solid transparent; border-radius: 8px 0 0 8px; background: var(--ds-line) border-box; pointer-events: none;
         clip-path: inset(0 calc(100% - 8px) 0 0);
@@ -2141,8 +2144,10 @@
         // Not a Klipper printer (Bambu Lab): no macros to add
         if (state && state.meta && state.meta.klipper === false) { el('mx-wrap').style.display = 'none'; return; }
         try { m = await mxCall(); } catch (e) {
-            // On the printer without the connector: nothing to offer
-            if (window.PUSHRAKER_PRINTER) { el('mx-wrap').style.display = (pfView && pfView.needed) ? 'none' : ''; el('mx-status').textContent = 'Can\'t reach the printer right now.'; }
+            // Not answering (or another error): said as it is, no button
+            el('mx-wrap').style.display = (pfView && pfView.needed) ? 'none' : '';
+            el('mx-btn').style.display = 'none';
+            el('mx-status').textContent = String(e.message || e);
             return;
         }
         el('mx-wrap').style.display = (pfView && pfView.needed) ? 'none' : '';
@@ -2154,9 +2159,11 @@
             if (!window.PUSHRAKER_PRINTER) { el('mx-wrap').style.display = 'none'; return; }
             b.style.display = 'none';
             // Older than 0.4.6: they only reach the pushraker on the printer
-            el('mx-status').textContent = m.console === false
-                ? 'This printer\'s Pushraker is older than 0.4.6. Update it to get pictures before the printer parks here too.'
-                : 'Already on this printer (added by local installation).';
+            if (m.console === false) el('mx-status').textContent = 'This printer\'s Pushraker is older than 0.4.6. Update it to get pictures before the printer parks here too.';
+            else {
+                el('mx-status').innerHTML = 'Already on this printer, not added from here.' + infoButton('From its firmware, or a Pushraker installed on it. Macros just removed stay in Klipper until it restarts.');
+                wireTips(el('mx-status'));
+            }
             return;
         }
         b.style.display = '';
@@ -3624,7 +3631,9 @@
                 return;
             }
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td>${esc(pg.name)}</td><td class="c"></td><td></td>`;
+            // Green: some notification of this printer goes here; yellow: none
+            const used = pg.keys.some(k => pg.to(k).includes(d.id));
+            tr.innerHTML = `<td><span class="dp-dot ${used ? 'on' : 'off'}" title="${used ? 'Some notifications go here' : 'No notifications go here'}"></span>${esc(pg.name)}</td><td class="c"></td><td></td>`;
             countMenu(tr.children[1], pg, d);
             chanCell(tr.children[2], pg, d, label);
             t.tBodies[0].append(tr);
@@ -4380,7 +4389,9 @@
             body.append(add);
         }
         const have = new Map([...body.querySelectorAll('[data-dest]')].map(b => [b.dataset.dest, b]));
-        dests.forEach(d => {
+        // By name, A to Z
+        const nameOf = d => (d.name || defaultDestName(d.type)).toLowerCase();
+        [...dests].sort((a, b) => nameOf(a).localeCompare(nameOf(b))).forEach(d => {
             let b = have.get(d.id);
             have.delete(d.id);
             if (!b) {
@@ -5336,7 +5347,7 @@
         }
         markDirty();
         el('pr-status').textContent = ok ? 'Saved and applied' : (lines.some(l => !l.startsWith('!! ')) ? 'Saved, with errors' : '');
-        runEnd(ok ? 'Done' : (lines.some(l => !l.startsWith('!! ')) ? 'Saved, with errors (see above)' : 'Not saved'), ok);
+        runEnd(ok ? 'Done' : (lines.some(l => !l.startsWith('!! ')) ? 'Saved, with errors' : 'Not saved'), ok);
         busy(false);
     }
 
