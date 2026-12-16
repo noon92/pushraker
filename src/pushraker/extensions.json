@@ -307,8 +307,8 @@
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
    "docs": "plugins.md#multiace",
    "files": {
-    "__init__.py": "03523f0bf8a551f5d4e154ff558bc5b19abe0445f10e1cd5b3153d7b50303ca9",
-    "plugin.json": "74260654702de069c4a7fe85fd86b2c82d903b461b966f2ee9e25db7ec00a4e6"
+    "__init__.py": "f3b03ed7ebddea496c08b95ccdd718427d693be2d0ac7e2c7ac0b1ef93f6bffb",
+    "plugin.json": "6ce72bea3acfcc07d256b7e00546c53cf9cc6750de9157ffe109f7359315eabe"
    },
    "id": "ace",
    "kind": "plugin",
@@ -319,9 +319,9 @@
    },
    "name": "multiACE",
    "rows": [],
-   "size": 7296,
+   "size": 7436,
    "url": "https://github.com/multiace/multiace",
-   "version": "1.1.0"
+   "version": "1.1.1"
   },
   {
    "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
@@ -350,8 +350,8 @@
    "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
    "docs": "plugins.md#bmcu",
    "files": {
-    "__init__.py": "d77c3dbe477b6665adf1d8c4bfe7cbb427b8260b69762a2f11e8129973152d0b",
-    "plugin.json": "131601677a3855818084c887fe6fd3d966276412268253a60411aa24ba9b6e3a"
+    "__init__.py": "346d4fa32464870dfb3610e5747f65c43a6eeee936092a0e56506fc1cea49d72",
+    "plugin.json": "e8894ff97f204b59547bbb026fc5d82ab8b1cb8cf6740fd9329e40ca8a1646db"
    },
    "id": "bmcu",
    "kind": "plugin",
@@ -362,9 +362,9 @@
    },
    "name": "BMCU",
    "rows": [],
-   "size": 2972,
+   "size": 2974,
    "url": "https://github.com/jarczakpawel/BMCU-Klipper",
-   "version": "1.1.0"
+   "version": "1.1.1"
   },
   {
    "description": "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high.",
