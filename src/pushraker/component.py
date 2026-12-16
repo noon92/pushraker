@@ -186,6 +186,7 @@ TIME_METHODS = {
 # own and picks the default. KlipperScreen's blend hands over from the
 # slicer's estimate to the measured pace from this far into the file
 BLEND_ABOVE = 0.3
+M73_PIECE = 256 * 1024      # a file is searched for them this much at a time
 RX_M73 = re.compile(rb"^M73\s+(?:[^;\r\n]*?\s)?R(\d+(?:\.\d+)?)", re.M | re.I)
 # The preview's sample print job (when none is running): a Benchy, with as
 # many filaments and loaded toolheads as a token asks for
@@ -8635,17 +8636,27 @@ class PushNotifications:
     def _scan_m73(self, filename: str) -> List[Tuple[int, float]]:
         """The slicer's own time-left markers, M73 R<minutes>, with their
         byte offsets (PrusaSlicer, Orca and its forks write one per layer
-        or percent). Runs in a thread: it reads the whole file."""
+        or percent). Runs in a thread: it reads the whole file, a piece at
+        a time (whole in memory, a large file took hundreds of MB, and
+        Moonraker waited while it was searched)."""
         if not filename:
             return []
         try:
             fm = self.server.lookup_component("file_manager")
             path = os.path.join(fm.get_directory("gcodes"), filename)
             out: List[Tuple[int, float]] = []
+            at = 0
             with open(path, "rb") as f:
-                data = f.read()
-            for m in RX_M73.finditer(data):
-                out.append((m.start(), float(m.group(1))))
+                while True:
+                    data = f.read(M73_PIECE)
+                    if not data:
+                        break
+                    # ...up to a line's end (its limit: a file with no
+                    # line ends)
+                    data += f.readline(M73_PIECE)
+                    for m in RX_M73.finditer(data):
+                        out.append((at + m.start(), float(m.group(1))))
+                    at += len(data)
             return out
         except Exception as e:
             logging.warning("[pushraker] could not read %s: %s",
