@@ -1406,7 +1406,8 @@ class PushNotifications:
                          self._ep_updates_check)):
                     try:
                         self.server.register_endpoint(
-                            f"{base}/{path}", methods, handler)
+                            f"{base}/{path}", methods,
+                            self._own_errors(handler))
                     except Exception as e:
                         logging.error("[pushraker] endpoint "
                                       "%s/%s: %s", base, path, e)
@@ -9533,6 +9534,28 @@ class PushNotifications:
                          event={"file": shown(filename), "z": z,
                                 "duration": took,
                                 "resume": info["resume"]})
+
+    def _own_errors(self, handler: Callable[..., Any]
+                    ) -> Callable[..., Any]:
+        """An endpoint whose every error is Moonraker's own kind, with
+        what went wrong in it: any other exception reaches the page as a
+        bare "Internal Server Error" (and Moonraker logs a traceback as
+        its own fault)."""
+        kind = type(self.server.error("", 500))
+
+        @functools.wraps(handler)
+        async def run(web_request: Any) -> Any:
+            try:
+                return await handler(web_request)
+            except kind:
+                raise
+            except Exception as e:
+                logging.exception("[pushraker] %s failed",
+                                  getattr(handler, "__name__", "endpoint"))
+                raise self.server.error(
+                    f"{type(e).__name__}: {e}" if str(e)
+                    else type(e).__name__, 500) from None
+        return run
 
     # ---- Spoolman: filament checks ----------------------------------------
     #
