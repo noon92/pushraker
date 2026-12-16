@@ -520,6 +520,81 @@ async def test_expiry_and_independence():
     pn.STATUS_EXPIRY = 300.
 
 
+async def test_history():
+    print("Notification history")
+    reset_world()
+    from pushraker import history as hm
+    log = []
+    ok_svc = FakeService(log, "ntfy")
+    bad = FakeService(log, "webhook", fail=99, why="502 Bad Gateway")
+    server, c = make({}, {"complete": [("ntfy", ok_svc, False),
+                                       ("webhook", bad, False)]})
+    folder = tempfile.mkdtemp(dir=WORK)
+    c.history = hm.History(folder, 9)
+
+    async def no_parity(*_a, **_k):
+        return None
+    c._parity = no_parity       # (texts of its own, not the template's)
+    await c._send("complete", "✅ U1 Print complete", "Benchy",
+                  snapshot=snapshot_file(), snapshot_ready=True)
+    await asyncio.sleep(0.3)
+    got = await c._ep_history(WebRequest("GET", {}))
+    e = got["entries"][0] if got["entries"] else {}
+    sends = {s["type"]: s for s in e.get("sends", [])}
+    check("a notification kept: its title, text, picture and each "
+          "destination's send", len(got["entries"]) == 1
+          and e["title"] == sends.get("ntfy", {}).get("title")
+          and e["title"] in [x["title"] for x in log]
+          and e["label"] == "Print complete"
+          and sends.get("ntfy", {}).get("ok") and sends["ntfy"]["picture"]
+          and sends["ntfy"]["tries"] == 1 and got["size"] > 0, e)
+    check("...a send that failed: its tries, why, and each attempt",
+          not sends.get("webhook", {}).get("ok")
+          and sends["webhook"]["tries"] == 1 + len(pn.SEND_RETRY_DELAYS)
+          and len(sends["webhook"]["log"]) >= 2, sends.get("webhook"))
+    pic = await c._ep_history(WebRequest("POST", {
+        "action": "picture", "id": e["id"], "name": e["pictures"][0]}))
+    check("...its picture, as a data URL",
+          pic["image"].startswith("data:image/"))
+    try:
+        await c._ep_history(WebRequest("POST", {
+            "action": "picture", "id": e["id"], "name": "../entry.json"}))
+        check("...only its own pictures", False)
+    except server.error:
+        check("...only its own pictures", True)
+    for i in range(12):
+        await c._send("complete", f"n{i}", "x")
+    await asyncio.sleep(0.5)
+    got = await c._ep_history(WebRequest("GET", {}))
+    ids = [x["id"] for x in got["entries"]]
+    check("the newest 9 kept, newest first", len(ids) == 9
+          and ids == sorted(ids, reverse=True)
+          and e["id"] not in ids, ids)
+    c._apply_options({"history_keep": "0"})
+    check("off: none kept", not c.history.entries() and not c.history.on)
+    await c._send("complete", "not kept", "x")
+    await asyncio.sleep(0.3)
+    check("...and none stored", not c.history.entries())
+    c._apply_options({"history_keep": "27"})
+    await c._send("complete", "kept", "x")
+    await asyncio.sleep(0.3)
+    await c._ep_history(WebRequest("POST", {"action": "clear"}))
+    check("Clear history: all gone", not c.history.entries())
+    got = c._hist_received("macro_high", {
+        "title": "Spaghetti", "message": "Box Riser", "priority": "high",
+        "source": "Obico", "webhook": True})
+    got2 = c._hist_received("custom_bed", {
+        "name": "bed", "trigger": "webhook", "where": "Box Riser",
+        "source": "Obico", "webhook": True, "_at": 1})
+    check("an incoming notification: where it came from and what it said; "
+          "a custom one called by name: its values; nothing for others",
+          got == {"from": "Incoming webhook: Obico", "title": "Spaghetti",
+                  "message": "Box Riser", "priority": "high"}
+          and got2 == {"from": "Incoming webhook: Obico",
+                       "values": {"where": "Box Riser"}}
+          and c._hist_received("complete", {}) is None, (got, got2))
+
+
 async def test_pushraker_update():
     print("Pushraker updates")
     reset_world()
@@ -2372,7 +2447,7 @@ async def test_file_mode():
                         "preview_image", "codemirror", "codemirror_js",
                         "extensions",
                         "status", "backup", "diagnostics", "screen", "macros",
-                        "updates_check", "selfupdate")}
+                        "updates_check", "selfupdate", "history")}
           | {"/server/pushraker/page", "/pushraker", "/server/pushraker/hook"}
           and c.rows == {} and c.store is not None)
     STATE["print_stats"] = ps("standby")
@@ -3898,9 +3973,9 @@ async def test_review_fixes():
     attached = []
     real_deliver = c._deliver
 
-    async def spy(rid, d, t, msgs, report=None):
+    async def spy(rid, d, t, msgs, report=None, card=None, hist=None):
         attached.extend(m[2] for m in msgs)
-        return await real_deliver(rid, d, t, msgs, report)
+        return await real_deliver(rid, d, t, msgs, report, card, hist)
     c._deliver = spy
 
     async def no_parity(*_a, **_k):
@@ -8904,6 +8979,7 @@ async def run_component_tests():
     for t in (test_order_and_priority, test_failing_destination_holds_nothing,
               test_expiry_and_independence,
               test_rate_limit, test_reconnected, test_pushraker_update,
+              test_history,
               test_send_errors,
               test_hh_changes,
               test_fault_dedup,

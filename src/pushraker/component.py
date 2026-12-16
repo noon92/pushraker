@@ -123,6 +123,7 @@ from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
 from . import bootguard, extensions, lowprio, printers
+from . import history as histmod
 from . import templating as tp
 from . import engine as jj
 from . import defaults as dflt
@@ -582,6 +583,8 @@ RECOVERY_SURE_PROGRESS = 0.10
 # than print time / progress (the first layer alone makes that ratio useless)
 EARLY_PROGRESS = 0.10
 SEND_RETRY_DELAYS = (6, 10, 14, 30)
+# Notification history: each notification's name on the page
+HIST_LABELS = {r[0]: r[1] for r in cfgmod.ROWS}
 # Failures a retry can't fix: a wrong password or token
 AUTH_CAUSES = ("401", "403", "530", "534", "535")
 # Failures that may only mean there's no internet: the attempt is taken
@@ -1273,6 +1276,10 @@ class PushNotifications:
         # On the printer, its first launch's Printer screen: the harness
         # chosen there ("" detects it) and that it was shown
         self._harness_path = os.path.join(data_path, "pushraker", "harness")
+        # Notification history (pushraker.history): its keep set with
+        # the settings
+        self.history = histmod.History(
+            os.path.join(data_path, "pushraker", "history"))
         self._pf_job: Optional[Dict[str, Any]] = None
         self._printer_set_path = os.path.join(data_path, "pushraker",
                                               "printer_set")
@@ -1422,7 +1429,8 @@ class PushNotifications:
                         ("selfupdate", ["GET", "POST"],
                          self._ep_selfupdate),
                         ("updates_check", ["POST"],
-                         self._ep_updates_check)):
+                         self._ep_updates_check),
+                        ("history", ["GET", "POST"], self._ep_history)):
                     try:
                         self.server.register_endpoint(
                             f"{base}/{path}", methods,
@@ -1663,6 +1671,10 @@ class PushNotifications:
         # Upcoming pause: this many layers before a pause in the file
         self.upcoming_layers: int = int(num("upcoming_pause_layers", 3,
                                             1, 10))
+        # Notification history: how many kept (history.KEEP_CHOICES)
+        keep = int(num("history_keep", histmod.KEEP_DEFAULT, 0, 99))
+        if self.history.keep != keep:
+            self.history.set_keep(keep)
         # Status report: every this many minutes of print time
         self.report_interval: float = num("report_interval", 30., 1., 720.)
         self.web_ui_url: str = get("web_ui_url", "")
@@ -3149,6 +3161,36 @@ class PushNotifications:
                 f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
         return {"agreed": os.path.exists(self._agree_path)}
 
+    async def _ep_history(self, web_request: Any) -> Dict[str, Any]:
+        """Notification history (pushraker.history): GET the notifications
+        kept, newest first, with how many are kept and the space they
+        take; POST action=picture (id, name): one of a notification's
+        pictures, as a data URL; action=clear: all of them deleted."""
+        h = self.history
+        if web_request.get_action() == "POST":
+            args = web_request.get_args()
+            action = str(args.get("action") or "")
+            if action == "picture":
+                path = h.picture_path(str(args.get("id") or ""),
+                                      str(args.get("name") or ""))
+                if path is None:
+                    raise self.server.error("No such picture", 404)
+
+                def read() -> str:
+                    with open(path, "rb") as f:
+                        return base64.b64encode(f.read()).decode()
+                ext = os.path.splitext(path)[1].lower().lstrip(".")
+                mime = {"jpg": "jpeg"}.get(ext, ext)
+                return {"image": f"data:image/{mime};base64,"
+                        + await self.eventloop.run_in_thread(read)}
+            if action == "clear":
+                await self.eventloop.run_in_thread(h.clear)
+            else:
+                raise self.server.error("Invalid request", 400)
+        entries = await self.eventloop.run_in_thread(h.entries)
+        size = await self.eventloop.run_in_thread(h.size)
+        return {"keep": h.keep, "size": size, "entries": entries}
+
     async def _ep_logging(self, web_request: Any) -> Dict[str, Any]:
         """Pushraker › About › Debug logging: GET the state; POST
         {debug: true/false} turns it on or off at once (standalone: for
@@ -3191,6 +3233,7 @@ class PushNotifications:
         title = f"🔔 {s['name']} test"
         body = "Test notification from Pushraker."
         dests: List[Tuple[str, str, Optional[str]]] = []
+        who: List[Tuple[str, str]] = []     # each one's name and type
         btns = cfgmod.links(s, "test", env)
         for v in cfgmod.push_views(s):
             target = {"ntfy": f"{v['server']}/{v['topic']}",
@@ -3219,12 +3262,15 @@ class PushNotifications:
             # notification settings treat lower priorities
             dests.append((target, cfgmod.row_url(v, "test", "max", env),
                           text.strip()))
+            who.append((v["dest_name"], v["provider"]))
         for v in cfgmod.email_views(s):
             dests.append((f"{v['dest_name']} ({v['email_to']}) via "
                           f"{v['email_host']}", cfgmod.email_url(v), None))
+            who.append((v["dest_name"], "email"))
         for v in cfgmod.webhook_views(s):
             dests.append((v["dest_name"], cfgmod.webhook_url(v, "test", env),
                           body))
+            who.append((v["dest_name"], "webhook"))
         if not dests:
             raise cfgmod.ConfigError("No destinations set up")
         cam = cfgmod.camera(s, env)
@@ -3252,8 +3298,12 @@ class PushNotifications:
                          "sending without an image")
         failed = 0
         t0 = time.monotonic()
+        hist = self.history.start("test", "test", "Send Test", title, body,
+                                  btns, test=True)
+        plain = body
         try:
-            for target, url, text in dests:
+            for (target, url, text), (dname, dtype) in zip(dests, who):
+                tlog: List[List[Any]] = []
                 if text is not None:
                     # Push and webhook texts were made before the camera:
                     # its line goes at their end too (email is made below,
@@ -3281,27 +3331,46 @@ class PushNotifications:
                         url.split(":", 1)[0], url.split(":", 1)[0]))
                 self.apprise_log.take(channel)
                 lines.append(f"Sending to {target}...")
+                pictured = bool(path) and not url.startswith("gotify")
                 ok = await ap.async_notify(
                     title=title, body=text or body,
                     attach=None if url.startswith("gotify") else path)
+                tries, why = 1, ""
                 if not ok and path:
+                    why = short_cause(self.apprise_log.take(channel))
+                    tlog.append([time.time(), "Attempt 1: "
+                                 + (why or "failed")])
                     lines.append("Sending failed; retrying without the image")
                     retry = (email_html.without_image(text)
                              if text and text.startswith("<!doctype html>")
                              and email_html else
                              (text or body) + "\n(image could not be attached)")
                     ok = await ap.async_notify(title=title, body=retry)
+                    tries, pictured = 2, False
                 if ok:
                     lines.append(f"Sent to {target} "
                                  f"({time.monotonic() - t0:.0f} s).")
+                    tlog.append([time.time(), f"Attempt {tries}: sent"])
                 else:
                     failed += 1
-                    why = short_cause(self.apprise_log.take(channel))
+                    why = short_cause(self.apprise_log.take(channel)) or why
+                    tlog.append([time.time(), f"Attempt {tries}: "
+                                 + (why or "failed")])
                     lines.append(f"!! Not delivered to {target}"
                                  + (f" ({why})" if why else "") + ".")
                     if url.startswith("mailto"):
                         lines.extend(self._email_hint(why))
+                if hist is not None:
+                    pic = await self.eventloop.run_in_thread(
+                        hist.picture, path) if path and pictured and ok \
+                        else ""
+                    hist.add({"dest": dname, "name": dname, "type": dtype,
+                              "title": title, "body": plain, "picture": pic,
+                              "card": None, "ok": bool(ok), "tries": tries,
+                              "cause": "" if ok else why, "at": time.time(),
+                              "log": tlog})
         finally:
+            await self._hist_finish(hist)
             if path:
                 shutil.rmtree(os.path.dirname(path), ignore_errors=True)
         if failed:
@@ -5597,6 +5666,12 @@ class PushNotifications:
                 attach = self._thumbnail(filename)
             named = self._named_copy(attach, title, filename)
             report: List[Dict[str, Any]] = []
+            hist = self.history.start(rid, key, self._hist_label(rid, key),
+                                      title, body, self._links(rid))
+            if hist is not None:
+                got = self._hist_received(rid, event)
+                if got:
+                    hist.data["received"] = got
 
             async def one(d: Destination, t: Ticket, msg: Tuple[str, str, Any],
                           c: Optional[Dict[str, Any]]) -> bool:
@@ -5604,7 +5679,8 @@ class PushNotifications:
                 # as this destination is done: one that is still retrying
                 # elsewhere never holds it up
                 try:
-                    return await self._deliver(rid, d, t, [msg], report, c)
+                    return await self._deliver(rid, d, t, [msg], report, c,
+                                               hist)
                 finally:
                     await t.gate.done(t.ticket)
             try:
@@ -5615,6 +5691,7 @@ class PushNotifications:
                     for d, t in zip(dests, tickets)), return_exceptions=True))
                 self._mark_sent(rid, event["_at"], all(results))
                 self._console_report(report)
+                await self._hist_finish(hist)
             finally:
                 # Only the copy's own folder: never the original's (a
                 # Moonraker thumbnail, the render cache)
@@ -5999,12 +6076,14 @@ class PushNotifications:
         self, rid: str, dest: Destination, t: Ticket,
         msgs: List[Tuple[str, str, Optional[str]]],
         report: Optional[List[Dict[str, Any]]] = None,
-        card: Optional[Dict[str, Any]] = None
+        card: Optional[Dict[str, Any]] = None,
+        hist: Optional[histmod.Entry] = None
     ) -> bool:
         """Send one or more messages (title, text, image) to one
         destination, in its channel's turn. Doesn't remove the images
         (shared by destinations). Each outcome goes in `report`, for the
-        console. `card`: the status card (Discord, email)."""
+        console, and in `hist` (Notification history). `card`: the status
+        card (Discord, email)."""
         ok = True
         # Email draws the card into its page; Discord adds it to the embed
         # (held for discord.py while Apprise sends)
@@ -6033,9 +6112,72 @@ class PushNotifications:
             finally:
                 if card:
                     discord.drop_card(title, card)
+                if hist is not None:
+                    await self._hist_add(hist, dest, shown_title, body, path,
+                                         email_card or card, result)
             if report is not None:
                 report.append(result)
         return ok
+
+    async def _hist_add(self, hist: histmod.Entry, dest: Destination,
+                        title: str, body: str, path: Optional[str],
+                        card: Optional[Dict[str, Any]],
+                        result: Dict[str, Any]) -> None:
+        """One destination's send, for Notification history: what it got
+        (its picture only if it went with it) and how the send went."""
+        try:
+            pic = ""
+            if path and result.get("picture"):
+                pic = await self.eventloop.run_in_thread(hist.picture, path)
+            hist.add({
+                "dest": dest.name or dest.channel, "name": dest.name or "",
+                "type": "email" if dest.email else dest.channel,
+                "title": title, "body": body, "picture": pic,
+                "card": card if card is not None else None,
+                "ok": bool(result.get("ok")),
+                "tries": int(result.get("attempts") or 1),
+                "cause": str(result.get("cause") or "") if not
+                result.get("ok") else "",
+                "at": time.time(), "log": list(result.get("log") or [])})
+        except Exception as e:
+            logging.warning("[pushraker] notification history: %s", e)
+
+    @staticmethod
+    def _hist_received(rid: str, event: Dict[str, Any]
+                       ) -> Optional[Dict[str, Any]]:
+        """For Notification history: what Pushraker received to send, from
+        G-code or an incoming webhook (an external notification, or a
+        custom one called by name, with its values)."""
+        src = event.get("source")
+        if not src:
+            return None
+        frm = f"Incoming webhook: {src}" if event.get("webhook") \
+            else "G-code"
+        if rid.startswith("macro_"):
+            return {"from": frm, "title": event.get("title") or "",
+                    "message": event.get("message") or "",
+                    "priority": event.get("priority") or ""}
+        values = {k: v for k, v in event.items() if k not in (
+            "name", "trigger", "source", "webhook") and not k.startswith("_")}
+        return {"from": frm, "values": values}
+
+    def _hist_label(self, rid: str, key: str) -> str:
+        """The notification's name on the page, for the history."""
+        if rid.startswith("custom_"):
+            return rid[len("custom_"):]
+        if rid.startswith("macro_"):
+            return HIST_LABELS.get("macro", "Incoming notification")
+        if rid.startswith("progress_"):
+            return HIST_LABELS.get("progress", "Progress")
+        return HIST_LABELS.get(key, HIST_LABELS.get(rid, rid))
+
+    async def _hist_finish(self, hist: Optional[histmod.Entry]) -> None:
+        if hist is None:
+            return
+        try:
+            await self.eventloop.run_in_thread(self.history.finish, hist)
+        except Exception as e:
+            logging.warning("[pushraker] notification history: %s", e)
 
     @staticmethod
     def _takes_card(dest: Destination) -> bool:
@@ -6195,6 +6337,8 @@ class PushNotifications:
         kind = NOTIFY_TYPES.get(rid, "info")
         result = {} if result is None else result
         shown_title = result.get("title", title)
+        # Each attempt, for Notification history
+        log = result.setdefault("log", [])
         pictured = False
         attempt, again, auth = 0, False, False
         while attempt < attempts:
@@ -6205,6 +6349,8 @@ class PushNotifications:
                 if self._expired(rid, t):
                     self._skip(what, "too old (sent more than %d min after "
                                "it happened)" % (STATUS_EXPIRY // 60))
+                    log.append([time.time(), "Not sent: too old"])
+                    result.update(cause="too old")
                     return False
                 gap = SEND_GAP.get(dest.channel, 0.)
                 if gap:
@@ -6238,8 +6384,14 @@ class PushNotifications:
                 t.gate.last_sent = time.monotonic()
                 await t.gate.release(t.ticket)
             if ok:
+                log.append([time.time(), f"Attempt {attempt + 1}: sent"
+                            + ("" if pictured or path is None
+                               else " (without the picture)")])
+                result.update(attempts=attempt + 1)
                 break
             cause = short_cause(self.apprise_log.take(dest.channel))
+            log.append([time.time(), f"Attempt {attempt + 1}: "
+                        f"{cause or 'failed'}"])
             result.update(cause=cause, attempts=attempts)
             if cause.startswith(AUTH_CAUSES):
                 # A wrong password or token: retrying can't fix it
@@ -6252,6 +6404,7 @@ class PushNotifications:
                     not dest_is_local(dest) and \
                     not await self.eventloop.run_in_thread(has_internet):
                 # No internet: this attempt again once it's back
+                log.append([time.time(), "No internet: waiting for it"])
                 again = await self._wait_internet(what, shown_title)
                 if again:
                     continue
@@ -11578,11 +11731,17 @@ class PushNotifications:
                 sent_to.append(self._at_priority(rid, [d], prio, topic)[0]
                                if prio or topic else d)
             report: List[Dict[str, Any]] = []
+            first = next((m[0] for m in per_dest if m), None)
+            hist = self.history.start(
+                rid, rid, self._hist_label(rid, rid),
+                first[0] if first else "", first[1] if first else "",
+                self._links(rid)) if first else None
             results = self._outcomes(rid, dests, await asyncio.gather(*(
-                self._deliver(rid, d, t, msgs, report)
+                self._deliver(rid, d, t, msgs, report, None, hist)
                 for d, t, msgs in zip(sent_to, tickets, per_dest)),
                 return_exceptions=True))
             self._console_report(report)
+            await self._hist_finish(hist)
             if dests:
                 self._mark_sent(rid, time.time(), all(results))
         finally:
