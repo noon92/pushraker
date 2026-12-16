@@ -2577,6 +2577,10 @@ class PushNotifications:
             selfupdate.set_auto(cfgmod.truthy(
                 web_request.get_args().get("on")))
             return selfupdate.status()
+        if action == "close":
+            # The banner's ✕: until Pushraker next starts
+            selfupdate.close_banner(web_request.get_args().get("version"))
+            return selfupdate.status()
         if how not in selfupdate.CHECKABLE or \
                 action not in ("check", "update"):
             raise self.server.error("Invalid request", 400)

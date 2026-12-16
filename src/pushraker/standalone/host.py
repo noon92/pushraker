@@ -341,6 +341,16 @@ class Host:
         conf.setdefault("secret", secrets.token_hex(32))
         return conf
 
+    def countdown(self) -> int:
+        """Seconds before a confirmation's red button works (Reset,
+        Remove, Restore, Discard changes...): standalone.json's
+        "countdown", 0 to 60; 0: no countdown. The default 5."""
+        try:
+            n = int(self.conf.get("countdown", 5))
+        except (TypeError, ValueError):
+            return 5
+        return min(max(n, 0), 60)
+
     def save(self) -> None:
         tmp = self.path + ".part"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -784,7 +794,9 @@ class Host:
             first = sorted(self.printers.values(), key=lambda x: str(
                 x.display_name()).lower())[0]
             raise web.HTTPFound(f"/p/{first.id}/#printers")
-        return web.Response(text=INDEX_HTML, content_type="text/html")
+        return web.Response(text=INDEX_HTML.replace(
+            "</head>", "<script>window.PUSHRAKER_COUNTDOWN=%d;</script></head>"
+            % self.countdown(), 1), content_type="text/html")
 
     async def h_login_page(self, request: web.Request) -> web.Response:
         return web.Response(text=LOGIN_HTML, content_type="text/html")
@@ -1680,6 +1692,10 @@ class Host:
             # Check for updates automatically, from Save & Apply
             selfupdate.set_auto(cfgmod.truthy(body.get("on")))
             return web.json_response(selfupdate.status())
+        if action == "close":
+            # The banner's ✕: until Pushraker next starts
+            selfupdate.close_banner(body.get("version"))
+            return web.json_response(selfupdate.status())
         if how not in selfupdate.CHECKABLE or \
                 action not in ("check", "update"):
             return web.json_response({"error": {
@@ -1749,7 +1765,8 @@ class Host:
                         "connector_name": x.connector_name()}
                        for x in self.printers.values()]),
                    js(self.harnesses()))
-        boot += "<script>window.PUSHRAKER_EMBED=true;</script>"
+        boot += "<script>window.PUSHRAKER_EMBED=true;" \
+            "window.PUSHRAKER_COUNTDOWN=%s;</script>" % js(self.countdown())
         page = page.replace("</head>", boot + _HOME_STYLE + "</head>", 1) \
             if "</head>" in page else boot + page
         # The Pushraker panels with the printer's tabs, their script after

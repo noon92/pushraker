@@ -237,6 +237,12 @@
 // which has the tab list, the buttons and Save & Apply for everything
 // (PushrakerPage); else this page on its own (no printers yet)
 const EMBED = !!window.PUSHRAKER_EMBED;
+// Seconds before a confirmation's red button works (standalone.json's
+// countdown); 0: none
+const homeCountdown = () => {
+    const v = window.PUSHRAKER_COUNTDOWN;
+    return Number.isInteger(v) && v >= 0 ? Math.min(v, 60) : 5;
+};
 // Embedded, pushraker's own address, port and password go on top of the
 // printer page's About tab (one About everywhere)
 if (EMBED && document.getElementById('ab-own')) {
@@ -273,12 +279,12 @@ function unhookSteps(p) {
         };
         const stopBar = () => { clearInterval(timer); el('hm-rm-barbox').style.display = 'none'; };
         const list = items => '<ul>' + items.map(s => `<li>${esc(s.label)}</li>`).join('') + '</ul>';
-        // Cancel, Try again (when given), Remove anyway after 5 s
+        // Cancel, Try again (when given), Remove anyway after the countdown
         const choose = retry => {
             btns.style.display = '';
             el('hm-rm-retry').style.display = retry ? '' : 'none';
             const go = el('hm-rm-go');
-            let n = 5;
+            let n = homeCountdown();
             const tick = () => { go.disabled = n > 0; go.textContent = n > 0 ? `Remove anyway (${n})` : 'Remove anyway'; if (n-- > 0) count = setTimeout(tick, 1000); };
             tick();
             return new Promise(res => {
@@ -567,7 +573,7 @@ function confirmBox(title, text, yesText, extra, green) {
         el('cf-text').style.display = text ? '' : 'none';
         el('cf-extra').textContent = '';
         if (extra) el('cf-extra').append(extra);
-        let left = 5, timer = null;
+        let left = homeCountdown(), timer = null;
         const tick = () => {
             yes.disabled = left > 0;
             yes.textContent = left > 0 ? `${yesText} (${left})` : yesText;
