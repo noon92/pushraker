@@ -4462,6 +4462,30 @@ async def test_time_left():
         body = b"G1 X1\n" * 1000
         f.write(b"M73 P0 R60\n" + body + b"M73 P50 R30\n" + body + b"M73 P100 R0\n")
     META["filament_total"] = 1000.
+    # A large file is searched a piece at a time, never whole (in memory,
+    # and in one search Moonraker would wait for), with the same result
+    class Spy:
+        def __init__(self, pattern):
+            self.pattern, self.longest = pattern, 0
+
+        def finditer(self, data):
+            self.longest = max(self.longest, len(data))
+            return self.pattern.finditer(data)
+    big = b"".join(b"G1 X%d Y1 E0.01\n" % i * 40 + b"M73 P1 R%d\n" % i
+                   for i in range(2000))
+    with open(os.path.join(GCODES, "Big.gcode"), "wb") as f:
+        f.write(big)
+    whole = [(m.start(), float(m.group(1))) for m in pn.RX_M73.finditer(big)]
+    spy = pn.RX_M73 = Spy(pn.RX_M73)
+    try:
+        got = c._scan_m73("Big.gcode")
+    finally:
+        pn.RX_M73 = spy.pattern
+    os.remove(os.path.join(GCODES, "Big.gcode"))
+    check("M73 markers: a large file read a piece at a time, every marker "
+          "found where it is", got == whole and len(got) == 2000
+          and 0 < spy.longest < len(big) / 3, (len(got), spy.longest,
+                                                len(big)))
     await start_job(server)          # estimated_time 3600, print_duration 600
     check("the test printer (a U1) defaults to its own snapmaker method",
           c._time_method() == "snapmaker" and "blend" in c._time_methods())
