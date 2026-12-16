@@ -145,6 +145,16 @@ def test_left_alone_when_the_firmware_already_calls_the_hooks():
     assert hooks.taken_over == ["CANCEL_PRINT"]
 
 
+def test_a_hook_its_own_print_end_calls_by_name_runs_once():
+    # A PRINT_END that calls _PRINT_END_NTFY itself (added by hand)
+    own = {"gcode_macro PRINT_END": {"gcode": "_print_end_ntfy\nM104 S0"}}
+    log, gcode, hooks = stock_printer(["_PRINT_END_NTFY", "_PRINT_END_OTHER"],
+                                      own)
+    gcode.run("PRINT_END")
+    assert log == [SAVE, "_PRINT_END_OTHER", "stock end"]
+    assert "PRINT_END" in hooks.taken_over
+
+
 def test_a_printer_without_the_command_is_left_as_it_is():
     log = []
     gcode = GCode(log)

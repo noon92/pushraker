@@ -155,6 +155,11 @@ def run_scrub_tests():
          "clock_avg=217264091037.890(70855471552.594)")
     kept("columns of numbers", "Swap:        4194300           0     4194300")
     kept("an nginx upstream name", "proxy_pass http://apiserver/websocket;")
+    gone("a single-label host with no port", "http://naomis-voron/ and "
+         "ws://naomis-voron/websocket", "naomis-voron")
+    kept("an upstream named in the same file",
+         "upstream myprinter {\n  server 127.0.0.1:7125;\n}\n"
+         "proxy_pass http://myprinter/;")
     gone("a single-label host with a port", "http://naomis-pi:7125/x",
          "naomis-pi")
     kept("Bambu firmware versions", '"sw_ver": "00.00.06.40", "01.02.00.00"')

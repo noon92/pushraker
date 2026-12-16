@@ -15,13 +15,9 @@ the next start loads Pushraker inert: nothing connected, downloaded or
 run. Moonraker and the printer start as if Pushraker weren't there, and
 Pushraker's page offers to turn it back on. No SSH needed.
 
-Later in a run as well: Pushraker notes that it's running, with the
-computer's boot id, and clears that when Moonraker stops on purpose. A
-run that ended without that, with the same boot id at the next start
-(the computer kept running), was Moonraker crashing or being killed, not
-a power cut. CRASHES of those within a day: paused the same way. (The
-boot id, not the clock: many printers have no clock until they're
-online.)
+A Moonraker that crashes later in a run is not counted: an unstable
+Moonraker happens and corrects itself, and a start that runs STABLE
+seconds proved Pushraker doesn't keep the printer from starting.
 """
 
 from __future__ import annotations
@@ -33,8 +29,6 @@ from typing import Any, Dict
 
 STABLE = 300.       # seconds of Moonraker running with Pushraker: a good start
 TRIPS = 3           # starts in a row that didn't get there: the next is paused
-CRASHES = 2         # Moonraker crashes within a day: paused
-DAY = 86400.
 
 
 class BootGuard:
@@ -71,35 +65,17 @@ class BootGuard:
             return (f"Moonraker stopped while Pushraker was starting, "
                     f"{TRIPS} times in a row, so Pushraker paused itself "
                     "to keep your printer starting.")
-        if len(self._recent(d)) >= CRASHES:
-            return (f"Moonraker crashed {CRASHES} times in a day while "
-                    "Pushraker was running, so Pushraker paused itself to "
-                    "keep your printer running.")
         return ""
 
     def paused(self) -> bool:
         return bool(self.why())
 
-    @staticmethod
-    def _recent(d: Dict[str, Any]) -> list:
-        # Within a day either way: a time far ahead of the clock is from
-        # another setting of it (a printer with no clock until it's
-        # online), not from today
-        now = time.time()
-        return [t for t in d.get("crashes") or []
-                if isinstance(t, (int, float)) and abs(now - t) < DAY]
-
     def starting(self) -> None:
-        """A start: counted until it proves good. The last run, if it
-        ended without Moonraker stopping on purpose while the computer
-        stayed up: a crash."""
+        """A start: counted until it proves good."""
         d = self._read()
-        boot = boot_id()
-        if d.get("running") and boot and d.get("boot") == boot:
-            d["crashes"] = self._recent(d) + [time.time()]
+        d.pop("crashes", None)      # the old crash count, no longer used
         d["unfinished"] = int(d.get("unfinished") or 0) + 1
         d["running"] = True
-        d["boot"] = boot
         d["last_start"] = time.strftime("%Y-%m-%d %H:%M:%S")
         self._write(d)
 
@@ -132,16 +108,6 @@ class BootGuard:
 
     def info(self) -> Dict[str, Any]:
         return self._read()
-
-
-def boot_id() -> str:
-    """This computer's boot, as Linux names it (new at every start), or
-    "" when unknown."""
-    try:
-        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
-            return f.read().strip()
-    except OSError:
-        return ""
 
 
 # Heavy work on a printer (diagnostics): never when memory is short, and

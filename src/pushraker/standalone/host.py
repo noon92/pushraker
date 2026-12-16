@@ -817,6 +817,11 @@ class Host:
         raise resp
 
     async def h_logout(self, request: web.Request) -> web.Response:
+        """Logging out ends every session (every browser signed in): the
+        key the sessions are signed with is replaced."""
+        if self.conf.get("password") and self.authorised(request):
+            self.conf["secret"] = secrets.token_hex(32)
+            self.save()
         resp = web.HTTPFound("/login")
         resp.del_cookie(COOKIE)
         raise resp
