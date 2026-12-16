@@ -22,11 +22,12 @@ MagicDNS are the user's, once.
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import aiohttp
 
@@ -80,16 +81,54 @@ def site_prefix(site: int) -> str:
     return f"{VIA_PREFIX}{int(site):x}:"
 
 
+def command_rest(site: int) -> str:
+    """The command after its ROUTES= line (the page fills that in from the
+    printers ticked)."""
+    return ('tailscale set --advertise-routes="$( { '
+            f"{READ_ROUTES} | grep -v '^{site_prefix(site)}'; "
+            "echo \"$ROUTES\" | tr , '\\n'; }"
+            ' | grep . | sort -u | paste -sd, - )"'
+            f' && echo "Advertised now:" && {{ {READ_ROUTES} || echo none; }}')
+
+
 def commands(routes: List[str], site: int) -> str:
     """What to run on the computer when Pushraker can't reach Tailscale.
     `set --advertise-routes` replaces the whole list, so the command reads
     the routes advertised now, drops this site's earlier ones (Pushraker's)
-    and adds these: the computer's own routes and exit node stay."""
-    return (f'ROUTES="{",".join(routes)}"\n'
-            'tailscale set --advertise-routes="$( { '
-            f"{READ_ROUTES} | grep -v '^{site_prefix(site)}'; "
-            "echo \"$ROUTES\" | tr , '\\n'; }"
-            ' | grep . | sort -u | paste -sd, - )"')
+    and adds these: the computer's own routes and exit node stay. Then it
+    prints what's advertised."""
+    return f'ROUTES="{",".join(routes)}"\n' + command_rest(site)
+
+
+# Ports tried by Test: an answer on any (even a refusal) means the printer
+# was reached through the route
+TEST_PORTS = (80, 7125, 8883, 990)
+
+
+async def reach(route: str, port: Optional[int] = None,
+                timeout: float = 3) -> Tuple[bool, str]:
+    """Whether a printer answers on its 4via6 address (the route without
+    /128): a TCP connection, or a refusal, on its UI port or a printer
+    port. Like a ping, without needing ping."""
+    addr = route.split("/")[0]
+    ports = [port] if port else []
+    ports += [p for p in TEST_PORTS if p not in ports]
+    last = "no answer"
+    for p in ports:
+        try:
+            _r, w = await asyncio.wait_for(
+                asyncio.open_connection(addr, p), timeout)
+            w.close()
+            return True, f"answered on port {p}"
+        except ConnectionRefusedError:
+            return True, f"answered (port {p} closed)"
+        except asyncio.TimeoutError:
+            last = "no answer"
+            break       # no route: every port would time out the same way
+        except OSError as e:
+            last = e.strerror or str(e)
+            break
+    return False, last
 
 
 class LocalAPI:

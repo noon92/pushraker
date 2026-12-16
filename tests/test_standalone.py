@@ -1479,11 +1479,14 @@ async def test_tailscale():
             ).stdout.strip()
         got = run(["192.168.0.0/23", "0.0.0.0/0", "::/0", old, other])
         check("the command keeps the computer's routes and replaces "
-              "Pushraker's", got == "--advertise-routes=" + ",".join(
-                  sorted(["192.168.0.0/23", other] + new)), got)
+              "Pushraker's, then lists what's advertised",
+              got.splitlines()[0] == "--advertise-routes=" + ",".join(
+                  sorted(["192.168.0.0/23", other] + new))
+              and got.splitlines()[1] == "Advertised now:", got)
         got = run(None)
         check("...with none advertised yet",
-              got == "--advertise-routes=" + ",".join(sorted(new)), got)
+              got.splitlines()[0] == "--advertise-routes=" + ",".join(
+                  sorted(new)), got)
     # A fake tailscaled on a Unix socket
     prefs = {"AdvertiseRoutes": ["10.9.0.0/24"]}
     tsapp = web.Application()
@@ -1530,7 +1533,6 @@ async def test_tailscale():
                   "address and the command to run (keeping the computer's "
                   "routes)", not d["socket"] and me["on"]
                   and me["via"] == f"127-0-0-1-via-{site}"
-                  and me["test"] == f"http://127-0-0-1-via-{site}/"
                   and d["command"].startswith(f'ROUTES="{me["route"]}"\n')
                   and "tailscale debug prefs" in d["command"]
                   and ts.site_prefix(site) in d["command"], d)
@@ -1576,9 +1578,12 @@ async def test_tailscale():
                   cfg["printer_url"] == "http://127-0-0-1-via-42:4408"
                   and d["linked"] == ["TS"], cfg["printer_url"])
             d = await (await client.get("/api/tailscale")).json()
-            check("...Test opens the name with the UI link's port",
-                  d["printers"][0]["test"] == "http://127-0-0-1-via-42:4408/",
-                  d["printers"][0])
+            check("...Test tries the UI link's port first",
+                  d["printers"][0]["port"] == 4408, d["printers"][0])
+            r = await (await client.post("/api/tailscale", json={
+                "action": "test", "id": pid})).json()
+            check("Test: an answer either way, with what happened",
+                  isinstance(r.get("ok"), bool) and r.get("detail"), r)
         finally:
             ts.SOCKET = real_sock
             await client.close()
