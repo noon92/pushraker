@@ -19,6 +19,7 @@ import io
 import logging
 import logging.handlers
 import os
+import re
 import zipfile
 from typing import List, Optional
 
@@ -47,9 +48,26 @@ class _Printer(logging.Filter):
         return True
 
 
+class _NoKeys(logging.Filter):
+    """A request's line without an incoming webhook's key (the key is the
+    webhook's only lock; the log and the console aren't secret)."""
+    KEY = re.compile(r"([?&]key=)[^&\s\"']+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            text = record.getMessage()
+            if "key=" in text:
+                record.msg, record.args = self.KEY.sub(r"\1<removed>",
+                                                       text), None
+        except Exception:
+            pass
+        return True
+
+
 def setup(data_dir: str) -> None:
     """Console at info (docker logs), the file as debug logging says."""
     global path
+    logging.getLogger("aiohttp.access").addFilter(_NoKeys())
     fmt = logging.Formatter(
         "%(asctime)s %(levelname)s [%(printer)s] %(name)s: %(message)s")
     root = logging.getLogger()
