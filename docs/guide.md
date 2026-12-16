@@ -23,13 +23,15 @@ The tabs:
   only), Plugins, About.
 - **Destinations:** one tab each.
 - **Your printer:** General, [Buttons/links](buttons-links.md), Stock
-  notifications, Custom notifications.
+  notifications, Custom notifications,
+  [Notification history](#notification-history).
 
 **Further down:** [Camera](#camera) · [Time left and ETA](#time-left-and-eta) ·
 [Mainsail sidebar link](#mainsail-sidebar-link) ·
 [Plugins](#plugins) · [Print-end macros](#print-end-macros) ·
 [Standalone](#standalone-off-the-printer) ·
 [On the printer screen](#on-the-printer-screen-helixscreen) ·
+[Notification history](#notification-history) ·
 [Backup](#backup) · [Reset](#reset) · [Updates](#updates) ·
 [Diagnostics](#diagnostics) ·
 [Troubleshooting](#troubleshooting)
@@ -157,6 +159,23 @@ Each printer gets its own tabs. Destinations are shared.
 ## On the printer screen (HelixScreen)
 
 See [Plugins › HelixScreen](plugins.md#helixscreen).
+
+## Notification history
+
+Each printer's last tab: the notifications it sent, newest first, 9 to a
+page (6 on a phone), Send Test included.
+
+- **Keep:** Off, 9, 27 (the default), 54 or 99, with the space they take
+  beside it. Saved with **Save & Apply**.
+- Click one: the notification as each destination got it, and **Sent
+  to**: each destination's result, attempts and time, and every attempt.
+- From G-code or an incoming webhook: what Pushraker received, and from
+  where.
+- ⚠️ on a notification: a destination didn't get it.
+- **Clear history** deletes them all, with **Save & Apply**.
+- Kept on the printer (standalone: on Pushraker's computer). Never sent
+  anywhere. With history off, Pushraker's log still records when each
+  notification was sent and to where, not what it said.
 
 ## Backup
 

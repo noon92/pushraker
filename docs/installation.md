@@ -32,3 +32,4 @@ For installing on a printer:
 - `printer_data/pushraker.secrets`: tokens and passwords.
 - `printer_data/pushraker/extensions/`: the printer's harness and your
   plugins.
+- `printer_data/pushraker/history/`: [notification history](guide.md#notification-history).

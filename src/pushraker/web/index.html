@@ -644,6 +644,52 @@
         .bt-col { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: start; gap: 8px; }
         .bt-col > .bt-lab { justify-content: flex-start; margin-top: 0; height: auto; padding-top: 9px; }
     }
+    /* Notification history: a grid of what was sent, newest first */
+    .hi-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; font-size: 14px; }
+    .hi-top select { width: auto; }
+    .hi-size { color: var(--muted); font-size: 13px; }
+    .hi-off { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+    .hi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .hi-n { background: var(--item); border-radius: 8px; overflow: hidden; cursor: pointer; position: relative; display: flex; flex-direction: column; border: 0; color: var(--text); text-align: left; font: inherit; padding: 0; }
+    .hi-n:hover, .hi-n:focus-visible { background: var(--hover); }
+    .hi-ts { font-size: 11px; color: var(--muted); padding: 7px 10px 6px; display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+    .hi-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #111; }
+    .hi-txt { aspect-ratio: 4 / 3; overflow: hidden; font-size: 12px; color: var(--muted); padding: 12px; line-height: 1.4; background: #262626; white-space: pre-line; }
+    .hi-t { font-size: 13px; padding: 8px 10px 10px; line-height: 1.3; overflow-wrap: anywhere; }
+    .hi-flag { font-size: 11px; color: var(--warning); white-space: nowrap; }
+    .hi-flag.bad { color: var(--error); }
+    .hi-pages { display: flex; gap: 6px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+    .hi-pages button { min-width: 34px; }
+    .hi-empty { color: var(--muted); font-size: 14px; padding: 20px 0; }
+    #hi-modal .pr-modal-box { max-width: 640px; max-height: 92vh; overflow: auto; padding: 0; }
+    .hi-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--item); font-size: 13px; color: var(--muted); }
+    .hi-x { background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; }
+    .hi-as { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 16px 0; font-size: 12px; color: var(--muted); align-items: center; }
+    .hi-as button { background: var(--item); color: var(--text); border: 0; border-radius: 14px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+    .hi-as button.on { background: var(--accent); color: #000; }
+    .hi-view { background: #fff; color: #222; margin: 12px 16px; border-radius: 6px; overflow: hidden; }
+    .hi-view.dark { background: var(--item); color: var(--text); }
+    .hi-vt { font-size: 16px; font-weight: 600; padding: 12px 14px 6px; overflow-wrap: anywhere; }
+    .hi-ty { color: var(--muted); }
+    .hi-vb { font-size: 14px; padding: 10px 14px 12px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+    .hi-view img { width: 100%; display: block; }
+    .hi-card { margin: 0 14px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 12px; }
+    .hi-view.dark .hi-card { border-color: #555; }
+    .hi-card div { display: flex; justify-content: space-between; gap: 8px; padding: 5px 10px; border-top: 1px solid #eee; }
+    .hi-view.dark .hi-card div { border-top-color: #4a4a4a; }
+    .hi-card div:first-child { border-top: 0; font-weight: 600; }
+    .hi-btns { display: flex; gap: 8px; padding: 0 14px 14px; flex-wrap: wrap; }
+    .hi-btns a { border: 1px solid #b9d9ec; background: #eef6fb; color: #0b6aa2; border-radius: 5px; padding: 5px 11px; font-size: 13px; }
+    .hi-view.dark .hi-btns a { background: var(--hover); border-color: #555; color: var(--accent); }
+    .hi-sec { padding: 4px 16px 16px; }
+    .hi-sec h4 { font-size: 13px; margin: 6px 0 8px; }
+    .hi-sec table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .hi-sec th { text-align: left; color: var(--muted); font-weight: normal; padding: 5px 6px; border-bottom: 1px solid var(--item); }
+    .hi-sec td { padding: 6px; border-bottom: 1px solid #353535; vertical-align: top; overflow-wrap: anywhere; }
+    .hi-ok { color: var(--success); } .hi-er { color: var(--error); }
+    .hi-recv td:first-child { color: var(--muted); width: 1%; white-space: nowrap; }
+    .hi-log { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); background: #222; border-radius: 6px; padding: 8px 10px; margin-top: 8px; line-height: 1.5; white-space: pre-wrap; }
+    @media (max-width: 700px) { .hi-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
 </style>
 </head>
 <body>
@@ -660,7 +706,7 @@
             <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="backup">General</button><button type="button" class="tb-tab" role="tab" data-tab="printer" id="pf-tab" style="display:none">Printer</button><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button><button type="button" class="tb-tab" role="tab" data-tab="about">About</button></div></div>
             <div class="tb-acc tb-dests here open" id="ds-acc"><a class="tb-acc-head" href="#" id="ds-head">Destinations</a><div class="tb-acc-body" id="ds-body"></div></div>
             <div class="tb-label">Printers</div>
-            <div class="tb-acc here open" id="me-acc"><a class="tb-acc-head" href="#" id="me-head">Printer</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="general">General</button><button type="button" class="tb-tab" role="tab" data-tab="buttons">Buttons/links</button><button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button><button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button></div></div>
+            <div class="tb-acc here open" id="me-acc"><a class="tb-acc-head" href="#" id="me-head">Printer</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="general">General</button><button type="button" class="tb-tab" role="tab" data-tab="buttons">Buttons/links</button><button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button><button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button><button type="button" class="tb-tab" role="tab" data-tab="history">Notification history</button></div></div>
         </div>
     </nav>
     <div class="tb-main nt-body">
@@ -1040,6 +1086,19 @@
             </table>
         </div>
     </div>
+    <div class="tb-panel" data-panel="history" role="tabpanel">
+        <div class="nt-section">Notification history <button type="button" class="nt-i pr-info" data-info="The last notifications this printer sent, newest first, with what each destination got and how its send went. Kept with Pushraker's settings; never sent anywhere." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">Guide</a></div>
+        <div class="hi-top">
+            <label for="hi-keep">Keep</label>
+            <select class="nt-input" id="hi-keep"><option value="0">Off</option><option value="9">9</option><option value="27">27</option><option value="54">54</option><option value="99">99</option></select>
+            <span class="hi-size" id="hi-size"></span>
+            <button type="button" class="btn btn-secondary" id="hi-clear">Clear history</button>
+            <span id="hi-clear-q"></span>
+        </div>
+        <div class="hi-off" id="hi-off" style="display:none">Pushraker's log still records when each notification was sent and to where, not what it said.</div>
+        <div class="hi-grid" id="hi-grid"></div>
+        <div class="hi-pages" id="hi-pages"></div>
+    </div>
     <div class="tb-panel" data-panel="backup" role="tabpanel">
         <div id="ab-own"></div>
         <div class="nt-section">Backup<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#backup" target="_blank" rel="noopener">Guide</a></div>
@@ -1332,6 +1391,15 @@
     </div>
 </div>
 
+<div class="pr-modal" id="hi-modal" role="dialog" aria-labelledby="hi-head">
+    <div class="pr-modal-box">
+        <div class="hi-hd"><span id="hi-head"></span><button type="button" class="hi-x" id="hi-close" aria-label="Close">✕</button></div>
+        <div class="hi-as" id="hi-as"></div>
+        <div class="hi-view" id="hi-view"></div>
+        <div class="hi-sec" id="hi-recv"></div>
+        <div class="hi-sec"><h4>Sent to</h4><table><thead><tr><th>Destination</th><th>Result</th><th>Attempts</th><th>Time</th></tr></thead><tbody id="hi-sends"></tbody></table><div class="hi-log" id="hi-log"></div></div>
+    </div>
+</div>
 <div class="pr-modal pr-discard" id="pr-danger" role="alertdialog" aria-labelledby="pr-danger-title">
     <div class="pr-modal-box">
         <h3 id="pr-danger-title"></h3>
@@ -1565,6 +1633,7 @@
         for (const q of todo) {
             try {
                 if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
+                else if (q.kind === 'history-clear') { await call('/server/pushraker/history', { action: 'clear' }); say('Notification history cleared'); }
                 else if (q.kind === 'plugin') {
                     const d = await call('/server/pushraker/extensions', q.action === 'repo' ? { action: 'repo', url: q.id }
                         : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data } : { action: q.action, id: q.id });
@@ -1976,6 +2045,7 @@
     }
     function showTab(k) {
         if (k === 'about' && !upLoaded) upLoad();
+        if (k === 'history') hiLoad();
         document.querySelectorAll('.tb-tab[data-tab]').forEach(b => {
             const on = b.dataset.tab === k && (k !== 'dest' || b.dataset.dest === curId);
             b.classList.toggle('on', on);
@@ -4647,6 +4717,10 @@
             : hn.generic ? (hn.id === 'bambu' ? 'Generic Bambu Lab connector' : 'Generic Moonraker connector')
             : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
         el('ab-ver').textContent = data.meta.version || '';
+        el('hi-keep').value = String(data.history_keep ?? 27);
+        hiOffNote();
+        hiData = null;
+        if (document.querySelector('.tb-tab.on[data-tab="history"]')) hiLoad();
         // Hardware here whose plugin isn't installed: a line above the
         // buttons, linking to Plugins (Pushraker's, standalone)
         {
@@ -4944,6 +5018,7 @@
             driver_temp: el('nt-driver-hot') ? parseInt(el('nt-driver-hot').value, 10) || 105 : state.driver_temp,
             bed_cool_temp: el('nt-bed-cool') ? parseInt(el('nt-bed-cool').value, 10) || 40 : state.bed_cool_temp,
             reconnect_minutes: el('nt-reconnect') ? parseInt(el('nt-reconnect').value, 10) || 10 : state.reconnect_minutes,
+            history_keep: parseInt(el('hi-keep').value, 10),
             dryer_humidity: el('nt-dryer-humidity') ? parseInt(el('nt-dryer-humidity').value, 10) || 40 : state.dryer_humidity,
             upcoming_pause_layers: el('nt-upcoming-layers') ? parseInt(el('nt-upcoming-layers').value, 10) || 3 : state.upcoming_pause_layers,
             report_interval: el('nt-report-interval') ? parseInt(el('nt-report-interval').value, 10) || 30 : state.report_interval,
@@ -6266,6 +6341,167 @@
         markDirty();
         bkSay('✓ Imported on this page: check the notification, then Save & Apply');
     };
+    // ---- Notification history (pushraker.history) ------------------------
+    // What this printer sent, newest first: 9 a page (6 on a phone); a
+    // notification opens with what each destination got and how it went
+    let hiData = null, hiPage = 0, hiOpen = null;
+    const hiPics = {};
+    // The most complete first: the one a notification opens as
+    const HI_ORDER = ['email', 'discord', 'discord_dm', 'ntfy', 'telegram', 'pushover', 'gotify', 'webhook'];
+    const HI_TYPE = { email: 'Email', discord: 'Discord', discord_dm: 'Discord', ntfy: 'ntfy', telegram: 'Telegram', pushover: 'Pushover', gotify: 'Gotify', webhook: 'Webhook' };
+    const hiPer = () => matchMedia('(max-width: 700px)').matches ? 6 : 9;
+    const hiMB = b => b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+    function hiWhen(t, secs) {
+        const d = new Date(t * 1000), now = new Date();
+        const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+        const days = Math.round((day(now) - day(d)) / 86400000);
+        const hm = d.toLocaleTimeString([], secs ? { hour: '2-digit', minute: '2-digit', second: '2-digit' } : { hour: '2-digit', minute: '2-digit' });
+        if (days === 0) return `Today ${hm}`;
+        if (days === 1) return `Yesterday ${hm}`;
+        if (days < 7) return `${d.toLocaleDateString([], { weekday: 'short' })} ${hm}`;
+        return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${hm}`;
+    }
+    function hiSends(n) {
+        return [...(n.sends || [])].sort((a, b) => HI_ORDER.indexOf(a.type) - HI_ORDER.indexOf(b.type));
+    }
+    function hiOffNote() {
+        el('hi-off').style.display = el('hi-keep').value === '0' ? '' : 'none';
+    }
+    async function hiPic(id, name) {
+        const k = id + '/' + name;
+        if (!(k in hiPics)) {
+            try { hiPics[k] = (await api('/server/pushraker/history', 'POST', { action: 'picture', id, name })).image; }
+            catch (e) { hiPics[k] = ''; }
+        }
+        return hiPics[k];
+    }
+    function hiSizeLine() {
+        if (!hiData) { el('hi-size').textContent = ''; return; }
+        const n = hiData.entries.length, keep = hiData.keep;
+        el('hi-size').textContent = !keep && !n ? '' : n >= keep && keep
+            ? `Currently ${hiMB(hiData.size)}`
+            : `Currently ${n} notification${n === 1 ? '' : 's'} in ${hiMB(hiData.size)}`;
+    }
+    function hiClearLine() {
+        const q = queued.find(x => x.kind === 'history-clear');
+        el('hi-clear').style.display = q || !hiData || !hiData.entries.length ? 'none' : '';
+        const box = el('hi-clear-q');
+        box.textContent = '';
+        if (q) {
+            const tag = document.createElement('span');
+            tag.className = 'q-tag';
+            tag.textContent = 'Cleared when you save';
+            box.append(tag, undoBtn(() => { unqueue(q); hiClearLine(); }));
+        }
+    }
+    async function hiLoad() {
+        try { hiData = await api('/server/pushraker/history'); }
+        catch (e) { el('hi-grid').innerHTML = `<div class="hi-empty">Couldn't load the history: ${esc(e.message)}</div>`; return; }
+        hiDraw();
+    }
+    function hiDraw() {
+        hiSizeLine();
+        hiClearLine();
+        const list = (hiData && hiData.entries) || [];
+        const per = hiPer(), pages = Math.max(1, Math.ceil(list.length / per));
+        hiPage = Math.min(hiPage, pages - 1);
+        const grid = el('hi-grid');
+        if (!list.length) {
+            grid.innerHTML = `<div class="hi-empty">${el('hi-keep').value === '0' ? 'Notification history is off.' : 'Nothing sent yet.'}</div>`;
+            el('hi-pages').innerHTML = '';
+            return;
+        }
+        const shown = list.slice(hiPage * per, hiPage * per + per);
+        grid.innerHTML = shown.map((n, i) => {
+            const sends = n.sends || [], bad = sends.filter(s => !s.ok).length;
+            const flag = !sends.length || bad === sends.length ? '<span class="hi-flag bad">⚠️ not sent</span>'
+                : bad ? `<span class="hi-flag">⚠️ ${bad} failed</span>` : '';
+            const pic = (n.pictures || [])[0];
+            return `<button type="button" class="hi-n" data-hi="${hiPage * per + i}">
+                <span class="hi-ts"><span>${esc(hiWhen(n.time))}</span>${flag}</span>
+                ${pic ? `<img class="hi-img" alt="" data-hi-pic="${esc(n.id)}/${esc(pic)}">` : `<span class="hi-txt">${esc(String(n.body || '').slice(0, 240))}</span>`}
+                <span class="hi-t">${esc(n.title || n.label || '')}</span></button>`;
+        }).join('');
+        grid.querySelectorAll('[data-hi]').forEach(b => b.onclick = () => hiShow(list[+b.dataset.hi]));
+        grid.querySelectorAll('[data-hi-pic]').forEach(async img => {
+            const [id, name] = img.dataset.hiPic.split('/');
+            const src = await hiPic(id, name);
+            if (src) img.src = src;
+        });
+        el('hi-pages').innerHTML = pages < 2 ? '' : Array.from({ length: pages }, (_, p) =>
+            `<button type="button" class="btn ${p === hiPage ? 'btn-primary' : 'btn-secondary'}" data-hi-page="${p}" aria-label="Page ${p + 1}">${p + 1}</button>`).join('');
+        el('hi-pages').querySelectorAll('[data-hi-page]').forEach(b => b.onclick = () => { hiPage = +b.dataset.hiPage; hiDraw(); });
+    }
+    function hiCard(c) {
+        if (!c) return '';
+        const temp = v => Array.isArray(v) ? `${Math.round(v[0])} °C${v[1] ? ' → ' + Math.round(v[1]) : ''}` : '';
+        const rows = [[c.state ? c.state.charAt(0).toUpperCase() + c.state.slice(1) : 'Printer', c.progress != null ? Math.round(c.progress * 100) + '%' : '']];
+        if (c.file) rows.push(['File', c.file]);
+        if (c.extruder) rows.push([c.extruder_label || 'Nozzle', temp(c.extruder)]);
+        if (c.bed) rows.push(['Bed', temp(c.bed)]);
+        if (c.layer != null) rows.push(['Layer', `${c.layer}${c.layers ? ' / ' + c.layers : ''}`]);
+        if (c.print_time) rows.push(['Print time', c.print_time]);
+        if (c.eta_text) rows.push(['ETA', c.eta_text]);
+        return `<div class="hi-card">${rows.map(([a, b]) => `<div><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div>`;
+    }
+    async function hiView(n, s) {
+        const v = el('hi-view');
+        v.classList.toggle('dark', !s || s.type !== 'email');
+        const links = !s || s.type === 'webhook' ? [] : s.type === 'pushover' ? (n.links || []).slice(0, 1) : (n.links || []);
+        v.innerHTML = `<div class="hi-vt">${esc((s ? s.title : n.title) || '')}</div>`
+            + (s && s.picture ? '<img alt="" id="hi-vimg">' : '')
+            + `<div class="hi-vb">${esc((s ? s.body : n.body) || '')}</div>`
+            + hiCard(s && s.card)
+            + (links.length ? `<div class="hi-btns">${links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</div>` : '');
+        if (s && s.picture) {
+            const src = await hiPic(n.id, s.picture);
+            const img = el('hi-vimg');
+            if (img && src) img.src = src; else if (img) img.remove();
+        }
+    }
+    function hiShow(n) {
+        hiOpen = n;
+        const sends = hiSends(n);
+        el('hi-head').textContent = `${hiWhen(n.time, true)} · ${n.label || ''}`;
+        const as = el('hi-as');
+        as.innerHTML = sends.length > 1 ? 'As sent to: ' + sends.map((s, i) =>
+            `<button type="button" data-hi-as="${i}" class="${i ? '' : 'on'}">${esc(s.name || HI_TYPE[s.type] || s.type)}</button>`).join('') : '';
+        as.querySelectorAll('[data-hi-as]').forEach(b => b.onclick = () => {
+            as.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+            hiView(n, sends[+b.dataset.hiAs]);
+        });
+        hiView(n, sends[0]);
+        // What Pushraker received to send (G-code, an incoming webhook)
+        const got = n.received, recv = el('hi-recv');
+        recv.style.display = got ? '' : 'none';
+        if (got) {
+            const rows = [['From', got.from]];
+            if ('title' in got) rows.push(['Title', got.title], ['Message', got.message], ['Priority', got.priority]);
+            Object.entries(got.values || {}).forEach(([k, v]) => rows.push([k, typeof v === 'string' ? v : JSON.stringify(v)]));
+            recv.innerHTML = '<h4>Received</h4><table class="hi-recv">' + rows.filter(([, v]) => v !== '' && v != null)
+                .map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('') + '</table>';
+        }
+        const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        el('hi-sends').innerHTML = sends.map(s => `<tr><td>${esc(s.name || HI_TYPE[s.type] || s.type)}${s.name && HI_TYPE[s.type] && s.name !== HI_TYPE[s.type] ? ` <span class="hi-ty">(${esc(HI_TYPE[s.type])})</span>` : ''}</td>`
+            + `<td class="${s.ok ? 'hi-ok' : 'hi-er'}">${s.ok ? '✓ Delivered' : '✗ Failed' + (s.cause ? ': ' + esc(s.cause) : '')}</td>`
+            + `<td>${esc(s.tries || 1)}</td><td>${esc(clock(s.at || n.time))}</td></tr>`).join('')
+            || '<tr><td colspan="4">Not sent to any destination.</td></tr>';
+        const log = [];
+        sends.forEach(s => (s.log || []).forEach(([t, line]) => log.push([t, `${s.name || HI_TYPE[s.type] || s.type}: ${line}`])));
+        log.sort((a, b) => a[0] - b[0]);
+        el('hi-log').textContent = log.map(([t, line]) => `${clock(t)} ${line}`).join('\n');
+        el('hi-log').style.display = log.length ? '' : 'none';
+        el('hi-modal').classList.add('open');
+        el('hi-close').focus();
+    }
+    const hiShut = () => { el('hi-modal').classList.remove('open'); hiOpen = null; };
+    el('hi-close').onclick = hiShut;
+    el('hi-modal').onclick = e => { if (e.target === el('hi-modal')) hiShut(); };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && hiOpen) hiShut(); });
+    el('hi-keep').onchange = () => { hiOffNote(); markDirty(); };
+    el('hi-clear').onclick = () => { queue({ kind: 'history-clear', name: 'Notification history' }); hiClearLine(); };
+    matchMedia('(max-width: 700px)').addEventListener('change', () => { if (hiData) hiDraw(); });
+
     // Discard changes: back to the last saved settings, on this page.
     // Only with unsaved changes (the button is greyed out otherwise)
     let closing = false;
