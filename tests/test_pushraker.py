@@ -717,6 +717,17 @@ async def test_rate_limit():
           "the others dropped; another notification unaffected",
           errs() == 1 and sum(t.startswith("⚠️ U1 Warning")
                               for t in titles) == 1, titles)
+    # One dropped that came with a picture of its own (an incoming
+    # webhook's): the picture isn't left in the temp folder
+    folder = tempfile.mkdtemp(prefix="pushraker_")
+    picture = os.path.join(folder, "snapshot.jpg")
+    with open(picture, "wb") as f:
+        f.write(b"\xff\xd8picture")
+    await c._send("error", "⚠️ U1 Error: x", "code", snapshot=picture,
+                  snapshot_ready=True)
+    left_behind = os.path.exists(folder)
+    shutil.rmtree(folder, ignore_errors=True)
+    check("...a dropped one's own picture is deleted", not left_behind)
     c._last_sent["error"] -= 301
     await c._send("error", "⚠️ U1 Error: x", "code")
     await asyncio.sleep(0.3)
@@ -912,10 +923,15 @@ async def test_discord_status_card():
     before = len(Payloads.posted)
     custom(contents="{% if 'ASA' not in job.filaments.materials %}"
                     "{% set send = false %}{% endif %}cooled")
-    await c._send("custom_door", "x", "y", key="custom_door")
+    counted = json.dumps(c._sent, sort_keys=True, default=str)
+    was_sent = await c._send("custom_door", "x", "y", key="custom_door")
     await asyncio.sleep(0.2)
     check("{% set send = false %}: the notification isn't sent",
           len(Payloads.posted) == before, Payloads.posted[before:])
+    check("...nor counted as sent (pushraker.<it>.count, fired, last)",
+          was_sent is False
+          and json.dumps(c._sent, sort_keys=True, default=str) == counted,
+          (was_sent, c._sent))
     # The text sent with the card is rendered with event.card, so it can
     # leave out what the card shows; other services get the plain text
     custom(contents="{% if event.card %}carded{% else %}plain{% endif %}")

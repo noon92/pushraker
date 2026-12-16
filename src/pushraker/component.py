@@ -5456,6 +5456,7 @@ class PushNotifications:
                 logging.info("[pushraker] %s: not sent, sent %d s ago "
                              "(at most one every %d min)", key,
                              int(time.time() - last), limit)
+                self._drop_picture(snapshot if snapshot_ready else None)
                 return False
             self._last_sent[key] = time.time()
         # event.time: this moment, even when the sending waits
@@ -5512,6 +5513,11 @@ class PushNotifications:
                 pairs = [(d, t) for d, t in zip(dests, tickets) if d in keep]
                 dests = [d for d, _ in pairs]
                 tickets = [t for _, t in pairs]
+                if not dests:
+                    # {% set send = false %} (or nothing left to send
+                    # to): not sent, so not counted as sent either
+                    self._drop_picture(snapshot if snapshot_ready else None)
+                    return False
             # The image a template set (a spool picture only where the
             # notification draws one)
             if sets.get("image") and IMAGE_SET[sets["image"]] != "spool":
@@ -5556,6 +5562,9 @@ class PushNotifications:
                     shutil.rmtree(os.path.dirname(named), ignore_errors=True)
                 if path and image == "snapshot":
                     shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+                if snapshot_ready and snapshot and snapshot != path:
+                    # Taken ahead, then the template chose another image
+                    self._drop_picture(snapshot)
         finally:
             for t in tickets:
                 await t.gate.done(t.ticket)
@@ -5904,6 +5913,16 @@ class PushNotifications:
             out.extend((f"{u['name']} changes", u["url"])
                        for u in self._update_links if u.get("url"))
         return out
+
+    @staticmethod
+    def _drop_picture(path: Optional[str]) -> None:
+        """A picture taken or saved ahead for a notification that then
+        isn't sent with it: its folder removed (they're only ever in a
+        pushraker_ folder of their own in the temp folder, often the
+        printer's memory)."""
+        folder = os.path.dirname(str(path)) if path else ""
+        if os.path.basename(folder).startswith("pushraker_"):
+            shutil.rmtree(folder, ignore_errors=True)
 
     async def _image(
         self, image: str, filename: str, snapshot: Optional[str],
