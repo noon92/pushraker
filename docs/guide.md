@@ -225,7 +225,7 @@ updates**.
 |---|---|
 | pip, or the one-command installer | **Update to …** on the page. Not while printing. |
 | Bespok3d | In the Bespok3d app. |
-| Docker | The commands shown on the page (the same as [installing](install-standalone.md#docker)). |
+| Docker | The commands shown on the page (the same as [installing](install-standalone.md#with-docker)). |
 | The Snapmaker U1's extended firmware | Comes with the firmware (no check). |
 
 Updating restarts Pushraker. On the printer, its web interface

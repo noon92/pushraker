@@ -1440,6 +1440,108 @@ async def test_scan_strangers():
           "address, no error", list(heard) == ["10.0.0.7"], heard)
 
 
+async def test_tailscale():
+    """Away from home with Tailscale: each printer's 4via6 route and name;
+    advertised through Tailscale's socket (the computer's other routes
+    kept); the UI links set to the names."""
+    print("Tailscale")
+    from pushraker.standalone import host as hostmod, tailscale as ts
+    Request = hostmod.Request
+    from pushraker import extensions as exmod
+    check("4via6: Tailscale's own example (site 7, 10.1.1.0)",
+          ts.via6(7, "10.1.1.0") == "fd7a:115c:a1e0:b1a:0:7:a01:100/128"
+          and ts.via_name(7, "192.168.0.215") == "192-168-0-215-via-7")
+    check("...versions before 1.102.3 not used",
+          ts.version_ok("1.102.3-tabc") and not ts.version_ok("1.98.1"))
+    # A fake tailscaled on a Unix socket
+    prefs = {"AdvertiseRoutes": ["10.9.0.0/24"]}
+    tsapp = web.Application()
+
+    async def status(request):
+        return web.json_response({"Version": "1.102.3", "BackendState":
+                                  "Running", "CurrentTailnet": {
+                                      "Name": "home", "MagicDNSEnabled": True,
+                                      "MagicDNSSuffix": "x.ts.net"}})
+
+    async def get_prefs(request):
+        return web.json_response(prefs)
+
+    async def patch_prefs(request):
+        d = await request.json()
+        if d.get("AdvertiseRoutesSet"):
+            prefs["AdvertiseRoutes"] = d["AdvertiseRoutes"]
+        return web.json_response(prefs)
+    tsapp.router.add_get("/localapi/v0/status", status)
+    tsapp.router.add_get("/localapi/v0/prefs", get_prefs)
+    tsapp.router.add_patch("/localapi/v0/prefs", patch_prefs)
+    fake = FakeMoonraker()
+    msrv = TestServer(fake.app())
+    await msrv.start_server()
+    with tempfile.TemporaryDirectory() as data:
+        sock = os.path.join(data, "ts.sock")
+        runner = web.AppRunner(tsapp)
+        await runner.setup()
+        await web.UnixSite(runner, sock).start()
+        real_sock = ts.SOCKET
+        exmod.REGISTRY.install_dir = None
+        host = hostmod.Host(data)
+        client = TestClient(TestServer(host.app()))
+        await client.start_server()
+        try:
+            st, j = await add_printer(client, address=f"127.0.0.1:{msrv.port}",
+                                      name="TS")
+            pid = j["result"]["id"]
+            ts.SOCKET = os.path.join(data, "none.sock")
+            d = await (await client.get("/api/tailscale")).json()
+            site = d["site"]
+            me = d["printers"][0]
+            check("without Tailscale's socket: the route, name and the "
+                  "command to run", not d["socket"]
+                  and me["via"] == f"127-0-0-1-via-{site}"
+                  and d["command"] == "tailscale set --advertise-routes="
+                  + me["route"], d)
+            r = await client.post("/api/tailscale",
+                                  json={"action": "advertise"})
+            check("...advertise refused", r.status == 409)
+            ts.SOCKET = sock
+            d = await (await client.get("/api/tailscale")).json()
+            check("with it: Tailscale's version and tailnet", d["socket"]
+                  and d["version"] == "1.102.3" and d["magicdns"]
+                  and d["version_ok"] and not d["advertised"], d)
+            d = await (await client.post("/api/tailscale", json={
+                "action": "advertise"})).json()
+            check("advertise: the printer's route added, the computer's "
+                  "own kept", prefs["AdvertiseRoutes"] == ["10.9.0.0/24",
+                                                           me["route"]]
+                  and d["advertised"] == [me["route"]], prefs)
+            d = await (await client.post("/api/tailscale", json={
+                "action": "site", "site": 42})).json()
+            d = await (await client.post("/api/tailscale", json={
+                "action": "advertise"})).json()
+            check("another site number: Pushraker's old route replaced, "
+                  "the computer's own kept",
+                  prefs["AdvertiseRoutes"] == ["10.9.0.0/24",
+                                               ts.via6(42, "127.0.0.1")],
+                  prefs)
+            r = await client.post("/api/tailscale", json={
+                "action": "site", "site": 70000})
+            check("...a site number out of range refused", r.status == 400)
+            p = host.printers[pid]
+            await p.component._ep_config(Request("POST", {
+                "printer_url": "http://127.0.0.1:4408"}))
+            d = await (await client.post("/api/tailscale", json={
+                "action": "links", "ids": [pid]})).json()
+            cfg = await p.component._ep_config(Request("GET", {}))
+            check("Use for the UI link: the Tailscale name, its port kept",
+                  cfg["printer_url"] == "http://127-0-0-1-via-42:4408"
+                  and d["linked"] == ["TS"], cfg["printer_url"])
+        finally:
+            ts.SOCKET = real_sock
+            await client.close()
+            await runner.cleanup()
+    await msrv.close()
+
+
 async def test_diagnostics():
     """About › Download diagnostics: logs (rotated ones too), config
     without secrets, scrubbed, in a zip."""
@@ -1605,5 +1707,6 @@ if __name__ == "__main__":
     asyncio.run(test_port_move())
     asyncio.run(test_diagnostics())
     asyncio.run(test_scan_strangers())
+    asyncio.run(test_tailscale())
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
