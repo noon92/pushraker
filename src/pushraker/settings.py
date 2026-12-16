@@ -362,12 +362,15 @@ RX_NAME = re.compile(r"[\w .()\-]{1,32}")     # \w: letters in any script
 # error: the maker's error page (the fault's own where the printer has
 # one, else its list); spoolman: Spoolman's page (when the printer's
 # Moonraker has one set); custom: a name and an address
-BUTTON_KINDS = ("none", "ui", "camera", "error", "spoolman", "custom")
+BUTTON_KINDS = ("none", "ui", "camera", "error", "spoolman", "custom",
+                "mmu", "auto")
 BUTTON_SLOTS = 3
 # A custom button's name: ntfy's actions are split on , and ;
 RX_BUTTON_NAME = re.compile(r"[\w .()\-&'!/+#]{1,24}")
+# auto (the third's default): the printer's MMU's web panel, else its
+# Spoolman, else nothing; each printer by its own hardware
 DEFAULT_BUTTONS = {"slots": [{"kind": "ui"}, {"kind": "camera"},
-                             {"kind": "none"}],
+                             {"kind": "auto"}],
                    "fault": {"kind": "error"}}
 BUTTON_TITLES = {"ui": "Web UI", "camera": "Live Camera",
                  "error": "Error page", "spoolman": "Spoolman"}
@@ -522,8 +525,12 @@ class Env:
                  time_methods: Optional[List[Dict[str, str]]] = None,
                  time_default: str = "blend",
                  app_urls: Optional[List[Dict[str, str]]] = None,
-                 bridge_url: str = "") -> None:
+                 bridge_url: str = "",
+                 mmu_ui: Optional[List[Dict[str, Any]]] = None) -> None:
         self.cameras = cameras or {}
+        # This printer's MMUs' web panels (their plugins' MMU_UI): [{"name",
+        # "port", "path"}]
+        self.mmu_ui = list(mmu_ui or [])
         self.bridge_url = bridge_url
         self.app_urls = list(app_urls or [])
         self.time_methods = time_methods or []
@@ -2678,9 +2685,45 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env]
         url = spoolman_link(s, env)
         if url:
             return ("spoolman", "Spoolman", url)
+    elif kind == "mmu":
+        url, name = mmu_link(s, env)
+        if url:
+            return ("mmu", name, url)
+    elif kind == "auto":
+        # The MMU's panel, else Spoolman (this printer's own hardware)
+        return button(s, {"kind": "mmu"}, env) or \
+            button(s, {"kind": "spoolman"}, env)
     elif kind == "custom" and b.get("url"):
         return ("custom", b.get("name") or "Link", b["url"])
     return None
+
+
+def mmu_link(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
+    """(url, button name) of this printer's MMU's web panel: on a port of
+    its own (BMCU's 8291), or a path on the printer's web page (multiACE's
+    /multiace/), at the remote access IP or hostname; ("", "") without
+    one."""
+    pu = s.get("printer_url") or ""
+    for ui in getattr(env, "mmu_ui", None) or []:
+        path = str(ui.get("path") or "/")
+        path = path if path.startswith("/") else "/" + path
+        name = str(ui.get("name") or "MMU")
+        if not ui.get("port"):
+            # On the printer's web page
+            if pu and not is_app_url(pu):
+                u = urlparse(pu)
+                return (f"{u.scheme}://{u.netloc}{path}", name)
+            continue
+        host = (s.get("remote_host") or "").strip() or (
+            urlparse(pu).hostname if pu and not is_app_url(pu) else "") \
+            or ""
+        try:
+            port = int(ui.get("port") or 0)
+        except (TypeError, ValueError):
+            port = 0
+        if host and 0 < port < 65536:
+            return (f"http://{_host_in_url(host)}:{port}{path}", name)
+    return "", ""
 
 
 def spoolman_link(s: Dict[str, Any], env: Optional[Env]) -> str:

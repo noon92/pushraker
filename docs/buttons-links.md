@@ -14,6 +14,8 @@ you pick.
 | Live Camera | The printer's live view. On Bambu printers: **Live Camera (bridge)**, Pushraker's [camera bridge](printers/bambu-lab.md#camera-bridge) |
 | MFG error page | The maker's page for the fault's code, or its list of codes. Only for printers that have one (Snapmaker U1, Bambu Lab) |
 | Spoolman | Your Spoolman. Only when the printer's Moonraker has Spoolman set up |
+| MMU | The printer's MMU's web panel (BMCU). Only on a printer with one, and its plugin installed |
+| Automatic | Button 3's default: the MMU's panel, else Spoolman, else none. Each printer by its own hardware |
 | Custom URL | Any address, with the button text you choose |
 
 **Fault:** only on errors, warnings and shutdowns. It comes after your

@@ -2031,6 +2031,10 @@ class PushNotifications:
                           app_urls=list(getattr(self.printer, "app_urls",
                                                 None) or []),
                           bridge_url=self._bridge_url(),
+                          mmu_ui=[dict(m.MMU_UI) for m in getattr(
+                              self.printer, "mmu_mods", []) or []
+                              if isinstance(getattr(m, "MMU_UI", None),
+                                            dict)],
                           rows_missing=self.printer.missing_rows()
                           | self._missing_services(),
                           ntfy_token=ntfy is None or ntfy.apprise_has_token(),
@@ -2355,6 +2359,8 @@ class PushNotifications:
                                                None) or [])
         # Buttons/links: whether the Error page button has a page here
         out["meta"]["error_page"] = bool(self.error_index_url)
+        # This printer's MMU's web panel, for Buttons/links ("" without)
+        out["meta"]["mmu_ui"] = cfgmod.mmu_link(self.settings, self.env)[1]
         # pushraker's live view: whether there is one here, and its address
         # ("" when the pushraker address isn't set yet)
         client = getattr(self.server, "client", None)

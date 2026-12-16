@@ -710,6 +710,7 @@
 <body>
 <div class="container">
 <h1><span>Pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank">Help</a><span id="pr-version"></span></small></h1>
+<div class="up-banner" id="px-banner" role="status" hidden><span id="px-banner-text"></span><button type="button" class="up-banner-x" id="px-banner-x" aria-label="Close">✕</button></div>
 <div class="up-banner" id="up-banner" role="status" hidden><span id="up-banner-text"></span><button type="button" class="up-banner-x" id="up-banner-x" aria-label="Close">✕</button></div>
 <div class="card">
 <div class="pr-loading" id="pr-loading">Loading settings…</div>
@@ -2030,6 +2031,37 @@
     }
     // A newer Pushraker (the last check, automatic or not): a banner at the
     // top, until closed for that version (this browser)
+    // Hardware a plugin is for, on a printer, without the plugin: a banner
+    // that says so and leads to Plugins (closed: for this browser session)
+    async function pxBanner() {
+        const b = el('px-banner');
+        let miss = [];
+        try {
+            if (window.PushrakerHome) {
+                // Standalone: Pushraker's plugins, each with the printers it's for
+                const d = await (await fetch('/api/plugins', { credentials: 'same-origin' })).json();
+                miss = (d.plugins || []).filter(x => !x.installed && !x.third_party && (x.in_use || []).length)
+                    .map(x => ({ name: x.name, where: x.in_use.join(', ') }));
+            } else {
+                const d = await api('/server/pushraker/extensions');
+                miss = (d.extensions || []).filter(x => x.kind === 'plugin' && !x.installed && x.needed)
+                    .map(x => ({ name: x.name, where: (state && state.name) || 'This printer' }));
+            }
+        } catch (e) { miss = []; }
+        const key = miss.map(m => m.name + '@' + m.where).join('|');
+        let closed = '';
+        try { closed = sessionStorage.getItem('pushraker-px-banner') || ''; } catch (e) { /* private window */ }
+        if (!miss.length || closed === key) { b.hidden = true; return; }
+        el('px-banner-text').innerHTML = miss.map(m => `🧩 <b>${esc(m.where)}</b> has hardware the <b>${esc(m.name)}</b> plugin supports, but the plugin isn't installed.`).join('<br>')
+            + ' <a href="#" id="px-banner-go">Install it in Plugins</a>';
+        el('px-banner-go').onclick = e => {
+            e.preventDefault();
+            const t = document.querySelector('.tb-tab[data-tab="hm-plugins"]') || document.querySelector('.tb-tab[data-tab="plugins"]');
+            if (t) { const acc = t.closest('.tb-acc'); if (acc) acc.classList.add('open'); t.click(); }
+        };
+        el('px-banner-x').onclick = () => { b.hidden = true; try { sessionStorage.setItem('pushraker-px-banner', key); } catch (e) { /* private window */ } };
+        b.hidden = false;
+    }
     function upBanner(d) {
         const b = el('up-banner');
         // Closed: until Pushraker next starts (kept by Pushraker, not this
@@ -4052,11 +4084,16 @@
         const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', btMeta.klipper === false ? 'Live Camera (bridge)' : 'Live Camera']];
         if (btMeta.error_page || cur === 'error') o.push(['error', 'MFG error page']);
         if (btMeta.spoolman || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
+        if (btMeta.mmu_ui || cur === 'mmu') o.push(['mmu', btMeta.mmu_ui ? `MMU (${btMeta.mmu_ui})` : 'MMU']);
+        o.push(['auto', `Automatic (${btAutoName() || 'none here'})`]);
         o.push(['custom', 'Custom URL']);
         return o.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     }
+    // Automatic: this printer's MMU's panel, else Spoolman, else nothing
+    function btAutoName() { return btMeta.mmu_ui || (btMeta.spoolman ? 'Spoolman' : ''); }
     function btTitle(b) {
-        return { none: '', ui: btUiName(), camera: 'Live Camera', error: 'Error page', spoolman: 'Spoolman' }[b.kind] ?? (b.name || 'Custom');
+        if (b.kind === 'auto') return btAutoName();
+        return { none: '', ui: btUiName(), camera: 'Live Camera', error: 'Error page', spoolman: 'Spoolman', mmu: btMeta.mmu_ui || 'MMU' }[b.kind] ?? (b.name || 'Custom');
     }
     function btChips() {
         const chip = (b, cls) => `<div class="bt-chip${b.kind === 'none' ? ' bt-none' : ''}${cls || ''}">${esc(btTitle(b)) || '&nbsp;'}</div>`;
@@ -5053,6 +5090,7 @@
         el('nt-ext-gcode').checked = data.external_gcode !== false;
         el('nt-ext-row').onclick = e => { e.preventDefault(); goToRow('macro'); };
         if (!hooksWired) { hooksWired = true; wireHooks(); }
+        pxBanner();
         updateEnabled();
         updateGuides();
         // During a print job: every setting applies live, nothing restarts
