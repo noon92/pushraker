@@ -36,6 +36,7 @@ SOCKET = os.environ.get("PUSHRAKER_TAILSCALE_SOCKET",
 # 4via6: fd7a:115c:a1e0:b1a:0:<site>:<IPv4 as two 16-bit groups>
 VIA_PREFIX = "fd7a:115c:a1e0:b1a:0:"
 SITE_MAX = 65535
+SITE_FIRST = 100    # the lowest one picked at random (any 1+ can be typed)
 # Older versions have a security problem with subnet routes (TS-2026-011)
 MIN_VERSION = (1, 102, 3)
 TIMEOUT = 5

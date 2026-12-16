@@ -1574,6 +1574,9 @@ async def test_tailscale():
             ts.SOCKET = os.path.join(data, "none.sock")
             d = await (await client.get("/api/tailscale")).json()
             site = d["site"]
+            check("the site number: picked at random, 100 to 65535",
+                  100 <= site <= 65535 and host.conf.get("tailscale_site")
+                  == site, site)
             me = d["printers"][0]
             check("without Tailscale's socket: the route, name, Test "
                   "address and the command to run (keeping the computer's "
