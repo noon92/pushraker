@@ -1432,7 +1432,8 @@ class PushNotifications:
                          self._ep_selfupdate),
                         ("updates_check", ["POST"],
                          self._ep_updates_check),
-                        ("history", ["GET", "POST"], self._ep_history)):
+                        ("history", ["GET", "POST"], self._ep_history),
+                        ("universal", ["POST"], self._ep_universal)):
                     try:
                         self.server.register_endpoint(
                             f"{base}/{path}", methods,
@@ -2050,7 +2051,7 @@ class PushNotifications:
         if self.store is None:
             return
         self.env = await self._env()
-        self.settings = self._own_camera(self.store.load())
+        self.settings = self._own_camera(self._universal_in(self.store.load()))
         await self._mainsail_link()
         try:
             err = cfgmod.stored_error(self.settings, self.env)
@@ -2102,13 +2103,50 @@ class PushNotifications:
         if msg:
             logging.info("[pushraker] %s", msg)
 
-    # Standalone: called after this printer's settings are saved (the host
-    # copies Pushraker's own notifications to the other printers)
-    on_saved: Any = None
+    # Standalone: Pushraker's own notifications (errors, updates) are
+    # Pushraker's, not a printer's: the host keeps them (universal() gives
+    # them, None before they're first set) and sets them (set_universal)
+    universal: Any = None
+    set_universal: Any = None
+
+    def _universal_in(self, s: Dict[str, Any]) -> Dict[str, Any]:
+        """The host's Pushraker notifications in place of this printer's
+        own copy (standalone)."""
+        u = self.universal() if self.universal is not None else None
+        if s and u:
+            cfgmod.copy_universal(u, s)
+        return s
+
+    async def _ep_universal(self, web_request: Any) -> Dict[str, Any]:
+        """Pushraker › General's Pushraker notifications (where they go,
+        priority, text): checked, then set for every printer (standalone:
+        by the host) or this one."""
+        assert self.store is not None
+        data = web_request.get_args()
+        rows = data.get("rows") or {}
+        tpls = data.get("templates") or {}
+        if not isinstance(rows, dict) or not isinstance(tpls, dict) or \
+                any(k not in cfgmod.UNIVERSAL_ROWS
+                    for k in list(rows) + list(tpls)):
+            raise self.server.error("Invalid request", 400)
+        try:
+            s = cfgmod.validate({"rows": rows, "templates": tpls},
+                                self.settings, self.env)
+        except cfgmod.ConfigError as e:
+            raise self.server.error(str(e), 400)
+        u = {"rows": {r: s["rows"][r] for r in cfgmod.UNIVERSAL_ROWS
+                      if r in s["rows"]},
+             "templates": {r: (s.get("templates") or {}).get(r)
+                           for r in cfgmod.UNIVERSAL_ROWS}}
+        if self.set_universal is not None:
+            await self.set_universal(u)
+        else:
+            await self.take_universal(u)
+        return {"ok": True}
 
     async def take_universal(self, src: Dict[str, Any]) -> None:
-        """Pushraker's own notifications' settings from another printer's
-        save (standalone): stored and applied here, nothing else changed."""
+        """Pushraker's own notifications' settings (standalone: the
+        host's): stored and applied here, nothing else changed."""
         assert self.store is not None
         s = json.loads(json.dumps(self.settings))
         if not cfgmod.copy_universal(src, s):
@@ -2342,7 +2380,7 @@ class PushNotifications:
                 await self._reload("file changed")
             else:
                 self.env = await self._env()
-                self.settings = self._own_camera(self.store.load())
+                self.settings = self._own_camera(self._universal_in(self.store.load()))
         else:
             self.env = await self._env()
 
@@ -2388,7 +2426,8 @@ class PushNotifications:
         """Validate, look up what the page can't (Telegram chat, Discord
         owner), check the addresses with Apprise, store, apply live."""
         assert self.store is not None
-        s = cfgmod.validate(data, self.settings, self.env)
+        s = self._universal_in(cfgmod.validate(data, self.settings,
+                                               self.env))
         notes: List[str] = []
         if s["enabled"]:
             notes += await self.eventloop.run_in_thread(
@@ -2423,13 +2462,6 @@ class PushNotifications:
         self._apply_options(opts)
         await self._push_hooks()
         await self._mainsail_link()
-        if self.on_saved is not None:
-            # Standalone: Pushraker's own notifications onto the others
-            try:
-                await self.on_saved(s)
-            except Exception as e:
-                logging.info("[pushraker] copying Pushraker's "
-                             "notifications to the other printers: %s", e)
         for v in cfgmod.push_views(s):
             if v["provider"] == "gotify":
                 notes.append(f"{v['dest_name']}: text only (Gotify doesn't "

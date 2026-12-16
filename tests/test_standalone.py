@@ -1441,9 +1441,9 @@ async def test_scan_strangers():
 
 
 async def test_universal_rows():
-    """Pushraker's own notifications (Pushraker › General) are one setting
-    for every printer: a save on one printer copies them to the others,
-    and nothing else."""
+    """Pushraker's own notifications (Pushraker › General) are Pushraker's:
+    kept by the host, applied to every printer, untouched by a printer's
+    save."""
     print("Pushraker's notifications, shared")
     from pushraker.standalone import host as hostmod
     from pushraker import extensions as exmod
@@ -1464,22 +1464,31 @@ async def test_universal_rows():
                                         name="Beta")
             a = host.printers[ja["result"]["id"]].component
             b = host.printers[jb["result"]["id"]].component
-            b_name = b.settings["name"]
-            await a._ep_config(Request("POST", {
-                "name": "Alpha2",
+            await a._ep_universal(Request("POST", {
                 "rows": {"pushraker_error": {"enabled": False,
                                              "priority": "max",
                                              "email": False, "to": []},
                          "pushraker_update": {"enabled": False,
                                               "priority": "low",
-                                              "email": False, "to": []}}}))
-            check("a save on one printer: the others get Pushraker's "
-                  "notifications", b.settings["rows"]["pushraker_error"][
+                                              "email": False, "to": []}},
+                "templates": {}}))
+            check("Pushraker's notifications: kept by Pushraker, every "
+                  "printer has them", b.settings["rows"]["pushraker_error"][
                       "priority"] == "max"
-                  and b.settings["rows"]["pushraker_update"]["priority"]
-                  == "low", b.settings["rows"]["pushraker_error"])
-            check("...and nothing else", b.settings["name"] == b_name,
-                  b.settings["name"])
+                  and a.settings["rows"]["pushraker_update"]["priority"]
+                  == "low" and host.conf["universal"]["rows"][
+                      "pushraker_error"]["priority"] == "max",
+                  b.settings["rows"]["pushraker_error"])
+            await a._ep_config(Request("POST", {
+                "name": "Alpha2",
+                "rows": {"pushraker_error": {"enabled": True,
+                                             "priority": "min",
+                                             "email": False, "to": []}}}))
+            check("...a printer's save can't change them",
+                  a.settings["rows"]["pushraker_error"]["priority"] == "max"
+                  and a.settings["name"] == "Alpha2"
+                  and b.settings["rows"]["pushraker_error"]["priority"]
+                  == "max", a.settings["rows"]["pushraker_error"])
         finally:
             await client.close()
     await ma.close()
@@ -1578,10 +1587,17 @@ async def test_tailscale():
                   100 <= site <= 65535 and host.conf.get("tailscale_site")
                   == site, site)
             me = d["printers"][0]
+            check("a printer on this computer itself (127.0.0.1): no "
+                  "route, and why", not me["route"]
+                  and "this computer itself" in me["error"], me)
+            # As if on the network (the fake printer is on this computer)
+            host.printers[pid].conf["url"] = f"http://192.168.77.5:{msrv.port}"
+            d = await (await client.get("/api/tailscale")).json()
+            me = d["printers"][0]
             check("without Tailscale's socket: the route, name, Test "
                   "address and the command to run (keeping the computer's "
                   "routes)", not d["socket"] and me["on"]
-                  and me["via"] == f"127-0-0-1-via-{site}"
+                  and me["via"] == f"192-168-77-5-via-{site}"
                   and d["command"].startswith(f'ROUTES="{me["route"]}"\n')
                   and "tailscale debug prefs" in d["command"]
                   and ts.site_prefix(site) in d["command"], d)
@@ -1612,19 +1628,23 @@ async def test_tailscale():
             check("another site number: Pushraker's old route replaced, "
                   "the computer's own kept",
                   prefs["AdvertiseRoutes"] == ["10.9.0.0/24",
-                                               ts.via6(42, "127.0.0.1")],
+                                               ts.via6(42, "192.168.77.5")],
                   prefs)
+            check("...the command drops the earlier site's routes too",
+                  ts.site_prefix(site) in d["command"]
+                  and ts.site_prefix(42) in d["command"], d["command"])
             r = await client.post("/api/tailscale", json={
                 "action": "site", "site": 70000})
             check("...a site number out of range refused", r.status == 400)
             p = host.printers[pid]
             await p.component._ep_config(Request("POST", {
-                "printer_url": "http://127.0.0.1:4408"}))
+                "remote_host": "192.168.77.5",
+                "printer_url": "http://192.168.77.5:4408"}))
             d = await (await client.post("/api/tailscale", json={
                 "action": "links", "ids": [pid]})).json()
             cfg = await p.component._ep_config(Request("GET", {}))
             check("Use for the UI link: the Tailscale name, its port kept",
-                  cfg["printer_url"] == "http://127-0-0-1-via-42:4408"
+                  cfg["printer_url"] == "http://192-168-77-5-via-42:4408"
                   and d["linked"] == ["TS"], cfg["printer_url"])
             d = await (await client.get("/api/tailscale")).json()
             check("...Test tries the UI link's port first",
