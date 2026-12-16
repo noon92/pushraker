@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import logging
 import re
 import shutil
 import socket
@@ -622,6 +623,19 @@ class Creality(Printer):
         code = self.model_code()
         return MODEL_CODES.get(code or "", self.model_name)
 
+log = logging.getLogger(__name__)
+
+def h264_receivable(sdp: str) -> str:
+    """The printer's answer with its H264 profile as one aiortc offers.
+    aiortc 1.15 and newer accept an answer only when its H264 profile is
+    one aiortc lists itself (constrained baseline); Creality's live page
+    answers with the profile it streams. Pushraker only receives, and its
+    decoder (FFmpeg) takes any profile, so the answer's is set to the one
+    offered."""
+    return re.sub(r"(a=fmtp:\d+ [^\r\n]*profile-level-id=)[0-9A-Fa-f]{6}",
+                  r"\g<1>42e01f", sdp)
+
+
 async def webrtc_frame(host: str, port: Optional[int] = None,
                        quality: int = 85) -> bytes:
     """One JPEG from Creality's WebRTC live view at host:port: the offer
@@ -669,8 +683,12 @@ async def webrtc_frame(host: str, port: Optional[int] = None,
             await loop.run_in_executor(lowprio.POOL, post)))
         if res.get("type") != "answer":
             raise RuntimeError("no answer from the live page")
+        answer = str(res.get("sdp") or "")
+        log.debug("[pushraker] live page's answer: %s", " | ".join(
+            line for line in answer.splitlines()
+            if line.startswith(("m=video", "a=rtpmap", "a=fmtp"))))
         await pc.setRemoteDescription(RTCSessionDescription(
-            sdp=res["sdp"], type="answer"))
+            sdp=h264_receivable(answer), type="answer"))
         frame = await got
         img = frame.to_image()
         buf = io.BytesIO()

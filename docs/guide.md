@@ -19,7 +19,7 @@ Nothing is sent until you set up Pushraker.
 
 The tabs:
 
-- **Pushraker:** General (backup and reset), Printers (standalone
+- **Pushraker:** General (backup, notification history, reset), Printers (standalone
   only), Plugins, About.
 - **Destinations:** one tab each.
 - **Your printer:** General, [Buttons/links](buttons-links.md), Stock
@@ -165,14 +165,21 @@ See [Plugins › HelixScreen](plugins.md#helixscreen).
 Each printer's last tab: the notifications it sent, newest first, 9 to a
 page (6 on a phone), Send Test included.
 
-- **Keep:** Off, 9, 27 (the default), 54 or 99, with the space they take
-  beside it. Saved with **Save & Apply**.
 - Click one: the notification as each destination got it, and **Sent
   to**: each destination's result, attempts and time, and every attempt.
 - From G-code or an incoming webhook: what Pushraker received, and from
   where.
 - ⚠️ on a notification: a destination didn't get it.
-- **Clear history** deletes them all, with **Save & Apply**.
+- **Clear history** on the tab deletes that printer's, at once, after a
+  5-second countdown.
+
+**Pushraker › General › Notification history:**
+
+- **Keep:** Off, 9, 27 (the default), 54 or 99 per printer, with the
+  space every printer's together takes beside it. Saved with **Save &
+  Apply**.
+- **Clear history** deletes every printer's, at once, after a 5-second
+  countdown.
 - Kept on the printer (standalone: on Pushraker's computer). Never sent
   anywhere. With history off, Pushraker's log still records when each
   notification was sent and to where, not what it said.

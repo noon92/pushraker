@@ -1276,8 +1276,10 @@ class PushNotifications:
         # On the printer, its first launch's Printer screen: the harness
         # chosen there ("" detects it) and that it was shown
         self._harness_path = os.path.join(data_path, "pushraker", "harness")
-        # Notification history (pushraker.history): its keep set with
-        # the settings
+        # Notification history (pushraker.history); how many are kept is
+        # Pushraker's (standalone: the host reads it)
+        if self._on_printer:
+            histmod.load_keep(os.path.join(data_path, "pushraker"))
         self.history = histmod.History(
             os.path.join(data_path, "pushraker", "history"))
         self._pf_job: Optional[Dict[str, Any]] = None
@@ -1671,10 +1673,6 @@ class PushNotifications:
         # Upcoming pause: this many layers before a pause in the file
         self.upcoming_layers: int = int(num("upcoming_pause_layers", 3,
                                             1, 10))
-        # Notification history: how many kept (history.KEEP_CHOICES)
-        keep = int(num("history_keep", histmod.KEEP_DEFAULT, 0, 99))
-        if self.history.keep != keep:
-            self.history.set_keep(keep)
         # Status report: every this many minutes of print time
         self.report_interval: float = num("report_interval", 30., 1., 720.)
         self.web_ui_url: str = get("web_ui_url", "")
@@ -3162,10 +3160,13 @@ class PushNotifications:
         return {"agreed": os.path.exists(self._agree_path)}
 
     async def _ep_history(self, web_request: Any) -> Dict[str, Any]:
-        """Notification history (pushraker.history): GET the notifications
-        kept, newest first, with how many are kept and the space they
-        take; POST action=picture (id, name): one of a notification's
-        pictures, as a data URL; action=clear: all of them deleted."""
+        """Notification history (pushraker.history): GET this printer's
+        notifications, newest first, the space they take, how many are
+        kept and every printer's together (totals); POST action=picture
+        (id, name): one of a notification's pictures, as a data URL;
+        action=clear: this printer's deleted (all: every printer's), at
+        once; action=keep (keep): how many every printer keeps (Pushraker
+        › General's Save & Apply)."""
         h = self.history
         if web_request.get_action() == "POST":
             args = web_request.get_args()
@@ -3184,12 +3185,25 @@ class PushNotifications:
                 return {"image": f"data:image/{mime};base64,"
                         + await self.eventloop.run_in_thread(read)}
             if action == "clear":
-                await self.eventloop.run_in_thread(h.clear)
+                await self.eventloop.run_in_thread(
+                    histmod.clear_all if cfgmod.truthy(args.get("all"))
+                    else h.clear)
+            elif action == "keep":
+                try:
+                    n = int(args.get("keep"))
+                    await self.eventloop.run_in_thread(histmod.set_keep_all,
+                                                       n)
+                except (TypeError, ValueError) as e:
+                    raise self.server.error(
+                        str(e) if isinstance(e, ValueError) and "Keep" in
+                        str(e) else "Keep 0, 9, 27, 54 or 99", 400)
             else:
                 raise self.server.error("Invalid request", 400)
         entries = await self.eventloop.run_in_thread(h.entries)
         size = await self.eventloop.run_in_thread(h.size)
-        return {"keep": h.keep, "size": size, "entries": entries}
+        totals = await self.eventloop.run_in_thread(histmod.totals)
+        return {"keep": h.keep, "size": size, "entries": entries,
+                "totals": totals}
 
     async def _ep_logging(self, web_request: Any) -> Dict[str, Any]:
         """Pushraker › About › Debug logging: GET the state; POST
@@ -3207,6 +3221,9 @@ class PushNotifications:
         assert self.store is not None
         data = dict(web_request.get_args())
         data["enabled"] = True
+        # The time-left method doesn't matter to a test, and one page's
+        # (another printer's) may not be this printer's
+        data.pop("time_left", None)
         # One destination (its tab's Send Test), on or off; else every one
         # that's on
         only = str(data.pop("dest", "") or "")
@@ -3294,8 +3311,15 @@ class PushNotifications:
                     body = with_camera_error(body, path)
                     problem = path
         elif s["camera"]:
-            lines.append(f'No webcam named "{s["camera"]}" in Moonraker; '
-                         "sending without an image")
+            # Why there's no picture, in the console and the text: not
+            # reaching the printer at all, or no camera of that name
+            conn = getattr(getattr(self.server, "client", None),
+                           "connected", None)
+            why = "not connected to printer" if conn is not None and \
+                not conn.is_set() else f'no camera named "{s["camera"]}"'
+            problem = SnapshotProblem("", why)
+            lines.append(CAMERA_ERROR.format(why=why))
+            body = with_camera_error(body, problem)
         failed = 0
         t0 = time.monotonic()
         hist = self.history.start("test", "test", "Send Test", title, body,

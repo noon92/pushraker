@@ -570,16 +570,38 @@ async def test_history():
     check("the newest 9 kept, newest first", len(ids) == 9
           and ids == sorted(ids, reverse=True)
           and e["id"] not in ids, ids)
-    c._apply_options({"history_keep": "0"})
-    check("off: none kept", not c.history.entries() and not c.history.on)
+    other = hm.History(tempfile.mkdtemp(dir=WORK))      # another printer
+    keep_dir = tempfile.mkdtemp(dir=WORK)
+    hm.load_keep(keep_dir)
+    got = await c._ep_history(WebRequest("POST", {"action": "keep",
+                                                  "keep": 0}))
+    check("Keep (Pushraker's, every printer's) off: none kept, saved",
+          not c.history.entries() and not c.history.on and not other.on
+          and open(os.path.join(keep_dir, "history_keep")).read().strip()
+          == "0", got.get("keep"))
     await c._send("complete", "not kept", "x")
     await asyncio.sleep(0.3)
     check("...and none stored", not c.history.entries())
-    c._apply_options({"history_keep": "27"})
+    try:
+        await c._ep_history(WebRequest("POST", {"action": "keep",
+                                                "keep": 30}))
+        check("...a number not offered: refused", False)
+    except server.error:
+        check("...a number not offered: refused", True)
+    await c._ep_history(WebRequest("POST", {"action": "keep", "keep": 27}))
     await c._send("complete", "kept", "x")
     await asyncio.sleep(0.3)
+    got = await c._ep_history(WebRequest("GET", {}))
+    check("every printer's together (Pushraker › General)",
+          got["totals"]["count"] >= 1 and got["totals"]["size"] >= got["size"],
+          got["totals"])
     await c._ep_history(WebRequest("POST", {"action": "clear"}))
-    check("Clear history: all gone", not c.history.entries())
+    check("Clear history: this printer's gone", not c.history.entries())
+    e2 = other.start("complete", "complete", "x", "t", "b", [])
+    other.finish(e2)
+    await c._ep_history(WebRequest("POST", {"action": "clear", "all": True}))
+    check("...Clear history for every printer: theirs too",
+          not other.entries())
     got = c._hist_received("macro_high", {
         "title": "Spaghetti", "message": "Box Riser", "priority": "high",
         "source": "Obico", "webhook": True})

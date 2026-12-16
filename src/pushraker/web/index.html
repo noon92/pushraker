@@ -1089,13 +1089,9 @@
     <div class="tb-panel" data-panel="history" role="tabpanel">
         <div class="nt-section">Notification history <button type="button" class="nt-i pr-info" data-info="The last notifications this printer sent, newest first, with what each destination got and how its send went. Kept with Pushraker's settings; never sent anywhere." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">Guide</a></div>
         <div class="hi-top">
-            <label for="hi-keep">Keep</label>
-            <select class="nt-input" id="hi-keep"><option value="0">Off</option><option value="9">9</option><option value="27">27</option><option value="54">54</option><option value="99">99</option></select>
             <span class="hi-size" id="hi-size"></span>
             <button type="button" class="btn btn-secondary" id="hi-clear">Clear history</button>
-            <span id="hi-clear-q"></span>
         </div>
-        <div class="hi-off" id="hi-off" style="display:none">Pushraker's log still records when each notification was sent and to where, not what it said.</div>
         <div class="hi-grid" id="hi-grid"></div>
         <div class="hi-pages" id="hi-pages"></div>
     </div>
@@ -1115,6 +1111,14 @@
             <input type="file" id="bk-file" accept=".json,application/json" style="display:none">
             <span class="bk-status" id="bk-status"></span>
         </div>
+        <div class="nt-section" style="margin-top:24px">Notification history <button type="button" class="nt-i pr-info" data-info="How many notifications each printer keeps in its Notification history tab, with their pictures. Off: none kept." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">Guide</a></div>
+        <div class="hi-top">
+            <label for="hk-keep">Keep</label>
+            <select class="nt-input" id="hk-keep"><option value="0">Off</option><option value="9">9</option><option value="27">27</option><option value="54">54</option><option value="99">99</option></select>
+            <span class="hi-size" id="hk-size"></span>
+            <button type="button" class="btn btn-secondary" id="hk-clear">Clear history</button>
+        </div>
+        <div class="hi-off" id="hi-off" style="display:none">Pushraker's log still records when each notification was sent and to where, not what it said.</div>
         <div class="nt-section" style="margin-top:24px">Reset</div>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="rs-open">Reset…</button><span class="bk-status" id="rs-status"></span></div>
     </div>
@@ -1633,7 +1637,6 @@
         for (const q of todo) {
             try {
                 if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
-                else if (q.kind === 'history-clear') { await call('/server/pushraker/history', { action: 'clear' }); say('Notification history cleared'); }
                 else if (q.kind === 'plugin') {
                     const d = await call('/server/pushraker/extensions', q.action === 'repo' ? { action: 'repo', url: q.id }
                         : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data } : { action: q.action, id: q.id });
@@ -4717,8 +4720,6 @@
             : hn.generic ? (hn.id === 'bambu' ? 'Generic Bambu Lab connector' : 'Generic Moonraker connector')
             : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
         el('ab-ver').textContent = data.meta.version || '';
-        el('hi-keep').value = String(data.history_keep ?? 27);
-        hiOffNote();
         hiData = null;
         if (document.querySelector('.tb-tab.on[data-tab="history"]')) hiLoad();
         // Hardware here whose plugin isn't installed: a line above the
@@ -5018,7 +5019,6 @@
             driver_temp: el('nt-driver-hot') ? parseInt(el('nt-driver-hot').value, 10) || 105 : state.driver_temp,
             bed_cool_temp: el('nt-bed-cool') ? parseInt(el('nt-bed-cool').value, 10) || 40 : state.bed_cool_temp,
             reconnect_minutes: el('nt-reconnect') ? parseInt(el('nt-reconnect').value, 10) || 10 : state.reconnect_minutes,
-            history_keep: parseInt(el('hi-keep').value, 10),
             dryer_humidity: el('nt-dryer-humidity') ? parseInt(el('nt-dryer-humidity').value, 10) || 40 : state.dryer_humidity,
             upcoming_pause_layers: el('nt-upcoming-layers') ? parseInt(el('nt-upcoming-layers').value, 10) || 3 : state.upcoming_pause_layers,
             report_interval: el('nt-report-interval') ? parseInt(el('nt-report-interval').value, 10) || 30 : state.report_interval,
@@ -5364,7 +5364,7 @@
 
     async function save() {
         showError('');
-        const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged();
+        const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged();
         let payload;
         // Pushraker's own changes (standalone: printers, plugins, port,
         // password), this printer's, and every other printer's kept
@@ -5404,13 +5404,13 @@
             if (gone.has(id) || ctxs[id] || JSON.stringify(o.page) === o.saved) continue;
             jobs.push({ id, payload: Object.assign({}, o.page, { destinations: payload.destinations }), queued: [] });
         }
-        if (!home && !jobs.length && !dbg && !upa && !pf) { el('pr-status').textContent = 'Nothing to save'; return; }
+        if (!home && !jobs.length && !dbg && !upa && !pf && !hk) { el('pr-status').textContent = 'Nothing to save'; return; }
         if (home && !await H.ready(showError)) return;
         // Setting up the printer: the macros question before anything runs
         const setup = pf && !!(pfView && pfView.needed);
         const pd = (pfView && pfView.detected) || {};
         const wantMacros = setup ? await pfAskMacros(el('nt-name').value.trim() || pd.name || pd.model || 'This printer') : false;
-        const many = jobs.length > 1 || home || ((dbg || upa || (pf && !setup)) && jobs.length > 0);
+        const many = jobs.length > 1 || home || ((dbg || upa || hk || (pf && !setup)) && jobs.length > 0);
         busy(true, 'Saving…');
         runStart('Save & Apply', 'Saving...');
         const lines = [];
@@ -5521,6 +5521,12 @@
                 upAuto(await upCall({ action: 'auto', on: el('up-auto').checked }));
                 lines.push(`Check for updates automatically ${upAutoSaved ? 'on' : 'off'}.`);
             } catch (e) { ok = false; lines.push(`!! Check for updates automatically: ${e.message}`); }
+        }
+        if (hk) {
+            try {
+                hkShow(await api('/server/pushraker/history', 'POST', { action: 'keep', keep: parseInt(el('hk-keep').value, 10) }), true);
+                lines.push(`Notification history: ${hkSaved ? 'keep ' + hkSaved : 'off'}.`);
+            } catch (e) { ok = false; lines.push(`!! Notification history: ${e.message}`); }
         }
         if (dbg) {
             try {
@@ -6365,8 +6371,21 @@
         return [...(n.sends || [])].sort((a, b) => HI_ORDER.indexOf(a.type) - HI_ORDER.indexOf(b.type));
     }
     function hiOffNote() {
-        el('hi-off').style.display = el('hi-keep').value === '0' ? '' : 'none';
+        el('hi-off').style.display = el('hk-keep').value === '0' ? '' : 'none';
     }
+    // Pushraker › General: how many every printer keeps (with Save &
+    // Apply), every printer's together, and Clear history for all
+    var hkSaved = null;
+    function hkChanged() { return hkSaved !== null && parseInt(el('hk-keep').value, 10) !== hkSaved; }
+    function hkShow(d, saved) {
+        if (saved || hkSaved === null || !hkChanged()) el('hk-keep').value = String(d.keep);
+        hkSaved = d.keep;
+        hiOffNote();
+        const t = d.totals || { count: 0, size: 0 };
+        el('hk-size').textContent = !t.count ? '' : `Currently ${t.count} notification${t.count === 1 ? '' : 's'} in ${hiMB(t.size)}`;
+        el('hk-clear').style.display = t.count ? '' : 'none';
+    }
+    const hkLoad = () => api('/server/pushraker/history').then(d => hkShow(d)).catch(() => { /* older */ });
     async function hiPic(id, name) {
         const k = id + '/' + name;
         if (!(k in hiPics)) {
@@ -6376,38 +6395,24 @@
         return hiPics[k];
     }
     function hiSizeLine() {
-        if (!hiData) { el('hi-size').textContent = ''; return; }
-        const n = hiData.entries.length, keep = hiData.keep;
-        el('hi-size').textContent = !keep && !n ? '' : n >= keep && keep
-            ? `Currently ${hiMB(hiData.size)}`
-            : `Currently ${n} notification${n === 1 ? '' : 's'} in ${hiMB(hiData.size)}`;
-    }
-    function hiClearLine() {
-        const q = queued.find(x => x.kind === 'history-clear');
-        el('hi-clear').style.display = q || !hiData || !hiData.entries.length ? 'none' : '';
-        const box = el('hi-clear-q');
-        box.textContent = '';
-        if (q) {
-            const tag = document.createElement('span');
-            tag.className = 'q-tag';
-            tag.textContent = 'Cleared when you save';
-            box.append(tag, undoBtn(() => { unqueue(q); hiClearLine(); }));
-        }
+        const n = hiData ? hiData.entries.length : 0;
+        el('hi-size').textContent = !n ? '' : `${n} notification${n === 1 ? '' : 's'}, ${hiMB(hiData.size)}`;
+        el('hi-clear').style.display = n ? '' : 'none';
     }
     async function hiLoad() {
         try { hiData = await api('/server/pushraker/history'); }
         catch (e) { el('hi-grid').innerHTML = `<div class="hi-empty">Couldn't load the history: ${esc(e.message)}</div>`; return; }
+        hkShow(hiData);
         hiDraw();
     }
     function hiDraw() {
         hiSizeLine();
-        hiClearLine();
         const list = (hiData && hiData.entries) || [];
         const per = hiPer(), pages = Math.max(1, Math.ceil(list.length / per));
         hiPage = Math.min(hiPage, pages - 1);
         const grid = el('hi-grid');
         if (!list.length) {
-            grid.innerHTML = `<div class="hi-empty">${el('hi-keep').value === '0' ? 'Notification history is off.' : 'Nothing sent yet.'}</div>`;
+            grid.innerHTML = `<div class="hi-empty">${hkSaved === 0 ? 'Notification history is off (Pushraker › General).' : 'Nothing sent yet.'}</div>`;
             el('hi-pages').innerHTML = '';
             return;
         }
@@ -6498,8 +6503,22 @@
     el('hi-close').onclick = hiShut;
     el('hi-modal').onclick = e => { if (e.target === el('hi-modal')) hiShut(); };
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && hiOpen) hiShut(); });
-    el('hi-keep').onchange = () => { hiOffNote(); markDirty(); };
-    el('hi-clear').onclick = () => { queue({ kind: 'history-clear', name: 'Notification history' }); hiClearLine(); };
+    el('hk-keep').onchange = () => { hiOffNote(); markDirty(); };
+    // Clearing happens at once, after the 5-second countdown: there's no
+    // undoing it
+    async function hiClear(all) {
+        const who = all ? 'every printer' : (state && state.name) || 'this printer';
+        if (!await confirmDanger(`⚠️ Clear the notification history of ${who}?`,
+            'Its notifications and their pictures are deleted. This can\'t be undone.', 'Clear history')) return;
+        try {
+            const d = await api('/server/pushraker/history', 'POST', { action: 'clear', all });
+            hkShow(d);
+            if (!all || hiData) { hiData = d; hiDraw(); }
+        } catch (e) { showError(`Notification history: ${e.message}`); }
+    }
+    el('hi-clear').onclick = () => hiClear(false);
+    el('hk-clear').onclick = () => hiClear(true);
+    hkLoad();
     matchMedia('(max-width: 700px)').addEventListener('change', () => { if (hiData) hiDraw(); });
 
     // Discard changes: back to the last saved settings, on this page.
@@ -6510,7 +6529,7 @@
     function dirtyPrinters() {
         if (!state) return [];
         const page = collect(false), out = [];
-        if ((window.PushrakerHome && window.PushrakerHome.anyChange()) || dbgChanged() || upAutoChanged() || pfChanged()) out.push('pushraker');
+        if ((window.PushrakerHome && window.PushrakerHome.anyChange()) || dbgChanged() || upAutoChanged() || hkChanged() || pfChanged()) out.push('pushraker');
         if (queued.length > 0 || JSON.stringify(page) !== saved) out.push(window.PUSHRAKER_PRINTER || '');
         for (const [id, c] of Object.entries(ctxs)) {
             if (c.queued.length || JSON.stringify(Object.assign({}, c.page, { destinations: page.destinations })) !== c.saved) out.push(id);
@@ -6569,6 +6588,7 @@
         if (window.PushrakerHome) window.PushrakerHome.discard();
         if (dbgSaved !== null) el('ab-debug').checked = dbgSaved;
         if (upAutoSaved !== null) el('up-auto').checked = upAutoSaved;
+        if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); hiOffNote(); }
         if (pfSaved !== null) el('pf-harness').value = pfSaved;
         render(savedState || state);
         if (pfView && pfView.needed) el('pf-name').value = el('nt-name').value;
