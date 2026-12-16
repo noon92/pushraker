@@ -289,7 +289,7 @@ DragonBreath, or Snapmaker's own chamber wait.
   faults. Set them on [Buttons/links](buttons-links.md).
 - **Retries:** five attempts, the last a minute after the first:
   [Sending and retries](#sending-and-retries).
-- **Long messages** are split to fit the service, never mid-toolhead.
+- **Long messages** are split to fit the destination, never mid-toolhead.
 
 ## Sending and retries
 

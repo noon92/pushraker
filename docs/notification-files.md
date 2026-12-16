@@ -60,6 +60,7 @@ notification file as well as a backup.
 | `camera` | a camera name on the printer; `""`: the default camera. One the printer doesn't have is ignored | `""` |
 | `remaining` | `true` / `false`: the spool picture shows what's left (with `graphic`) | `true` |
 | `card` | `true` / `false`: the status card on Discord and in email | `true` |
+| `limit` | at most one every N minutes: `0` (no limit), `1`, `2`, `3`, `5`, `10`, `20`, `30`, `60` | `0` |
 | *the row's own settings* | see below | |
 
 | `id` | Notification | Its own settings |
@@ -79,6 +80,7 @@ notification file as well as a backup.
 | `macro` | Incoming (external) notifications | |
 | `calibration` | Manual calibrations | |
 | `filament_change` | Filament loaded / unloaded | `filament_change_events`: `"loaded,unloaded"`, `"loaded"` or `"unloaded"` |
+| `mmu_change` | Filament change started / complete | |
 | `filament_short` | Not enough filament | `filament_unknown`: `true` / `false` (warn about spools at 0 g) |
 | `filament_low` | Spool running low | `filament_low_percent`: 0 to 90; `filament_low_grams`: 0 to 5000 |
 | `spool_switch` | Switched to backup spool | |
@@ -97,6 +99,8 @@ notification file as well as a backup.
 | `driver_hot` | Driver running hot | `driver_temp`: 40 to 150 °C |
 | `printer_on` | Printer on | |
 | `klipper_restart` | Firmware restarted | |
+| `reconnected` | Connection lost / restored | `reconnect_minutes`: 1 to 1440 |
+| `pushraker_error` | Pushraker errors (its text can't be changed) | |
 | `pushraker_update` | Pushraker updates | |
 | `updates` | Software updates | `update_times`: `"09:00"` or times like `"09:00, 21:00"`; `update_days`: `daily`, `weekdays`, `weekends` or days like `"mon, thu"`; `update_notify`: `changes` or `always`; `update_ignore`: update manager entries left out, like `"system, mainsail"` |
 
@@ -112,6 +116,7 @@ Which of these a printer can send: [values by printer](values-by-printer.md).
 | `title`, `contents` | Jinja templates | `🔔 {{ machine.name }} {{ event.name }}`, `""` |
 | `image` | `none`, `render`, `camera` | `camera` |
 | `camera` | as above | `""` |
+| `card`, `limit` | as above | `true`, `0` |
 | `repeat` | `change` (each time; at most once a minute, at an event once in 10 s), `job` (once per print job), `job_pause` (once per print job, again after a pause), `minutes` | `change` |
 | `repeat_minutes` | 1 to 1440, with `minutes` | `10` |
 
@@ -229,7 +234,7 @@ lists the materials the print really uses, from the file on any printer;
 Paste this into any AI assistant. It asks what you want next:
 
 ```text
-pushraker sends 3D printer notifications from Klipper and Moonraker. Help me create one importable notification JSON file.
+Pushraker sends 3D printer notifications from Klipper and Moonraker. Help me create one importable notification JSON file.
 
 First read these, and use only the keys and values listed there. Never invent names.
 https://raw.githubusercontent.com/noon92/pushraker/main/docs/notification-files.md
