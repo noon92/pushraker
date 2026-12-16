@@ -20,9 +20,11 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from pushraker import mmu
 
 MMU_TYPE = "ace"
-# Its web panel: paxx's extended firmware serves it on the printer's web
-# page at /multiace/ (the MMU button in Buttons/links)
-MMU_UI = {"name": "multiACE", "path": "/multiace/"}
+# Its web panel, for the MMU button in Buttons/links: where it answers,
+# tried in order (paxx's extended firmware serves it on the printer's web
+# page at /multiace/; multiACE's own server is on port 7126)
+MMU_UI = [{"name": "multiACE", "path": "/multiace/"},
+          {"name": "multiACE", "port": 7126, "path": "/"}]
 OBJECT = "ace"
 
 

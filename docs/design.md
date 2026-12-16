@@ -133,7 +133,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   accordion head's rounded ends, as far from the name as a printer's (so
   a destination's is indented, where an open tab's blue line would be).
   A printer (standalone): green
-  connected, red not (its tooltip says why). A destination: red, not set
+  connected, yellow connected with its notifications disabled (17 Dec),
+  red not connected (its tooltip says why). "<printer>: notifications are
+  disabled" above Save & Apply shows only on that printer's own tabs. A destination: red, not set
   up; otherwise one stretch for each printer, in name order from the
   top: green, some notification of it goes there; amber, none does.
 - **Which notifications go where** (decided 13 Dec): each notification
