@@ -470,9 +470,24 @@ class Host:
         # plugin), kept in its records here
         p.component.on_added = lambda what, on, pp=p: self.record_added(
             pp, what, on)
+        p.component.on_saved = lambda s, pp=p: self.share_universal(pp, s)
         self.printers[p.id] = p
         p.start()
         return p
+
+    async def share_universal(self, src: "Printer", s: Dict[str, Any]
+                              ) -> None:
+        """Pushraker's own notifications (Pushraker › General) are set once
+        for every printer: one printer's save copies them to the others."""
+        for p in list(self.printers.values()):
+            comp = getattr(p, "component", None)
+            if p is src or comp is None or comp.store is None:
+                continue
+            try:
+                await comp.take_universal(s)
+            except Exception as e:
+                log.info("[pushraker] %s: Pushraker's notifications not "
+                         "copied: %s", p.display_name(), e)
 
     async def ensure_connector(self, say: Any = None,
                                name: str = CONNECTOR) -> None:

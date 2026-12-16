@@ -1126,6 +1126,17 @@
             <button type="button" class="btn btn-secondary" id="hk-clear">Clear history</button>
         </div>
         <div class="hi-off" id="hi-off" style="display:none">Pushraker's log still records when each notification was sent and to where, not what it said.</div>
+        <div id="nt-pnotes">
+        <div class="nt-section" style="margin-top:24px">Pushraker notifications <button type="button" class="nt-i pr-info" data-info="Pushraker's own notifications: its errors and its updates. The same for every printer." aria-label="About">?</button></div>
+        <div class="nt-table-wrap">
+            <table class="nt-table">
+                <thead>
+                    <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push nt-st-h">Send to</th></tr>
+                </thead>
+                <tbody id="nt-prows"></tbody>
+            </table>
+        </div>
+        </div>
         <div class="nt-section" style="margin-top:24px">Reset</div>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="rs-open">Reset…</button><span class="bk-status" id="rs-status"></span></div>
     </div>
@@ -1720,7 +1731,7 @@
     function renderRows() {
         let group = null;
         if (flBox.parentNode) flBox.remove();    // kept across re-renders
-        el('nt-rows').innerHTML = state.meta.rows.map(meta => {
+        const rowHtml = meta => {
             const row = state.rows[meta.id];
             let html = '';
             // Rows this printer can't produce and that are off (one turned
@@ -1804,7 +1815,15 @@
                 <td class="nt-data"><span class="nt-dim">${editButton(meta.id)}</span></td>
                 <td class="nt-c nt-col-push" data-st="${meta.id}"></td>
             </tr>`;
-        }).join('');
+        };
+        // Pushraker's own notifications: in Pushraker › General (the same
+        // for every printer), the rest here
+        el('nt-rows').innerHTML = state.meta.rows.filter(m => !UNIVERSAL_ROWS.includes(m.id)).map(rowHtml).join('');
+        group = 'pushraker';
+        el('nt-prows').innerHTML = state.meta.rows.filter(m => UNIVERSAL_ROWS.includes(m.id)).map(rowHtml).join('');
+        el('nt-pnotes').style.display = el('nt-prows').children.length ? '' : 'none';
+        stFill(el('nt-prows'));
+        wireTips(el('nt-prows'));
         stFill(el('nt-rows'));
         // "once per object": what it needs, next to it
         el('nt-rows').querySelectorAll('[data-needs]').forEach(n => {
@@ -1930,13 +1949,17 @@
         const mark = isEdited(key) ? '<span class="nt-ast red">*</span>' : '';
         return `${label ? ` <span class="nt-dim">${esc(label)}:</span>` : ''}<button type="button" class="btn btn-secondary ${mini ? 'nt-mini' : 'nt-data-btn'}" data-tpl="${key}">Edit${mark}</button>`;
     }
+    // The stock rows: Stock notifications' table and Pushraker › General's
+    const UNIVERSAL_ROWS = ['pushraker_error', 'pushraker_update'];
+    const rowQ = sel => [...el('nt-rows').querySelectorAll(sel), ...el('nt-prows').querySelectorAll(sel)];
+    const rowTr = id => el('nt-rows').querySelector(`tr[data-row="${id}"]`) || el('nt-prows').querySelector(`tr[data-row="${id}"]`);
     function wireEditButtons() {
-        el('nt-rows').querySelectorAll('[data-tpl]').forEach(b => {
+        rowQ('[data-tpl]').forEach(b => {
             b.onclick = e => { e.preventDefault(); openEditor(b.dataset.tpl); };
         });
     }
     function refreshEditButtons() {
-        el('nt-rows').querySelectorAll('[data-tpl]').forEach(b => {
+        rowQ('[data-tpl]').forEach(b => {
             const key = b.dataset.tpl;
             b.innerHTML = 'Edit' + (isEdited(key) ? '<span class="nt-ast red">*</span>' : '');
         });
@@ -3207,7 +3230,7 @@
     function showOffNote(key) {
         const tr = isCustom(key)
             ? el('nt-crows').querySelector(`tr[data-crow="${key.slice(7)}"]`)
-            : el('nt-rows').querySelector(`tr[data-row="${key}"]`);
+            : rowTr(key);
         el('pr-off-note').style.display = tr && tr.classList.contains('nt-off') ? '' : 'none';
         el('pr-guide').href = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#'
             + (isCustom(key) ? 'custom-notifications' : 'templates');
@@ -3583,7 +3606,7 @@
         // One destination or several: the Send to cells change shape
         if (liveDests().length !== stCount && el('nt-rows').querySelector('td[data-st]')) {
             stCount = liveDests().length;
-            stClose(); stFill(el('nt-rows')); stFill(el('nt-crows'));
+            stClose(); stFill(el('nt-rows')); stFill(el('nt-prows')); stFill(el('nt-crows'));
         }
         const kinds = {};
         dests.forEach(d => { if (!d._removed) kinds[d.id] = destKind(d.type); });
@@ -3592,7 +3615,7 @@
             tr.classList.toggle('nt-nopush', !live.some(x => kinds[x] === 'push'));
             tr.classList.toggle('nt-off', !live.length);
         };
-        el('nt-rows').querySelectorAll('tr[data-row]').forEach(tr => mark(tr, toOf(tr.dataset.row)));
+        rowQ('tr[data-row]').forEach(tr => mark(tr, toOf(tr.dataset.row)));
         el('nt-crows').querySelectorAll('tr[data-crow]').forEach(tr => mark(tr, toOf('c:' + tr.dataset.crow)));
         stHeads();
         if (typeof gdRender === 'function') gdRender();
@@ -3629,12 +3652,12 @@
         }).map(d => d.id);
     }
     // The notifications shown on this printer: stock rows, custom ones
-    const shownKeys = () => [...el('nt-rows').querySelectorAll('tr[data-row]')].map(tr => tr.dataset.row)
+    const shownKeys = () => rowQ('tr[data-row]').map(tr => tr.dataset.row)
         .concat(customs.map(c => 'c:' + c._id));
     // A destination on every notification (a new custom notification
     // starts with these)
     function allTo() {
-        const keys = [...el('nt-rows').querySelectorAll('tr[data-row]')].map(tr => tr.dataset.row);
+        const keys = rowQ('tr[data-row]').map(tr => tr.dataset.row);
         return liveDests().filter(d => keys.length && keys.every(k => toOf(k).includes(d.id))).map(d => d.id);
     }
     // The Send to column: one destination, its checkbox under its name;
@@ -3684,7 +3707,7 @@
         anchor.append(m);
         stOpen = m;
     }
-    function stRefresh() { stClose(); stFill(el('nt-rows')); stFill(el('nt-crows')); updateRowDimming(); }
+    function stRefresh() { stClose(); stFill(el('nt-rows')); stFill(el('nt-prows')); stFill(el('nt-crows')); updateRowDimming(); }
 
     // ---- Destinations by printer, printers by destination --------------------
     // A printer's notifications and channels, as a page-like object: this
@@ -4329,7 +4352,7 @@
         const rows = badTopicRows();
         document.querySelectorAll('tr.nt-topic-bad').forEach(tr => tr.classList.remove('nt-topic-bad'));
         rows.tpls.forEach(t => {
-            const tr = el('nt-rows').querySelector(`tr[data-row="${t.row}"]`);
+            const tr = rowTr(t.row);
             if (tr) tr.classList.add('nt-topic-bad');
         });
         rows.customs.forEach(c => {
@@ -4997,7 +5020,7 @@
         el('nt-root').querySelectorAll('.nt-chg').forEach(e => e.classList.remove('nt-chg'));
         for (const [c, v] of fieldSnap) {
             if (!c.isConnected || ctlValue(c) === v) continue;
-            const box = (el('nt-rows').contains(c) && c.closest('tr')) ||
+            const box = ((el('nt-rows').contains(c) || el('nt-prows').contains(c)) && c.closest('tr')) ||
                 c.closest('label.nt-enable') || c.closest('.nt-field') || c.closest('.nt-eta');
             if (box) box.classList.add('nt-chg');
         }
@@ -5006,7 +5029,7 @@
         try { was = JSON.parse(savedTpl || '{}'); } catch (e) { /* first render */ }
         (state.meta.templates || []).forEach(t => {
             if (JSON.stringify(tplEdits[t.key] || null) === JSON.stringify(was[t.key] || null)) return;
-            const tr = el('nt-rows').querySelector(`tr[data-row="${t.row}"]`);
+            const tr = rowTr(t.row);
             if (tr) tr.classList.add('nt-chg');
         });
         let wasC = {};
@@ -5032,7 +5055,7 @@
         const kindOf = {};
         live.forEach(d => { kindOf[d.id] = destKind(d.type); });
         state.meta.rows.forEach(meta => {
-            if (!el('nt-rows').querySelector(`tr[data-row="${meta.id}"]`)) return;
+            if (!rowTr(meta.id)) return;
             const to = toOf(meta.id).filter(x => kindOf[x]);
             rows[meta.id] = {
                 enabled: to.length > 0,
