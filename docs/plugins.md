@@ -9,7 +9,7 @@ Install them under **Pushraker › Plugins**.
 - **Not detected:** it doesn't. You can install it anyway.
 - Nothing is installed unless you choose it.
 
-[multiACE](#multiace) · [AFC](#afc) · [Happy Hare](#happy-hare) ·
+[multiACE](#multiace) · [AFC](#afc) · [Happy Hare](#happy-hare) · [BMCU](#bmcu) ·
 [Flashforge VDS](#flashforge-vds) · [HelixScreen](#helixscreen) ·
 [Third-party plugins](#third-party-plugins)
 
@@ -34,6 +34,14 @@ the Qidi Box, ERCF, Tradrack and others. Their slots (`mmu.happy_hare.*`),
 the dryer in units that have one (drying done, humidity high), filament
 changes during a print (**Filament change started / complete**), and
 loads and unloads outside one (**Filament loaded / unloaded**).
+
+## BMCU
+
+BMCUs through [BMCU-Klipper ↗](https://github.com/jarczakpawel/BMCU-Klipper).
+Each BMCU's channels in notifications' texts (`mmu.bmcu.*`): material,
+colour, the tool each stands for (T4 and up on a Snapmaker U1), and
+whether it's loaded or empty. Basic support: no BMCU notifications of
+its own yet.
 
 ## Flashforge VDS
 
