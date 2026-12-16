@@ -996,6 +996,12 @@ async def run_tests():
                 headers={"Sec-Fetch-Site": "cross-site"})
             check("...also when the browser only says cross-site",
                   r.status == 403)
+            r = await client.post(
+                "/api/password", data='{"password": "evil"}',
+                headers={"Origin": "null", "Content-Type": "text/plain"})
+            check("...and from a page that hides where it's from (a "
+                  "sandboxed frame: Origin null)", r.status == 403
+                  and not host.conf.get("password"), r.status)
             r = await client.get("/api/printers",
                                  headers={"Host": "evil.example"})
             check("a host name that isn't this machine's (DNS rebinding): "
@@ -1027,6 +1033,16 @@ async def run_tests():
             r = await client.post("/login", data={"password": "wrong"},
                                   allow_redirects=False)
             check("a wrong password: refused", r.status == 401)
+            host._tries.clear()
+            rs = await asyncio.gather(*(client.post(
+                "/login", data={"password": f"guess{i}"},
+                allow_redirects=False) for i in range(20)))
+            codes = sorted(x.status for x in rs)
+            check("wrong passwords sent all at once: only a few are "
+                  "tried, the rest told to wait",
+                  codes.count(401) <= hostmod.LOGIN_TRIES
+                  and codes.count(429) >= 15, codes)
+            host._tries.clear()
             r = await client.post("/login?next=/%5Cevil.example",
                                   data={"password": "hunter2"},
                                   allow_redirects=False)
