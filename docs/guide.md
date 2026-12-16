@@ -217,7 +217,7 @@ part. The reset happens at once, after a 5-second countdown.
 
 **Pushraker › About › Updates**. **Check for updates automatically** (on
 by default) checks once a day. A new version shows a banner at the top of
-the page (close it, and it stays closed until the next version) and sends
+the page (closed, it comes back when Pushraker next starts) and sends
 [Pushraker updates](notifications.md#pushraker). Or press **Check for
 updates**.
 

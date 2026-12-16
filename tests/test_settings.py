@@ -1029,6 +1029,19 @@ def run_routing_tests():
     s2 = json.loads(json.dumps(s))
     s2["rows"]["complete"]["to"] = []
     check("none: not sent", "complete" not in st.render_options(s2, ENV))
+    # The countdown (only in the file for now): 0 is none, kept within
+    # 0 to 60, and a request may set it
+    cs = st.defaults("U1")
+    check("countdown: 5 by default, written to the file",
+          cs["countdown"] == 5 and "countdown: 5\n" in st.section_lines(cs))
+    try:
+        st.validate({"countdown": 61}, cs, ENV)
+        refused = False
+    except st.ConfigError:
+        refused = True
+    check("...0 accepted (no countdown), 61 refused",
+          st.validate({"countdown": 0}, cs, ENV)["countdown"] == 0
+          and refused)
     # Old shapes: "off" typed over "on" in the file; a request or backup
     # from before destinations (push on/off)
     row = st._parse_row(dict(enabled=True, to=None), "off, high, to=a+b")

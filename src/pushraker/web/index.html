@@ -90,7 +90,7 @@
     .nt { font-size: 14px; }
     .nt-enable { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--item); border-radius: 6px; margin-bottom: 16px; cursor: pointer; color: #fff; font-weight: 500; }
     .nt-enable.nt-sec { font-weight: 600; margin-bottom: 12px; }
-    /* A newer Pushraker: a banner above the page, closed per version */
+    /* A newer Pushraker: a banner above the page, closed until Pushraker restarts */
     .up-banner { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
     .up-banner[hidden] { display: none; }
     .up-banner span { flex: 1; }
@@ -1589,7 +1589,7 @@
             el('pr-danger-text').style.display = text ? '' : 'none';
             el('pr-danger-extra').textContent = '';
             if (extra) el('pr-danger-extra').append(extra);
-            let left = 5, timer = null;
+            let left = countdown(), timer = null;
             const tick = () => {
                 yes.disabled = left > 0;
                 yes.textContent = left > 0 ? `${yesLabel} (${left})` : yesLabel;
@@ -1605,6 +1605,12 @@
             no.focus();
             tick();
         });
+    }
+    // Seconds before a confirmation's red button works: the countdown
+    // setting (pushraker.conf; standalone: standalone.json). 0: none
+    function countdown() {
+        const v = window.PUSHRAKER_COUNTDOWN ?? (state && state.countdown);
+        return Number.isInteger(v) && v >= 0 ? Math.min(v, 60) : 5;
     }
     function confirmModal(title, text, yesLabel, noLabel) {
         return new Promise(resolve => {
@@ -1959,15 +1965,15 @@
     // top, until closed for that version (this browser)
     function upBanner(d) {
         const b = el('up-banner');
-        let shut = '';
-        try { shut = localStorage.getItem('pushraker-update-closed') || ''; } catch (e) { /* none */ }
-        if (!d || !d.newer || !d.latest || shut === d.latest) { b.hidden = true; return; }
+        // Closed: until Pushraker next starts (kept by Pushraker, not this
+        // browser)
+        if (!d || !d.newer || !d.latest || d.closed === d.latest) { b.hidden = true; return; }
         const how = { bespok3d: ' Update in Bespok3d.', docker: '', source: ' Update with git.' }[d.method] ?? '';
         el('up-banner-text').innerHTML = `${d.security ? '⚠️ Security update: ' : ''}Pushraker ${esc(d.latest)} is available${d.date ? ` (${esc(d.date)})` : ''}. <a href="https://github.com/noon92/pushraker/releases/tag/v${esc(d.latest)}" target="_blank" rel="noopener">What's new</a> · <a href="#" id="up-banner-go">Update</a>${esc(how)}`;
         el('up-banner-go').onclick = e => { e.preventDefault(); showTab('about'); upShow(d, true); };
         el('up-banner-x').onclick = () => {
-            try { localStorage.setItem('pushraker-update-closed', d.latest); } catch (e) { /* none */ }
             b.hidden = true;
+            upCall({ action: 'close', version: d.latest }).catch(() => { /* hidden here anyway */ });
         };
         b.hidden = false;
     }
@@ -3339,7 +3345,7 @@
             el('pr-reset-text').textContent = text;
             el('pr-reset-title').textContent = title || '⚠️ Reset this notification?';
             label = label || 'Reset';
-            let left = 5, timer = null;
+            let left = countdown(), timer = null;
             const tick = () => {
                 yes.disabled = left > 0;
                 yes.textContent = left > 0 ? `${label} (${left})` : label;
@@ -5916,7 +5922,7 @@
         const w = bkWhat(el('rs-what'));
         // The countdown runs once something is ticked (from the start again
         // when nothing is)
-        if (!w.ok) { clearTimeout(rsTimer); rsTimer = null; rsLeft = 5; }
+        if (!w.ok) { clearTimeout(rsTimer); rsTimer = null; rsLeft = countdown(); }
         else if (rsTimer === null && rsLeft > 0) rsTimer = setTimeout(() => { rsTimer = null; rsLeft--; rsShow(); }, 1000);
         el('rs-yes').disabled = rsLeft > 0 || !w.ok;
         el('rs-yes').textContent = rsLeft > 0 ? `Reset (${rsLeft})` : 'Reset';
@@ -5942,7 +5948,7 @@
         el('rs-what').innerHTML = bkWhatHtml(false, true);
         clearTimeout(rsTimer);
         rsTimer = null;
-        rsLeft = 5;
+        rsLeft = countdown();
         rsShow();
         el('rs-modal').classList.add('open');
         el('rs-no').focus();
@@ -6062,7 +6068,7 @@
         el('bk-in-red').textContent = '⚠️ Restoring this backup will replace existing settings. Tokens, passwords and webhook URLs stay as they are.';
         clearTimeout(bkTimer);
         bkTimer = null;
-        bkLeft = 5;
+        bkLeft = countdown();
         bkMapShow();
         el('bk-modal').classList.add('open');
         el('bk-no').focus();
@@ -6558,7 +6564,7 @@
     function confirmDiscard() {
         return new Promise(resolve => {
             const box = el('pr-discard'), yes = el('pr-discard-yes'), no = el('pr-discard-no');
-            let left = 5, timer = null;
+            let left = countdown(), timer = null;
             const tick = () => {
                 yes.disabled = left > 0;
                 yes.textContent = left > 0 ? `Discard changes (${left})` : 'Discard changes';

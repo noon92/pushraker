@@ -165,6 +165,12 @@ def main():
           "--network host" in su.DOCKER_COMMANDS
           and "-p 4665" not in su.DOCKER_COMMANDS)
 
+    # The banner closed: until Pushraker next starts (kept in memory)
+    su.close_banner("9.9.9")
+    check("the banner closed for a version, until the next start",
+          su.status()["closed"] == "9.9.9")
+    su.closed = ""
+
     code = open(su.__file__).read()
     check("programs it starts run at low priority",
           code.count("preexec_fn=lowprio.preexec") == 2)

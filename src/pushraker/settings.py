@@ -385,7 +385,7 @@ STRING_FIELDS = ("printer_url", "live_camera",
 INT_FIELDS = ("layers_complete", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
-              "reconnect_minutes")
+              "reconnect_minutes", "countdown")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode")
 # Destinations: where notifications go, each its own section
 # ([pushraker destination <id>]): a push service, an email account or a
@@ -598,6 +598,9 @@ def _defaults(name: str) -> Dict[str, Any]:
         "driver_temp": 105,     # °C, X or Y stepper driver (row: driver_hot)
         "bed_cool_temp": 40,    # °C, the bed after a print (row: bed_cooled)
         "reconnect_minutes": 10,  # min unreachable (row: reconnected)
+        # Seconds before a confirmation's red button works (Reset, Remove,
+        # Restore, Discard changes...); 0: no countdown. Only in the file
+        "countdown": 5,
         # layers before a pause in the file (row: upcoming_pause)
         "upcoming_pause_layers": 3,
         "report_interval": 30,  # minutes of print time between status reports
@@ -1078,6 +1081,7 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
             s[key] = int(sec.get(key, str(s[key])))
         except ValueError:
             pass
+    s["countdown"] = min(max(s["countdown"], 0), 60)
     if sec.get("dest_channels"):
         try:
             s["dest_channels"] = clean_channels(json.loads(
@@ -1478,6 +1482,13 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if not 1 <= s["reconnect_minutes"] <= 1440:
         raise ConfigError("Connection lost / restored: 1 to 1440 minutes",
                           "reconnect_minutes")
+    if "countdown" in data:
+        try:
+            s["countdown"] = int(data["countdown"])
+        except (TypeError, ValueError):
+            raise ConfigError("Countdown must be a number", "countdown")
+    if not 0 <= s["countdown"] <= 60:
+        raise ConfigError("Countdown: 0 to 60 seconds", "countdown")
     if "dryer_humidity" in data:
         try:
             s["dryer_humidity"] = int(data["dryer_humidity"])

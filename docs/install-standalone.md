@@ -57,6 +57,17 @@ python -m pushraker standalone
 - **Update:** `pip install --upgrade "pushraker[standalone]"`, then
   restart it.
 
+## Set only in standalone.json
+
+`<data>/standalone.json` holds standalone's own settings. Two are set
+only there (stop Pushraker, edit, start it again):
+
+- `"countdown": 5`: seconds before a confirmation's red button works
+  (Reset, Remove, Restore, Discard changes). `0`: none.
+- `"allowed_hosts": ["pushraker.example.com"]`: names besides the local
+  ones (`localhost`, `.local`, `.lan`, an IP) that may open Pushraker, such
+  as a reverse proxy's. Any other name gets "Unknown host name".
+
 ## Adding your printers
 
 Open `http://<that computer>:4665/`.

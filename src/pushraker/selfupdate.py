@@ -222,6 +222,16 @@ async def check(opener: Any = None) -> Dict[str, Any]:
     return info
 
 
+# The banner closed for this version: until Pushraker next starts (a
+# run, not for good)
+closed = ""
+
+
+def close_banner(version: str) -> None:
+    global closed
+    closed = str(version or "")[:40]
+
+
 def status(latest_version: str = "", error: str = "",
            pkg: Optional[str] = None) -> Dict[str, Any]:
     """What the About tab shows. Without latest_version: what the last
@@ -235,6 +245,7 @@ def status(latest_version: str = "", error: str = "",
             "security": bool(last.get("security"))
             if latest_version == last.get("latest") else False,
             "auto": auto, "auto_offered": checks_itself(how),
+            "closed": closed,
             "newer": bool(latest_version) and newer(latest_version),
             "can_update": how in ("pip", "installer"),
             # Check for updates: only where the user can get the new
