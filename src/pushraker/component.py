@@ -2338,6 +2338,14 @@ class PushNotifications:
         # The page's own nginx server (python -m pushraker install
         # --page-port): not a web UI, so not the UI link
         out["meta"]["page_port"] = self._page_port()
+        # The Live Camera button's address from the printer's camera, for
+        # the page to show (Buttons/links)
+        try:
+            auto = dict(self.settings, live_camera="")
+            out["meta"]["camera_auto"] = cfgmod.camera_live_url(auto,
+                                                                self.env)
+        except Exception:
+            out["meta"]["camera_auto"] = ""
         # Klipper's own things (macros, its console, Mainsail, HelixScreen):
         # not on a printer of another kind (Bambu Lab)
         out["meta"]["klipper"] = bool(getattr(self.printer, "klipper", True))

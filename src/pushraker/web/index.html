@@ -1959,7 +1959,7 @@
         dests.filter(d => !d._removed).forEach(d => { kindOf[d.id] = destKind(d.type); });
         const rows = {}, templates = {};
         state.meta.rows.forEach(meta => {
-            if (!UNIVERSAL_ROWS.includes(meta.id) || !rowTr(meta.id)) return;
+            if (!UNIVERSAL_ROWS.includes(meta.id) || !rowTr(meta.id) || !state.rows[meta.id]) return;
             const to = toOf(meta.id).filter(x => kindOf[x]);
             rows[meta.id] = { enabled: to.length > 0, priority: state.rows[meta.id].priority, email: to.some(x => kindOf[x] === 'email'), to };
         });
@@ -2036,7 +2036,8 @@
         el('up-cmd').hidden = true;
         if (!d.checkable) { t.textContent = UP_TEXT[d.method] || ''; t.hidden = !t.textContent; st.textContent = ''; return; }
         t.hidden = true;
-        if (!checked) { st.textContent = ''; return; }
+        // Not checked now: only what the last automatic check found
+        if (!checked && !d.newer) { st.textContent = ''; return; }
         if (d.error && !d.latest) { st.classList.add('bk-red'); st.textContent = 'Couldn\'t check for updates.'; return; }
         if (!d.newer) { st.textContent = 'Up to date.'; return; }
         st.textContent = `${d.latest} is available. `;
@@ -4030,7 +4031,7 @@
     }
     function btOptions(cur) {
         const app = (btMeta.app_urls || []).find(a => a.default);
-        const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', 'Live Camera']];
+        const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', btMeta.klipper === false ? 'Live Camera (bridge)' : 'Live Camera']];
         if (btMeta.error_page || cur === 'error') o.push(['error', 'MFG error page']);
         if (btMeta.spoolman || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
         o.push(['custom', 'Custom URL']);
@@ -4072,8 +4073,8 @@
         const bridgeCam = b.kind === 'camera' && btMeta.klipper === false;
         let addr = '';
         if (appUi) addr = '<div class="bt-fixed">Opens the app</div>';
-        else if (bridgeCam) addr = `<div class="bt-fixed">Pushraker's live view</div>${btMeta.bridge && !btMeta.bridge_url ? '<div class="bt-fixed bt-warn">Needs Pushraker\'s address (Pushraker › General)</div>' : ''}`;
-        else if (b.kind === 'ui' || b.kind === 'camera') addr = `<div class="bt-pre">${esc(remoteRoot())}</div><input class="nt-input" id="${id}-path" placeholder="${b.kind === 'camera' ? 'Automatic' : '/'}" aria-label="Rest of the address" value="${esc(b.path || '')}" spellcheck="false" autocomplete="off">`;
+        else if (bridgeCam) addr = `<a class="bt-fixed" href="https://github.com/noon92/pushraker/blob/main/docs/printers/bambu-lab.md#camera-bridge" target="_blank" rel="noopener">Pushraker camera bridge</a>${btMeta.bridge && !btMeta.bridge_url ? '<div class="bt-fixed bt-warn">Needs Pushraker\'s address (Pushraker › General)</div>' : ''}`;
+        else if (b.kind === 'ui' || b.kind === 'camera') addr = `<div class="bt-pre">${esc(remoteRoot())}</div><input class="nt-input" id="${id}-path" placeholder="${b.kind === 'camera' ? 'The printer has no camera' : '/'}" aria-label="Rest of the address" value="${esc(b.path || '')}" spellcheck="false" autocomplete="off">`;
         return `<div class="bt-ctl">
             <select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b.kind)}</select>
             ${addr}
@@ -4106,8 +4107,11 @@
         btMeta = meta || {};
         if (b && Array.isArray(b.slots) && b.slots.length === 3) bt = JSON.parse(JSON.stringify(b));
         if (!bt.fault) bt.fault = { kind: 'none' };
+        // A port alone (":4408"): its slash after it
+        bt.slots.concat([bt.fault]).forEach(x => { if (x.path && /^:\d+$/.test(x.path)) x.path += '/'; });
         btRender();
     }
+    function btHasCamera() { btRead(); return bt.slots.concat([bt.fault]).some(b => b.kind === 'camera'); }
     function btCollect() {
         btRead();
         const one = b => {
@@ -4985,7 +4989,12 @@
         updatePrinterUrl();
         el('nt-remote-host').value = data.remote_host || hostOf(/^https?:/.test(uiLink()) ? uiLink() : '') || hostOf(ownAddress());
         // A new printer's Web UI button: its web page's port and path
-        bt.slots.concat([bt.fault]).forEach(b => { if (b.kind === 'ui' && !b.path) b.path = afterHost(uiLink()) || afterHost(ownAddress()) || '/'; });
+        bt.slots.concat([bt.fault]).forEach(b => {
+            if (b.kind === 'ui' && !b.path) b.path = afterHost(uiLink()) || afterHost(ownAddress()) || '/';
+            // The Live Camera button: the printer's camera's own address
+            if (b.kind === 'camera' && !b.path && data.meta && data.meta.camera_auto) b.path = afterHost(data.meta.camera_auto);
+            if (b.path && /^:\d+$/.test(b.path)) b.path += '/';
+        });
         btRender();
         remoteChanged();
         el('nt-server').oninput = updatePublicWarning;
@@ -5126,7 +5135,7 @@
             camera: el('nt-camera').value,
             printer_url: uiLink(),
             // Bambu Lab: the Live Camera button is Pushraker's live view
-            live_camera: state.meta && state.meta.klipper === false ? (state.meta.bridge ? 'bridge' : liveLink()) : liveLink(),
+            live_camera: state.meta && state.meta.klipper === false ? (state.meta.bridge && btHasCamera() ? 'bridge' : '') : liveLink(),
             remote_host: el('nt-remote-host').value.trim(),
             buttons: btCollect(),
             // A row this printer doesn't show has no inputs: its settings
