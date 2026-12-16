@@ -31,8 +31,8 @@ import os
 import time
 from typing import Any, Dict
 
-STABLE = 180.       # seconds of Moonraker running with Pushraker: a good start
-TRIPS = 2           # starts in a row that didn't get there: paused
+STABLE = 300.       # seconds of Moonraker running with Pushraker: a good start
+TRIPS = 3           # starts in a row that didn't get there: the next is paused
 CRASHES = 2         # Moonraker crashes within a day: paused
 DAY = 86400.
 
