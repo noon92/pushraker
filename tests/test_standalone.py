@@ -1083,6 +1083,44 @@ async def test_on_printer():
             check("...and removed, nothing left", not st["file"]
                   and not st["included"] and b"pushraker"
                   not in fake.files["config/printer.cfg"], st)
+            # Removed, Klipper not restarted yet: it still has them. On a
+            # printer install those can only be its own, so adding again
+            # works (standalone can't tell them from firmware's)
+            fake.objects.append(mac.MACRO_OBJECT)
+            try:
+                await mac.install(c.server.client, [])
+                refused = ""
+            except RuntimeError as e:
+                refused = str(e)
+            st = await mac.install(c.server.client, [], own_only=True)
+            check("...Klipper still has removed ones: refused as another "
+                  "copy standalone, added on a printer install",
+                  "already has" in refused and st["file"] and st["included"]
+                  and not st["elsewhere"], (refused, st))
+            await mac.remove(c.server.client, [], own_only=True)
+            fake.objects.remove(mac.MACRO_OBJECT)
+
+            class Offline:
+                connected = asyncio.Event()
+            try:
+                await mac.status(Offline(), [mac.MACRO_OBJECT])
+                said = ""
+            except RuntimeError as e:
+                said = str(e)
+            check("...a printer that isn't answering: said so, not guessed "
+                  "from what Klipper had when last seen",
+                  said == "Can't reach the printer right now", said)
+            # Errors on the printer are Moonraker's own, so it answers with
+            # their code and message, not "Internal Server Error"
+
+            class MoonrakerError(Exception):
+                pass
+            c.server.host.error = lambda msg, code=400: MoonrakerError(msg)
+            e = c.server.error("nothing added", 400)
+            del c.server.host.error
+            check("...an error on the printer is Moonraker's own kind",
+                  isinstance(e, MoonrakerError) and str(e) == "nothing added",
+                  type(e))
             seen = []
 
             async def remote(event="", **_kw):
