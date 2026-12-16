@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""BMCU (an open-source AMS-style feeder) through BMCU-Klipper
+(https://github.com/jarczakpawel/BMCU-Klipper): each BMCU and its channels
+for notifications' texts (mmu.bmcu.<device>, pushraker.mmu).
+
+BMCU-Klipper's `bmcu` object has `devices`: one per BMCU (name "bmcu0",
+connected, ready, firmware, last_error), each with `channels`: channel
+(0-3), virtual_tool (the printer's tool number it stands for, T4 and up
+on a Snapmaker U1), endpoint (the toolhead it feeds, "u1_head0"),
+material, color, vendor, spool_id, present (filament in it), loaded (fed
+into the toolhead), state ("ready", "empty", ...), encoder_status.
+Read only; nothing is sent to it."""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Sequence
+
+from pushraker import mmu
+
+OBJECT = "bmcu"
+FIELDS = ["devices", "loaded_tool", "active_tool", "last_error"]
+MMU_TYPE = "bmcu"
+
+
+def mmu_fields(objects: Sequence[str]) -> Dict[str, List[str]]:
+    return {OBJECT: list(FIELDS)} if OBJECT in objects else {}
+
+
+def _slot(unit_name: str, ch: Dict[str, Any]) -> Dict[str, Any]:
+    loaded = bool(ch.get("loaded"))
+    state = "loaded" if loaded else "ready" if ch.get("present") \
+        else "empty" if ch.get("present") is False else "unknown"
+    tool = ch.get("virtual_tool")
+    try:
+        number = int(ch.get("channel")) + 1
+    except (TypeError, ValueError):
+        number = ch.get("channel")
+    return mmu.slot(unit_name, number, state,
+                    material=ch.get("material"), color=ch.get("color"),
+                    vendor=ch.get("vendor"),
+                    name=f"T{tool}" if isinstance(tool, int) else "",
+                    spool_id=ch.get("spool_id"), active=loaded)
+
+
+def mmu_units(status: Dict[str, Any], objects: Sequence[str]
+              ) -> List[Dict[str, Any]]:
+    """Each BMCU, its channels as slots numbered 1 to 4 (BMCU-Klipper's
+    channels 0 to 3), each named after the tool it stands for (T4)."""
+    st = status.get(OBJECT) or {}
+    out = []
+    for i, dev in enumerate(st.get("devices") or []):
+        if not isinstance(dev, dict):
+            continue
+        name = str(dev.get("name") or f"bmcu{i}")
+        slots = [_slot(name, ch) for ch in dev.get("channels") or []
+                 if isinstance(ch, dict)]
+        out.append(mmu.unit(MMU_TYPE, name, name, "BMCU", slots))
+    return out
