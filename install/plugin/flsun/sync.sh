@@ -125,16 +125,25 @@ fi
 # Moonraker runs this version of the code now
 printf '%s\n' "$sum" > "$STAMP"
 if [ "$restart_klipper" = 1 ]; then
-    state=$(print_state)
+    # Only when Klipper says nothing is printing: no answer (Moonraker
+    # or Klipper still starting) is never taken for "idle"
+    state=""
+    for _ in $(seq 15); do
+        state=$(print_state)
+        [ -z "$state" ] || break
+        sleep 2
+    done
     case "$state" in
         printing|paused)
             warn "a print is ${state}; the pushraker macros load at Klipper's next restart" ;;
-        *)
+        standby|complete|cancelled|error)
             msg "Restarting Klipper"
             # A service restart, not RESTART: deltakit-klipper copies
             # printer.cfg's includes for upstream Klipper when the service
             # starts.
             systemctl restart klipper ;;
+        *)
+            warn "Klipper didn't say whether it is printing; the pushraker macros load at its next restart" ;;
     esac
 fi
 msg "pushraker $(PYTHONPATH="$PKG" "$PY" -c 'import pushraker; print(pushraker.__version__)') is ready: http://<printer-ip>/server/pushraker/page"

@@ -218,6 +218,39 @@ def run_packaging_tests():
               "diehard-pushraker" in fi
               and 'CONF="pushraker-plugin.conf"' in fi)
 
+        # Klipper restarted only when it says nothing is printing: no
+        # answer (Moonraker still starting, a print job running) never
+        # reads as idle. Each script's own lines, against stand-ins.
+        if shutil.which("bash"):
+            pre = ('msg() { :; }; warn() { :; }; sleep() { :; }\n'
+                   'sudo() { "$@"; }\n'
+                   'systemctl() { echo "RESTARTED $2"; }\n'
+                   'print_state() { printf %s "$STATE"; }\n'
+                   'curl() { [ -z "$STATE" ] || '
+                   'printf \'{"state": "%s"}\' "$STATE"; }\n'
+                   'restart_klipper=1\n')
+            su = read(out, "platform", "flsun", "uninstall.sh")
+            sy = read(out, "platform", "flsun", "sync.sh")
+            parts = {
+                "uninstall.sh": su[su.index("sudo systemctl restart "
+                                            "moonraker") + 32:
+                                   su.index('msg "Done.')],
+                "sync.sh": sy[sy.index('if [ "$restart_klipper" = 1 ]'):
+                              sy.index('msg "pushraker $(')],
+            }
+            for name, part in parts.items():
+                got = {}
+                for state in ("", "printing", "paused", "standby"):
+                    r = subprocess.run(
+                        ["bash", "-c", pre + part], text=True,
+                        capture_output=True, env=dict(os.environ,
+                                                      STATE=state))
+                    got[state] = "RESTARTED klipper" in r.stdout
+                check(f"FLSUN {name}: Klipper restarted when idle, never "
+                      "while printing, paused or not answering",
+                      got == {"": False, "printing": False, "paused": False,
+                              "standby": True}, got)
+
         # ---- every script ----
         bad = []
         for path in shells(out):
