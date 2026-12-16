@@ -1300,6 +1300,7 @@ class PushNotifications:
         # ("gathering", then "anonymizing")
         self._diag_percent = 0
         self._diag_stage = "gathering"
+        self._diag_running = False
         # Standalone: this printer's page on the machine pushraker runs on,
         # for the sidebar link (set by the host; "" until the pushraker
         # address is set)
@@ -2639,6 +2640,11 @@ class PushNotifications:
             raise self.server.error("Not while printing: download the "
                                     "diagnostics when the print is done",
                                     409)
+        if self._diag_running:
+            # One at a time (a second press, the page trying again): two
+            # at once would take twice the memory
+            raise self.server.error("Diagnostics are already being "
+                                    "gathered", 409)
         budget = None
         if self._on_printer:
             # Never when the printer is short of memory, and stopped if
@@ -2682,6 +2688,11 @@ class PushNotifications:
             self._diag_stage = stage
             if budget is not None:
                 budget.check()
+            if self._on_printer and self._ps_state() in ("printing",
+                                                          "paused"):
+                # A print started meanwhile: the rest left undone
+                raise bootguard.TooHeavy("stopped: a print started")
+        self._diag_running = True
         try:
             # Its heavy work (scrubbing, zipping) at the lowest priority,
             # never on Moonraker's own loop
@@ -2691,6 +2702,8 @@ class PushNotifications:
         except Exception as e:
             logging.exception("[pushraker] diagnostics")
             raise self.server.error(f"Diagnostics failed: {e}", 500)
+        finally:
+            self._diag_running = False
         if not self._on_printer and not web_request.get_args().get(
                 "bundled"):
             # Standalone, this printer alone: its own log too (in a

@@ -2307,6 +2307,53 @@ async def test_file_mode():
     check("diagnostics on a printer: refused while it's printing (the load "
           "could hurt the print)", c._on_printer and "Not while printing"
           in refused, refused)
+    # One at a time, and stopped when a print starts meanwhile
+    _diag = importlib.import_module(_extensions.REGISTRY.module(
+        pn.CONNECTOR).__name__ + ".diagnostics")
+    _collect, go = _diag.collect, asyncio.Event()
+
+    async def slow_collect(client, extra, version, printer, run, progress):
+        progress(10, "gathering")
+        await go.wait()
+        progress(50, "gathering")
+        return "d.zip", b"zip"
+    _diag.collect = slow_collect
+    _client = getattr(c.server, "client", None)
+    if _client is None:
+        c.server.client = object()
+    try:
+        first = asyncio.ensure_future(
+            c._ep_diagnostics(WebRequest("POST", {})))
+        await asyncio.sleep(0)
+        try:
+            await c._ep_diagnostics(WebRequest("POST", {}))
+            twice = ""
+        except Exception as e:
+            twice = str(e)
+        go.set()
+        r = await first
+        check("diagnostics: a second download while one is gathered is "
+              "refused, the first finishing", "already" in twice
+              and r["name"] == "d.zip" and not c._diag_running, twice)
+        go.clear()
+        second = asyncio.ensure_future(
+            c._ep_diagnostics(WebRequest("POST", {})))
+        await asyncio.sleep(0)
+        c._status["print_stats"]["state"] = "printing"
+        go.set()
+        try:
+            await second
+            stopped = ""
+        except Exception as e:
+            stopped = str(e)
+        c._status["print_stats"]["state"] = was
+        check("diagnostics on a printer: stopped when a print starts "
+              "meanwhile", "a print started" in stopped
+              and not c._diag_running, stopped)
+    finally:
+        _diag.collect = _collect
+        if _client is None:
+            del c.server.client
     os.remove(c._harness_path)
     os.remove(c._printer_set_path)
     c._prior_settings = True
