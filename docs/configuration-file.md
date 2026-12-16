@@ -35,7 +35,6 @@ progress_marks: 25,50,75     # the Progress row's percentages
 time_left:                   # time-left method; empty for the printer's default
 console: all                 # Klipper console lines about sends: all | failures | none
 mainsail_link: hidden        # "Push notifications" in Mainsail's sidebar: shown | hidden
-history_keep: 27             # Notification history: 0 (off), 9, 27, 54 or 99
 # <notification>: on|off, <priority>, email|no_email, to=<destination ids, joined by +>
 started: on, default, no_email, to=push
 paused: on, default, no_email, to=push

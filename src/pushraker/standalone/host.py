@@ -39,7 +39,7 @@ from typing import Any, Dict, List, Optional
 
 from aiohttp import web
 
-from .. import __version__, extensions, lowprio, macros, selfupdate
+from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
 from . import hostlog, scan
@@ -321,6 +321,8 @@ class Host:
         self.bind = "0.0.0.0"
         # Check for updates automatically (About), for every printer here
         selfupdate.load_auto(self.data_dir)
+        # Notification history: how many every printer keeps
+        history.load_keep(self.data_dir)
         self._update_task: Any = None
 
     # -- settings --

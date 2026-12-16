@@ -641,6 +641,15 @@ time.sleep(3)
             print("  (skipped: this ffmpeg has no libx264)")
     else:
         print("  (skipped: no ffmpeg here)")
+    # The live page answering with the profile it streams (High): set to
+    # the one aiortc offered, or newer aiortc refuses the answer
+    ans = ("m=video 9 UDP/TLS/RTP/SAVPF 102\r\na=rtpmap:102 H264/90000\r\n"
+           "a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;"
+           "profile-level-id=640c1f\r\n")
+    fixed = creality.h264_receivable(ans)
+    check("the live page's H264 answer: its profile set to the one offered, "
+          "the rest as it was", "profile-level-id=42e01f" in fixed
+          and fixed.replace("42e01f", "640c1f") == ans, fixed)
     left = [n for n in os.listdir(tempfile.gettempdir())
             if n.startswith("pushraker_cam_")]
     check("no decoded pictures left behind", not left, left)

@@ -385,7 +385,7 @@ STRING_FIELDS = ("printer_url", "live_camera",
 INT_FIELDS = ("layers_complete", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
-              "reconnect_minutes", "history_keep")
+              "reconnect_minutes")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode")
 # Destinations: where notifications go, each its own section
 # ([pushraker destination <id>]): a push service, an email account or a
@@ -598,8 +598,6 @@ def _defaults(name: str) -> Dict[str, Any]:
         "driver_temp": 105,     # °C, X or Y stepper driver (row: driver_hot)
         "bed_cool_temp": 40,    # °C, the bed after a print (row: bed_cooled)
         "reconnect_minutes": 10,  # min unreachable (row: reconnected)
-        # Notification history: how many kept (0, 9, 27, 54, 99; 0: none)
-        "history_keep": 27,
         # layers before a pause in the file (row: upcoming_pause)
         "upcoming_pause_layers": 3,
         "report_interval": 30,  # minutes of print time between status reports
@@ -1080,8 +1078,6 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
             s[key] = int(sec.get(key, str(s[key])))
         except ValueError:
             pass
-    if s["history_keep"] not in (0, 9, 27, 54, 99):
-        s["history_keep"] = 27      # typed by hand: the default
     if sec.get("dest_channels"):
         try:
             s["dest_channels"] = clean_channels(json.loads(
@@ -1479,14 +1475,6 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         except (TypeError, ValueError):
             raise ConfigError("Connection lost / restored: minutes must be a "
                               "number", "reconnect_minutes")
-    if "history_keep" in data:
-        try:
-            s["history_keep"] = int(data["history_keep"])
-        except (TypeError, ValueError):
-            s["history_keep"] = -1
-    if s["history_keep"] not in (0, 9, 27, 54, 99):
-        raise ConfigError("Notification history: keep 0, 9, 27, 54 or 99",
-                          "history_keep")
     if not 1 <= s["reconnect_minutes"] <= 1440:
         raise ConfigError("Connection lost / restored: 1 to 1440 minutes",
                           "reconnect_minutes")
@@ -3260,7 +3248,6 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["bed_cool_temp"] = str(s["bed_cool_temp"])
     if "reconnected" in rows:
         out["reconnect_minutes"] = str(s["reconnect_minutes"])
-    out["history_keep"] = str(s["history_keep"])
     if "upcoming_pause" in rows:
         out["upcoming_pause_layers"] = str(s["upcoming_pause_layers"])
     if "status_report" in rows:

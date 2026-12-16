@@ -87,7 +87,7 @@ class BambuPrinter(Printer):
                  ) -> Tuple[Optional[bytes], str]:
         c = CLIENTS.get(self.remote_host or "")
         if c is None:
-            return None, "not connected to the printer"
+            return None, "not connected to printer"
         try:
             return c.snapshot(), ""
         except Exception as e:
