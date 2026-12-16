@@ -2233,6 +2233,23 @@ async def test_mainsail_link():
         WebRequest("POST", dict(mainsail_link="shown")))
     check("...shown again: back", _json.load(open(cnavi)) == [other,
                                                              sb.entry()])
+    # Every error from an endpoint is Moonraker's own kind (a bare one
+    # reads as "Internal Server Error" on the page)
+    for what, data in (("a number where a list goes",
+                        {"destinations": [{"id": "a", "type": "ntfy",
+                                           "forget": 5}]}),
+                       ("a number too large", {"driver_temp": 1e999})):
+        try:
+            await server.endpoints["/server/pushraker/config"](
+                WebRequest("POST", data))
+            got = "no error"
+        except server.error as e:
+            got = "own"
+        except Exception as e:
+            got = repr(e)
+        check(f"an endpoint's unexpected error ({what}) is Moonraker's "
+              "own kind", got in ("own", "no error"), got)
+
     page = open(os.path.join(os.path.dirname(pn.__file__), "web",
                              "index.html"), encoding="utf-8").read()
     check("the page: the Mainsail sidebar link setting, loaded and saved",
