@@ -1734,17 +1734,17 @@ class Host:
     # -- away from home with Tailscale (standalone.tailscale) --
 
     def ts_site(self) -> int:
-        """This install's 4via6 site number: chosen once (from the data
-        folder, so two installs on one tailnet rarely share one), then
-        kept in standalone.json."""
+        """This install's 4via6 site number: chosen once at random (1 to
+        65535: two installs on one tailnet rarely share one; every Docker
+        install has the same data folder, so it can't come from that),
+        then kept in standalone.json."""
         try:
             n = int(self.conf.get("tailscale_site"))
             if 1 <= n <= tailscale.SITE_MAX:
                 return n
         except (TypeError, ValueError):
             pass
-        n = 1 + int(hashlib.sha256(self.data_dir.encode()).hexdigest(),
-                    16) % 999
+        n = 1 + secrets.randbelow(tailscale.SITE_MAX)
         self.conf["tailscale_site"] = n
         self.save()
         return n

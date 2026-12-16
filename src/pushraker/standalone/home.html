@@ -55,8 +55,15 @@
     progress { width: 140px; height: 8px; accent-color: var(--accent); }
     .hm-sec { margin-top: 24px; }
     .ts-status { color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
+    .hm-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+    .hm-dot.on { background: var(--success); }
+    .hm-dot.off { background: var(--error); }
+    .hm-perr { color: var(--error); font-size: 13px; margin-left: 10px; }
     .ts-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
     .ts-site { width: 110px; }
+    .ts-site.bad { outline: 2px solid var(--error); }
+    .ts-site-err { color: var(--error); font-size: 13px; }
+    @media (max-width: 600px) { .ts-site-err:not(:empty) { flex-basis: 100%; } }
     .ts-table { border-collapse: collapse; font-size: 13px; margin: 6px 0; width: 100%; max-width: 560px; }
     .ts-table th { text-align: left; color: var(--muted); font-weight: normal; padding: 4px 8px 4px 0; }
     .ts-table td { padding: 4px 8px 4px 0; vertical-align: top; }
@@ -187,14 +194,15 @@
     <div class="tb-panel" data-panel="hm-tailscale" style="display:none">
         <div class="nt-section">Tailscale <button type="button" class="nt-i pr-info" data-info="Open each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-168-0-215-via-7." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/tailscale.md" target="_blank" rel="noopener">Guide</a></div>
         <p class="ts-status" id="ts-status"></p>
-        <div class="ts-row"><label for="ts-site">Site number</label> <input class="nt-input ts-site" id="ts-site" type="number" min="1" max="65535" aria-label="Site number"> <button type="button" class="nt-i pr-info" data-info="Part of every printer's Tailscale name (…-via-7). Each home network on your tailnet with its own Pushraker needs a different one." aria-label="About">?</button></div>
+        <div class="ts-row"><label for="ts-site">Site number</label> <input class="nt-input ts-site" id="ts-site" type="number" min="1" max="65535" aria-label="Site number"> <button type="button" class="nt-i pr-info" data-info="Part of every printer's Tailscale name (…-via-7). Each home network on your tailnet with its own Pushraker needs a different one." aria-label="About">?</button><span class="ts-site-err" id="ts-site-err"></span></div>
         <table class="ts-table"><thead><tr><th></th><th>Printer</th><th>Tailscale name</th><th class="ts-rc"></th></tr></thead><tbody id="ts-list"></tbody></table>
         <ol class="ts-steps">
+            <li><a href="https://tailscale.com/download" target="_blank" rel="noopener">Install Tailscale</a> on this computer and sign in.</li>
             <li id="ts-s1-cmd" hidden>Copy this into Terminal on this computer and run it (on Linux, as root). It adds the ticked printers to the routes this computer advertises, then lists them.<pre class="up-cmd" id="ts-cmd"></pre><button type="button" class="btn btn-secondary" id="ts-copy">Copy</button></li>
             <li id="ts-s1-api" hidden>Tick the printers, then Save &amp; Apply: Pushraker advertises them.</li>
             <li>Open Tailscale's <a href="https://console.tailscale.com/admin/machines" target="_blank" rel="noopener">Machines</a> page, click this computer's name, then <b>Subnets › Review</b>. Approve these routes:<table class="ts-approve"><thead><tr><th>Printer</th><th>Route</th></tr></thead><tbody id="ts-approve"></tbody></table></li>
             <li>Press <button type="button" class="btn btn-secondary" id="ts-test">Test</button></li>
-            <li>Optional: <button type="button" class="btn btn-secondary" id="ts-links">Use as remote access IP</button> <span class="bk-status" id="ts-msg"></span></li>
+            <li><button type="button" class="btn btn-secondary" id="ts-links">Use as remote access IP</button> (optional) <span class="bk-status" id="ts-msg"></span></li>
         </ol>
     </div>
     <div class="tb-panel" data-panel="hm-plugins" style="display:none">
@@ -493,7 +501,7 @@ function tsShow(d) {
     tsData = d;
     if (document.activeElement !== el('ts-site')) el('ts-site').value = d.site;
     let st;
-    if (!d.socket) st = 'Pushraker can\'t reach Tailscale on this computer: run the command in step 1.';
+    if (!d.socket) st = 'Pushraker can\'t reach Tailscale on this computer: run the command in step 2.';
     else if (d.error) st = `Tailscale: ${d.error}`;
     else st = `Tailscale ${d.version || '?'} on this computer${d.tailnet ? ` (${d.tailnet})` : ''}.`
         + (d.version_ok ? '' : ' Update it to 1.102.3 or newer first.')
@@ -545,12 +553,23 @@ async function tsLoad() {
     try { tsShow(await api('/api/tailscale')); }
     catch (e) { el('ts-status').textContent = `Tailscale: ${e.message}`; }
 }
-async function tsSite() {
-    const n = parseInt(el('ts-site').value, 10);
-    if (!tsData || n === tsData.site) return true;
-    try { tsShow(await api('/api/tailscale', 'POST', { action: 'site', site: n })); return true; }
-    catch (e) { el('ts-msg').textContent = '!! ' + e.message; return false; }
+// The site number: 1 to 65535, said next to it (in red, outlined) as it's typed
+function tsSiteCheck() {
+    const v = el('ts-site').value.trim(), n = Number(v);
+    const bad = !/^\d+$/.test(v) || n < 1 || n > 65535 ? 'Must be 1 to 65535.' : '';
+    el('ts-site').classList.toggle('bad', !!bad);
+    el('ts-site-err').textContent = bad;
+    return !bad;
 }
+async function tsSite() {
+    if (!tsData) return true;
+    if (!tsSiteCheck()) return false;
+    const n = parseInt(el('ts-site').value, 10);
+    if (n === tsData.site) return true;
+    try { tsShow(await api('/api/tailscale', 'POST', { action: 'site', site: n })); return true; }
+    catch (e) { el('ts-site').classList.add('bad'); el('ts-site-err').textContent = e.message; return false; }
+}
+el('ts-site').addEventListener('input', tsSiteCheck);
 // Save & Apply: the printers ticked, advertised when Pushraker can reach Tailscale
 async function tsApply(say, rep) {
     if (!tsChanged()) return;
@@ -560,8 +579,8 @@ async function tsApply(say, rep) {
         if (d.socket && !d.error) {
             d = await api('/api/tailscale', 'POST', { action: 'advertise' });
             say('Tailscale: routes advertised');
-            rep('ok', `✓ Tailscale: ${ids.length} printer${ids.length === 1 ? '' : 's'} advertised. Approve the new routes (step 2).`);
-        } else rep('ok', '✓ Tailscale: printers saved. Run the command in step 1.');
+            rep('ok', `✓ Tailscale: ${ids.length} printer${ids.length === 1 ? '' : 's'} advertised. Approve the new routes (step 3).`);
+        } else rep('ok', '✓ Tailscale: printers saved. Run the command in step 2.');
         tsSel = null;
         tsShow(d);
     } catch (e) { say('!! Tailscale: ' + e.message); rep('err', 'Tailscale: ' + esc(e.message)); }
@@ -811,10 +830,10 @@ function render() {
         const gone = removing.has(p.id);
         const row = document.createElement('div');
         row.className = 'px-row hm-prow' + (gone ? ' hm-pending hm-gone' : '');
-        const st = p.connected ? '<span class="px-tag use">Connected</span>' : '<span class="px-tag err">Not connected</span>';
-        row.innerHTML = `<div><b>${esc(p.name)}</b>${st}${gone ? '<span class="px-tag">Removed when you save</span>' : ''}</div>
+        const st = `<span class="hm-dot ${p.connected ? 'on' : 'off'}" title="${p.connected ? 'Connected' : 'Not connected'}"></span>`;
+        row.innerHTML = `<div>${st}<b>${esc(p.name)}</b>${!p.connected && p.error ? `<span class="hm-perr">${esc(p.error)}</span>` : ''}${gone ? '<span class="px-tag">Removed when you save</span>' : ''}</div>
 <div class="hm-row"><a class="btn btn-secondary" data-go data-pid="${esc(p.id)}" href="/p/${encodeURIComponent(p.id)}/">Settings</a><button type="button" class="btn ${gone ? 'btn-undo' : 'btn-secondary'}" data-rm>${gone ? 'Undo' : 'Remove'}</button></div>
-<small>${esc(p.model || (/^bambu:/.test(p.url || '') ? 'Bambu Lab printer' : 'Klipper printer'))}${p.connector ? ' · ' + esc(p.connector) : ''} · ${esc(shortUrl(p.url))}${!p.connected && p.error ? ' · ' + esc(p.error) : ''}</small>`;
+<small>${esc(p.model || (/^bambu:/.test(p.url || '') ? 'Bambu Lab printer' : 'Klipper printer'))}${p.connector ? ' · ' + esc(p.connector) : ''} · ${esc(shortUrl(p.url))}</small>`;
         if (EMBED) row.querySelector('[data-pid]').onclick = e => { e.preventDefault(); P.switchPrinter(p.id, 'general'); };
         row.querySelector('[data-rm]').onclick = async () => {
             if (gone) { removing.delete(p.id); render(); dirty(); return; }

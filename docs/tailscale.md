@@ -29,30 +29,31 @@ On the computer Pushraker runs on:
 
 **Pushraker › Tailscale** walks you through it:
 
-1. Tick the printers to reach from outside. Then:
+1. Install Tailscale (Before you start).
+2. Tick the printers to reach from outside. Then:
    - **A command is shown** (Pushraker can't reach Tailscale, as in Docker
      on a Mac): press **Copy**, paste it in Terminal on this computer, press
      Enter. On Linux, put `sudo` before each `tailscale`. It adds the
      printers to what the computer already advertises (nothing else
      changes) and lists what's advertised now.
    - **No command:** Save & Apply. Pushraker advertises them.
-2. Open Tailscale's [Machines ↗](https://console.tailscale.com/admin/machines)
+3. Open Tailscale's [Machines ↗](https://console.tailscale.com/admin/machines)
    page, click this computer's name, then **Subnets › Review**. Approve the
    routes the tab lists.
-3. Press **Test**: Pushraker checks each ticked printer answers on its
+4. Press **Test**: Pushraker checks each ticked printer answers on its
    Tailscale address. **Not reached?** The computer advertising the routes
    doesn't always reach them itself: tap **Check from phone** on a phone
    with Tailscale. The printer's page opening there means it works.
-4. Optional: **Use as remote access IP**. The notifications' buttons then
+5. Optional: **Use as remote access IP**. The notifications' buttons then
    open the printers from anywhere.
 
-Ticked or unticked a printer, or a printer's address changed? Do steps 1
-and 2 again. An unticked printer's route leaves the list in the admin
+Ticked or unticked a printer, or a printer's address changed? Do steps 2
+and 3 again. An unticked printer's route leaves the list in the admin
 console.
 
 ## Not reached from the phone either
 
-- The routes aren't approved yet (step 2).
+- The routes aren't approved yet (step 3).
 - MagicDNS is off.
 - Linux: forwarding isn't on (Before you start, step 3).
 - The printer is on another network than this computer (another site,
@@ -89,8 +90,8 @@ the command.
 
 ## The site number
 
-Pushraker picks one when you first open the tab (from where its data is
-kept) and keeps it. Change it only if another Pushraker on your tailnet
-uses the same one; every printer's name changes with it.
+Pushraker picks one at random when you first open the tab, and keeps it.
+Change it only if another Pushraker on your tailnet uses the same one:
+every printer's name changes with it.
 
 (How it works: Tailscale's [4via6 routes ↗](https://tailscale.com/kb/1201/4via6-subnets).)
