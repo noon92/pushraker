@@ -308,3 +308,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - Show merge conflicts and their resolution before merging.
 - Test builds before releases; the owner checks them on a real printer.
 - A question from the owner is not an instruction to change something.
+- **Versions are conservative** (decided 17 Dec), for Pushraker,
+  connectors, harnesses and plugins: numbers never run out, so a small,
+  iterative change raises the last part (1.1.1 → 1.1.2); a significant
+  change raises the middle (1.1 → 1.2); a very major change or a total
+  or near-total rewrite raises the first (1 → 2). Every change raises
+  something.
