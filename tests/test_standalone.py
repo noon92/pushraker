@@ -806,11 +806,26 @@ async def run_tests():
             check("back after a lost connection: Klipper ready again, "
                   "known to be the same Klipper (no Klipper restarted)",
                   ok and seen[-1] is True, seen)
-            # A real restart: Moonraker says so while connected
+            # Moonraker restarted, Klipper kept running: its ready soon
+            # after connecting, Klipper's clock still going: not a firmware
+            # restart
             await fake.push("notify_klippy_ready", [])
             ok = await wait_for(lambda: len(seen) >= 2)
-            check("Klipper restarting while connected: not the same Klipper",
-                  ok and seen[-1] is False, seen)
+            check("Moonraker restarting (Klipper's ready soon after "
+                  "connecting, its clock still going): the same Klipper",
+                  ok and seen[-1] is True, seen)
+            # A real restart: Klipper's clock started again
+            p.shim._ept = 1e9
+            await fake.push("notify_klippy_ready", [])
+            ok = await wait_for(lambda: len(seen) >= 3)
+            check("Klipper restarting (its clock started again): not the "
+                  "same Klipper", ok and seen[-1] is False, seen)
+            # Long after connecting: a ready is a firmware restart
+            p.shim._connected_at = -1e9
+            await fake.push("notify_klippy_ready", [])
+            ok = await wait_for(lambda: len(seen) >= 4)
+            check("...and any ready long after connecting", ok
+                  and seen[-1] is False, seen)
             # The printer switched off and on while the host kept running
             boots = []
             p.shim.register_event_handler(

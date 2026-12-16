@@ -85,7 +85,7 @@ notification file as well as a backup.
 | `slot_empty` | Spool in MMU ran out | |
 | `chamber_waiting` | Waiting for chamber temperature | |
 | `chamber_reached` | Reached chamber temperature | |
-| `chamber_fault` | Chamber faults | |
+| `chamber_fault` | Chamber heating faults | |
 | `dryer_done` | Drying done | |
 | `dryer_fault` | Dryer faults | |
 | `dryer_lost` | Dryer not responding | |
@@ -96,7 +96,8 @@ notification file as well as a backup.
 | `power_loss` | Power loss recovery | |
 | `driver_hot` | Driver running hot | `driver_temp`: 40 to 150 °C |
 | `printer_on` | Printer on | |
-| `klipper_restart` | Klipper restarted | |
+| `klipper_restart` | Firmware restarted | |
+| `pushraker_update` | Pushraker updates | |
 | `updates` | Software updates | `update_times`: `"09:00"` or times like `"09:00, 21:00"`; `update_days`: `daily`, `weekdays`, `weekends` or days like `"mon, thu"`; `update_notify`: `changes` or `always`; `update_ignore`: update manager entries left out, like `"system, mainsail"` |
 
 Which of these a printer can send: [values by printer](values-by-printer.md).

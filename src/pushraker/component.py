@@ -162,7 +162,7 @@ ROW_IDS = (
     "filament_short", "filament_low", "spool_switch", "slot_empty",
     "printer_on", "klipper_restart", "reconnected", "pushraker_error",
     "dryer_done", "dryer_fault", "dryer_lost", "dryer_humid",
-    "updates",
+    "updates", "pushraker_update",
 )
 SPOOLMAN_ROWS = ("filament_short", "filament_low", "spool_switch")
 DATA_QUERY_TIMEOUT = 5.
@@ -259,9 +259,10 @@ TITLES = {
     "printer_on": "🟢 {name} is on",
     "reconnected": "🔗 {name} reachable again",
     "reconnected_lost": "🔗 {name} unreachable",
-    "pushraker_error": "🛠️ {name} Pushraker error",
-    "klipper_restart": "🔄 {name} Klipper restarted",
+    "pushraker_error": "⚠️ {name} Pushraker error",
+    "klipper_restart": "🔄 {name} firmware restarted",
     "updates": "⬆️ {name} software updates",
+    "pushraker_update": "⬆️ Pushraker {version} available",
     "bed_cooled": "🛏️ {name} bed cooled to {limit} °C",
     "filament_loaded": "🧵 {name} filament loaded",
     "mmu_change_started": "🔀 {name} filament change {frm} → {to}",
@@ -455,7 +456,7 @@ CARD_ROW_STATE = {"complete": "complete", "cancelled": "cancelled",
                   "paused": "paused", "file_pause": "paused"}
 # Notifications that aren't about the printer's state get no status card
 # (software updates: the last print's state and temperatures don't belong)
-NO_CARD_ROWS = frozenset({"updates", "pushraker_error"})
+NO_CARD_ROWS = frozenset({"updates", "pushraker_error", "pushraker_update"})
 # pushraker's own errors (the pushraker errors notification): the same
 # error (where, why) is reported at most once in ERROR_EVERY, with how
 # many times it happened since. Shared by every printer of a standalone
@@ -1284,6 +1285,9 @@ class PushNotifications:
                 or os.path.join(data_path, "logs")
             debuglog.printer_handler(logs)
             debuglog.load(os.path.join(data_path, "pushraker", "debug_log"))
+            # Check for updates automatically (About), and the version last
+            # notified (standalone: the host's)
+            selfupdate.load_auto(os.path.join(data_path, "pushraker"))
         # Software updates: what the last check reported (notify: changes)
         self._updates_path = os.path.join(data_path, "pushraker",
                                           "updates.json")
@@ -1477,6 +1481,8 @@ class PushNotifications:
             self.server.client.start()
         if self._guard is not None:
             self._spawn(self._steady())
+        if self._on_printer:
+            self._spawn(self._update_loop())
 
     async def _steady(self) -> None:
         """Moonraker running steadily with Pushraker: a good start."""
@@ -2534,11 +2540,16 @@ class PushNotifications:
             return selfupdate.status()
         how = selfupdate.method()
         action = str(web_request.get_args().get("action") or "")
+        if action == "auto" and selfupdate.checks_itself(how):
+            # Check for updates automatically, from Save & Apply
+            selfupdate.set_auto(cfgmod.truthy(
+                web_request.get_args().get("on")))
+            return selfupdate.status()
         if how not in selfupdate.CHECKABLE or \
                 action not in ("check", "update"):
             raise self.server.error("Invalid request", 400)
         try:
-            new, err = await selfupdate.latest(), ""
+            new, err = (await selfupdate.check())["latest"], ""
         except Exception as e:
             new, err = "", f"Couldn't reach PyPI: {e}"
         if action == "check":
@@ -3113,7 +3124,8 @@ class PushNotifications:
         {debug: true/false} turns it on or off at once (standalone: for
         every printer)."""
         if web_request.get_action() == "POST":
-            debuglog.set_debug(bool(web_request.get_args().get("debug")))
+            debuglog.set_debug(cfgmod.truthy(
+                web_request.get_args().get("debug")))
         return {"debug": debuglog.debug}
 
     async def _ep_test(self, web_request: Any) -> Dict[str, Any]:
@@ -4740,6 +4752,10 @@ class PushNotifications:
         if key == ERROR_ROW:
             return {"what": "Couldn't send 'Print started' to ntfy",
                     "cause": "connection refused", "count": 3}
+        if key == "pushraker_update":
+            return {"version": "0.5.1", "current": "0.5.0",
+                    "date": "2026-12-20", "security": False,
+                    "how": "Update: Pushraker › About › Update."}
         if key == "updates":
             return {"count": 2, "updates": [
                 {"name": "klipper", "kind": "git_repo",
@@ -9300,7 +9316,8 @@ class PushNotifications:
     def _missing_services(self) -> Set[str]:
         """Rows for Moonraker components this one doesn't have: Software
         updates needs [update_manager]. Connection restored is standalone's
-        only (on the printer it is never cut off from it)."""
+        only (on the printer it is never cut off from it). Pushraker
+        updates: not where the firmware brings Pushraker."""
         try:
             um = self.server.lookup_component("update_manager", None)
         except Exception:
@@ -9308,6 +9325,9 @@ class PushNotifications:
         out = set() if getattr(um, "present", False) else {"updates"}
         if self._on_printer:
             out.add("reconnected")
+        if selfupdate.method() == "firmware":
+            # The firmware brings Pushraker, and its updates
+            out.add("pushraker_update")
         return out
 
     def _bridge_url(self) -> str:
@@ -9462,6 +9482,46 @@ class PushNotifications:
             out["reason"] = "not sent (see the Klipper console)"
         out["sent"] = bool(sent)
         return out
+
+    async def _update_loop(self) -> None:
+        """Check for updates automatically (on a printer; standalone, the
+        host does it): a while after start, then once a day."""
+        if not selfupdate.checks_itself():
+            return
+        await asyncio.sleep(selfupdate.AUTO_FIRST)
+        while True:
+            if selfupdate.auto:
+                try:
+                    await self.pushraker_update(await selfupdate.check())
+                except Exception as e:
+                    logging.info("[pushraker] update check: %s", e)
+            await asyncio.sleep(selfupdate.AUTO_EVERY)
+
+    async def pushraker_update(self, info: Dict[str, Any]) -> bool:
+        """Pushraker updates: a newer release than this one, not notified
+        before. Default priority; high for a security update (its
+        template). True when it went out."""
+        new = str(info.get("latest") or "")
+        if not new or not selfupdate.newer(new) or \
+                selfupdate.notified() == new or \
+                "pushraker_update" not in self.rows:
+            return False
+        how = selfupdate.method()
+        event = {"version": new, "current": __version__.split("+")[0],
+                 "date": str(info.get("date") or ""),
+                 "security": bool(info.get("security")),
+                 "how": selfupdate.HOW.get(how, "")}
+        selfupdate.mark_notified(new)
+        return await self._send(
+            "pushraker_update",
+            self._title("pushraker_update", version=new),
+            self._lines(
+                f"Pushraker {new}"
+                + (f" ({event['date']})" if event["date"] else "")
+                + f" is available. You have {event['current']}.",
+                "This is a security update." if event["security"] else "",
+                event["how"]),
+            event=event)
 
     async def _ep_updates_check(self, web_request: Any) -> Dict[str, Any]:
         """Check now (the Software updates row on the page): look for

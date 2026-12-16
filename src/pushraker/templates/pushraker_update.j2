@@ -1,0 +1,7 @@
+{# A security update: high priority (else the notification's own) #}
+{% if event.security %}{% set priority = "high" %}{% endif %}
+Pushraker {{ event.version }}{% if event.date %} ({{ event.date }}){% endif %} is available. You have {{ event.current }}.
+{% if event.security %}
+This is a security update.
+{% endif %}
+{{ event.how }}

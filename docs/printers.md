@@ -43,7 +43,7 @@ Each printer's page:
 | Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ |
 | Power loss recovery | ✅ | ➖ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² |
 | **Printer** | | | | | | | | |
-| Printer on, Klipper restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² |
+| Printer on, Firmware restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² |
 | Software updates | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ➖ |
 | **Pictures and links** | | | | | | | | |
 | Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ |

@@ -455,6 +455,10 @@ class _Request:
         return self.args
 
 
+# A Klipper ready this soon after connecting: maybe Moonraker's own start
+READY_AFTER_CONNECT = 90.
+
+
 class Shim:
     """One printer: Moonraker's server API for its component."""
 
@@ -700,6 +704,7 @@ class Shim:
     # -- the connection --
 
     async def _on_connect(self) -> None:
+        self._connected_at = time.monotonic()
         # Back after a time unreachable: Connection lost / restored decides
         if self._lost_at is not None:
             down, self._lost_at = time.time() - self._lost_at, None
@@ -727,7 +732,12 @@ class Shim:
 
     async def _on_ready(self, reconnect: bool = False) -> None:
         same = False
-        if reconnect and self._ready and self._ept is not None:
+        # Soon after connecting, Klipper's ready can be Moonraker's own
+        # start (Moonraker restarted, Klipper kept running): told apart the
+        # same way, by Klipper's clock, so it isn't a firmware restart
+        soon = time.monotonic() - getattr(self, "_connected_at", -1e9) \
+            < READY_AFTER_CONNECT
+        if (reconnect or soon) and self._ready and self._ept is not None:
             try:
                 r = await self.client.call(
                     "printer.objects.query",

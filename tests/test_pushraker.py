@@ -520,6 +520,40 @@ async def test_expiry_and_independence():
     pn.STATUS_EXPIRY = 300.
 
 
+async def test_pushraker_update():
+    print("Pushraker updates")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"pushraker_update": [("ntfy", ntfy, False)]})
+    pn.selfupdate.load_auto(tempfile.mkdtemp())
+    prios = []
+    real = c._at_priority
+    c._at_priority = lambda rid, d, p=None, *a: (prios.append(p),
+                                                 real(rid, d, p, *a))[1]
+    info = {"latest": "99.0.0", "date": "2026-12-20", "security": False}
+    sent = await c.pushraker_update(info)
+    again = await c.pushraker_update(info)
+    await asyncio.sleep(0.3)
+    got = [(e["title"], e["body"]) for e in log if e["ok"]]
+    check("a newer Pushraker: one notification with its version and date, "
+          "not again for the same version", sent and not again
+          and len(got) == 1 and got[0][0] == "⬆️ Pushraker 99.0.0 available"
+          and "99.0.0 (2026-12-20) is available" in got[0][1], got)
+    log.clear()
+    sent = await c.pushraker_update(
+        {"latest": "99.0.1", "date": "", "security": True})
+    await asyncio.sleep(0.3)
+    got = [e for e in log if e["ok"]]
+    check("a security update: high priority, and says so",
+          sent and prios and prios[-1] == "high" and got
+          and "security update" in got[-1]["body"], (prios, got))
+    log.clear()
+    check("not newer than this one: nothing",
+          not await c.pushraker_update({"latest": "0.0.1"}) and not log)
+    c._at_priority = real
+
+
 async def test_reconnected():
     print("Connection lost / restored")
     reset_world()
@@ -6141,7 +6175,7 @@ async def test_printer_on():
         await asyncio.sleep(0.3)
         check("a later ready (Klipper restarted): Klipper restarted",
               [(e["title"], e["body"]) for e in log]
-              == [("🔄 U1 Klipper restarted", "The printer is ready again.")],
+              == [("🔄 U1 firmware restarted", "The printer is ready again.")],
               log)
         # Moonraker restarts soon after boot: the same boot, no second one
         log.clear()
@@ -8808,7 +8842,8 @@ async def test_software_updates():
 async def run_component_tests():
     for t in (test_order_and_priority, test_failing_destination_holds_nothing,
               test_expiry_and_independence,
-              test_rate_limit, test_reconnected, test_send_errors,
+              test_rate_limit, test_reconnected, test_pushraker_update,
+              test_send_errors,
               test_hh_changes,
               test_fault_dedup,
               test_same_preparation_everywhere,

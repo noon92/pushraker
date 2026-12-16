@@ -1164,11 +1164,26 @@ def run_locked_rows_tests():
           st.template(s, "pushraker_error") == d)
     check("...and dropped when the templates are cleaned",
           "pushraker_error" not in st.clean_templates(s["templates"]))
-    check("...on by default, push and email, in Faults",
+    groups = dict((r[0], r[6]) for r in st.ROWS)
+    check("...on by default, push and email, in Pushraker",
           s["rows"]["pushraker_error"]["enabled"]
           and s["rows"]["pushraker_error"]["email"]
-          and dict((r[0], r[6]) for r in st.ROWS)["pushraker_error"]
-          == "fault")
+          and groups["pushraker_error"] == "pushraker")
+    order = []
+    for r in st.ROWS:
+        g = "filaments" if r[6] in ("filament", "spoolman", "refill") \
+            else r[6]
+        if g not in order:
+            order.append(g)
+    check("categories in order: Print, Filaments, Printer, Dryer, Chamber "
+          "temperature, Faults, Pushraker", order == [
+              "print", "filaments", "printer", "dryer", "chamber", "fault",
+              "pushraker"], order)
+    check("Pushraker holds its errors, its updates and incoming "
+          "notifications; Software updates is under Printer",
+          [k for k, g in groups.items() if g == "pushraker"]
+          == ["pushraker_error", "pushraker_update", "macro"]
+          and groups["updates"] == "printer", groups)
     check("Connection lost / restored is in Faults now",
           dict((r[0], r[6]) for r in st.ROWS)["reconnected"] == "fault")
 

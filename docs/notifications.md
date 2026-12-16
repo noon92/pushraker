@@ -12,8 +12,9 @@ picture and [templates](templates.md).
 - Faults, power loss and *Not enough filament* are also emailed by default.
 
 **On this page:** [Print job](#print-job) · [Filament](#filament) ·
-[Chamber](#chamber) · [Dryer](#dryer) · [Faults](#faults) ·
-[Printer](#printer) · [In every notification](#in-every-notification) ·
+[Printer](#printer) · [Dryer](#dryer) · [Chamber](#chamber) ·
+[Faults](#faults) · [Pushraker](#pushraker) ·
+[In every notification](#in-every-notification) ·
 [Sending and retries](#sending-and-retries)
 
 ## Print job
@@ -33,7 +34,6 @@ picture and [templates](templates.md).
 | 🚫 Print cancelled | When it's cancelled | Camera |
 | 🛏️ Bed cooled | When the bed is cool enough to take the print off | Model preview |
 | 📐 Manual calibrations | Calibrations started from the touchscreen | Camera |
-| 📣 Incoming (external) notifications | From G-code, macros or another program | Camera |
 
 **Print started**
 - The slicer's print time and ETA. On the Snapmaker U1 and Creality Hi the
@@ -89,7 +89,6 @@ picture and [templates](templates.md).
   "👋 user intervention needed" when one waits for you (brush the nozzle,
   tap the screen).
 
-**Incoming (external) notifications**: see [Incoming](incoming.md).
 
 ### Why a print paused
 
@@ -168,22 +167,21 @@ Otherwise just "paused". In a template: `event.reason`,
 - Pictures: each spool in its colour, filled to what's left, in red,
   orange or green.
 
-## Chamber
+## Printer
 
-For any chamber heater (`heater_generic`, set by `M141`/`M191`), a
-DragonBreath, or Snapmaker's own chamber wait.
+| Notification | Sent |
+|---|---|
+| 🟢 Printer on (off) | When the printer is ready after being switched on |
+| 🔄 Firmware restarted (off) | When the printer's firmware (Klipper) is ready again after a restart. Not when only Moonraker restarts |
+| ⬆️ Software updates (off) | When Moonraker's update manager has updates |
 
-| Notification | Sent | Picture |
-|---|---|---|
-| 🌡️ Waiting for chamber temperature | A print job has waited 30 s for the chamber | Camera |
-| 🌡️ Reached chamber temperature | At the target, or within 5 °C at the first layer | Camera |
-| ⚠️ Chamber faults | See below | Camera |
-
-**Chamber faults**
-- **Timed out:** the first layer started more than 5 °C below target.
-- **Not heating:** no rise of 1 °C in 10 minutes.
-- **DragonBreath:** a heater fault, at any time; or not responding.
-- Each says what happens next: still waiting, continuing, or not printing.
+**Software updates**
+- Checked at the times you set (default 09:00 every day). Never while
+  printing.
+- Lists each update, with a link to what changed.
+- Sent when something new turns up, or at every check.
+- **Leave out** skips entries (e.g. `system`). **Check now** checks at once.
+- Needs `[update_manager]` in `moonraker.conf`.
 
 ## Dryer
 
@@ -198,6 +196,23 @@ by default.
 | 🔌 Dryer not responding | No answer for 30 s, and when it's back |
 | 💧 Dryer humidity high | Humidity at the limit (default 40%) while not drying |
 
+## Chamber
+
+For any chamber heater (`heater_generic`, set by `M141`/`M191`), a
+DragonBreath, or Snapmaker's own chamber wait.
+
+| Notification | Sent | Picture |
+|---|---|---|
+| 🌡️ Waiting for chamber temperature | A print job has waited 30 s for the chamber | Camera |
+| 🌡️ Reached chamber temperature | At the target, or within 5 °C at the first layer | Camera |
+| ⚠️ Chamber heating faults | See below | Camera |
+
+**Chamber heating faults**
+- **Timed out:** the first layer started more than 5 °C below target.
+- **Not heating:** no rise of 1 °C in 10 minutes.
+- **DragonBreath:** a heater fault, at any time; or not responding.
+- Each says what happens next: still waiting, continuing, or not printing.
+
 ## Faults
 
 | Notification | Sent | Picture |
@@ -208,7 +223,6 @@ by default.
 | 🔌 Power loss recovery | After boot, when an interrupted print can resume | Camera |
 | 🌡️ Driver running hot | A stepper driver reaches the limit (default 105 °C) | Camera |
 | 🔗 Connection lost / restored (off) | Standalone: the printer unreachable for the set time (default 10 minutes), and answering again after that | None |
-| 🛠️ Pushraker errors | Pushraker's own errors: a destination that fails, a wrong password or token, a template that won't render, a harness or plugin that can't be downloaded, and any other error it logs | None |
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" /><br>
 <sub>Error notification</sub>
@@ -237,6 +251,14 @@ by default.
   `{% set priority = event.lost_priority %}`.
 - In a template, `event.kind` is `lost` or `restored`.
 
+## Pushraker
+
+| Notification | Sent | Picture |
+|---|---|---|
+| ⚠️ Pushraker errors | Pushraker's own errors: a destination that fails, a wrong password or token, a template that won't render, a harness or plugin that can't be downloaded, and any other error it logs | None |
+| ⬆️ Pushraker updates | A new Pushraker is out (checked once a day) | None |
+| 📣 Incoming (external) notifications | From G-code, macros or another program | Camera |
+
 **Pushraker errors**
 - Its text can't be edited: **Edit** shows it read-only. Priority and
   destinations can be changed, and it can be turned off.
@@ -244,21 +266,14 @@ by default.
 - The same error at most once an hour, with how many times it happened
   since. Standalone: once for all printers.
 
-## Printer
+**Pushraker updates**
+- Checked when Pushraker starts and once a day after, while **Check for
+  updates automatically** is on (Pushraker › About, on by default).
+- Default priority; high for a security update.
+- Says how to update this install. Bespok3d: update in Bespok3d.
+- Not where the firmware brings Pushraker.
 
-| Notification | Sent |
-|---|---|
-| 🟢 Printer on (off) | When the printer is ready after being switched on |
-| 🔄 Klipper restarted (off) | When Klipper is ready again after a restart |
-| ⬆️ Software updates (off) | When Moonraker's update manager has updates |
-
-**Software updates**
-- Checked at the times you set (default 09:00 every day). Never while
-  printing.
-- Lists each update, with a link to what changed.
-- Sent when something new turns up, or at every check.
-- **Leave out** skips entries (e.g. `system`). **Check now** checks at once.
-- Needs `[update_manager]` in `moonraker.conf`.
+**Incoming (external) notifications**: see [Incoming](incoming.md).
 
 ## In every notification
 

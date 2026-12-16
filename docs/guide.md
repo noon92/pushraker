@@ -185,8 +185,11 @@ once, after a 5-second countdown.
 
 ## Updates
 
-**Pushraker › About › Updates**. Pushraker never checks by itself:
-press **Check for updates**.
+**Pushraker › About › Updates**. **Check for updates automatically** (on
+by default) checks once a day. A new version shows a banner at the top of
+the page (close it, and it stays closed until the next version) and sends
+[Pushraker updates](notifications.md#pushraker). Or press **Check for
+updates**.
 
 | Installed with | Update |
 |---|---|

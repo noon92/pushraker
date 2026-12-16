@@ -85,8 +85,6 @@ ROWS = [
      False),
     ("calibration", "Manual calibrations", "📐", True, "high", "snapshot",
      "print", False),
-    ("macro", "Incoming (external) notifications", "📣", True, "default", "snapshot",
-     "print", False),
     # Filaments: loaded into or unloaded from a toolhead,
     # outside a print job
     ("filament_change", "Filament loaded / unloaded", "🧵", False, "low",
@@ -108,14 +106,18 @@ ROWS = [
     # multiACE: the slot feeding a toolhead went empty mid-print
     ("slot_empty", "Spool in MMU ran out", "🧵", True, "default",
      "spool", "refill", False),
-    # Chamber temperature: only when a print job waits on a chamber target
-    # (any chamber heater, or Snapmaker's own chamber wait)
-    ("chamber_waiting", "Waiting for chamber temperature", "🌡️", True,
-     "default", "snapshot", "chamber", False),
-    ("chamber_reached", "Reached chamber temperature", "🌡️", True,
-     "default", "snapshot", "chamber", False),
-    ("chamber_fault", "Chamber faults", "⚠️", True, "high", "snapshot",
-     "chamber", True),
+    # The printer: its firmware ready after the printer was switched on
+    # (once per boot), and ready again after a firmware restart (Klipper's
+    # RESTART or FIRMWARE_RESTART; off by default). Its id stays
+    # klipper_restart (settings from before keep working)
+    ("printer_on", "Printer on", "🟢", False, "high", None, "printer", False),
+    ("klipper_restart", "Firmware restarted", "🔄", False, "default", None,
+     "printer", False),
+    # Moonraker's update manager, checked at update_times on update_days:
+    # what has an update (off by default; the webhook only gets it when
+    # push or email is on, see OPT_IN_ROWS)
+    ("updates", "Software updates", "⬆️", False, "default", None, "printer",
+     False),
     # A filament dryer next to the printer (the Flashforge VDS through
     # ff-vds): only on a printer that has one (pushraker.dryers). Off by
     # default
@@ -128,6 +130,14 @@ ROWS = [
     # A chamber's humidity at or over dryer_humidity while it isn't drying
     ("dryer_humid", "Dryer humidity high", "💧", False, "default", None,
      "dryer", False),
+    # Chamber temperature: only when a print job waits on a chamber target
+    # (any chamber heater, or Snapmaker's own chamber wait)
+    ("chamber_waiting", "Waiting for chamber temperature", "🌡️", True,
+     "default", "snapshot", "chamber", False),
+    ("chamber_reached", "Reached chamber temperature", "🌡️", True,
+     "default", "snapshot", "chamber", False),
+    ("chamber_fault", "Chamber heating faults", "⚠️", True, "high", "snapshot",
+     "chamber", True),
     ("error", "Error", "⚠️", True, "max", "snapshot", "fault", True),
     ("warning", "Warning", "⚠️", True, "max", "snapshot", "fault", True),
     ("shutdown", "Klipper shutdown", "🛑", True, "max", "snapshot", "fault",
@@ -146,19 +156,15 @@ ROWS = [
     # pushraker's own errors (a destination that fails, a wrong password or
     # token, a template that won't render, a harness or plugin that can't
     # be downloaded, any other error it logs): its text can't be edited
-    ("pushraker_error", "Pushraker errors", "🛠️", True, "high", None,
-     "fault", True),
-    # The printer: Klipper ready after the printer was switched on (once
-    # per boot), and ready again after a Klipper restart (off by default:
-    # every RESTART and FIRMWARE_RESTART sends it)
-    ("printer_on", "Printer on", "🟢", False, "high", None, "printer", False),
-    ("klipper_restart", "Klipper restarted", "🔄", False, "default", None,
-     "printer", False),
-    # Moonraker's update manager, checked at update_times on update_days:
-    # what has an update (off by default; the webhook only gets it when
-    # push or email is on, see OPT_IN_ROWS)
-    ("updates", "Software updates", "⬆️", False, "default", None, "system",
-     False),
+    ("pushraker_error", "Pushraker errors", "⚠️", True, "high", None,
+     "pushraker", True),
+    # A new Pushraker on PyPI (checked once a day, About › Check for
+    # updates automatically): default priority, high when the release's
+    # title says "(security)". Not where the firmware brings Pushraker
+    ("pushraker_update", "Pushraker updates", "⬆️", True, "default", None,
+     "pushraker", False),
+    ("macro", "Incoming (external) notifications", "📣", True, "default", "snapshot",
+     "pushraker", False),
 ]
 ROW_IDS = [r[0] for r in ROWS]
 # Notifications whose text can't be edited (pushraker's own): the editor
@@ -200,7 +206,7 @@ TEMPLATES = [
      "camera", JOB_IMAGES),
     ("chamber_reached", "chamber_reached", "Reached chamber temperature",
      "camera", JOB_IMAGES),
-    ("chamber_fault", "chamber_fault", "Chamber faults", "camera",
+    ("chamber_fault", "chamber_fault", "Chamber heating faults", "camera",
      JOB_IMAGES),
     ("dryer_done", "dryer_done", "Drying done", "none", ("none", "camera")),
     ("dryer_fault", "dryer_fault", "Dryer faults", "none",
@@ -220,9 +226,11 @@ TEMPLATES = [
      ("none", "camera")),
     ("pushraker_error", "pushraker_error", "Pushraker errors", "none",
      ("none",)),
-    ("klipper_restart", "klipper_restart", "Klipper restarted", "none",
+    ("klipper_restart", "klipper_restart", "Firmware restarted", "none",
      ("none", "camera")),
     ("updates", "updates", "Software updates", "none", ("none",)),
+    ("pushraker_update", "pushraker_update", "Pushraker updates", "none",
+     ("none",)),
     ("filament_short", "filament_short", "Not enough filament", "graphic",
      SPOOL_IMAGES),
     ("filament_low", "filament_low", "Spool running low", "graphic",
@@ -2612,6 +2620,16 @@ def reset(s: Dict[str, Any], fresh: Dict[str, Any],
         out[key] = fresh[key]
     # The destinations go whole (their secrets with them): nothing to forget
     return out, [], keys
+
+
+def truthy(v: Any) -> bool:
+    """A yes/no from a request or a file: true, or "true", "on", "yes",
+    "1" (any case); anything else (including "false") is no."""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v != 0
+    return str(v or "").strip().lower() in ("1", "true", "yes", "on")
 
 
 # A backup: the settings in a file, without what pushraker.secrets holds.

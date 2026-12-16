@@ -122,6 +122,49 @@ def main():
     except ValueError:
         check("...an odd version refused", True)
 
+    # The automatic check: the release's date, and "(security)" in its
+    # GitHub title
+    def opener(url, timeout=None):
+        if "pypi" in url:
+            return Resp(json.dumps({"info": {"version": "0.5.3"},
+                                    "releases": {"0.5.3": [{
+                                        "upload_time": "2026-12-20T10:00"}]}
+                                    }).encode())
+        return Resp(json.dumps({"name": "0.5.3 (Security)"}).encode())
+    info = asyncio.run(su.check(opener))
+    check("a check: version, date, and a security release by its title",
+          info == {"latest": "0.5.3", "date": "2026-12-20",
+                   "security": True}, info)
+    st = su.status("", "", plain)
+    check("...kept for the banner: the page is told without a new check",
+          st["latest"] == "0.5.3" and st["date"] == "2026-12-20"
+          and st["security"] and st["newer"], st)
+
+    def no_github(url, timeout=None):
+        if "pypi" in url:
+            return opener(url)
+        raise OSError("offline")
+    info = asyncio.run(su.check(no_github))
+    check("...GitHub not answering: still found, not a security update",
+          info["latest"] == "0.5.3" and not info["security"], info)
+    folder = os.path.join(tmp, "auto")
+    su.load_auto(folder)
+    check("check automatically: on by default", su.auto)
+    su.set_auto(False)
+    su.load_auto(folder)
+    check("...off, kept across a restart", su.auto is False)
+    su.set_auto(True)
+    su.load_auto(folder)
+    check("...on again", su.auto)
+    su.mark_notified("0.5.3")
+    check("the version last notified, kept", su.notified() == "0.5.3")
+    check("offered where Pushraker updates itself, not with the firmware",
+          su.checks_itself("pip") and su.checks_itself("bespok3d")
+          and su.checks_itself("docker") and not su.checks_itself("firmware"))
+    check("Docker's commands use the host's network",
+          "--network host" in su.DOCKER_COMMANDS
+          and "-p 4665" not in su.DOCKER_COMMANDS)
+
     code = open(su.__file__).read()
     check("programs it starts run at low priority",
           code.count("preexec_fn=lowprio.preexec") == 2)
