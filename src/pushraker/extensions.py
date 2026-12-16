@@ -74,6 +74,8 @@ RESERVED = {"third_party"}
 MAX_UNPACKED = 20 * 1024 * 1024
 # A third-party repository's download, at most
 MAX_REPO_BYTES = 5 * 1024 * 1024
+# Files and folders in one (thousands of empty ones are a few KB packed)
+MAX_ENTRIES = 5000
 # Where an official extension's "docs" (a page and anchor) are
 DOCS_BASE = "https://github.com/noon92/pushraker/blob/main/docs/"
 GITHUB_RE = re.compile(
@@ -641,12 +643,14 @@ class Registry:
             raise RuntimeError(NO_FOLDER)
         with self._lock, tempfile.TemporaryDirectory() as tmp:
             extract(blob, tmp)
-            tops = os.listdir(tmp)
+            # Not the user's: what a Mac's "Compress" adds beside them
+            tops = [t for t in os.listdir(tmp) if t != "__MACOSX"]
             root = os.path.join(tmp, tops[0]) if len(tops) == 1 else tmp
             found = _find_manifests(root)
             if not found:
                 raise RuntimeError("No harness.json or plugin.json in it")
             installed = []
+            # All of them checked before any is installed: never half
             for folder, man in found:
                 ext_id = man["id"]
                 if ext_id in RESERVED:
@@ -659,6 +663,8 @@ class Registry:
                     # official ones
                     raise RuntimeError(f"{ext_id!r} is a connector; only "
                                        "Pushraker's own are used")
+            for folder, man in found:
+                ext_id = man["id"]
                 files = {}
                 for dirpath, _dirs, names in os.walk(folder):
                     for name in names:
@@ -862,10 +868,15 @@ def _find_manifests(root: str) -> List[Tuple[str, Dict[str, Any]]]:
 def _safe_extract(blob: bytes, dest: str) -> None:
     """A repository's tarball, files and folders only, nothing outside
     `dest` (no links, no absolute or ../ paths)."""
-    total = 0
+    total = count = 0
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
-        for member in tar.getmembers():
+        # One at a time: the whole list first would be read (and held)
+        # before any limit was checked
+        for member in tar:
             name = member.name
+            count += 1
+            if count > MAX_ENTRIES:
+                raise RuntimeError("The repository has too many files")
             total += max(0, member.size)
             if total > MAX_UNPACKED:
                 raise RuntimeError("The repository unpacks to over 20 MB")
@@ -889,6 +900,8 @@ def _safe_unzip(blob: bytes, dest: str) -> None:
     nothing outside `dest`, at most MAX_UNPACKED."""
     total = 0
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        if len(z.infolist()) > MAX_ENTRIES:
+            raise RuntimeError("The file has too many files in it")
         for info in z.infolist():
             name = info.filename
             total += max(0, info.file_size)

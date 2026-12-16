@@ -379,6 +379,39 @@ def run_tests():
             said = str(e)
         check("upload refused: not a .zip", said == "Not a .zip file", said)
 
+        many = {f"p/e{i}": b"" for i in range(ex.MAX_ENTRIES + 1)}
+        many["p/plugin.json"] = b"{}"
+        for blob, how in ((zipped(many), reg5.install_upload),
+                          (tarball(many), None)):
+            try:
+                if how:
+                    how(blob, "x.zip")
+                else:
+                    ex.Registry(os.path.join(tmp, "ext5b"), dev=False,
+                                opener=lambda url, timeout=None: Resp(blob)
+                                ).install_repo("https://github.com/a/b")
+                said = ""
+            except RuntimeError as e:
+                said = str(e)
+            check("refused: thousands of files (%s)"
+                  % ("upload" if how else "repository"),
+                  "too many files" in said, said)
+        two = dict(mine)
+        two.update({k.replace("my_conn", "z_conn"): v.replace(
+            b"my_conn", b"z_conn") for k, v in conn.items()})
+        try:
+            reg5.install_upload(zipped(two), "x.zip")
+        except RuntimeError:
+            pass
+        check("upload refused for one of two: neither installed",
+              not reg5.installed("my_printer"), reg5.third_party())
+        mac = dict(("top/" + k, v) for k, v in mine.items())
+        mac["__MACOSX/top/._harness.json"] = b"x"
+        got = reg5.install_upload(zipped(mac), "x.zip")
+        check("upload: a .zip made on a Mac (its __MACOSX folder beside "
+              "the user's)", got == ["my_printer"], got)
+        reg5.remove("my_printer")
+
         # A third-party plugin, as docs/writing-plugins.md describes it
         plug = tarball({
             "my-dryer-main/plugin.json": json.dumps({
