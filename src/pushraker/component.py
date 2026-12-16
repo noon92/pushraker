@@ -6307,6 +6307,10 @@ class PushNotifications:
             w_f = min(p - BLEND_ABOVE, 0.33) if total_fil and pd < total_fil \
                 else 0.
             w_p = p - BLEND_ABOVE
+            if w_s + w_f + w_p <= 0:
+                # Exactly at BLEND_ABOVE with no slicer estimate: nothing
+                # to weigh yet
+                return total_file - pd
             total = (slicer_total * w_s + total_fil * w_f + total_file * w_p) \
                 / (w_s + w_f + w_p)
             return total - pd
