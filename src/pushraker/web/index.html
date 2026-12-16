@@ -2477,6 +2477,14 @@
         if (first === 'hm-plugins' && window.PushrakerHome) window.PushrakerHome.loadPlugins();
         showTab(first);
         if (first === 'plugins') loadPlugins();
+        // Opened on one of Pushraker's tabs (standalone): its accordion
+        // open, the printers' closed
+        if (['backup', 'printers', 'hm-plugins', 'hm-tailscale', 'about'].includes(first) && window.PUSHRAKER_PRINTERS) {
+            document.querySelectorAll('#tb-navin > .tb-acc').forEach(a => {
+                if (a.querySelector('.tb-pstat')) a.classList.remove('open');
+                else if (a.querySelector('.tb-tab[data-tab="printers"], .tb-tab[href="/"]')) a.classList.add('open');
+            });
+        }
         // The glow waits for the settings: only when notifications are off
         flashEnable = fresh;
     })();
