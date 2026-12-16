@@ -5,13 +5,13 @@
 Where notifications go: push services, email accounts and webhooks. Add as
 many as you like under **Destinations**, in any mix.
 
-- Each has its own tab: **Type**, **Name**, and that service's settings.
+- Each has its own tab: **Type**, **Name**, and that destination's settings.
 - **Send Test** on a tab tests that one.
 - Every printer shares them (standalone).
 - The line on the left of each: red, not set up. Otherwise a stretch for
   each printer, in name order from the top: green, some notification of
-  that printer goes there; amber, none does. Its tooltip says which is
-  which.
+  that printer goes there; amber, none does. The line's tooltip says which
+  is which.
 
 ## Which notifications go where
 
@@ -27,9 +27,9 @@ many as you like under **Destinations**, in any mix.
   (required), or another Telegram chat or Discord user (optional).
 - A template can choose too: [Priority, topic, image](templates.md#priority-topic-image).
 
-## Choosing a service
+## Choosing a destination
 
-| Service | Setup | Who can read it |
+| Destination | Setup | Who can read it |
 |---|---|---|
 | [ntfy](#ntfy), public server | None: pick a topic, subscribe in the app | **Anyone** who knows or guesses the topic |
 | [ntfy](#ntfy-server), your own server | Self-hosted | Only you |
@@ -58,7 +58,7 @@ many as you like under **Destinations**, in any mix.
 ⚠️ **The public server is public.** Anyone with the topic name can read
 your notifications, pictures and file names included. Use it for testing,
 with a long topic (under 16 characters is refused).
-For everyday use, [host your own](#ntfy-server).
+For everyday use, [a self-hosted server](#ntfy-server).
 
 **Pictures on your own server** need attachments turned on: `base-url`
 and `attachment-cache-dir` in its `server.yml` ([below](#ntfy-server)).
@@ -113,8 +113,10 @@ it.
    can only post, with `ntfy user add printer`,
    `ntfy access printer u1 write-only` and `ntfy token add printer`.
 
-5. On the settings page: Server URL `http://192.168.1.10:8080`, Topic
-   `u1`, Authentication **Access token**, paste the token. **Send Test**.
+5. On the settings page: on the destination's tab, Server URL
+   `http://192.168.1.10:8080`, Authentication **Access token**, paste the
+   token. On the printer's **General › Destinations**, its **Channel**
+   (the topic): `u1`. **Send Test**.
 
 6. On your phone: add your server in the ntfy app (Settings > Manage
    users) and subscribe to the topic. Android: turn on *instant delivery*
@@ -167,11 +169,12 @@ and optionally a device name.
    `/newbot`. Choose a name and a username ending in `bot`.
 2. Paste the **token** it replies with into **Bot token**.
 3. Open your new bot and press **Start**.
-4. Leave **Chat ID** empty and click **Send Test**: the chat is found from
-   your Start message.
+4. Click **Send Test**: the chat is found from your Start message. (A
+   printer's **Channel**, under **General › Destinations**, can name
+   another chat.)
 
 **A group instead:** add the bot to the group, send a message there, then
-save with **Chat ID** empty.
+**Save & Apply** with the printer's **Channel** empty.
 
 ## Discord
 
@@ -185,7 +188,8 @@ create for this works.
 2. **Bot > Reset Token > Copy**. Paste it into **Bot token**.
 3. **Save & Apply**. If the bot isn't in a server yet, the error has a
    link: open it, pick your server, **Authorize**, and save again.
-4. **Send to (user ID)** can stay empty: messages go to you.
+4. Messages go to you. (A printer's **Channel**, under **General ›
+   Destinations**, can name another user.)
 
 Bot can't message you? The server must allow direct messages from its
 members (server name > **Privacy Settings**).
@@ -223,8 +227,8 @@ separated by commas.
 ## Webhook
 
 For Home Assistant, Node-RED, n8n or your own scripts. Add a destination
-of type **Webhook** and paste the URL. It gets every notification as a
-POST with JSON:
+of type **Webhook** and paste the URL. The webhook gets the notifications
+ticked for it, each as a POST with JSON:
 
 ```json
 {
@@ -243,9 +247,8 @@ POST with JSON:
 - `type`: `info`, `success`, `warning` or `failure`.
 - `event`: the notification (`started`, `paused`, `complete`, `error`, ...;
   `test` for Send Test).
-- *Software updates* only when push or email is on for it.
 
-To send notifications **into** pushraker: [Incoming](incoming.md).
+To send notifications **into** Pushraker: [Incoming](incoming.md).
 
 ## Priority
 

@@ -28,13 +28,18 @@ python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubuserco
 Updating, removing and the options:
 [Other Klipper printers](other-klipper.md).
 
-Next: [set it up](../guide.md).
+Next: [set up Pushraker](../guide.md).
 
 ## What works
 
 The print job, progress, pre-print calibrations, bed cooled, drivers
 running hot, filament runout, model preview, time left:
 [Features by printer](../printers.md).
+
+Not on the Neptune 4: error codes, manual calibrations, power loss
+recovery.
+
+## Good to know
 
 - **The model** (Pro, Plus or Max) is read from the bed size.
 - **The bed's outer zone** (`heater_bed_outer`) is shown as one, with no
@@ -43,6 +48,3 @@ running hot, filament runout, model preview, time left:
 - Layers need layer information from the slicer.
 - Camera pictures need a camera plugged in: OpenNept4une lists one even
   when none is there.
-
-Not on the Neptune 4: error codes, manual calibrations, power loss
-recovery.

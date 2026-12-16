@@ -17,7 +17,7 @@ prints the settings page's address:
 
 **On another computer:** [standalone](../install-standalone.md).
 
-Next: [set it up](../guide.md).
+Next: [set up Pushraker](../guide.md).
 
 ### What it changes
 
@@ -33,7 +33,7 @@ packages are left alone.
 
 ### Updating and removing
 
-- **After a firmware update, or to update pushraker:** run the same
+- **After a firmware update, or to update Pushraker:** run the same
   command again. Settings are kept.
 - **Remove:** add `--uninstall` after the command. `--purge` also removes
   the settings.

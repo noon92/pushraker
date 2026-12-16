@@ -1,11 +1,11 @@
-[Pushraker](../../README.md) › [Installation](../installation.md) › Flashforge AD5X, Creator 5
+[Pushraker](../../README.md) › [Installation](../installation.md) › Flashforge AD5X, Adventurer 5M, Creator 5
 
-# Flashforge AD5X, Creator 5
+# Flashforge AD5X, Adventurer 5M, Creator 5
 
 ## Install
 
 On Zmod and Kiln OS, Pushraker installs as a plugin, like their own, and
-updates from Software Updates in Mainsail or Fluidd. Then set it up on its
+updates from Software Updates in Mainsail or Fluidd. Then set up Pushraker on its
 page: `http://<printer>/server/pushraker/page`.
 
 **Zmod** (AD5X, Adventurer 5M, Creator 5)
@@ -59,7 +59,7 @@ python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubuserco
 Updating, removing and the options:
 [Other Klipper printers](other-klipper.md).
 
-Next: [set it up](../guide.md).
+Next: [set up Pushraker](../guide.md).
 
 ## What works
 

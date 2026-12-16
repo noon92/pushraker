@@ -1,4 +1,4 @@
-[pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › [Templates](templates.md) › Template values
+[Pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › [Templates](templates.md) › Template values
 
 # Template values
 

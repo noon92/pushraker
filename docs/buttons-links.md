@@ -1,4 +1,4 @@
-[Guide](guide.md) › Notification buttons/links
+[Pushraker](../README.md) › [Guide](guide.md) › Notification buttons/links
 
 # Notification buttons/links
 
@@ -11,7 +11,7 @@ you pick.
 | Choice | Opens |
 | --- | --- |
 | Web UI | The printer's web page. On Bambu printers: **Handy app**, which opens Bambu Handy |
-| Live camera | The printer's live view |
+| Live Camera | The printer's live view |
 | MFG error page | The maker's page for the fault's code, or its list of codes. Only for printers that have one (Snapmaker U1, Bambu Lab) |
 | Spoolman | Your Spoolman. Only when the printer's Moonraker has Spoolman set up |
 | Custom URL | Any address, with the button text you choose |
@@ -23,9 +23,9 @@ buttons, or takes button 3's place when all three are in use.
 an address that works anywhere, such as the printer's
 [Tailscale ↗](https://tailscale.com/) address, use **Custom URL**.
 
-## What each service shows
+## What each destination shows
 
-| Service | Buttons |
+| Destination | Buttons |
 | --- | --- |
 | ntfy, email | As buttons |
 | Pushover | The first only |

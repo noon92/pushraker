@@ -4,16 +4,16 @@
 
 ## Setup
 
-Nothing is sent until you set it up.
+Nothing is sent until you set up Pushraker.
 
 1. Open the settings page. Its address depends on how you
-   [installed](installation.md) it.
+   [installed](installation.md) Pushraker.
 2. Under **Destinations**, click **+ Add destination** and choose where
    notifications go: [Destinations](destinations.md). **Send Test** on
-   its tab checks it.
+   the destination's tab checks the destination.
 3. On the printer's **General** tab, tick **Enable notifications**.
-4. On **Stock notifications**, choose the ones you want: **Push** and/or
-   **Email**, with a priority and picture.
+4. On **Stock notifications**, choose the ones you want: tick where each
+   one goes (**Destinations ▾**), with a priority and picture.
    [What each one is](notifications.md).
 5. Click **Save & Apply**. Changes take effect at once, mid-print too.
 
@@ -26,8 +26,10 @@ The tabs:
   notifications, Custom notifications.
 
 **Further down:** [Camera](#camera) · [Time left and ETA](#time-left-and-eta) ·
+[Mainsail sidebar link](#mainsail-sidebar-link) ·
 [Plugins](#plugins) · [Print-end macros](#print-end-macros) ·
 [Standalone](#standalone-off-the-printer) ·
+[On the printer screen](#on-the-printer-screen-helixscreen) ·
 [Backup](#backup) · [Reset](#reset) · [Updates](#updates) ·
 [Diagnostics](#diagnostics) ·
 [Troubleshooting](#troubleshooting)
@@ -41,7 +43,7 @@ The tabs:
 | [Destinations](destinations.md) | ntfy, Gotify, Pushover, Telegram, Discord, email, webhooks |
 | [Notification buttons/links](buttons-links.md) | The buttons on each notification |
 | [Templates](templates.md) | Editing notifications, and writing your own |
-| [pushraker's values](pushraker-values.md) | What a template can use |
+| [Pushraker's values](pushraker-values.md) | What a template can use |
 | [Incoming](incoming.md) | Notifications from G-code, macros and other programs |
 | [Features by printer](printers.md) | What works on which printer |
 | [Configuration file](configuration-file.md) | `pushraker.conf` |
@@ -147,7 +149,8 @@ Each printer gets its own tabs. Destinations are shared.
 
 - **Address:** the address you open Pushraker with. Mainsail's sidebar
   link uses it.
-- **Port:** 4665. In Docker, set it with `docker run` (`-p 8080:4665`).
+- **Port:** 4665. In Docker, set by the `docker run` command (see
+  [Docker](install-standalone.md#with-docker)).
 - **Password:** to open Pushraker's web UI. Off by default. Logging out
   signs out every browser.
 
@@ -170,19 +173,19 @@ Then **Download**, **Send by push** or **Send by email**.
 public ntfy.sh server is in it.
 
 **Restore / Import…** opens a backup and asks which printer each one goes
-onto. It happens at once, after a 5-second countdown.
+onto. The restore happens at once, after a 5-second countdown.
 
 - Tokens and passwords stay as they are.
 - A backup from another printer model gets a warning.
-- It also takes a single
+- **Restore / Import…** also takes a single
   [notification file](notification-files.md).
 
 ## Reset
 
 **Reset…** puts back what you tick to how Pushraker came: parts of each
 printer's settings, every destination, every plugin (uninstalled), and
-the macros Pushraker added to a printer. **Everything** ticks it all. At
-once, after a 5-second countdown.
+the macros Pushraker added to a printer. **Everything** ticks every
+part. The reset happens at once, after a 5-second countdown.
 
 ## Updates
 
@@ -196,7 +199,7 @@ updates**.
 |---|---|
 | pip, or the one-command installer | **Update to …** on the page. Not while printing. |
 | Bespok3d | In the Bespok3d app. |
-| Docker | The commands shown on the page. |
+| Docker | The commands shown on the page (the same as [installing](install-standalone.md#docker)). |
 | The Snapmaker U1's extended firmware | Comes with the firmware (no check). |
 
 Updating restarts Pushraker. On the printer, its web interface
@@ -211,13 +214,13 @@ the download covers every printer.
 
 **Debug logging** (Pushraker › About): records everything the printer
 reports, for [adding support for your printer](adding-support.md).
-The log files get bigger (2 of 10 MB). Turn it off when you're done.
+The log files get bigger (2 of 10 MB). Turn debug logging off when you're done.
 
 - Removed: passwords, keys and tokens; IP, MAC and e-mail addresses;
   phone and card numbers; notification and server addresses; Wi-Fi
   names, serial numbers and user names.
 - ⚠️ May still contain identifying information.
-- Pushraker never sends it anywhere.
+- Pushraker never sends the .zip anywhere.
 
 ## Troubleshooting
 
@@ -241,8 +244,8 @@ The log files get bigger (2 of 10 MB). Turn it off when you're done.
 - **"Pushraker paused itself"** (installed on a printer): Pushraker
   protects your printer. If Moonraker goes down within 5 minutes of
   starting, 3 times in a row (a power cut counts), Pushraker stops
-  loading so the printer starts as if it weren't there. Its page says
-  so, with **Turn Pushraker back on**. Then
+  loading so the printer starts as if Pushraker weren't there. Pushraker's
+  page says so, with **Turn Pushraker back on**. Then
   [download diagnostics](#diagnostics) and
   [tell us](https://github.com/noon92/pushraker/issues).
 

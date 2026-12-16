@@ -600,7 +600,7 @@ function resetSettings() {
     el('hm-port').value = state.port;
     el('hm-port').disabled = state.docker;
     el('hm-porttip').dataset.info = state.docker
-        ? 'The port these pages and the incoming webhooks are on.'
+        ? 'The port these pages and the incoming webhooks are on. In Docker, set by the docker run command.'
         : 'The port these pages and the incoming webhooks are on.';
     el('hm-pwuse').checked = state.password;
     el('hm-pw').value = '';
@@ -696,7 +696,7 @@ function askRemove(p) {
     extra.append(b, m);
     const h = harnessOf(p);
     const last = h && !state.printers.some(x => x.id !== p.id && !removing.has(x.id) && harnessOf(x) === h);
-    const text = 'Its notification settings are deleted, and what Pushraker added to the printer (macros, Mainsail link) is removed.' + (last ? ` The ${p.harness_name || h} harness is removed too: no other printer uses it.` : '');
+    const text = 'Its notification settings are deleted, and what Pushraker added to the printer (macros, Mainsail link) is removed.' + (last ? ` The ${p.harness_name || h} harness is removed too: no other printer uses that harness.` : '');
     return confirmBox(`⚠️ Remove ${p.name}?`, text, 'Remove', extra);
 }
 // IP addresses only (a port may follow)
@@ -1076,7 +1076,7 @@ function renderPlugins() {
         b.textContent = w ? 'Undo' : x.installed ? 'Remove' : 'Install';
         b.onclick = async () => {
             if (w) { pxPending = pxPending.filter(a => a !== w); renderPlugins(); dirty(); return; }
-            if (x.installed && !await confirmBox(`⚠️ Remove ${x.name}?`, x.in_use.length ? `${x.in_use.join(', ')}: its notifications stop.` : 'It\'s deleted from this computer.', 'Remove')) return;
+            if (x.installed && !await confirmBox(`⚠️ Remove ${x.name}?`, x.in_use.length ? `${x.in_use.join(', ')}: its notifications stop.` : `${x.name} is deleted from this computer.`, 'Remove')) return;
             pxPending.push({action: x.installed ? 'remove' : 'install', id: x.id, name: x.name});
             renderPlugins(); dirty();
         };
@@ -1150,7 +1150,7 @@ if (!EMBED) el('discard').onclick = async () => {
 };
 // Each printer being added: whether to add its macros
 function askMacros(q) {
-    return ask('Adding printer ' + q.name, `${esc(q.model || 'This printer')} requires added macros to take a picture of completed or canceled prints. <a href="${MACROS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`, 'Add macros');
+    return ask('Adding printer ' + q.name, `${esc(q.model || 'This printer')} requires added macros to take a picture of completed or cancelled prints. <a href="${MACROS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`, 'Add macros');
 }
 // A plugin for hardware a printer just added has (asked, never assumed)
 function askPlugin(name, plugin) {
@@ -1259,7 +1259,7 @@ async function apply(say, rep, lines) {
     if (portChanged) {
         try {
             const d = await api('/api/port', 'POST', {port: Number(el('hm-port').value)});
-            if (d.moved) { moveTo = d.port; rep('ok', `✓ Port ${d.port}: this page moves there when you close this`); }
+            if (d.moved) { moveTo = d.port; rep('ok', `✓ Port ${d.port}: this page moves there when you close this window`); }
             else rep('ok', `✓ Port ${d.port}`);
         } catch (e) { rep('err', 'Port: ' + esc(e.message)); }
     }

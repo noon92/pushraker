@@ -12,7 +12,7 @@ own harness, the same protocol and camera).
 Nothing goes on the printer. Pushraker runs on another computer on the
 same network: [standalone](../install-standalone.md) (Docker or pip).
 
-Then, on Pushraker's page, **Add printer**:
+Then, on Pushraker's page, **Add a printer**:
 
 1. **Scan**, and pick the printer from **Found printers…**. Or type its
    **IP address** and choose the model under **Printer harness**.
@@ -22,7 +22,7 @@ Then, on Pushraker's page, **Add printer**:
 
 LAN Only mode isn't needed: Pushraker only reads the printer.
 
-Next: [set it up](../guide.md).
+Next: [set up Pushraker](../guide.md).
 
 ## Picture before the park
 
@@ -62,8 +62,7 @@ Without it, the picture is taken after the printer parks.
 
 Not on Bambu printers: macros, the Klipper console, notifications from
 G-code and macros (incoming webhooks work), the Mainsail link,
-HelixScreen, power loss recovery. Not yet: pre-print calibration
-complete.
+HelixScreen, power loss recovery, pre-print calibrations finished.
 
 A calibration started from the printer's menu (**Settings ›
 Calibration**) is a calibration, not a print: **Manual calibrations**

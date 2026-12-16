@@ -30,13 +30,15 @@ python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubuserco
 
 **On another computer:** [standalone](../install-standalone.md).
 
-Next: [set it up](../guide.md).
+Next: [set up Pushraker](../guide.md).
 
 ### What `install` does
 
 - Puts one small file into Moonraker's `components/` folder.
 - Adds `[pushraker]` to `moonraker.conf`.
 - Includes the macro file from `printer.cfg` (`--no-klipper` skips it).
+  The one-command installer doesn't, unless given `--klipper`; or use
+  **Add macros** on the page.
 
 ### Updating and removing
 

@@ -10,7 +10,7 @@ the language of Klipper macros.
 [Priority, topic, image](#priority-topic-image) · [Filters](#filters) ·
 [Custom notifications](#custom-notifications)
 
-**Values a template can use:** [pushraker's values](pushraker-values.md) ·
+**Values a template can use:** [Pushraker's values](pushraker-values.md) ·
 [full list](values.md) · [by printer](values-by-printer.md)
 
 ## The editor
@@ -23,8 +23,8 @@ and a live **Preview**.
 
 - **Objects** inserts a value at the cursor. **Simple** lists them by what
   they are; **Advanced** by their name.
-- The **Jinja** buttons insert `if`, `elif`, `else`, `for each` and a
-  comment.
+- The buttons beside **Objects** insert `if`, `elif`, `else`,
+  `for each`, `set` and a comment.
 - A red `*` on **Edit**: changed from the default. **Reset** puts it back.
 - Only what you change is stored. The rest follows the defaults, new ones
   in later versions too.
@@ -62,11 +62,11 @@ Bed {{ printer.heater_bed.temperature|round|int }}°C
 | `mmu.*` | Each MMU and its slots |
 | `pushraker.*` | Pushraker's settings, and what was sent |
 
-Each one explained: [pushraker's values](pushraker-values.md).
+Each one explained: [Pushraker's values](pushraker-values.md).
 
 ## Priority, topic, image
 
-Set under **Image** in the editor, or by the template itself:
+Set in the editor, or by the template itself:
 
 ```jinja
 {% if event.planned %}
@@ -126,21 +126,20 @@ notification** opens the editor with three more fields.
 **Name:** letters, digits and `_`. G-code sends it as `pushraker.<name>`.
 
 **When:** a condition, as in an `if`. **State** shows whether it's true
-now. Checked either:
+now. Its drop-down says when it's evaluated: every 5 seconds (sent when
+it turns true), or at an event (sent each time it's true then):
 
-- **Every 5 seconds:** sent when it turns true.
-- **At an event:** sent each time it's true then.
+| Event | `event.*` |
+|---|---|
+| Each layer change | `layer`, `previous_layer` |
+| Each tool change | `toolhead`, `previous_toolhead` |
+| Each object change | `object`, `previous_object` |
+| An object is excluded | `object` |
+| Each 1% of progress | `progress` |
+| Each console message | `message` |
 
-  | Event | `event.*` |
-  |---|---|
-  | Each layer change | `layer`, `previous_layer` |
-  | Each tool change | `toolhead`, `previous_toolhead` |
-  | Each object change | `object`, `previous_object` |
-  | An object is excluded | `object` |
-  | Each 1% of progress | `progress` |
-  | Each console message | `message` |
-
-**Send:** each time, once per print job, or at most every so many minutes.
+**Send:** each time, once per print job, once per print job resetting
+after a pause, or at most every so many minutes.
 
 ```jinja
 printer.heater_bed.temperature < 40 and not printer.heater_bed.target

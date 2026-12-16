@@ -8,8 +8,8 @@ Each printer's page:
 [Snapmaker U1](printers/snapmaker-u1.md) ·
 [Creality Hi](printers/creality-hi.md) ·
 [Qidi Q2](printers/qidi-q2.md) ·
-[Flashforge AD5X, Creator 5](printers/flashforge.md) (on Zmod or Kiln OS) ·
-[FLSUN T1](printers/flsun-t1.md) ·
+[Flashforge AD5X, Adventurer 5M, Creator 5](printers/flashforge.md) (on Zmod or Kiln OS) ·
+[FLSUN T1, T1 Pro](printers/flsun-t1.md) ·
 [Elegoo Neptune 4](printers/elegoo-neptune-4.md) ·
 [Bambu Lab A1, A1 mini](printers/bambu-lab.md) (preliminary) ·
 [other Klipper printers](printers/other-klipper.md)
@@ -30,7 +30,7 @@ Each printer's page:
 | From G-code and macros | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ³ |
 | **Filament** | | | | | | | | |
 | Not enough filament, spool running low (Spoolman) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
-| Filament loaded / unloaded | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁴ | ➖ |
+| Filament loaded / unloaded | ✅ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ➖ |
 | Switched to backup spool | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁴ | ✅ ⁵ |
 | Spool in MMU ran out | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
 | MMU slots in templates | ✅ ⁶ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ✅ ⁵ |
@@ -54,7 +54,7 @@ Each printer's page:
 | On the printer's screen | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ➖ |
 
 ¹ With layer information from the slicer (`SET_PRINT_STATS_INFO`).  
-² In progress.  
+² Not on Bambu Lab printers.  
 ³ A Bambu printer has no console Pushraker can read. Incoming webhooks work.  
 ⁴ With AFC.  
 ⁵ With an AMS.  

@@ -31,7 +31,9 @@ docker run -d --name pushraker --network host -v pushraker-data:/data \
   volume: they survive updates.
 - **Docker Desktop (Mac, Windows):** use `-p 4665:4665` instead of
   `--network host`. Bambu Lab printers are then added by IP address.
-- **Another port:** Pushraker › General › Port.
+- **Another port:** add `python -m pushraker standalone --port 8080` at
+  the end of `docker run` (with `-p`: `-p 8080:4665` instead). The page's
+  Port field is off in Docker.
 - **Update:** run the same two commands again, after
   `docker rm -f pushraker`.
 
@@ -44,10 +46,9 @@ pip install "pushraker[standalone]"
 python -m pushraker standalone
 ```
 
-- `standalone` is what makes it standalone: a web server of its own that
-  watches printers over the network. (`python -m pushraker install` would
-  instead put it inside this machine's Moonraker, for when this machine is
-  the printer: [Installation](installation.md).)
+- `standalone` runs Pushraker's own web server, watching printers over
+  the network. On the printer itself, `python -m pushraker install` is the
+  command instead: [Installation](installation.md).
 - Settings and the log (`pushraker.log`) live in `~/pushraker-data`
   (`--data` to change it).
 - `--port` sets the port (4665 by default).
@@ -80,8 +81,9 @@ Open `http://<that computer>:4665/`.
 
    With this line, the Print complete picture is taken before the
    printer parks. Files sliced before the change don't have it.
-5. Each printer then has its own settings, in the list on the left. Set
-   up its push service there, as in the [guide](guide.md#setup). Its
-   **General** tab can change its **Printer harness** later.
+5. Each printer then has its own settings, in the list on the left. Add
+   a destination under **Destinations**, as in the
+   [guide](guide.md#setup). A printer's **General** tab can change its
+   **Printer harness** later.
 
 More: [Standalone](guide.md#standalone-off-the-printer) in the guide.

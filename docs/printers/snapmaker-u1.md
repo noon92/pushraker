@@ -30,7 +30,7 @@ plugins to a printer on stock firmware. Nothing is flashed.
 
 **On another computer:** [standalone](../install-standalone.md).
 
-Next: [set it up](../guide.md).
+Next: [set up Pushraker](../guide.md).
 
 ## What works
 
