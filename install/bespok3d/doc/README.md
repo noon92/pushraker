@@ -8,7 +8,7 @@ Push and email notifications for your print jobs, with a camera picture or the m
   power loss recovery.
 - **More, where the printer has it:** filament (with Spoolman) and calibration notifications. Only
   the ones your printer can send are shown on the settings page.
-- **Services:** ntfy, Pushover, Gotify, Telegram, Discord, a webhook, email.
+- **Sent to:** ntfy, Pushover, Gotify, Telegram, Discord, a webhook, email.
 
 ## Customizable
 
@@ -21,8 +21,8 @@ every time, or straight from a macro with `RESPOND PREFIX=notify_custom MSG=push
 
 After installing, open **Notifications** from the printer's links in the app, or
 `http://<printer>/server/pushraker/page` (if that doesn't open:
-`http://<printer>:7125/server/pushraker/page`). Give the printer its name there. Nothing is sent until you turn notifications on and set
-up a service. Tokens and passwords stay on the printer.
+`http://<printer>:7125/server/pushraker/page`). Give the printer its name there. Nothing is sent until you turn notifications on and add
+a destination. Tokens and passwords stay on the printer.
 
 ## Pictures at the end of a print
 

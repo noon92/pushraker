@@ -2,7 +2,7 @@
 
 # Incoming (external) notifications
 
-Notifications sent from outside pushraker: by G-code and macros, or by
+Notifications sent from outside Pushraker: by G-code and macros, or by
 another program. They go out through the **Incoming (external)
 notifications** row: its checkboxes, priority and templates.
 
@@ -43,7 +43,8 @@ Each program gets its own secret URL. On the **General** tab, under
 **Incoming (external) notifications**: type a name (e.g. `Obico`) and press
 **Add incoming webhook**. **Copy** its URL into the program. ✕ deletes it.
 
-The program sends a POST with JSON:
+The program sends a POST with JSON (standalone: to Pushraker's address
+and port, not the printer's; **Copy** gives the right URL):
 
 ```
 curl -X POST "http://<printer>/server/pushraker/hook?key=<key>" \

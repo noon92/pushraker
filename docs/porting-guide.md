@@ -59,7 +59,7 @@ Tell me what you found and what you propose before writing anything, and never c
 9. [Done checklist](#9-done-checklist)
 10. [Worked example: the Creality Hi](#10-worked-example-the-creality-hi)
 11. [Bambu Lab](#bambu-lab)
-12. [Adding your harness to pushraker](#12-adding-your-harness-to-pushraker)
+12. [Adding your harness to Pushraker](#12-adding-your-harness-to-pushraker)
 
 ## 1. What a port is
 
@@ -94,7 +94,8 @@ harnesses/moonraker/      the Moonraker connector: the API client every
 plugins/<id>/             extra hardware: plugin.json + Python
 tools/catalog.py          regenerates extensions.json from the folders
 install/                  ways to install: install.py (the one-line install over
-                          SSH, §7), bespok3d/ (the Bespok3d package)
+                          SSH, §7), bespok3d/ (the Bespok3d package),
+                          plugin/ (the plugin installs: Zmod, Kiln OS, FLSUN)
 tests/                    test_pushraker.py (the component against a
                           stand-in Moonraker), test_standalone.py,
                           test_extensions.py and the other test_*.py
@@ -274,7 +275,7 @@ then sends a `.tar.gz`:
 power cut); one JSON report a line from the printer's MQTT, plus its own
 log and the camera frames it took. §11.
 
-**How to read one** (what worked on the Qidi Q2, Dec 2026):
+**How to read one** (what worked on the Qidi Q2):
 1. Replay it into a dict of the current state, and print only the
    **changes** of the fields you care about, with the time
    (`HH:MM:SS field old → new`). Leave out the noisy ones (timelapse
@@ -456,7 +457,7 @@ PRINTER = Acme
  "events": []}
 ```
 
-`version`: the harness's own (a plugin's too), shown at the top of the printer's page and in the add-printer console. Raise it with every change to the harness's files: patch for a fix, minor for something added, major for a change that needs the user to do something. `maker` and `models`: how the add-printer list shows it (by maker, a line per model); `experimental`: models it should work on, not yet tested, listed with [experimental]. `model_by`: for a harness covering several models that only a Klipper setting tells apart, `{"config": [section, option], "ranges": [[up to, model], ...]}`; the scan and the connected printer name the first range the value is at most (the Neptune 4 Pro, Plus and Max by `stepper_y` `position_max`).
+`version`: the harness's own (a plugin's too), shown at the top of the printer's page and in the add-printer console. Raise it with every change to the harness's files: the last number for a fix or small change, the middle one for a significant change, the first for a very significant one (one that needs the user to do something, say). Each number counts on past 9 (1.6.10, 1.6.11). `maker` and `models`: how the add-printer list shows it (by maker, a line per model); `experimental`: models it should work on, not yet tested, listed with [experimental]. `model_by`: for a harness covering several models that only a Klipper setting tells apart, `{"config": [section, option], "ranges": [[up to, model], ...]}`; the scan and the connected printer name the first range the value is at most (the Neptune 4 Pro, Plus and Max by `stepper_y` `position_max`).
 
 `standalone_requires`: Python packages the harness needs only off the printer, `[{"pip": "aiortc>=1.6", "import": "aiortc"}]`; Pushraker pip-installs them into its data folder when a printer using the harness is added to a standalone install, never on a printer.
 
@@ -496,7 +497,7 @@ def adjust_status(self, data, status):
 
 ```python
 rows_unavailable = ("calibration", "filament_change", "spool_switch",
-                    "slot_empty", "power_loss", "warning")
+                    "slot_empty", "power_loss", "warning", "preprint_done")
 ```
 
 ### 5.5 Camera: `cameras()`, `snapshot()`, `Frame`, `frame_note`
@@ -545,7 +546,7 @@ def model(self, hostname=""):
 ### 5.8 Pre-print calibrations
 
 - Generic (default): `bed_mesh`/`z_tilt`/`quad_gantry_level` present and the harness declares none → reported at the first layer.
-- A vendor that announces the job's calibrations: `preprint_calibrations = {<flag in a status object>: "<name>"}` and `preprint_codes = {<action code>: (<flag>, <toolhead or None>)}`, as in `snapmaker_u1.py`. They are then also listed in *Print started*.
+- A vendor that announces the job's calibrations: `preprint_calibrations = {<flag in a status object>: "<name>"}` and `preprint_codes = {<action code>: (<flag>, <toolhead or None>)}`, as in `harnesses/snapmaker_u1/__init__.py`. They are then also listed in *Print started*.
 
 ### 5.9 Other attributes (see `printers/__init__.py` for each one's comment)
 
@@ -670,7 +671,7 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 - [ ] `check_deps.py` passes on the printer's own Python
 - [ ] Installed with install.py (or pip); Moonraker log clean; `GET /server/pushraker/status` answers; the page loads; Send Test arrives with a picture and the right Web UI / Live Camera links
 - [ ] A real print: the list in §6.4
-- [ ] Docs: the guide's printer chapter, the README's compatibility list and feature chart
+- [ ] Docs: `docs/printers/<printer>.md`, installation.md, printers.md (Features by printer) and the README's lists
 - [ ] Change log handed over: every change on the printer and how to undo it
 
 ## 10. Worked example: the Creality Hi

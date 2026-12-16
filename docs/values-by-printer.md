@@ -1,4 +1,4 @@
-[pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › [Templates](templates.md) › [Template values](values.md) › By printer
+[Pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › [Templates](templates.md) › [Template values](values.md) › By printer
 
 # Values and notifications by printer
 

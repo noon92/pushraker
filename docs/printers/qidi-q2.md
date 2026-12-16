@@ -24,7 +24,7 @@ python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubuserco
 Updating, removing and the options:
 [Other Klipper printers](other-klipper.md).
 
-Next: [set it up](../guide.md).
+Next: [set up Pushraker](../guide.md).
 
 ## What works
 
@@ -32,8 +32,14 @@ The print job, progress, pre-print calibrations, bed cooled, errors,
 chamber temperature, drivers running hot, model preview, time left:
 [Features by printer](../printers.md).
 
-- **Plugins:** Happy Hare (the Box's slots in templates, its dryer).
-- Layers need layer information from the slicer.
-- Camera pictures need a camera Moonraker lists.
+- **Plugins:** Happy Hare (the Box's slots in templates, its dryer,
+  filament changes, loads and unloads).
 
 Not on the Q2: error codes, manual calibrations, power loss recovery.
+
+## Good to know
+
+- Tested on a Q2 running mainline Klipper with Happy Hare driving the
+  Qidi Box. A stock Q2 (Qidi's own Box handling) is untested.
+- Layers need layer information from the slicer.
+- Camera pictures need a camera Moonraker lists.

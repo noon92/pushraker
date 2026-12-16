@@ -181,7 +181,7 @@ def md_escape(text: str) -> str:
 
 
 def write_values_md(vals, examples) -> str:
-    out = ["[pushraker](../README.md) › [Guide](guide.md) › "
+    out = ["[Pushraker](../README.md) › [Guide](guide.md) › "
            "[Notifications](notifications.md) › [Templates](templates.md) › "
            "Template values", "",
            "# Template values", "",
@@ -231,7 +231,7 @@ def mark(state: str) -> str:
 
 
 def write_by_printer_md(vals, rows, cfg) -> str:
-    out = ["[pushraker](../README.md) › [Guide](guide.md) › "
+    out = ["[Pushraker](../README.md) › [Guide](guide.md) › "
            "[Notifications](notifications.md) › [Templates](templates.md) › "
            "[Template values](values.md) › By printer", "",
            "# Values and notifications by printer", "",

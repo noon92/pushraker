@@ -27,7 +27,8 @@ notifications too.
   [Creality Hi](docs/printers/creality-hi.md) ·
   [Qidi Q2](docs/printers/qidi-q2.md) ·
   [Flashforge](docs/printers/flashforge.md) ·
-  [FLSUN T1](docs/printers/flsun-t1.md) ·
+  [FLSUN T1, T1 Pro](docs/printers/flsun-t1.md) ·
+  [Elegoo Neptune 4](docs/printers/elegoo-neptune-4.md) ·
   [other Klipper printers](docs/printers/other-klipper.md)
 - **Standalone**, on a Raspberry Pi, a NAS or any always-on computer, for
   any of them, and for [Bambu Lab](docs/printers/bambu-lab.md):
@@ -39,13 +40,14 @@ Then: [the beginner's guide](docs/guide.md).
 
 - **Tested:** Snapmaker U1 (built into the
   [Snapmaker U1 Extended Firmware ↗](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)),
-  Creality Hi, Qidi Q2, Flashforge AD5X and Creator 5 (Zmod, Kiln OS),
-  FLSUN T1, Bambu Lab A1 mini (preliminary).
+  Creality Hi, Qidi Q2 (with Happy Hare; a stock Q2 is untested),
+  Flashforge AD5X and Creator 5 (Zmod, Kiln OS), FLSUN T1, Elegoo Neptune
+  4 Pro, Bambu Lab A1 mini (preliminary).
 - **Other Klipper printers:** anything with Klipper and Moonraker.
 - **Other Bambu Lab printers:** the P1, X1 and H2 series, untested.
 
-What works on each: [features by printer](docs/printers.md). Want yours
-supported? [Adding support for your printer](docs/adding-support.md). Adding a
+What works on each: [features by printer](docs/printers.md). To get your
+printer supported: [Adding support for your printer](docs/adding-support.md). Adding a
 printer: [porting guide](docs/porting-guide.md).
 
 <img width="520" alt="A sample of Not enough filament by email, with the spools the printer would refill from" src="docs/screenshots/email-not-enough-filament.png" /><br>
@@ -57,7 +59,7 @@ printer: [porting guide](docs/porting-guide.md).
 - [Beginner's guide](docs/guide.md): setup, plugins, backups,
   troubleshooting.
 - [Notifications](docs/notifications.md): every one, and when it's sent.
-- [Destinations](docs/destinations.md): setting up each service.
+- [Destinations](docs/destinations.md): setting up each destination.
 - [Templates](docs/templates.md) and [their values](docs/pushraker-values.md).
 - [Incoming](docs/incoming.md): notifications from G-code, macros and
   other programs.

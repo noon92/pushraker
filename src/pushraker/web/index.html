@@ -716,7 +716,7 @@
                     <div class="nt-fill-menu" id="nt-fill-menu" role="menu"></div>
                 </div>
                 <div class="nt-public" id="nt-local-warn" style="display:none">
-                    Local IP detected - may not work when not on same network as printer.
+                    This is a local address: the link works only on the printer's network.
                 </div>
                 <div class="nt-public" id="nt-tg-warn" style="display:none"></div>
             </div>
@@ -849,7 +849,7 @@
             <div class="nt-field">
                 <label for="nt-tg-chat">Chat ID</label>
                 <input class="nt-input" id="nt-tg-chat" placeholder="Found automatically" autocomplete="off" spellcheck="false">
-                <div class="nt-hint">Leave empty: open your new bot in Telegram, press <b>Start</b>, then Save or Send Test and it is found for you. For a group, add the bot to the group and send a message there first.</div>
+                <div class="nt-hint">Leave empty: open your new bot in Telegram, press <b>Start</b>, then Save &amp; Apply or Send Test, and the chat is found for you. For a group, add the bot to the group and send a message there first.</div>
             </div>
         </div>
         <div class="nt-grid" id="nt-discord-dm">
@@ -859,7 +859,7 @@
                     <input class="nt-input" id="nt-dc-token" type="password" autocomplete="new-password" spellcheck="false">
                     <button type="button" class="btn btn-secondary" data-toggle="nt-dc-token">Show</button>
                 </div>
-                <div class="nt-hint">In the <a href="https://discord.com/developers/applications" target="_blank">Discord Developer Portal</a>: <b>New Application</b>, name it, then <b>Bot</b> &gt; <b>Reset Token</b> and copy it. Discord only lets the bot message you if you share a server: Save shows a link to add it to one of yours if needed.</div>
+                <div class="nt-hint">In the <a href="https://discord.com/developers/applications" target="_blank">Discord Developer Portal</a>: <b>New Application</b>, name it, then <b>Bot</b> &gt; <b>Reset Token</b> and copy the token. Discord only lets the bot message you if you share a server: Save &amp; Apply shows a link to add the bot to one of yours if needed.</div>
             </div>
             <div class="nt-field">
                 <label for="nt-dc-user">Send to (user ID)</label>
@@ -935,7 +935,7 @@
                     <input class="nt-input" id="nt-wh-url" type="password" autocomplete="new-password" spellcheck="false" placeholder="https://example.com/hook">
                     <button type="button" class="btn btn-secondary" data-toggle="nt-wh-url">Show</button>
                 </div>
-                <div class="nt-hint">For Home Assistant, Node-RED, n8n or your own scripts. It gets every notification, whatever the Push and Email columns say.</div>
+                <div class="nt-hint">For Home Assistant, Node-RED, n8n or your own scripts.</div>
             </div>
             <div class="nt-field">
                 <label>What is sent</label>
@@ -1086,7 +1086,7 @@
         <div class="nt-section" style="margin-top:24px">No warranty</div>
         <p class="ab-p">Pushraker is free software, provided as is. Pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren't responsible for damage to your printer or anything else, including failed prints or notifications that don't arrive. <b>Don't rely on it for safety.</b></p>
         <div class="nt-section" style="margin-top:24px">Logging</div>
-        <label class="ab-chk"><input type="checkbox" id="ab-debug"> Debug logging <button type="button" class="nt-i pr-info" data-info="Records everything your printer reports, for adding support for it. The log files get bigger (2 of 10 MB). Turn it off when you're done." data-guide="adding-support" aria-label="About">?</button></label>
+        <label class="ab-chk"><input type="checkbox" id="ab-debug"> Debug logging <button type="button" class="nt-i pr-info" data-info="Records everything your printer reports, for adding support for your printer. The log files get bigger (2 of 10 MB). Turn debug logging off when you're done." data-guide="adding-support" aria-label="About">?</button></label>
         <div class="nt-section" style="margin-top:24px">Diagnostics<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">Guide</a></div>
         <p class="ab-p">Download printer diagnostics and logs.</p>
         <ul class="ab-list">
@@ -1296,7 +1296,7 @@
         <div class="pr-buttons">
             <div class="pr-block-pop" id="pr-block-pop" role="alert" style="display:none"></div>
             <div class="pr-off-note" id="pr-off-note" style="display:none">This notification is not enabled.</div>
-            <div class="pr-ro-note" id="pr-ro-note" style="display:none">Pushraker's own notification: it can't be edited.</div>
+            <div class="pr-ro-note" id="pr-ro-note" style="display:none">Pushraker's own notification: its text can't be changed.</div>
             <button type="button" class="btn btn-save" id="pr-data-ok">Save</button>
             <span class="pr-gap"></span>
             <button type="button" class="btn btn-secondary" id="pr-data-cancel">Cancel</button>
@@ -1623,7 +1623,7 @@
     function wireHooks() {
         el('nt-hook-addbtn').onclick = async () => {
             const name = el('nt-hook-name').value.trim();
-            if (!name) { el('nt-hook-msg').textContent = 'Give it a name first, e.g. the program it is for.'; return; }
+            if (!name) { el('nt-hook-msg').textContent = 'Name the webhook first, e.g. Obico.'; return; }
             if ((hooks || []).some(h => h.name.toLowerCase() === name.toLowerCase())) { el('nt-hook-msg').textContent = `There's already one called ${name}.`; return; }
             if (await hookCall({ add: name })) el('nt-hook-name').value = '';
         };
@@ -2155,7 +2155,7 @@
         el('hx-wrap').style.display = st.helixscreen ? '' : 'none';
         if (!st.helixscreen) return;
         const b = el('hx-btn');
-        el('hx-status').textContent = st.by_hand ? 'HelixScreen already has a Pushraker plugin put there by hand.' : st.other ? `HelixScreen is connected to ${st.other_is_printers ? "the Pushraker installed on the printer" : "a standalone pushraker"}. Add to HelixScreen connects it to this one instead.` : '';
+        el('hx-status').textContent = st.by_hand ? 'HelixScreen already has a Pushraker plugin put there by hand.' : st.other ? `HelixScreen is connected to ${st.other_is_printers ? "the Pushraker installed on the printer" : "a standalone Pushraker"}. Add to HelixScreen connects HelixScreen to this one instead.` : '';
         b.style.display = st.by_hand ? 'none' : '';
         b.textContent = st.added ? (st.current ? 'Remove from HelixScreen' : 'Update on HelixScreen') : 'Add to HelixScreen';
         b.onclick = async () => {
@@ -2165,7 +2165,7 @@
             el('hx-status').textContent = remove ? 'Removing…' : 'Adding…';
             try {
                 await api('/server/pushraker/screen', 'POST', { action: remove ? 'remove' : 'add' });
-                el('hx-status').textContent = remove ? '✓ Removed' : '✓ Added. Turn it on in HelixScreen: Settings › Plugins.';
+                el('hx-status').textContent = remove ? '✓ Removed' : '✓ Added. Turn the plugin on in HelixScreen: Settings › Plugins.';
             } catch (e) { el('hx-status').textContent = '⚠️ ' + e.message; }
             b.disabled = false;
             const keep = el('hx-status').textContent;
@@ -2203,9 +2203,9 @@
             if (!window.PUSHRAKER_PRINTER) { el('mx-wrap').style.display = 'none'; return; }
             b.style.display = 'none';
             // Older than 0.4.6: they only reach the pushraker on the printer
-            if (m.console === false) el('mx-status').textContent = 'This printer\'s Pushraker is older than 0.4.6. Update it to get pictures before the printer parks here too.';
+            if (m.console === false) el('mx-status').textContent = 'This printer\'s Pushraker is older than 0.4.6. Update that Pushraker to get pictures before the printer parks here too.';
             else {
-                el('mx-status').innerHTML = 'Already on this printer, not added from here.' + infoButton('From its firmware, or a Pushraker installed on it. Macros just removed stay in Klipper until it restarts.');
+                el('mx-status').innerHTML = 'Already on this printer, not added from here.' + infoButton('From its firmware, or a Pushraker installed on the printer. Macros just removed stay in Klipper until it restarts.');
                 wireTips(el('mx-status'));
             }
             return;
@@ -2220,7 +2220,7 @@
             // A pushraker installed on the printer too: it uses the same
             // macros (and reads version 2's console line from 0.5 on)
             const shared = m.printer_pushraker ? ' The Pushraker installed on this printer uses them too.' : '';
-            if (remove && !await confirmDanger('⚠️ Remove the macros?', 'Completed and canceled prints no longer get a picture.' + shared, 'Remove macros')) return;
+            if (remove && !await confirmDanger('⚠️ Remove the macros?', 'Completed and cancelled prints no longer get a picture.' + shared, 'Remove macros')) return;
             if (replace && !await confirmModal('Replace the macros?', `The printer's ${which} are replaced with this Pushraker's (v${m.version}).` + (m.printer_pushraker ? ' The Pushraker installed on this printer needs version 0.5 or newer to use them.' : ''), 'Replace macros', 'Keep')) return;
             b.disabled = true;
             el('mx-status').textContent = remove ? 'Removing…' : 'Adding…';
@@ -2307,7 +2307,7 @@
             }
             btn.textContent = x.installed ? 'Remove' : 'Install';
             btn.onclick = async () => {
-                if (x.installed && !await confirmDanger(`⚠️ Remove ${x.name}?`, x.needed ? 'This printer uses it: its notifications stop.' : 'It\'s deleted from the printer once you save.', 'Remove')) return;
+                if (x.installed && !await confirmDanger(`⚠️ Remove ${x.name}?`, x.needed ? `This printer uses ${x.name}: its notifications stop.` : `${x.name} is deleted from the printer once you save.`, 'Remove')) return;
                 queue({ kind: 'plugin', action: x.installed ? 'remove' : 'install', id: x.id, name: x.name });
                 pxRender(pxLast);
             };
@@ -2541,7 +2541,7 @@
     try { omode = localStorage.getItem(OMODE_KEY) === 'advanced' ? 'advanced' : 'simple'; } catch (e) { /* private window */ }
     const DOMAINS = ['printer', 'job', 'extruders', 'event', 'mmu', 'machine', 'pushraker'];
     const DOMAIN_INFO = { printer: "Klipper's objects, as macros name them", job: 'the print job', extruders: 'every toolhead',
-        event: 'this notification', mmu: 'each MMU and its slots', machine: 'the printer itself', pushraker: "pushraker's settings and counts" };
+        event: 'this notification', mmu: 'each MMU and its slots', machine: 'the printer itself', pushraker: "Pushraker's settings and counts" };
     function rootOf(n) {
         if (n.expr) { const m = /^[A-Za-z_]\w*/.exec(n.expr); return m ? m[0] : ''; }
         for (const k of n.children || []) { const r = rootOf(k); if (r) return r; }
@@ -2568,7 +2568,7 @@
     showOmode();
     // What a template can set for its own notification ({% set ... %}),
     // under pushraker in both modes
-    const SETS = { name: 'this notification', hint: '{% set %}', info: 'Settings a template can change for its own notification. Click one to add it, then change the value.', children: [
+    const SETS = { name: 'this notification', hint: '{% set %}', info: 'Settings a template can change for its own notification. Click one to add the line, then change the value.', children: [
         { name: 'priority', hint: 'min … max', set: '{% set priority = "high" %}', info: 'min, low, default, high or max, for this notification.' },
         { name: 'image', hint: 'none, render, camera, graphic', set: '{% set image = "camera" %}', info: 'The picture: none, render, camera or graphic.' },
         { name: 'topic', hint: 'ntfy, Telegram', set: '{% set topic = "farm" %}', info: 'ntfy: another topic. Telegram: a topic of the chat, by its ID.' },
@@ -2576,7 +2576,7 @@
         { name: 'card', hint: 'false: no status card', set: '{% set card = false %}', info: 'false: no status card on Discord or in email.' },
         { name: 'destinations', hint: 'only these', set: '{% set destinations = ["ntfy"] %}', info: 'Only these destinations, by name.' },
         { name: 'skip', hint: 'all but these', set: '{% set skip = ["Email"] %}', info: 'All destinations but these, by name.' },
-        { name: 'send', hint: 'false: not sent', set: '{% set send = false %}', info: 'false: this notification isn\'t sent at all. Put it in an if.' }] };
+        { name: 'send', hint: 'false: not sent', set: '{% set send = false %}', info: 'false: this notification isn\'t sent at all. Put the line inside an if.' }] };
     function withSets(cats) {
         const pr = cats.find(c => c.id === 'pushraker');
         if (pr && !pr.children.includes(SETS)) pr.children = pr.children.concat(SETS);
@@ -2909,7 +2909,7 @@
         if (editing && isCustom(editing.key)) {
             const c = customById(Number(editing.key.slice(7)));
             const nameBad = !RX_CUSTOM_NAME.test(editing.name) ? 'Name: up to 32 letters, digits and _, starting with a letter.'
-                : customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? 'Name: another custom notification has it.' : '';
+                : customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? 'Name: another custom notification has that name.' : '';
             if (nameBad) add('name', nameBad, true);
             // State: what the condition is now (empty: never true)
             const st = !editing.when.trim() ? false : r && typeof r.when_now === 'boolean' ? r.when_now : null;
@@ -3003,7 +3003,7 @@
         wrap.classList.toggle('off', !on);
         input.disabled = !on;
         input.value = editing.topic || '';
-        const set = ' A template can set it: {% set topic = "…" %}.';
+        const set = ' A template can set the topic: {% set topic = "…" %}.';
         if (!on) {
             el('pr-topic-lbl').textContent = 'Topic';
             input.placeholder = '';
@@ -3045,7 +3045,7 @@
             pushover: 'Pushover: High and Max are both Pushover\'s high priority.'
         }[t])).filter((x, i, a) => x && a.indexOf(x) === i).join(' ');
         el('pr-prio-info').dataset.info = (on ? 'The priority this notification is sent at. ' + how : 'Not used: no push destination is on.') +
-            ' A template can change it for one notification: {% set priority = "high" %} (min, low, default, high, max).';
+            ' A template can change the priority for one notification: {% set priority = "high" %} (min, low, default, high, max).';
     }
     el('pr-prio').onchange = () => { if (editing) editing.priority = el('pr-prio').value; };
     wireTips(el('pr-priowrap'));
@@ -3062,7 +3062,7 @@
         box.disabled = !on;
         box.checked = editing.card !== false;
         const why = !on ? 'Discord and email only.' : discord && email ? 'Shown on Discord and in email.' : discord ? 'Shown on Discord.' : 'Shown in email.';
-        el('pr-card-info').dataset.info = why + ' The printer\'s state under the text: status, temperatures, progress, times, layer, file. A template can turn it off: {% set card = false %}.';
+        el('pr-card-info').dataset.info = why + ' The printer\'s state under the text: status, temperatures, progress, times, layer, file. A template can turn the card off: {% set card = false %}.';
     }
     el('pr-card').onchange = () => { if (editing) { editing.card = el('pr-card').checked; touched.add('card'); } };
     el('pr-limit').onchange = () => { if (editing) { editing.limit = Number(el('pr-limit').value); touched.add('limit'); } };
@@ -3231,7 +3231,7 @@
         if (!c) return false;
         if (c !== draft) {
             const ok = await confirmReset(
-                `${c._saved ? 'G-code and macros that send it will stop working.\n\n' : ''}Deletion takes effect on Save & Apply.`,
+                `${c._saved ? 'G-code and macros that send this notification will stop working.\n\n' : ''}Deletion takes effect on Save & Apply.`,
                 `⚠️ Delete ${c.name || 'this custom notification'}?`, 'Delete');
             if (!ok) return false;
             customs = customs.filter(o => o !== c);
@@ -3601,7 +3601,7 @@
     const TIP_COUNT = 'How many of this printer\'s notifications go here. Add to all or remove from all of them at once; a new custom notification starts with the destinations on all of them.';
     function chanTip(type) {
         return { ntfy: 'The ntfy topic this printer\'s notifications go to.', email: 'Who gets this printer\'s emails: addresses separated by commas.',
-            telegram: 'Optional. Empty: found for you. Open your bot in Telegram, press Start, then Save or Send Test. For a group, add the bot and send a message there first.',
+            telegram: 'Optional. Empty: found for you. Open your bot in Telegram, press Start, then Save & Apply or Send Test. For a group, add the bot and send a message there first.',
             discord_dm: 'Optional. Empty: the account that made the bot.' }[type] || '';
     }
     const CHANNEL_OPTIONAL = ['telegram', 'discord_dm'];
@@ -3882,14 +3882,14 @@
     }
     function btOptions(cur) {
         const app = (btMeta.app_urls || []).find(a => a.default);
-        const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', 'Live camera']];
+        const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', 'Live Camera']];
         if (btMeta.error_page || cur === 'error') o.push(['error', 'MFG error page']);
         if (btMeta.spoolman || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
         o.push(['custom', 'Custom URL']);
         return o.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     }
     function btTitle(b) {
-        return { none: '', ui: btUiName(), camera: 'Live camera', error: 'Error page', spoolman: 'Spoolman' }[b.kind] ?? (b.name || 'Custom');
+        return { none: '', ui: btUiName(), camera: 'Live Camera', error: 'Error page', spoolman: 'Spoolman' }[b.kind] ?? (b.name || 'Custom');
     }
     function btChips() {
         const chip = (b, cls) => `<div class="bt-chip${b.kind === 'none' ? ' bt-none' : ''}${cls || ''}">${esc(btTitle(b)) || '&nbsp;'}</div>`;
@@ -4014,7 +4014,7 @@
         el('nt-printer-url-i').dataset.info = !has('ntfy') && ['gotify', 'telegram', 'discord', 'discord_dm', 'email'].some(has)
             ? 'Adds Web UI and Live Camera links. Empty: no links.'
             : !has('ntfy') && has('pushover')
-                ? 'Adds a Web UI link. Empty: fault notifications link to the Error Index.'
+                ? 'Adds a Web UI link. Empty: fault notifications link to the Error page.'
                 : 'Adds Web UI and Live Camera buttons. Empty: no buttons.';
         const host = hostOf(url);
         const tg = has('telegram') && !!host && !host.includes('.') && !host.includes(':');
@@ -4718,7 +4718,7 @@
         if (pb.message) {
             const sending = data.meta.sending === 'nothing'
                 ? '<b>Nothing is being sent</b> until this is fixed.'
-                : '<b>Notifications are sent with the settings from before this change</b> until it is fixed.';
+                : '<b>Notifications are sent with the settings from before this change</b> until the error is fixed.';
             const where = pb.field ? `pushraker.conf has <code>${esc(pb.field)}: ${esc(pb.value)}</code>.` : "pushraker.conf has a setting that can't be used.";
             el('nt-stored-error').innerHTML = `⚠️ ${sending} ${where} ${esc(pb.message)}. Change it here (outlined in red) and Save &amp; Apply, or in the file.`;
             // Outlined once the rows are drawn
@@ -5111,7 +5111,7 @@
         const d = v.detected || {};
         // The model detected is in the menu's Detect automatically
         el('pf-found').textContent = d.generic
-            ? 'Not recognised: Pushraker works with it as a generic Klipper printer' : '';
+            ? 'Not recognised: Pushraker works with this printer as a generic Klipper printer' : '';
         const opt = (val, t) => `<option value="${esc(val)}">${esc(t)}</option>`;
         el('pf-harness').innerHTML = opt('', 'Detect automatically' + (d.generic ? '' : ` (${d.name || d.model})`)) +
             (v.harnesses || []).map(h => opt(h.id, h.name + (h.experimental ? ' [experimental]' : '') + (h.third_party ? ' · third-party' : ''))).join('') +
@@ -5169,7 +5169,7 @@
     function pfAskMacros(name) {
         return new Promise(resolve => {
             el('pf-mq-title').textContent = 'Adding printer ' + name;
-            el('pf-mq-text').innerHTML = `${esc(name)} requires added macros to take a picture of completed or canceled prints. <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a>`;
+            el('pf-mq-text').innerHTML = `${esc(name)} requires added macros to take a picture of completed or cancelled prints. <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a>`;
             const box = el('pf-mq');
             const done = v => { box.classList.remove('open'); resolve(v); };
             el('pf-mq-yes').onclick = () => done(true);
@@ -5300,7 +5300,7 @@
         const meDirty = !gone.has(me) && (queued.length > 0 || JSON.stringify(collect(false)) !== saved);
         if (meDirty && !liveCheckAll()) {
             runStart('Save & Apply', 'Checking the settings…');
-            showConsole(['!! ⚠️ Not saved.', '!! A setting outlined in red can\'t be used: it says what it must be. Change it, then save again.']);
+            showConsole(['!! ⚠️ Not saved.', '!! A setting outlined in red can\'t be used: the setting says what it must be. Change the setting, then save again.']);
             runEnd('Not saved', false);
             return;
         }
@@ -6264,7 +6264,7 @@
         }
         saved = keep; savedState = was;
         markDirty();
-        bkSay('✓ Imported on this page: check it, then Save & Apply');
+        bkSay('✓ Imported on this page: check the notification, then Save & Apply');
     };
     // Discard changes: back to the last saved settings, on this page.
     // Only with unsaved changes (the button is greyed out otherwise)

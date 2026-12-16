@@ -8,6 +8,11 @@ re-reads it when it changes. Nothing needs a restart.
 
 Tokens and passwords are in `printer_data/pushraker.secrets`, never here.
 
+Standalone only: each printer's file is
+`<data>/printers/<id>/config/pushraker.conf`, and the destinations every
+printer shares are in `<data>/destinations.conf` and
+`<data>/destinations.secrets`.
+
 ```ini
 [pushraker]
 enabled: true
@@ -26,42 +31,40 @@ update_ignore:               # update manager entries left out, e.g. system, mai
 # When printing by object: each | once
 first_layer_objects: each
 complete_objects: each
-email_enabled: true
-email_host: smtp.gmail.com
-email_port: 587
-email_security: starttls
-email_username: you@gmail.com
-email_from: you@gmail.com
-email_to: you@gmail.com
-webhook_enabled: false
 progress_marks: 25,50,75     # the Progress row's percentages
 time_left:                   # time-left method; empty for the printer's default
 console: all                 # Klipper console lines about sends: all | failures | none
 mainsail_link: hidden        # "Push notifications" in Mainsail's sidebar: shown | hidden
-# <notification>: on|off (push), <priority>, email|no_email
-started: on, default, no_email
-paused: on, default, no_email
-error: on, max, email
+# <notification>: on|off, <priority>, email|no_email, to=<destination ids, joined by +>
+started: on, default, no_email, to=push
+paused: on, default, no_email, to=push
+error: on, max, email, to=push+d2
 ...
+# Each destination's channel for this printer: the ntfy topic, the email
+# recipients, another Telegram chat or Discord user
+dest_channels: {"push": "u1-printer", "d2": "me@gmail.com"}
+# The buttons on each notification (Buttons/links)
+buttons: {"slots": [{"kind": "ui"}, {"kind": "camera"}, {"kind": "none"}], "fault": {"kind": "error"}}
 # Templates and images, where they differ from the defaults (\n for a line break):
 # <notification>_title, _contents, _image (none|render|camera|graphic),
-# _camera (a camera name from the page), _remaining (true|false),
-# _card (true|false: the status card on Discord and email)
+# _camera (a camera name from the page), _remaining (true|false: filament
+# left on the graphic), _card (true|false: the status card on Discord and
+# email), _topic (ntfy, Telegram), _limit (at most one every N minutes)
 started_contents: {{ job.file }}\nToolheads: {{ job.extruders.names|toolhead }}
 paused_image: none
 error_card: false
 complete_camera: case
+complete_limit: 5
 ...
 
-# Each destination: its type, name, on or off, and its service's settings
-# (its token or password is in pushraker.secrets, as <id>.secret,
+# Each destination: its type, name, on or off, and its own settings (its
+# token or password is in pushraker.secrets, as <id>.secret,
 # <id>.email_password or <id>.webhook_url)
 [pushraker destination push]
 type: ntfy                   # ntfy, gotify, pushover, telegram, discord, discord_dm, email, webhook
 name: ntfy
 enabled: true
 server: https://ntfy.example.com
-topic: u1-printer
 auth: token
 
 [pushraker destination d2]
@@ -73,13 +76,14 @@ email_port: 587
 email_security: starttls
 email_username: me@gmail.com
 email_from: me@gmail.com
-email_to: me@gmail.com
 ```
 
-- Each notification: `<name>: on|off, <priority>, email|no_email`.
+- Each notification: `<name>: on|off, <priority>, email|no_email,
+  to=<ids>`. `off` is off, whatever the list says.
 - Templates and images are stored only where they differ from the
-  defaults: `<name>_title`, `_contents`, `_image`, `_camera`, `_card`,
-  `_topic`.
+  defaults: `<name>_title`, `_contents`, `_image`, `_camera`,
+  `_remaining`, `_card`, `_topic`, `_limit` (1, 2, 3, 5, 10, 20, 30 or
+  60 minutes; 0: no limit).
 - A notification the page leaves off for your printer can still be turned
   on here.
 - Custom notifications are sections of their own:
@@ -99,6 +103,7 @@ repeat: change
 `excluded`, `progress` or `console`. `repeat`: `change`, `job`,
 `job_pause`, or a number of minutes.
 
-**Other services** (Slack, Matrix, ...): add your own Moonraker
+**Slack, Matrix and others** aren't Pushraker destinations. On the
+printer, Moonraker's own
 [`[notifier]` ↗](https://moonraker.readthedocs.io/en/latest/configuration/#notifier)
-section.
+section can send to them.
