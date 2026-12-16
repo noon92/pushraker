@@ -436,10 +436,19 @@ def cmd_install(a: argparse.Namespace) -> int:
 def cmd_uninstall(a: argparse.Namespace) -> int:
     p = places(a)
     removed = []
-    for path in (p["shim"], p["old_shim"], p["moonraker_include"],
-                 p["klipper_include"]):
+    for path in (p["shim"], p["old_shim"], p["moonraker_include"]):
         if path and remove(path):
             removed.append(path)
+    # The Klipper macros: left as do-nothing stand-ins (macros.STUB), still
+    # included, so a PRINT_END that still calls them keeps working
+    stubbed = False
+    if p["klipper_include"] and os.path.isfile(p["klipper_include"]):
+        from . import macros as _macros
+        write(p["klipper_include"], _macros.STUB, owner=a.owner)
+        stubbed = True
+        print(f"Left do-nothing stand-ins in {p['klipper_include']}: "
+              "take the _PRINT_END_NTFY and _CANCEL_PRINT_NTFY lines out of "
+              "your macros, then delete it and its [include].")
     if not p["moonraker_include"]:
         for section in (SECTION, OLD_SECTION):
             if any(is_header(ln, section)
@@ -447,10 +456,16 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
                 backup(p["moonraker_conf"], a.backup)
             if drop_section(p["moonraker_conf"], section, a.owner):
                 removed.append(f"[{section}] in {p['moonraker_conf']}")
-    for inc in (KLIPPER_INCLUDE_AS, KLIPPER_INCLUDE):
-        if not a.klipper_include_dir and drop_section(
-                p["printer_cfg"], f"include {inc}", a.owner):
-            removed.append(f"[include {inc}] in {p['printer_cfg']}")
+    if stubbed and not a.klipper_include_dir:
+        # The stand-ins stay included, by the pattern
+        drop_section(p["printer_cfg"], f"include {KLIPPER_INCLUDE}", a.owner)
+        ensure_section(p["printer_cfg"], f"include {KLIPPER_INCLUDE_AS}",
+                       f"[include {KLIPPER_INCLUDE_AS}]\n", a.owner)
+    else:
+        for inc in (KLIPPER_INCLUDE_AS, KLIPPER_INCLUDE):
+            if not a.klipper_include_dir and drop_section(
+                    p["printer_cfg"], f"include {inc}", a.owner):
+                removed.append(f"[include {inc}] in {p['printer_cfg']}")
     # Mainsail's sidebar link (sidebar.py)
     try:
         msg = sidebar.apply(os.path.dirname(p["store"].settings_path), False)

@@ -887,8 +887,20 @@ def run_installer_tests():
     other = {"title": "Wiki", "href": "https://wiki.example.com"}
     with open(navi, "w") as f:
         _json.dump([other, _sb.entry()], f)
+    # Macros added from the page: uninstall leaves do-nothing stand-ins,
+    # still included, so a PRINT_END that calls them keeps working
+    mfile = os.path.join(data, "config", "pushraker.cfg")
+    open(mfile, "w").write("[gcode_macro _NTFY_HOOKS]\ngcode:\n")
+    open(pcfg, "w").write("[printer]\n[include pushraker.cfg]\n")
     with contextlib.redirect_stdout(_io.StringIO()):
         cli.main(["uninstall"] + args)
+    from pushraker import macros as _mac
+    check("uninstall: the macros become do-nothing stand-ins, included by "
+          "the pattern (a missing file never stops Klipper)",
+          _mac.is_stub(open(mfile).read())
+          and "[include pushraker.cf[g]]" in open(pcfg).read()
+          and "[include pushraker.cfg]" not in open(pcfg).read(),
+          open(pcfg).read())
     check("uninstall: the Mainsail sidebar link goes, other links stay",
           _json.load(open(navi)) == [other], open(navi).read())
     check("uninstall: component file and section gone, the rest kept",

@@ -14,6 +14,14 @@ crash, a kill, a power cut forced because the printer wouldn't answer),
 the next start loads Pushraker inert: nothing connected, downloaded or
 run. Moonraker and the printer start as if Pushraker weren't there, and
 Pushraker's page offers to turn it back on. No SSH needed.
+
+Later in a run as well: Pushraker notes that it's running, with the
+computer's boot id, and clears that when Moonraker stops on purpose. A
+run that ended without that, with the same boot id at the next start
+(the computer kept running), was Moonraker crashing or being killed, not
+a power cut. CRASHES of those within a day: paused the same way. (The
+boot id, not the clock: many printers have no clock until they're
+online.)
 """
 
 from __future__ import annotations
@@ -25,6 +33,8 @@ from typing import Any, Dict
 
 STABLE = 180.       # seconds of Moonraker running with Pushraker: a good start
 TRIPS = 2           # starts in a row that didn't get there: paused
+CRASHES = 2         # Moonraker crashes within a day: paused
+DAY = 86400.
 
 
 class BootGuard:
@@ -51,31 +61,65 @@ class BootGuard:
         except OSError:
             pass        # never a reason not to start
 
-    def paused(self) -> bool:
-        """Paused: too many starts in a row that didn't get to STABLE."""
+    def why(self) -> str:
+        """Why Pushraker is paused ("" when it isn't)."""
         d = self._read()
-        return bool(d.get("paused")) or int(d.get("unfinished") or 0) >= TRIPS
+        if d.get("paused"):
+            return str(d.get("why") or "Paused after failed starts.")
+        # The start in progress is counted too: TRIPS before it failed
+        if int(d.get("unfinished") or 0) > TRIPS:
+            return (f"Moonraker stopped while Pushraker was starting, "
+                    f"{TRIPS} times in a row, so Pushraker paused itself "
+                    "to keep your printer starting.")
+        if len(self._recent(d)) >= CRASHES:
+            return (f"Moonraker crashed {CRASHES} times in a day while "
+                    "Pushraker was running, so Pushraker paused itself to "
+                    "keep your printer running.")
+        return ""
+
+    def paused(self) -> bool:
+        return bool(self.why())
+
+    @staticmethod
+    def _recent(d: Dict[str, Any]) -> list:
+        now = time.time()
+        return [t for t in d.get("crashes") or []
+                if isinstance(t, (int, float)) and now - t < DAY]
 
     def starting(self) -> None:
-        """A start: counted until it proves good."""
+        """A start: counted until it proves good. The last run, if it
+        ended without Moonraker stopping on purpose while the computer
+        stayed up: a crash."""
         d = self._read()
+        boot = boot_id()
+        if d.get("running") and boot and d.get("boot") == boot:
+            d["crashes"] = self._recent(d) + [time.time()]
         d["unfinished"] = int(d.get("unfinished") or 0) + 1
+        d["running"] = True
+        d["boot"] = boot
         d["last_start"] = time.strftime("%Y-%m-%d %H:%M:%S")
         self._write(d)
 
-    def good(self) -> None:
-        """Ran STABLE seconds, or Moonraker stopping on purpose: not a
-        failed start."""
+    def stopped(self) -> None:
+        """Moonraker stopping on purpose (a restart, a shutdown)."""
         d = self._read()
-        if d.get("unfinished") or d.get("paused"):
+        d["running"] = False
+        d["unfinished"] = 0
+        self._write(d)
+
+    def good(self) -> None:
+        """Ran STABLE seconds: not a failed start."""
+        d = self._read()
+        if d.get("unfinished"):
             d["unfinished"] = 0
-            d.pop("paused", None)
             self._write(d)
 
     def pause(self) -> None:
         """Recorded as paused (the page says so until turned back on)."""
         d = self._read()
+        d["why"] = self.why()
         d["paused"] = True
+        d["running"] = False
         d["paused_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
         self._write(d)
 
@@ -85,6 +129,16 @@ class BootGuard:
 
     def info(self) -> Dict[str, Any]:
         return self._read()
+
+
+def boot_id() -> str:
+    """This computer's boot, as Linux names it (new at every start), or
+    "" when unknown."""
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
 
 
 # Heavy work on a printer (diagnostics): never when memory is short, and
