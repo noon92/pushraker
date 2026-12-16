@@ -1165,6 +1165,30 @@ def run_remote_access_tests():
                                          "url": "http://10.0.0.5/cam"}
           and not old["remote_host"] and old["live_camera"] == "",
           old["buttons"])
+    h = st.validate(dict(enabled=False, remote_host="u1.example.com"),
+                    dict(fresh(), printer_url="https://u1.example.com/"), env)
+    check("...an https link stays https",
+          h["printer_url"] == "https://u1.example.com/", h["printer_url"])
+    for bad in (":99999/", ":0/"):
+        try:
+            st.validate({"buttons": {"slots": [{"kind": "camera",
+                                                "path": bad},
+                                               {"kind": "none"},
+                                               {"kind": "none"}],
+                                     "fault": {"kind": "none"}}}, v, env)
+            ok = False
+        except st.ConfigError:
+            ok = True
+        check(f"...a button port {bad} refused", ok)
+    try:
+        st.validate({"buttons": {"slots": [{"kind": "custom", "name": "X",
+                                            "url": "http://u1:70000/"},
+                                           {"kind": "none"}, {"kind": "none"}],
+                                 "fault": {"kind": "none"}}}, v, env)
+        ok = False
+    except st.ConfigError:
+        ok = True
+    check("...a Custom URL's port over 65535 refused", ok)
     app = st.Env(app_urls=({"menu": "Bambu Handy", "button": "Handy app",
                             "url": "bambulab://bbl/home", "default": True},))
     b = st.validate(dict(enabled=False, printer_url="bambulab://bbl/home",

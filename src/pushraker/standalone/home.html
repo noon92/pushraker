@@ -581,9 +581,16 @@ async function tsApply(say, rep) {
         }
         let d = await api('/api/tailscale', 'POST', { action: 'choose', ids });
         if (d.socket && !d.error) {
-            d = await api('/api/tailscale', 'POST', { action: 'advertise' });
-            say('Tailscale: routes advertised');
-            rep('ok', `✓ Tailscale: ${ids.length} printer${ids.length === 1 ? '' : 's'} advertised. Approve the new routes (step 3).`);
+            try {
+                d = await api('/api/tailscale', 'POST', { action: 'advertise' });
+                say('Tailscale: routes advertised');
+                rep('ok', `✓ Tailscale: ${ids.length} printer${ids.length === 1 ? '' : 's'} advertised. Approve the new routes (step 3).`);
+            } catch (e) {
+                // The ticks are saved; the routes aren't what they say
+                say('!! Tailscale: not advertised: ' + e.message);
+                rep('err', `Tailscale: printers saved, but not advertised: ${esc(e.message)}`);
+                d = await api('/api/tailscale');
+            }
         } else rep('ok', '✓ Tailscale: printers saved. Run the command in step 2.');
         tsSel = null;
         tsShow(d);
