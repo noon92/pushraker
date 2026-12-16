@@ -6688,6 +6688,35 @@ async def test_more_notifications():
           log and log[-1]["title"] == "🔌 U1 power loss"
           and log[-1]["body"].startswith("Big_part\nPrint interrupted"),
           log and log[-1])
+    # Looked for only when nothing is printing: Moonraker restarted soon
+    # after the printer was switched on, during a print job, isn't a
+    # power loss (Zmod's record is there during every print job)
+    looked = []
+
+    async def looking():
+        looked.append(1)
+    real = (c._check_power_loss, c._check_interrupted, c._uptime,
+            c._ready_once, STATE.get("print_stats"), dict(c.rows))
+    c._check_power_loss = c._check_interrupted = looking
+    c._uptime = lambda: 60.
+    c.rows.setdefault("power_loss", {})
+    try:
+        for state, want in (("printing", 0), ("paused", 0), ("standby", 1)):
+            del looked[:]
+            STATE["print_stats"] = ps(state)
+            c._ready_once = False
+            await c._on_klippy_ready()
+            await asyncio.sleep(0.2)
+            check(f"power loss looked for at start-up, print_stats {state}: "
+                  + ("yes" if want else "no"), len(looked) == want, looked)
+    finally:
+        (c._check_power_loss, c._check_interrupted, c._uptime,
+         c._ready_once) = real[:4]
+        STATE["print_stats"] = real[4]
+        c.rows.clear()
+        c.rows.update(real[5])
+        c._job_active = False
+    log.clear()
     STATE.pop("webhooks", None)
 
 

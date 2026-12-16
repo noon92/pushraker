@@ -8285,7 +8285,11 @@ class PushNotifications:
             self._job_active = False
         # A print that ended just before a restart: its Bed cooled
         self._spawn(self._resume_bed_watch())
+        # Not while a print job runs: nothing is waiting to be resumed
+        # then (Zmod's record is there during every print job, and read
+        # as "interrupted" when Moonraker restarts soon after a boot)
         if first_ready and "power_loss" in self.rows and \
+                ps.get("state") not in ("printing", "paused") and \
                 self._booted_recently():
             if self.printer.power_loss_env_paths:
                 self._spawn(self._check_power_loss())
