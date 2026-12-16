@@ -1029,6 +1029,21 @@ def run_routing_tests():
     s2 = json.loads(json.dumps(s))
     s2["rows"]["complete"]["to"] = []
     check("none: not sent", "complete" not in st.render_options(s2, ENV))
+    # The UI link's address changed: the other links using it follow
+    us = st.defaults("U1")
+    us["printer_url"] = "http://192.168.0.215"
+    us["live_camera"] = "http://192.168.0.215:8080/webcam/?action=stream"
+    us["buttons"] = {"slots": [{"kind": "ui"}, {"kind": "custom", "name":
+                     "Fluidd", "url": "http://192.168.0.215:4408/"},
+                     {"kind": "custom", "name": "Other",
+                      "url": "http://192.168.0.9/"}], "fault": {"kind": "error"}}
+    out = st.validate({"printer_url": "http://snapmaker-u1"}, us, ENV)
+    check("a new UI link address: the Live Camera link and Custom URLs on "
+          "the old one follow (ports kept), others left",
+          out["live_camera"] == "http://snapmaker-u1:8080/webcam/?action=stream"
+          and out["buttons"]["slots"][1]["url"] == "http://snapmaker-u1:4408/"
+          and out["buttons"]["slots"][2]["url"] == "http://192.168.0.9/",
+          (out["live_camera"], out["buttons"]))
     # The countdown (only in the file for now): 0 is none, kept within
     # 0 to 60, and a request may set it
     cs = st.defaults("U1")
