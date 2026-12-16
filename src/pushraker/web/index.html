@@ -634,7 +634,8 @@
         #bt-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         #bt-chips .bt-vr, #bt-chips .bt-fault { display: none; }
         .bt-set { grid-template-columns: 1fr; }
-        .bt-set .bt-vr { display: none; }
+        /* Stacked: a line across between button 3 and Fault */
+        .bt-set .bt-vr { height: 1px; align-self: auto; margin: 4px 0; }
         .bt-col { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: start; gap: 8px; }
         .bt-col > .bt-lab { justify-content: flex-start; margin-top: 0; height: auto; padding-top: 9px; }
     }
@@ -2627,6 +2628,25 @@
     // Every ? in the editor and on the page
     wireTips(el('pr-data'));
     wireTips(document.querySelector('.nt-body'));
+    // And any ? drawn later (menus, tables, the buttons editor, standalone's
+    // own sections): the same, from the document, for one not wired itself
+    document.addEventListener('click', e => {
+        const b = e.target.closest && e.target.closest('.pr-info');
+        if (!b || b.onclick) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (tipPinned === b) { hideTip(); return; }
+        showTip(b);
+        tipPinned = b;
+    });
+    document.addEventListener('mouseover', e => {
+        const b = e.target.closest && e.target.closest('.pr-info');
+        if (b && !b.onmouseenter && !tipPinned && matchMedia('(hover: hover)').matches) showTip(b);
+    });
+    document.addEventListener('mouseout', e => {
+        const b = e.target.closest && e.target.closest('.pr-info');
+        if (b && !b.onmouseleave && !tipPinned) hideTip();
+    });
 
     // -- the two text fields: the title (a line) and the contents (a text
     // box, or CodeMirror when installed); values go to the one last used
