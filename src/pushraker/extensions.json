@@ -308,7 +308,7 @@
    "docs": "plugins.md#multiace",
    "files": {
     "__init__.py": "f3b03ed7ebddea496c08b95ccdd718427d693be2d0ac7e2c7ac0b1ef93f6bffb",
-    "plugin.json": "6ce72bea3acfcc07d256b7e00546c53cf9cc6750de9157ffe109f7359315eabe"
+    "plugin.json": "6d5ed05fc4494bddb8b0d1f8ab8adfe55a7f2948424e261d1d1711c34c0573de"
    },
    "id": "ace",
    "kind": "plugin",
@@ -319,16 +319,17 @@
    },
    "name": "multiACE",
    "rows": [],
-   "size": 7436,
-   "url": "https://github.com/multiace/multiace",
-   "version": "1.1.1"
+   "size": 7457,
+   "type": "hardware",
+   "url": "https://github.com/decay71/multiACE",
+   "version": "1.1.2"
   },
   {
    "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
    "docs": "plugins.md#afc",
    "files": {
     "__init__.py": "399a662078426fc01e2f1546a79a06c70ecaea99da6964d487d67355d1d2c0ec",
-    "plugin.json": "ae2b6e8445a8d9ce506bc9ab8bd3dbf5cfa5f163c80b640ef9ffa167db4177b1"
+    "plugin.json": "7c079d30ffde9a49089d60f7eb4e9063c8ad79ab73e828605a92d3c798a11023"
    },
    "id": "afc",
    "kind": "plugin",
@@ -337,21 +338,22 @@
      "AFC"
     ]
    },
-   "name": "AFC",
+   "name": "Automated Filament Control (AFC Klipper Add-on)",
    "rows": [
     "filament_change",
     "spool_switch"
    ],
-   "size": 6166,
-   "url": "https://github.com/ArmoredTurtle/AFC-Klipper-Add-On",
-   "version": "1.0.0"
+   "size": 6229,
+   "type": "hardware",
+   "url": "https://github.com/AFCProject/AFC-Klipper-Add-On",
+   "version": "1.0.1"
   },
   {
    "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
-   "docs": "plugins.md#bmcu",
+   "docs": "plugins.md#bmcu-klipper",
    "files": {
     "__init__.py": "346d4fa32464870dfb3610e5747f65c43a6eeee936092a0e56506fc1cea49d72",
-    "plugin.json": "e8894ff97f204b59547bbb026fc5d82ab8b1cb8cf6740fd9329e40ca8a1646db"
+    "plugin.json": "d4b7a9bff1f0b830e7998ec83be44ce4926ca4baf6f2b3d979bbafaa934fef3a"
    },
    "id": "bmcu",
    "kind": "plugin",
@@ -360,18 +362,19 @@
      "bmcu"
     ]
    },
-   "name": "BMCU",
+   "name": "BMCU-Klipper",
    "rows": [],
-   "size": 2974,
+   "size": 3012,
+   "type": "hardware",
    "url": "https://github.com/jarczakpawel/BMCU-Klipper",
-   "version": "1.1.1"
+   "version": "1.1.2"
   },
   {
    "description": "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high.",
    "docs": "plugins.md#flashforge-vds",
    "files": {
     "__init__.py": "56291d005586f0afc1ca9bc75fc73f76ab76735233b668a10860f3e64e9a18fb",
-    "plugin.json": "d159bfac69d24d0592f5b629f5763dbc4045e96f424c017352e8b8fa19dc446a"
+    "plugin.json": "d5cf9194619708c92ba650bddb4db2310b6928b7af7f688b54d6acdc9da6e9de"
    },
    "id": "ff_vds",
    "kind": "plugin",
@@ -382,16 +385,17 @@
    },
    "name": "Flashforge VDS",
    "rows": [],
-   "size": 3182,
+   "size": 3204,
+   "type": "hardware",
    "url": "https://github.com/DIEHARDave/ff-vds",
-   "version": "1.0.0"
+   "version": "1.0.1"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "docs": "plugins.md#happy-hare",
    "files": {
     "__init__.py": "7f22ca4de2bf36a61760c7bf49925c002afa0b10a5d35ced6a1077c7732ae449",
-    "plugin.json": "24ac3af2053db4443b189beb665572e226f8241f7d5bbcabe766a8d4f21aa114"
+    "plugin.json": "5752812bdaed09d83b1c35f09a3c4b7f0baca5c3b23d8c53f80964c893e36a68"
    },
    "id": "happy_hare",
    "kind": "plugin",
@@ -403,16 +407,17 @@
    },
    "name": "Happy Hare",
    "rows": [],
-   "size": 9493,
+   "size": 9515,
+   "type": "hardware",
    "url": "https://github.com/moggieuk/Happy-Hare",
-   "version": "1.1.0"
+   "version": "1.1.1"
   },
   {
    "description": "Pushraker's settings on the printer's screen, for printers with HelixScreen.",
    "docs": "plugins.md#helixscreen",
    "files": {
     "__init__.py": "54914f58e2b00c06ddaaccb7022c977a3b2ac55c167a641f48e98d3762fb5646",
-    "plugin.json": "1a668a03aaf10ffd245c9724c49b72955bc1162315bb01359ec7fa1194d4868b",
+    "plugin.json": "6467279a81b426e76a873600bb551dc08b60e56e10ebbae9ba0172fcfa13603a",
     "screen/main.lua": "481f6fa6c64fd148168faaaf5eccbd6fa15d64a9cc358e817a806ac05b4d02be",
     "screen/manifest.json": "12b5f2799a64b46854b703839f82e1d84c07bb45bcaf2557de5c2a0c44e60e17",
     "screen/ui/pushraker__choose.xml": "3a35e966044a466b26b03fe997f0e23e759dab299f9d17d780b02ec284437a13",
@@ -425,9 +430,10 @@
    "match": {},
    "name": "HelixScreen",
    "rows": [],
-   "size": 23935,
+   "size": 23957,
+   "type": "software",
    "url": "https://github.com/prestonbrown/helixscreen",
-   "version": "1.0.1"
+   "version": "1.0.2"
   }
  ],
  "ref": "architecture"
