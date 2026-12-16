@@ -148,7 +148,8 @@ Each printer gets its own tabs. Destinations are shared.
 - **Address:** the address you open Pushraker with. Mainsail's sidebar
   link uses it.
 - **Port:** 4665. In Docker, set it with `docker run` (`-p 8080:4665`).
-- **Password:** to open Pushraker's web UI. Off by default.
+- **Password:** to open Pushraker's web UI. Off by default. Logging out
+  signs out every browser.
 
 ## On the printer screen (HelixScreen)
 
@@ -239,10 +240,9 @@ The log files get bigger (2 of 10 MB). Turn it off when you're done.
 - **No layer notifications:** turn on layer information in the slicer.
 - **"Pushraker paused itself"** (installed on a printer): Pushraker
   protects your printer. If Moonraker goes down within 5 minutes of
-  starting, 3 times in a row, or crashes twice in a day while Pushraker
-  runs, Pushraker stops loading so the printer starts and runs as if it
-  weren't there. Switching the printer off doesn't count. Its page says
-  which, with **Turn Pushraker back on**. Then
+  starting, 3 times in a row (a power cut counts), Pushraker stops
+  loading so the printer starts as if it weren't there. Its page says
+  so, with **Turn Pushraker back on**. Then
   [download diagnostics](#diagnostics) and
   [tell us](https://github.com/noon92/pushraker/issues).
 

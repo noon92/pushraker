@@ -1220,10 +1220,10 @@ async function apply(say, rep, lines) {
         } catch (e) { say(`!! ${a.name || a.url}: ${e.message}`); rep('err', `${esc(a.name || a.url)}: ${esc(e.message)}`); }
     }
     pxPending = [];
-    const failed = [];
-    if (pending.length) {
+    const failed = [], sent = pending.slice();
+    if (sent.length) {
         try {
-            const d = await api('/api/apply', 'POST', {printers: pending});
+            const d = await api('/api/apply', 'POST', {printers: sent});
             let j;
             for (;;) {
                 j = await api('/api/jobs/' + d.job);
@@ -1233,7 +1233,7 @@ async function apply(say, rep, lines) {
             }
             j.lines.forEach(l => say(l));
             (j.result || []).forEach((r, i) => {
-                if (!r.ok) { failed.push(Object.assign(pending[i], {error: r.error})); rep('err', `${esc(r.name)} not added: ${esc(r.error)}`); return; }
+                if (!r.ok) { failed.push(Object.assign(sent[i], {error: r.error})); rep('err', `${esc(r.name)} not added: ${esc(r.error)}`); return; }
                 changed = true;
                 if (r.macros.startsWith('failed')) rep('warn', `✓ ${esc(r.name)} added · macros not added: ${esc(r.macros.slice(8))} (try again on its General tab)`);
                 else rep('ok', `✓ ${esc(r.name)} added` + (r.macros === 'installed' ? ' · macros added' : r.macros === 'present' ? ' · macros already there' : ['older', 'newer', 'different'].includes(r.macros) ? ` · ${r.macros} macros on the printer, not replaced (General tab)` : ''));
@@ -1251,9 +1251,10 @@ async function apply(say, rep, lines) {
                     } catch (e) { say(`!! ${x.name}: ${e.message}`); rep('err', `${esc(x.name)} plugin not installed: ${esc(e.message)}`); }
                 }
             }
-        } catch (e) { say('!! ' + e.message); rep('err', '' + esc(e.message)); failed.push(...pending); }
+        } catch (e) { say('!! ' + e.message); rep('err', '' + esc(e.message)); failed.push(...sent); }
     }
-    pending = failed;
+    // The ones that failed stay, with any added while this ran
+    pending = failed.concat(pending.filter(q => !sent.includes(q)));
     let moveTo = 0;
     if (portChanged) {
         try {

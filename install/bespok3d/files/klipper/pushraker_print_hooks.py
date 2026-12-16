@@ -24,6 +24,7 @@ Klipper config:
 """
 
 import logging
+import re
 
 # Command, then the prefix of the macros run before it
 HOOKED = (("PRINT_END", "_PRINT_END_"), ("CANCEL_PRINT", "_CANCEL_PRINT_"))
@@ -55,9 +56,11 @@ class PushrakerPrintHooks:
                          command)
             return
         help_text = self.gcode_help(command)
+        # Hooks its own macro calls by name already run there: not twice
+        called = self.called_hooks(command, prefix)
 
         def with_hooks(gcmd):
-            self.run_hooks(prefix)
+            self.run_hooks(prefix, skip=called)
             original(gcmd)
         self.gcode.register_command(command, with_hooks, desc=help_text)
         self.taken_over.append(command)
@@ -77,6 +80,17 @@ class PushrakerPrintHooks:
         template = (sections.get(MACRO + command) or {}).get("gcode", "")
         return (MACRO + prefix) in template
 
+    def called_hooks(self, command, prefix):
+        """The prefix's macros the command's own macro calls by name
+        (upper case), e.g. a PRINT_END that runs _PRINT_END_NTFY."""
+        configfile = self.printer.lookup_object("configfile", None)
+        if configfile is None:
+            return set()
+        sections = configfile.get_status(0.).get("config", {})
+        template = (sections.get(MACRO + command) or {}).get("gcode", "")
+        return {m.upper() for m in re.findall(
+            r"(?<![\w])" + re.escape(prefix) + r"\w+", template, re.I)}
+
     def hook_names(self, prefix):
         names = []
         for section, _macro in self.printer.lookup_objects("gcode_macro"):
@@ -85,9 +99,10 @@ class PushrakerPrintHooks:
                 names.append(name)
         return names
 
-    def run_hooks(self, prefix):
+    def run_hooks(self, prefix, skip=()):
         for name in self.hook_names(prefix):
-            self.run_hook(name)
+            if name.upper() not in skip:
+                self.run_hook(name)
 
     def run_hook(self, name):
         run = self.gcode.run_script_from_command

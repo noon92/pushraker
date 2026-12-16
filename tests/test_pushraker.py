@@ -1799,6 +1799,26 @@ async def test_file_pauses():
               b"M25 ; pause", b"M400 U1"))
           and not any(pn.RX_PAUSE_CMD.match(x) for x in (
               b"M250", b"M2500", b"M400", b"M104 S200")))
+    # Standalone: a job whose file arrives after it started (its first
+    # print there) is read once the download ends
+    late = os.path.join(GCODES, "Late.gcode")
+    if os.path.exists(late):
+        os.remove(late)
+    real_job = (c._job_filename, c._job_active, c._job_pauses)
+    c._job_filename, c._job_active = "Late.gcode", True
+    await c._scan_job_file("Late.gcode", 0)
+    none_yet = list(c._job_pauses)
+    with open(late, "w") as f:
+        f.write(text)
+    await c._on_file_ready("Other.gcode")
+    other = list(c._job_pauses)
+    await c._on_file_ready("Late.gcode")
+    check("a file downloaded after its job started: read then (pauses "
+          "found), another file's arrival ignored",
+          none_yet == [] and other == [] and len(c._job_pauses) == 3,
+          (none_yet, other, c._job_pauses))
+    os.remove(late)
+    c._job_filename, c._job_active, c._job_pauses = real_job
     check("started says so", log and log[0]["body"].endswith(
         "\n\n⏸️ Print job contains 3 pauses (layers 12, 40, 55)."),
         log and log[0]["body"])
@@ -2829,6 +2849,19 @@ async def test_file_mode():
               and c.store.load()["bed_cool_temp"] == 51
               and c.settings["destinations"][0]["secret"] == "tok123",
               c.settings["bed_cool_temp"])
+        # A template edited since the backup: back to the backup's state
+        await c._save(dict(c.settings, templates={
+            "complete": {"title": "Edited since"}}))
+        edited = bool((c.settings.get("templates") or {}).get("complete"))
+        mine2 = json.loads(json.dumps(ex["printer"]))
+        mine2["settings"]["templates"] = {}
+        mine2["settings"]["bed_cool_temp"] = 51
+        await ep(WebRequest("POST", {"how": "apply", "printer": mine2,
+                                     "parts": ["stock"]}))
+        check("apply: a notification edited since the backup goes back "
+              "to what the backup has", edited and not (
+                  c.settings.get("templates") or {}).get("complete"),
+              c.settings.get("templates"))
         gone = [dict(d, id="new" + d["id"]) for d in ex["destinations"]]
         r = await ep(WebRequest("POST", {"how": "apply",
                                          "destinations": gone}))
@@ -4941,11 +4974,25 @@ async def test_incoming_webhooks():
         check("no key: refused", "unknown key" in str(e))
     seen = []
     real_send = c._send
+    real_rate = pn.HOOK_RATE
+    pn.HOOK_RATE = 1000      # (the limit is checked on its own, below)
 
     async def capture(*a, **k):
         seen.append(k.get("event"))
         return await real_send(*a, **k)
     c._send = capture
+    # From a webhook, plain text: never run as a template
+    log.clear()
+    await ep(WebRequest("POST", {"key": hook["key"],
+                                 "title": "{{ machine.name }} odd",
+                                 "message": "{% for x in range(3) %}x"
+                                            "{% endfor %}"}))
+    await asyncio.sleep(0.4)
+    check("a webhook's title and message: plain text, not a template",
+          log and "{{ machine.name }} odd" in log[-1]["title"]
+          and "{% for x" in log[-1]["body"], log[-1:] if log else log)
+    log.clear()
+    seen.clear()
     r1 = await ep(WebRequest("POST", {"key": hook["key"],
                                       "title": "Possible spaghetti",
                                       "message": "Box Riser, layer 352",
@@ -5062,6 +5109,20 @@ async def test_incoming_webhooks():
                              ("📣 U1 nobody", "📣 U1 nobody"),
                              ("📣 U1 nobody", "📣 U1 nobody")]), (r, r2, got))
     c._send = real_send
+    # At most HOOK_RATE a minute from one webhook
+    pn.HOOK_RATE = real_rate
+    c._hook_times.clear()
+    codes = []
+    for i in range(pn.HOOK_RATE + 2):
+        try:
+            await ep(WebRequest("POST", {"key": hook["key"],
+                                         "title": f"n{i}"}))
+            codes.append(200)
+        except server.error as e:
+            codes.append(429 if "a minute" in str(e) else 0)
+    await asyncio.sleep(0.4)
+    check(f"at most {pn.HOOK_RATE} a minute from one webhook, the rest "
+          "refused", codes == [200] * pn.HOOK_RATE + [429, 429], codes)
     # Deleted: its URL stops working at once
     await c._ep_hooks(WebRequest("POST", {"delete": "OBICO"}))
     try:

@@ -4,9 +4,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
 """Pushraker never keeps a printer from starting or running
-(bootguard.py): starts that didn't get to running steadily, and Moonraker
-crashes while the computer stayed up, are counted; past the limit
-Pushraker loads paused, with a page to turn it back on.
+(bootguard.py): starts that didn't get to running steadily are counted;
+past the limit Pushraker loads paused, with a page to turn it back on.
 
   python3 tests/test_bootguard.py
 """
@@ -61,8 +60,7 @@ class FakeConfig:
 def run():
     from pushraker import bootguard as bg
     from pushraker import component as comp
-    boot = ["boot-1"]
-    bg.boot_id = lambda: boot[0]
+    boot = ["boot-1"]       # names each start, for reading only
     with tempfile.TemporaryDirectory() as data:
         g = bg.BootGuard(data)
         check("a fresh printer: not paused", not g.paused())
@@ -80,26 +78,18 @@ def run():
         g.resume()
         check("turned back on: not paused, the record cleared",
               not g.paused() and not g.info())
-        # A good start, then power cuts and deliberate stops: no crash
-        boot[0] = "a"
+        # Starts that ran steadily, then crashes later: never counted
+        for n in range(bg.TRIPS + 2):
+            g.starting()
+            g.good()
+        check("starts that ran steadily, however many and however they "
+              "ended: not paused", not g.paused(), g.info())
+        # An old record's crash count doesn't pause
+        g._write({"running": True, "crashes": [1, 2, 3]})
+        check("an old record's Moonraker crashes: not paused",
+              not g.paused(), g.info())
         g.starting()
-        g.good()
-        boot[0] = "b"           # power cut: a new boot
-        g.starting()
-        g.good()
-        g.stopped()             # Moonraker restarted on purpose
-        g.starting()
-        g.good()
-        check("power cuts and deliberate restarts: never a crash",
-              not g.paused() and not g.info().get("crashes"), g.info())
-        # Moonraker killed while the computer stayed up (same boot)
-        g.starting()            # previous run never stopped: a crash
-        g.good()
-        check("one crash: noted, not paused", not g.paused()
-              and len(g.info().get("crashes") or []) == 1, g.info())
-        g.starting()
-        check(f"{bg.CRASHES} crashes in a day: paused, saying why",
-              g.paused() and "crashed" in g.why(), g.why())
+        check("...and dropped at the next start", "crashes" not in g.info())
         g.resume()
         # Moonraker loading it: paused, a page and a way back, nothing else
         for n in range(bg.TRIPS):
@@ -124,8 +114,7 @@ def run():
         asyncio.run(c._ep_resume(None))
         check("turned back on from the page: the next start runs",
               not bg.BootGuard(data).paused())
-        # Pushraker failing to load isn't Moonraker failing to start, and
-        # Moonraker restarted after it isn't Moonraker crashing
+        # Pushraker failing to load isn't Moonraker failing to start
         g.resume()
         boot[0] = "same-boot"
         loaded = []
@@ -135,27 +124,10 @@ def run():
             except Exception:
                 loaded.append(None)     # FakeServer can't host it
         check("Pushraker failing to load, Moonraker restarted each time: "
-              "never paused, no crash noted",
+              "never paused",
               not any(isinstance(c, comp.Paused) for c in loaded)
-              and not bg.BootGuard(data).paused()
-              and not bg.BootGuard(data).info().get("crashes"),
+              and not bg.BootGuard(data).paused(),
               bg.BootGuard(data).info())
-        # A crash noted when the clock was right, the next before the
-        # clock is set (no clock until online): not "twice in a day"
-        g.resume()
-        g.starting()
-        g.good()
-        g.starting()            # a crash, today
-        g.good()
-        real = bg.time.time
-        bg.time.time = lambda: real() - 200 * bg.DAY
-        try:
-            g.starting()        # a crash, the clock months behind
-            check("a crash long before or after another by the clock: "
-                  "not twice in a day", not g.paused(), g.info())
-        finally:
-            bg.time.time = real
-        g.resume()
         # A garbled record never stops a start
         with open(g.path, "w") as f:
             f.write("{nonsense")

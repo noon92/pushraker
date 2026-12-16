@@ -131,8 +131,17 @@ NOTIFY_URL = re.compile(r"(?i)\b(ntfys?|gotifys?|pover|tgram|discord|"
                         r"mailtos?|jsons?|xmls?|forms?|pushover|telegram|"
                         r"slack|matrixs?|signals?|apprises?)://[^\s\"'<>]+")
 URL_HOST = re.compile(r"(?i)\b((?:https?|wss?|rtsps?|ftps?|mqtts?)://)"
-                      r"([a-z0-9.-]+\.[a-z]{2,}|[a-z0-9-]+(?=:\d))"
-                      r"(?=[:/?#\s\"'>]|$)")
+                      r"([a-z0-9.-]+\.[a-z]{2,}|[a-z0-9_-]+)"
+                      r"(?=[:/?#\s\"';>]|$)")
+# Host names with no dot that aren't anyone's machine: nginx's upstream
+# names on printer images, and the services behind them (an upstream
+# named in the same file is kept too)
+KEEP_DOTLESS = frozenset((
+    "localhost", "apiserver", "moonraker", "mainsail", "fluidd", "klipper",
+    "octoprint", "webcam", "camera", "ustreamer", "camera-streamer",
+    "mjpgstreamer", "mjpgstreamer1", "mjpgstreamer2", "mjpgstreamer3",
+    "mjpgstreamer4", "go2rtc", "spoolman", "crowsnest"))
+UPSTREAM = re.compile(r"(?m)^\s*upstream\s+([\w.-]+)\s*\{")
 PUBLIC_HOSTS = (
     "github.com", "githubusercontent.com", "github.io", "pypi.org",
     "pythonhosted.org", "ntfy.sh", "discord.com", "discordapp.com",
@@ -246,10 +255,12 @@ def _token_like(s: str) -> bool:
     return True
 
 
-def _host(m: "re.Match[str]") -> str:
+def _host(m: "re.Match[str]", keep: Iterable[str] = ()) -> str:
     host = m.group(2).lower()
     if any(host == h or host.endswith("." + h) for h in PUBLIC_HOSTS) or \
-            host.startswith("<"):
+            host.startswith("<") or host.isdigit():
+        return m.group(0)
+    if "." not in host and (host in KEEP_DOTLESS or host in keep):
         return m.group(0)
     return m.group(1) + "<host>"
 
@@ -289,7 +300,7 @@ def _parts(text: str) -> List[str]:
     return out
 
 
-def _scrub_part(text: str) -> str:
+def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
     low = text.lower()
     url = "://" in text
     if "/api/webhooks/" in low:
@@ -331,7 +342,7 @@ def _scrub_part(text: str) -> str:
     if "@" in text:
         text = EMAIL.sub("<email>", text)
     if url:
-        text = URL_HOST.sub(_host, text)
+        text = URL_HOST.sub(lambda m: _host(m, keep), text)
     if "-" in text:
         text = UUID.sub("<uuid>", text)
     if "/dev/serial/" in text:
@@ -366,9 +377,11 @@ def scrub_text(text: str, literals: Iterable[str] = (),
     for lit in sorted({str(x) for x in literals if x and len(str(x)) >= 3},
                       key=len, reverse=True):
         text = text.replace(lit, REMOVED)
+    keep = frozenset(x.lower() for x in UPSTREAM.findall(text)) \
+        if "upstream" in text else frozenset()
     out, done = [], 0
     for part in _parts(text):
-        out.append(_scrub_part(part))
+        out.append(_scrub_part(part, keep))
         done += len(part)
         if progress:
             progress(done)
