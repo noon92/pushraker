@@ -1470,7 +1470,8 @@ def _after_host(url: str) -> str:
         return ""
     rest = url.split("://", 1)[1]
     rest = rest[rest.find("/"):] if "/" in rest else ""
-    return port + rest
+    # A port alone: its slash after it
+    return port + (rest or ("/" if port else ""))
 
 
 def _slot_path(s: Dict[str, Any], kind: str) -> str:

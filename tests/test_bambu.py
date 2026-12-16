@@ -235,6 +235,10 @@ async def test_host(bp, tmp):
         s = (await (await client.get("/api/printers")).json())["printers"][0]
         # pushraker's live view (the Live Camera link's bridge)
         pid = s["id"]
+        off = await client.get(f"/p/{pid}/live")
+        check("the camera bridge: off until a Live Camera button uses it",
+              off.status == 404, off.status)
+        comp.settings["live_camera"] = "bridge"
         page = await client.get(f"/p/{pid}/live")
         check("the live view page", page.status == 200
               and "live.mjpeg" in await page.text(), page.status)

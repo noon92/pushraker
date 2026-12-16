@@ -2051,6 +2051,10 @@ class Host:
         p = self._printer(request)
         if not hasattr(p.client, "live"):
             raise web.HTTPNotFound(text="No live view for this printer")
+        if (getattr(p.component, "settings", None) or {}).get(
+                "live_camera") != "bridge":
+            # Only while a Live Camera button uses it
+            raise web.HTTPNotFound(text="The camera bridge is off")
         name = html_escape(p.display_name())
         return web.Response(content_type="text/html", text=(
             "<!doctype html><html><head><meta charset=\"utf-8\">"
@@ -2066,6 +2070,10 @@ class Host:
         p = self._printer(request)
         if not hasattr(p.client, "live"):
             raise web.HTTPNotFound(text="No live view for this printer")
+        if (getattr(p.component, "settings", None) or {}).get(
+                "live_camera") != "bridge":
+            # Only while a Live Camera button uses it
+            raise web.HTTPNotFound(text="The camera bridge is off")
         resp = web.StreamResponse(headers={
             "Content-Type": "multipart/x-mixed-replace; boundary=frame",
             "Cache-Control": "no-store"})
