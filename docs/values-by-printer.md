@@ -23,20 +23,22 @@ Which notifications a printer can send, and which template values have data on i
 | Print cancelled (`cancelled`) | ✅ | ✅ | ✅ |
 | Bed cooled (`bed_cooled`) | ✅ | ✅ | ✅ |
 | Manual calibrations (`calibration`) | ✅ | ❌ | ❌ |
-| Incoming (external) notifications (`macro`) | ✅ | ✅ | ✅ |
 | Filament loaded / unloaded (`filament_change`) | ✅ | ❌ | ❌ |
 | Filament change started / complete (`mmu_change`) | ❌ | ❌ | ❌ |
 | Not enough filament (`filament_short`) | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |
 | Spool running low (`filament_low`) | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |
 | Switched to backup spool (`spool_switch`) | ✅ | ❌ | ❌ |
 | Spool in MMU ran out (`slot_empty`) | ✅ | ❌ | ❌ |
-| Waiting for chamber temperature (`chamber_waiting`) | ✅ | ❌ | ❌ |
-| Reached chamber temperature (`chamber_reached`) | ✅ | ❌ | ❌ |
-| Chamber faults (`chamber_fault`) | ✅ | ❌ | ❌ |
+| Printer on (`printer_on`) | ✅ | ✅ | ✅ |
+| Firmware restarted (`klipper_restart`) | ✅ | ✅ | ✅ |
+| Software updates (`updates`) | ✅ | ✅ | ✅ |
 | Drying done (`dryer_done`) | ❌ | ❌ | ❌ |
 | Dryer faults (`dryer_fault`) | ❌ | ❌ | ❌ |
 | Dryer not responding (`dryer_lost`) | ❌ | ❌ | ❌ |
 | Dryer humidity high (`dryer_humid`) | ❌ | ❌ | ❌ |
+| Waiting for chamber temperature (`chamber_waiting`) | ✅ | ❌ | ❌ |
+| Reached chamber temperature (`chamber_reached`) | ✅ | ❌ | ❌ |
+| Chamber heating faults (`chamber_fault`) | ✅ | ❌ | ❌ |
 | Error (`error`) | ✅ | ✅ | ✅ |
 | Warning (`warning`) | ✅ | ❌ | ❌ |
 | Klipper shutdown (`shutdown`) | ✅ | ✅ | ✅ |
@@ -44,9 +46,8 @@ Which notifications a printer can send, and which template values have data on i
 | Driver running hot (`driver_hot`) | ✅ | ❌ | ❌ |
 | Connection lost / restored (`reconnected`) | ✅ | ✅ | ✅ |
 | Pushraker errors (`pushraker_error`) | ✅ | ✅ | ✅ |
-| Printer on (`printer_on`) | ✅ | ✅ | ✅ |
-| Klipper restarted (`klipper_restart`) | ✅ | ✅ | ✅ |
-| Software updates (`updates`) | ✅ | ✅ | ✅ |
+| Pushraker updates (`pushraker_update`) | ✅ | ✅ | ✅ |
+| Incoming (external) notifications (`macro`) | ✅ | ✅ | ✅ |
 
 ## Values
 

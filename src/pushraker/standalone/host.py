@@ -319,6 +319,9 @@ class Host:
         self.runner: Any = None
         self.site: Any = None
         self.bind = "0.0.0.0"
+        # Check for updates automatically (About), for every printer here
+        selfupdate.load_auto(self.data_dir)
+        self._update_task: Any = None
 
     # -- settings --
 
@@ -707,8 +710,32 @@ class Host:
                 self._add(conf)
             except Exception:
                 log.exception("[pushraker] printer %s", conf.get("id"))
+        self._update_task = asyncio.ensure_future(self._update_loop())
+
+    async def _update_loop(self) -> None:
+        """Check for updates automatically: a while after start, then once
+        a day. Pushraker updates goes out once, from the first printer (by
+        name) that has it on (it names no printer)."""
+        if not selfupdate.checks_itself():
+            return
+        await asyncio.sleep(selfupdate.AUTO_FIRST)
+        while True:
+            if selfupdate.auto:
+                try:
+                    info = await selfupdate.check()
+                    for p in sorted(self.printers.values(),
+                                    key=lambda x: x.display_name().lower()):
+                        comp = getattr(p, "component", None)
+                        if comp is not None and \
+                                await comp.pushraker_update(info):
+                            break
+                except Exception as e:
+                    log.info("[pushraker] update check: %s", e)
+            await asyncio.sleep(selfupdate.AUTO_EVERY)
 
     async def _cleanup(self, _app: web.Application) -> None:
+        if self._update_task is not None:
+            self._update_task.cancel()
         for p in list(self.printers.values()):
             await p.close()
         if self.session is not None:
@@ -1642,12 +1669,16 @@ class Host:
             body = {}
         action = str(body.get("action") or "")
         how = selfupdate.method()
+        if action == "auto" and selfupdate.checks_itself(how):
+            # Check for updates automatically, from Save & Apply
+            selfupdate.set_auto(cfgmod.truthy(body.get("on")))
+            return web.json_response(selfupdate.status())
         if how not in selfupdate.CHECKABLE or \
                 action not in ("check", "update"):
             return web.json_response({"error": {
                 "message": "Invalid request"}}, status=400)
         try:
-            new, err = await selfupdate.latest(), ""
+            new, err = (await selfupdate.check())["latest"], ""
         except Exception as e:
             new, err = "", f"Couldn't reach PyPI: {e}"
         if action == "check":
