@@ -253,10 +253,21 @@ _IP6ISH = re.compile(r"(?i)[0-9a-f]{0,4}:[0-9a-f]{0,4}:")
 
 
 def _parts(text: str) -> List[str]:
-    """The text in pieces of about _PART characters, cut at line ends."""
+    """The text in pieces of about _PART characters, cut at line ends.
+    Never longer than twice that: a file that is one long line (a .json
+    written without line breaks) is cut after a comma, else at a space,
+    else where it is, so that no rule ever runs on megabytes at once
+    (one such run can't be interrupted, and Moonraker waits for it)."""
     out, i, n = [], 0, len(text)
     while i < n:
-        j = text.find("\n", min(n, i + _PART))
+        top = i + 2 * _PART
+        j = text.find("\n", min(n, i + _PART), top)
+        if j < 0 and top < n:
+            j = text.rfind(",", i + _PART, top)
+            if j < 0:
+                j = text.rfind(" ", i + _PART, top)
+            if j < 0:
+                j = top - 1
         j = n if j < 0 else j + 1
         out.append(text[i:j])
         i = j
