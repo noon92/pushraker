@@ -1111,7 +1111,7 @@
 <div class="pr-error" id="pr-error" style="display:none"></div>
 <div class="nt-public" id="nt-stored-error" style="display:none; margin: 0 0 12px"></div>
 <div class="pr-actions">
-    <div class="pr-off-all" id="pr-off-all" style="display:none">Notifications are disabled<a id="pr-enable" role="button" tabindex="0">Enable</a></div>
+    <div class="pr-off-all" id="pr-off-all" style="display:none"><span id="pr-off-text">Notifications are disabled</span><a id="pr-enable" role="button" tabindex="0">Enable</a></div>
     <div class="pr-suggest" id="pr-suggest" style="display:none"></div>
     <div class="pr-unsaved" id="pr-unsaved" style="display:none">Unsaved changes</div>
     <span class="pr-save-wrap">
@@ -4220,6 +4220,9 @@
         el('nt-root').classList.toggle('nt-disabled', !on);
         // Red, right above Save & Apply, on every tab
         el('pr-off-all').style.display = on ? 'none' : '';
+        // Standalone: which printer
+        const who = window.PUSHRAKER_PRINTER ? (el('nt-name').value.trim() || (state && state.name) || '') : '';
+        el('pr-off-text').textContent = who ? `${who}: notifications are disabled` : 'Notifications are disabled';
         if (!on && el('pr-status').textContent === 'Notifications disabled') el('pr-status').textContent = '';
     }
 
