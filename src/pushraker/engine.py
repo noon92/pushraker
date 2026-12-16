@@ -18,11 +18,13 @@ lines written in the template stay.
 import functools
 import re
 import sys
+import threading
 import time
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, \
     Set, Tuple
 
 import jinja2
+import jinja2.compiler
 from jinja2 import nodes
 from jinja2.sandbox import SandboxedEnvironment
 from jinja2.utils import Namespace
@@ -364,17 +366,49 @@ def _call_ok(obj: Any, args: List[Any], kwargs: List[Any]) -> None:
 
 
 # A width or precision in "%9999d" or "{:9999}"
-RX_WIDTH = re.compile(r"(?:%[-+ #0]*|\{[^{}]*:[^{}]*?)(\d+)(?:\.(\d+))?|"
+# ("{" up to its first ":" only: read to any later ":", a text of "{"
+# and thousands of colons took seconds, in one search nothing can stop)
+RX_WIDTH = re.compile(r"(?:%[-+ #0]*|\{[^{}:]*:[^{}]*?)(\d+)(?:\.(\d+))?|"
                       r"%[-+ #0]*\.(\d+)")
+# "%*d": the width comes from a value, as large as the template likes
+RX_STAR = re.compile(r"%[-+ #0]*(?:\*|\d*\.\*)")
 
 
 def _format_ok(text: Any) -> None:
     if not isinstance(text, str):
         return
+    if RX_STAR.search(text):
+        raise _limit("a width in a format is given as a number, not *")
     for m in RX_WIDTH.finditer(text):
         for g in m.groups():
             if g and int(g) > MAX_WIDTH:
                 raise _limit(f"a width in a format is limited to {MAX_WIDTH}")
+
+
+class _CodeGenerator(jinja2.compiler.CodeGenerator):
+    """Jinja's, with ~ going through the sandbox's concat."""
+
+    def visit_Concat(self, node: Any, frame: Any) -> None:
+        self.write("environment.concat((")
+        for arg in node.nodes:
+            self.visit(arg, frame)
+            self.write(", ")
+        self.write("))")
+
+
+# The render under way in this thread: when it must be done by
+_RUN = threading.local()
+
+
+def _tick() -> None:
+    """Past the render's time: stopped here too (a chain of filters over
+    a long list runs for seconds without reaching the template's next
+    line, where the tracer looks)."""
+    deadline = getattr(_RUN, "deadline", None)
+    if deadline is not None and time.monotonic() > deadline:
+        raise TemplateTimeout(
+            f"took longer than {RENDER_SECONDS:g} seconds (a loop "
+            "that runs too long?)")
 
 
 class _Namespace(Namespace):
@@ -391,11 +425,31 @@ class _Sandbox(SandboxedEnvironment):
     (also as a template adds to them), integers up to MAX_BITS, sizes
     given to what pads or repeats up to MAX_ARG, format widths up to
     MAX_WIDTH. Other numbers passed to a call are free (a timestamp)."""
-    intercepted_binops = frozenset(["**", "*", "%"])
+    intercepted_binops = frozenset(["**", "*", "%", "+"])
+    code_generator_class = _CodeGenerator
+
+    @staticmethod
+    def concat(parts: Any) -> str:
+        """a ~ b: within MAX_SIZE like everything else a template makes
+        (a text joined to itself a few times over was 100 MB)."""
+        _tick()
+        out = [str(p) for p in parts]
+        if sum(len(p) for p in out) > MAX_SIZE:
+            raise _limit(f"a text or list is limited to {MAX_SIZE} "
+                         "characters or items")
+        return "".join(out)
 
     def call_binop(self, context: Any, operator: str, left: Any,
                    right: Any) -> Any:
+        _tick()
         a, b = raw(left), raw(right)
+        if operator == "+":
+            if isinstance(a, (str, list, tuple)) and \
+                    isinstance(b, (str, list, tuple)) and \
+                    len(a) + len(b) > MAX_SIZE:
+                raise _limit(f"a text or list is limited to {MAX_SIZE} "
+                             "characters or items")
+            return super().call_binop(context, operator, left, right)
         if operator == "**":
             try:
                 if abs(float(b)) > MAX_POWER:
@@ -423,6 +477,7 @@ class _Sandbox(SandboxedEnvironment):
 
     def call(__self, __context: Any, __obj: Any, *args: Any,
              **kwargs: Any) -> Any:
+        _tick()
         _call_ok(__obj, [raw(v) for v in args],
                  [raw(v) for v in kwargs.values()])
         out = super().call(__context, __obj, *args, **kwargs)
@@ -461,6 +516,7 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
 
     @functools.wraps(f)
     def run(*args: Any, **kwargs: Any) -> Any:
+        _tick()
         rest = [raw(v) for v in args[skip:]]
         if name in SIZE_FILTERS:
             for v in rest + [raw(v) for v in kwargs.values()]:
@@ -472,7 +528,14 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
             _replace_ok(str(value), rest[0], rest[1])
         elif name == "join":
             _join_ok(rest[0] if rest else kwargs.get("d", ""), value)
-        return f(*args, **kwargs)
+        elif name == "pct":
+            for v in rest + [raw(v) for v in kwargs.values()]:
+                if isinstance(v, (int, float)) and abs(v) > MAX_WIDTH:
+                    raise _limit("a width in a format is limited to "
+                                 f"{MAX_WIDTH}")
+        out = f(*args, **kwargs)
+        # What one filter made, before the next makes more of it
+        return _sized(out) if isinstance(out, str) else out
     return run
 
 # A line holding only {% %} tags and {# #} comments (and spaces)
@@ -589,7 +652,9 @@ def render_vars(text: str, context: Dict[str, Any],
     # A template can change lists and dicts: its own copy of the values
     ctx = tpl.new_context({k: _own(v) for k, v in context.items()})
     before = sys.gettrace()
-    sys.settrace(_deadline_tracer(time.monotonic() + seconds))
+    was = getattr(_RUN, "deadline", None)
+    _RUN.deadline = time.monotonic() + seconds
+    sys.settrace(_deadline_tracer(_RUN.deadline))
     try:
         out: List[str] = []
         size = 0
@@ -616,6 +681,7 @@ def render_vars(text: str, context: Dict[str, Any],
         raise TemplateError(f"{line}{type(e).__name__}: {e}") from None
     finally:
         sys.settrace(before)
+        _RUN.deadline = was
     return text.strip("\n"), {k: ctx.vars[k] for k in ctx.exported_vars
                                if k in ctx.vars}
 
