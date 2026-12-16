@@ -2,30 +2,33 @@
 
 # Plugins
 
-Plugins add extra hardware: MMUs, dryers, a touchscreen.
-Install them under **Pushraker › Plugins**.
+Plugins add support for hardware (MMUs, dryers) or software
+(HelixScreen). Install them under **Pushraker › Plugins**.
 
 - **Detected** under a plugin's button: Pushraker sees its hardware.
 - **Not detected:** it doesn't. You can install it anyway.
 - Nothing is installed unless you choose it.
+- ⚙️ beside an installed plugin: the printers it's used on (standalone).
+  It opens by itself after an install. All the printers it fits, unless
+  you untick some.
 - A printer with hardware a plugin is for, without the plugin: a banner
   at the top of the settings page says so, with a link to Plugins.
 
-[multiACE](#multiace) · [AFC](#afc) · [Happy Hare](#happy-hare) · [BMCU](#bmcu) ·
+[multiACE](#multiace) · [AFC](#afc) · [Happy Hare](#happy-hare) · [BMCU-Klipper](#bmcu-klipper) ·
 [Flashforge VDS](#flashforge-vds) · [HelixScreen](#helixscreen) ·
 [Third-party plugins](#third-party-plugins)
 
 ## multiACE
 
 Anycubic ACE units on the Snapmaker U1's extended firmware
-([multiACE ↗](https://github.com/multiace/multiace)). Each ACE's slots
+([multiACE ↗](https://github.com/decay71/multiACE)). Each ACE's slots
 appear in notifications and templates (`mmu.ace.*`), and a slot running
 out says which one.
 
 ## AFC
 
 Box Turtle and other units run by
-[AFC ↗](https://github.com/ArmoredTurtle/AFC-Klipper-Add-On). Lanes
+[Automated Filament Control (AFC Klipper Add-on) ↗](https://github.com/AFCProject/AFC-Klipper-Add-On). Lanes
 loaded and unloaded, and a backup lane taking over, in notifications.
 Lanes are named as in your AFC config (`mmu.afc.*`).
 
@@ -37,9 +40,11 @@ the dryer in units that have one (drying done, humidity high), filament
 changes during a print (**Filament change started / complete**), and
 loads and unloads outside one (**Filament loaded / unloaded**).
 
-## BMCU
+## BMCU-Klipper
 
-BMCUs through [BMCU-Klipper ↗](https://github.com/jarczakpawel/BMCU-Klipper).
+BMCUs run from Klipper by
+[BMCU-Klipper ↗](https://github.com/jarczakpawel/BMCU-Klipper). A BMCU on
+a Bambu Lab printer runs as an AMS: no plugin.
 Each BMCU's channels in notifications' texts (`mmu.bmcu.*`): material,
 colour, the tool each stands for (T4 and up on a Snapmaker U1), and
 whether it's loaded or empty. Basic support: no BMCU notifications of

@@ -477,6 +477,9 @@ class Host:
             pp, what, on)
         p.component.universal = lambda: self.conf.get("universal")
         p.component.set_universal = self.set_universal
+        # Plugins turned off for this printer (Plugins › ⚙️)
+        p.component.plugins_off = lambda pid=p.id: (
+            self.conf.get("plugins_off") or {}).get(pid) or ()
         self.printers[p.id] = p
         p.start()
         return p
@@ -631,6 +634,7 @@ class Host:
         await p.close()
         self.conf["printers"] = [c for c in self.conf["printers"]
                                  if c["id"] != pid]
+        (self.conf.get("plugins_off") or {}).pop(pid, None)
         folder = os.path.join(self.data_dir, "printers", pid)
         if os.path.isdir(folder):
             shutil.rmtree(folder, ignore_errors=True)
@@ -1632,11 +1636,19 @@ class Host:
             if x["kind"] == "harness" and not x["third_party"]:
                 continue
             man = reg.manifest(x["id"]) or {}
-            users = sorted(
-                p.display_name() for p in self.printers.values()
-                if extensions.matches(man, list(p.component.printer.objects),
-                                      False)
-                or p.harness() == x["id"])
+            off = self.conf.get("plugins_off") or {}
+            # Each printer: whether it fits (its hardware is seen) and
+            # whether the plugin is on for it (⚙️)
+            each = []
+            for p in self.printers.values():
+                fits = extensions.matches(
+                    man, list(p.component.printer.objects), False) \
+                    or p.harness() == x["id"]
+                each.append({"id": p.id, "name": p.display_name(),
+                             "fits": fits,
+                             "on": x["id"] not in (off.get(p.id) or ())})
+            each.sort(key=lambda e: e["name"].lower())
+            users = [e["name"] for e in each if e["fits"] and e["on"]]
             out.append({"id": x["id"], "name": x["name"],
                         "description": x["description"],
                         "url": man.get("url") or x.get("source") or "",
@@ -1647,6 +1659,8 @@ class Host:
                         "docs": x.get("docs") or "",
                         # " (62 KB)": for "Downloading the … plugin"
                         "size": download_size(x["id"]),
+                        "type": x.get("type") or "",
+                        "printers": each if x["kind"] == "plugin" else [],
                         "in_use": users, "error": x["error"]})
         return sorted(out, key=lambda x: (x["third_party"],
                                           x["name"].lower()))
@@ -1676,6 +1690,26 @@ class Host:
                     await loop.run_in_executor(lowprio.POOL, reg.remove,
                                                ext_id)
                     done = f"Removed {ext_id}"
+                elif action == "printers":
+                    # ⚙️: the printers it's off for
+                    off = dict(self.conf.get("plugins_off") or {})
+                    want = set(str(i) for i in body.get("off") or [])
+                    for pid in self.printers:
+                        ids = [i for i in off.get(pid) or [] if i != ext_id]
+                        if pid in want:
+                            ids.append(ext_id)
+                        if ids:
+                            off[pid] = ids
+                        else:
+                            off.pop(pid, None)
+                    self.conf["plugins_off"] = off
+                    self.save()
+                    name = str((reg.manifest(ext_id) or {}).get("name")
+                               or ext_id)
+                    names = [str(self.printers[i].display_name())
+                             for i in self.printers if i not in want]
+                    done = f"{name}: " + (", ".join(sorted(names))
+                                          if names else "no printers")
                 elif action == "repo":
                     got = await loop.run_in_executor(
                         lowprio.POOL, reg.install_repo,

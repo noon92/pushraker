@@ -28,6 +28,7 @@ calls to module()).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import io
@@ -46,7 +47,8 @@ import urllib.error
 import urllib.request
 import zipfile
 from types import ModuleType
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
+                    Sequence, Tuple)
 
 from . import __version__
 
@@ -791,6 +793,8 @@ class Registry:
             rows.append({
                 "id": ext_id, "kind": man.get("kind"),
                 "name": man.get("name") or ext_id,
+                # A plugin: "hardware" (MMUs, dryers) or "software"
+                "type": str(man.get("type") or ""),
                 "description": man.get("description") or "",
                 "url": man.get("url") or "",
                 "rows": list(man.get("rows") or []),
@@ -947,10 +951,29 @@ def module(ext_id: str) -> Optional[ModuleType]:
     return REGISTRY.module(ext_id)
 
 
+# Plugins the user turned off for the printer being worked out (standalone:
+# Pushraker › Plugins › ⚙️). Set only around that work (excluding()),
+# which never awaits, so another printer's never mixes in.
+_OFF: frozenset = frozenset()
+
+
+@contextlib.contextmanager
+def excluding(ids: Iterable[str]) -> Iterator[None]:
+    """active() says None for these plugins while this lasts."""
+    global _OFF
+    before, _OFF = _OFF, frozenset(ids)
+    try:
+        yield
+    finally:
+        _OFF = before
+
+
 def active(ext_id: str, objects: Sequence[str],
            on_printer: bool = True) -> Optional[ModuleType]:
     """An extension's module when this printer matches it and it's
-    installed, else None."""
+    installed, else None (also when the user turned it off here)."""
+    if ext_id in _OFF:
+        return None
     man = REGISTRY.manifest(ext_id)
     if not man or not matches(man, objects, on_printer):
         return None

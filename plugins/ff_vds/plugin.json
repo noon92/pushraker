@@ -1,7 +1,8 @@
 {
   "id": "ff_vds",
   "name": "Flashforge VDS",
-  "version": "1.0.0",
+  "type": "hardware",
+  "version": "1.0.1",
   "description": "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high.",
   "match": {
     "objects_all": [

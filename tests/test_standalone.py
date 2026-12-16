@@ -1495,6 +1495,55 @@ async def test_universal_rows():
     await mb.close()
 
 
+async def test_plugin_printers():
+    """Plugins › ⚙️: a plugin turned off for one printer isn't used there,
+    and still is on the others."""
+    print("A plugin's printers")
+    from pushraker.standalone import host as hostmod
+    from pushraker import extensions as exmod
+    fa, fb = FakeMoonraker(), FakeMoonraker()
+    ma, mb = TestServer(fa.app()), TestServer(fb.app())
+    await ma.start_server()
+    await mb.start_server()
+    with tempfile.TemporaryDirectory() as data:
+        exmod.REGISTRY.install_dir = None
+        host = hostmod.Host(data)
+        client = TestClient(TestServer(host.app()))
+        await client.start_server()
+        try:
+            _st, ja = await add_printer(client, address=f"127.0.0.1:{ma.port}",
+                                        name="Alpha")
+            _st, jb = await add_printer(client, address=f"127.0.0.1:{mb.port}",
+                                        name="Beta")
+            ida, idb = ja["result"]["id"], jb["result"]["id"]
+            r = await client.post("/api/plugins", json={
+                "action": "printers", "id": "bmcu", "off": [ida]})
+            j = await r.json()
+            check("⚙️: saved", not j["error"] and host.conf["plugins_off"]
+                  == {ida: ["bmcu"]}, j)
+            row = next(x for x in j["plugins"] if x["id"] == "bmcu")
+            check("...each printer listed, on or off",
+                  {p["name"]: p["on"] for p in row["printers"]}
+                  == {"Alpha": False, "Beta": True}, row["printers"])
+            a = host.printers[ida].component
+            b = host.printers[idb].component
+            objs = ["bmcu", "print_stats"]
+            with exmod.excluding(a._plugins_off()):
+                off_a = exmod.active("bmcu", objs)
+            with exmod.excluding(b._plugins_off()):
+                on_b = exmod.active("bmcu", objs)
+            check("...not used on the one turned off, used on the other",
+                  off_a is None and on_b is not None)
+            r = await client.post("/api/plugins", json={
+                "action": "printers", "id": "bmcu", "off": []})
+            check("...all back on", "plugins_off" not in host.conf
+                  or not host.conf["plugins_off"], host.conf.get("plugins_off"))
+        finally:
+            await client.close()
+    await ma.close()
+    await mb.close()
+
+
 async def test_tailscale():
     """Away from home with Tailscale: each printer's 4via6 route and name;
     advertised through Tailscale's socket (the computer's other routes
@@ -1864,5 +1913,6 @@ if __name__ == "__main__":
     asyncio.run(test_tailscale())
     asyncio.run(test_universal_rows())
     asyncio.run(test_mmu_panel())
+    asyncio.run(test_plugin_printers())
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
