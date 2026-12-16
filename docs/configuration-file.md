@@ -18,7 +18,8 @@ printer shares are in `<data>/destinations.conf` and
 ```ini
 [pushraker]
 enabled: true
-printer_url: http://100.64.0.10
+remote_host: 100.64.0.10      # Printer remote access IP or hostname: the Web UI and Live Camera buttons open http://<it><the button's own port and path>
+printer_url: http://100.64.0.10/   # made from remote_host and the Web UI button (kept for templates and webhooks)
 camera: case                 # a camera name from the page; none: no camera; empty: the printer's own, if it has one
 name: U1
 layers_complete: 2

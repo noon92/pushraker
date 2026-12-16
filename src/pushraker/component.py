@@ -2984,6 +2984,7 @@ class PushNotifications:
         # printer's address; the one here stays (same model: restored)
         if other:
             data["printer_url"] = self.settings.get("printer_url", "")
+            data["remote_host"] = self.settings.get("remote_host", "")
         return data
 
     async def _apply_backup(self, printer: Any, parts: Any,
