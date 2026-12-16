@@ -358,14 +358,31 @@ def _api_check(url: str, headers: Dict[str, str]) -> str:
     return "\n".join(ac.lines) + "\n"
 
 
-def _read(path: str, name: str) -> str:
+def _read(path: str, name: str, limit: int = FILE_MAX) -> str:
+    """A downloaded file's text; a compressed one unpacked, its last
+    `limit` bytes at most (a small .gz can unpack to hundreds of MB,
+    more than a printer has)."""
     with open(path, "rb") as f:
-        raw = f.read()
-    if name.endswith(".gz") or raw[:2] == b"\x1f\x8b":
+        packed = f.read(2) == b"\x1f\x8b"
+        f.seek(0)
+        if not packed:
+            return f.read().decode("utf-8", "replace")
         try:
-            raw = gzip.decompress(raw)
-        except OSError:
-            pass
+            kept: List[bytes] = []
+            size = 0
+            with gzip.GzipFile(fileobj=f) as g:
+                while True:
+                    piece = g.read(1024 * 1024)
+                    if not piece:
+                        break
+                    kept.append(piece)
+                    size += len(piece)
+                    while size - len(kept[0]) >= limit:
+                        size -= len(kept.pop(0))
+            raw = b"".join(kept)[-limit:]
+        except (OSError, EOFError, ValueError):
+            f.seek(0)
+            raw = f.read()
     return raw.decode("utf-8", "replace")
 
 
@@ -416,9 +433,10 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
             fname = re.sub(r"[^A-Za-z0-9._-]+", "_", path.strip("/"))[:80]
             put(f"state/{fname}.json", text)
         put("pushraker.json", json.dumps(extra, indent=1, default=str))
+        limit = PRINTER_FILE_MAX if extra.get("on_printer") else FILE_MAX
         for name, path in logs:
             put("logs/" + re.sub(r"\.gz$", "", name),
-                recent(_read(path, name)))
+                recent(_read(path, name, limit)))
         for name, path in configs:
             put("config/" + name, _read(path, name))
         if gcode:
