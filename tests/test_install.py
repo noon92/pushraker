@@ -49,7 +49,78 @@ def fake_process(proc, pid, argv, home="/root", cgroup="", cwd="/"):
     os.symlink(cwd, os.path.join(d, "cwd"))
 
 
+def run_config_edit_tests():
+    """What python -m pushraker install / uninstall do to printer.cfg and
+    moonraker.conf: never anything that keeps Klipper or Moonraker from
+    starting."""
+    print("config files")
+    sys.path.insert(0, os.path.join(ROOT, "..", "src"))
+    from pushraker import __main__ as cli
+    with tempfile.TemporaryDirectory() as d:
+        cfg = os.path.join(d, "printer.cfg")
+        mine = b"[printer]\nkinematics: corexy\n# bed 60\xb0C, \xb4\xf2\xd3\xa1\n" \
+            b"[extruder]\nstep_pin: PA1\n"
+        with open(cfg, "wb") as f:
+            f.write(mine)
+        cli.ensure_section(cfg, "include pushraker.cf[g]",
+                           "[include pushraker.cf[g]]\n", "")
+        with open(cfg, "rb") as f:
+            got = f.read()
+        check("a printer.cfg with bytes that aren't UTF-8: the include "
+              "added, everything else kept as it was",
+              got == mine + b"\n[include pushraker.cf[g]]\n", got)
+        cli.drop_section(cfg, "include pushraker.cf[g]", "")
+        with open(cfg, "rb") as f:
+            got = f.read()
+        check("...and taken out again, the rest still as it was",
+              got.rstrip(b"\n") == mine.rstrip(b"\n"), got)
+        os.chmod(cfg, 0)
+        if os.access(cfg, os.R_OK):
+            # root reads anything: a folder stands in for "can't be read"
+            os.remove(cfg)
+            os.mkdir(cfg)
+        try:
+            cli.ensure_section(cfg, "include x", "[include x]\n", "")
+            refused = False
+        except OSError:
+            refused = True
+        check("a printer.cfg that can't be read is never replaced",
+              refused and not os.path.exists(cfg + ".tmp"))
+        conf = os.path.join(d, "moonraker.conf")
+        with open(conf, "w") as f:
+            f.write("[server]\nport: 7125\n\n[pushraker]\nharness: creality\n"
+                    "\n[authorization]  # who may connect\n"
+                    "trusted_clients:\n  10.0.0.0/8\n\n[octoprint_compat]\n")
+        cli.drop_section(conf, "pushraker", "")
+        with open(conf) as f:
+            got = f.read()
+        check("[pushraker] removed: the section after it stays, also when "
+              "its header has a comment", "[authorization]  # who may connect"
+              "\ntrusted_clients:\n  10.0.0.0/8" in got
+              and "pushraker" not in got and "[octoprint_compat]" in got, got)
+        with open(conf, "w") as f:
+            f.write("[server]\n\n[pushraker]  # notifications\nharness: x\n")
+        added = cli.ensure_section(conf, "pushraker", "[pushraker]\n", "")
+        with open(conf) as f:
+            got = f.read()
+        check("[pushraker] with a comment after it is seen: never added "
+              "twice (Moonraker refuses a section twice)",
+              not added and got.count("[pushraker]") == 1, got)
+        m = {"components": d, "conf": conf}
+        with open(conf, "wb") as f:
+            f.write(b"[server]\n# 60\xb0\n[pushraker]\nharness: x\n"
+                    b"[authorization] ; mine\ncors_domains:\n  *\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            inst.remove_by_hand(m)
+        with open(conf, "rb") as f:
+            got = f.read()
+        check("install.py's own removal: the same (a commented header, "
+              "bytes that aren't UTF-8)", got == b"[server]\n# 60\xb0\n"
+              b"[authorization] ; mine\ncors_domains:\n  *\n", got)
+
+
 def run_install_tests():
+    run_config_edit_tests()
     print("install.py")
     src = open(os.path.join(ROOT, "install.py"), encoding="utf-8").read()
     try:
