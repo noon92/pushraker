@@ -4526,6 +4526,18 @@ async def test_time_left():
     m = await at(1000 + 200, pd=4000, layer=1)   # early, slower than the slicer said
     check("early but already past the estimate: the pace, never 0 left",
           m["blend"] > 0 and c._time_left().startswith("~"), m)
+    # Exactly at 30 % with no slicer estimate: nothing to weigh, and no
+    # error (it stopped every notification composed at that moment)
+    real_est, real_p = c._estimated_time, c._progress
+    c._estimated_time, c._progress = (lambda f: 0.), (lambda: pn.BLEND_ABOVE)
+    try:
+        left, crashed = c._left_seconds("blend"), ""
+    except ZeroDivisionError as e:
+        left, crashed = None, repr(e)
+    finally:
+        c._estimated_time, c._progress = real_est, real_p
+    check("blend at exactly 30 % with no slicer estimate: the pace, no "
+          "error", not crashed and left and left > 0, crashed or left)
     # The setting picks the method; job.time tokens
     c.time_left_method = "file"
     m = await at(1000 + 5000, pd=2400)
