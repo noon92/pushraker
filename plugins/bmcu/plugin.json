@@ -1,7 +1,8 @@
 {
   "id": "bmcu",
-  "name": "BMCU",
-  "version": "1.1.1",
+  "name": "BMCU-Klipper",
+  "type": "hardware",
+  "version": "1.1.2",
   "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
   "match": {
     "objects_all": [
@@ -9,5 +10,5 @@
     ]
   },
   "url": "https://github.com/jarczakpawel/BMCU-Klipper",
-  "docs": "plugins.md#bmcu"
+  "docs": "plugins.md#bmcu-klipper"
 }

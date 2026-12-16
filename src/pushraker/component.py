@@ -72,8 +72,8 @@ import urllib.parse
 import urllib.request
 import urllib.error
 from typing import (
-    TYPE_CHECKING, Any, Awaitable, Callable, Deque, Dict, List, NamedTuple, Optional,
-    Sequence, Set, Tuple
+    TYPE_CHECKING, Any, Awaitable, Callable, Deque, Dict, Iterable, List,
+    NamedTuple, Optional, Sequence, Set, Tuple
 )
 
 import apprise
@@ -2103,6 +2103,16 @@ class PushNotifications:
         self._sidebar_want = want
         if msg:
             logging.info("[pushraker] %s", msg)
+
+    # Standalone: the plugins the user turned off for this printer
+    # (Pushraker › Plugins › ⚙️), from the host
+    plugins_off: Callable[[], Iterable[str]] = staticmethod(lambda: ())
+
+    def _plugins_off(self) -> frozenset:
+        try:
+            return frozenset(self.plugins_off() or ())
+        except Exception:
+            return frozenset()
 
     # This printer's MMU's web panel (an MMU plugin's MMU_UI: one place,
     # or the places it may be, tried in order), where it answered at
@@ -8569,9 +8579,10 @@ class PushNotifications:
                     extra))
         except Exception as e:
             logging.error("[pushraker] harnesses and plugins: %s", e)
-        self.printer = printers.detect(objs, self._on_printer,
-                                       self._harness if chosen
-                                       else "moonraker")
+        with extensions.excluding(self._plugins_off()):
+            self.printer = printers.detect(objs, self._on_printer,
+                                           self._harness if chosen
+                                           else "moonraker")
         if not self._on_printer:
             self.printer.remote_host = self._host
         if not self._ext_retrying and self._ext_missing(objs):
@@ -8663,7 +8674,9 @@ class PushNotifications:
                    if self._ch_device else {}))
             for obj in chamber:
                 self._status.setdefault(obj, {})
-        self._dryers = [dryers.DryerWatch(a) for a in dryers.find(objs)]
+        with extensions.excluding(self._plugins_off()):
+            self._dryers = [dryers.DryerWatch(a)
+                            for a in dryers.find(objs)]
         for w in self._dryers:
             for obj in dryers.subscriptions(w.adapter):
                 self._status.setdefault(obj, {})
