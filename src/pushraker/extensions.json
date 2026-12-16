@@ -388,11 +388,11 @@
    "version": "1.1.0"
   },
   {
-   "description": "pushraker's settings on the printer's screen, for printers with HelixScreen.",
+   "description": "Pushraker's settings on the printer's screen, for printers with HelixScreen.",
    "docs": "plugins.md#helixscreen",
    "files": {
     "__init__.py": "54914f58e2b00c06ddaaccb7022c977a3b2ac55c167a641f48e98d3762fb5646",
-    "plugin.json": "62232de36f7ae9773bc202658721785b05af7b7419d423309aee6a73f71c5742",
+    "plugin.json": "1a668a03aaf10ffd245c9724c49b72955bc1162315bb01359ec7fa1194d4868b",
     "screen/main.lua": "481f6fa6c64fd148168faaaf5eccbd6fa15d64a9cc358e817a806ac05b4d02be",
     "screen/manifest.json": "12b5f2799a64b46854b703839f82e1d84c07bb45bcaf2557de5c2a0c44e60e17",
     "screen/ui/pushraker__choose.xml": "3a35e966044a466b26b03fe997f0e23e759dab299f9d17d780b02ec284437a13",
@@ -407,7 +407,7 @@
    "rows": [],
    "size": 23935,
    "url": "https://github.com/prestonbrown/helixscreen",
-   "version": "1.0.0"
+   "version": "1.0.1"
   }
  ],
  "ref": "architecture"
