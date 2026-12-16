@@ -4808,6 +4808,24 @@ async def test_incoming_webhooks():
             check(f"refused: {want}", False)
         except server.error as e:
             check(f"refused: {want}", want in str(e), str(e))
+    # A small file can hold a huge picture: refused before it's opened
+    # whole (hundreds of MB of the printer's memory)
+    from PIL import Image as _Image
+    _buf = io.BytesIO()
+    _Image.new("1", (6000, 4000)).save(_buf, "PNG")
+    try:
+        await ep(WebRequest("POST", {
+            "key": hook["key"], "title": "x",
+            "image": base64.b64encode(_buf.getvalue()).decode()}))
+        check("refused: a picture of too many pixels", False)
+    except server.error as e:
+        check("refused: a picture of too many pixels (a few kB of PNG)",
+              "too large" in str(e) and len(_buf.getvalue()) < 100000, str(e))
+    try:
+        pn._rgb(_buf.getvalue())
+        check("...from a camera too", False)
+    except ValueError as e:
+        check("...from a camera too", "too large" in str(e))
     r = await ep(WebRequest("POST", {"key": hook["key"], "title": "x",
                                      "priority": "max"}))
     check("a priority whose row is off: not queued, and why",

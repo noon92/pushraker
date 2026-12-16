@@ -396,6 +396,25 @@ HOOK_ENDPOINT = "/server/pushraker/hook"
 # A picture another program sends with a notification (base64): at most this
 # big, decoded
 API_PICTURE_MAX = 10 * 1024 * 1024
+# A picture's size once opened: a few hundred kB of PNG can hold enough
+# pixels to take hundreds of MB of the printer's memory
+PICTURE_PIXELS = 20 * 1000 * 1000
+
+
+class _TooLarge(Exception):
+    pass
+
+
+def _rgb(raw: bytes) -> Any:
+    """A picture's bytes as an RGB image (Pillow); ValueError when it has
+    more pixels than a printer should hold."""
+    import io
+    from PIL import Image
+    img = Image.open(io.BytesIO(raw))       # reads the header only
+    if img.width * img.height > PICTURE_PIXELS:
+        raise ValueError("the picture is too large "
+                         f"({img.width} x {img.height})")
+    return img.convert("RGB")
 # (runout_exception_id: printers.py)
 # No internet when a send needs it: wait this long at most for it to
 # return. Waiting doesn't count as an attempt (nothing was delivered).
@@ -5268,8 +5287,7 @@ class PushNotifications:
             return buf[start:], ""
         try:
             import io
-            from PIL import Image
-            img = Image.open(io.BytesIO(buf)).convert("RGB")
+            img = _rgb(buf)
             out = io.BytesIO()
             img.save(out, "JPEG", quality=90)
             return out.getvalue(), ""
@@ -7487,6 +7505,9 @@ class PushNotifications:
         URL), saved as a JPEG for sending. Blocking."""
         if data.startswith("data:"):
             data = data.split(",", 1)[1] if "," in data else ""
+        if len(data) > API_PICTURE_MAX * 3 // 2:
+            # Before it's decoded (base64 is a third longer)
+            raise ValueError(f"over {API_PICTURE_MAX // (1024 * 1024)} MB")
         try:
             raw = base64.b64decode("".join(data.split()), validate=True)
         except (ValueError, TypeError):
@@ -7497,14 +7518,20 @@ class PushNotifications:
             raise ValueError(f"over {API_PICTURE_MAX // (1024 * 1024)} MB")
         try:
             import io
-            from PIL import Image
-            img = Image.open(io.BytesIO(raw)).convert("RGB")
+            try:
+                img = _rgb(raw)
+            except ValueError as e:
+                if "too large" in str(e):
+                    raise _TooLarge(str(e))
+                raise
             out = io.BytesIO()
             img.save(out, "JPEG", quality=90)
             raw = out.getvalue()
         except ImportError:
             if not raw.startswith(b"\xff\xd8"):
                 raise ValueError("only JPEG on this printer")
+        except _TooLarge as e:
+            raise ValueError(str(e))
         except Exception:
             raise ValueError("not a picture")
         tmpdir = tempfile.mkdtemp(prefix="pushraker_")
