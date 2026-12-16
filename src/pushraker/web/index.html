@@ -631,7 +631,9 @@
     /* The buttons' settings: one under another, a line between button 3
        and Fault (the sample notification above stays a row) */
     #bt-set { grid-template-columns: 1fr; max-width: 560px; }
-    #bt-set .bt-vr { height: 1px; align-self: auto; margin: 4px 0; }
+    #bt-set .bt-vr { height: 0; background: none; border-top: 1px dotted #555; align-self: auto; margin: 4px 0; }
+    #bt-set .bt-col:not(.bt-f) + .bt-col { border-top: 1px dotted #555; padding-top: 10px; }
+    #bt-set .bt-col { padding-bottom: 6px; }
     #bt-set .bt-col { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: start; gap: 8px; }
     #bt-set .bt-col > .bt-lab { justify-content: flex-start; margin-top: 0; height: auto; padding-top: 9px; }
     .bt-warn { color: #e57373; font-size: 13px; margin-top: 8px; }
