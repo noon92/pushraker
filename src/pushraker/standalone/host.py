@@ -725,9 +725,11 @@ class Host:
             # a request comes from; programs (curl) send neither header
             origin = request.headers.get("Origin")
             site = request.headers.get("Sec-Fetch-Site", "")
-            if site == "cross-site" or (origin and origin != "null" and
-                                        origin.split("://", 1)[-1]
-                                        != request.host):
+            # ("null": a page that hides where it's from, as a
+            # sandboxed frame on any site does; never one of ours)
+            if site == "cross-site" or (origin and (
+                    origin == "null" or origin.split("://", 1)[-1]
+                    != request.host)):
                 return web.json_response({"error": {
                     "message": "Refused: from another site"}}, status=403)
         if OPEN.match(request.path) or self.authorised(request):
@@ -771,12 +773,16 @@ class Host:
             return web.Response(text=LOGIN_HTML.replace(
                 "<!--err-->", "<p class=err>Too many tries: wait a "
                 "minute.</p>"), content_type="text/html", status=429)
+        # Counted before it's checked (the check takes a while, and tries
+        # sent together would all get in under the limit)
+        tries.append(now)
         if not await self.check_password(str(form.get("password") or "")):
-            tries.append(now)
             await asyncio.sleep(1)
             return web.Response(text=LOGIN_HTML.replace(
                 "<!--err-->", "<p class=err>Wrong password.</p>"),
                 content_type="text/html", status=401)
+        if now in tries:
+            tries.remove(now)       # the right one isn't a wrong try
         resp = web.HTTPFound(nxt)
         exp = int(time.time()) + SESSION_DAYS * 86400
         resp.set_cookie(COOKIE, self._token(exp), max_age=SESSION_DAYS
