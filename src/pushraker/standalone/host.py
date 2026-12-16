@@ -348,6 +348,8 @@ class Host:
         # Notification history: how many every printer keeps
         history.load_keep(self.data_dir)
         self._update_task: Any = None
+        # Tailscale's site number: picked at random on the first start
+        self.ts_site()
 
     # -- settings --
 
@@ -1749,17 +1751,18 @@ class Host:
     # -- away from home with Tailscale (standalone.tailscale) --
 
     def ts_site(self) -> int:
-        """This install's 4via6 site number: chosen once at random (1 to
-        65535: two installs on one tailnet rarely share one; every Docker
-        install has the same data folder, so it can't come from that),
-        then kept in standalone.json."""
+        """This install's 4via6 site number: chosen at random on the first
+        start (100 to 65535: two installs on one tailnet rarely share one;
+        every Docker install has the same data folder, so it can't come
+        from that), then kept in standalone.json."""
         try:
             n = int(self.conf.get("tailscale_site"))
             if 1 <= n <= tailscale.SITE_MAX:
                 return n
         except (TypeError, ValueError):
             pass
-        n = 1 + secrets.randbelow(tailscale.SITE_MAX)
+        n = tailscale.SITE_FIRST + secrets.randbelow(
+            tailscale.SITE_MAX - tailscale.SITE_FIRST + 1)
         self.conf["tailscale_site"] = n
         self.save()
         return n

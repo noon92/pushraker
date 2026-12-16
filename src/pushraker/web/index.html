@@ -2079,6 +2079,17 @@
         t.addEventListener('animationend', () => t.classList.remove('pr-flash'), { once: true });
     }
     // A notification's row in Stock notifications (its first cell glows)
+    // The header and the browser tab: the printer's name, except (several
+    // printers, standalone) on a tab that isn't the printer's own
+    let titleName = '';
+    function headTitle() {
+        const on = document.querySelector('#tb-navin .tb-tab.on[data-tab]');
+        const several = Array.isArray(window.PUSHRAKER_PRINTERS) && window.PUSHRAKER_PRINTERS.length > 1;
+        const mine = !several || !on || !!(on.closest('.tb-acc') && on.closest('.tb-acc').querySelector('.tb-pstat'));
+        const n = mine ? titleName : '';
+        document.querySelector('h1 > span').textContent = 'Pushraker' + (n ? ' - ' + n : '');
+        document.title = n ? `${n} · Pushraker` : 'Pushraker';
+    }
     function goToRow(rid) {
         goToSetting('stock', `.tb-panel[data-panel="stock"] tr[data-row="${rid}"] td`);
     }
@@ -2092,6 +2103,7 @@
         });
         document.querySelectorAll('.tb-panel').forEach(p => { p.style.display = p.dataset.panel === k ? '' : 'none'; });
         try { localStorage.setItem(TAB_KEY, k); } catch (e) { /* private window */ }
+        headTitle();
         navWhere();
         fitTabs();
     }
@@ -4838,9 +4850,8 @@
         // each printer's page is easy to tell apart
         {
             const n = data.name || data.meta.default_name || '';
-            const h = document.querySelector('h1 > span');
-            h.textContent = 'Pushraker' + (n ? ' - ' + n : '');
-            document.title = n ? `${n} · Pushraker` : 'Pushraker';
+            titleName = n;
+            headTitle();
         }
         el('nt-console').value = data.console || 'all';
         el('nt-mainsail-link').value = data.mainsail_link === 'shown' ? 'shown' : 'hidden';
@@ -5495,7 +5506,9 @@
             jobs.push({ id, payload: Object.assign({}, o.page, { destinations: payload.destinations }), queued: [] });
         }
         if (!home && !jobs.length && !dbg && !upa && !pf && !hk) { el('pr-status').textContent = 'Nothing to save'; return; }
-        if (home && !await H.ready(showError)) return;
+        // Not ready (a Pushraker setting that can't be used): why, right of
+        // Save & Apply
+        if (home && !await H.ready(t => { el('pr-status').innerHTML = `<span style="color:var(--error)">⚠️ Not saved: ${esc(t)}</span>`; })) return;
         // Setting up the printer: the macros question before anything runs
         const setup = pf && !!(pfView && pfView.needed);
         const pd = (pfView && pfView.detected) || {};

@@ -90,7 +90,8 @@ the command.
 
 ## The site number
 
-Pushraker picks one at random when you first open the tab, and keeps it.
+Pushraker picks one at random (100 to 65535) when it first starts, and
+keeps it. It's saved with Save & Apply, like the ticks.
 Change it only if another Pushraker on your tailnet uses the same one:
 every printer's name changes with it.
 

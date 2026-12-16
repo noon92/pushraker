@@ -492,16 +492,21 @@ async function copyText(text) {
     ta.remove();
     return ok;
 }
-let tsData = null, tsSel = null, tsRes = {};
+let tsData = null, tsSel = null, tsRes = {}, tsSiteEdited = false;
 // The printers ticked: as changed on the page, else as saved
 const tsOn = p => tsSel ? tsSel.has(p.id) : p.on;
+function tsSiteChanged() {
+    return !!tsData && tsSiteEdited && el('ts-site').value.trim() !== String(tsData.site);
+}
 function tsChanged() {
-    if (!tsData || !tsSel) return false;
+    if (!tsData) return false;
+    if (tsSiteChanged()) return true;
+    if (!tsSel) return false;
     return (tsData.printers || []).some(p => p.route && tsSel.has(p.id) !== p.on);
 }
 function tsShow(d) {
     tsData = d;
-    if (document.activeElement !== el('ts-site')) el('ts-site').value = d.site;
+    if (!tsSiteEdited) el('ts-site').value = d.site;
     let st;
     if (!d.socket) st = 'Pushraker can\'t reach Tailscale on this computer: run the command in step 2.';
     else if (d.error) st = `Tailscale: ${d.error}`;
@@ -563,20 +568,17 @@ function tsSiteCheck() {
     el('ts-site-err').textContent = bad;
     return !bad;
 }
-async function tsSite() {
-    if (!tsData) return true;
-    if (!tsSiteCheck()) return false;
-    const n = parseInt(el('ts-site').value, 10);
-    if (n === tsData.site) return true;
-    try { tsShow(await api('/api/tailscale', 'POST', { action: 'site', site: n })); return true; }
-    catch (e) { el('ts-site').classList.add('bad'); el('ts-site-err').textContent = e.message; return false; }
-}
-el('ts-site').addEventListener('input', tsSiteCheck);
+el('ts-site').addEventListener('input', () => { tsSiteEdited = true; tsSiteCheck(); dirty(); });
 // Save & Apply: the printers ticked, advertised when Pushraker can reach Tailscale
 async function tsApply(say, rep) {
     if (!tsChanged()) return;
-    const ids = [...tsSel];
+    const ids = tsSel ? [...tsSel] : (tsData.printers || []).filter(p => p.on).map(p => p.id);
     try {
+        if (tsSiteChanged()) {
+            await api('/api/tailscale', 'POST', { action: 'site', site: parseInt(el('ts-site').value, 10) });
+            tsSiteEdited = false;
+            rep('ok', '✓ Tailscale: site number ' + esc(el('ts-site').value.trim()));
+        }
         let d = await api('/api/tailscale', 'POST', { action: 'choose', ids });
         if (d.socket && !d.error) {
             d = await api('/api/tailscale', 'POST', { action: 'advertise' });
@@ -587,9 +589,8 @@ async function tsApply(say, rep) {
         tsShow(d);
     } catch (e) { say('!! Tailscale: ' + e.message); rep('err', 'Tailscale: ' + esc(e.message)); }
 }
-el('ts-site').addEventListener('change', tsSite);
 el('ts-links').onclick = async () => {
-    if (!await tsSite()) return;
+    if (tsChanged()) { el('ts-msg').textContent = 'Save & Apply first.'; return; }
     const ps = (tsData.printers || []).filter(p => p.via && tsOn(p));
     if (!await confirmBox('Use the Tailscale names as remote access IPs?',
         `${ps.map(p => p.name).join(', ')}: the UI link becomes its Tailscale name (its port kept), and the camera and other links on the old address follow. Bambu Lab printers keep the Handy app.`, 'Use as UI links', null, true)) return;
@@ -1327,7 +1328,7 @@ function dirty() {
 for (const id of ['hm-port', 'hm-pw']) el(id).addEventListener('input', dirty);
 function discard() {
     pending = []; removing = new Set(); pxPending = [];
-    tsSel = null; if (tsData) tsShow(tsData);
+    tsSel = null; tsSiteEdited = false; if (tsData) { tsShow(tsData); tsSiteCheck(); }
     addMsg(''); if (el('savemsg')) el('savemsg').textContent = '';
     resetSettings(); fillPick(); render(); renderPlugins();
 }
@@ -1460,6 +1461,7 @@ async function ready(why) {
     const {pwChanged} = settingsChanged();
     if (!addrCheck()) { why(el('hm-own-addr-err').textContent); return false; }
     if (pwChanged && el('hm-pwuse').checked && !state.password && !el('hm-pw').value) { why('Enter a password, or untick Use a password'); return false; }
+    if (tsSiteChanged() && !tsSiteCheck()) { why('Tailscale: the site number must be 1 to 65535'); return false; }
     for (const q of pending) q.macros = q.kind === 'bambu' ? false : await askMacros(q);
     return true;
 }
@@ -1468,7 +1470,7 @@ window.PushrakerHome = {anyChange, apply, ready, discard, loadPlugins, unhookSte
     reload: () => load().then(() => { fillPick(); })};
 if (!EMBED) el('save').onclick = async () => {
     el('save').disabled = el('discard').disabled = true;
-    if (!await ready(t => { el('savemsg').textContent = t; })) { dirty(); return; }
+    if (!await ready(t => { el('savemsg').innerHTML = `<span style="color:var(--error)">⚠️ Not saved: ${esc(t)}</span>`; })) { dirty(); return; }
     const run = el('run'), con = el('con'), out = [], report = [];
     el('run-title').textContent = 'Saving';
     el('rep').textContent = '';
