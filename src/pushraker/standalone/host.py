@@ -35,12 +35,14 @@ import re
 import urllib.parse
 import secrets
 import shutil
+import socket
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
+from . import tailscale
 from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
 from . import hostlog, scan
@@ -744,6 +746,8 @@ class Host:
         r.add_post("/api/printers/{pid}/harness", self.h_harness)
         r.add_post("/api/port", self.h_port)
         r.add_post("/api/address", self.h_own_address)
+        r.add_get("/api/tailscale", self.h_tailscale)
+        r.add_post("/api/tailscale", self.h_tailscale)
         r.add_post("/api/probe", self.h_probe)
         r.add_post("/api/scan", self.h_scan)
         r.add_get("/api/jobs/{jid}", self.h_job)
@@ -1726,6 +1730,136 @@ class Host:
         self.save()
         asyncio.ensure_future(self._relink())
         return web.json_response({"address": addr})
+
+    # -- away from home with Tailscale (standalone.tailscale) --
+
+    def ts_site(self) -> int:
+        """This install's 4via6 site number: chosen once (from the data
+        folder, so two installs on one tailnet rarely share one), then
+        kept in standalone.json."""
+        try:
+            n = int(self.conf.get("tailscale_site"))
+            if 1 <= n <= tailscale.SITE_MAX:
+                return n
+        except (TypeError, ValueError):
+            pass
+        n = 1 + int(hashlib.sha256(self.data_dir.encode()).hexdigest(),
+                    16) % 999
+        self.conf["tailscale_site"] = n
+        self.save()
+        return n
+
+    async def _ts_printers(self, site: int) -> List[Dict[str, Any]]:
+        """Each printer: its IPv4 address (a name looked up), its 4via6
+        route and MagicDNS name."""
+        out = []
+        loop = asyncio.get_event_loop()
+        for p in sorted(self.printers.values(),
+                        key=lambda x: str(x.display_name()).lower()):
+            host = urllib.parse.urlsplit(p.conf["url"]).hostname or ""
+            ip, err = "", ""
+            try:
+                ip = str(ipaddress.IPv4Address(host))
+            except ValueError:
+                try:
+                    infos = await loop.getaddrinfo(host, None,
+                                                   family=socket.AF_INET)
+                    ip = infos[0][4][0] if infos else ""
+                except OSError:
+                    pass
+                if not ip:
+                    err = f"{host}: no IPv4 address"
+            item = {"id": p.id, "name": p.display_name(), "ip": ip,
+                    "error": err, "route": "", "via": ""}
+            if ip:
+                item["route"] = tailscale.via6(site, ip)
+                item["via"] = tailscale.via_name(site, ip)
+            out.append(item)
+        return out
+
+    async def h_tailscale(self, request: web.Request) -> web.Response:
+        """GET: Tailscale on this computer (when its socket is reachable),
+        the site number, and each printer's route and name, with the
+        command to run when Pushraker can't advertise them itself.
+        POST action=site (site): another site number. action=advertise:
+        the printers' routes added to this computer's advertised routes
+        (Pushraker's earlier ones replaced, the rest kept). action=links
+        (ids): those printers' UI links on their Tailscale names (the
+        other links on their buttons follow)."""
+        body: Dict[str, Any] = {}
+        if request.method == "POST":
+            try:
+                body = await request.json()
+            except Exception:
+                body = {}
+        action = str(body.get("action") or "")
+        api = tailscale.LocalAPI()
+        if action == "site":
+            try:
+                n = int(body.get("site"))
+            except (TypeError, ValueError):
+                n = 0
+            if not 1 <= n <= tailscale.SITE_MAX:
+                return web.json_response({"error": {"message": (
+                    f"Site number: 1 to {tailscale.SITE_MAX}")}}, status=400)
+            self.conf["tailscale_site"] = n
+            self.save()
+        site = self.ts_site()
+        printers = await self._ts_printers(site)
+        routes = [p["route"] for p in printers if p["route"]]
+        mine = [str(r) for r in self.conf.get("tailscale_routes") or []]
+        info: Dict[str, Any] = {"socket": api.present, "site": site,
+                                "printers": printers}
+        current: Optional[List[str]] = None
+        if api.present:
+            try:
+                info.update(await api.status())
+                current = await api.routes()
+            except Exception as e:
+                info["error"] = str(e) or type(e).__name__
+        info["version_ok"] = tailscale.version_ok(info.get("version", ""))
+        if action == "advertise":
+            if current is None:
+                return web.json_response({"error": {"message": info.get(
+                    "error") or "Pushraker can't reach Tailscale on this "
+                    "computer"}}, status=409)
+            if not info["version_ok"]:
+                return web.json_response({"error": {"message": (
+                    "Tailscale %s: update it first (1.102.3 or newer)"
+                    % (info.get("version") or "?"))}}, status=409)
+            keep = [r for r in current if r not in mine]
+            try:
+                current = await api.set_routes(
+                    list(dict.fromkeys(keep + routes)))
+            except Exception as e:
+                return web.json_response({"error": {"message": str(e)}},
+                                         status=502)
+            self.conf["tailscale_routes"] = routes
+            self.save()
+            mine = routes
+        elif action == "links":
+            ids = {str(x) for x in body.get("ids") or []}
+            done = []
+            for p in printers:
+                if p["id"] not in ids or not p["via"]:
+                    continue
+                pr = self.printers.get(p["id"])
+                cfg = await pr.component._ep_config(Request("GET", {}))
+                old = str((cfg or {}).get("printer_url") or "")
+                if old and not old.startswith("http"):
+                    continue        # an app (Bambu Handy): not an address
+                u = urllib.parse.urlsplit(old) if old else None
+                new = u._replace(netloc=p["via"] + (
+                    f":{u.port}" if u and u.port else "")).geturl() \
+                    if u and u.hostname else f"http://{p['via']}"
+                await pr.component._ep_config(Request("POST", {
+                    "printer_url": new}))
+                done.append(p["name"])
+            info["linked"] = done
+        keep = [r for r in (current or []) if r not in mine]
+        info["advertised"] = [r for r in (current or []) if r in routes]
+        info["command"] = tailscale.commands(routes, keep)
+        return web.json_response(info)
 
     async def h_selfupdate(self, request: web.Request) -> web.Response:
         """Updating standalone pushraker (pushraker.selfupdate): how it was
