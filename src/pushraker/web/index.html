@@ -1089,7 +1089,7 @@
             <li><b>Pushraker's settings</b></li>
             <li id="ab-per-printer" hidden><b>Every printer's, one file each:</b> delete any you don't want to share</li>
         </ul>
-        <p class="ab-p">Removed: passwords, tokens, keys, IP and MAC addresses, Wi-Fi names.</p>
+        <p class="ab-p">Removed: passwords, keys and tokens; IP, MAC and e-mail addresses; phone and card numbers; notification and server addresses; Wi-Fi names, serial numbers and user names. Not names or words you typed yourself.</p>
         <p class="ab-p bk-red">⚠️ May still contain identifying information.</p>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><button type="button" class="btn btn-secondary" id="ab-share" style="display:none">Share…</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress></div>
         <div class="ab-fail" id="ab-fail" style="display:none"></div>
@@ -1100,7 +1100,7 @@
         <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
         <div id="px-list"><div class="px-empty">Loading…</div></div>
         <div class="nt-section" style="margin-top:24px">Third-party plugins</div>
-        <div class="nt-hook-add"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button></div>
+        <div class="nt-hook-add"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-up">Upload .zip</button><input type="file" id="px-file" accept=".zip,application/zip" hidden></div>
         <div class="px-warn" style="margin-top:10px">Only add plugins you trust.</div>
         <div class="nt-hook-msg" id="px-msg"></div>
     </div>
@@ -1553,9 +1553,10 @@
             try {
                 if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
                 else if (q.kind === 'plugin') {
-                    const d = await call('/server/pushraker/extensions', q.action === 'repo' ? { action: 'repo', url: q.id } : { action: q.action, id: q.id });
+                    const d = await call('/server/pushraker/extensions', q.action === 'repo' ? { action: 'repo', url: q.id }
+                        : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data } : { action: q.action, id: q.id });
                     if (d.error) throw new Error(d.error);
-                    say(`${q.action === 'remove' ? 'Removed' : q.action === 'repo' ? 'Added' : 'Installed'} ${q.name}${d.restart ? ' (takes effect when Klipper starts)' : ''}`);
+                    say(`${q.action === 'remove' ? 'Removed' : ['repo', 'upload'].includes(q.action) ? 'Added' : 'Installed'} ${q.name}${d.restart ? ' (takes effect when Klipper starts)' : ''}`);
                 }
             } catch (e) { ok = false; say(`!! ${q.name}: ${e.message}`); }
         }
@@ -2206,7 +2207,7 @@
         const first = !rows.some(x => x.installed);
         el('px-guide').style.display = first ? '' : 'none';
         el('px-guide-small').style.display = first ? 'none' : '';
-        for (const q of queued.filter(q => q.kind === 'plugin' && q.action === 'repo')) {
+        for (const q of queued.filter(q => q.kind === 'plugin' && ['repo', 'upload'].includes(q.action))) {
             rows.push({ id: q.id, name: q.name, description: '', third_party: true, installed: false, needed: false, pendingRepo: q });
         }
         if (!rows.length) { list.innerHTML = '<div class="px-empty">None available.</div>'; return; }
@@ -2255,7 +2256,7 @@
                 if (wait.action === 'remove') info.classList.add('q-gone');
                 const t = document.createElement('span');
                 t.className = 'q-tag';
-                t.textContent = wait.action === 'remove' ? 'Removed when you save' : wait.action === 'repo' ? 'Added when you save' : 'Installed when you save';
+                t.textContent = wait.action === 'remove' ? 'Removed when you save' : ['repo', 'upload'].includes(wait.action) ? 'Added when you save' : 'Installed when you save';
                 name.after(t);
                 row.append(undoBtn(() => { unqueue(wait); pxRender(pxLast); }));
                 list.append(row);
@@ -2289,6 +2290,24 @@
         pxMsg('');
         el('px-url').value = '';
         queue({ kind: 'plugin', action: 'repo', id: url, name: url });
+        pxRender(pxLast);
+    };
+    // A harness or plugin from a .zip on this computer (never a connector)
+    el('px-up').onclick = () => el('px-file').click();
+    el('px-file').onchange = async () => {
+        const f = el('px-file').files[0];
+        el('px-file').value = '';
+        if (!f) return;
+        if (f.size > 5 * 1024 * 1024) { pxMsg('The file is over 5 MB', true); return; }
+        const data = await new Promise((ok, no) => {
+            const r = new FileReader();
+            r.onload = () => ok(String(r.result).split(',')[1] || '');
+            r.onerror = () => no(r.error);
+            r.readAsDataURL(f);
+        }).catch(e => { pxMsg(String(e), true); return null; });
+        if (data === null) return;
+        pxMsg('');
+        queue({ kind: 'plugin', action: 'upload', id: 'upload:' + f.name, name: f.name, data });
         pxRender(pxLast);
     };
     window.addEventListener('resize', fitTabs);
@@ -2511,7 +2530,8 @@
         { name: 'timezone', hint: 'for the ETA', set: '{% set timezone = "Europe/Warsaw" %}', info: 'The time zone for this notification\'s ETA.' },
         { name: 'card', hint: 'false: no status card', set: '{% set card = false %}', info: 'false: no status card on Discord or in email.' },
         { name: 'destinations', hint: 'only these', set: '{% set destinations = ["ntfy"] %}', info: 'Only these destinations, by name.' },
-        { name: 'skip', hint: 'all but these', set: '{% set skip = ["Email"] %}', info: 'All destinations but these, by name.' }] };
+        { name: 'skip', hint: 'all but these', set: '{% set skip = ["Email"] %}', info: 'All destinations but these, by name.' },
+        { name: 'send', hint: 'false: not sent', set: '{% set send = false %}', info: 'false: this notification isn\'t sent at all. Put it in an if.' }] };
     function withSets(cats) {
         const pr = cats.find(c => c.id === 'pushraker');
         if (pr && !pr.children.includes(SETS)) pr.children = pr.children.concat(SETS);
@@ -3795,11 +3815,12 @@
         const app = (btMeta.app_urls || []).find(a => a.default);
         const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', 'Live camera']];
         if (btMeta.error_page || cur === 'error') o.push(['error', 'MFG error page']);
+        if (btMeta.spoolman || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
         o.push(['custom', 'Custom URL']);
         return o.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     }
     function btTitle(b) {
-        return { none: '', ui: btUiName(), camera: 'Live camera', error: 'Error page' }[b.kind] ?? (b.name || 'Custom');
+        return { none: '', ui: btUiName(), camera: 'Live camera', error: 'Error page', spoolman: 'Spoolman' }[b.kind] ?? (b.name || 'Custom');
     }
     function btChips() {
         const chip = (b, cls) => `<div class="bt-chip${b.kind === 'none' ? ' bt-none' : ''}${cls || ''}">${esc(btTitle(b)) || '&nbsp;'}</div>`;

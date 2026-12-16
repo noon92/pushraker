@@ -13,6 +13,7 @@ you pick.
 | Web UI | The printer's web page. On Bambu printers: **Handy app**, which opens Bambu Handy |
 | Live camera | The printer's live view |
 | MFG error page | The maker's page for the fault's code, or its list of codes. Only for printers that have one (Snapmaker U1, Bambu Lab) |
+| Spoolman | Your Spoolman. Only when the printer's Moonraker has Spoolman set up |
 | Custom URL | Any address, with the button text you choose |
 
 **Fault:** only on errors, warnings and shutdowns. It comes after your

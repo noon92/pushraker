@@ -338,6 +338,47 @@ def run_tests():
         reg5.remove("my_printer")
         check("...and removed", not reg5.installed("my_printer"))
 
+        # The same as a .zip the user uploads (Plugins > Upload .zip)
+        import zipfile as _zf
+
+        def zipped(files):
+            buf = io.BytesIO()
+            with _zf.ZipFile(buf, "w") as z:
+                for name, data in files.items():
+                    z.writestr(name, data)
+            return buf.getvalue()
+        mine = {"my_printer/harness.json": json.dumps({
+            "id": "my_printer", "name": "My printer",
+            "match": {"objects_any": ["my_object"]}}).encode(),
+            "my_printer/__init__.py": b"PRINTER = None\n"}
+        got = reg5.install_upload(zipped(mine), "my_printer.zip")
+        check("upload: a harness from a .zip, marked third party, with the "
+              "file it came from", got == ["my_printer"]
+              and reg5.third_party()["my_printer"]["source"]["file"]
+              == "my_printer.zip", reg5.third_party().get("my_printer"))
+        reg5.remove("my_printer")
+        conn = {"my_conn/harness.json": json.dumps({
+            "id": "my_conn", "name": "My connector", "connector": "my_conn",
+            "match": {}}).encode(), "my_conn/__init__.py": b""}
+        for files, what, why in (
+                (conn, "a connector", "connector"),
+                ({"../evil/harness.json": b"{}"}, "a path outside the folder",
+                 "Unsafe path"),
+                ({"x/readme.txt": b"hi"}, "no harness.json or plugin.json",
+                 "No harness.json")):
+            try:
+                reg5.install_upload(zipped(files), "x.zip")
+                said = ""
+            except RuntimeError as e:
+                said = str(e)
+            check(f"upload refused: {what}", why in said, said)
+        try:
+            reg5.install_upload(b"not a zip", "x.zip")
+            said = ""
+        except RuntimeError as e:
+            said = str(e)
+        check("upload refused: not a .zip", said == "Not a .zip file", said)
+
         # A third-party plugin, as docs/writing-plugins.md describes it
         plug = tarball({
             "my-dryer-main/plugin.json": json.dumps({

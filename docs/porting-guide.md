@@ -794,7 +794,7 @@ use it:
    Pushraker › Plugins › **Third-party plugins**: paste the repository's
    URL, and **Add**.
 2. **From a file:** zip the folder. Then Pushraker › Plugins ›
-   **Third-party plugins** › **Upload**, and choose the .zip.
+   **Third-party plugins** › **Upload .zip**, and choose the .zip.
 3. **In Pushraker itself:** submit it to the Pushraker project: a pull
    request adding `harnesses/<id>/` (§9's checklist), or a
    [printer support issue](https://github.com/noon92/pushraker/issues/new?template=printer-support.yml)

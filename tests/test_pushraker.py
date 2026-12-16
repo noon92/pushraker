@@ -897,6 +897,14 @@ async def test_discord_status_card():
     emb = Payloads.posted[-1]["embeds"][0]
     check("{% set card = false %} in the template: no card",
           "fields" not in emb and emb.get("description") == "done", emb)
+    # {% set send = false %}: not sent at all
+    before = len(Payloads.posted)
+    custom(contents="{% if 'ASA' not in job.filaments.materials %}"
+                    "{% set send = false %}{% endif %}cooled")
+    await c._send("custom_door", "x", "y", key="custom_door")
+    await asyncio.sleep(0.2)
+    check("{% set send = false %}: the notification isn't sent",
+          len(Payloads.posted) == before, Payloads.posted[before:])
     # The text sent with the card is rendered with event.card, so it can
     # leave out what the card shows; other services get the plain text
     custom(contents="{% if event.card %}carded{% else %}plain{% endif %}")
@@ -8541,6 +8549,7 @@ def run_pick_tests():
     check("skip: all but those", names(pick(ds, {"skip": "ntfy 2"}))
           == ["ntfy", "Email"])
     check("an empty list: none", pick(ds, {"destinations": ""}) == [])
+    check("send = false: none", pick(ds, {"send": "false"}) == [])
 
 
 def main():

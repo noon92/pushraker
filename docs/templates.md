@@ -83,6 +83,7 @@ Set under **Image** in the editor, or by the template itself:
 | `card` | `false`: no [status card](destinations.md#status-card) |
 | `destinations` | Only these, by name: `["ntfy", "Email"]` |
 | `skip` | All but these, by name: `["ntfy 2"]` |
+| `send` | `false`: not sent at all, e.g. `{% if "ASA" not in job.filaments.materials %}{% set send = false %}{% endif %}` |
 
 **At most one every:** in the editor, under the topic. A notification
 sent again within that time is dropped. No limit by default; 1 minute to

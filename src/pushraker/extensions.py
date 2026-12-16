@@ -44,8 +44,9 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from types import ModuleType
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import __version__
 
@@ -618,11 +619,28 @@ class Registry:
             raise RuntimeError(f"Download failed: {e}") from None
         if len(blob) > MAX_REPO_BYTES:
             raise RuntimeError("The repository is over 5 MB")
+        return self._install_third(blob, _safe_extract,
+                                   {"url": url.strip(), "ref": ref})
+
+    def install_upload(self, blob: bytes, name: str) -> List[str]:
+        """Third-party harnesses and plugins from a .zip the user chose
+        (Plugins › Upload): laid out as a repository (harness.json or
+        plugin.json at its root or one folder down). A printer's
+        connector never comes this way. At the user's own risk."""
+        if len(blob) > MAX_REPO_BYTES:
+            raise RuntimeError("The file is over 5 MB")
+        if not blob.startswith(b"PK"):
+            raise RuntimeError("Not a .zip file")
+        return self._install_third(blob, _safe_unzip,
+                                   {"file": os.path.basename(name)[:120]})
+
+    def _install_third(self, blob: bytes, extract: Callable[..., None],
+                       source: Dict[str, Any]) -> List[str]:
         base = self._third_dir()
         if not base:
             raise RuntimeError(NO_FOLDER)
         with self._lock, tempfile.TemporaryDirectory() as tmp:
-            _safe_extract(blob, tmp)
+            extract(blob, tmp)
             tops = os.listdir(tmp)
             root = os.path.join(tmp, tops[0]) if len(tops) == 1 else tmp
             found = _find_manifests(root)
@@ -636,6 +654,11 @@ class Registry:
                 if ext_id in self.catalog:
                     raise RuntimeError(f"{ext_id!r} is an official one's "
                                        "id; not installed")
+                if man.get("connector") == ext_id:
+                    # How Pushraker talks to a kind of printer: only the
+                    # official ones
+                    raise RuntimeError(f"{ext_id!r} is a connector; only "
+                                       "Pushraker's own are used")
                 files = {}
                 for dirpath, _dirs, names in os.walk(folder):
                     for name in names:
@@ -643,9 +666,8 @@ class Registry:
                         rel = os.path.relpath(p, folder)
                         with open(p, "rb") as f:
                             files[rel] = f.read()
-                files[".source.json"] = json.dumps({
-                    "url": url.strip(), "ref": ref,
-                    "installed": int(time.time())}).encode()
+                files[".source.json"] = json.dumps(dict(
+                    source, installed=int(time.time()))).encode()
                 self._write(os.path.join(base, ext_id), files)
                 self.forget(ext_id)
                 installed.append(ext_id)
@@ -860,6 +882,31 @@ def _safe_extract(blob: bytes, dest: str) -> None:
                 with open(path, "wb") as f:
                     shutil.copyfileobj(src, f)
             # links and devices are skipped
+
+
+def _safe_unzip(blob: bytes, dest: str) -> None:
+    """An uploaded .zip, as _safe_extract: files and folders only,
+    nothing outside `dest`, at most MAX_UNPACKED."""
+    total = 0
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        for info in z.infolist():
+            name = info.filename
+            total += max(0, info.file_size)
+            if total > MAX_UNPACKED:
+                raise RuntimeError("The file unpacks to over 20 MB")
+            if name.startswith("/") or "\\" in name \
+                    or ".." in name.split("/"):
+                raise RuntimeError(f"Unsafe path in the file: {name}")
+            # A link (its mode says so) is skipped
+            if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                continue
+            path = os.path.join(dest, name)
+            if info.is_dir():
+                os.makedirs(path, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with z.open(info) as src, open(path, "wb") as f:
+                shutil.copyfileobj(src, f)
 
 
 # The process's registry (component.py points it at its data folder)

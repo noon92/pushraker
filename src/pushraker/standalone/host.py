@@ -1521,8 +1521,9 @@ class Host:
                                           x["name"].lower()))
 
     async def h_plugins(self, request: web.Request) -> web.Response:
-        """GET: the list. POST {"action": "install"|"remove", "id"} or
-        {"action": "repo", "url"} (third party, at the user's risk)."""
+        """GET: the list. POST {"action": "install"|"remove", "id"},
+        {"action": "repo", "url"} or {"action": "upload", "name", "data":
+        a .zip, base64} (third party, at the user's risk)."""
         error, done = "", ""
         if request.method == "POST":
             body = await request.json()
@@ -1547,6 +1548,14 @@ class Host:
                     got = await loop.run_in_executor(
                         lowprio.POOL, reg.install_repo,
                         str(body.get("url") or ""))
+                    done = "Added " + ", ".join(got)
+                elif action == "upload":
+                    from ..component import _b64_file
+                    blob = await loop.run_in_executor(
+                        lowprio.POOL, _b64_file, str(body.get("data") or ""))
+                    got = await loop.run_in_executor(
+                        lowprio.POOL, reg.install_upload, blob,
+                        str(body.get("name") or ""))
                     done = "Added " + ", ".join(got)
                 else:
                     raise RuntimeError("Unknown action")

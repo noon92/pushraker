@@ -1104,6 +1104,17 @@ def run_button_tests():
           and "Error%20page" in o.get("error", ""), o.get("complete"))
     check("no error page where the printer has none",
           st.links(v, "error", st.Env(cameras=ENV.cameras)) == [cam, sp])
+    smv = with_slots({"kind": "spoolman"}, none, none)
+    senv = st.Env(cameras=ENV.cameras, spoolman_url="http://localhost:7912")
+    check("Spoolman: its page, on the printer's address when Moonraker has "
+          "it on the printer itself", st.links(smv, "complete", senv)
+          == [("Spoolman", "http://192.168.1.5:7912/")],
+          st.links(smv, "complete", senv))
+    check("...on another computer, as set", st.links(smv, "complete", st.Env(
+        cameras=ENV.cameras, spoolman_url="http://192.168.1.20:7912"))
+        == [sp])
+    check("...no Spoolman set: no button", st.links(smv, "complete", env)
+          == [])
     e = with_slots({"kind": "custom", "name": "", "url": ""}, none, none)
     check("an empty Custom URL is no button",
           e["buttons"]["slots"][0] == none)

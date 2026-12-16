@@ -347,8 +347,9 @@ RX_NAME = re.compile(r"[\w .()\-]{1,32}")     # \w: letters in any script
 # button (on faults: after the others, or in place of the third). ui: the
 # UI link (Web UI, or the maker's app); camera: the Live Camera link;
 # error: the maker's error page (the fault's own where the printer has
-# one, else its list); custom: a name and an address
-BUTTON_KINDS = ("none", "ui", "camera", "error", "custom")
+# one, else its list); spoolman: Spoolman's page (when the printer's
+# Moonraker has one set); custom: a name and an address
+BUTTON_KINDS = ("none", "ui", "camera", "error", "spoolman", "custom")
 BUTTON_SLOTS = 3
 # A custom button's name: ntfy's actions are split on , and ;
 RX_BUTTON_NAME = re.compile(r"[\w .()\-&'!/+#]{1,24}")
@@ -356,7 +357,7 @@ DEFAULT_BUTTONS = {"slots": [{"kind": "ui"}, {"kind": "camera"},
                              {"kind": "none"}],
                    "fault": {"kind": "error"}}
 BUTTON_TITLES = {"ui": "Web UI", "camera": "Live Camera",
-                 "error": "Error page"}
+                 "error": "Error page", "spoolman": "Spoolman"}
 RX_CAMERA = re.compile(r"[^\x00-\x1f\x7f]{0,64}")   # a Moonraker webcam name
 RX_TIMEZONE = re.compile(r"[A-Za-z0-9_+\-/]{0,64}")
 RX_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -2374,9 +2375,31 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env]
         url = getattr(env, "error_index_url", "") or ""
         if url:
             return ("error", "Error page", url)
+    elif kind == "spoolman":
+        url = spoolman_link(s, env)
+        if url:
+            return ("spoolman", "Spoolman", url)
     elif kind == "custom" and b.get("url"):
         return ("custom", b.get("name") or "Link", b["url"])
     return None
+
+
+def spoolman_link(s: Dict[str, Any], env: Optional[Env]) -> str:
+    """Spoolman's page, as a phone can open it: Moonraker's address for
+    it, with "localhost" (Spoolman on the printer itself) as the
+    printer's own address."""
+    url = str(getattr(env, "spoolman_url", "") or "")
+    if not url:
+        return ""
+    u = urlparse(url)
+    if u.hostname in ("localhost", "127.0.0.1", "::1"):
+        host = urlparse(printer_root(s, env) if s.get("printer_url")
+                        else "").hostname
+        if not host:
+            return ""
+        url = u._replace(netloc=host + (f":{u.port}" if u.port else "")
+                         ).geturl()
+    return url.rstrip("/") + "/"
 
 
 def button_items(s: Dict[str, Any], rid: str, env: Optional[Env]
