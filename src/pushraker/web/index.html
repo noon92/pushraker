@@ -290,7 +290,8 @@
     .nt-hook-msg { display: block; margin-top: 4px; }
     .nt-hook-btn { min-height: 26px; padding: 3px 10px; font-size: 12px; }
     .nt-sub select.nt-input.nt-layer { font-size: 12px; padding: 2px 4px; max-width: 140px; }
-    .nt-sub input.nt-input.nt-deg { width: 56px; font-size: 12px; padding: 2px 4px; display: inline-block; }
+    .nt-sub input.nt-input.nt-deg { width: 40px; font-size: 12px; padding: 2px 3px; display: inline-block; }
+    .nt-pm { margin-right: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
     .nt-sub input.nt-input.nt-upd { width: 110px; font-size: 12px; padding: 2px 4px; display: inline-block; }
     .nt-sub input.nt-input.nt-upd-wide { width: 180px; }
     .nt-foot { font-size: 12px; color: #8a8f98; margin: 0 0 16px; }
@@ -764,8 +765,8 @@
                 </select>
             </div>
             <div class="nt-field" id="nt-remote-field" style="grid-column: 1 / -1">
-                <label for="nt-remote-host">Printer remote access IP or hostname <button type="button" class="nt-i pr-info" data-info="What the notifications' Web UI and Live Camera buttons open: http://this, then each button's own port and path (Buttons/links). The local address works only on the printer's network; a Tailscale name works anywhere." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md#away-from-home" target="_blank" rel="noopener">Guide</a></label>
-                <input class="nt-input" id="nt-remote-host" autocomplete="off" spellcheck="false" aria-label="Printer remote access IP or hostname">
+                <label for="nt-remote-host">Remote access IP or hostname <button type="button" class="nt-i pr-info" data-info="What the notifications' Web UI and Live Camera buttons open: http://this, then each button's own port and path (Buttons/links). The local address works only on the printer's network; a Tailscale name works anywhere." aria-label="About">?</button><a class="nt-guide" href="#" id="nt-remote-ts" style="display:none">Tailscale settings</a><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md#away-from-home" target="_blank" rel="noopener">Guide</a></label>
+                <input class="nt-input" id="nt-remote-host" autocomplete="off" spellcheck="false" aria-label="Remote access IP or hostname">
                 <div class="nt-public" id="nt-remote-warn" style="display:none">This is a local address: the buttons work only on the printer's network.</div>
             </div>
             <div class="nt-field" id="nt-ui-field" style="grid-column: 1 / -1; display:none">
@@ -1789,7 +1790,7 @@
                 : '';
             const marks = meta.id === 'progress'
                 ? `<span class="nt-sub">${(state.meta.progress_marks || [25, 50, 75]).map(m =>
-                    `<label style="margin-right:12px; white-space:nowrap"><input type="checkbox" id="nt-pm-${m}"${progressMarks().includes(m) ? ' checked' : ''}> ${m}%</label>`).join('')}</span>`
+                    `<label class="nt-pm"><input type="checkbox" id="nt-pm-${m}"${progressMarks().includes(m) ? ' checked' : ''} aria-label="Mark ${m}"><input class="nt-input nt-layer nt-deg" id="nt-pv-${m}" type="number" min="1" max="99" inputmode="numeric" value="${esc(progressValues()[m])}" aria-label="Percent"> %</label>`).join('')}</span>`
                 : '';
             const report = meta.id === 'status_report'
                 ? `<span class="nt-sub">Every <input class="nt-input nt-layer nt-deg" id="nt-report-interval" type="number" min="5" max="720" inputmode="numeric" value="${esc(state.report_interval)}"> minutes of print time (a pause stops the clock)</span>`
@@ -1918,6 +1919,11 @@
     // differs from the default is kept (tplEdits); the rest follows the
     // default, also after an upgrade. Edited in a popup.
     const progressMarks = () => String(state.progress_marks || '').split(',').map(Number).filter(Boolean);
+    // Each mark slot (25, 50, 75) and its percentage
+    const progressValues = () => {
+        const v = String(state.progress_values || '25,50,75').split(',').map(Number);
+        return { 25: v[0] || 25, 50: v[1] || 50, 75: v[2] || 75 };
+    };
     let tplEdits = {};
     let savedTpl = '{}';
     const TPL_FIELDS = ['title', 'contents', 'image', 'camera', 'remaining', 'card', 'topic', 'limit'];
@@ -4969,6 +4975,9 @@
         el('nt-use-public').onclick = usePublicServer;
         el('nt-printer-url').onchange = updatePrinterUrl;
         el('nt-remote-host').oninput = remoteChanged;
+        // Standalone: Pushraker › Tailscale, where a Tailscale name comes from
+        el('nt-remote-ts').style.display = document.querySelector('.tb-tab[data-tab="hm-tailscale"]') ? '' : 'none';
+        el('nt-remote-ts').onclick = e => { e.preventDefault(); const t = document.querySelector('.tb-tab[data-tab="hm-tailscale"]'); if (t) { const acc = t.closest('.tb-acc'); if (acc) acc.classList.add('open'); t.click(); } };
         // The app shown by name can't be typed in: a click opens Fill in
         el('nt-printer-url').onclick = () => { if (!el('nt-printer-url').readOnly) return; if (el('nt-fill-menu').classList.contains('open')) closeFill(); else openFill(); };
         el('nt-fill').onclick = e => {
@@ -5172,6 +5181,7 @@
             progress_marks: (state.meta.progress_marks || [25, 50, 75]).some(m => el('nt-pm-' + m))
                 ? (state.meta.progress_marks || [25, 50, 75]).filter(m => el('nt-pm-' + m) && el('nt-pm-' + m).checked).join(',')
                 : progressMarks().join(','),
+            progress_values: el('nt-pv-25') ? [25, 50, 75].map(m => el('nt-pv-' + m).value.trim()).join(',') : (state.progress_values || '25,50,75'),
             // The printer's clock may be UTC: ETAs are shown in this browser's time zone
             timezone: el('nt-tz').value || 'browser',
             mainsail_link: el('nt-mainsail-link').value,
@@ -5229,6 +5239,15 @@
         if (what) el('pr-status').textContent = what;
     }
 
+    // The remote access IP or hostname (settings.remote_host_ok)
+    function remoteHostOk(h) {
+        const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+        if (v4) return v4.slice(1).every(n => +n <= 255);
+        if (/^\[?[0-9A-Fa-f:]+(%\w+)?\]?$/.test(h) && h.includes(':')) return h.replace(/[\[\]]/g, '').split(':').length <= 8;
+        const label = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
+        if (h.length > 253 || !new RegExp(`^${label}(?:\\.${label})*\\.?$`).test(h)) return false;
+        return !h.replace(/\.$/, '').split('.').every(p => /^\d+$/.test(p));
+    }
     // Live checks, as you type: a number outside its range, a printer name
     // with characters it can't have; outlined in red with what it must be
     function liveCheck(input) {
@@ -5241,7 +5260,7 @@
         } else if (input.id === 'nt-remote-host') {
             const v = input.value.trim();
             if (!v) bad = 'Enter the printer\'s IP or hostname.';
-            else if (!/^([A-Za-z0-9.\-]{1,253}|\[?[0-9A-Fa-f:]{2,39}\]?)$/.test(v)) bad = 'A name or address only, like 192.168.1.20 or u1.home (a port goes on the button, in Buttons/links).';
+            else if (!remoteHostOk(v)) bad = 'A name or address only, like 192.168.1.20 or u1.home: no http://, slashes or port (a port goes on the button, in Buttons/links).';
         } else if (/^bt-.*-path$/.test(input.id)) {
             const v = input.value.trim();
             const pm = /^:(\d+)/.exec(v);

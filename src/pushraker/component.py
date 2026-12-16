@@ -6965,7 +6965,9 @@ class PushNotifications:
         self._ev_tool = str(self._status["toolhead"].get("extruder") or "")
         self._ev_excluded = set(
             self._status["exclude_object"].get("excluded_objects") or [])
-        self._milestones_sent = {m for m in MILESTONES if m <= pct}
+        self._milestones_sent = {
+            m for m, v in cfgmod.progress_values(self.settings).items()
+            if v <= pct}
         self._report_next = None
         if self._first_layer_sent or self._milestones_sent:
             self._skip("progress", f"job already at layer {layer}, {pct:.0f}%")
@@ -8989,17 +8991,19 @@ class PushNotifications:
                     self._lines(shown(filename), self._time_left()),
                     event={"layer": self.layers_complete}))
         pct = self._progress() * 100.
+        # Each mark slot (named 25, 50, 75) at its own percentage
+        vals = cfgmod.progress_values(self.settings)
         crossed = [m for m in MILESTONES
-                   if m <= pct and m not in self._milestones_sent]
+                   if vals[m] <= pct and m not in self._milestones_sent]
         if crossed:
             # Only report the highest one if several were crossed at once
             self._milestones_sent.update(crossed)
-            for m in sorted(crossed, reverse=True):
+            for m in sorted(crossed, key=lambda x: vals[x], reverse=True):
                 if f"progress_{m}" in self.rows:
                     self._spawn(self._send(
-                        f"progress_{m}", self._title("progress", pct=m),
+                        f"progress_{m}", self._title("progress", pct=vals[m]),
                         self._lines(shown(filename), self._time_left()),
-                        event={"progress": m}, key="progress"))
+                        event={"progress": vals[m]}, key="progress"))
                     break
         if "status_report" in self.rows:
             self._status_report(filename, pct)

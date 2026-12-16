@@ -1129,7 +1129,8 @@ def run_remote_access_tests():
           w["printer_url"] == "http://192-168-0-215-via-72:4408/"
           and w["live_camera"] == "http://192-168-0-215-via-72:8080/stream",
           w["printer_url"])
-    for bad in ("u1.home:8080", "http://u1.home", "u1 home"):
+    for bad in ("u1.home:8080", "http://u1.home", "u1 home", "a..b", "-u1.home",
+                "192.168.0.999", "u1/x"):
         try:
             st.validate({"remote_host": bad}, v, env)
             ok = False
@@ -1197,6 +1198,22 @@ def run_remote_access_tests():
     check("...the maker's app and Pushraker's live view stay",
           b["printer_url"] == "bambulab://bbl/home"
           and b["live_camera"] == "bridge", b["printer_url"])
+
+
+def run_progress_values_tests():
+    print("Progress percentages")
+    v = st.validate({"progress_values": "10, 60,90"}, fresh())
+    check("three percentages kept", v["progress_values"] == "10,60,90"
+          and st.progress_values(v) == {25: 10, 50: 60, 75: 90})
+    for bad in ("10,60", "0,50,75", "10,50,100", "a,50,75"):
+        try:
+            st.validate({"progress_values": bad}, fresh())
+            ok = False
+        except st.ConfigError:
+            ok = True
+        check(f"...{bad!r} refused", ok)
+    check("...old settings: 25, 50, 75", st.progress_values(fresh())
+          == {25: 25, 50: 50, 75: 75})
 
 
 def run_button_tests():
@@ -1375,5 +1392,6 @@ if __name__ == "__main__":
     run_installer_tests()
     run_button_tests()
     run_remote_access_tests()
+    run_progress_values_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
