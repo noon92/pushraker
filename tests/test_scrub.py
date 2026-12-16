@@ -280,6 +280,12 @@ def run_scrub_tests():
     check("...even with nowhere to cut",
           "".join(S._parts(nobreaks)) == nobreaks
           and max(len(p) for p in S._parts(nobreaks)) <= 2 * S._PART)
+    line = ("POST /api/webhooks/123456789012345678/abcDEF_ghi-jklMNOpqrSTU"
+            "vwxYZ0123456789 HTTP/1.1")
+    out = S.scrub_text(line)
+    check("a Discord webhook as a log's request line (no host)",
+          "abcDEF" not in out and "123456789012345678" not in out
+          and out.endswith("HTTP/1.1"), out)
     return _failures
 
 

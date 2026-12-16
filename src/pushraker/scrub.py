@@ -70,7 +70,8 @@ NTFY_TOPIC = re.compile(r"(?i)(\bhttps?://ntfy\.sh/)(?!docs(?![\w-])|static/|"
                         r"v1/|app(?![\w-]))[^\s\"'<>/?#]+")
 # A Pushover user key in a URL: "user" says nothing, the value does
 URL_USER = re.compile(r"(?i)([?&]user=)[A-Za-z0-9]{20,}")
-DISCORD_HOOK = re.compile(r"(?i)(discord(?:app)?\.com/api/webhooks/)"
+# With or without the host (a request line in a log has only the path)
+DISCORD_HOOK = re.compile(r"(?i)((?:discord(?:app)?\.com)?/api/webhooks/)"
                           r"[^\s\"'<>]+")
 JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
                  r"\.[A-Za-z0-9_-]{8,}\b")
