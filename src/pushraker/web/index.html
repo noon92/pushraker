@@ -634,6 +634,8 @@
     .bt-col.bt-f > .bt-lab { color: #e57373; }
     .bt-ctl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .bt-ctl .nt-input { width: 100%; min-width: 0; }
+    .bt-pre, .bt-fixed { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .bt-fixed.bt-warn { color: var(--error); margin: 0; }
     @media (max-width: 600px) {
         .bt-img { height: 120px; }
         #bt-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -751,6 +753,11 @@
                     <option value="failures">Only failed sends</option>
                     <option value="none">Nothing</option>
                 </select>
+            </div>
+            <div class="nt-field" id="nt-remote-field" style="grid-column: 1 / -1">
+                <label for="nt-remote-host">Printer remote access IP or hostname <button type="button" class="nt-i pr-info" data-info="What the notifications' Web UI and Live Camera buttons open: http://this, then each button's own port and path (Buttons/links). The local address works only on the printer's network; a Tailscale name works anywhere." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md#away-from-home" target="_blank" rel="noopener">Guide</a></label>
+                <input class="nt-input" id="nt-remote-host" autocomplete="off" spellcheck="false" aria-label="Printer remote access IP or hostname">
+                <div class="nt-public" id="nt-remote-warn" style="display:none">This is a local address: the buttons work only on the printer's network.</div>
             </div>
             <div class="nt-field" id="nt-ui-field" style="grid-column: 1 / -1; display:none">
                 <label for="nt-printer-url">UI link <button type="button" class="nt-i pr-info" id="nt-printer-url-i" data-info="" aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md" target="_blank" rel="noopener">Guide</a></label>
@@ -3979,10 +3986,34 @@
         try { push1 = onTypes().has('pushover'); } catch (e) { /* not loaded yet */ }
         el('bt-warn').style.display = push1 ? '' : 'none';
     }
+    // What follows the host in an address ("http://u1:4408/x" → ":4408/x")
+    function afterHost(url) {
+        const m = /^https?:\/\/(\[[^\]]*\]|[^\/:?#]*)(.*)$/.exec(url || '');
+        return m ? m[2] : '';
+    }
+    function remoteRoot() {
+        const h = (el('nt-remote-host') && el('nt-remote-host').value.trim()) || '';
+        return 'http://' + (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h);
+    }
+    function remoteChanged() {
+        const h = el('nt-remote-host').value.trim();
+        el('nt-remote-warn').style.display = h && isLanOnly('http://' + (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h)) ? '' : 'none';
+        document.querySelectorAll('.bt-pre').forEach(x => { x.textContent = remoteRoot(); });
+    }
     function btControls(b, id, fault) {
         const custom = b.kind === 'custom';
+        // Web UI and Live Camera: the remote access IP or hostname, then
+        // the button's own port and path. Fixed where they aren't the
+        // printer's own pages (the maker's app, Pushraker's live view)
+        const appUi = b.kind === 'ui' && (btMeta.app_urls || []).some(a => a.default);
+        const bridgeCam = b.kind === 'camera' && btMeta.klipper === false;
+        let addr = '';
+        if (appUi) addr = '<div class="bt-fixed">Opens the app</div>';
+        else if (bridgeCam) addr = `<div class="bt-fixed">Pushraker's live view</div>${btMeta.bridge && !btMeta.bridge_url ? '<div class="bt-fixed bt-warn">Needs Pushraker\'s address (Pushraker › General)</div>' : ''}`;
+        else if (b.kind === 'ui' || b.kind === 'camera') addr = `<div class="bt-pre">${esc(remoteRoot())}</div><input class="nt-input" id="${id}-path" placeholder="${b.kind === 'camera' ? 'Automatic' : '/'}" aria-label="Rest of the address" value="${esc(b.path || '')}" spellcheck="false" autocomplete="off">`;
         return `<div class="bt-ctl">
             <select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b.kind)}</select>
+            ${addr}
             ${custom ? `<input class="nt-input" id="${id}-name" maxlength="24" placeholder="Button text" aria-label="Button text" value="${esc(b.name || '')}" spellcheck="false">
             <input class="nt-input" id="${id}-url" placeholder="http://192.168.1.20:7912/" aria-label="Address" value="${esc(b.url || '')}" spellcheck="false" autocomplete="off">` : ''}
         </div>`;
@@ -3999,11 +4030,13 @@
             if (!k) return;
             b.kind = k.value;
             if (el(`bt-s${i}-name`)) { b.name = el(`bt-s${i}-name`).value.trim(); b.url = el(`bt-s${i}-url`).value.trim(); }
+            if (el(`bt-s${i}-path`)) b.path = el(`bt-s${i}-path`).value.trim();
         });
         const fk = el('bt-f-kind');
         if (fk) {
             bt.fault.kind = fk.value;
             if (el('bt-f-name')) { bt.fault.name = el('bt-f-name').value.trim(); bt.fault.url = el('bt-f-url').value.trim(); }
+            if (el('bt-f-path')) bt.fault.path = el('bt-f-path').value.trim();
         }
     }
     function btLoad(b, meta) {
@@ -4019,6 +4052,7 @@
             if (b.kind === 'custom' && !b.name && !b.url) return { kind: 'none' };
             const o = { kind: b.kind };
             if (b.kind === 'custom') { o.name = b.name || ''; o.url = b.url || ''; }
+            if ((b.kind === 'ui' || b.kind === 'camera') && b.path) o.path = b.path;
             return o;
         };
         return { slots: bt.slots.map(one), fault: one(bt.fault) };
@@ -4789,8 +4823,12 @@
         el('nt-name').placeholder = data.meta.default_name || 'Printer';
         el('nt-name-info').dataset.info = `Shown by default in every title, e.g. "✅ ${data.name || data.meta.default_name || 'Printer'} complete".`;
         setUiLink(data.printer_url);
-        el('nt-live-wrap').style.display = data.meta && data.meta.klipper === false ? '' : 'none';
+        el('nt-live-wrap').style.display = 'none';
         setLive(data.live_camera || '');
+        // The remote access IP or hostname: as saved, else the printer's
+        // address as this page finds it. Not for a printer whose buttons
+        // open its maker's app and Pushraker's live view (Bambu Lab)
+        el('nt-remote-field').style.display = data.meta && data.meta.klipper === false ? 'none' : '';
         btLoad(data.buttons, data.meta);
         // pushraker.conf has a setting that can't be used: what is (not)
         // being sent, which setting, what it must be; outlined in red
@@ -4855,6 +4893,7 @@
         el('nt-provider').onchange = updateProvider;
         el('nt-use-public').onclick = usePublicServer;
         el('nt-printer-url').onchange = updatePrinterUrl;
+        el('nt-remote-host').oninput = remoteChanged;
         // The app shown by name can't be typed in: a click opens Fill in
         el('nt-printer-url').onclick = () => { if (!el('nt-printer-url').readOnly) return; if (el('nt-fill-menu').classList.contains('open')) closeFill(); else openFill(); };
         el('nt-fill').onclick = e => {
@@ -4882,6 +4921,11 @@
             setUiLink(ownAddress());
         }
         updatePrinterUrl();
+        el('nt-remote-host').value = data.remote_host || hostOf(/^https?:/.test(uiLink()) ? uiLink() : '') || hostOf(ownAddress());
+        // A new printer's Web UI button: its web page's port and path
+        bt.slots.concat([bt.fault]).forEach(b => { if (b.kind === 'ui' && !b.path) b.path = afterHost(uiLink()) || afterHost(ownAddress()) || '/'; });
+        btRender();
+        remoteChanged();
         el('nt-server').oninput = updatePublicWarning;
         el('nt-topic').oninput = () => {
             const t = el('nt-topic'), clean = t.value.replace(/[^A-Za-z0-9_-]/g, '');
@@ -5014,7 +5058,9 @@
             name: el('nt-name').value.trim() || state.meta.default_name || 'Printer',
             camera: el('nt-camera').value,
             printer_url: uiLink(),
-            live_camera: liveLink(),
+            // Bambu Lab: the Live Camera button is Pushraker's live view
+            live_camera: state.meta && state.meta.klipper === false ? (state.meta.bridge ? 'bridge' : liveLink()) : liveLink(),
+            remote_host: el('nt-remote-host').value.trim(),
             buttons: btCollect(),
             // A row this printer doesn't show has no inputs: its settings
             // stay as they are (e.g. filament change on a printer without
@@ -5107,6 +5153,13 @@
             if (input.value === '' || !Number.isInteger(v) || v < lo || v > hi) bad = `Must be ${lo} to ${hi}.`;
         } else if (input.id === 'nt-name' || input.id === 'pf-name') {
             if (input.value && !/^[\p{L}\p{N}_ .()\-]{1,32}$/u.test(input.value)) bad = 'Up to 32 letters, digits, spaces and . ( ) - _';
+        } else if (input.id === 'nt-remote-host') {
+            const v = input.value.trim();
+            if (!v) bad = 'Enter the printer\'s IP or hostname.';
+            else if (!/^([A-Za-z0-9.\-]{1,253}|\[?[0-9A-Fa-f:]{2,39}\]?)$/.test(v)) bad = 'A name or address only, like 192.168.1.20 or u1.home (a port goes on the button, in Buttons/links).';
+        } else if (/^bt-.*-path$/.test(input.id)) {
+            const v = input.value.trim();
+            if (v && !/^(:\d{1,5})?(\/[^\s"<>]{0,500})?$/.test(v)) bad = 'A port and/or path, like :4408/ or /webcam/?action=stream';
         } else if (/^bt-.*-(name|url)$/.test(input.id)) {
             // A Custom URL button: both or neither (empty: no button)
             const base = input.id.replace(/-(name|url)$/, '');
@@ -5130,7 +5183,7 @@
         return !bad;
     }
     // (Not the Pushraker panels' own fields: they check their own)
-    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #bt-set input';
+    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #nt-remote-host, #bt-set input';
     document.addEventListener('input', e => {
         if (e.target.matches && e.target.matches(LIVE) && !e.target.closest('.pr-modal')) liveCheck(e.target);
     });
