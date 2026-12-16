@@ -1749,9 +1749,17 @@ class Host:
         self.save()
         return n
 
+    def ts_chosen(self, pid: str) -> bool:
+        """Whether a printer is among those reached through Tailscale
+        (all of them until the user unticks one)."""
+        ids = self.conf.get("tailscale_ids")
+        return ids is None or pid in ids
+
     async def _ts_printers(self, site: int) -> List[Dict[str, Any]]:
         """Each printer: its IPv4 address (a name looked up), its 4via6
-        route and MagicDNS name."""
+        route and MagicDNS name, whether it's ticked, and the address its
+        Test opens (the Tailscale name, with the UI link's port when the
+        UI link is on the printer's own address)."""
         out = []
         loop = asyncio.get_event_loop()
         for p in sorted(self.printers.values(),
@@ -1770,10 +1778,22 @@ class Host:
                 if not ip:
                     err = f"{host}: no IPv4 address"
             item = {"id": p.id, "name": p.display_name(), "ip": ip,
-                    "error": err, "route": "", "via": ""}
+                    "error": err, "route": "", "via": "", "test": "",
+                    "on": self.ts_chosen(p.id)}
             if ip:
                 item["route"] = tailscale.via6(site, ip)
                 item["via"] = tailscale.via_name(site, ip)
+                port = None
+                try:
+                    cfg = await p.component._ep_config(Request("GET", {}))
+                    u = urllib.parse.urlsplit(
+                        str((cfg or {}).get("printer_url") or ""))
+                    if u.hostname in (host, ip, item["via"]):
+                        port = u.port
+                except Exception:
+                    pass
+                item["test"] = f"http://{item['via']}" + (
+                    f":{port}" if port else "") + "/"
             out.append(item)
         return out
 
@@ -1783,9 +1803,10 @@ class Host:
         command to run when Pushraker can't advertise them itself.
         POST action=site (site): another site number. action=advertise:
         the printers' routes added to this computer's advertised routes
-        (Pushraker's earlier ones replaced, the rest kept). action=links
-        (ids): those printers' UI links on their Tailscale names (the
-        other links on their buttons follow)."""
+        (Pushraker's earlier ones replaced, the rest kept). action=choose
+        (ids): the printers ticked. action=links (ids): those printers' UI
+        links on their Tailscale names (the other links on their buttons
+        follow)."""
         body: Dict[str, Any] = {}
         if request.method == "POST":
             try:
@@ -1804,9 +1825,14 @@ class Host:
                     f"Site number: 1 to {tailscale.SITE_MAX}")}}, status=400)
             self.conf["tailscale_site"] = n
             self.save()
+        elif action == "choose":
+            self.conf["tailscale_ids"] = [str(x) for x in body.get("ids")
+                                          or [] if str(x) in self.printers]
+            self.save()
         site = self.ts_site()
         printers = await self._ts_printers(site)
-        routes = [p["route"] for p in printers if p["route"]]
+        routes = [p["route"] for p in printers if p["route"] and p["on"]]
+        old_site = tailscale.site_prefix(site)
         mine = [str(r) for r in self.conf.get("tailscale_routes") or []]
         info: Dict[str, Any] = {"socket": api.present, "site": site,
                                 "printers": printers}
@@ -1827,7 +1853,8 @@ class Host:
                 return web.json_response({"error": {"message": (
                     "Tailscale %s: update it first (1.102.3 or newer)"
                     % (info.get("version") or "?"))}}, status=409)
-            keep = [r for r in current if r not in mine]
+            keep = [r for r in current if r not in mine
+                    and not r.lower().startswith(old_site)]
             try:
                 current = await api.set_routes(
                     list(dict.fromkeys(keep + routes)))
@@ -1856,9 +1883,8 @@ class Host:
                     "printer_url": new}))
                 done.append(p["name"])
             info["linked"] = done
-        keep = [r for r in (current or []) if r not in mine]
         info["advertised"] = [r for r in (current or []) if r in routes]
-        info["command"] = tailscale.commands(routes, keep)
+        info["command"] = tailscale.commands(routes, site)
         return web.json_response(info)
 
     async def h_selfupdate(self, request: web.Request) -> web.Response:

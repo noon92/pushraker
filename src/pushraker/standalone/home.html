@@ -61,6 +61,8 @@
     .ts-table th { text-align: left; color: var(--muted); font-weight: normal; padding: 4px 8px 4px 0; }
     .ts-table td { padding: 4px 8px 4px 0; overflow-wrap: anywhere; }
     .ts-table td code { font-size: 12px; }
+    .ts-table td:first-child { width: 22px; }
+    .ts-test { padding: 4px 10px; font-size: 13px; text-decoration: none; }
     #ab-own:not(:empty) + .nt-section { margin-top: 24px; }
     .hm-sec:first-child { margin-top: 0; }
     .tb-panel { padding-bottom: 16px; }
@@ -150,18 +152,6 @@
             <form method="post" action="/logout" id="hm-logout" style="margin:10px 0 0" hidden><button class="btn btn-secondary">Log out</button></form>
         </div>
 
-        <div class="hm-sec">
-            <div class="nt-section">Away from home (Tailscale) <button type="button" class="nt-i pr-info" data-info="Reach each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-168-0-215-via-7." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/install-standalone.md#away-from-home-with-tailscale" target="_blank" rel="noopener">Guide</a></div>
-            <p class="ts-status" id="ts-status"></p>
-            <div class="ts-row"><label for="ts-site">Site number</label> <input class="nt-input ts-site" id="ts-site" type="number" min="1" max="65535" aria-label="Site number"> <button type="button" class="nt-i pr-info" data-info="Part of every printer's Tailscale name (…-via-7). Each home network on your tailnet needs its own." aria-label="About">?</button></div>
-            <table class="ts-table"><thead><tr><th>Printer</th><th>Tailscale name</th><th></th></tr></thead><tbody id="ts-list"></tbody></table>
-            <div class="ts-row">
-                <button type="button" class="btn btn-secondary" id="ts-adv" hidden>Advertise routes</button>
-                <button type="button" class="btn btn-secondary" id="ts-links">Use as UI links</button>
-                <span class="bk-status" id="ts-msg"></span>
-            </div>
-            <div id="ts-cmd-box" hidden><p class="ts-status">Run this on the computer Pushraker runs on (it replaces that computer's advertised routes: add any it already has):</p><pre class="up-cmd" id="ts-cmd"></pre><button type="button" class="btn btn-secondary" id="ts-copy">Copy</button></div>
-        </div>
         </div>
     </div>
 
@@ -176,6 +166,19 @@
         <p class="ab-p">Free software under the <a href="https://github.com/noon92/pushraker/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License</a>, version 3 or later.</p>
         <div class="nt-section" style="margin-top:24px">No warranty</div>
         <p class="ab-p">Pushraker is free software, provided as is. Pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren't responsible for damage to your printer or anything else, including failed prints or notifications that don't arrive. <b>Don't rely on it for safety.</b></p>
+    </div>
+    <div class="tb-panel" data-panel="hm-tailscale" style="display:none">
+        <div class="nt-section">Tailscale <button type="button" class="nt-i pr-info" data-info="Open each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-168-0-215-via-7." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/tailscale.md" target="_blank" rel="noopener">Guide</a></div>
+        <p class="ts-status" id="ts-status"></p>
+        <div class="ts-row"><label for="ts-site">Site number</label> <input class="nt-input ts-site" id="ts-site" type="number" min="1" max="65535" aria-label="Site number"> <button type="button" class="nt-i pr-info" data-info="Part of every printer's Tailscale name (…-via-7). Each home network on your tailnet with its own Pushraker needs a different one." aria-label="About">?</button></div>
+        <table class="ts-table"><thead><tr><th></th><th>Printer</th><th>Tailscale name</th><th></th></tr></thead><tbody id="ts-list"></tbody></table>
+        <p class="ts-status">Test opens the printer's Tailscale name. Try it on your phone with Wi-Fi off. Doesn't open? See the <a href="https://github.com/noon92/pushraker/blob/main/docs/tailscale.md" target="_blank" rel="noopener">guide</a>.</p>
+        <div id="ts-cmd-box" hidden><p class="ts-status">Run this on this computer, in Terminal (on Linux, as root). It adds the ticked printers to the routes it advertises; its other routes and exit node stay.</p><pre class="up-cmd" id="ts-cmd"></pre><button type="button" class="btn btn-secondary" id="ts-copy">Copy</button></div>
+        <div class="ts-row">
+            <button type="button" class="btn btn-secondary" id="ts-adv" hidden>Advertise routes</button>
+            <button type="button" class="btn btn-secondary" id="ts-links">Use as UI links</button>
+            <span class="bk-status" id="ts-msg"></span>
+        </div>
     </div>
     <div class="tb-panel" data-panel="hm-plugins" style="display:none">
         <div class="nt-section">Plugins<a class="nt-guide" id="hm-px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></div>
@@ -452,20 +455,26 @@ function tsShow(d) {
     tsData = d;
     if (document.activeElement !== el('ts-site')) el('ts-site').value = d.site;
     let st;
-    if (!d.socket) st = 'Pushraker can\'t reach Tailscale on this computer: run the command below there, or let Pushraker do it (Guide).';
+    if (!d.socket) st = 'Pushraker can\'t reach Tailscale on this computer: tick the printers, then run the command below.';
     else if (d.error) st = `Tailscale: ${d.error}`;
     else st = `Tailscale ${d.version || '?'} on this computer${d.tailnet ? ` (${d.tailnet})` : ''}.`
         + (d.version_ok ? '' : ' Update it to 1.102.3 or newer first.')
         + (d.magicdns ? '' : ' Turn MagicDNS on in Tailscale for the names.');
     el('ts-status').textContent = st;
     const adv = new Set(d.advertised || []);
-    el('ts-list').innerHTML = (d.printers || []).map(p => `<tr><td>${esc(p.name)}<br><span class="ts-status">${esc(p.ip || p.error)}</span></td><td>${p.via ? `<code>${esc(p.via)}</code>` : ''}</td><td>${d.socket && adv.has(p.route) ? '✓ Advertised' : ''}</td></tr>`).join('')
-        || '<tr><td colspan="3">No printers yet.</td></tr>';
+    el('ts-list').innerHTML = (d.printers || []).map(p => `<tr><td><input type="checkbox" class="ts-on" data-id="${esc(p.id)}"${p.on ? ' checked' : ''}${p.route ? '' : ' disabled'} aria-label="${esc(p.name)}"></td><td>${esc(p.name)}<br><span class="ts-status">${esc(p.ip || p.error)}</span></td><td>${p.via ? `<code>${esc(p.via)}</code>` : ''}${d.socket && adv.has(p.route) ? '<br><span class="ts-status">✓ Advertised</span>' : ''}</td><td>${p.test ? `<a class="btn btn-secondary ts-test" href="${esc(p.test)}" target="_blank" rel="noopener">Test</a>` : ''}</td></tr>`).join('')
+        || '<tr><td colspan="4">No printers yet.</td></tr>';
+    el('ts-list').querySelectorAll('.ts-on').forEach(c => c.onchange = tsChoose);
     el('ts-adv').hidden = !d.socket || !!d.error;
     el('ts-adv').disabled = !d.version_ok;
     el('ts-cmd-box').hidden = d.socket && !d.error;
     el('ts-cmd').textContent = d.command || '';
-    el('ts-links').disabled = !(d.printers || []).some(p => p.via);
+    el('ts-links').disabled = !(d.printers || []).some(p => p.via && p.on);
+}
+async function tsChoose() {
+    const ids = [...el('ts-list').querySelectorAll('.ts-on:checked')].map(c => c.dataset.id);
+    try { tsShow(await api('/api/tailscale', 'POST', { action: 'choose', ids })); }
+    catch (e) { el('ts-msg').textContent = '!! ' + e.message; }
 }
 async function tsLoad() {
     try { tsShow(await api('/api/tailscale')); }
@@ -480,7 +489,7 @@ async function tsSite() {
 el('ts-site').addEventListener('change', tsSite);
 el('ts-adv').onclick = async () => {
     if (!await tsSite()) return;
-    const n = (tsData.printers || []).filter(p => p.route).length;
+    const n = (tsData.printers || []).filter(p => p.route && p.on).length;
     if (!await confirmBox(`Advertise ${n} printer${n === 1 ? '' : 's'} on Tailscale?`,
         'This computer becomes their route on your tailnet. Approve the routes in Tailscale\'s admin page, unless an autoApprovers rule does it.', 'Advertise', null, true)) return;
     el('ts-msg').textContent = 'Advertising…';
@@ -489,7 +498,7 @@ el('ts-adv').onclick = async () => {
 };
 el('ts-links').onclick = async () => {
     if (!await tsSite()) return;
-    const ps = (tsData.printers || []).filter(p => p.via);
+    const ps = (tsData.printers || []).filter(p => p.via && p.on);
     if (!await confirmBox('Use the Tailscale names as UI links?',
         `${ps.map(p => p.name).join(', ')}: the UI link becomes its Tailscale name (its port kept), and the camera and other links on the old address follow. Bambu Lab printers keep the Handy app.`, 'Use as UI links', null, true)) return;
     try {
@@ -557,6 +566,7 @@ function nav() {
 <button type="button" class="tb-tab" role="tab" data-tab="hm-about">General</button>
 <button type="button" class="tb-tab" role="tab" data-tab="printers">Printers</button>
 <button type="button" class="tb-tab" role="tab" data-tab="hm-plugins">Plugins</button>
+<button type="button" class="tb-tab" role="tab" data-tab="hm-tailscale">Tailscale</button>
 <button type="button" class="tb-tab" role="tab" data-tab="hm-info">About</button></div></div>` +
         destNav() +
         '<div class="tb-label">Printers</div>' +
@@ -572,7 +582,8 @@ function nav() {
     // adding one comes first
     if (!on && state.printers.length) { try { first = localStorage.getItem(TAB_KEY) || 'printers'; } catch (e) { /* private */ } }
     if (location.hash === '#plugins') first = 'hm-plugins';
-    showTab(['hm-plugins', 'hm-about', 'hm-info'].includes(first) ? first : 'printers');
+    if (location.hash === '#tailscale') first = 'hm-tailscale';
+    showTab(['hm-plugins', 'hm-tailscale', 'hm-about', 'hm-info'].includes(first) ? first : 'printers');
 }
 // Leaving with unsaved changes: the house modal, not the browser's prompt
 let leaving = false;

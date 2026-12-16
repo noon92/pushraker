@@ -59,38 +59,7 @@ python -m pushraker standalone
 
 ## Away from home with Tailscale
 
-Reach each printer's web page and camera from anywhere on your
-[tailnet ↗](https://tailscale.com/), through the computer Pushraker runs
-on: no Tailscale on the printer, no router settings, no proxy. Each
-printer gets a Tailscale name, like `192-168-0-215-via-7`, that never
-mixes it up with another network's `192.168.0.215` (a friend's Wi-Fi).
-(Tailscale's [4via6 routes ↗](https://tailscale.com/kb/1201/4via6-subnets).)
-
-Once, on that computer:
-
-1. Install [Tailscale ↗](https://tailscale.com/download), 1.102.3 or
-   newer, and sign in. Turn **MagicDNS** on (Tailscale's admin page, DNS).
-2. Linux only: allow forwarding:
-   `echo 'net.ipv4.ip_forward = 1' | sudo tee /etc/sysctl.d/99-tailscale.conf && echo 'net.ipv6.conf.all.forwarding = 1' | sudo tee -a /etc/sysctl.d/99-tailscale.conf && sudo sysctl -p /etc/sysctl.d/99-tailscale.conf`
-3. Docker on Linux: add `-v /var/run/tailscale:/var/run/tailscale` to
-   `docker run`, so Pushraker can reach Tailscale. (Without it, or on a
-   Mac or Windows computer, Pushraker shows the command to run instead.)
-
-Then **Pushraker › General › Away from home (Tailscale)**:
-
-- **Advertise routes:** this computer becomes each printer's route on the
-  tailnet. Approve them in Tailscale's admin page (Machines › this
-  computer › Subnets), or have them approved by themselves with an
-  `autoApprovers` rule in the tailnet's policy:
-  `"autoApprovers": {"routes": {"fd7a:115c:a1e0:b1a::/64": ["you@example.com"]}}`.
-- **Use as UI links:** each printer's UI link becomes its Tailscale name
-  (its port kept). Its Live Camera, Spoolman and Custom URL links on the
-  old address follow.
-- **Site number:** part of every name (`…-via-7`). Each home network on
-  your tailnet with its own Pushraker needs a different one.
-
-The phone needs Tailscale on, and routes accepted (on by default on
-phones; Linux: `tailscale set --accept-routes`).
+To open your printers from anywhere through this computer: [Tailscale](tailscale.md).
 
 ## Settings set by hand
 

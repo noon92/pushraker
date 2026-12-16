@@ -21,7 +21,7 @@ buttons, or takes button 3's place when all three are in use.
 
 **Away from home:** the buttons open the address in **General › UI
 link**. Set it to one that works anywhere, such as the printer's
-[Tailscale ↗](https://tailscale.com/) name. The Live Camera and Spoolman
+Tailscale name ([Tailscale](tailscale.md), standalone). The Live Camera and Spoolman
 buttons follow it, and a typed Live Camera link or a Custom URL on the
 old address changes with it when you Save & Apply.
 
