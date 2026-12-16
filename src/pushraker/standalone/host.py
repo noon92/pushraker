@@ -1875,22 +1875,19 @@ class Host:
             self.save()
             mine = routes
         elif action == "links":
+            # Each printer's remote access IP or hostname: its Tailscale
+            # name (its buttons keep their own ports and paths). Not a
+            # printer whose buttons open its maker's app (Bambu Lab)
             ids = {str(x) for x in body.get("ids") or []}
             done = []
             for p in printers:
                 if p["id"] not in ids or not p["via"]:
                     continue
                 pr = self.printers.get(p["id"])
-                cfg = await pr.component._ep_config(Request("GET", {}))
-                old = str((cfg or {}).get("printer_url") or "")
-                if old and not old.startswith("http"):
-                    continue        # an app (Bambu Handy): not an address
-                u = urllib.parse.urlsplit(old) if old else None
-                new = u._replace(netloc=p["via"] + (
-                    f":{u.port}" if u and u.port else "")).geturl() \
-                    if u and u.hostname else f"http://{p['via']}"
+                if cfgmod.has_app_ui(getattr(pr.component, "env", None)):
+                    continue
                 await pr.component._ep_config(Request("POST", {
-                    "printer_url": new}))
+                    "remote_host": p["via"]}))
                 done.append(p["name"])
             info["linked"] = done
         info["advertised"] = [r for r in (current or []) if r in routes]

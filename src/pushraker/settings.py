@@ -370,11 +370,17 @@ RX_CAMERA = re.compile(r"[^\x00-\x1f\x7f]{0,64}")   # a Moonraker webcam name
 RX_TIMEZONE = re.compile(r"[A-Za-z0-9_+\-/]{0,64}")
 RX_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 RX_HOST = re.compile(r"[A-Za-z0-9.\-]{1,253}")
+# The printer's remote access IP or hostname (General): a name or an
+# address, no port (a button's own part after it has the port and path)
+RX_REMOTE_HOST = re.compile(r"[A-Za-z0-9.\-]{1,253}|\[?[0-9A-Fa-f:]{2,39}\]?")
+# A Web UI or Live Camera button's address after the IP or hostname:
+# a port and/or a path (":4408/", "/webcam/?action=stream")
+RX_LINK_PATH = re.compile(r"(:\d{1,5})?(/[^\s\"<>]{0,500})?")
 RX_EMAIL = re.compile(r"[^@\s,;:<>\"'()\[\]\\]{1,64}@[A-Za-z0-9.\-]{1,253}\.[A-Za-z]{2,63}")
 RX_EMAIL_USER = re.compile(r"[^\s]{1,128}")
 MAX_RECIPIENTS = 5
 # The printer's own settings ([pushraker])
-STRING_FIELDS = ("printer_url", "live_camera",
+STRING_FIELDS = ("printer_url", "live_camera", "remote_host",
                  "camera", "name", "timezone", "browser_timezone",
                  "first_layer_objects",
                  "filament_change_events",
@@ -559,6 +565,10 @@ def _defaults(name: str) -> Dict[str, Any]:
         # Where notifications go (new_destination: what each one holds)
         "destinations": [],
         "printer_url": "",
+        # The printer's remote access IP or hostname (General): the Web UI
+        # and Live Camera buttons are http://<it><their own port and
+        # path>; printer_url and live_camera are made from them
+        "remote_host": "",
         # The Live Camera link where the UI link doesn't give one (a
         # Bambu Lab printer): "" none, "bridge" pushraker's own live view,
         # or an address
@@ -1098,6 +1108,7 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
         # Live Camera button (the UI link is now filled in by itself)
         s["buttons"] = {"slots": [{"kind": "none"}] * BUTTON_SLOTS,
                         "fault": {"kind": "error"}}
+    migrate_remote(s)
     if "timezone" in sec and "browser_timezone" not in sec:
         # Before the setting: the page saved the browser's time zone
         s["browser_timezone"] = s["timezone"] if s["timezone"] not in (
@@ -1429,6 +1440,103 @@ def check_updates(s: Dict[str, Any]) -> None:
     s["update_ignore"] = ", ".join(names)
 
 
+def _host_in_url(host: str) -> str:
+    host = host.strip("[]")
+    return f"[{host}]" if ":" in host else host
+
+
+def _after_host(url: str) -> str:
+    """What follows the host in an http address: its port and path
+    ("http://u1:4408/x" → ":4408/x")."""
+    try:
+        u = urlparse(url)
+        if u.scheme not in ("http", "https") or not u.hostname:
+            return ""
+        port = f":{u.port}" if u.port else ""
+    except ValueError:
+        return ""
+    rest = url.split("://", 1)[1]
+    rest = rest[rest.find("/"):] if "/" in rest else ""
+    return port + rest
+
+
+def _slot_path(s: Dict[str, Any], kind: str) -> str:
+    bt = s.get("buttons") or DEFAULT_BUTTONS
+    for b in list(bt.get("slots") or []) + [bt.get("fault") or {}]:
+        if isinstance(b, dict) and b.get("kind") == kind and b.get("path"):
+            return str(b["path"])
+    return ""
+
+
+def has_app_ui(env: Optional[Env]) -> bool:
+    """A printer whose Web UI is its maker's app (Bambu Handy)."""
+    return any(a.get("default") and a.get("url")
+               for a in getattr(env, "app_urls", None) or [])
+
+
+def derive_links(s: Dict[str, Any], env: Optional[Env] = None) -> None:
+    """printer_url and live_camera from the remote access IP or hostname
+    and the Web UI and Live Camera buttons' own port and path (kept as
+    before, for templates, webhooks and older versions). The maker's app
+    (Bambu Handy) and Pushraker's live view stay as they are."""
+    host = (s.get("remote_host") or "").strip()
+    if not host:
+        return
+    root = "http://" + _host_in_url(host)
+    pu = s.get("printer_url") or ""
+    if not has_app_ui(env) and not is_app_url(pu):
+        s["printer_url"] = root + (_slot_path(s, "ui") or _after_host(pu)
+                                   or "/")
+    lc = s.get("live_camera") or ""
+    if lc != "bridge":
+        cam = _slot_path(s, "camera")
+        s["live_camera"] = root + cam if cam else ""
+
+
+def migrate_remote(s: Dict[str, Any]) -> None:
+    """Settings from before the remote access IP or hostname: it from the
+    UI link's host, the Web UI buttons' port and path from the rest; a
+    typed Live Camera link on that host as the Live Camera buttons' path,
+    one on another address (or none) as a Custom URL button."""
+    if s.get("remote_host"):
+        return
+    pu = s.get("printer_url") or ""
+    host = ""
+    try:
+        if pu and not is_app_url(pu) and urlparse(pu).hostname:
+            host = urlparse(pu).hostname or ""
+    except ValueError:
+        host = ""
+    bt = s.get("buttons") or json.loads(json.dumps(DEFAULT_BUTTONS))
+    every = list(bt.get("slots") or []) + [bt.get("fault") or {}]
+    if host:
+        s["remote_host"] = host
+        rest = _after_host(pu)
+        for b in every:
+            if b.get("kind") == "ui" and not b.get("path") and rest \
+                    and rest != "/":
+                b["path"] = rest
+    lc = s.get("live_camera") or ""
+    if lc and lc != "bridge":
+        try:
+            same = bool(host) and (urlparse(lc).hostname or "").lower() \
+                == host.lower()
+        except ValueError:
+            same = False
+        for b in every:
+            if b.get("kind") != "camera":
+                continue
+            if same:
+                b["path"] = _after_host(lc) or "/"
+            else:
+                b.clear()
+                b.update(kind="custom", name="Live Camera", url=lc)
+                break
+        if not same:
+            s["live_camera"] = ""
+    s["buttons"] = bt
+
+
 def _swap_host(url: str, old: str, new: str) -> str:
     """url with its host `old` changed to `new` (its own port kept)."""
     try:
@@ -1645,6 +1753,12 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if not RX_TIMEZONE.fullmatch(s["timezone"]) or \
             not RX_TIMEZONE.fullmatch(s["browser_timezone"]):
         raise ConfigError("Invalid time zone")
+    s["remote_host"] = (s.get("remote_host") or "").strip()
+    if s["remote_host"] and not RX_REMOTE_HOST.fullmatch(s["remote_host"]):
+        raise ConfigError("Remote access IP or hostname: a name or address "
+                          "only, like 192.168.1.20 or u1.home (a port goes "
+                          "on the button, in Buttons/links)", "remote_host")
+    derive_links(s, env)
     if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
             and not is_app_url(s["printer_url"]):
         raise ConfigError("UI link must look like http://100.64.0.1")
@@ -2199,6 +2313,14 @@ def _clean_button(raw: Any) -> Dict[str, str]:
     if kind not in BUTTON_KINDS:
         raise ConfigError("Invalid request")
     out = {"kind": kind}
+    if kind in ("ui", "camera"):
+        path = str(raw.get("path") or "").strip()
+        if path:
+            if not RX_LINK_PATH.fullmatch(path):
+                raise ConfigError("Button address after the IP or hostname: "
+                                  "a port and/or path, like :4408/ or "
+                                  "/webcam/?action=stream", "buttons")
+            out["path"] = path
     if kind == "custom":
         name = str(raw.get("name") or "").strip()
         url = str(raw.get("url") or "").strip()

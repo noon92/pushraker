@@ -1107,6 +1107,74 @@ def run_routing_tests():
           and pv["dest_channels"]["m"] == "c@x.com")
 
 
+def run_remote_access_tests():
+    """The printer's remote access IP or hostname (General) and the Web UI
+    and Live Camera buttons' own port and path; settings from before it
+    converted on load."""
+    print("Remote access IP or hostname")
+    env = st.Env(cameras=ENV.cameras)
+    v = st.validate(dict(enabled=False, remote_host="u1.home", buttons={
+        "slots": [{"kind": "ui", "path": ":4408/"},
+                  {"kind": "camera", "path": ":8080/stream"},
+                  {"kind": "none"}], "fault": {"kind": "error"}}),
+        fresh(), env)
+    check("the buttons: http://<it><their port and path>",
+          st.links(v, "complete", env) == [
+              ("Web UI", "http://u1.home:4408/"),
+              ("Live Camera", "http://u1.home:8080/stream")]
+          and v["printer_url"] == "http://u1.home:4408/", st.links(
+              v, "complete", env))
+    w = st.validate({"remote_host": "192-168-0-215-via-72"}, v, env)
+    check("...another IP or hostname: the same ports and paths",
+          w["printer_url"] == "http://192-168-0-215-via-72:4408/"
+          and w["live_camera"] == "http://192-168-0-215-via-72:8080/stream",
+          w["printer_url"])
+    for bad in ("u1.home:8080", "http://u1.home", "u1 home"):
+        try:
+            st.validate({"remote_host": bad}, v, env)
+            ok = False
+        except st.ConfigError:
+            ok = True
+        check(f"...{bad!r} refused", ok)
+    try:
+        st.validate({"buttons": {"slots": [{"kind": "ui", "path": "x y"},
+                                           {"kind": "none"}, {"kind": "none"}],
+                                 "fault": {"kind": "none"}}}, v, env)
+        ok = False
+    except st.ConfigError:
+        ok = True
+    check("...a button's port and path checked", ok)
+    # From before: the UI link and a typed Live Camera link
+    old = fresh()
+    old.update(printer_url="http://192.168.0.215:4408/",
+               live_camera="http://192.168.0.215:8080/stream")
+    st.migrate_remote(old)
+    check("old settings: the IP from the UI link, the ports and paths on "
+          "the buttons", old["remote_host"] == "192.168.0.215"
+          and old["buttons"]["slots"][0] == {"kind": "ui", "path": ":4408/"}
+          and old["buttons"]["slots"][1] == {"kind": "camera",
+                                             "path": ":8080/stream"},
+          old["buttons"])
+    old = fresh()
+    old.update(printer_url="bambulab://bbl/home",
+               live_camera="http://10.0.0.5/cam")
+    st.migrate_remote(old)
+    check("...a Live Camera link on another address: a Custom URL button",
+          old["buttons"]["slots"][1] == {"kind": "custom",
+                                         "name": "Live Camera",
+                                         "url": "http://10.0.0.5/cam"}
+          and not old["remote_host"] and old["live_camera"] == "",
+          old["buttons"])
+    app = st.Env(app_urls=({"menu": "Bambu Handy", "button": "Handy app",
+                            "url": "bambulab://bbl/home", "default": True},))
+    b = st.validate(dict(enabled=False, printer_url="bambulab://bbl/home",
+                         live_camera="bridge", remote_host="10.0.0.9"),
+                    fresh(), app)
+    check("...the maker's app and Pushraker's live view stay",
+          b["printer_url"] == "bambulab://bbl/home"
+          and b["live_camera"] == "bridge", b["printer_url"])
+
+
 def run_button_tests():
     print("Buttons/links")
     env = st.Env(cameras=ENV.cameras,
@@ -1282,5 +1350,6 @@ if __name__ == "__main__":
     run_hidden_rows_tests()
     run_installer_tests()
     run_button_tests()
+    run_remote_access_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
