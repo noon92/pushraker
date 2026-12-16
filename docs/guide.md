@@ -234,6 +234,14 @@ The log files get bigger (2 of 10 MB). Turn it off when you're done.
 - **Discord: "the bot can't message you":** see
   [Discord](destinations.md#discord).
 - **No layer notifications:** turn on layer information in the slicer.
+- **"Pushraker paused itself"** (installed on a printer): Pushraker
+  protects your printer. If Moonraker goes down within 5 minutes of
+  starting, 3 times in a row, or crashes twice in a day while Pushraker
+  runs, Pushraker stops loading so the printer starts and runs as if it
+  weren't there. Switching the printer off doesn't count. Its page says
+  which, with **Turn Pushraker back on**. Then
+  [download diagnostics](#diagnostics) and
+  [tell us](https://github.com/noon92/pushraker/issues).
 
 Questions: the
 [pushraker channel ↗](https://discord.com/channels/1086575708903571536/1561488591228510308)
