@@ -133,6 +133,19 @@ def run_hostlog_tests():
               [os.path.basename(p) for p in hostlog.files()] ==
               ["pushraker.log.1", "pushraker.log"])
 
+        # A request's line (aiohttp's access log) never holds an incoming
+        # webhook's key
+        logging.getLogger("aiohttp.access").info(
+            '%s "%s" 200', "10.0.0.7",
+            "POST /p/u1/server/pushraker/hook?key=SECRETKEY123&x=1 HTTP/1.1")
+        for h in root.handlers:
+            h.flush()
+        with open(log, encoding="utf-8") as f:
+            text = f.read()
+        check("a request's line: the incoming webhook's key left out",
+              "SECRETKEY123" not in text
+              and "hook?key=<removed>&x=1" in text, text[-300:])
+
         # A printer's diagnostics .zip with the logs added, scrubbed
         logging.info("[pushraker] from 192.168.0.5 key=zzz")
         for h in root.handlers:
