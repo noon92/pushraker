@@ -59,10 +59,18 @@
     .ts-site { width: 110px; }
     .ts-table { border-collapse: collapse; font-size: 13px; margin: 6px 0; width: 100%; max-width: 560px; }
     .ts-table th { text-align: left; color: var(--muted); font-weight: normal; padding: 4px 8px 4px 0; }
-    .ts-table td { padding: 4px 8px 4px 0; overflow-wrap: anywhere; }
-    .ts-table td code { font-size: 12px; }
+    .ts-table td { padding: 4px 8px 4px 0; vertical-align: top; }
+    .ts-table td code { font-size: 12px; white-space: nowrap; }
     .ts-table td:first-child { width: 22px; }
-    .ts-test { padding: 4px 10px; font-size: 13px; text-decoration: none; }
+    .ts-test { padding: 4px 10px; font-size: 13px; }
+    .ts-res { font-size: 12px; margin-left: 6px; }
+    .ts-res.ok { color: var(--success); }
+    .ts-res.bad { color: var(--error); }
+    .ts-steps { margin: 10px 0 0; padding-left: 22px; max-width: 640px; }
+    .ts-steps > li { margin: 0 0 14px; line-height: 1.5; }
+    .ts-steps pre { margin: 8px 0; }
+    .ts-approve { margin: 6px 0 0; padding-left: 18px; font-size: 12px; }
+    .ts-approve code { font-size: 12px; }
     #ab-own:not(:empty) + .nt-section { margin-top: 24px; }
     .hm-sec:first-child { margin-top: 0; }
     .tb-panel { padding-bottom: 16px; }
@@ -172,13 +180,13 @@
         <p class="ts-status" id="ts-status"></p>
         <div class="ts-row"><label for="ts-site">Site number</label> <input class="nt-input ts-site" id="ts-site" type="number" min="1" max="65535" aria-label="Site number"> <button type="button" class="nt-i pr-info" data-info="Part of every printer's Tailscale name (…-via-7). Each home network on your tailnet with its own Pushraker needs a different one." aria-label="About">?</button></div>
         <table class="ts-table"><thead><tr><th></th><th>Printer</th><th>Tailscale name</th><th></th></tr></thead><tbody id="ts-list"></tbody></table>
-        <p class="ts-status">Test opens the printer's Tailscale name. Try it on your phone with Wi-Fi off. Doesn't open? See the <a href="https://github.com/noon92/pushraker/blob/main/docs/tailscale.md" target="_blank" rel="noopener">guide</a>.</p>
-        <div id="ts-cmd-box" hidden><p class="ts-status">Run this on this computer, in Terminal (on Linux, as root). It adds the ticked printers to the routes it advertises; its other routes and exit node stay.</p><pre class="up-cmd" id="ts-cmd"></pre><button type="button" class="btn btn-secondary" id="ts-copy">Copy</button></div>
-        <div class="ts-row">
-            <button type="button" class="btn btn-secondary" id="ts-adv" hidden>Advertise routes</button>
-            <button type="button" class="btn btn-secondary" id="ts-links">Use as UI links</button>
-            <span class="bk-status" id="ts-msg"></span>
-        </div>
+        <ol class="ts-steps">
+            <li id="ts-s1-cmd" hidden>Copy this into Terminal on this computer and run it (on Linux, as root). It adds the ticked printers to the routes this computer advertises, then lists them.<pre class="up-cmd" id="ts-cmd"></pre><button type="button" class="btn btn-secondary" id="ts-copy">Copy</button></li>
+            <li id="ts-s1-api" hidden>Tick the printers, then Save &amp; Apply: Pushraker advertises them.</li>
+            <li>Open Tailscale's <a href="https://console.tailscale.com/admin/machines" target="_blank" rel="noopener">Machines</a> page, click this computer's name, then <b>Subnets › Review</b>. Approve the new routes:<ul class="ts-approve" id="ts-approve"></ul></li>
+            <li>Press <b>Test</b> next to each printer.</li>
+            <li>Optional: <button type="button" class="btn btn-secondary" id="ts-links">Use as UI links</button> <span class="bk-status" id="ts-msg"></span><br>The notifications' buttons then open the printers from anywhere.</li>
+        </ol>
     </div>
     <div class="tb-panel" data-panel="hm-plugins" style="display:none">
         <div class="nt-section">Plugins<a class="nt-guide" id="hm-px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></div>
@@ -450,31 +458,54 @@ if (!EMBED) { fitTabs(); window.addEventListener('resize', fitTabs); }
 
 // ---- the tab list: Pushraker (Printers, Plugins), then the printers ----
 // ---- Away from home (Tailscale): standalone.tailscale ----
-let tsData = null;
+let tsData = null, tsSel = null;
+// The printers ticked: as changed on the page, else as saved
+const tsOn = p => tsSel ? tsSel.has(p.id) : p.on;
+function tsChanged() {
+    if (!tsData || !tsSel) return false;
+    return (tsData.printers || []).some(p => p.route && tsSel.has(p.id) !== p.on);
+}
 function tsShow(d) {
     tsData = d;
     if (document.activeElement !== el('ts-site')) el('ts-site').value = d.site;
     let st;
-    if (!d.socket) st = 'Pushraker can\'t reach Tailscale on this computer: tick the printers, then run the command below.';
+    if (!d.socket) st = 'Pushraker can\'t reach Tailscale on this computer: run the command in step 1.';
     else if (d.error) st = `Tailscale: ${d.error}`;
     else st = `Tailscale ${d.version || '?'} on this computer${d.tailnet ? ` (${d.tailnet})` : ''}.`
         + (d.version_ok ? '' : ' Update it to 1.102.3 or newer first.')
         + (d.magicdns ? '' : ' Turn MagicDNS on in Tailscale for the names.');
     el('ts-status').textContent = st;
     const adv = new Set(d.advertised || []);
-    el('ts-list').innerHTML = (d.printers || []).map(p => `<tr><td><input type="checkbox" class="ts-on" data-id="${esc(p.id)}"${p.on ? ' checked' : ''}${p.route ? '' : ' disabled'} aria-label="${esc(p.name)}"></td><td>${esc(p.name)}<br><span class="ts-status">${esc(p.ip || p.error)}</span></td><td>${p.via ? `<code>${esc(p.via)}</code>` : ''}${d.socket && adv.has(p.route) ? '<br><span class="ts-status">✓ Advertised</span>' : ''}</td><td>${p.test ? `<a class="btn btn-secondary ts-test" href="${esc(p.test)}" target="_blank" rel="noopener">Test</a>` : ''}</td></tr>`).join('')
+    el('ts-list').innerHTML = (d.printers || []).map(p => `<tr><td><input type="checkbox" class="ts-on" data-id="${esc(p.id)}"${tsOn(p) ? ' checked' : ''}${p.route ? '' : ' disabled'} aria-label="${esc(p.name)}"></td><td>${esc(p.name)}<br><span class="ts-status">${esc(p.ip || p.error)}</span></td><td>${p.via ? `<code>${esc(p.via)}</code>` : ''}${d.socket && adv.has(p.route) ? '<br><span class="ts-status">✓ Advertised</span>' : ''}</td><td>${p.route ? `<button type="button" class="btn btn-secondary ts-test" data-id="${esc(p.id)}">Test</button><span class="ts-res" data-res="${esc(p.id)}"></span>` : ''}</td></tr>`).join('')
         || '<tr><td colspan="4">No printers yet.</td></tr>';
-    el('ts-list').querySelectorAll('.ts-on').forEach(c => c.onchange = tsChoose);
-    el('ts-adv').hidden = !d.socket || !!d.error;
-    el('ts-adv').disabled = !d.version_ok;
-    el('ts-cmd-box').hidden = d.socket && !d.error;
-    el('ts-cmd').textContent = d.command || '';
-    el('ts-links').disabled = !(d.printers || []).some(p => p.via && p.on);
+    el('ts-list').querySelectorAll('.ts-on').forEach(c => c.onchange = tsTick);
+    el('ts-list').querySelectorAll('.ts-test').forEach(b => b.onclick = () => tsTest(b));
+    tsSteps();
 }
-async function tsChoose() {
-    const ids = [...el('ts-list').querySelectorAll('.ts-on:checked')].map(c => c.dataset.id);
-    try { tsShow(await api('/api/tailscale', 'POST', { action: 'choose', ids })); }
-    catch (e) { el('ts-msg').textContent = '!! ' + e.message; }
+// Steps 1 and 2: the command and the routes to approve, for the printers ticked
+function tsSteps() {
+    const d = tsData, on = (d.printers || []).filter(p => p.route && tsOn(p));
+    const api = d.socket && !d.error;
+    el('ts-s1-cmd').hidden = api;
+    el('ts-s1-api').hidden = !api;
+    el('ts-cmd').textContent = `ROUTES="${on.map(p => p.route).join(',')}"\n` + (d.command_rest || '');
+    el('ts-approve').innerHTML = on.map(p => `<li><code>${esc(p.route)}</code> ${esc(p.name)}</li>`).join('') || '<li>None ticked.</li>';
+    el('ts-links').disabled = !on.some(p => p.via);
+}
+function tsTick() {
+    tsSel = new Set([...el('ts-list').querySelectorAll('.ts-on:checked')].map(c => c.dataset.id));
+    tsSteps();
+    dirty();
+}
+async function tsTest(b) {
+    const r = el('ts-list').querySelector(`[data-res="${CSS.escape(b.dataset.id)}"]`);
+    b.disabled = true; r.className = 'ts-res'; r.textContent = 'Testing…';
+    try {
+        const t = await api('/api/tailscale', 'POST', { action: 'test', id: b.dataset.id });
+        r.className = 'ts-res ' + (t.ok ? 'ok' : 'bad');
+        r.textContent = (t.ok ? '✓ Reached' : '✗ Not reached') + ` (${t.detail})`;
+    } catch (e) { r.className = 'ts-res bad'; r.textContent = '✗ ' + e.message; }
+    b.disabled = false;
 }
 async function tsLoad() {
     try { tsShow(await api('/api/tailscale')); }
@@ -486,19 +517,25 @@ async function tsSite() {
     try { tsShow(await api('/api/tailscale', 'POST', { action: 'site', site: n })); return true; }
     catch (e) { el('ts-msg').textContent = '!! ' + e.message; return false; }
 }
+// Save & Apply: the printers ticked, advertised when Pushraker can reach Tailscale
+async function tsApply(say, rep) {
+    if (!tsChanged()) return;
+    const ids = [...tsSel];
+    try {
+        let d = await api('/api/tailscale', 'POST', { action: 'choose', ids });
+        if (d.socket && !d.error) {
+            d = await api('/api/tailscale', 'POST', { action: 'advertise' });
+            say('Tailscale: routes advertised');
+            rep('ok', `✓ Tailscale: ${ids.length} printer${ids.length === 1 ? '' : 's'} advertised. Approve the new routes (step 2).`);
+        } else rep('ok', '✓ Tailscale: printers saved. Run the command in step 1.');
+        tsSel = null;
+        tsShow(d);
+    } catch (e) { say('!! Tailscale: ' + e.message); rep('err', 'Tailscale: ' + esc(e.message)); }
+}
 el('ts-site').addEventListener('change', tsSite);
-el('ts-adv').onclick = async () => {
-    if (!await tsSite()) return;
-    const n = (tsData.printers || []).filter(p => p.route && p.on).length;
-    if (!await confirmBox(`Advertise ${n} printer${n === 1 ? '' : 's'} on Tailscale?`,
-        'This computer becomes their route on your tailnet. Approve the routes in Tailscale\'s admin page, unless an autoApprovers rule does it.', 'Advertise', null, true)) return;
-    el('ts-msg').textContent = 'Advertising…';
-    try { tsShow(await api('/api/tailscale', 'POST', { action: 'advertise' })); el('ts-msg').textContent = '✓ Advertised. Approve them in Tailscale\'s admin page if they aren\'t yet.'; }
-    catch (e) { el('ts-msg').textContent = '!! ' + e.message; }
-};
 el('ts-links').onclick = async () => {
     if (!await tsSite()) return;
-    const ps = (tsData.printers || []).filter(p => p.via && p.on);
+    const ps = (tsData.printers || []).filter(p => p.via && tsOn(p));
     if (!await confirmBox('Use the Tailscale names as UI links?',
         `${ps.map(p => p.name).join(', ')}: the UI link becomes its Tailscale name (its port kept), and the camera and other links on the old address follow. Bambu Lab printers keep the Handy app.`, 'Use as UI links', null, true)) return;
     try {
@@ -1224,7 +1261,7 @@ function settingsChanged() {
 }
 function anyChange() {
     const {portChanged, pwChanged, addrChanged} = settingsChanged();
-    return portChanged || pwChanged || addrChanged || pending.length > 0 || removing.size > 0 || pxPending.length > 0;
+    return portChanged || pwChanged || addrChanged || pending.length > 0 || removing.size > 0 || pxPending.length > 0 || tsChanged();
 }
 function dirty() {
     if (EMBED) { P.markDirty(); return; }
@@ -1235,6 +1272,7 @@ function dirty() {
 for (const id of ['hm-port', 'hm-pw']) el(id).addEventListener('input', dirty);
 function discard() {
     pending = []; removing = new Set(); pxPending = [];
+    tsSel = null; if (tsData) tsShow(tsData);
     addMsg(''); if (el('savemsg')) el('savemsg').textContent = '';
     resetSettings(); fillPick(); render(); renderPlugins();
 }
@@ -1315,6 +1353,7 @@ async function apply(say, rep, lines) {
         } catch (e) { say(`!! ${a.name || a.url}: ${e.message}`); rep('err', `${esc(a.name || a.url)}: ${esc(e.message)}`); }
     }
     pxPending = [];
+    await tsApply(say, rep);
     const failed = [], sent = pending.slice();
     if (sent.length) {
         try {

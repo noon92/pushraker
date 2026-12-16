@@ -27,33 +27,37 @@ On the computer Pushraker runs on:
 
 ## Set it up
 
-1. Open **Pushraker › Tailscale**.
-2. Tick the printers to reach from outside.
-3. Add their routes:
-   - **Advertise routes** button: press it.
-   - A command instead: press **Copy**, paste it in Terminal on the same
-     computer, press Enter. (On Linux, put `sudo` before each
-     `tailscale`.) It adds the printers to what the computer already
-     advertises; nothing else changes.
-4. Approve the routes: admin console › **Machines** › this computer ›
-   **Subnets** › **Edit**. Tick the new routes, **Save**.
-5. Press **Test** next to a printer, on your phone with Wi-Fi off. The
-   printer's page should open.
-6. Optional: **Use as UI links**. The notifications' buttons then open the
+**Pushraker › Tailscale** walks you through it:
+
+1. Tick the printers to reach from outside. Then:
+   - **A command is shown** (Pushraker can't reach Tailscale, as in Docker
+     on a Mac): press **Copy**, paste it in Terminal on this computer, press
+     Enter. On Linux, put `sudo` before each `tailscale`. It adds the
+     printers to what the computer already advertises (nothing else
+     changes) and lists what's advertised now.
+   - **No command:** Save & Apply. Pushraker advertises them.
+2. Open Tailscale's [Machines ↗](https://console.tailscale.com/admin/machines)
+   page, click this computer's name, then **Subnets › Review**. Approve the
+   routes the tab lists.
+3. Press **Test** next to each printer: Pushraker checks the printer
+   answers on its Tailscale address.
+4. Optional: **Use as UI links**. The notifications' buttons then open the
    printers from anywhere.
 
-Ticked a printer later, or a printer's address changed? Do steps 3 and 4
-again.
+Ticked or unticked a printer, or a printer's address changed? Do steps 1
+and 2 again. An unticked printer's route leaves the list in the admin
+console.
 
-## Test doesn't open
+## Test says not reached
 
-- The phone's Tailscale is off. Turn it on.
-- The routes aren't approved yet (step 4).
+- The routes aren't approved yet (step 2).
 - MagicDNS is off.
 - Linux: forwarding isn't on (Before you start, step 3).
 - The printer is on another network than this computer (another site,
   reached through another Tailscale router): set this up on a computer on
   the printer's own network instead, with its own site number.
+- The computer that advertises the routes may not reach its own routes:
+  try the printer's Tailscale name from another device on your tailnet.
 
 ## See what this computer advertises
 
