@@ -4575,7 +4575,9 @@
     let savedState = null;
     function render(data) {
         state = data;
-        savedState = data;
+        // A copy: the page changes state's rows as they're edited, and
+        // Discard goes back to this
+        savedState = JSON.parse(JSON.stringify(data));
         el('pr-version').textContent = data.meta.version ? `Pushraker ${data.meta.version}` : '';
         // Which harness (and its version) this printer runs with
         const hn = data.meta.harness || {};
