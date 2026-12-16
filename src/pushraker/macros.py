@@ -50,7 +50,17 @@ def _body(text: str) -> str:
 
 
 async def status(client: Any, objects: Sequence[str] = (),
-                 model: str = "") -> Dict[str, Any]:
+                 model: str = "", own_only: bool = False
+                 ) -> Dict[str, Any]:
+    """own_only: Klipper's macros can only be Pushraker's own (a printer
+    install whose firmware doesn't bring them): macros Klipper still has
+    with no file are ones removed before Klipper restarted, not another
+    copy, so adding them is safe."""
+    # Not answering: nothing can be said about its macros (what Klipper
+    # had when last seen isn't proof of anything now)
+    connected = getattr(client, "connected", None)
+    if connected is not None and not connected.is_set():
+        raise RuntimeError("Can't reach the printer right now")
     with open(extensions.REGISTRY.macro_file(), encoding="utf-8") as f:
         ours = f.read()
     theirs = await client.fetch_text(
@@ -66,7 +76,7 @@ async def status(client: Any, objects: Sequence[str] = (),
             "objects") or []
     except Exception:
         objs = list(objects)
-    elsewhere = MACRO_OBJECT in set(objs) \
+    elsewhere = not own_only and MACRO_OBJECT in set(objs) \
         and not (theirs is not None and included)
     # Macros Klipper has that report through the console line (version
     # 2, pushraker 0.4.6 and newer: they have via_console); older ones
@@ -101,13 +111,13 @@ async def status(client: Any, objects: Sequence[str] = (),
 
 
 async def install(client: Any, objects: Sequence[str] = (),
-                  model: str = "") -> Dict[str, Any]:
+                  model: str = "", own_only: bool = False) -> Dict[str, Any]:
     """Put pushraker.cfg in the printer's config folder and include it
     from printer.cfg (before SAVE_CONFIG's block). Only ever called
     from the button the user pressed after reading what it adds."""
     with open(extensions.REGISTRY.macro_file(), encoding="utf-8") as f:
         ours = f.read()
-    st = await status(client, objects, model)
+    st = await status(client, objects, model, own_only)
     if st["elsewhere"]:
         # Never a second copy: Klipper would run whichever came last
         raise RuntimeError("This printer already has Pushraker's macros "
@@ -135,11 +145,11 @@ async def install(client: Any, objects: Sequence[str] = (),
         cfg = (cfg[:i].rstrip("\n") + "\n" + add + "\n" + cfg[i:]) \
             if i >= 0 else cfg.rstrip("\n") + "\n" + add
         await client.upload("config", "printer.cfg", cfg.encode())
-    return await status(client, objects, model)
+    return await status(client, objects, model, own_only)
 
 
 async def remove(client: Any, objects: Sequence[str] = (),
-                 model: str = "") -> Dict[str, Any]:
+                 model: str = "", own_only: bool = False) -> Dict[str, Any]:
     """Undo macro_install: the include line (and the comment above it)
     out of printer.cfg, then the file. Only from the user's button."""
     cfg = await client.fetch_text("/server/files/config/printer.cfg")
@@ -166,4 +176,4 @@ async def remove(client: Any, objects: Sequence[str] = (),
             is not None:
         await client.http_json(
             "DELETE", "/server/files/config/" + MACRO_FILE)
-    return await status(client, objects, model)
+    return await status(client, objects, model, own_only)

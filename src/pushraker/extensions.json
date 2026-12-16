@@ -229,17 +229,17 @@
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "1e3251b62e66733bc1c857efeba6b723b0461486ee651c81c80d79b6d0b3de26",
     "diagnostics.py": "95abb01dc6f664d751131605faf2620a3e0ac2f738556bb292b92e8b1240a0c7",
-    "harness.json": "5bbce35145365e4d76f3bd54d6c54d6b297991c87d40ba24f2bce186639a6164",
+    "harness.json": "4a28e9c59b845a786faf96f0602ce1a9765371fe2c8917736d9f8a8434d7d4ae",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
-    "shim.py": "e8af93fb2c6777ea693bbd5298ab3358a534d0fdd34c0d708fc9e07c261d3077",
+    "shim.py": "a7dafb4d446dea0df225f7976dbbf932ef472baa5e59090e3d76b47f3496aecc",
     "tornado_http.py": "605d94fc79128fc489a05f1431e0ff6406401f4125f361a7210b868a13929204"
    },
    "id": "moonraker",
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 103412,
-   "version": "1.5.0"
+   "size": 103829,
+   "version": "1.6.0"
   },
   {
    "connector": "moonraker",

@@ -458,7 +458,13 @@ class _Request:
 class Shim:
     """One printer: Moonraker's server API for its component."""
 
-    error = ServerError
+    def error(self, msg: str, status_code: int = 400) -> Exception:
+        """On the printer, Moonraker's own error, so Moonraker answers
+        with its code and message (any other exception reads as an
+        Internal Server Error, the message lost); standalone, ours."""
+        if self.host is not None and hasattr(self.host, "error"):
+            return self.host.error(msg, status_code)
+        return ServerError(msg, status_code)
 
     def __init__(self, pid: str, client: MoonrakerClient, data_dir: str,
                  app_args: Optional[Dict[str, Any]] = None,
