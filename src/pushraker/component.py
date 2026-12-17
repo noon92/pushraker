@@ -3831,7 +3831,15 @@ class PushNotifications:
             moonraker = self.server.get_app_args().get("software_version")
         except Exception:
             moonraker = None
+        # Pushraker can reach the printer now (standalone: its connection;
+        # on the printer itself, always): a webhook's notification can say
+        # it's off
+        client = getattr(self.server, "client", None)
+        conn = getattr(client, "connected", None)
+        connected = True if self._on_printer or conn is None \
+            else bool(conn.is_set())
         out = {"name": self.name,
+               "connected": connected,
                # The printer's model as backups record it ("Creality Hi")
                "model": self.printer.model(self._hostname),
                "hostname": hostname or None, "ip": host or None,

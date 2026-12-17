@@ -178,6 +178,7 @@ Which notifications a printer can send, and which template values have data on i
 | `job.time.remaining.snapmaker` | ✅ | ❌ | ❌ |
 | `job.time.sliced` | ✅ | ✅ | ✅ |
 | `job.time.started` | ✅ | ✅ | ✅ |
+| `machine.connected` | ✅ | ✅ | ✅ |
 | `machine.hostname` | ✅ | ✅ | ✅ |
 | `machine.links.errors` | ✅ | ❌ | ❌ |
 | `machine.model` | ✅ | ✅ | ✅ |
