@@ -7198,6 +7198,37 @@ class PushNotifications:
             self._job_active = False
             self._pause_now = None
 
+    # An MMU plugin's last error, by plugin (mmu_error(status)): the one
+    # already there when Pushraker started isn't news
+    _mmu_err: Dict[str, Optional[str]] = {}
+
+    def _track_mmu_error(self, mod: Any) -> None:
+        name = str(getattr(mod, "MMU_TYPE", "") or getattr(mod, "__name__",
+                                                            ""))
+        try:
+            err = mod.mmu_error(self._status)
+        except Exception as e:
+            logging.debug("[pushraker] %s: mmu_error: %s", name, e)
+            return
+        key = err.get("key") if isinstance(err, dict) else None
+        if self._mmu_err is PushNotifications._mmu_err:
+            self._mmu_err = {}
+        if name not in self._mmu_err:
+            self._mmu_err[name] = key
+            return
+        if key == self._mmu_err[name]:
+            return
+        self._mmu_err[name] = key
+        if not key or "error" not in self.rows:
+            return
+        event = {"kind": str(err.get("kind") or name),
+                 "message": str(err.get("message") or ""),
+                 "code": str(err.get("code") or ""),
+                 "where": str(err.get("where") or ""), "mmu": name}
+        asyncio.ensure_future(self._send(
+            "error", self._title("error", kind=event["kind"]),
+            self._lines(event["message"]), event=event))
+
     async def _report_unseen(self, ps: Dict[str, Any],
                              ago: Optional[float]) -> None:
         state = str(ps.get("state"))
@@ -9120,6 +9151,10 @@ class PushNotifications:
                 self._track_runout(obj, data[obj]["filament_detected"])
         if ACE_OBJECT in data:
             self._track_ace()
+        for mod in getattr(self.printer, "mmu_mods", None) or []:
+            if getattr(mod, "OBJECT", None) in data and \
+                    callable(getattr(mod, "mmu_error", None)):
+                self._track_mmu_error(mod)
         if self.printer.afc and (self.printer.afc_mod.OBJECT in data or any(
                 o in data for o in self._afc_lanes)):
             self._track_afc()

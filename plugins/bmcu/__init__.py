@@ -16,7 +16,7 @@ Read only; nothing is sent to it."""
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 from pushraker import mmu
 
@@ -31,6 +31,25 @@ MMU_TYPE = "bmcu"
 # Its web panel (BMCU-Klipper's bmcu_panel, on the printer): the MMU
 # button in Buttons/links
 MMU_UI = [{"name": "BMCU", "port": 8291, "path": "/"}]
+
+
+def mmu_error(status: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """BMCU-Klipper's last error, for the Error notification: {key (the
+    same error, the same key), kind, message}; None without one. Seen in
+    the U1's recordings: "encoder failed", a serial disconnect (safety
+    hold), the BMCU restarting mid-route, an unload that didn't clear."""
+    e = (status.get(OBJECT) or {}).get("last_error")
+    if not isinstance(e, dict) or not e.get("code"):
+        return None
+    dev = str(e.get("device") or "")
+    ch = e.get("channel")
+    where = f"{dev} channel {ch + 1}" if dev and isinstance(ch, int) \
+        and ch >= 0 else dev or "BMCU"
+    details = str(e.get("details") or e.get("code"))
+    key = "|".join(str(e.get(k) or "") for k in
+                   ("code", "device", "channel", "phase", "details"))
+    return {"key": key, "kind": "BMCU", "code": str(e["code"]),
+            "where": where, "message": f"{where}: {details}"}
 
 
 def mmu_fields(objects: Sequence[str]) -> Dict[str, List[str]]:

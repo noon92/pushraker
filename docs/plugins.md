@@ -97,8 +97,9 @@ BMCUs run from Klipper by
 a Bambu Lab printer runs as an AMS: no plugin.
 Each BMCU's channels in notifications' texts (`mmu.bmcu.*`): material,
 colour, the tool each stands for (T4 and up on a Snapmaker U1), and
-whether it's loaded or empty. Basic support: no BMCU notifications of
-its own yet.
+whether it's loaded or empty. A new BMCU-Klipper error (a channel's
+encoder failing, the BMCU disconnecting or restarting, an unload that
+didn't clear) is sent as **Error**, once.
 
 ## Flashforge VDS
 
