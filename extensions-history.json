@@ -470,6 +470,79 @@
    "type": "hardware",
    "url": "https://github.com/jarczakpawel/BMCU-Klipper",
    "version": "1.1.3"
+  },
+  {
+   "commit": "a2137b9a2b87d01a5d08600f0732586b4baee554",
+   "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
+   "docs": "plugins.md#afc",
+   "files": {
+    "__init__.py": "6d5227a8fa45d8b38c2fa5edd2876e5a1d92f2ea3d581419b55b9546e8b8c5f2",
+    "plugin.json": "f6b8908bbb6f0799652d46c352a4c384d95c8728e03509f9f9965d254acdc471"
+   },
+   "id": "afc",
+   "kind": "plugin",
+   "made_for": "0.4.4.1",
+   "match": {
+    "objects_all": [
+     "AFC"
+    ]
+   },
+   "name": "Automated Filament Control (AFC Klipper Add-on)",
+   "rows": [
+    "filament_change",
+    "spool_switch"
+   ],
+   "size": 6255,
+   "type": "hardware",
+   "url": "https://github.com/AFCProject/AFC-Klipper-Add-On",
+   "version": "1.0.2"
+  },
+  {
+   "commit": "a2137b9a2b87d01a5d08600f0732586b4baee554",
+   "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
+   "docs": "plugins.md#bmcu-klipper",
+   "files": {
+    "__init__.py": "44408be524f3c02a6c42315dde97618d4b3d81a22f2c677eab9664467c8600da",
+    "plugin.json": "c03d882c62abecb466849a82ab87a93f5c55332d1844193d7cb293c0b7bbf6ac"
+   },
+   "id": "bmcu",
+   "kind": "plugin",
+   "made_for": "0.4.4.1",
+   "match": {
+    "objects_all": [
+     "bmcu"
+    ]
+   },
+   "name": "BMCU-Klipper",
+   "rows": [],
+   "size": 3140,
+   "type": "hardware",
+   "url": "https://github.com/jarczakpawel/BMCU-Klipper",
+   "version": "1.1.4"
+  },
+  {
+   "commit": "a2137b9a2b87d01a5d08600f0732586b4baee554",
+   "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
+   "docs": "plugins.md#happy-hare",
+   "files": {
+    "__init__.py": "5e12eedf3326fc1c2b81b65e997e74b02b0223e00b148017a937e7e29b871d79",
+    "plugin.json": "f9e43a0330e2f55b2fa7b9a7c3fd82e0696204b858c3151fee11451e68046dd7"
+   },
+   "id": "happy_hare",
+   "kind": "plugin",
+   "made_for": "0.4.4.1",
+   "match": {
+    "objects_all": [
+     "mmu",
+     "mmu_machine"
+    ]
+   },
+   "name": "Happy Hare",
+   "rows": [],
+   "size": 9550,
+   "type": "hardware",
+   "url": "https://github.com/moggieuk/Happy-Hare",
+   "version": "1.1.2"
   }
  ]
 }
