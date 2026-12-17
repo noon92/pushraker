@@ -202,7 +202,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.uptime` |  | `1 min 12 s` | In: `printer_on`. |
 | `event.version` |  | `0.5.1` | In: `pushraker_update`. |
 | `event.webhook` |  | `no` | In: `macro`. |
-| `event.what` |  | `Couldn't send 'Print started' to ntfy` | In: `pushraker_error`. |
+| `event.what` |  | `Couldn't send 'Print started' to ntfy` | In: `pushraker_error`, `pushraker_update`. |
 
 ## Toolheads (`extruders.*`, `printer.extruder*.*`)
 

@@ -70,6 +70,15 @@ ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 RAW_URL = ("https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
            "{folder}/{id}/{file}")
 TIMEOUT = 15.
+# A plugin updated without a new Pushraker: the newest catalogue (this
+# file, on GitHub), read by Check for updates and once a day. A plugin's
+# entry may name the oldest Pushraker it works with ("requires_pushraker")
+CATALOG_URL = ("https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
+               "src/pushraker/extensions.json")
+MAX_CATALOG = 2 * 1024 * 1024
+# In the install folder: the newest catalogue's plugins, the updates the
+# user took, the plugins whose automatic check is off, what was notified
+UPDATES_FILE = "_updates.json"
 # Ids that can't be an extension's (folders of the install folder)
 RESERVED = {"third_party"}
 # A third-party repository's files, unpacked, at most
@@ -117,6 +126,18 @@ def catalog_ref(path: str = CATALOG_FILE) -> str:
             return str(json.load(f).get("ref") or "")
     except (OSError, ValueError):
         return ""
+
+
+def _vkey(v: Any) -> Tuple[int, ...]:
+    """A version's numbers ("1.2.0", "0.5.0.dev3", "0.5.0+test2"), to
+    compare."""
+    return tuple(int(x) for x in re.findall(r"\d+", str(v).split("+")[0]
+                                            .split(".dev")[0])[:4])
+
+
+def newer(a: Any, b: Any) -> bool:
+    """Version a is newer than b."""
+    return _vkey(a) > _vkey(b)
 
 
 def load_catalog(path: str = CATALOG_FILE) -> Dict[str, Dict[str, Any]]:
@@ -204,6 +225,9 @@ class Registry:
         # urllib.request.urlopen, or a stand-in (the tests)
         self.opener = opener
         self.catalog = load_catalog() if catalog is None else catalog
+        # As this Pushraker came with (self.catalog: with the plugin
+        # updates the user took since, _adopt)
+        self.bundled = dict(self.catalog)
         self.version = version
         self.ref = catalog_ref() if catalog is None else ""
         self._modules: Dict[str, ModuleType] = {}
@@ -223,6 +247,7 @@ class Registry:
     def configure(self, install_dir: str) -> None:
         if install_dir != self.install_dir:
             self.install_dir = install_dir
+        self._adopt()
         lib = self.pylib()
         if lib and lib not in sys.path:
             sys.path.append(lib)
@@ -420,7 +445,9 @@ class Registry:
         got: Dict[str, bytes] = {}
         for name, digest in sorted((entry.get("files") or {}).items()):
             data = None
-            for ref in refs(self.version, self.ref):
+            # An update the user took: where the newest catalogue is
+            for ref in ([self.ref or "main"] if entry.get("adopted")
+                        else refs(self.version, self.ref)):
                 url = RAW_URL.format(ref=ref, folder=folder, id=ext_id,
                                      file=name)
                 lines.append(f"Downloading {url}")
@@ -681,6 +708,162 @@ class Registry:
                 installed.append(ext_id)
             return installed
 
+    # -- plugin updates (without a new Pushraker) --
+
+    def _state(self) -> Dict[str, Any]:
+        try:
+            with open(os.path.join(self.install_dir or "", UPDATES_FILE),
+                      encoding="utf-8") as f:
+                st = json.load(f)
+            return st if isinstance(st, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _save_state(self, st: Dict[str, Any]) -> None:
+        if not self.install_dir:
+            return
+        os.makedirs(self.install_dir, exist_ok=True)
+        path = os.path.join(self.install_dir, UPDATES_FILE)
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(st, f)
+        os.replace(path + ".tmp", path)
+
+    def compatible(self, entry: Dict[str, Any]) -> bool:
+        """This Pushraker is new enough for a plugin's entry."""
+        need = str(entry.get("requires_pushraker") or "")
+        try:
+            return not need or not newer(need, self.version)
+        except ValueError:
+            return False
+
+    def _adopt(self) -> None:
+        """self.catalog: as bundled, with each plugin update the user took
+        that's still newer than this Pushraker's own copy."""
+        took = self._state().get("adopted") or {}
+        for ext_id, entry in self.bundled.items():
+            new = took.get(ext_id)
+            try:
+                use = isinstance(new, dict) and new.get("kind") == "plugin" \
+                    and entry.get("kind") == "plugin" \
+                    and newer(new.get("version"), entry.get("version")) \
+                    and self.compatible(new)
+            except ValueError:
+                use = False
+            self.catalog[ext_id] = dict(new, adopted=True) if use else entry
+
+    def updates(self) -> List[Dict[str, Any]]:
+        """Installed plugins with a newer version in the newest catalogue
+        read: {id, name, current, latest, requires, ok (this Pushraker is
+        new enough)}."""
+        latest = self._state().get("latest") or {}
+        out = []
+        for ext_id, entry in self.catalog.items():
+            new = latest.get(ext_id)
+            if entry.get("kind") != "plugin" or not isinstance(new, dict) \
+                    or not self.installed(ext_id):
+                continue
+            try:
+                if not newer(new.get("version"), entry.get("version")):
+                    continue
+            except ValueError:
+                continue
+            out.append({"id": ext_id, "name": entry.get("name") or ext_id,
+                        "current": str(entry.get("version") or ""),
+                        "latest": str(new.get("version") or ""),
+                        "requires": str(new.get("requires_pushraker") or ""),
+                        "ok": self.compatible(new)})
+        return out
+
+    def checked(self) -> float:
+        """When the newest catalogue was last read (0: never)."""
+        try:
+            return float(self._state().get("checked") or 0)
+        except (TypeError, ValueError):
+            return 0.
+
+    def check_updates(self) -> List[Dict[str, Any]]:
+        """Read the newest catalogue (blocking, network), keep its plugins,
+        and say what's newer (updates())."""
+        url = CATALOG_URL.format(ref=self.ref or "main")
+        try:
+            with (self.opener or urllib.request.urlopen)(
+                    url, timeout=TIMEOUT) as r:
+                raw = r.read(MAX_CATALOG + 1)
+        except Exception as e:
+            raise RuntimeError(f"Couldn't check: {e}") from None
+        if len(raw) > MAX_CATALOG:
+            raise RuntimeError("Couldn't check: the list is too large")
+        try:
+            data = json.loads(raw.decode("utf-8"))
+            found = {e["id"]: e for e in data.get("extensions") or []
+                     if isinstance(e, dict) and e.get("kind") == "plugin"
+                     and ID_RE.match(str(e.get("id")))
+                     and e["id"] in self.bundled}
+        except (ValueError, KeyError, AttributeError):
+            raise RuntimeError("Couldn't check: the list can't be read") \
+                from None
+        with self._lock:
+            st = self._state()
+            st["latest"] = found
+            st["checked"] = time.time()
+            self._save_state(st)
+        return self.updates()
+
+    def update(self, ext_id: str, log_lines: Optional[List[str]] = None
+               ) -> None:
+        """An installed plugin to the newest catalogue's version: its files
+        downloaded and checked against that catalogue's checksums. A
+        failure leaves the version that was there. Blocking."""
+        new = (self._state().get("latest") or {}).get(ext_id)
+        old = self.catalog.get(ext_id)
+        if not isinstance(new, dict) or not old or \
+                old.get("kind") != "plugin":
+            raise RuntimeError(f"No update for {ext_id}")
+        if not newer(new.get("version"), old.get("version")):
+            raise RuntimeError(f"{old.get('name', ext_id)} is up to date")
+        if not self.compatible(new):
+            raise RuntimeError(
+                f"{new.get('name', ext_id)} {new.get('version')} needs "
+                f"Pushraker {new.get('requires_pushraker')} or newer")
+        with self._lock:
+            self.catalog[ext_id] = dict(new, adopted=True)
+            try:
+                self._install(ext_id, log_lines)
+            except Exception:
+                self.catalog[ext_id] = old
+                raise
+            st = self._state()
+            st.setdefault("adopted", {})[ext_id] = new
+            self._save_state(st)
+
+    def auto(self, ext_id: str) -> bool:
+        """A plugin's own "Automatically check for updates" (on unless
+        turned off)."""
+        return ext_id not in (self._state().get("auto_off") or [])
+
+    def set_auto(self, ext_id: str, on: bool) -> None:
+        with self._lock:
+            st = self._state()
+            off = [i for i in st.get("auto_off") or [] if i != ext_id]
+            if not on:
+                off.append(ext_id)
+            st["auto_off"] = off
+            self._save_state(st)
+
+    def unnotified(self) -> List[Dict[str, Any]]:
+        """Updates not notified yet, of plugins whose automatic check is
+        on: marked notified here (one notification for each update)."""
+        with self._lock:
+            st = self._state()
+            told = st.setdefault("notified", {})
+            out = [u for u in self.updates()
+                   if self.auto(u["id"]) and told.get(u["id"]) != u["latest"]]
+            for u in out:
+                told[u["id"]] = u["latest"]
+            if out:
+                self._save_state(st)
+        return out
+
     def remove(self, ext_id: str) -> None:
         if ext_id in RESERVED:
             return
@@ -795,6 +978,7 @@ class Registry:
                 "name": man.get("name") or ext_id,
                 # A plugin: "hardware" (MMUs, dryers) or "software"
                 "type": str(man.get("type") or ""),
+                "version": str(man.get("version") or ""),
                 "description": man.get("description") or "",
                 "url": man.get("url") or "",
                 "rows": list(man.get("rows") or []),

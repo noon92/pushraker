@@ -2,10 +2,10 @@
   "id": "helixscreen",
   "name": "HelixScreen",
   "type": "software",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Pushraker's settings on the printer's screen, for printers with HelixScreen.",
   "match": {},
   "url": "https://github.com/prestonbrown/helixscreen",
-  "installed_note": "In printer settings, click Add to HelixScreen",
+  "installed_note": "Tick a printer in ⚙️ (standalone), or in the printer's settings click Add to HelixScreen",
   "docs": "plugins.md#helixscreen"
 }

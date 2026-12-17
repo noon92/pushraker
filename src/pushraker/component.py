@@ -263,7 +263,7 @@ TITLES = {
     "pushraker_error": "⚠️ {name} Pushraker error",
     "klipper_restart": "🔄 {name} firmware restarted",
     "updates": "⬆️ {name} software updates",
-    "pushraker_update": "⬆️ Pushraker {version} available",
+    "pushraker_update": "⬆️ {what} {version} available",
     "bed_cooled": "🛏️ {name} bed cooled to {limit} °C",
     "filament_loaded": "🧵 {name} filament loaded",
     "mmu_change_started": "🔀 {name} filament change {frm} → {to}",
@@ -2794,15 +2794,23 @@ class PushNotifications:
                 if folder else False
             # The marker: "pushraker <version> [<agent>]" (no agent: the
             # printer's own, from before standalone could add it)
+            # then the screen plugin's version (none: from before 0.5)
             words = (mark or "").split()
             by = words[2] if len(words) > 2 else "pushraker"
             mine = mark is not None and by == me
+            on_printer = words[3] if len(words) > 3 else ""
+            now = str((extensions.REGISTRY.manifest("helixscreen") or {})
+                      .get("version") or "")
             return {"helixscreen": have, "added": mine,
                     "other": mark is not None and not mine,
                     "other_is_printers": mark is not None and not mine
                     and by == "pushraker",
                     "by_hand": here and mark is None,
-                    "current": mine and words[1:2] == [__version__]}
+                    # The version on the printer's screen ("": unknown)
+                    # and whether it's the plugin's version here
+                    "version": on_printer if mine else "",
+                    "current": mine and (on_printer == now if on_printer
+                                         else words[1:2] == [__version__])}
         if web_request.get_action() == "GET":
             return await state()
         action = str(web_request.get_args().get("action") or "")
@@ -2829,9 +2837,11 @@ class PushNotifications:
             for rel, data in data_files.items():
                 folder, _, name = (mod.TARGET + "/" + rel).rpartition("/")
                 await client.upload("config", name, data, folder)
+            ver = str((reg.manifest("helixscreen") or {}).get("version")
+                      or "")
             await client.upload("config", mod.MARKER,
-                                f"pushraker {__version__} {me}\n".encode(),
-                                mod.TARGET)
+                                f"pushraker {__version__} {me} {ver}\n"
+                                .encode(), mod.TARGET)
             self.on_added("helixscreen", True)
         elif action == "remove":
             if not st["added"]:
@@ -5025,7 +5035,8 @@ class PushNotifications:
             return {"what": "Couldn't send 'Print started' to ntfy",
                     "cause": "connection refused", "count": 3}
         if key == "pushraker_update":
-            return {"version": "0.5.1", "current": "0.5.0",
+            return {"what": "Pushraker", "version": "0.5.1",
+                    "current": "0.5.0",
                     "date": "2026-12-20", "security": False,
                     "how": "Update: Pushraker › About › Update."}
         if key == "updates":
@@ -5320,6 +5331,10 @@ class PushNotifications:
                     raise RuntimeError("Not while printing")
                 if action == "install":
                     await low(reg.install, ext_id, log)
+                elif action == "check":
+                    await low(reg.check_updates)
+                elif action == "update":
+                    await low(reg.update, ext_id, log)
                 elif action == "remove":
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():
@@ -5348,6 +5363,8 @@ class PushNotifications:
                                                "generic")},
                 "known": bool(objs),
                 "extensions": reg.overview(objs, self._on_printer),
+                # Plugin updates: what's newer, and when that was read
+                "updates": reg.updates(), "checked": reg.checked(),
                 "log": log, "error": error,
                 "restart": bool(action) and not error and not applied}
 
@@ -9928,6 +9945,11 @@ class PushNotifications:
                     await self.pushraker_update(await selfupdate.check())
                 except Exception as e:
                     logging.info("[pushraker] update check: %s", e)
+                try:
+                    if not self._busy():
+                        await self.plugin_updates_check()
+                except Exception as e:
+                    logging.info("[pushraker] plugin update check: %s", e)
             await asyncio.sleep(selfupdate.AUTO_EVERY)
 
     async def pushraker_update(self, info: Dict[str, Any]) -> bool:
@@ -9940,14 +9962,15 @@ class PushNotifications:
                 "pushraker_update" not in self.rows:
             return False
         how = selfupdate.method()
-        event = {"version": new, "current": __version__.split("+")[0],
+        event = {"what": "Pushraker", "version": new,
+                 "current": __version__.split("+")[0],
                  "date": str(info.get("date") or ""),
                  "security": bool(info.get("security")),
                  "how": selfupdate.HOW.get(how, "")}
         selfupdate.mark_notified(new)
         return await self._send(
             "pushraker_update",
-            self._title("pushraker_update", version=new),
+            self._title("pushraker_update", what="Pushraker", version=new),
             self._lines(
                 f"Pushraker {new}"
                 + (f" ({event['date']})" if event["date"] else "")
@@ -9955,6 +9978,36 @@ class PushNotifications:
                 "This is a security update." if event["security"] else "",
                 event["how"]),
             event=event)
+
+    async def plugin_update(self, u: Dict[str, Any]) -> bool:
+        """Pushraker updates, for a plugin (extensions.Registry.updates's
+        entry): once for each update (the registry keeps which). True
+        when it went out."""
+        if "pushraker_update" not in self.rows:
+            return False
+        how = "Update: Pushraker › Plugins › Update." if u.get("ok") else \
+            f"It needs Pushraker {u.get('requires')} or newer."
+        event = {"what": str(u["name"]), "version": str(u["latest"]),
+                 "current": str(u["current"]), "date": "",
+                 "security": False, "how": how}
+        return await self._send(
+            "pushraker_update",
+            self._title("pushraker_update", what=event["what"],
+                        version=event["version"]),
+            self._lines(f"{event['what']} {event['version']} is available. "
+                        f"You have {event['current']}.", how),
+            event=event)
+
+    async def plugin_updates_check(self) -> None:
+        """The daily check, for plugins (on a printer; standalone, the
+        host): read the newest list, notify each new update once."""
+        reg = extensions.REGISTRY
+        if not any(reg.auto(i) and reg.installed(i)
+                   for i in reg.plugin_ids()):
+            return
+        await self.eventloop.run_in_thread(reg.check_updates)
+        for u in reg.unnotified():
+            await self.plugin_update(u)
 
     async def _ep_updates_check(self, web_request: Any) -> Dict[str, Any]:
         """Check now (the Software updates row on the page): look for
