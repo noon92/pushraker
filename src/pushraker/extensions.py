@@ -489,6 +489,23 @@ class Registry:
                 lines.append("Checksum doesn't match this version; "
                              "trying the next place")
             if data is None:
+                # Last: where the version history says this version is (a
+                # test build's own version, or one no tag has)
+                commit = self._commit_of(ext_id, entry)
+                if commit:
+                    url = RAW_URL.format(ref=commit, folder=folder,
+                                         id=ext_id, file=name)
+                    lines.append(f"Downloading {url}")
+                    try:
+                        with (self.opener or urllib.request.urlopen)(
+                                url, timeout=TIMEOUT) as r:
+                            body = r.read(int(entry.get("size") or 0) * 2
+                                          + 65536)
+                        if hashlib.sha256(body).hexdigest() == digest:
+                            data = body
+                    except Exception:
+                        pass
+            if data is None:
                 raise RuntimeError(f"{ext_id}/{name}: no copy matching "
                                    f"Pushraker {self.version}'s checksum")
             got[name] = data
@@ -884,6 +901,20 @@ class Registry:
             (st.get("held") or {}).pop(ext_id, None)
             self._save_state(st)
 
+    def _commit_of(self, ext_id: str, entry: Dict[str, Any]) -> str:
+        """The commit the version history has for this version of ext_id
+        with these files ("" when it can't be read)."""
+        if entry.get("commit"):
+            return ""
+        try:
+            for v in self._history():
+                if v["id"] == ext_id and v.get("files") == entry.get(
+                        "files"):
+                    return str(v["commit"])
+        except Exception:
+            pass
+        return ""
+
     def _history(self) -> List[Dict[str, Any]]:
         url = HISTORY_URL.format(ref=self.ref or "main")
         try:
@@ -958,6 +989,17 @@ class Registry:
                 raise RuntimeError(f"{ext_id} isn't held at a version")
             was = self.catalog.get(ext_id)
             st["held"].pop(ext_id)
+            # The newest known: an update read by Check for updates, when
+            # it's newer than Pushraker's own and this Pushraker can use it
+            new = (st.get("latest") or {}).get(ext_id)
+            own = self.bundled.get(ext_id) or {}
+            try:
+                take = self.updatable(new) and self.compatible(new) and \
+                    newer(new.get("version"), own.get("version"))
+            except ValueError:
+                take = False
+            if take:
+                st.setdefault("adopted", {})[ext_id] = new
             self._save_state(st)
             self._adopt()
             try:

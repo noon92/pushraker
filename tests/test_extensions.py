@@ -737,6 +737,9 @@ def run_tests():
         check("...held: the newer one shown, never notified",
               [(x["id"], x["held"]) for x in u] == [("afc", True)]
               and reg.unnotified() == [], u)
+        st = reg._state()
+        st["latest"] = {}
+        reg._save_state(st)
         again = ex.Registry(None, dev=False, opener=gh,
                             catalog=copy.deepcopy(cat), version="0.6.0")
         again.configure(os.path.join(tmp, "ext"))
@@ -755,6 +758,33 @@ def run_tests():
               reg.catalog["afc"]["version"] == cat["afc"]["version"]
               and not reg.catalog["afc"].get("held")
               and reg.installed("afc"))
+        # Pushraker's own version found nowhere but at its commit (a test
+        # build's): the version history says where
+        own = {k: v for k, v in old.items() if k not in ("commit", "made_for")}
+        reg2 = ex.Registry(os.path.join(tmp, "ext2"), dev=False, opener=gh,
+                           catalog=dict(copy.deepcopy(cat), afc=own),
+                           version="0.4.4.1")
+        reg2.install("afc")
+        check("a version no tag has: downloaded from its commit in the "
+              "version history", reg2.installed("afc"))
+        # Back to the newest after an update: the update, not Pushraker's
+        # own older copy
+        new_files = dict(files)
+        new_files["__init__.py"] = files["__init__.py"] + b"\n# newest\n"
+        newest = dict(copy.deepcopy(cat["afc"]), version="9.5.0",
+                      files={n: hashlib.sha256(d).hexdigest()
+                             for n, d in new_files.items()})
+        for n, d in new_files.items():
+            served[("main", "plugins", "afc", n)] = d
+        st = reg._state()
+        st["latest"] = {"afc": newest}
+        reg._save_state(st)
+        reg.update("afc")
+        reg.install_version("afc", "0.9.0")
+        reg.release("afc")
+        check("...Back to the newest after an update: the update again",
+              reg.catalog["afc"]["version"] == "9.5.0"
+              and reg.installed("afc"), reg.catalog["afc"]["version"])
         # Someone else's AFC
         zbuf = io.BytesIO()
         with zipfile.ZipFile(zbuf, "w") as z:
@@ -769,8 +799,7 @@ def run_tests():
             asked = e.name
         check("someone else's version of ours: asked first, nothing "
               "changed", asked and not reg.custom("afc")
-              and reg.catalog["afc"]["version"] == cat["afc"]["version"],
-              asked)
+              and reg.catalog["afc"]["version"] == "9.5.0", asked)
         reg.install_upload(zbuf.getvalue(), "afc-fork.zip", replace=True)
         check("...with consent: used in place of ours, never updated",
               reg.custom("afc") and reg.manifest("afc")["name"]

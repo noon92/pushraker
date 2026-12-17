@@ -1669,16 +1669,24 @@ class Host:
         ups = {u["id"]: u for u in reg.updates()}
         out = []
         for ext_id, man in reg.catalog.items():
-            if man.get("kind") != "harness" or not reg.updatable(man):
+            # What's here only (installed with its printer): not a store
+            if man.get("kind") != "harness" or not reg.updatable(man) \
+                    or not reg.installed(ext_id):
                 continue
-            here = reg.installed(ext_id)
+            here = True
             out.append({"id": ext_id, "name": man.get("name") or ext_id,
                         "installed": here,
                         "custom": reg.custom(ext_id),
                         "held": bool(man.get("held")),
                         "version": str(man.get("version") or ""),
                         "update": ups.get(ext_id) if here else None,
-                        "experimental": bool(man.get("experimental")),
+                        # Its printers, as the add-printer list names
+                        # them (firmware in brackets), experimental marked
+                        "models": [m for m in man.get("models") or []
+                                   if m not in (man.get("experimental")
+                                                or [])],
+                        "experimental": list(man.get("experimental")
+                                             or []),
                         "in_use": sorted(
                             p.display_name() for p in self.printers.values()
                             if p.harness() == ext_id)})
