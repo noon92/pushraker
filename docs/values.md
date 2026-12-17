@@ -312,6 +312,7 @@ pushraker's settings, and what each notification sent since pushraker started.
 
 | Value | Kind | Example | About |
 |---|---|---|---|
+| `machine.connected` |  |  |  |
 | `machine.hostname` |  |  |  |
 | `machine.links.errors` |  |  |  |
 | `machine.model` |  |  |  |
