@@ -415,6 +415,61 @@
    "type": "software",
    "url": "https://github.com/prestonbrown/helixscreen",
    "version": "1.0.4"
+  },
+  {
+   "commit": "f40747aed2560a61dc03917bc65470f2b78a0e5e",
+   "connector": "moonraker",
+   "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
+   "files": {
+    "__init__.py": "994ff33ab260f380a909239d5c7da7a031777cf5c1e7e660988ecf0d92dc42b7",
+    "harness.json": "228e417329dfdba040806d6fff10c23eb35cb65c3b1f66b54e1c4ba1496ec262"
+   },
+   "id": "creality",
+   "kind": "harness",
+   "made_for": "0.4.4.1",
+   "maker": "Creality",
+   "match": {
+    "objects_any": [
+     "box",
+     "filament_rack"
+    ]
+   },
+   "models": [
+    "Creality Hi"
+   ],
+   "name": "Creality Hi",
+   "rows": [],
+   "size": 30774,
+   "standalone_requires": [
+    {
+     "import": "aiortc",
+     "pip": "aiortc>=1.6"
+    }
+   ],
+   "version": "1.0.2"
+  },
+  {
+   "commit": "f40747aed2560a61dc03917bc65470f2b78a0e5e",
+   "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
+   "docs": "plugins.md#bmcu-klipper",
+   "files": {
+    "__init__.py": "72644352476c67d04b6f3674a962c58fce7d3e137507ccdc6aaec1911c424773",
+    "plugin.json": "acb142ed6b5d23912e25061e9f7ca3ddf42c2e743bfec036aa87edddc4136c15"
+   },
+   "id": "bmcu",
+   "kind": "plugin",
+   "made_for": "0.4.4.1",
+   "match": {
+    "objects_all": [
+     "bmcu"
+    ]
+   },
+   "name": "BMCU-Klipper",
+   "rows": [],
+   "size": 3080,
+   "type": "hardware",
+   "url": "https://github.com/jarczakpawel/BMCU-Klipper",
+   "version": "1.1.3"
   }
  ]
 }
