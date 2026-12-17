@@ -62,3 +62,4 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
                  if isinstance(ch, dict)]
         out.append(mmu.unit(MMU_TYPE, name, name, "BMCU", slots))
     return out
+# 1.1.3: no change in behaviour (a test of updating and going back)
