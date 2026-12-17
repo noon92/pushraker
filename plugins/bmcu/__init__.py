@@ -21,7 +21,12 @@ from typing import Any, Dict, List, Sequence
 from pushraker import mmu
 
 OBJECT = "bmcu"
-FIELDS = ["devices", "loaded_tool", "active_tool", "last_error"]
+FIELDS = ["devices", "loaded_tool", "loaded_tools", "active_tool",
+          "last_error"]
+# A channel's own state (BMCU-Klipper 1.1.2): loaded and active are fed
+# into the toolhead; fault and uncertain aren't known to be usable
+STATES = {"loaded": "loaded", "active": "loaded", "ready": "ready",
+          "empty": "empty", "fault": "unknown", "uncertain": "unknown"}
 MMU_TYPE = "bmcu"
 # Its web panel (BMCU-Klipper's bmcu_panel, on the printer): the MMU
 # button in Buttons/links
@@ -32,10 +37,17 @@ def mmu_fields(objects: Sequence[str]) -> Dict[str, List[str]]:
     return {OBJECT: list(FIELDS)} if OBJECT in objects else {}
 
 
-def _slot(unit_name: str, ch: Dict[str, Any]) -> Dict[str, Any]:
-    loaded = bool(ch.get("loaded"))
-    state = "loaded" if loaded else "ready" if ch.get("present") \
-        else "empty" if ch.get("present") is False else "unknown"
+def _slot(unit_name: str, ch: Dict[str, Any],
+          fed: bool = False) -> Dict[str, Any]:
+    """fed: loaded_tools names this channel ("bmcu0:2"), the surest sign
+    it's fed into the toolhead (a channel's own loaded flag can lag)."""
+    state = STATES.get(str(ch.get("state") or "").lower())
+    if fed or ch.get("loaded"):
+        state = "loaded"
+    elif state is None:
+        state = "ready" if ch.get("present") else "empty" \
+            if ch.get("present") is False else "unknown"
+    loaded = state == "loaded"
     tool = ch.get("virtual_tool")
     try:
         number = int(ch.get("channel")) + 1
@@ -58,9 +70,11 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
         if not isinstance(dev, dict):
             continue
         name = str(dev.get("name") or f"bmcu{i}")
-        slots = [_slot(name, ch) for ch in dev.get("channels") or []
+        fed = set(str(k) for k in (st.get("loaded_tools") or {}))
+        slots = [_slot(name, ch, f"{name}:{ch.get('channel')}" in fed)
+                 for ch in dev.get("channels") or []
                  if isinstance(ch, dict)]
         out.append(mmu.unit(MMU_TYPE, name, name, "BMCU", slots,
                             word="channel"))
     return out
-# 1.1.3: no change in behaviour (a test of updating and going back)
+
