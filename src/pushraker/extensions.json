@@ -417,7 +417,7 @@
    "docs": "plugins.md#helixscreen",
    "files": {
     "__init__.py": "54914f58e2b00c06ddaaccb7022c977a3b2ac55c167a641f48e98d3762fb5646",
-    "plugin.json": "6467279a81b426e76a873600bb551dc08b60e56e10ebbae9ba0172fcfa13603a",
+    "plugin.json": "dfdecd2b014d49817ff2f56eda12f350ef3a1086e8a70ab5884c8d00457cc3b8",
     "screen/main.lua": "481f6fa6c64fd148168faaaf5eccbd6fa15d64a9cc358e817a806ac05b4d02be",
     "screen/manifest.json": "12b5f2799a64b46854b703839f82e1d84c07bb45bcaf2557de5c2a0c44e60e17",
     "screen/ui/pushraker__choose.xml": "3a35e966044a466b26b03fe997f0e23e759dab299f9d17d780b02ec284437a13",
@@ -425,15 +425,15 @@
     "screen/ui/pushraker__tile.xml": "9a5efda24a5550502e61b8d1f440b0ea2273c37e3fa7a510dc3b8cc1392e99ed"
    },
    "id": "helixscreen",
-   "installed_note": "In printer settings, click Add to HelixScreen",
+   "installed_note": "Tick a printer in \u2699\ufe0f (standalone), or in the printer's settings click Add to HelixScreen",
    "kind": "plugin",
    "match": {},
    "name": "HelixScreen",
    "rows": [],
-   "size": 23957,
+   "size": 24004,
    "type": "software",
    "url": "https://github.com/prestonbrown/helixscreen",
-   "version": "1.0.2"
+   "version": "1.0.3"
   }
  ],
  "ref": "architecture"
