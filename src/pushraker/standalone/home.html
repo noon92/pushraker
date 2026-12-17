@@ -1444,9 +1444,17 @@ async function pxGear(x) {
             const ver = screen ? p.version : x.version;
             const row = document.createElement('div');
             row.className = 'px-gear-row';
-            const label = `<span>${esc(p.name)}${here ? (ver ? ` <small>(${esc(ver)})</small>` : '') : p.fits ? '' : ` <small>(${screen ? 'no HelixScreen' : 'not detected'})</small>`}</span>`;
+            const label = screen ? `<span>${esc(p.name)}</span>`
+                : `<span>${esc(p.name)}${here ? (ver ? ` <small>(${esc(ver)})</small>` : '') : p.fits ? '' : ' <small>(not detected)</small>'}</span>`;
             const waiting = inst.has(p.id) ? (here ? 'Updated when you save' : 'Installed when you save') : unin.has(p.id) ? 'Uninstalled when you save' : '';
-            row.innerHTML = label + `<span class="px-st ${waiting ? '' : here ? (p.behind ? 'up' : 'ok') : ''}">${esc(waiting || (here ? (p.behind ? 'Update available' : 'Installed') : 'Not installed'))}</span>`;
+            // HelixScreen: whether the printer has HelixScreen, then
+            // whether Pushraker's plugin is on it
+            const what = waiting || (screen
+                ? (!p.fits ? 'HelixScreen not detected'
+                    : here ? `HelixScreen found · plugin ${p.behind ? 'update available' : 'installed'}${ver ? ' (' + ver + ')' : ''}`
+                    : 'HelixScreen found · plugin not installed')
+                : here ? (p.behind ? 'Update available' : 'Installed') : 'Not installed');
+            row.innerHTML = label + `<span class="px-st ${waiting ? '' : here ? (p.behind ? 'up' : 'ok') : ''}">${esc(what)}</span>`;
             const btns = document.createElement('span');
             btns.className = 'px-gear-btns';
             const b = (text, cls, fn) => { const e = document.createElement('button'); e.type = 'button'; e.className = 'btn ' + cls; e.textContent = text; e.onclick = () => { fn(); draw(); }; btns.append(e); };
