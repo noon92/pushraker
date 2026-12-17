@@ -9,6 +9,14 @@ notifications** row: its checkboxes, priority and templates.
 In a template, `event.source` says who sent it: `gcode`, or the incoming
 webhook's name.
 
+A webhook's notification goes out even when the printer is off or
+unreachable (standalone). `machine.connected` says whether Pushraker can
+reach it; to say so in the message:
+
+```
+{{ event.message }}{% if not machine.connected %} (printer offline){% endif %}
+```
+
 ## From G-code and macros
 
 Klipper printers only. Bambu Lab printers have no console Pushraker can
