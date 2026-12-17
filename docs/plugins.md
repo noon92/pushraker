@@ -10,18 +10,21 @@ Plugins add support for hardware (MMUs, dryers) or software
 - Nothing is installed unless you choose it.
 - **Settings** beside an installed plugin (standalone): its printers,
   each with **Install**, or **Uninstall** (and **Update** when that
-  printer's copy is older); it takes effect at Save & Apply. The button glows after the plugin is installed. **Remove**
-  is in there too. A printer where the
-  plugin's hardware or software isn't detected starts unticked; you can
-  still try.
+  printer's copy is older); it takes effect at Save & Apply. The button
+  glows after the plugin is installed. **Remove** is in there too. A
+  printer where the plugin's hardware or software isn't detected says so,
+  with Install; you can still try.
+- Plugins and harnesses can't be installed, updated or removed while a
+  printer that uses them is printing.
 
 ## Updates
 
-A plugin can be updated without updating Pushraker.
+A plugin or harness can be updated without updating Pushraker.
 
 - **Check for updates**, at the top, looks now. Pushraker also looks
-  once a day, when **Check for updates automatically** is on in
-  **Pushraker › General**. Each plugin's Settings has its own switch.
+  once a day (not during a print), when **Check for updates
+  automatically** is on in **Pushraker › General**. Each plugin's
+  Settings has its own switch.
 - **Update available: 1.2.0** beside a plugin: press **Update**, then
   Save & Apply. An update that needs a newer Pushraker says so instead.
 - **Pushraker updates** notifies you once for each plugin update.
@@ -37,7 +40,8 @@ To go back to an earlier version (a newer one has a bug, say):
 Save & Apply.
 
 - It's kept at that version ("Held") until you choose **Back to the
-  newest**, even when Pushraker is updated. No update notifications for
+  newest** (or the newest version in the list), even when Pushraker is
+  updated. Removing it forgets the choice. No update notifications for
   it meanwhile.
 - A version that needs a newer Pushraker can't be chosen. One released with
   an older Pushraker says so; it may not work with yours.
