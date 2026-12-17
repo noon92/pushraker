@@ -92,15 +92,16 @@ def mmu_units(status, objects):
     st = status.get("my_mmu") or {}
     slots = [mmu.slot("My MMU", i + 1, status=s.get("state", "unknown"),
                       material=s.get("material"), color=s.get("color"),
-                      active=(i == st.get("current")))
+                      active=(i == st.get("current")), word="bay")
              for i, s in enumerate(st.get("slots") or [])]
-    return [{"type": MMU_TYPE, "id": "0", "name": "My MMU",
-             "model": "", "slot_count": len(slots),
-             "active_slot": st.get("current"), "slots": slots}]
+    return [mmu.unit(MMU_TYPE, "0", "My MMU", "", slots, word="bay")]
 ```
 
 A slot's status is `loaded`, `ready`, `empty` or `unknown`. Name units
 and slots the way the MMU names them, never by their place in a list.
+`word` is what the MMU itself calls a slot ("channel", "lane", "gate";
+"slot" if left out), so notifications say "My MMU bay 2"; `shown=` gives
+the number as the MMU shows it when it isn't the slot's number.
 The full shape: `src/pushraker/mmu.py`.
 
 ## Testing
