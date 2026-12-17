@@ -141,7 +141,10 @@
     .px-gear-btns .btn { padding: 5px 10px; font-size: 13px; }
     .px-hx-models { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
     .px-gear-list small { color: var(--muted); }
-    .px-st { font-size: 12px; color: var(--muted); text-align: right; }
+    .px-st { font-size: 12px; line-height: 1.25; color: var(--muted); text-align: right; white-space: pre-line; }
+    /* Many printers: the list scrolls, the box stays within the screen */
+    .px-gear-list { max-height: 50vh; overflow-y: auto; }
+    .pr-discard .pr-modal-box { max-height: 90vh; overflow-y: auto; }
     .px-st.ok { color: var(--success); }
     .px-st.up { color: var(--warning); }
     .px-gear-acts { display: flex; gap: 8px; margin-top: 12px; }

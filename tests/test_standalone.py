@@ -1540,6 +1540,23 @@ async def test_plugin_printers():
             check("About: Pushraker's memory now and its storage",
                   (res["memory"] or 0) > 0 and res["storage"] > 0
                   and set(res) == {"memory", "storage"}, res)
+            # A plugin just installed: on no printer until the user picks
+            import base64, io as _io, zipfile as _zf
+            zb = _io.BytesIO()
+            with _zf.ZipFile(zb, "w") as z:
+                z.writestr("hello_t/plugin.json", json.dumps(
+                    {"id": "hello_t", "name": "Hello", "version": "0.1.0",
+                     "match": {"objects_any": ["print_stats"]}}))
+                z.writestr("hello_t/__init__.py", "")
+            r = await client.post("/api/plugins", json={
+                "action": "upload", "name": "h.zip",
+                "data": base64.b64encode(zb.getvalue()).decode()})
+            jh = await r.json()
+            check("a new plugin: installed, on no printer yet",
+                  not jh["error"] and all(
+                      "hello_t" in (host.conf["plugins_off"].get(i) or [])
+                      for i in (ida, idb)), (jh["error"],
+                                              host.conf["plugins_off"]))
             hx = next(x for x in j["plugins"] if x["id"] == "helixscreen")
             check("...HelixScreen: no printer without a screen fits it",
                   hx["printers"] and not any(p["fits"]
@@ -1566,7 +1583,7 @@ async def test_plugin_printers():
             j3 = await r.json()
             check("...never installed where its hardware isn't seen",
                   "hardware not detected" in (j3["error"] or "")
-                  and host.conf["plugins_off"] == {ida: ["bmcu"]},
+                  and "bmcu" in host.conf["plugins_off"][ida],
                   j3["error"])
             a.printer.objects = list(a.printer.objects) + ["bmcu"]
             r = await client.post("/api/plugins", json={
@@ -1575,8 +1592,9 @@ async def test_plugin_printers():
             check("...installed where it is, and the console says so",
                   any("installed on Alpha" in l for l in j4["lines"]),
                   j4["lines"])
-            check("...all back on", "plugins_off" not in host.conf
-                  or not host.conf["plugins_off"], host.conf.get("plugins_off"))
+            check("...all back on", not any(
+                "bmcu" in v for v in (host.conf.get("plugins_off") or {})
+                .values()), host.conf.get("plugins_off"))
         finally:
             await client.close()
     await ma.close()
