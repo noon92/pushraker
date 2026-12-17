@@ -121,10 +121,14 @@ without an AMS.
 - One, by its own identifier: `mmu.happy_hare.unit0`, `mmu.afc.Turtle_1`,
   `mmu.ace['1']`.
 - All: `mmu.list`, `mmu.count`.
-- Each: `.name`, `.model`, `.slot_count`, `.active_slot`, `.slots`.
+- Each: `.name`, `.model`, `.slot_count`, `.active_slot`, `.slots`,
+  `.slot_word` (what that system calls a slot: `channel` for a BMCU,
+  `lane` for AFC, `gate` for Happy Hare, `slot` for the AMS and the ACE).
   Bambu's AMS also: `.auto_refill` (the printer's AMS auto refill
   setting).
-- Each slot: `.number`, `.label`, `.status` (`loaded`, `ready`, `empty`,
+- Each slot: `.number`, `.shown` (the number as the system shows it:
+  Happy Hare's gates count from 0), `.label` (in the system's own word:
+  "QIDI-0 gate 1", "bmcu0 channel 2"), `.status` (`loaded`, `ready`, `empty`,
   `unknown`), `.material`, `.color`, `.vendor`, `.name`, `.spool_id`,
   `.grams_left`, `.active`. On Bambu printers `.grams_left` only for
   Bambu spools (their RFID tag).

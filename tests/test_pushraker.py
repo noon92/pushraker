@@ -2469,7 +2469,8 @@ async def test_file_mode():
                         "preview_image", "codemirror", "codemirror_js",
                         "extensions",
                         "status", "backup", "diagnostics", "screen", "macros",
-                        "updates_check", "selfupdate", "history", "universal")}
+                        "updates_check", "selfupdate", "history", "universal",
+                        "resources")}
           | {"/server/pushraker/page", "/pushraker", "/server/pushraker/hook"}
           and c.rows == {} and c.store is not None)
     STATE["print_stats"] = ps("standby")
@@ -3525,16 +3526,16 @@ async def test_mmus():
         "{% for s in mmu.happy_hare.unit0.slots %}{{ s.label }}:"
         "{{ s.status }}:{{ s.material }}:{{ s.grams_left }};{% endfor %}")
     check("Happy Hare: each unit by its own name, slots from 1",
-          out == "1|QIDI-0|4|2|QIDI-0 slot 1:ready:PETG:327;"
-          "QIDI-0 slot 2:loaded:PETG:949;QIDI-0 slot 3:empty::n/a;"
-          "QIDI-0 slot 4:empty::n/a;", out)
+          out == "1|QIDI-0|4|2|QIDI-0 gate 0:ready:PETG:327;"
+          "QIDI-0 gate 1:loaded:PETG:949;QIDI-0 gate 2:empty::n/a;"
+          "QIDI-0 gate 3:empty::n/a;", out)
     ev = c._mmu_event("happy_hare", "unit0", 2)
     check("event.mmu: the unit, with the slot the event is about",
           ev and ev["slot"]["spool_id"] == 20 and ev["slot"]["name"] == "PETG"
           and ev["model"] == "QIDI", ev and ev["slot"])
     check("running low: the spool by its MMU slot, not the toolhead",
           c._low_desc(0, "Deeplee PETG", 20)
-          == "QIDI-0 slot 2 (Deeplee PETG, spool #20)",
+          == "QIDI-0 gate 1 (Deeplee PETG, spool #20)",
           c._low_desc(0, "Deeplee PETG", 20))
     for t in list(c._tasks):
         t.cancel()
@@ -3569,8 +3570,8 @@ async def test_mmus():
         "{% for s in mmu.afc.Turtle_1.slots %}{{ s.label }}:{{ s.status }}:"
         "{{ s.color }}:{{ s.grams_left }};{% endfor %}")
     check("AFC: each unit, its lanes by their own names",
-          out == "Turtle_1 slot lane1:ready:ff0000:500;"
-          "Turtle_1 slot lane2:loaded:00ff00:120;", out)
+          out == "Turtle_1 lane1:ready:ff0000:500;"
+          "Turtle_1 lane2:loaded:00ff00:120;", out)
     check("event.mmu for a lane", (c._afc_mmu("AFC_lane lane2") or {})
           .get("slot", {}).get("number") == "lane2")
     for t in list(c._tasks):
@@ -5720,10 +5721,10 @@ async def test_hh_changes():
     check("started, then complete; no loaded / unloaded during the job",
           len(got) == 2
           and got[0] == ("🔀 U1 filament change T3 → T2",
-                         "QIDI-0 slot 4 (95A TPU) → QIDI-0 slot 3 "
+                         "QIDI-0 gate 3 (95A TPU) → QIDI-0 gate 2 "
                          "(TPU White).\nChange 2 of 8.")
           and got[1][0] == "🔀 U1 filament change done: T2"
-          and got[1][1].startswith("Now QIDI-0 slot 3: TPU White. Took ")
+          and got[1][1].startswith("Now QIDI-0 gate 2: TPU White. Took ")
           and got[1][1].endswith("Change 2 of 8."), got)
 
     # An MMU pause in the middle: no "complete" (the pause says why)
@@ -5751,9 +5752,9 @@ async def test_hh_changes():
     check("outside a print job: unloaded (the slot it came from), then "
           "loaded (the new slot, its spool)",
           got == [("🧵 U1 filament unloaded",
-                   "QIDI-0 slot 3: TPU White\n450/1000 g left"),
+                   "QIDI-0 gate 2: TPU White\n450/1000 g left"),
                   ("🧵 U1 filament loaded",
-                   "QIDI-0 slot 2: PETG\n900/1000 g left")], got)
+                   "QIDI-0 gate 1: PETG\n900/1000 g left")], got)
 
 
 async def test_afc():

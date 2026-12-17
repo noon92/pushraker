@@ -41,7 +41,7 @@ def _slot(unit_name: str, ch: Dict[str, Any]) -> Dict[str, Any]:
         number = int(ch.get("channel")) + 1
     except (TypeError, ValueError):
         number = ch.get("channel")
-    return mmu.slot(unit_name, number, state,
+    return mmu.slot(unit_name, number, state, word="channel",
                     material=ch.get("material"), color=ch.get("color"),
                     vendor=ch.get("vendor"),
                     name=f"T{tool}" if isinstance(tool, int) else "",
@@ -60,6 +60,7 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
         name = str(dev.get("name") or f"bmcu{i}")
         slots = [_slot(name, ch) for ch in dev.get("channels") or []
                  if isinstance(ch, dict)]
-        out.append(mmu.unit(MMU_TYPE, name, name, "BMCU", slots))
+        out.append(mmu.unit(MMU_TYPE, name, name, "BMCU", slots,
+                            word="channel"))
     return out
 # 1.1.3: no change in behaviour (a test of updating and going back)

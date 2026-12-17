@@ -39,9 +39,13 @@ STATUSES = ("loaded", "ready", "empty", "unknown")
 def slot(unit_name: str, number: Any, status: str = "unknown",
          material: Any = "", color: Any = "", vendor: Any = "",
          name: Any = "", spool_id: Any = None, grams_left: Any = None,
-         active: bool = False) -> Dict[str, Any]:
+         active: bool = False, word: str = "slot",
+         shown: Any = None) -> Dict[str, Any]:
     """One slot in the shared shape (empty strings and unknown numbers
-    tidied up)."""
+    tidied up). word: what the system itself calls one ("channel" for a
+    BMCU, "lane" for AFC, "gate" for Happy Hare); shown: the number as
+    the system shows it, when that isn't `number` (Happy Hare's gates
+    count from 0)."""
     material = str(material or "").strip()
     vendor = str(vendor or "").strip()
     color = str(color or "").strip().lstrip("#").lower()[:6]
@@ -59,7 +63,13 @@ def slot(unit_name: str, number: Any, status: str = "unknown",
         grams = None
     name = str(name or "").strip() or " ".join(
         x for x in (vendor, material) if x)
-    return {"number": number, "label": f"{unit_name} slot {number}",
+    n = number if shown is None else shown
+    # AFC names its lanes ("lane1"): not "lane lane1"
+    label = f"{unit_name} {n}" if str(n).lower().startswith(word.lower()) \
+        else f"{unit_name} {word} {n}"
+    return {"number": number, "label": label,
+            # As the system shows it (Happy Hare's gate 0)
+            "shown": n,
             "status": status if status in STATUSES else "unknown",
             "material": material, "color": color, "vendor": vendor,
             "name": name, "spool_id": sid,
@@ -68,9 +78,12 @@ def slot(unit_name: str, number: Any, status: str = "unknown",
 
 
 def unit(type_: str, id_: str, name: str, model: str,
-         slots: List[Dict[str, Any]]) -> Dict[str, Any]:
+         slots: List[Dict[str, Any]], word: str = "slot") -> Dict[str, Any]:
     active = next((s["number"] for s in slots if s["active"]), None)
     return {"type": type_, "id": str(id_), "name": name, "model": model,
+            # What this system calls a slot: "channel" (BMCU), "lane"
+            # (AFC), "gate" (Happy Hare), "slot" (AMS, ACE)
+            "slot_word": word,
             "slot_count": len(slots), "active_slot": active,
             "slots": slots}
 

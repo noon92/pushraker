@@ -129,7 +129,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.filament.spool_id` |  | `7` | In: `filament_change`. |
 | `event.file` |  | `3DBenchy_x40_4colour` | In: `bed_cooled`, `cancelled`, `chamber_fault`, `chamber_reached`, `chamber_waiting`, `error`, `filament_short`, `power_loss`, `shutdown`, `slot_empty`, `spool_switch`, `warning`. |
 | `event.from.extruder` |  | `extruder1` | In: `spool_switch`. |
-| `event.from.label` |  | `QIDI-0 slot 4` | In: `mmu_change`, `spool_switch`. |
+| `event.from.label` |  | `QIDI-0 gate 3` | In: `mmu_change`, `spool_switch`. |
 | `event.from.name` |  | `95A TPU` | In: `mmu_change`, `spool_switch`. |
 | `event.from.spool_id` |  | `12` | In: `spool_switch`. |
 | `event.from_tool` |  | `T3` | In: `mmu_change`. |
@@ -191,7 +191,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.title` |  | `Bed ready` | In: `macro`. |
 | `event.to.extruder` |  | `extruder3` | In: `spool_switch`. |
 | `event.to.grams_left` | number | `640` | In: `spool_switch`. |
-| `event.to.label` |  | `QIDI-0 slot 3` | In: `mmu_change`, `spool_switch`. |
+| `event.to.label` |  | `QIDI-0 gate 2` | In: `mmu_change`, `spool_switch`. |
 | `event.to.name` |  | `TPU White` | In: `mmu_change`, `spool_switch`. |
 | `event.to.spool_id` |  | `14` | In: `spool_switch`. |
 | `event.to_tool` |  | `T2` | In: `mmu_change`. |

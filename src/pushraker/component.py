@@ -79,6 +79,7 @@ from typing import (
 import apprise
 
 from . import mmu as mmumod
+from . import resources
 
 try:
     from . import images
@@ -1282,6 +1283,12 @@ class PushNotifications:
             histmod.load_keep(os.path.join(data_path, "pushraker"))
         self.history = histmod.History(
             os.path.join(data_path, "pushraker", "history"))
+        # About: memory and storage (sampled from here, once per process)
+        self._data_path = data_path
+        self._logs_dir = os.path.dirname(str(app_args.get("log_file")
+                                             or "")) \
+            or os.path.join(data_path, "logs")
+        resources.start()
         self._pf_job: Optional[Dict[str, Any]] = None
         self._printer_set_path = os.path.join(data_path, "pushraker",
                                               "printer_set")
@@ -1433,7 +1440,8 @@ class PushNotifications:
                         ("updates_check", ["POST"],
                          self._ep_updates_check),
                         ("history", ["GET", "POST"], self._ep_history),
-                        ("universal", ["POST"], self._ep_universal)):
+                        ("universal", ["POST"], self._ep_universal),
+                        ("resources", ["GET"], self._ep_resources)):
                     try:
                         self.server.register_endpoint(
                             f"{base}/{path}", methods,
@@ -2764,6 +2772,29 @@ class PushNotifications:
             await client.call("server.restart")
         except Exception as e:
             logging.info("[pushraker] restarting Moonraker: %s", e)
+
+    async def _ep_resources(self, web_request: Any) -> Dict[str, Any]:
+        """About: memory in use (now and its five-minute average) and the
+        storage Pushraker's files take, with the free space beside them.
+        On a printer: Moonraker's memory (Pushraker runs inside it), and
+        Pushraker's folder plus its logs; standalone: Pushraker's memory
+        and its whole data folder (every printer)."""
+        data = self._data_path
+        if self._on_printer:
+            logs = self._logs_dir
+            paths = [os.path.join(data, "pushraker")] + [
+                os.path.join(logs, n) for n in (
+                    os.listdir(logs) if os.path.isdir(logs) else [])
+                if n.startswith("pushraker")]
+        else:
+            # <data>/printers/<id>: the host's data folder, two up
+            paths = [os.path.dirname(os.path.dirname(data))]
+        used = await self.eventloop.run_in_thread(
+            resources.folder_size, *paths)
+        return {"memory": resources.memory(),
+                "memory_of": "moonraker" if self._on_printer
+                else "pushraker",
+                "storage": used, "free": resources.free(paths[0])}
 
     async def _ep_screen(self, web_request: Any) -> Dict[str, Any]:
         """HelixScreen (plugins/helixscreen): whether the printer has it,
@@ -5150,8 +5181,8 @@ class PushNotifications:
         if key == "mmu_change":
             # (a Qidi Q2's, as it printed: Happy Hare, the Qidi Box)
             return {"kind": "complete", "from_tool": "T3", "to_tool": "T2",
-                    "from": {"label": "QIDI-0 slot 4", "name": "95A TPU"},
-                    "to": {"label": "QIDI-0 slot 3", "name": "TPU White"},
+                    "from": {"label": "QIDI-0 gate 3", "name": "95A TPU"},
+                    "to": {"label": "QIDI-0 gate 2", "name": "TPU White"},
                     "number": 3, "total": 8, "seconds": 134,
                     "duration": "2m"}
         return {}
