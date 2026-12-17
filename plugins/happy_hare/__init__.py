@@ -122,7 +122,7 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
             state = "loaded" if g == loaded and code > 0 else \
                 STATUS.get(code, "unknown")
             slots.append(mmu.slot(
-                name, n + 1, state, word="gate", shown=g,
+                name, n + 1, state, word="gate", label_number=g,
                 material=_at(st.get("gate_material"), g),
                 color=_at(st.get("gate_color"), g),
                 vendor=_at(st.get("gate_vendor"), g),

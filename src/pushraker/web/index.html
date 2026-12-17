@@ -1202,7 +1202,7 @@
     <div class="tb-panel" data-panel="about" role="tabpanel">
         <div class="nt-section">About</div>
         <p class="ab-p"><b>Pushraker</b> <span id="ab-ver"></span> · <a href="https://github.com/noon92/pushraker" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">Guide</a></p>
-        <div class="nt-section" style="margin-top:24px">Memory and storage</div>
+        <div class="nt-section" style="margin-top:24px">Memory and storage <button type="button" class="nt-i pr-info" data-info="What Pushraker itself uses, now. Storage: its own files (settings, logs, history, plugins), nothing of Moonraker's or Klipper's. Memory: standalone only; on a printer Pushraker runs inside Moonraker and its own share can't be told apart.">?</button></div>
         <p class="ab-p" id="ab-res">…</p>
         <div class="nt-section" style="margin-top:24px">Updates<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#updates" target="_blank" rel="noopener">Guide</a></div>
         <div class="bk-row up-row"><button type="button" class="btn btn-secondary" id="up-check" hidden>Check for updates</button><button type="button" class="btn btn-secondary" id="up-go" hidden></button><span class="bk-status" id="up-status"></span><progress id="up-bar" max="100" value="0" hidden></progress></div>
@@ -2700,8 +2700,7 @@
             : { kind: 'plugin', action: 'release', id: x.id, name: x.name, harness });
         pxRender(pxLast);
     }
-    // About: memory (five-minute average, and now) and storage, read when
-    // the page loads and when About opens
+    // About: storage, and memory (standalone), read when About opens
     function abBytes(b) {
         return b == null ? '?' : b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB'
             : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
@@ -2709,11 +2708,8 @@
     async function abResources() {
         try {
             const r = await api('/server/pushraker/resources');
-            const m = r.memory || {};
-            const who = r.memory_of === 'moonraker' ? 'Moonraker, with Pushraker in it' : 'Pushraker';
-            const avg = m.average != null && m.minutes >= 1 ? `${abBytes(m.average)} (average, last ${Math.min(5, Math.round(m.minutes))} min), ` : '';
-            el('ab-res').innerHTML = `<b>Memory</b> (${esc(who)}): ${avg}${abBytes(m.now)} now` +
-                `<br><b>Storage:</b> ${abBytes(r.storage)} used by Pushraker${r.free != null ? `, ${abBytes(r.free)} free on its disk` : ''}`;
+            el('ab-res').innerHTML = (r.memory != null ? `<b>Memory:</b> ${abBytes(r.memory)}<br>` : '') +
+                `<b>Storage:</b> ${abBytes(r.storage)}`;
         } catch (e) { el('ab-res').textContent = 'Couldn\'t read: ' + (e.message || e); }
     }
     function pxMsg(text, err) { const m = el('px-msg'); m.textContent = text || ''; m.classList.toggle('err', !!err); }
@@ -5084,7 +5080,6 @@
             : hn.generic ? (hn.id === 'bambu' ? 'Generic Bambu Lab connector' : 'Generic Moonraker connector')
             : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
         el('ab-ver').textContent = data.meta.version || '';
-        abResources();
         hiData = null;
         if (document.querySelector('.tb-tab.on[data-tab="history"]')) hiLoad();
         // Hardware here whose plugin isn't installed: a line above the

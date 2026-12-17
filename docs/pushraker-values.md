@@ -126,9 +126,9 @@ without an AMS.
   `lane` for AFC, `gate` for Happy Hare, `slot` for the AMS and the ACE).
   Bambu's AMS also: `.auto_refill` (the printer's AMS auto refill
   setting).
-- Each slot: `.number`, `.shown` (the number as the system shows it:
-  Happy Hare's gates count from 0), `.label` (in the system's own word:
-  "QIDI-0 gate 1", "bmcu0 channel 2"), `.status` (`loaded`, `ready`, `empty`,
+- Each slot: `.number` (counting from 1), `.label` (in the system's own
+  word and numbering: "bmcu0 channel 2", "Turtle_1 lane 1", "QIDI-0 gate
+  0" as Happy Hare counts gates from 0), `.status` (`loaded`, `ready`, `empty`,
   `unknown`), `.material`, `.color`, `.vendor`, `.name`, `.spool_id`,
   `.grams_left`, `.active`. On Bambu printers `.grams_left` only for
   Bambu spools (their RFID tag).
