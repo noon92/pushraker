@@ -138,8 +138,8 @@ def mmu_units(status: Status, objects: Sequence[str]
             or st.get("load") is False and st.get("prep") is False \
             else "ready" if raw or st.get("prep") else "unknown"
         by_unit.setdefault(unit_name, []).append(mmu.slot(
-            unit_name, name, state, material=st.get("material"),
+            unit_name, name, state, word="lane", material=st.get("material"),
             color=st.get("color"), spool_id=st.get("spool_id"),
             grams_left=st.get("weight"), active=on))
-    return [mmu.unit(MMU_TYPE, u, u, "AFC", slots)
+    return [mmu.unit(MMU_TYPE, u, u, "AFC", slots, word="lane")
             for u, slots in by_unit.items()]

@@ -122,7 +122,7 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
             state = "loaded" if g == loaded and code > 0 else \
                 STATUS.get(code, "unknown")
             slots.append(mmu.slot(
-                name, n + 1, state,
+                name, n + 1, state, word="gate", shown=g,
                 material=_at(st.get("gate_material"), g),
                 color=_at(st.get("gate_color"), g),
                 vendor=_at(st.get("gate_vendor"), g),
@@ -131,7 +131,7 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
                 grams_left=_at(st.get("gate_remaining_weight"), g),
                 active=g == loaded))
         out.append(mmu.unit(MMU_TYPE, str(u.get("name") or key[5:]), name,
-                            str(u.get("vendor") or ""), slots))
+                            str(u.get("vendor") or ""), slots, word="gate"))
     return out
 
 
