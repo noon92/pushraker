@@ -553,6 +553,7 @@ def model(self, hostname=""):
 | Attribute / method | For |
 |---|---|
 | `exception_event`, `exception_text_paths`, `runout_exception_id` | vendor fault events with coded texts |
+| `fault_skip()` | a coded fault that isn't one to report (the U1's power-loss codes, reported as power loss when it's back) |
 | `calibrations`, `msm_idle`, `msm_abnormal`, `manual_clean` | touchscreen calibrations and steps waiting for a person |
 | `chamber_sensor`, `action_preheat_chamber` | chamber temperature and the vendor's chamber wait |
 | `power_loss_env_paths` | power-loss recovery records |

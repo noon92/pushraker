@@ -473,6 +473,11 @@ class Printer:
         (that row's id, what its event adds), or None for a fault."""
         return None
 
+    def fault_skip(self, excep: Dict[str, Any]) -> Optional[str]:
+        """Why a coded fault isn't reported as one (a power loss, reported
+        when the printer is back), or None to report it."""
+        return None
+
     def pause_reason(self, status: Dict[str, Dict[str, Any]]
                      ) -> Optional[Tuple[str, str]]:
         """Why the print just paused, when the printer itself says so

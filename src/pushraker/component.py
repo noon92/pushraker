@@ -640,7 +640,7 @@ BOOT_ID_PATH = "/proc/sys/kernel/random/boot_id"
 PL_CAMERA_WAIT = 45.
 PL_CAMERA_POLL = 5.
 
-FaultKey = Tuple[Any, Any, Any]
+FaultKey = Tuple[Any, ...]
 GCODE_EXTS = (".gcode", ".gco", ".g")
 # The X and Y (on a delta A, B, C) stepper drivers report their own
 # temperature (TMC2240 and TMC5160 ADC);
@@ -8600,10 +8600,23 @@ class PushNotifications:
         level = int(excep.get("level") or 0)
         if level < self.min_level:
             return
-        if key in self._faults_pending or self._fault_recent(key):
+        try:
+            why = self.printer.fault_skip(excep)
+        except Exception:
+            why = None
+        if why:
+            self._skip("fault", f"{format_code(excep)}: {why}")
+            return
+        # The same fault on several indexes at once (one per toolhead):
+        # one notification
+        same = ("same", excep.get("id"), excep.get("code"),
+                str(excep.get("message") or "").strip())
+        if key in self._faults_pending or self._fault_recent(key) or \
+                same in self._faults_pending or self._fault_recent(same):
             self._skip("fault", f"{format_code(excep)} already reported")
             return
         self._faults_pending.add(key)
+        self._faults_pending.add(same)
         try:
             # Let a pause/cancel caused by this fault report it first
             await asyncio.sleep(self.settle_time)
@@ -8628,11 +8641,13 @@ class PushNotifications:
             else:
                 filename = ""
             self._mark_fault(key)
+            self._faults_sent[same] = time.monotonic()
             await self._send(rid, title, details.strip(), event={
                 "kind": "fault", "file": shown(filename),
                 "fault": fault_event(excep, self.printer.exception_text_paths)})
         finally:
             self._faults_pending.discard(key)
+            self._faults_pending.discard(same)
 
     async def _handle_shutdown(self) -> None:
         # Fallback for shutdowns that never produced a coded exception.
