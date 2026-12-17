@@ -662,6 +662,43 @@
    "type": "hardware",
    "url": "https://github.com/jarczakpawel/BMCU-Klipper",
    "version": "1.1.7"
+  },
+  {
+   "commit": "90a384ceb6574a748093d6d6548ef061ed2df1f0",
+   "connector": "moonraker",
+   "description": "Snapmaker U1 with the extended firmware.",
+   "events": [
+    "snapmaker:exception_notification"
+   ],
+   "files": {
+    "__init__.py": "0b829c91b2844f4d177f2ca9cb4a6ccf6f6a864296a9615a1562e34ed637ae1c",
+    "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
+    "harness.json": "20ac668c9ca343da99e6db121b1677d9c7df83bcb7a3f596f2a962e62421a08c"
+   },
+   "id": "snapmaker_u1",
+   "kind": "harness",
+   "made_for": "0.4.4.1",
+   "maker": "Snapmaker",
+   "match": {
+    "objects_any": [
+     "print_task_config"
+    ]
+   },
+   "models": [
+    "Snapmaker U1"
+   ],
+   "name": "Snapmaker U1",
+   "rows": [
+    "calibration",
+    "filament_change",
+    "power_loss",
+    "preprint_done",
+    "slot_empty",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 91801,
+   "version": "1.0.1"
   }
  ]
 }
