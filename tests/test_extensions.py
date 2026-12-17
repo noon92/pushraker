@@ -674,6 +674,11 @@ def run_tests():
               == [("9.1.0", False, "99.0.0")] and refused
               and reg.catalog["afc"]["version"] == "9.0.0"
               and reg.installed("afc"), ups)
+        # Harnesses update the same way; connectors never
+        check("...harnesses can be updated, connectors can't",
+              reg.updatable(cat["creality"]) and reg.updatable(cat["afc"])
+              and not reg.updatable(cat["moonraker"])
+              and not reg.updatable(cat["bambu"]))
         served[("main", "plugins", "afc", "__init__.py")] = b"tampered"
         entry3 = dict(copy.deepcopy(entry), version="9.2.0")
         served[("main", "src", "pushraker", "extensions.json")] = \

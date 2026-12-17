@@ -477,7 +477,7 @@ class Host:
             pp, what, on)
         p.component.universal = lambda: self.conf.get("universal")
         p.component.set_universal = self.set_universal
-        # Plugins turned off for this printer (Plugins › ⚙️)
+        # Plugins turned off for this printer (Plugins › Settings)
         p.component.plugins_off = lambda pid=p.id: (
             self.conf.get("plugins_off") or {}).get(pid) or ()
         self.printers[p.id] = p
@@ -1648,7 +1648,7 @@ class Host:
 
     async def screens(self) -> Dict[str, Dict[str, Any]]:
         """Each connected printer's HelixScreen: whether it has one, and
-        whether Pushraker's screen plugin is on it (for ⚙️)."""
+        whether Pushraker's screen plugin is on it (for Settings)."""
         out: Dict[str, Dict[str, Any]] = {}
         for p in list(self.printers.values()):
             if not (getattr(p.client, "connected", None)
@@ -1660,6 +1660,27 @@ class Host:
             except Exception:
                 continue
         return out
+
+    def harness_list(self) -> List[Dict[str, Any]]:
+        """Pushraker › Plugins and harnesses: every official harness (no
+        connector), whether it's here, its version, a newer one. A harness
+        comes with its printer and goes with it: only updated from here."""
+        reg = extensions.REGISTRY
+        ups = {u["id"]: u for u in reg.updates()}
+        out = []
+        for ext_id, man in reg.catalog.items():
+            if man.get("kind") != "harness" or not reg.updatable(man):
+                continue
+            here = reg.installed(ext_id)
+            out.append({"id": ext_id, "name": man.get("name") or ext_id,
+                        "installed": here,
+                        "version": str(man.get("version") or ""),
+                        "update": ups.get(ext_id) if here else None,
+                        "experimental": bool(man.get("experimental")),
+                        "in_use": sorted(
+                            p.display_name() for p in self.printers.values()
+                            if p.harness() == ext_id)})
+        return sorted(out, key=lambda x: x["name"].lower())
 
     def plugins(self, screens: Optional[Dict[str, Dict[str, Any]]] = None
                 ) -> List[Dict[str, Any]]:
@@ -1676,7 +1697,7 @@ class Host:
             man = reg.manifest(x["id"]) or {}
             off = self.conf.get("plugins_off") or {}
             # Each printer: whether it fits (its hardware is seen) and
-            # whether the plugin is on for it (⚙️)
+            # whether the plugin is on for it (Settings)
             each = []
             for p in self.printers.values():
                 if x["id"] == "helixscreen":
@@ -1753,6 +1774,13 @@ class Host:
                     done = "No updates" if not ups else ", ".join(
                         f"{u['name']} {u['latest']}" for u in ups)
                 elif action == "update":
+                    # A harness: never under a print that uses it
+                    busy = [p.display_name() for p in self.printers.values()
+                            if p.harness() == ext_id
+                            and p.component._busy()]
+                    if busy:
+                        raise RuntimeError(
+                            f"Not while {', '.join(busy)} is printing")
                     await loop.run_in_executor(lowprio.POOL, reg.update,
                                                ext_id, lines)
                 elif action == "auto":
@@ -1761,7 +1789,7 @@ class Host:
                                or ext_id) + ": automatic update check " \
                         + ("on" if body.get("on") else "off")
                 elif action == "printers" and ext_id == "helixscreen":
-                    # ⚙️ HelixScreen: installed on (or updated on) the
+                    # Settings HelixScreen: installed on (or updated on) the
                     # screens asked for, removed from the others asked
                     # for. One printer failing is said; the rest go on
                     sc = await self.screens()
@@ -1787,7 +1815,7 @@ class Host:
                                          f"{getattr(e, 'message', None) or e}")
                     done = "HelixScreen: no change" if not lines else ""
                 elif action == "printers":
-                    # ⚙️: the printers it's off for
+                    # Settings: the printers it's off for
                     # ("install" / "uninstall": the printers asked for;
                     # the others stay as they are)
                     off = dict(self.conf.get("plugins_off") or {})
@@ -1839,6 +1867,7 @@ class Host:
                                     p.conf.get("name"), e)
         return web.json_response({"plugins": self.plugins(
             await self.screens()), "done": done,
+                                  "harness_list": self.harness_list(),
                                   # Plugin updates: when last checked, and
                                   # whether Pushraker checks by itself
                                   "checked": extensions.REGISTRY.checked(),

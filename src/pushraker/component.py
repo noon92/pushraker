@@ -2105,7 +2105,7 @@ class PushNotifications:
             logging.info("[pushraker] %s", msg)
 
     # Standalone: the plugins the user turned off for this printer
-    # (Pushraker › Plugins › ⚙️), from the host
+    # (Pushraker › Plugins and harnesses › Settings), from the host
     plugins_off: Callable[[], Iterable[str]] = staticmethod(lambda: ())
 
     def _plugins_off(self) -> frozenset:
@@ -5365,6 +5365,15 @@ class PushNotifications:
                 "extensions": reg.overview(objs, self._on_printer),
                 # Plugin updates: what's newer, and when that was read
                 "updates": reg.updates(), "checked": reg.checked(),
+                # Every official harness (no connector): here or not, its
+                # version (updated from the page, never installed there)
+                "harness_list": sorted(
+                    ({"id": i, "name": m.get("name") or i,
+                      "installed": reg.installed(i),
+                      "version": str(m.get("version") or "")}
+                     for i, m in reg.catalog.items()
+                     if m.get("kind") == "harness" and reg.updatable(m)),
+                    key=lambda x: x["name"].lower()),
                 "log": log, "error": error,
                 "restart": bool(action) and not error and not applied}
 
@@ -9985,7 +9994,7 @@ class PushNotifications:
         when it went out."""
         if "pushraker_update" not in self.rows:
             return False
-        how = "Update: Pushraker › Plugins › Update." if u.get("ok") else \
+        how = "Update: Pushraker › Plugins and harnesses › Update." if u.get("ok") else \
             f"It needs Pushraker {u.get('requires')} or newer."
         event = {"what": str(u["name"]), "version": str(u["latest"]),
                  "current": str(u["current"]), "date": "",

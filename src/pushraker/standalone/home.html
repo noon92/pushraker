@@ -210,7 +210,8 @@
         </ol>
     </div>
     <div class="tb-panel" data-panel="hm-plugins" style="display:none">
-        <div class="nt-section">Plugins<a class="nt-guide" id="hm-px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section px-head"><span>Plugins and harnesses<a class="nt-guide" id="hm-px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></span><button type="button" class="btn btn-secondary" id="hm-px-check">Check for updates</button></div>
+        <div class="pr-status px-checked" id="hm-px-checked"></div>
         <a class="tb-guide" id="hm-px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
         <div id="hm-px-list"><div class="pr-loading">Loading…</div></div>
         <div class="hm-third">
@@ -218,8 +219,9 @@
             <div class="hm-row"><input class="nt-input" id="hm-px-url" placeholder="https://github.com/someone/their-plugin" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-px-add">Add</button><button type="button" class="btn btn-secondary" id="hm-px-up">Upload .zip</button><input type="file" id="hm-px-file" accept=".zip,application/zip" hidden></div>
             <p class="px-warn">Only add plugins you trust.</p>
             <div id="hm-px-msg" class="hm-msg"></div>
-            <div class="px-foot"><span class="pr-status" id="hm-px-checked"></span><button type="button" class="btn btn-secondary" id="hm-px-check">Check for updates</button></div>
         </div>
+        <div class="nt-section" style="margin-top:24px">Harnesses</div>
+        <div id="hm-hx-list"></div>
     </div>
 <!--/panels-->
 
@@ -668,7 +670,7 @@ function nav() {
     n.innerHTML = `<div class="tb-acc open"><a class="tb-acc-head" href="/" id="hm-head">Pushraker</a><div class="tb-acc-body">
 <button type="button" class="tb-tab" role="tab" data-tab="hm-about">General</button>
 <button type="button" class="tb-tab" role="tab" data-tab="printers">Printers</button>
-<button type="button" class="tb-tab" role="tab" data-tab="hm-plugins">Plugins</button>
+<button type="button" class="tb-tab" role="tab" data-tab="hm-plugins">Plugins and harnesses</button>
 <button type="button" class="tb-tab" role="tab" data-tab="hm-tailscale">Tailscale</button>
 <button type="button" class="tb-tab" role="tab" data-tab="hm-info">About</button></div></div>` +
         destNav() +
@@ -1244,9 +1246,38 @@ el('hm-scan').onclick = async () => {
 // ---- plugins ------------------------------------------------------------
 // When the newest plugin list was read, and whether Pushraker checks by
 // itself (Pushraker › General)
-let pxChecked = 0, pxAutoGlobal = true;
+let pxChecked = 0, pxAutoGlobal = true, hxList = [];
+// Harnesses: every one there is, here or not. A harness comes with its
+// printer and goes with it; from here it's only updated.
+function renderHarnesses() {
+    const list = el('hm-hx-list');
+    list.textContent = '';
+    for (const x of hxList) {
+        const wUp = pxPending.find(a => a.id === x.id && a.action === 'update');
+        const row = document.createElement('div');
+        row.className = 'px-row' + (wUp ? ' hm-pending' : '');
+        const tags = (x.installed ? `<span class="px-tag on">Installed${x.version ? ' ' + esc(x.version) : ''}</span>` : '') +
+            (x.update ? `<span class="px-tag up">${x.update.ok ? 'Update available: ' + esc(x.update.latest) : esc(x.update.latest) + ' needs Pushraker ' + esc(x.update.requires)}</span>` : '') +
+            (wUp ? '<span class="px-tag">Updated when you save</span>' : '');
+        row.innerHTML = `<div><b>${esc(x.name)}</b>${tags}${x.in_use.length ? `<small>For ${esc(x.in_use.join(', '))}</small>` : ''}</div>`;
+        if (x.update && x.update.ok) {
+            const u = document.createElement('button');
+            u.type = 'button';
+            u.className = 'btn ' + (wUp ? 'btn-undo' : 'btn-primary');
+            u.textContent = wUp ? 'Undo' : 'Update';
+            u.onclick = () => {
+                if (wUp) pxPending = pxPending.filter(a => a !== wUp);
+                else pxPending.push({action: 'update', id: x.id, name: x.name, harness: true});
+                renderPlugins(); dirty();
+            };
+            row.append(u);
+        }
+        list.append(row);
+    }
+}
 function pxTake(d) {
     plugins = d.plugins;
+    hxList = d.harness_list || [];
     pxChecked = d.checked || 0;
     pxAutoGlobal = d.auto_global !== false;
     renderPlugins();
@@ -1255,7 +1286,7 @@ async function loadPlugins() {
     try { pxTake(await api('/api/plugins')); }
     catch (e) { el('hm-px-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; return; }
 }
-// Just installed: its ⚙️ glows once the Save & Apply console is closed
+// Just installed: its Settings glows once the Save & Apply console is closed
 function pxGlow() {
     const ids = pxOpenAfter;
     pxOpenAfter = [];
@@ -1274,7 +1305,8 @@ function renderPlugins() {
     const rows = plugins.concat(pxPending.filter(a => a.action === 'repo' || a.action === 'upload').map(a => ({id: a.url || a.name, name: a.url || a.name, third_party: true, installed: false, in_use: [], repo: true})));
     if (!rows.length) { list.innerHTML = '<div class="px-empty">None available.</div>'; return; }
     // Under the list: when updates were last looked for, how many there are
-    const n = plugins.filter(x => x.update).length;
+    renderHarnesses();
+    const n = plugins.filter(x => x.update).length + hxList.filter(x => x.update).length;
     const when = pxChecked ? new Date(pxChecked * 1000) : null;
     const today = when && when.toDateString() === new Date().toDateString();
     el('hm-px-checked').textContent = !when ? 'Not checked yet'
@@ -1295,7 +1327,7 @@ function renderPlugins() {
             (wPr ? '<span class="px-tag">Changed when you save</span>' : '');
         // The plugin is current here, a printer's copy isn't
         const late = x.installed ? (x.printers || []).filter(p => p.behind) : [];
-        const behind = late.map(p => `<span class="px-note warn">${esc(p.name)} has ${p.version ? esc(p.version) : 'an older version'}: update it in ⚙️</span>`).join('');
+        const behind = late.map(p => `<span class="px-note warn">${esc(p.name)} has ${p.version ? esc(p.version) : 'an older version'}: update it in Settings</span>`).join('');
         // None of the printers shows its hardware: said, never blocked
         const notHere = !x.installed && !x.third_party && !x.repo && x.matchable && !x.in_use.length;
         const here = !x.installed && !x.repo && x.in_use.length > 0;
@@ -1314,14 +1346,13 @@ function renderPlugins() {
             pxPending.push({action: x.installed ? 'remove' : 'install', id: x.id, name: x.name, size: x.size || '', in_use: x.in_use});
             renderPlugins(); dirty();
         };
-        // ⚙️: the printers it's used on (an installed plugin)
-        if (x.installed && (x.printers || []).length && !(w && w.action === 'remove')) {
+        // Settings: the printers it's used on (an installed plugin)
+        if (x.installed && !x.repo && (x.kind === 'plugin' || x.third_party)) {
             const g = document.createElement('button');
             g.type = 'button';
             g.className = 'btn btn-secondary px-gear';
-            g.title = 'Printers';
             g.dataset.id = x.id;
-            g.textContent = '⚙️';
+            g.textContent = 'Settings';
             g.onclick = () => pxGear(x);
             const pair = document.createElement('div');
             pair.className = 'px-pair';
@@ -1339,7 +1370,8 @@ function renderPlugins() {
                 };
                 pair.append(u);
             }
-            pair.append(g, b);
+            // Remove is in Settings; a removal waiting shows its Undo here
+            pair.append(...(w ? [b] : [g]));
             row.append(pair);
             list.append(row);
             continue;
@@ -1356,7 +1388,7 @@ function renderPlugins() {
         list.append(row);
     }
 }
-// ⚙️ a plugin's printers and its update check. Tick printers, then
+// Settings: a plugin's printers and its update check. Tick printers, then
 // Install or Uninstall; Done keeps that for Save & Apply.
 async function pxGear(x) {
     const qp = pxPending.find(a => a.action === 'printers' && a.id === x.id);
@@ -1402,12 +1434,29 @@ async function pxGear(x) {
         + (pxAutoGlobal ? '' : '<button type="button" class="nt-i" aria-label="Why it\'s off">?</button><div class="nt-tip">Check for updates automatically is off in <b>Pushraker › General</b>.</div>');
     const tipBtn = auto.querySelector('.nt-i');
     if (tipBtn) tipBtn.onclick = () => auto.querySelector('.nt-tip').classList.toggle('open');
-    box.append(list, acts, auto);
-    if (!await confirmBox(`⚙️ ${x.name}${x.version ? ' ' + x.version : ''}`, 'Tick printers, then Install or Uninstall.', 'Done', box, true)) return;
+    // Remove plugin: asked about at Save & Apply, like every removal
+    const rm = document.createElement('div');
+    rm.className = 'px-gear-rm';
+    let gone = false;
+    const rmDraw = () => {
+        rm.innerHTML = gone ? `Removed when you save · <a role="button" tabindex="0">Undo</a>` : `<a role="button" tabindex="0">Remove ${esc(x.name)}</a>`;
+        rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); };
+    };
+    rmDraw();
+    if ((x.printers || []).length) box.append(list, acts);
+    if (!x.third_party) box.append(auto);
+    box.append(rm);
+    if (!await confirmBox(`${x.name}${x.version ? ' ' + x.version : ''}`, (x.printers || []).length ? 'Tick printers, then Install or Uninstall.' : '', 'Done', box, true)) return;
+    if (gone) {
+        pxPending = pxPending.filter(a => a.id !== x.id);
+        pxPending.push({action: 'remove', id: x.id, name: x.name, in_use: x.in_use});
+        renderPlugins(); dirty();
+        return;
+    }
     pxPending = pxPending.filter(a => a !== qp && a !== qa);
     if (inst.size || unin.size) pxPending.push({action: 'printers', id: x.id, name: x.name, install: [...inst], uninstall: [...unin]});
     const now = auto.querySelector('input').checked;
-    if (pxAutoGlobal && now !== x.auto) pxPending.push({action: 'auto', id: x.id, name: x.name, on: now});
+    if (!x.third_party && pxAutoGlobal && now !== x.auto) pxPending.push({action: 'auto', id: x.id, name: x.name, on: now});
     renderPlugins(); dirty();
 }
 // Check for updates: now, every plugin (nothing to save)
@@ -1422,7 +1471,7 @@ el('hm-px-check').onclick = async () => {
     } catch (e) { el('hm-px-checked').innerHTML = `<span style="color:var(--error)">${esc(e.message)}</span>`; }
     b.disabled = false;
 };
-// Installed at Save & Apply: its ⚙️ glows when the console closes
+// Installed at Save & Apply: its Settings glows when the console closes
 let pxOpenAfter = [];
 el('hm-px-add').onclick = () => {
     const url = el('hm-px-url').value.trim();
@@ -1547,7 +1596,7 @@ async function apply(say, rep, lines) {
         try {
             // Said before the download, so the console isn't blank
             if (a.action === 'install') say(`Downloading the ${a.name} plugin${a.size || ''}…`);
-            if (a.action === 'update') say(`Updating the ${a.name} plugin…`);
+            if (a.action === 'update') say(`Updating the ${a.name} ${a.harness ? 'harness' : 'plugin'}…`);
             const d = await api('/api/plugins', 'POST', a);
             if (d.error) throw new Error(d.error);
             if (window.PushrakerPage && window.PushrakerPage.hxLoad) window.PushrakerPage.hxLoad();

@@ -146,7 +146,10 @@
     .px-dim { opacity: 0.45; }
     .px-tag.up { background: #4a3a1c; color: var(--warning); }
     .px-note.warn { color: var(--warning); }
-    .px-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
+    .px-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .px-checked { text-align: right; margin: -4px 0 10px; }
+    .px-gear-rm { margin-top: 14px; font-size: 13px; }
+    .px-gear-rm a { color: var(--error); cursor: pointer; }
     .px-act small { margin-top: 4px; }
     .px-act small.found { color: var(--success); }
     .px-empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
@@ -733,7 +736,7 @@
     <nav class="tb-nav" id="tb-nav" aria-label="Settings">
         <button type="button" class="tb-menu" id="tb-menu" aria-expanded="false" aria-controls="tb-navin"><span class="tb-burger" aria-hidden="true">☰</span><span id="tb-where">Menu</span></button>
         <div class="tb-navin" id="tb-navin" role="tablist">
-            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="backup">General</button><button type="button" class="tb-tab" role="tab" data-tab="printer" id="pf-tab" style="display:none">Printer</button><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins</button><button type="button" class="tb-tab" role="tab" data-tab="about">About</button></div></div>
+            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="backup">General</button><button type="button" class="tb-tab" role="tab" data-tab="printer" id="pf-tab" style="display:none">Printer</button><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins and harnesses</button><button type="button" class="tb-tab" role="tab" data-tab="about">About</button></div></div>
             <div class="tb-acc tb-dests here open" id="ds-acc"><a class="tb-acc-head" href="#" id="ds-head">Destinations</a><div class="tb-acc-body" id="ds-body"></div></div>
             <div class="tb-label">Printers</div>
             <div class="tb-acc here open" id="me-acc"><a class="tb-acc-head" href="#" id="me-head">Printer</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="general">General</button><button type="button" class="tb-tab" role="tab" data-tab="buttons">Buttons/links</button><button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button><button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button><button type="button" class="tb-tab" role="tab" data-tab="history">Notification history</button></div></div>
@@ -1213,14 +1216,16 @@
         <p class="ab-p" style="margin-top:10px"><a href="https://github.com/noon92/pushraker/blob/main/docs/adding-support.md" target="_blank" rel="noopener">Adding support for your printer</a></p>
     </div>
     <div class="tb-panel" data-panel="plugins" role="tabpanel">
-        <div class="nt-section">Plugins<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section px-head"><span>Plugins and harnesses<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></span><button type="button" class="btn btn-secondary" id="px-check">Check for updates</button></div>
+        <div class="pr-status px-checked" id="px-checked"></div>
         <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
         <div id="px-list"><div class="px-empty">Loading…</div></div>
         <div class="nt-section" style="margin-top:24px">Third-party plugins</div>
         <div class="nt-hook-add"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-up">Upload .zip</button><input type="file" id="px-file" accept=".zip,application/zip" hidden></div>
         <div class="px-warn" style="margin-top:10px">Only add plugins you trust.</div>
         <div class="nt-hook-msg" id="px-msg"></div>
-        <div class="px-foot"><span class="pr-status" id="px-checked"></span><button type="button" class="btn btn-secondary" id="px-check">Check for updates</button></div>
+        <div class="nt-section" style="margin-top:24px">Harnesses</div>
+        <div id="hx-list"></div>
     </div>
     </div>
 </div>
@@ -1692,7 +1697,7 @@
                 if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
                 else if (q.kind === 'plugin') {
                     if (q.action === 'install') say(`Downloading the ${q.name} plugin${q.size || ''}…`);
-                    if (q.action === 'update') say(`Updating the ${q.name} plugin…`);
+                    if (q.action === 'update') say(`Updating the ${q.name} ${q.harness ? 'harness' : 'plugin'}…`);
                     const d = await call('/server/pushraker/extensions', q.action === 'repo' ? { action: 'repo', url: q.id }
                         : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data } : { action: q.action, id: q.id });
                     if (d.error) throw new Error(d.error);
@@ -2307,7 +2312,7 @@
         };
         // General (address, port, password, backup and reset) first; a new
         // install still opens on Printers
-        pbody.append(bkTab, saTab('Printers', 'printers', '/'), saTab('Plugins', 'hm-plugins', '/#plugins'), saTab('Tailscale', 'hm-tailscale', '/#tailscale'), abTab);
+        pbody.append(bkTab, saTab('Printers', 'printers', '/'), saTab('Plugins and harnesses', 'hm-plugins', '/#plugins'), saTab('Tailscale', 'hm-tailscale', '/#tailscale'), abTab);
         pacc.append(phead, pbody);
         if (/^#(backup|printers|plugins|tailscale)$/.test(location.hash)) pacc.classList.add('open');
         navin.append(pacc);
@@ -2560,7 +2565,35 @@
             } else row.append(btn);
             list.append(row);
         }
-        // Under the list: when updates were last looked for
+        // Harnesses: every one there is; only updated from here
+        const hx = el('hx-list');
+        hx.textContent = '';
+        for (const h of d.harness_list || []) {
+            const row = document.createElement('div');
+            row.className = 'px-row';
+            const info = document.createElement('div');
+            const name = document.createElement('b');
+            name.textContent = h.name;
+            info.append(name);
+            const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; info.append(s); };
+            if (h.installed) tag('Installed' + (h.version ? ' ' + h.version : ''), 'on');
+            const up = h.installed ? (d.updates || []).find(u => u.id === h.id) : null;
+            if (up) tag(up.ok ? 'Update available: ' + up.latest : `${up.latest} needs Pushraker ${up.requires}`, 'up');
+            const wait = queued.find(q => q.kind === 'plugin' && q.id === h.id);
+            if (wait) tag('Updated when you save');
+            row.append(info);
+            if (wait) row.append(undoBtn(() => { unqueue(wait); pxRender(pxLast); }));
+            else if (up && up.ok) {
+                const u = document.createElement('button');
+                u.type = 'button';
+                u.className = 'btn btn-primary';
+                u.textContent = 'Update';
+                u.onclick = () => { queue({ kind: 'plugin', action: 'update', id: h.id, name: h.name, harness: true }); pxRender(pxLast); };
+                row.append(u);
+            }
+            hx.append(row);
+        }
+        // Beside the heading: when updates were last looked for
         const n = (d.updates || []).length, when = d.checked ? new Date(d.checked * 1000) : null;
         const today = when && when.toDateString() === new Date().toDateString();
         el('px-checked').textContent = !when ? 'Not checked yet'

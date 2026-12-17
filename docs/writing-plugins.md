@@ -4,7 +4,7 @@
 
 A plugin adds hardware Pushraker doesn't know: an MMU, a dryer. It lives
 in your own GitHub repository, or a .zip of its folder. Users add it under
-**Pushraker › Plugins › Third-party plugins**.
+**Pushraker › Plugins and harnesses › Third-party plugins**.
 
 For a new printer, write a harness instead: see the
 [porting guide](porting-guide.md).
@@ -106,7 +106,7 @@ The full shape: `src/pushraker/mmu.py`.
 ## Testing
 
 1. Push to GitHub.
-2. **Pushraker › Plugins › Third-party plugins**: paste its address,
+2. **Pushraker › Plugins and harnesses › Third-party plugins**: paste its address,
    **Add**, then **Save & Apply**.
 3. The plugin is listed as **Third party**. With the hardware connected,
    its notifications and `mmu.*` values work on the next status update.

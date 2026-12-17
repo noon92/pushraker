@@ -267,7 +267,7 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - What only one firmware has (Zmod's, Kiln OS's and the FLSUN T1's
   power-loss records) belongs in that printer's harness, not in a plugin.
 - **Third-party plugins** (from a repository) are added under
-  Pushraker › Plugins, at the user's own risk ("Only add plugins you
+  Pushraker › Plugins and harnesses, at the user's own risk ("Only add plugins you
   trust."), and then appear in the plugin list marked "Third party", with
   Remove.
 - Nothing the user doesn't need is downloaded or installed (printers can
@@ -321,5 +321,5 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   `requires_pushraker` (the oldest Pushraker it works with, in
   plugin.json) is met. Updating a plugin never changes what's on a
   printer: a printer's own copy (HelixScreen's screen plugin) is updated
-  from the plugin's ⚙️. One notification for each update, for Pushraker
+  from the plugin's Settings. One notification for each update, for Pushraker
   and for plugins.
