@@ -1654,7 +1654,7 @@
             if (leftLink) { leftLink.classList.add('pr-left'); row.prepend(leftLink); }
             yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
             if (!no.dataset.label) no.dataset.label = no.textContent;
-            no.className = 'btn ' + (green ? 'btn-secondary' : 'btn-keep');
+            no.className = 'btn ' + (green || noLabel ? 'btn-secondary' : 'btn-keep');
             no.textContent = noLabel || (green ? 'Cancel' : no.dataset.label);
             el('pr-danger-title').textContent = title;
             el('pr-danger-text').textContent = text;

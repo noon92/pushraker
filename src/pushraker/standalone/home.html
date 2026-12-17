@@ -764,7 +764,7 @@ function confirmBox(title, text, yesText, extra, green, leftLink, noLabel) {
         row.querySelectorAll('.pr-left').forEach(x => x.remove());
         if (leftLink) { leftLink.classList.add('pr-left'); row.prepend(leftLink); }
         yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
-        no.className = 'btn ' + (green ? 'btn-secondary' : 'btn-keep');
+        no.className = 'btn ' + (green || noLabel ? 'btn-secondary' : 'btn-keep');
         no.textContent = noLabel || (green ? 'Cancel' : 'Keep');
         el('cf-title').textContent = title;
         el('cf-text').textContent = text;
