@@ -5386,11 +5386,15 @@ class PushNotifications:
                 # version (updated from the page, never installed there)
                 "harness_list": sorted(
                     ({"id": i, "name": m.get("name") or i,
-                      "installed": reg.installed(i),
+                      "installed": True,
+                      "models": [x for x in m.get("models") or []
+                                 if x not in (m.get("experimental") or [])],
+                      "experimental": list(m.get("experimental") or []),
                       "custom": reg.custom(i), "held": bool(m.get("held")),
                       "version": str(m.get("version") or "")}
                      for i, m in reg.catalog.items()
-                     if m.get("kind") == "harness" and reg.updatable(m)),
+                     if m.get("kind") == "harness" and reg.updatable(m)
+                     and reg.installed(i)),
                     key=lambda x: x["name"].lower()),
                 "log": log, "error": error,
                 # A third-party one with an official one's id: asked first

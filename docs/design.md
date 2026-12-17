@@ -326,7 +326,7 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Another version** (decided 17 Dec): `extensions-history.json` (kept by
   tools/catalog.py, added to and never rewritten) lists every version of
   every harness and plugin with the commit its files are at and the
-  Pushraker it was made with. Settings › Install another version installs
+  Pushraker it was released with. Settings › Install another version installs
   one from its commit, checked against the history's checksums, and holds
   it until Back to the newest. Someone else's version comes through
   Third-party; with an official id it replaces ours only after the user
