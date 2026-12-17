@@ -101,6 +101,15 @@ class SnapmakerU1(Printer):
         super().__init__(objects)
         self.extruders = ["extruder", "extruder1", "extruder2", "extruder3"]
 
+    def fault_skip(self, excep: Dict[str, Any]) -> Optional[str]:
+        # id 522 code 17, once per toolhead as the power goes: "Power loss
+        # info saved", "mcu: Power loss triggered" (seen on a U1, 2.2.0).
+        # Reported as power_loss when the printer starts again.
+        if excep.get("id") == 522 and excep.get("code") == 17 and \
+                "power loss" in str(excep.get("message") or "").lower():
+            return "power loss, reported when the printer is back"
+        return None
+
     def own_addresses(self) -> List[Dict[str, str]]:
         """Every IPv4 address the U1 has (ip -json -4 address), Tailscale's
         and Ethernet's too: Moonraker's list on the U1 holds only wlan0.
