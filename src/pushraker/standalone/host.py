@@ -1698,9 +1698,14 @@ class Host:
                     or not reg.installed(ext_id):
                 continue
             here = True
+            # Someone else's version: its own name and version (and ours,
+            # which it replaces)
+            ours = str(man.get("name") or ext_id)
+            man = reg.manifest(ext_id) or man
             out.append({"id": ext_id, "name": man.get("name") or ext_id,
                         "installed": here,
                         "custom": reg.custom(ext_id),
+                        "replaces": ours if reg.custom(ext_id) else "",
                         "held": bool(man.get("held")),
                         "version": str(man.get("version") or ""),
                         "update": ups.get(ext_id) if here else None,
@@ -1773,6 +1778,7 @@ class Host:
                         "update": ups.get(x["id"]),
                         "auto": reg.auto(x["id"]),
                         "custom": x.get("custom", False),
+                        "replaces": x.get("replaces", ""),
                         "held": x.get("held", False),
                         "printers": each if x["kind"] == "plugin" else [],
                         "in_use": users, "error": x["error"]})
@@ -1917,6 +1923,15 @@ class Host:
                     vs = await loop.run_in_executor(
                         lowprio.POOL, reg.versions, ext_id)
                     return web.json_response({"versions": vs, "error": ""})
+                elif action == "revert":
+                    # Someone else's version gone, Pushraker's own back
+                    if not reg.custom(ext_id):
+                        raise RuntimeError(f"{ext_id} is Pushraker's own")
+                    self._not_printing(ext_id)
+                    name = str(reg.catalog[ext_id].get("name") or ext_id)
+                    await loop.run_in_executor(lowprio.POOL, reg.remove,
+                                               ext_id)
+                    lines.append(f"{name}: back to Pushraker's release")
                 elif action in ("version", "release"):
                     self._not_printing(ext_id)
                     if action == "version":
@@ -1931,7 +1946,8 @@ class Host:
                     raise RuntimeError("Unknown action")
             except extensions.Replaces as e:
                 error = str(e)
-                replaces = {"id": e.ext_id, "name": e.name}
+                replaces = {"id": e.ext_id, "name": e.name,
+                            "current": e.current}
             except Exception as e:
                 if request.method == "POST" and \
                         str(body.get("action")) == "versions":

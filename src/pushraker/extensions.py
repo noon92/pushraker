@@ -105,10 +105,12 @@ class Replaces(RuntimeError):
     """A third-party harness or plugin has an official one's id: asked
     about first (it takes that one's place)."""
 
-    def __init__(self, ext_id: str, name: str) -> None:
-        super().__init__(f"{ext_id!r} is the id of Pushraker's own {name}: "
-                         "it would take its place")
-        self.ext_id, self.name = ext_id, name
+    def __init__(self, ext_id: str, name: str, current: str = "") -> None:
+        super().__init__(f"{ext_id!r} is the id of "
+                         f"{current or 'Pushraker' + chr(39) + 's own ' + name}"
+                         ": it would take its place")
+        # current: someone else's version already in its place
+        self.ext_id, self.name, self.current = ext_id, name, current
 
 
 def refs(version: str = __version__, first: str = "") -> List[str]:
@@ -745,8 +747,13 @@ class Registry:
                                        "Pushraker's own are used")
                 if ext_id in self.catalog and not replace:
                     # Asked first: it takes the official one's place
+                    now = self.manifest(ext_id) if self.custom(ext_id) \
+                        else None
                     raise Replaces(ext_id, str(self.catalog[ext_id].get(
-                        "name") or ext_id))
+                        "name") or ext_id), "{} {}".format(
+                            now.get("name") or ext_id,
+                            now.get("version") or "").strip()
+                        if now else "")
                 if man.get("connector") == ext_id:
                     # How Pushraker talks to a kind of printer: only the
                     # official ones
@@ -1236,9 +1243,11 @@ class Registry:
                 # A plugin: "hardware" (MMUs, dryers) or "software"
                 "type": str(man.get("type") or ""),
                 "version": str(man.get("version") or ""),
-                # Someone else's version in place of ours; another version
-                # of ours the user chose and holds
+                # Someone else's version in place of ours (and our name);
+                # another version of ours the user chose and holds
                 "custom": self.custom(ext_id),
+                "replaces": str(self.catalog[ext_id].get("name") or ext_id)
+                if self.custom(ext_id) else "",
                 "held": bool(man.get("held")),
                 "description": man.get("description") or "",
                 "url": man.get("url") or "",
