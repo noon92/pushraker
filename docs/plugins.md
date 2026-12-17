@@ -51,7 +51,7 @@ Save & Apply.
   that one's place, marked **Custom**, and Pushraker doesn't check or
   update it. Removing it brings Pushraker's own back.
 
-## Printer harnesses
+## Harnesses
 
 The harnesses installed here, under the plugins, with the printers each
 is for (experimental ones marked). A harness is installed by adding a
@@ -65,7 +65,7 @@ Pushraker itself.
 [multiACE](#multiace) · [AFC](#afc) · [Happy Hare](#happy-hare) · [BMCU-Klipper](#bmcu-klipper) ·
 [Flashforge VDS](#flashforge-vds) · [HelixScreen](#helixscreen) ·
 [Third-party plugins](#third-party-plugins) · [Updates](#updates) ·
-[Another version](#another-version) · [Printer harnesses](#printer-harnesses)
+[Another version](#another-version) · [Harnesses](#harnesses)
 
 ## multiACE
 
