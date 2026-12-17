@@ -728,6 +728,16 @@ class Registry:
             json.dump(st, f)
         os.replace(path + ".tmp", path)
 
+    @staticmethod
+    def updatable(entry: Any) -> bool:
+        """Updated without a new Pushraker: plugins and harnesses. Never
+        a connector (the layer that talks to the printer: it's Pushraker's
+        own, and changes only with Pushraker)."""
+        return isinstance(entry, dict) and (
+            entry.get("kind") == "plugin"
+            or (entry.get("kind") == "harness"
+                and entry.get("connector") != entry.get("id")))
+
     def compatible(self, entry: Dict[str, Any]) -> bool:
         """This Pushraker is new enough for a plugin's entry."""
         need = str(entry.get("requires_pushraker") or "")
@@ -743,8 +753,8 @@ class Registry:
         for ext_id, entry in self.bundled.items():
             new = took.get(ext_id)
             try:
-                use = isinstance(new, dict) and new.get("kind") == "plugin" \
-                    and entry.get("kind") == "plugin" \
+                use = self.updatable(new) and self.updatable(entry) \
+                    and new.get("kind") == entry.get("kind") \
                     and newer(new.get("version"), entry.get("version")) \
                     and self.compatible(new)
             except ValueError:
@@ -759,7 +769,7 @@ class Registry:
         out = []
         for ext_id, entry in self.catalog.items():
             new = latest.get(ext_id)
-            if entry.get("kind") != "plugin" or not isinstance(new, dict) \
+            if not self.updatable(entry) or not self.updatable(new) \
                     or not self.installed(ext_id):
                 continue
             try:
@@ -768,6 +778,7 @@ class Registry:
             except ValueError:
                 continue
             out.append({"id": ext_id, "name": entry.get("name") or ext_id,
+                        "kind": entry.get("kind"),
                         "current": str(entry.get("version") or ""),
                         "latest": str(new.get("version") or ""),
                         "requires": str(new.get("requires_pushraker") or ""),
@@ -796,7 +807,7 @@ class Registry:
         try:
             data = json.loads(raw.decode("utf-8"))
             found = {e["id"]: e for e in data.get("extensions") or []
-                     if isinstance(e, dict) and e.get("kind") == "plugin"
+                     if self.updatable(e)
                      and ID_RE.match(str(e.get("id")))
                      and e["id"] in self.bundled}
         except (ValueError, KeyError, AttributeError):
@@ -816,8 +827,8 @@ class Registry:
         failure leaves the version that was there. Blocking."""
         new = (self._state().get("latest") or {}).get(ext_id)
         old = self.catalog.get(ext_id)
-        if not isinstance(new, dict) or not old or \
-                old.get("kind") != "plugin":
+        if not self.updatable(new) or not self.updatable(old) or \
+                new.get("kind") != old.get("kind"):
             raise RuntimeError(f"No update for {ext_id}")
         if not newer(new.get("version"), old.get("version")):
             raise RuntimeError(f"{old.get('name', ext_id)} is up to date")
@@ -1136,7 +1147,7 @@ def module(ext_id: str) -> Optional[ModuleType]:
 
 
 # Plugins the user turned off for the printer being worked out (standalone:
-# Pushraker › Plugins › ⚙️). Set only around that work (excluding()),
+# Pushraker › Plugins and harnesses › Settings). Set only around that work (excluding()),
 # which never awaits, so another printer's never mixes in.
 _OFF: frozenset = frozenset()
 
