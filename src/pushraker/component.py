@@ -1283,12 +1283,11 @@ class PushNotifications:
             histmod.load_keep(os.path.join(data_path, "pushraker"))
         self.history = histmod.History(
             os.path.join(data_path, "pushraker", "history"))
-        # About: memory and storage (sampled from here, once per process)
+        # About: storage (Pushraker's own files)
         self._data_path = data_path
         self._logs_dir = os.path.dirname(str(app_args.get("log_file")
                                              or "")) \
             or os.path.join(data_path, "logs")
-        resources.start()
         self._pf_job: Optional[Dict[str, Any]] = None
         self._printer_set_path = os.path.join(data_path, "pushraker",
                                               "printer_set")
@@ -2774,11 +2773,10 @@ class PushNotifications:
             logging.info("[pushraker] restarting Moonraker: %s", e)
 
     async def _ep_resources(self, web_request: Any) -> Dict[str, Any]:
-        """About: memory in use (now and its five-minute average) and the
-        storage Pushraker's files take, with the free space beside them.
-        On a printer: Moonraker's memory (Pushraker runs inside it), and
-        Pushraker's folder plus its logs; standalone: Pushraker's memory
-        and its whole data folder (every printer)."""
+        """About: the storage Pushraker's own files take (on a printer:
+        its folder and its logs, nothing of Moonraker's; standalone: its
+        data folder, every printer), and standalone the memory Pushraker
+        uses now. Read when asked."""
         data = self._data_path
         if self._on_printer:
             logs = self._logs_dir
@@ -2791,10 +2789,8 @@ class PushNotifications:
             paths = [os.path.dirname(os.path.dirname(data))]
         used = await self.eventloop.run_in_thread(
             resources.folder_size, *paths)
-        return {"memory": resources.memory(),
-                "memory_of": "moonraker" if self._on_printer
-                else "pushraker",
-                "storage": used, "free": resources.free(paths[0])}
+        return {"memory": None if self._on_printer else resources.rss(),
+                "storage": used}
 
     async def _ep_screen(self, web_request: Any) -> Dict[str, Any]:
         """HelixScreen (plugins/helixscreen): whether the printer has it,
