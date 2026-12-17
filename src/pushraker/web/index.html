@@ -1644,7 +1644,7 @@
     // seconds; Keep has the focus (docs/design.md)
     // green: not destructive but not easily undone (an update): a green
     // button, still after 5 seconds, and Cancel
-    function confirmDanger(title, text, yesLabel, extra, green, leftLink) {
+    function confirmDanger(title, text, yesLabel, extra, green, leftLink, noLabel) {
         return new Promise(resolve => {
             const box = el('pr-danger'), yes = el('pr-danger-yes'), no = el('pr-danger-no');
             // A small link at the buttons' far left (Install another
@@ -1655,7 +1655,7 @@
             yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
             if (!no.dataset.label) no.dataset.label = no.textContent;
             no.className = 'btn ' + (green ? 'btn-secondary' : 'btn-keep');
-            no.textContent = green ? 'Cancel' : no.dataset.label;
+            no.textContent = noLabel || (green ? 'Cancel' : no.dataset.label);
             el('pr-danger-title').textContent = title;
             el('pr-danger-text').textContent = text;
             el('pr-danger-text').style.display = text ? '' : 'none';
@@ -1725,9 +1725,15 @@
                     if (q.action === 'release') say(`${q.name}: back to the newest…`);
                     let d = await call('/server/pushraker/extensions', body);
                     // Someone else's version of one of ours: asked first
-                    if (d.replaces && await confirmDanger(`⚠️ Replace Pushraker's ${d.replaces.name}?`,
-                        `It has the same id as Pushraker's own ${d.replaces.name} and takes its place. It isn't checked or updated by Pushraker. Removing it brings Pushraker's own back.`, 'Replace'))
+                    if (d.replaces) {
+                        if (!await confirmDanger(`⚠️ Replace ${d.replaces.current || "Pushraker's " + d.replaces.name}?`,
+                            `It has the same id as Pushraker's own ${d.replaces.name} and takes its place. Pushraker doesn't check or update it. Remove it to bring Pushraker's own back.`, 'Install', null, false, null, 'Don\'t install')) {
+                            say(`${d.replaces.name}: replacement not installed`);
+                            unqueue(q);
+                            continue;
+                        }
                         d = await call('/server/pushraker/extensions', Object.assign(body, { replace: true }));
+                    }
                     if (d.error) throw new Error(d.error);
                     // What it did, once (an install: each download)
                     const log = d.log && d.log.length ? d.log

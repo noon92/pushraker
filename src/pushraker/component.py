@@ -5371,11 +5371,18 @@ class PushNotifications:
                               str(args.get("version") or ""), log)
                 elif action == "release":
                     await low(reg.release, ext_id, log)
+                elif action == "revert":
+                    # Someone else's version gone, Pushraker's own back
+                    if not reg.custom(ext_id):
+                        raise RuntimeError(f"{ext_id} is Pushraker's own")
+                    await low(reg.remove, ext_id)
+                    log.append(f"{ext_id}: back to Pushraker's release")
                 else:
                     raise RuntimeError("Unknown action")
             except extensions.Replaces as e:
                 error = str(e)
-                replaces = {"id": e.ext_id, "name": e.name}
+                replaces = {"id": e.ext_id, "name": e.name,
+                            "current": e.current}
             except Exception as e:
                 error = str(e)
         if action == "versions":
