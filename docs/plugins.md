@@ -11,7 +11,8 @@ Plugins add support for hardware (MMUs, dryers) or software
 - **Settings** beside an installed plugin (standalone): its printers,
   each with **Install**, or **Uninstall** (and **Update** when that
   printer's copy is older); it takes effect at Save & Apply. The button
-  glows after the plugin is installed. **Remove** is in there too. A
+  glows after the plugin is installed: a new plugin is on no printer
+  until you install it on one there. **Remove** is in there too. A
   printer where the plugin's hardware (or HelixScreen) isn't detected says
   so, and can't be installed on.
 - Plugins and harnesses can't be installed, updated or removed while a
