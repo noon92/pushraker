@@ -792,9 +792,9 @@ A harness is a folder: `harness.json` and its Python (§5). Three ways to
 use it:
 
 1. **From a repository:** put the folder in a GitHub repository. Then
-   Pushraker › Plugins › **Third-party plugins**: paste the repository's
+   Pushraker › Plugins and harnesses › **Third-party plugins**: paste the repository's
    URL, and **Add**.
-2. **From a file:** zip the folder. Then Pushraker › Plugins ›
+2. **From a file:** zip the folder. Then Pushraker › Plugins and harnesses ›
    **Third-party plugins** › **Upload .zip**, and choose the .zip.
 3. **In Pushraker itself:** submit it to the Pushraker project: a pull
    request adding `harnesses/<id>/` (§9's checklist), or a
