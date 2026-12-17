@@ -2783,8 +2783,10 @@ class PushNotifications:
             # HelixScreen may not have made yet: the plugin installed by
             # the user says they have it just as well
             folder = await exists("helixscreen")
-            have = folder or extensions.REGISTRY.user_installed(
-                "helixscreen")
+            # (Standalone, the folder only: a plugin installed for other
+            # printers says nothing about this one)
+            have = folder or (self._on_printer and extensions.REGISTRY
+                              .user_installed("helixscreen"))
             mark = await client.fetch_text(
                 "/server/files/config/helixscreen/plugins/pushraker/"
                 ".installed-by-pushraker") if folder else None
