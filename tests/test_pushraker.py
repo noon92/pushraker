@@ -902,6 +902,40 @@ async def test_fault_dedup():
           errors and errors[0]["title"] == "⚠️ U1 Error: paused")
 
 
+async def test_fault_once_and_power_loss():
+    print("A fault on several indexes is reported once; a U1 power loss isn't a fault")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"error": [("ntfy", ntfy, False)],
+                          "warning": [("ntfy", ntfy, False)]})
+    c.printer = _ext("snapmaker_u1").SnapmakerU1([])
+    c.settle_time = 0.05
+    for i in range(5):
+        await server.handlers["snapmaker:exception_notification"](
+            {"level": 3, "id": 522, "index": i, "code": 17,
+             "message": "Power loss info saved"})
+    await server.handlers["snapmaker:exception_notification"](
+        {"level": 3, "id": 522, "index": 0, "code": 17,
+         "message": "mcu: Power loss triggered"})
+    await asyncio.sleep(0.3)
+    check("a U1 power loss isn't sent as an error", log == [],
+          [e["title"] for e in log])
+    for i in range(4):
+        await server.handlers["snapmaker:exception_notification"](
+            {"level": 2, "id": 523, "index": i, "code": 3,
+             "message": "Nozzle heating failed"})
+    await asyncio.sleep(0.3)
+    check("the same fault on four indexes is sent once", len(log) == 1,
+          [e["title"] for e in log])
+    await server.handlers["snapmaker:exception_notification"](
+        {"level": 2, "id": 523, "index": 5, "code": 3,
+         "message": "Another message"})
+    await asyncio.sleep(0.3)
+    check("a different message is its own fault", len(log) == 2,
+          [e["title"] for e in log])
+
+
 async def test_same_preparation_everywhere():
     print("Telegram and Discord preparation for every notification")
     reset_world()
@@ -9044,7 +9078,7 @@ async def run_component_tests():
               test_history,
               test_send_errors,
               test_hh_changes,
-              test_fault_dedup,
+              test_fault_dedup, test_fault_once_and_power_loss,
               test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
