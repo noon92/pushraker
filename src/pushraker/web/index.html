@@ -149,6 +149,10 @@
     .px-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .px-checked { text-align: right; margin: -4px 0 10px; }
     .px-gear-rm { margin-top: 14px; font-size: 13px; }
+    .pr-buttons .pr-left { margin-right: auto; align-self: center; font-size: 13px; cursor: pointer; }
+    .px-ver-list label { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid #3a3a3a; }
+    .px-ver-list small { color: var(--muted); }
+    .px-tag.custom { background: #3b2d4a; color: #d4b3ff; }
     .px-gear-rm a { color: var(--error); cursor: pointer; }
     .px-act small { margin-top: 4px; }
     .px-act small.found { color: var(--success); }
@@ -1629,9 +1633,14 @@
     // seconds; Keep has the focus (docs/design.md)
     // green: not destructive but not easily undone (an update): a green
     // button, still after 5 seconds, and Cancel
-    function confirmDanger(title, text, yesLabel, extra, green) {
+    function confirmDanger(title, text, yesLabel, extra, green, leftLink) {
         return new Promise(resolve => {
             const box = el('pr-danger'), yes = el('pr-danger-yes'), no = el('pr-danger-no');
+            // A small link at the buttons' far left (Install another
+            // version), gone when the box closes
+            const row = yes.parentElement;
+            row.querySelectorAll('.pr-left').forEach(x => x.remove());
+            if (leftLink) { leftLink.classList.add('pr-left'); row.prepend(leftLink); }
             yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
             if (!no.dataset.label) no.dataset.label = no.textContent;
             no.className = 'btn ' + (green ? 'btn-secondary' : 'btn-keep');
@@ -1698,8 +1707,16 @@
                 else if (q.kind === 'plugin') {
                     if (q.action === 'install') say(`Downloading the ${q.name} plugin${q.size || ''}…`);
                     if (q.action === 'update') say(`Updating the ${q.name} ${q.harness ? 'harness' : 'plugin'}…`);
-                    const d = await call('/server/pushraker/extensions', q.action === 'repo' ? { action: 'repo', url: q.id }
-                        : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data } : { action: q.action, id: q.id });
+                    const body = q.action === 'repo' ? { action: 'repo', url: q.id }
+                        : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data }
+                        : q.action === 'version' ? { action: 'version', id: q.id, version: q.version } : { action: q.action, id: q.id };
+                    if (q.action === 'version') say(`Installing ${q.name} ${q.version}…`);
+                    if (q.action === 'release') say(`${q.name}: back to the newest…`);
+                    let d = await call('/server/pushraker/extensions', body);
+                    // Someone else's version of one of ours: asked first
+                    if (d.replaces && await confirmDanger(`⚠️ Replace Pushraker's ${d.replaces.name}?`,
+                        `It has the same id as Pushraker's own ${d.replaces.name} and takes its place. It isn't checked or updated by Pushraker. Removing it brings Pushraker's own back.`, 'Replace'))
+                        d = await call('/server/pushraker/extensions', Object.assign(body, { replace: true }));
                     if (d.error) throw new Error(d.error);
                     // What it did, once (an install: each download)
                     const log = d.log && d.log.length ? d.log
@@ -2495,6 +2512,8 @@
             if (x.third_party) tag('Third party');
             if (x.error) tag('Failed', 'err');
             else if (x.installed) tag('Installed' + (x.version ? ' ' + x.version : ''), 'on');
+            if (x.custom) tag('Custom', 'custom');
+            else if (x.held) tag('Held');
             // A newer version of the plugin (Check for updates)
             const up = x.installed ? (d.updates || []).find(u => u.id === x.id) : null;
             if (up) tag(up.ok ? 'Update available: ' + up.latest : `${up.latest} needs Pushraker ${up.requires}`, 'up');
@@ -2531,7 +2550,7 @@
                 if (wait.action === 'remove') info.classList.add('q-gone');
                 const t = document.createElement('span');
                 t.className = 'q-tag';
-                t.textContent = ['repo', 'upload'].includes(wait.action) ? 'Added when you save' : wait.action === 'update' ? 'Updated when you save' : 'Installed when you save';
+                t.textContent = ['repo', 'upload'].includes(wait.action) ? 'Added when you save' : wait.action === 'update' ? 'Updated when you save' : ['version', 'release'].includes(wait.action) ? 'Version changed when you save' : 'Installed when you save';
                 if (wait.action !== 'remove') name.after(t);
                 row.append(undoBtn(() => { unqueue(wait); pxRender(pxLast); }));
                 list.append(row);
@@ -2551,6 +2570,16 @@
                 if (here) n.className = 'found';
                 act.append(btn, n);
                 row.append(act);
+            } else if (x.installed && !x.third_party && !x.custom && !(up && up.ok && !up.held)) {
+                const v = document.createElement('button');
+                v.type = 'button';
+                v.className = 'btn btn-secondary';
+                v.textContent = 'Versions';
+                v.onclick = () => pxVersionsP(x, false);
+                const pair = document.createElement('div');
+                pair.className = 'px-pair';
+                pair.append(v, btn);
+                row.append(pair);
             } else if (up && up.ok) {
                 // Update: the newer plugin, downloaded at Save & Apply
                 const u = document.createElement('button');
@@ -2577,13 +2606,22 @@
             info.append(name);
             const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; info.append(s); };
             if (h.installed) tag('Installed' + (h.version ? ' ' + h.version : ''), 'on');
+            if (h.custom) tag('Custom', 'custom');
+            else if (h.held) tag('Held');
             const up = h.installed ? (d.updates || []).find(u => u.id === h.id) : null;
             if (up) tag(up.ok ? 'Update available: ' + up.latest : `${up.latest} needs Pushraker ${up.requires}`, 'up');
             const wait = queued.find(q => q.kind === 'plugin' && q.id === h.id);
-            if (wait) tag('Updated when you save');
+            if (wait) tag(wait.action === 'update' ? 'Updated when you save' : 'Version changed when you save');
             row.append(info);
             if (wait) row.append(undoBtn(() => { unqueue(wait); pxRender(pxLast); }));
-            else if (up && up.ok) {
+            else if (h.installed && !h.custom && !(up && up.ok && !up.held)) {
+                const v = document.createElement('button');
+                v.type = 'button';
+                v.className = 'btn btn-secondary';
+                v.textContent = 'Versions';
+                v.onclick = () => pxVersionsP(h, true);
+                row.append(v);
+            } else if (up && up.ok) {
                 const u = document.createElement('button');
                 u.type = 'button';
                 u.className = 'btn btn-primary';
@@ -2610,6 +2648,28 @@
         } catch (e) { pxMsg(String(e.message || e), true); el('px-checked').textContent = ''; }
         el('px-check').disabled = false;
     };
+    // Install another version (an earlier one of ours), held there until
+    // "Back to the newest"; at Save & Apply
+    async function pxVersionsP(x, harness) {
+        let d;
+        try { d = await api('/server/pushraker/extensions', 'POST', { action: 'versions', id: x.id }); }
+        catch (e) { d = { versions: [], error: String(e.message || e) }; }
+        const box = document.createElement('div');
+        box.className = 'px-ver-list';
+        if (d.error) box.innerHTML = `<p style="color:var(--error)">${esc(d.error)}</p>`;
+        else if (!(d.versions || []).length) box.innerHTML = '<p>No other versions yet.</p>';
+        if (x.held) box.innerHTML += '<label><input type="radio" name="pv" value=""><span>Back to the newest</span><small>updates again</small></label>';
+        for (const v of d.versions || []) {
+            const why = !v.ok ? `needs Pushraker ${esc(v.requires)}` : v.current ? 'installed' : v.made_for ? `made with Pushraker ${esc(v.made_for)}` : '';
+            box.innerHTML += `<label><input type="radio" name="pv" value="${esc(v.version)}"${v.current || !v.ok ? ' disabled' : ''}><span>${esc(v.version)}</span><small>${why}</small></label>`;
+        }
+        if (!await confirmDanger(`${x.name}: install another version`, '', 'Install', box, true)) return;
+        const pick = box.querySelector('input[name="pv"]:checked');
+        if (!pick) return;
+        queue(pick.value ? { kind: 'plugin', action: 'version', id: x.id, name: x.name, version: pick.value, harness }
+            : { kind: 'plugin', action: 'release', id: x.id, name: x.name, harness });
+        pxRender(pxLast);
+    }
     function pxMsg(text, err) { const m = el('px-msg'); m.textContent = text || ''; m.classList.toggle('err', !!err); }
     async function loadPlugins() {
         try { pxRender(await api('/server/pushraker/extensions')); } catch (e) { el('px-list').innerHTML = ''; pxMsg(String(e.message || e), true); }

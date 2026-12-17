@@ -5325,6 +5325,8 @@ class PushNotifications:
         def low(fn: Callable[..., Any], *a: Any) -> Awaitable[Any]:
             return loop.run_in_executor(lowprio.POOL, fn, *a)
         if action:
+            versions: List[Dict[str, Any]] = []
+            replaces: Optional[Dict[str, str]] = None
             try:
                 ext_id = str(args.get("id") or "")
                 if self._on_printer and self._busy():
@@ -5343,18 +5345,33 @@ class PushNotifications:
                     log.append(f"Removed {ext_id}")
                 elif action == "repo":
                     got = await low(reg.install_repo,
-                                    str(args.get("url") or ""))
+                                    str(args.get("url") or ""), None,
+                                    bool(args.get("replace")))
                     log.append("Installed " + ", ".join(got))
                 elif action == "upload":
                     # A .zip the user chose (base64 in the request)
                     blob = await low(_b64_file, str(args.get("data") or ""))
                     got = await low(reg.install_upload, blob,
-                                    str(args.get("name") or ""))
+                                    str(args.get("name") or ""),
+                                    bool(args.get("replace")))
                     log.append("Installed " + ", ".join(got))
+                elif action == "versions":
+                    # Settings › Install another version: the list only
+                    versions = await low(reg.versions, ext_id)
+                elif action == "version":
+                    await low(reg.install_version, ext_id,
+                              str(args.get("version") or ""), log)
+                elif action == "release":
+                    await low(reg.release, ext_id, log)
                 else:
                     raise RuntimeError("Unknown action")
+            except extensions.Replaces as e:
+                error = str(e)
+                replaces = {"id": e.ext_id, "name": e.name}
             except Exception as e:
                 error = str(e)
+        if action == "versions":
+            return {"versions": versions, "error": error}
         applied = bool(action) and not error and await self._repick()
         objs = list(self.printer.objects)
         return {"mode": "printer" if self._on_printer else "standalone",
@@ -5370,11 +5387,14 @@ class PushNotifications:
                 "harness_list": sorted(
                     ({"id": i, "name": m.get("name") or i,
                       "installed": reg.installed(i),
+                      "custom": reg.custom(i), "held": bool(m.get("held")),
                       "version": str(m.get("version") or "")}
                      for i, m in reg.catalog.items()
                      if m.get("kind") == "harness" and reg.updatable(m)),
                     key=lambda x: x["name"].lower()),
                 "log": log, "error": error,
+                # A third-party one with an official one's id: asked first
+                "replaces": replaces if action else None,
                 "restart": bool(action) and not error and not applied}
 
     async def _ep_codemirror_js(self, web_request: Any) -> Dict[str, Any]:
