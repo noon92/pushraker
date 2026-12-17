@@ -777,7 +777,7 @@ async def run_tests():
                   ids)
             afc = [x for x in px if x["id"] == "afc"][0]
             check("...AFC with its project page",
-                  afc["name"] == "AFC"
+                  afc["name"].startswith("Automated Filament Control")
                   and afc["url"].startswith("https://github.com/"), afc)
             # A plugin uploaded as a .zip (Upload .zip)
             import base64 as _b64
@@ -1534,6 +1534,11 @@ async def test_plugin_printers():
                 on_b = exmod.active("bmcu", objs)
             check("...not used on the one turned off, used on the other",
                   off_a is None and on_b is not None)
+            hx = next(x for x in j["plugins"] if x["id"] == "helixscreen")
+            check("...HelixScreen: no printer without a screen fits it",
+                  hx["printers"] and not any(p["fits"]
+                                             for p in hx["printers"]),
+                  hx["printers"])
             r = await client.post("/api/plugins", json={
                 "action": "printers", "id": "bmcu", "off": []})
             check("...all back on", "plugins_off" not in host.conf

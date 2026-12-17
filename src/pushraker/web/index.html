@@ -2512,8 +2512,8 @@
                 if (wait.action === 'remove') info.classList.add('q-gone');
                 const t = document.createElement('span');
                 t.className = 'q-tag';
-                t.textContent = wait.action === 'remove' ? 'Removed when you save' : ['repo', 'upload'].includes(wait.action) ? 'Added when you save' : 'Installed when you save';
-                name.after(t);
+                t.textContent = ['repo', 'upload'].includes(wait.action) ? 'Added when you save' : 'Installed when you save';
+                if (wait.action !== 'remove') name.after(t);
                 row.append(undoBtn(() => { unqueue(wait); pxRender(pxLast); }));
                 list.append(row);
                 continue;
@@ -5284,7 +5284,14 @@
         el('pr-run-close').disabled = false;
         el('pr-run-close').focus();
     }
-    el('pr-run-close').onclick = () => el('pr-run').classList.remove('open');
+    // Something to do once the console is closed (a plugin's ⚙️ glowing)
+    let afterClose = [];
+    el('pr-run-close').onclick = () => {
+        el('pr-run').classList.remove('open');
+        const todo = afterClose;
+        afterClose = [];
+        todo.forEach(f => { try { f(); } catch (e) { /* the page moved on */ } });
+    };
 
     function showConsole(lines) {
         const box = el('pr-console');
@@ -5399,7 +5406,7 @@
     }
     let switching = false;
     // For the Pushraker panels (standalone/home.html, embedded)
-    window.PushrakerPage = { goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
+    window.PushrakerPage = { goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), afterClose: f => afterClose.push(f), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
     // First launch: pushraker comes with no warranty; Agree (kept by the
     // server) or Exit (closes the tab). Self-contained: it runs on the
     // printer's page and on standalone's own.
@@ -5620,7 +5627,7 @@
         // Plugins removed from this printer: one box for all of them
         const pxGone = queued.filter(q => q.kind === 'plugin' && q.action === 'remove');
         if (pxGone.length && !await confirmDanger(`⚠️ Remove ${pxGone.map(q => q.name).join(', ')}?`,
-            pxGone.some(q => q.needed) ? 'This printer uses them: their notifications stop.' : 'Deleted from the printer.', 'Remove')) return;
+            pxGone.some(q => q.needed) ? `Notifications from ${pxGone.length > 1 ? 'these plugins' : 'this plugin'} stop.` : 'Deleted from the printer.', 'Remove')) return;
         try { payload = collect(meDirty); } catch (e) { showError(e.message); return; }
         // This printer, then every other one with changes (the same
         // destinations for all: they're shared)
