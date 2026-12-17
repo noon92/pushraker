@@ -1647,6 +1647,16 @@ class Host:
             return web.json_response({"macros": f.read(),
                                       "include": INCLUDE})
 
+    def _plugin_off_everywhere(self, ext_id: str) -> None:
+        """A plugin just installed: on no printer yet (Settings › Install
+        puts it on the ones the user picks)."""
+        off = dict(self.conf.get("plugins_off") or {})
+        for pid in self.printers:
+            ids = [i for i in off.get(pid) or [] if i != ext_id]
+            off[pid] = ids + [ext_id]
+        self.conf["plugins_off"] = off
+        self.save()
+
     def _not_printing(self, ext_id: str) -> None:
         """Refused while a printer that uses ext_id prints ("": any
         printer, for a third-party package of unknown use)."""
@@ -1810,6 +1820,10 @@ class Host:
                     await loop.run_in_executor(lowprio.POOL, reg.install,
                                                ext_id, lines)
                     done = f"Installed {ext_id}"
+                    # On no printer until the user installs it on one
+                    # (its Settings)
+                    if (reg.manifest(ext_id) or {}).get("kind") == "plugin":
+                        self._plugin_off_everywhere(ext_id)
                 elif action == "remove":
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():
@@ -1909,6 +1923,10 @@ class Host:
                         str(body.get("url") or ""), None,
                         bool(body.get("replace")))
                     done = "Added " + ", ".join(got)
+                    for i in got:
+                        if (reg.manifest(i) or {}).get("kind") == "plugin" \
+                                and not reg.custom(i):
+                            self._plugin_off_everywhere(i)
                 elif action == "upload":
                     from ..component import _b64_file
                     blob = await loop.run_in_executor(
@@ -1918,6 +1936,10 @@ class Host:
                         str(body.get("name") or ""),
                         bool(body.get("replace")))
                     done = "Added " + ", ".join(got)
+                    for i in got:
+                        if (reg.manifest(i) or {}).get("kind") == "plugin" \
+                                and not reg.custom(i):
+                            self._plugin_off_everywhere(i)
                 elif action == "versions":
                     # Settings › Install another version: the list only
                     vs = await loop.run_in_executor(

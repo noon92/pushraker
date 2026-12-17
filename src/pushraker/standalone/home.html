@@ -1452,10 +1452,11 @@ async function pxGear(x) {
             // whether Pushraker's plugin is on it
             const what = waiting || (screen
                 ? (!p.fits ? 'HelixScreen not detected'
-                    : here ? `HelixScreen found · plugin ${p.behind ? 'update available' : 'installed'}${ver ? ' (' + ver + ')' : ''}`
-                    : 'HelixScreen found · plugin not installed')
+                    : here ? `HelixScreen detected\nPlugin ${p.behind ? 'update available' : 'installed'}${ver ? ' (' + ver + ')' : ''}`
+                    : 'HelixScreen detected\nPlugin not installed')
                 : !p.fits ? (x.type === 'software' ? 'Not detected' : 'Hardware not detected')
-                : here ? (p.behind ? 'Update available' : 'Installed') : 'Not installed');
+                : here ? (p.behind ? 'Update available' : 'Installed')
+                : (x.type === 'software' ? 'Detected' : 'Hardware detected') + '\nNot installed');
             row.innerHTML = label + `<span class="px-st ${waiting ? '' : here ? (p.behind ? 'up' : 'ok') : ''}">${esc(what)}</span>`;
             const btns = document.createElement('span');
             btns.className = 'px-gear-btns';
@@ -1500,7 +1501,12 @@ async function pxGear(x) {
         other.onclick = () => { wantOther = true; (el('cf-no') && el('cf').classList.contains('open') ? el('cf-no') : document.getElementById('pr-danger-no')).click(); };
     }
     const ok = await confirmBox(`${x.name}${x.version ? ' ' + x.version : ''}`, '', 'Done', box, true, other);
-    if (wantOther) { if (x.custom) pxRevert(x); else await pxVersions(x, 'plugin'); return; }
+    // Install another version opens over Settings; Settings comes back
+    if (wantOther) {
+        if (x.custom) { pxRevert(x); return; }
+        await pxVersions(x, 'plugin');
+        return pxGear(x);
+    }
     if (!ok) return;
     if (gone) {
         pxPending = pxPending.filter(a => a.id !== x.id);
