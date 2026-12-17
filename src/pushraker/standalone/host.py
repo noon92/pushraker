@@ -1625,7 +1625,23 @@ class Host:
             return web.json_response({"macros": f.read(),
                                       "include": INCLUDE})
 
-    def plugins(self) -> List[Dict[str, Any]]:
+    async def screens(self) -> Dict[str, Dict[str, Any]]:
+        """Each connected printer's HelixScreen: whether it has one, and
+        whether Pushraker's screen plugin is on it (for ⚙️)."""
+        out: Dict[str, Dict[str, Any]] = {}
+        for p in list(self.printers.values()):
+            if not (getattr(p.client, "connected", None)
+                    and p.client.connected.is_set()):
+                continue
+            try:
+                out[p.id] = await asyncio.wait_for(
+                    p.component._ep_screen(Request("GET", {})), 5)
+            except Exception:
+                continue
+        return out
+
+    def plugins(self, screens: Optional[Dict[str, Dict[str, Any]]] = None
+                ) -> List[Dict[str, Any]]:
         """The Pushraker tab's Plugins: the official plugins and every
         third-party addition (harnesses come and go with their printers,
         so the official ones aren't listed). "in_use": the printers that
@@ -1641,6 +1657,14 @@ class Host:
             # whether the plugin is on for it (⚙️)
             each = []
             for p in self.printers.values():
+                if x["id"] == "helixscreen":
+                    # HelixScreen: on the printers that have it, added
+                    # to each one's screen
+                    sc = (screens or {}).get(p.id) or {}
+                    each.append({"id": p.id, "name": p.display_name(),
+                                 "fits": bool(sc.get("helixscreen")),
+                                 "on": bool(sc.get("added"))})
+                    continue
                 fits = extensions.matches(
                     man, list(p.component.printer.objects), False) \
                     or p.harness() == x["id"]
@@ -1690,6 +1714,22 @@ class Host:
                     await loop.run_in_executor(lowprio.POOL, reg.remove,
                                                ext_id)
                     done = f"Removed {ext_id}"
+                elif action == "printers" and ext_id == "helixscreen":
+                    # ⚙️ HelixScreen: added to or removed from each screen
+                    want = set(str(i) for i in body.get("off") or [])
+                    sc = await self.screens()
+                    for pid, st in sc.items():
+                        p = self.printers[pid]
+                        go = "remove" if pid in want else "add"
+                        if (go == "add") == bool(st.get("added")) or \
+                                (go == "add" and not st.get("helixscreen")):
+                            continue
+                        await p.component._ep_screen(
+                            Request("POST", {"action": go}))
+                        lines.append(f"{p.display_name()}: "
+                                     + ("added to HelixScreen" if go == "add"
+                                        else "removed from HelixScreen"))
+                    done = "HelixScreen: no change" if not lines else ""
                 elif action == "printers":
                     # ⚙️: the printers it's off for
                     off = dict(self.conf.get("plugins_off") or {})
@@ -1735,7 +1775,8 @@ class Host:
                     except Exception as e:
                         log.warning("[pushraker] %s: plugins: %s",
                                     p.conf.get("name"), e)
-        return web.json_response({"plugins": self.plugins(), "done": done,
+        return web.json_response({"plugins": self.plugins(
+            await self.screens()), "done": done,
                                   "lines": lines or ([done] if done else []),
                                   "error": error})
 

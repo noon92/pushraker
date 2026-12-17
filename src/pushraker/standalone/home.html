@@ -1244,11 +1244,14 @@ el('hm-scan').onclick = async () => {
 async function loadPlugins() {
     try { plugins = (await api('/api/plugins')).plugins; renderPlugins(); }
     catch (e) { el('hm-px-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; return; }
-    const open = pxOpenAfter;
+}
+// Just installed: its ⚙️ glows once the Save & Apply console is closed
+function pxGlow() {
+    const ids = pxOpenAfter;
     pxOpenAfter = [];
-    for (const id of open) {
-        const x = plugins.find(p => p.id === id && p.installed && (p.printers || []).length);
-        if (x) await pxGear(x);
+    for (const id of ids) {
+        const g = document.querySelector(`.px-gear[data-id="${CSS.escape(id)}"]`);
+        if (g) pulse(g);
     }
 }
 function renderPlugins() {
@@ -1267,7 +1270,7 @@ function renderPlugins() {
         const tags = (x.type ? `<span class="px-tag">${x.type === 'software' ? 'Software' : 'Hardware'}</span>` : '') +
             (x.third_party ? '<span class="px-tag">Third party</span>' : '') +
             (x.error ? '<span class="px-tag err">Failed</span>' : x.installed ? '<span class="px-tag on">Installed</span>' : '') +
-            (w ? `<span class="px-tag">${w.action === 'remove' ? 'Removed' : w.action === 'printers' ? 'Printers changed' : 'Added'} when you save</span>` : '');
+            (w && w.action !== 'remove' ? `<span class="px-tag">${w.action === 'printers' ? 'Printers changed' : 'Added'} when you save</span>` : '');
         // None of the printers shows its hardware: said, never blocked
         const notHere = !x.installed && !x.third_party && !x.repo && x.matchable && !x.in_use.length;
         const here = !x.installed && !x.repo && x.in_use.length > 0;
@@ -1292,6 +1295,7 @@ function renderPlugins() {
             g.type = 'button';
             g.className = 'btn btn-secondary px-gear';
             g.title = 'Printers';
+            g.dataset.id = x.id;
             g.textContent = '⚙️';
             g.onclick = () => pxGear(x);
             const pair = document.createElement('div');
@@ -1321,7 +1325,9 @@ async function pxGear(x) {
     box.className = 'px-gear-list';
     for (const p of x.printers) {
         const lab = document.createElement('label');
-        lab.innerHTML = `<input type="checkbox" value="${esc(p.id)}"${off.has(p.id) ? '' : ' checked'}> ${esc(p.name)}${p.fits ? '' : ' <small>(not detected)</small>'}`;
+        // HelixScreen: only where the printer has one
+        const screen = x.id === 'helixscreen';
+        lab.innerHTML = `<input type="checkbox" value="${esc(p.id)}"${off.has(p.id) ? '' : ' checked'}${screen && !p.fits ? ' disabled' : ''}> ${esc(p.name)}${p.fits ? '' : ` <small>(${screen ? 'no HelixScreen' : 'not detected'})</small>`}`;
         box.append(lab);
     }
     if (!await confirmBox(`⚙️ ${x.name}`, 'Used on:', 'OK', box, true)) return;
@@ -1332,7 +1338,7 @@ async function pxGear(x) {
         pxPending.push({action: 'printers', id: x.id, name: x.name, off: now});
     renderPlugins(); dirty();
 }
-// Installed at Save & Apply: its ⚙️ opens when the list comes back
+// Installed at Save & Apply: its ⚙️ glows when the console closes
 let pxOpenAfter = [];
 el('hm-px-add').onclick = () => {
     const url = el('hm-px-url').value.trim();
@@ -1462,7 +1468,10 @@ async function apply(say, rep, lines) {
             if (window.PushrakerPage && window.PushrakerPage.hxLoad) window.PushrakerPage.hxLoad();
             // Once, in the console (no summary line repeating it)
             (d.lines || []).forEach(l => say(l));
-            if (a.action === 'install') pxOpenAfter.push(a.id);
+            if (a.action === 'install') {
+                pxOpenAfter.push(a.id);
+                if (EMBED && P.afterClose) P.afterClose(() => loadPlugins().then(pxGlow));
+            }
         } catch (e) { say(`!! ${a.name || a.url}: ${e.message}`); rep('err', `${esc(a.name || a.url)}: ${esc(e.message)}`); }
     }
     pxPending = [];
@@ -1524,7 +1533,7 @@ async function ready(why) {
     if (gone.length) {
         const users = [...new Set(gone.flatMap(a => a.in_use || []))];
         if (!await confirmBox(`⚠️ Remove ${gone.map(a => a.name).join(', ')}?`,
-            users.length ? `${users.join(', ')}: their notifications from ${gone.length > 1 ? 'these plugins' : 'it'} stop.` : `Deleted from this computer.`, 'Remove')) { why('Nothing removed'); return false; }
+            users.length ? `Notifications from ${gone.length > 1 ? 'these plugins' : 'this plugin'} stop.` : 'Deleted from this computer.', 'Remove')) { why('Nothing removed'); return false; }
     }
     for (const q of pending) q.macros = q.kind === 'bambu' ? false : await askMacros(q);
     return true;
@@ -1552,7 +1561,7 @@ if (!EMBED) el('save').onclick = async () => {
     el('run-close').onclick = () => {
         if (moveTo) { leaving = true; location.href = `${location.protocol}//${location.hostname}:${moveTo}/`; return; }
         run.classList.remove('open');
-        load().then(() => { fillPick(); loadPlugins(); });
+        load().then(() => { fillPick(); loadPlugins().then(pxGlow); });
     };
 };
 load().catch(e => { el('hm-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; });
