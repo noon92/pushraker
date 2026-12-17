@@ -76,6 +76,11 @@ TIMEOUT = 15.
 CATALOG_URL = ("https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
                "src/pushraker/extensions.json")
 MAX_CATALOG = 2 * 1024 * 1024
+# Every version there has been, with the commit its files are at (tools/
+# catalog.py keeps it): Settings › Install another version
+HISTORY_URL = ("https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
+               "extensions-history.json")
+MAX_HISTORY = 16 * 1024 * 1024
 # In the install folder: the newest catalogue's plugins, the updates the
 # user took, the plugins whose automatic check is off, what was notified
 UPDATES_FILE = "_updates.json"
@@ -94,6 +99,16 @@ GITHUB_RE = re.compile(
     r"(?:\.git)?(?:/tree/([^/?#]+))?/?$")
 
 log = logging.getLogger(__name__)
+
+
+class Replaces(RuntimeError):
+    """A third-party harness or plugin has an official one's id: asked
+    about first (it takes that one's place)."""
+
+    def __init__(self, ext_id: str, name: str) -> None:
+        super().__init__(f"{ext_id!r} is the id of Pushraker's own {name}: "
+                         "it would take its place")
+        self.ext_id, self.name = ext_id, name
 
 
 def refs(version: str = __version__, first: str = "") -> List[str]:
@@ -313,6 +328,9 @@ class Registry:
         there (or an official one's files don't match this version's
         checksums)."""
         entry = self.catalog.get(ext_id)
+        if entry and self.custom(ext_id):
+            # Someone else's version, replacing ours (Third-party)
+            return self._third_dir(ext_id)
         if entry:
             folder = KINDS.get(entry.get("kind"), "")
             for root in (_dev_dirs() if self.dev else []):
@@ -445,8 +463,10 @@ class Registry:
         got: Dict[str, bytes] = {}
         for name, digest in sorted((entry.get("files") or {}).items()):
             data = None
-            # An update the user took: where the newest catalogue is
-            for ref in ([self.ref or "main"] if entry.get("adopted")
+            # Another version (its commit); an update the user took
+            # (where the newest catalogue is)
+            for ref in ([entry["commit"]] if entry.get("commit")
+                        else [self.ref or "main"] if entry.get("adopted")
                         else refs(self.version, self.ref)):
                 url = RAW_URL.format(ref=ref, folder=folder, id=ext_id,
                                      file=name)
@@ -631,7 +651,8 @@ class Registry:
                             spec, ext_id)
         return done
 
-    def install_repo(self, url: str, opener: Any = None) -> List[str]:
+    def install_repo(self, url: str, opener: Any = None,
+                     replace: bool = False) -> List[str]:
         """Third-party harnesses and plugins from a GitHub repository (its
         default branch, or /tree/<ref>): every harness.json or plugin.json
         at its root or one folder down (harnesses/<id>/, plugins/<id>/).
@@ -651,9 +672,11 @@ class Registry:
         if len(blob) > MAX_REPO_BYTES:
             raise RuntimeError("The repository is over 5 MB")
         return self._install_third(blob, _safe_extract,
-                                   {"url": url.strip(), "ref": ref})
+                                   {"url": url.strip(), "ref": ref},
+                                   replace)
 
-    def install_upload(self, blob: bytes, name: str) -> List[str]:
+    def install_upload(self, blob: bytes, name: str,
+                       replace: bool = False) -> List[str]:
         """Third-party harnesses and plugins from a .zip the user chose
         (Plugins › Upload): laid out as a repository (harness.json or
         plugin.json at its root or one folder down). A printer's
@@ -663,10 +686,12 @@ class Registry:
         if not blob.startswith(b"PK"):
             raise RuntimeError("Not a .zip file")
         return self._install_third(blob, _safe_unzip,
-                                   {"file": os.path.basename(name)[:120]})
+                                   {"file": os.path.basename(name)[:120]},
+                                   replace)
 
     def _install_third(self, blob: bytes, extract: Callable[..., None],
-                       source: Dict[str, Any]) -> List[str]:
+                       source: Dict[str, Any], replace: bool = False
+                       ) -> List[str]:
         base = self._third_dir()
         if not base:
             raise RuntimeError(NO_FOLDER)
@@ -684,9 +709,10 @@ class Registry:
                 ext_id = man["id"]
                 if ext_id in RESERVED:
                     raise RuntimeError(f"{ext_id!r} can't be an id")
-                if ext_id in self.catalog:
-                    raise RuntimeError(f"{ext_id!r} is an official one's "
-                                       "id; not installed")
+                if ext_id in self.catalog and not replace:
+                    # Asked first: it takes the official one's place
+                    raise Replaces(ext_id, str(self.catalog[ext_id].get(
+                        "name") or ext_id))
                 if man.get("connector") == ext_id:
                     # How Pushraker talks to a kind of printer: only the
                     # official ones
@@ -749,8 +775,16 @@ class Registry:
     def _adopt(self) -> None:
         """self.catalog: as bundled, with each plugin update the user took
         that's still newer than this Pushraker's own copy."""
-        took = self._state().get("adopted") or {}
+        st = self._state()
+        took = st.get("adopted") or {}
+        held = st.get("held") or {}
         for ext_id, entry in self.bundled.items():
+            h = held.get(ext_id)
+            if self.updatable(h) and self.updatable(entry) and \
+                    h.get("kind") == entry.get("kind"):
+                # Another version the user chose: kept until they let go
+                self.catalog[ext_id] = dict(h, adopted=True, held=True)
+                continue
             new = took.get(ext_id)
             try:
                 use = self.updatable(new) and self.updatable(entry) \
@@ -770,7 +804,7 @@ class Registry:
         for ext_id, entry in self.catalog.items():
             new = latest.get(ext_id)
             if not self.updatable(entry) or not self.updatable(new) \
-                    or not self.installed(ext_id):
+                    or not self.installed(ext_id) or self.custom(ext_id):
                 continue
             try:
                 if not newer(new.get("version"), entry.get("version")):
@@ -779,6 +813,8 @@ class Registry:
                 continue
             out.append({"id": ext_id, "name": entry.get("name") or ext_id,
                         "kind": entry.get("kind"),
+                        # Another version the user chose and holds
+                        "held": bool(entry.get("held")),
                         "current": str(entry.get("version") or ""),
                         "latest": str(new.get("version") or ""),
                         "requires": str(new.get("requires_pushraker") or ""),
@@ -845,7 +881,93 @@ class Registry:
                 raise
             st = self._state()
             st.setdefault("adopted", {})[ext_id] = new
+            (st.get("held") or {}).pop(ext_id, None)
             self._save_state(st)
+
+    def _history(self) -> List[Dict[str, Any]]:
+        url = HISTORY_URL.format(ref=self.ref or "main")
+        try:
+            with (self.opener or urllib.request.urlopen)(
+                    url, timeout=TIMEOUT) as r:
+                raw = r.read(MAX_HISTORY + 1)
+        except Exception as e:
+            raise RuntimeError(f"Couldn't get the versions: {e}") from None
+        if len(raw) > MAX_HISTORY:
+            raise RuntimeError("Couldn't get the versions: too large")
+        try:
+            return [v for v in json.loads(raw.decode("utf-8"))["versions"]
+                    if self.updatable(v) and v.get("commit")
+                    and ID_RE.match(str(v.get("id")))]
+        except (ValueError, KeyError, TypeError):
+            raise RuntimeError("Couldn't read the versions") from None
+
+    def versions(self, ext_id: str) -> List[Dict[str, Any]]:
+        """Every version of an official harness or plugin there has been,
+        newest first (blocking, network): {version, made_for, requires,
+        ok, current}."""
+        now = str((self.catalog.get(ext_id) or {}).get("version") or "")
+        out = []
+        for v in self._history():
+            if v["id"] != ext_id:
+                continue
+            out.append({"version": str(v.get("version") or ""),
+                        "made_for": str(v.get("made_for") or ""),
+                        "requires": str(v.get("requires_pushraker") or ""),
+                        "ok": self.compatible(v),
+                        "current": str(v.get("version")) == now
+                        and not self.custom(ext_id)})
+        out.sort(key=lambda v: _vkey(v["version"]), reverse=True)
+        return out
+
+    def install_version(self, ext_id: str, version: str,
+                        log_lines: Optional[List[str]] = None) -> None:
+        """Another version of an official harness or plugin, from its
+        commit, checked against the history's checksums, and held there
+        (no update notifications for it) until the user lets go."""
+        old = self.catalog.get(ext_id)
+        if not self.updatable(old):
+            raise RuntimeError(f"No other versions of {ext_id}")
+        pick = next((v for v in self._history() if v["id"] == ext_id
+                     and str(v.get("version")) == str(version)), None)
+        if pick is None or pick.get("kind") != old.get("kind"):
+            raise RuntimeError(f"{old.get('name', ext_id)} {version} "
+                               "isn't in the list")
+        if not self.compatible(pick):
+            raise RuntimeError(
+                f"{pick.get('name', ext_id)} {version} needs Pushraker "
+                f"{pick.get('requires_pushraker')} or newer")
+        with self._lock:
+            self.catalog[ext_id] = dict(pick, adopted=True, held=True)
+            try:
+                self._install(ext_id, log_lines)
+            except Exception:
+                self.catalog[ext_id] = old
+                raise
+            st = self._state()
+            st.setdefault("held", {})[ext_id] = pick
+            (st.get("adopted") or {}).pop(ext_id, None)
+            self._save_state(st)
+
+    def release(self, ext_id: str,
+                log_lines: Optional[List[str]] = None) -> None:
+        """Back from a held version: Pushraker's own (or the newest the
+        user took), downloaded as for an install."""
+        with self._lock:
+            st = self._state()
+            if ext_id not in (st.get("held") or {}):
+                raise RuntimeError(f"{ext_id} isn't held at a version")
+            was = self.catalog.get(ext_id)
+            st["held"].pop(ext_id)
+            self._save_state(st)
+            self._adopt()
+            try:
+                self._install(ext_id, log_lines)
+            except Exception:
+                st["held"][ext_id] = {k: v for k, v in (was or {}).items()
+                                      if k not in ("adopted", "held")}
+                self._save_state(st)
+                self._adopt()
+                raise
 
     def auto(self, ext_id: str) -> bool:
         """A plugin's own "Automatically check for updates" (on unless
@@ -868,7 +990,8 @@ class Registry:
             st = self._state()
             told = st.setdefault("notified", {})
             out = [u for u in self.updates()
-                   if self.auto(u["id"]) and told.get(u["id"]) != u["latest"]]
+                   if self.auto(u["id"]) and not u["held"]
+                   and told.get(u["id"]) != u["latest"]]
             for u in out:
                 told[u["id"]] = u["latest"]
             if out:
@@ -877,6 +1000,11 @@ class Registry:
 
     def remove(self, ext_id: str) -> None:
         if ext_id in RESERVED:
+            return
+        if self.custom(ext_id):
+            # Someone else's version: gone, Pushraker's own back
+            shutil.rmtree(self._third_dir(ext_id) or "")
+            self.forget(ext_id)
             return
         if (self.catalog.get(ext_id) or {}).get("kind") == "plugin":
             self._set_declined(ext_id, True)
@@ -965,7 +1093,16 @@ class Registry:
                 out.append(cls)
         return out
 
+    def custom(self, ext_id: str) -> bool:
+        """A third-party copy that replaces the official one of this id
+        (the user was warned)."""
+        d = self._third_dir(ext_id)
+        return bool(ext_id in self.catalog and d and os.path.isfile(
+            os.path.join(d, "__init__.py")))
+
     def manifest(self, ext_id: str) -> Optional[Dict[str, Any]]:
+        if self.custom(ext_id):
+            return self.third_party().get(ext_id) or self.catalog[ext_id]
         return self.catalog.get(ext_id) or self.third_party().get(ext_id)
 
     def events(self) -> List[str]:
@@ -982,14 +1119,19 @@ class Registry:
         """For the Plugins tab: every official and installed third-party
         extension, and where it stands on this printer."""
         rows = []
-        for ext_id, man in list(self.catalog.items()) + list(
-                self.third_party().items()):
+        for ext_id, man in list(self.catalog.items()) + [
+                x for x in self.third_party().items()
+                if x[0] not in self.catalog]:
             rows.append({
                 "id": ext_id, "kind": man.get("kind"),
                 "name": man.get("name") or ext_id,
                 # A plugin: "hardware" (MMUs, dryers) or "software"
                 "type": str(man.get("type") or ""),
                 "version": str(man.get("version") or ""),
+                # Someone else's version in place of ours; another version
+                # of ours the user chose and holds
+                "custom": self.custom(ext_id),
+                "held": bool(man.get("held")),
                 "description": man.get("description") or "",
                 "url": man.get("url") or "",
                 "rows": list(man.get("rows") or []),
