@@ -1537,10 +1537,9 @@ async def test_plugin_printers():
             # About: memory and storage
             from pushraker.standalone.host import Request as _R
             res = await a._ep_resources(_R("GET", {}))
-            check("About: memory now and averaged, Pushraker's storage",
-                  res["memory_of"] == "pushraker"
-                  and (res["memory"]["now"] or 0) > 0
-                  and res["storage"] > 0 and (res["free"] or 0) > 0, res)
+            check("About: Pushraker's memory now and its storage",
+                  (res["memory"] or 0) > 0 and res["storage"] > 0
+                  and set(res) == {"memory", "storage"}, res)
             hx = next(x for x in j["plugins"] if x["id"] == "helixscreen")
             check("...HelixScreen: no printer without a screen fits it",
                   hx["printers"] and not any(p["fits"]

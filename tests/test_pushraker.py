@@ -3570,8 +3570,8 @@ async def test_mmus():
         "{% for s in mmu.afc.Turtle_1.slots %}{{ s.label }}:{{ s.status }}:"
         "{{ s.color }}:{{ s.grams_left }};{% endfor %}")
     check("AFC: each unit, its lanes by their own names",
-          out == "Turtle_1 lane1:ready:ff0000:500;"
-          "Turtle_1 lane2:loaded:00ff00:120;", out)
+          out == "Turtle_1 lane 1:ready:ff0000:500;"
+          "Turtle_1 lane 2:loaded:00ff00:120;", out)
     check("event.mmu for a lane", (c._afc_mmu("AFC_lane lane2") or {})
           .get("slot", {}).get("number") == "lane2")
     for t in list(c._tasks):

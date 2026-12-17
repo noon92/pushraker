@@ -99,9 +99,10 @@ def mmu_units(status, objects):
 
 A slot's status is `loaded`, `ready`, `empty` or `unknown`. Name units
 and slots the way the MMU names them, never by their place in a list.
-`word` is what the MMU itself calls a slot ("channel", "lane", "gate";
-"slot" if left out), so notifications say "My MMU bay 2"; `shown=` gives
-the number as the MMU shows it when it isn't the slot's number.
+`word` is what the MMU's own docs call a slot ("channel", "lane",
+"gate"; "slot" if left out), so notifications say "My MMU bay 2";
+`label_number=` gives the number its docs use when that isn't the slot's
+number (Happy Hare's gates count from 0).
 The full shape: `src/pushraker/mmu.py`.
 
 ## Testing

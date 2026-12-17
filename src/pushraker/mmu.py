@@ -31,6 +31,7 @@ and a slot:
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional
 
 STATUSES = ("loaded", "ready", "empty", "unknown")
@@ -40,12 +41,12 @@ def slot(unit_name: str, number: Any, status: str = "unknown",
          material: Any = "", color: Any = "", vendor: Any = "",
          name: Any = "", spool_id: Any = None, grams_left: Any = None,
          active: bool = False, word: str = "slot",
-         shown: Any = None) -> Dict[str, Any]:
+         label_number: Any = None) -> Dict[str, Any]:
     """One slot in the shared shape (empty strings and unknown numbers
-    tidied up). word: what the system itself calls one ("channel" for a
-    BMCU, "lane" for AFC, "gate" for Happy Hare); shown: the number as
-    the system shows it, when that isn't `number` (Happy Hare's gates
-    count from 0)."""
+    tidied up). word: what the system's own docs call one ("channel" for
+    a BMCU, "lane" for AFC, "gate" for Happy Hare); label_number: the
+    number its docs and screens use, when that isn't `number` (Happy
+    Hare's gates count from 0)."""
     material = str(material or "").strip()
     vendor = str(vendor or "").strip()
     color = str(color or "").strip().lstrip("#").lower()[:6]
@@ -63,13 +64,11 @@ def slot(unit_name: str, number: Any, status: str = "unknown",
         grams = None
     name = str(name or "").strip() or " ".join(
         x for x in (vendor, material) if x)
-    n = number if shown is None else shown
-    # AFC names its lanes ("lane1"): not "lane lane1"
-    label = f"{unit_name} {n}" if str(n).lower().startswith(word.lower()) \
-        else f"{unit_name} {word} {n}"
+    # Always "<word> <digits>": AFC's lane names ("lane1") give "lane 1"
+    shown = number if label_number is None else label_number
+    digits = re.search(r"\d+", str(shown))
+    label = f"{unit_name} {word} {digits.group(0) if digits else shown}"
     return {"number": number, "label": label,
-            # As the system shows it (Happy Hare's gate 0)
-            "shown": n,
             "status": status if status in STATUSES else "unknown",
             "material": material, "color": color, "vendor": vendor,
             "name": name, "spool_id": sid,
