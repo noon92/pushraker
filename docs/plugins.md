@@ -8,15 +8,31 @@ Plugins add support for hardware (MMUs, dryers) or software
 - **Detected** under a plugin's button: Pushraker sees its hardware.
 - **Not detected:** it doesn't. You can install it anyway.
 - Nothing is installed unless you choose it.
-- ⚙️ beside an installed plugin: the printers it's used on (standalone).
-  It glows after an install. All the printers it fits, unless you untick
-  some. HelixScreen: ticked adds it to that printer's screen.
+- ⚙️ beside an installed plugin (standalone): its printers. Tick
+  printers, then **Install** or **Uninstall**; it takes effect at Save &
+  Apply. It glows after the plugin is installed. A printer where the
+  plugin's hardware or software isn't detected starts unticked; you can
+  still try.
+
+## Updates
+
+A plugin can be updated without updating Pushraker.
+
+- **Check for updates**, under the list, looks now. Pushraker also looks
+  once a day, when **Check for updates automatically** is on in
+  **Pushraker › General**. Each plugin's ⚙️ has its own switch.
+- **Update available: 1.2.0** beside a plugin: press **Update**, then
+  Save & Apply. An update that needs a newer Pushraker says so instead.
+- **Pushraker updates** notifies you once for each plugin update.
+- Updating a plugin never changes what's on a printer. HelixScreen's
+  screen plugin is on the printer: "Snapmaker U1 has 1.4.6" means that
+  printer's copy is older. Tick it in ⚙️ and press **Install**.
 - A printer with hardware a plugin is for, without the plugin: a banner
   at the top of the settings page says so, with a link to Plugins.
 
 [multiACE](#multiace) · [AFC](#afc) · [Happy Hare](#happy-hare) · [BMCU-Klipper](#bmcu-klipper) ·
 [Flashforge VDS](#flashforge-vds) · [HelixScreen](#helixscreen) ·
-[Third-party plugins](#third-party-plugins)
+[Third-party plugins](#third-party-plugins) · [Updates](#updates)
 
 ## multiACE
 
@@ -64,8 +80,9 @@ newer: which notifications are on, their priority, each destination on
 or off, and a test.
 
 1. Install the plugin.
-2. Tick the printer in the plugin's ⚙️ (standalone), or in the printer's
-   settings, **General › Add to HelixScreen**.
+2. Tick the printer in the plugin's ⚙️ and press **Install**
+   (standalone), or in the printer's settings, **General › Add to
+   HelixScreen**.
 3. On the printer: **Settings › Plugins › Pushraker**.
 
 First written by [DIEHARDave ↗](https://projects.die-hard.net).

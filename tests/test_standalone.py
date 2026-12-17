@@ -1517,7 +1517,7 @@ async def test_plugin_printers():
                                         name="Beta")
             ida, idb = ja["result"]["id"], jb["result"]["id"]
             r = await client.post("/api/plugins", json={
-                "action": "printers", "id": "bmcu", "off": [ida]})
+                "action": "printers", "id": "bmcu", "uninstall": [ida]})
             j = await r.json()
             check("⚙️: saved", not j["error"] and host.conf["plugins_off"]
                   == {ida: ["bmcu"]}, j)
@@ -1540,7 +1540,7 @@ async def test_plugin_printers():
                                              for p in hx["printers"]),
                   hx["printers"])
             r = await client.post("/api/plugins", json={
-                "action": "printers", "id": "bmcu", "off": []})
+                "action": "printers", "id": "bmcu", "install": [ida]})
             check("...all back on", "plugins_off" not in host.conf
                   or not host.conf["plugins_off"], host.conf.get("plugins_off"))
         finally:

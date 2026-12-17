@@ -218,6 +218,7 @@
             <div class="hm-row"><input class="nt-input" id="hm-px-url" placeholder="https://github.com/someone/their-plugin" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-px-add">Add</button><button type="button" class="btn btn-secondary" id="hm-px-up">Upload .zip</button><input type="file" id="hm-px-file" accept=".zip,application/zip" hidden></div>
             <p class="px-warn">Only add plugins you trust.</p>
             <div id="hm-px-msg" class="hm-msg"></div>
+            <div class="px-foot"><span class="pr-status" id="hm-px-checked"></span><button type="button" class="btn btn-secondary" id="hm-px-check">Check for updates</button></div>
         </div>
     </div>
 <!--/panels-->
@@ -1241,8 +1242,17 @@ el('hm-scan').onclick = async () => {
 };
 
 // ---- plugins ------------------------------------------------------------
+// When the newest plugin list was read, and whether Pushraker checks by
+// itself (Pushraker › General)
+let pxChecked = 0, pxAutoGlobal = true;
+function pxTake(d) {
+    plugins = d.plugins;
+    pxChecked = d.checked || 0;
+    pxAutoGlobal = d.auto_global !== false;
+    renderPlugins();
+}
 async function loadPlugins() {
-    try { plugins = (await api('/api/plugins')).plugins; renderPlugins(); }
+    try { pxTake(await api('/api/plugins')); }
     catch (e) { el('hm-px-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; return; }
 }
 // Just installed: its ⚙️ glows once the Save & Apply console is closed
@@ -1263,14 +1273,29 @@ function renderPlugins() {
     el('hm-px-guide-small').style.display = first ? 'none' : '';
     const rows = plugins.concat(pxPending.filter(a => a.action === 'repo' || a.action === 'upload').map(a => ({id: a.url || a.name, name: a.url || a.name, third_party: true, installed: false, in_use: [], repo: true})));
     if (!rows.length) { list.innerHTML = '<div class="px-empty">None available.</div>'; return; }
+    // Under the list: when updates were last looked for, how many there are
+    const n = plugins.filter(x => x.update).length;
+    const when = pxChecked ? new Date(pxChecked * 1000) : null;
+    const today = when && when.toDateString() === new Date().toDateString();
+    el('hm-px-checked').textContent = !when ? 'Not checked yet'
+        : `Checked ${today ? 'today' : when.toLocaleDateString()} ${when.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})} · ${n ? n + (n === 1 ? ' update' : ' updates') + ' available' : 'no updates'}`;
     for (const x of rows) {
-        const w = x.repo ? pxPending.find(a => (a.action === 'repo' && a.url === x.id) || (a.action === 'upload' && a.name === x.id)) : pxPending.find(a => a.id === x.id);
+        const w = x.repo ? pxPending.find(a => (a.action === 'repo' && a.url === x.id) || (a.action === 'upload' && a.name === x.id)) : pxPending.find(a => a.id === x.id && ['install', 'remove'].includes(a.action));
+        // Also waiting for Save & Apply: its update, its printers
+        const wUp = pxPending.find(a => a.id === x.id && a.action === 'update');
+        const wPr = pxPending.find(a => a.id === x.id && ['printers', 'auto'].includes(a.action));
         const row = document.createElement('div');
         row.className = 'px-row' + (w ? ' hm-pending' : '') + (w && w.action === 'remove' ? ' hm-gone' : '');
         const tags = (x.type ? `<span class="px-tag">${x.type === 'software' ? 'Software' : 'Hardware'}</span>` : '') +
             (x.third_party ? '<span class="px-tag">Third party</span>' : '') +
-            (x.error ? '<span class="px-tag err">Failed</span>' : x.installed ? '<span class="px-tag on">Installed</span>' : '') +
-            (w && w.action !== 'remove' ? `<span class="px-tag">${w.action === 'printers' ? 'Printers changed' : 'Added'} when you save</span>` : '');
+            (x.error ? '<span class="px-tag err">Failed</span>' : x.installed ? `<span class="px-tag on">Installed${x.version ? ' ' + esc(x.version) : ''}</span>` : '') +
+            (x.installed && x.update ? `<span class="px-tag up">${x.update.ok ? 'Update available: ' + esc(x.update.latest) : esc(x.update.latest) + ' needs Pushraker ' + esc(x.update.requires)}</span>` : '') +
+            (w && w.action !== 'remove' ? '<span class="px-tag">Added when you save</span>' : '') +
+            (wUp ? '<span class="px-tag">Updated when you save</span>' : '') +
+            (wPr ? '<span class="px-tag">Changed when you save</span>' : '');
+        // The plugin is current here, a printer's copy isn't
+        const late = x.installed ? (x.printers || []).filter(p => p.behind) : [];
+        const behind = late.map(p => `<span class="px-note warn">${esc(p.name)} has ${p.version ? esc(p.version) : 'an older version'}: update it in ⚙️</span>`).join('');
         // None of the printers shows its hardware: said, never blocked
         const notHere = !x.installed && !x.third_party && !x.repo && x.matchable && !x.in_use.length;
         const here = !x.installed && !x.repo && x.in_use.length > 0;
@@ -1278,7 +1303,7 @@ function renderPlugins() {
         const link = x.url && !x.repo ? `${sub ? ' · ' : ''}<a href="${esc(x.url)}" target="_blank" rel="noopener">Project page</a>` : '';
         const guide = x.docs && !x.repo ? `${sub || link ? ' · ' : ''}<a href="${esc(x.docs)}" target="_blank" rel="noopener">Guide</a>` : '';
         const note = x.installed && x.note ? `<span class="px-note">${esc(x.note)}</span>` : '';
-        row.innerHTML = `<div><b>${esc(x.name)}</b>${tags}<small>${sub}${link}${guide}</small>${note}</div>`;
+        row.innerHTML = `<div><b>${esc(x.name)}</b>${tags}<small>${sub}${link}${guide}</small>${note}${behind}</div>`;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'btn ' + (w ? 'btn-undo' : 'btn-secondary');
@@ -1300,6 +1325,20 @@ function renderPlugins() {
             g.onclick = () => pxGear(x);
             const pair = document.createElement('div');
             pair.className = 'px-pair';
+            // Update: the newer plugin downloaded at Save & Apply (never
+            // what's on a printer)
+            if (x.update && x.update.ok && !w) {
+                const u = document.createElement('button');
+                u.type = 'button';
+                u.className = 'btn ' + (wUp ? 'btn-undo' : 'btn-primary');
+                u.textContent = wUp ? 'Undo' : 'Update';
+                u.onclick = () => {
+                    if (wUp) pxPending = pxPending.filter(a => a !== wUp);
+                    else pxPending.push({action: 'update', id: x.id, name: x.name});
+                    renderPlugins(); dirty();
+                };
+                pair.append(u);
+            }
             pair.append(g, b);
             row.append(pair);
             list.append(row);
@@ -1317,27 +1356,72 @@ function renderPlugins() {
         list.append(row);
     }
 }
-// ⚙️ a plugin's printers: ticked, it's used there (Save & Apply)
+// ⚙️ a plugin's printers and its update check. Tick printers, then
+// Install or Uninstall; Done keeps that for Save & Apply.
 async function pxGear(x) {
-    const queued = pxPending.find(a => a.action === 'printers' && a.id === x.id);
-    const off = new Set(queued ? queued.off : x.printers.filter(p => !p.on).map(p => p.id));
+    const qp = pxPending.find(a => a.action === 'printers' && a.id === x.id);
+    const qa = pxPending.find(a => a.action === 'auto' && a.id === x.id);
+    const inst = new Set(qp ? qp.install : []), unin = new Set(qp ? qp.uninstall : []);
+    const screen = x.id === 'helixscreen';
     const box = document.createElement('div');
-    box.className = 'px-gear-list';
-    for (const p of x.printers) {
-        const lab = document.createElement('label');
-        // HelixScreen: only where the printer has one
-        const screen = x.id === 'helixscreen';
-        lab.innerHTML = `<input type="checkbox" value="${esc(p.id)}"${off.has(p.id) ? '' : ' checked'}${screen && !p.fits ? ' disabled' : ''}> ${esc(p.name)}${p.fits ? '' : ` <small>(${screen ? 'no HelixScreen' : 'not detected'})</small>`}`;
-        box.append(lab);
-    }
-    if (!await confirmBox(`⚙️ ${x.name}`, 'Used on:', 'OK', box, true)) return;
-    const now = [...box.querySelectorAll('input')].filter(i => !i.checked).map(i => i.value);
-    pxPending = pxPending.filter(a => a !== queued);
-    const before = x.printers.filter(p => !p.on).map(p => p.id);
-    if (now.slice().sort().join() !== before.slice().sort().join())
-        pxPending.push({action: 'printers', id: x.id, name: x.name, off: now});
+    const list = document.createElement('div');
+    list.className = 'px-gear-list';
+    const status = p => {
+        if (inst.has(p.id)) return ['Installed when you save', ''];
+        if (unin.has(p.id)) return ['Uninstalled when you save', ''];
+        if (screen) return p.on ? [`Installed${p.version ? ' ' + p.version : ''}${p.behind ? ' · update available' : ''}`, p.behind ? 'up' : 'ok'] : ['Not installed', ''];
+        return p.on && p.fits ? ['Installed', 'ok'] : ['Not installed', ''];
+    };
+    const ticked = new Set(x.printers.filter(p => p.fits).map(p => p.id));
+    const draw = () => {
+        list.textContent = '';
+        for (const p of x.printers) {
+            const [text, cls] = status(p);
+            const lab = document.createElement('label');
+            lab.innerHTML = `<input type="checkbox" value="${esc(p.id)}"${ticked.has(p.id) ? ' checked' : ''}><span>${esc(p.name)}${p.fits ? '' : ' <small>(not detected)</small>'}</span><span class="px-st ${cls}">${esc(text)}</span>`;
+            lab.querySelector('input').onchange = e => { if (e.target.checked) ticked.add(p.id); else ticked.delete(p.id); };
+            list.append(lab);
+        }
+    };
+    draw();
+    const acts = document.createElement('div');
+    acts.className = 'px-gear-acts';
+    const mk = (text, cls, into, outof) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn ' + cls;
+        b.textContent = text;
+        b.onclick = () => { for (const id of ticked) { into.add(id); outof.delete(id); } draw(); };
+        return b;
+    };
+    acts.append(mk('Install', 'btn-primary', inst, unin), mk('Uninstall', 'btn-discard', unin, inst));
+    const auto = document.createElement('div');
+    auto.className = 'px-gear-auto';
+    const on = qa ? qa.on : x.auto;
+    auto.innerHTML = `<label${pxAutoGlobal ? '' : ' class="px-dim"'}><input type="checkbox"${on && pxAutoGlobal ? ' checked' : ''}${pxAutoGlobal ? '' : ' disabled'}> Automatically check for updates</label>`
+        + (pxAutoGlobal ? '' : '<button type="button" class="nt-i" aria-label="Why it\'s off">?</button><div class="nt-tip">Check for updates automatically is off in <b>Pushraker › General</b>.</div>');
+    const tipBtn = auto.querySelector('.nt-i');
+    if (tipBtn) tipBtn.onclick = () => auto.querySelector('.nt-tip').classList.toggle('open');
+    box.append(list, acts, auto);
+    if (!await confirmBox(`⚙️ ${x.name}${x.version ? ' ' + x.version : ''}`, 'Tick printers, then Install or Uninstall.', 'Done', box, true)) return;
+    pxPending = pxPending.filter(a => a !== qp && a !== qa);
+    if (inst.size || unin.size) pxPending.push({action: 'printers', id: x.id, name: x.name, install: [...inst], uninstall: [...unin]});
+    const now = auto.querySelector('input').checked;
+    if (pxAutoGlobal && now !== x.auto) pxPending.push({action: 'auto', id: x.id, name: x.name, on: now});
     renderPlugins(); dirty();
 }
+// Check for updates: now, every plugin (nothing to save)
+el('hm-px-check').onclick = async () => {
+    const b = el('hm-px-check');
+    b.disabled = true;
+    el('hm-px-checked').textContent = 'Checking…';
+    try {
+        const d = await api('/api/plugins', 'POST', {action: 'check'});
+        pxTake(d);
+        if (d.error) el('hm-px-checked').innerHTML = `<span style="color:var(--error)">${esc(d.error)}</span>`;
+    } catch (e) { el('hm-px-checked').innerHTML = `<span style="color:var(--error)">${esc(e.message)}</span>`; }
+    b.disabled = false;
+};
 // Installed at Save & Apply: its ⚙️ glows when the console closes
 let pxOpenAfter = [];
 el('hm-px-add').onclick = () => {
@@ -1463,6 +1547,7 @@ async function apply(say, rep, lines) {
         try {
             // Said before the download, so the console isn't blank
             if (a.action === 'install') say(`Downloading the ${a.name} plugin${a.size || ''}…`);
+            if (a.action === 'update') say(`Updating the ${a.name} plugin…`);
             const d = await api('/api/plugins', 'POST', a);
             if (d.error) throw new Error(d.error);
             if (window.PushrakerPage && window.PushrakerPage.hxLoad) window.PushrakerPage.hxLoad();
