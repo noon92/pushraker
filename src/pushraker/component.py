@@ -2146,18 +2146,25 @@ class PushNotifications:
             return None
 
     @staticmethod
-    def _answers(url: str) -> bool:
-        """Something answers at url (blocking, in a thread): any reply but
-        "not found" or a proxy's "no backend"; a login page counts."""
+    def _answers(url: str, name: str = "") -> bool:
+        """The panel answers at url (blocking, in a thread): a login page
+        counts; a page that is plainly Mainsail's or Fluidd's (their
+        catch-all answering any path) doesn't, nor one without the
+        panel's name when it gives one."""
         import urllib.error
         import urllib.request
         try:
             with urllib.request.urlopen(url, timeout=3) as r:
-                return r.status < 400
+                if r.status >= 400:
+                    return False
+                text = r.read(65536).decode("utf-8", "replace").lower()
         except urllib.error.HTTPError as e:
             return e.code in (401, 403)
         except Exception:
             return False
+        if "mainsail" in text or "fluidd" in text:
+            return False
+        return not name or name.lower() in text
 
     async def _find_mmu_ui(self) -> List[Dict[str, Any]]:
         """Each MMU plugin's web panel, at the first of its places that
@@ -2175,7 +2182,8 @@ class PushNotifications:
                 path = str(place.get("path") or "/")
                 port = place.get("port") or self._web_port()
                 url = f"http://{h}{f':{port}' if port else ''}{path}"
-                if await self.eventloop.run_in_thread(self._answers, url):
+                if await self.eventloop.run_in_thread(
+                        self._answers, url, str(place.get("name") or "")):
                     found.append(dict(place))
                     break
         return found
@@ -8678,11 +8686,17 @@ class PushNotifications:
         # multiACE: its plugin (plugins/ace) reads it
         self._ace_on = self.printer.ace_mod is not None
         await self.printer.find_mmu(self._query)
-        # The MMU's web panel: where it answers, found once now
-        try:
-            self._mmu_ui_found = await self._find_mmu_ui()
-        except Exception as e:
-            logging.info("[pushraker] MMU panel not looked for: %s", e)
+        # The MMU's web panel: where it answers, looked for in the
+        # background (never holding up Klipper's ready)
+        self._mmu_ui_found = []
+        if getattr(self.printer, "mmu_mods", None):
+            async def look() -> None:
+                try:
+                    self._mmu_ui_found = await self._find_mmu_ui()
+                except Exception as e:
+                    logging.info("[pushraker] MMU panel not looked for: %s",
+                                 e)
+            asyncio.ensure_future(look())
         self._runout_sensors = self.printer.runout_sensors()
         for obj in self._runout_sensors:
             self._status.setdefault(obj, {})
@@ -9968,14 +9982,17 @@ class PushNotifications:
 
     async def _update_loop(self) -> None:
         """Check for updates automatically (on a printer; standalone, the
-        host does it): a while after start, then once a day."""
-        if not selfupdate.checks_itself():
+        host does it): a while after start, then once a day. Pushraker
+        itself only where it updates itself; plugins and harnesses
+        everywhere (a firmware image's Pushraker too)."""
+        if not self._on_printer:
             return
         await asyncio.sleep(selfupdate.AUTO_FIRST)
         while True:
             if selfupdate.auto:
                 try:
-                    await self.pushraker_update(await selfupdate.check())
+                    if selfupdate.checks_itself():
+                        await self.pushraker_update(await selfupdate.check())
                 except Exception as e:
                     logging.info("[pushraker] update check: %s", e)
                 try:
@@ -10035,12 +10052,13 @@ class PushNotifications:
         """The daily check, for plugins (on a printer; standalone, the
         host): read the newest list, notify each new update once."""
         reg = extensions.REGISTRY
-        if not any(reg.auto(i) and reg.installed(i)
-                   for i in reg.plugin_ids()):
+        if not any(reg.auto(i) and reg.installed(i) and reg.updatable(e)
+                   for i, e in reg.catalog.items()):
             return
         await self.eventloop.run_in_thread(reg.check_updates)
         for u in reg.unnotified():
-            await self.plugin_update(u)
+            if await self.plugin_update(u):
+                reg.mark_notified(u["id"], u["latest"])
 
     async def _ep_updates_check(self, web_request: Any) -> Dict[str, Any]:
         """Check now (the Software updates row on the page): look for

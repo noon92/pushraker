@@ -1386,7 +1386,15 @@ function renderPlugins() {
             pair.className = 'px-pair';
             // Update: the newer plugin downloaded at Save & Apply (never
             // what's on a printer)
-            if (x.update && x.update.ok && !x.update.held && !w) {
+            const wVer = pxPending.find(a => a.id === x.id && ['version', 'release'].includes(a.action));
+            if (wVer) {
+                const un = document.createElement('button');
+                un.type = 'button';
+                un.className = 'btn btn-undo';
+                un.textContent = 'Undo';
+                un.onclick = () => { pxPending = pxPending.filter(a => a !== wVer); renderPlugins(); dirty(); };
+                pair.append(un);
+            } else if (x.update && x.update.ok && !x.update.held && !w) {
                 const u = document.createElement('button');
                 u.type = 'button';
                 u.className = 'btn ' + (wUp ? 'btn-undo' : 'btn-primary');
@@ -1431,7 +1439,8 @@ async function pxGear(x) {
     const draw = () => {
         list.textContent = '';
         for (const p of x.printers) {
-            const here = p.on;
+            // Installed there: on for it, and its hardware or software seen
+            const here = p.on && p.fits;
             const ver = screen ? p.version : x.version;
             const row = document.createElement('div');
             row.className = 'px-gear-row';

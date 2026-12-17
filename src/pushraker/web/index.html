@@ -2592,6 +2592,14 @@
                 u.onclick = () => { queue({ kind: 'plugin', action: 'update', id: x.id, name: x.name }); pxRender(pxLast); };
                 const pair = document.createElement('div');
                 pair.className = 'px-pair';
+                if (!x.third_party && !x.custom) {
+                    const v = document.createElement('button');
+                    v.type = 'button';
+                    v.className = 'btn btn-secondary';
+                    v.textContent = 'Versions';
+                    v.onclick = () => pxVersionsP(x, false);
+                    pair.append(v);
+                }
                 pair.append(u, btn);
                 row.append(pair);
             } else row.append(btn);

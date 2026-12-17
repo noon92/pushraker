@@ -51,6 +51,14 @@ class Resp(io.BytesIO):
         return False
 
 
+def _raises(f):
+    try:
+        f()
+    except Exception:
+        return True
+    return False
+
+
 def repo_files(folder, ext_id):
     d = os.path.join(ROOT, folder, ext_id)
     out = {}
@@ -636,8 +644,12 @@ def run_tests():
               "not one that isn't installed",
               [(u["id"], u["current"], u["latest"], u["ok"]) for u in ups]
               == [("afc", was, "9.0.0", True)] and reg.checked() > 0, ups)
-        check("...notified once", [u["id"] for u in reg.unnotified()]
-              == ["afc"] and reg.unnotified() == [])
+        first = [u["id"] for u in reg.unnotified()]
+        again = [u["id"] for u in reg.unnotified()]
+        reg.mark_notified("afc", "9.0.0")
+        check("...notified once, marked only once it went out",
+              first == ["afc"] and again == ["afc"]
+              and reg.unnotified() == [])
         reg.set_auto("afc", False)
         check("...its automatic check off: kept", not reg.auto("afc")
               and reg.auto("ace"))
@@ -809,6 +821,36 @@ def run_tests():
         check("...listed once, marked Custom",
               [x["custom"] for x in reg.overview([])
                if x["id"] == "afc"] == [True])
+        # Not a connector, ever
+        zc = io.BytesIO()
+        with zipfile.ZipFile(zc, "w") as z:
+            z.writestr("moonraker/harness.json", _json.dumps(
+                {"id": "moonraker", "kind": "harness", "name": "x"}))
+            z.writestr("moonraker/__init__.py", "# not ours\n")
+        no_conn = False
+        try:
+            reg.install_upload(zc.getvalue(), "m.zip", replace=True)
+        except RuntimeError as e:
+            no_conn = "connector" in str(e) and not isinstance(e,
+                                                                ex.Replaces)
+        check("...a connector's id: refused even when the user says yes",
+              no_conn and not reg.custom("moonraker"))
+        # A held version forgotten when removed
+        reg.remove("afc")
+        reg.install_version("afc", "0.9.0")
+        reg.remove("afc")
+        reg.install("afc")
+        check("...a held version forgotten when removed",
+              not reg.catalog["afc"].get("held")
+              and "afc" not in (reg._state().get("held") or {}))
+        check("...a file name outside its folder in a list: refused",
+              _raises(lambda: reg._install("afc", []) if not reg.catalog
+                      .update(afc=dict(reg.catalog["afc"], files={
+                          "../evil.py": "0" * 64})) else None))
+        reg.catalog["afc"] = dict(reg.bundled["afc"])
+        reg.remove("afc")
+        reg.install("afc")
+        reg.install_upload(zbuf.getvalue(), "afc-fork.zip", replace=True)
         reg.remove("afc")
         check("...removed: ours back", not reg.custom("afc")
               and reg.installed("afc")
