@@ -1557,6 +1557,18 @@ async def test_plugin_printers():
             del a._repick
             r = await client.post("/api/plugins", json={
                 "action": "printers", "id": "bmcu", "install": [ida]})
+            j3 = await r.json()
+            check("...never installed where its hardware isn't seen",
+                  "hardware not detected" in (j3["error"] or "")
+                  and host.conf["plugins_off"] == {ida: ["bmcu"]},
+                  j3["error"])
+            a.printer.objects = list(a.printer.objects) + ["bmcu"]
+            r = await client.post("/api/plugins", json={
+                "action": "printers", "id": "bmcu", "install": [ida]})
+            j4 = await r.json()
+            check("...installed where it is, and the console says so",
+                  any("installed on Alpha" in l for l in j4["lines"]),
+                  j4["lines"])
             check("...all back on", "plugins_off" not in host.conf
                   or not host.conf["plugins_off"], host.conf.get("plugins_off"))
         finally:

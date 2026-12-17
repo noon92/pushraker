@@ -216,11 +216,11 @@
         <div id="hm-px-list"><div class="pr-loading">Loading…</div></div>
         <div class="hm-third">
             <div class="nt-section">Third-party plugins</div>
-            <div class="hm-row"><input class="nt-input" id="hm-px-url" placeholder="https://github.com/someone/their-plugin" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-px-add">Add</button><button type="button" class="btn btn-secondary" id="hm-px-up">Upload .zip</button><input type="file" id="hm-px-file" accept=".zip,application/zip" hidden></div>
+            <div class="hm-row px-add-row"><input class="nt-input" id="hm-px-url" placeholder="https://github.com/someone/their-plugin" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-px-add">Add</button><button type="button" class="btn btn-secondary" id="hm-px-up" title="A .zip of a plugin or harness">Upload</button><input type="file" id="hm-px-file" accept=".zip,application/zip" hidden></div>
             <p class="px-warn">Only add plugins you trust.</p>
             <div id="hm-px-msg" class="hm-msg"></div>
         </div>
-        <div class="nt-section" style="margin-top:24px">Harnesses</div>
+        <div class="nt-section" style="margin-top:24px">Printer harnesses</div>
         <div id="hm-hx-list"></div>
     </div>
 <!--/panels-->
@@ -1445,7 +1445,7 @@ async function pxGear(x) {
             const row = document.createElement('div');
             row.className = 'px-gear-row';
             const label = screen ? `<span>${esc(p.name)}</span>`
-                : `<span>${esc(p.name)}${here ? (ver ? ` <small>(${esc(ver)})</small>` : '') : p.fits ? '' : ' <small>(not detected)</small>'}</span>`;
+                : `<span>${esc(p.name)}${here && ver ? ` <small>(${esc(ver)})</small>` : ''}</span>`;
             const waiting = inst.has(p.id) ? (here ? 'Updated when you save' : 'Installed when you save') : unin.has(p.id) ? 'Uninstalled when you save' : '';
             // HelixScreen: whether the printer has HelixScreen, then
             // whether Pushraker's plugin is on it
@@ -1453,16 +1453,19 @@ async function pxGear(x) {
                 ? (!p.fits ? 'HelixScreen not detected'
                     : here ? `HelixScreen found · plugin ${p.behind ? 'update available' : 'installed'}${ver ? ' (' + ver + ')' : ''}`
                     : 'HelixScreen found · plugin not installed')
+                : !p.fits ? (x.type === 'software' ? 'Not detected' : 'Hardware not detected')
                 : here ? (p.behind ? 'Update available' : 'Installed') : 'Not installed');
             row.innerHTML = label + `<span class="px-st ${waiting ? '' : here ? (p.behind ? 'up' : 'ok') : ''}">${esc(what)}</span>`;
             const btns = document.createElement('span');
             btns.className = 'px-gear-btns';
-            const b = (text, cls, fn) => { const e = document.createElement('button'); e.type = 'button'; e.className = 'btn ' + cls; e.textContent = text; e.onclick = () => { fn(); draw(); }; btns.append(e); };
+            const b = (text, cls, fn, off) => { const e = document.createElement('button'); e.type = 'button'; e.className = 'btn ' + cls; e.textContent = text; e.disabled = !!off; if (off) e.title = off; e.onclick = () => { fn(); draw(); }; btns.append(e); };
             if (waiting) b('Undo', 'btn-undo', () => { inst.delete(p.id); unin.delete(p.id); });
             else if (here) {
                 if (screen && p.behind) b('Update', 'btn-primary', () => inst.add(p.id));
                 b('Uninstall', 'btn-secondary', () => unin.add(p.id));
-            } else b('Install', 'btn-primary', () => inst.add(p.id));
+            } else b('Install', 'btn-primary', () => inst.add(p.id),
+                // Nothing to install it for: not offered
+                p.fits ? '' : screen ? 'HelixScreen isn\'t on this printer' : 'This printer doesn\'t have its hardware');
             row.append(btns);
             list.append(row);
         }

@@ -152,6 +152,11 @@
     .px-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .px-checked { text-align: right; margin: -4px 0 10px; }
     .px-gear-rm { margin-top: 14px; font-size: 13px; }
+    /* Third-party: the address, Add and Upload on one line, phones too */
+    .px-add-row { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; }
+    .px-add-row .nt-input { flex: 1 1 auto; min-width: 0; width: auto; }
+    .px-add-row .btn { flex: 0 0 auto; }
+    .px-gear-btns .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .pr-buttons .pr-left { margin-right: auto; align-self: center; font-size: 13px; cursor: pointer; }
     .px-ver-list label { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid #3a3a3a; }
     .px-ver-list small { color: var(--muted); }
@@ -1228,10 +1233,10 @@
         <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>Plugins for extra hardware</b></span><span class="tb-go">Guide ›</span></a>
         <div id="px-list"><div class="px-empty">Loading…</div></div>
         <div class="nt-section" style="margin-top:24px">Third-party plugins</div>
-        <div class="nt-hook-add"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-up">Upload .zip</button><input type="file" id="px-file" accept=".zip,application/zip" hidden></div>
+        <div class="nt-hook-add px-add-row"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-up" title="A .zip of a plugin or harness">Upload</button><input type="file" id="px-file" accept=".zip,application/zip" hidden></div>
         <div class="px-warn" style="margin-top:10px">Only add plugins you trust.</div>
         <div class="nt-hook-msg" id="px-msg"></div>
-        <div class="nt-section" style="margin-top:24px">Harnesses</div>
+        <div class="nt-section" style="margin-top:24px">Printer harnesses</div>
         <div id="hx-list"></div>
     </div>
     </div>
