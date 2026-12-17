@@ -1700,6 +1700,45 @@ ACE_PTC = {
 BROWN = [0x7A, 0x4A, 0x1E]
 
 
+async def test_bmcu_errors():
+    print("BMCU-Klipper: a new error is notified once; the one there at "
+          "start isn't")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"error": [("ntfy", ntfy, False)]})
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "bmcu_t", os.path.join(HERE, "..", "plugins", "bmcu", "__init__.py"))
+    bmcu = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bmcu)
+    c.printer.mmu_mods = [bmcu]
+    old = {"code": "DEVICE_RESET", "device": "bmcu0", "channel": -1,
+           "details": "BMCU restarted while one or more Channel routes "
+                      "were active"}
+    c._status["bmcu"] = {"last_error": old}
+    await c._on_status_update({"bmcu": {"last_error": old}}, 0)
+    await asyncio.sleep(0.2)
+    check("the error already there at start: not notified", log == [], log)
+    new = {"code": "BMCUError", "device": "bmcu0", "channel": 1,
+           "phase": "PRECHECK", "details": "bmcu0 Channel 2 encoder failed",
+           "evidence": {"buffer_pct": 49}}
+    c._status["bmcu"]["last_error"] = new
+    await c._on_status_update({"bmcu": {"last_error": new}}, 0)
+    await asyncio.sleep(0.3)
+    check("a new one: Error, naming the channel",
+          len(log) == 1 and "Error: BMCU" in log[0]["title"]
+          and "bmcu0 channel 2: bmcu0 Channel 2 encoder failed"
+          in log[0]["body"], log)
+    again = dict(new, evidence={"buffer_pct": 50})
+    c._status["bmcu"]["last_error"] = again
+    await c._on_status_update({"bmcu": {"last_error": again}}, 0)
+    await asyncio.sleep(0.2)
+    check("...the same error again (other evidence): once", len(log) == 1)
+    for t in list(c._tasks):
+        t.cancel()
+
+
 async def test_ace():
     print("multiACE: Quad Replenish backups, reload hold, slot ran empty")
     reset_world()
@@ -9009,7 +9048,7 @@ async def run_component_tests():
               test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_fault_texts_per_printer, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_bmcu_errors, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_fault_texts_per_printer, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
               test_driver_hot, test_dryer, test_printer_on, test_bed_cooled, test_pushraker_values, test_incoming_webhooks,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
