@@ -1840,6 +1840,10 @@ class Host:
                         st = sc.get(pid) or {}
                         if go == "remove" and not st.get("added"):
                             continue
+                        if go == "add" and not st.get("helixscreen"):
+                            lines.append(f"!! {p.display_name()}: "
+                                         "HelixScreen not detected")
+                            continue
                         try:
                             await p.component._ep_screen(
                                 Request("POST", {"action": go}))
@@ -1854,7 +1858,19 @@ class Host:
                 elif action == "printers":
                     # Settings: the printers it's off for
                     # ("install" / "uninstall": the printers asked for;
-                    # the others stay as they are)
+                    # the others stay as they are). Only on a printer
+                    # whose hardware is seen
+                    man = reg.manifest(ext_id) or {}
+                    fits = {pid for pid, p in self.printers.items()
+                            if extensions.matches(
+                                man, list(p.component.printer.objects),
+                                False)}
+                    no = [str(self.printers[i].display_name())
+                          for i in body.get("install") or []
+                          if i in self.printers and i not in fits]
+                    if no:
+                        raise RuntimeError(
+                            f"{', '.join(no)}: hardware not detected")
                     off = dict(self.conf.get("plugins_off") or {})
                     was = {pid for pid in self.printers
                            if ext_id in (off.get(pid) or ())}
@@ -1871,12 +1887,16 @@ class Host:
                             off.pop(pid, None)
                     self.conf["plugins_off"] = off
                     self.save()
-                    name = str((reg.manifest(ext_id) or {}).get("name")
-                               or ext_id)
-                    names = [str(self.printers[i].display_name())
-                             for i in self.printers if i not in want]
-                    done = f"{name}: " + (", ".join(sorted(names))
-                                          if names else "no printers")
+                    name = str(man.get("name") or ext_id)
+                    for i in body.get("install") or []:
+                        if i in self.printers and i in was:
+                            lines.append(f"{name}: installed on "
+                                         f"{self.printers[i].display_name()}")
+                    for i in body.get("uninstall") or []:
+                        if i in self.printers and i not in was:
+                            lines.append(f"{name}: uninstalled from "
+                                         f"{self.printers[i].display_name()}")
+                    done = "" if lines else f"{name}: no change"
                 elif action == "repo":
                     got = await loop.run_in_executor(
                         lowprio.POOL, reg.install_repo,

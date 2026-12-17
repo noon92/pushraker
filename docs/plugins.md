@@ -12,8 +12,8 @@ Plugins add support for hardware (MMUs, dryers) or software
   each with **Install**, or **Uninstall** (and **Update** when that
   printer's copy is older); it takes effect at Save & Apply. The button
   glows after the plugin is installed. **Remove** is in there too. A
-  printer where the plugin's hardware or software isn't detected says so,
-  with Install; you can still try.
+  printer where the plugin's hardware (or HelixScreen) isn't detected says
+  so, and can't be installed on.
 - Plugins and harnesses can't be installed, updated or removed while a
   printer that uses them is printing.
 
@@ -51,7 +51,7 @@ Save & Apply.
   that one's place, marked **Custom**, and Pushraker doesn't check or
   update it. Removing it brings Pushraker's own back.
 
-## Harnesses
+## Printer harnesses
 
 The harnesses installed here, under the plugins, with the printers each
 is for (experimental ones marked). A harness is installed by adding a
@@ -65,7 +65,7 @@ Pushraker itself.
 [multiACE](#multiace) · [AFC](#afc) · [Happy Hare](#happy-hare) · [BMCU-Klipper](#bmcu-klipper) ·
 [Flashforge VDS](#flashforge-vds) · [HelixScreen](#helixscreen) ·
 [Third-party plugins](#third-party-plugins) · [Updates](#updates) ·
-[Another version](#another-version) · [Harnesses](#harnesses)
+[Another version](#another-version) · [Printer harnesses](#printer-harnesses)
 
 ## multiACE
 
@@ -123,7 +123,7 @@ First written by [DIEHARDave ↗](https://projects.die-hard.net).
 ## Third-party plugins
 
 Paste a plugin's GitHub address under **Third-party plugins** and click
-**Add**, or click **Upload .zip** and choose the plugin's file. Harnesses
+**Add**, or click **Upload** and choose the plugin's file. Harnesses
 are added the same way. Connectors are only Pushraker's own.
 
 ⚠️ A plugin runs inside Pushraker and can read everything Pushraker can,
