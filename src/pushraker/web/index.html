@@ -136,7 +136,10 @@
     .px-act { flex: 0 0 auto; text-align: center; }
     .px-pair { flex: 0 0 auto; display: flex; gap: 6px; }
     .px-gear { padding-left: 10px; padding-right: 10px; }
-    .px-gear-list label { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid #3a3a3a; }
+    .px-gear-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid #3a3a3a; }
+    .px-gear-btns { display: flex; gap: 6px; }
+    .px-gear-btns .btn { padding: 5px 10px; font-size: 13px; }
+    .px-hx-models { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
     .px-gear-list small { color: var(--muted); }
     .px-st { font-size: 12px; color: var(--muted); text-align: right; }
     .px-st.ok { color: var(--success); }
@@ -2606,6 +2609,8 @@
             info.append(name);
             const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; info.append(s); };
             if (h.installed) tag('Installed' + (h.version ? ' ' + h.version : ''), 'on');
+            const models = (h.models || []).concat((h.experimental || []).map(m => m + ' [experimental]'));
+            if (models.length) { const m = document.createElement('span'); m.className = 'px-hx-models'; m.textContent = models.join(' · '); info.append(m); }
             if (h.custom) tag('Custom', 'custom');
             else if (h.held) tag('Held');
             const up = h.installed ? (d.updates || []).find(u => u.id === h.id) : null;
@@ -2660,7 +2665,7 @@
         else if (!(d.versions || []).length) box.innerHTML = '<p>No other versions yet.</p>';
         if (x.held) box.innerHTML += '<label><input type="radio" name="pv" value=""><span>Back to the newest</span><small>updates again</small></label>';
         for (const v of d.versions || []) {
-            const why = !v.ok ? `needs Pushraker ${esc(v.requires)}` : v.current ? 'installed' : v.made_for ? `made with Pushraker ${esc(v.made_for)}` : '';
+            const why = !v.ok ? `needs Pushraker ${esc(v.requires)}` : v.current ? 'installed' : v.made_for ? `released with Pushraker ${esc(v.made_for)}` : '';
             box.innerHTML += `<label><input type="radio" name="pv" value="${esc(v.version)}"${v.current || !v.ok ? ' disabled' : ''}><span>${esc(v.version)}</span><small>${why}</small></label>`;
         }
         if (!await confirmDanger(`${x.name}: install another version`, '', 'Install', box, true)) return;

@@ -8,9 +8,9 @@ Plugins add support for hardware (MMUs, dryers) or software
 - **Detected** under a plugin's button: Pushraker sees its hardware.
 - **Not detected:** it doesn't. You can install it anyway.
 - Nothing is installed unless you choose it.
-- **Settings** beside an installed plugin (standalone): its printers.
-  Tick printers, then **Install** or **Uninstall**; it takes effect at
-  Save & Apply. The button glows after the plugin is installed. **Remove**
+- **Settings** beside an installed plugin (standalone): its printers,
+  each with **Install**, or **Uninstall** (and **Update** when that
+  printer's copy is older); it takes effect at Save & Apply. The button glows after the plugin is installed. **Remove**
   is in there too. A printer where the
   plugin's hardware or software isn't detected starts unticked; you can
   still try.
@@ -27,7 +27,7 @@ A plugin can be updated without updating Pushraker.
 - **Pushraker updates** notifies you once for each plugin update.
 - Updating a plugin never changes what's on a printer. HelixScreen's
   screen plugin is on the printer: "Snapmaker U1 has 1.4.6" means that
-  printer's copy is older. Tick it in Settings and press **Install**.
+  printer's copy is older. Its **Update** in Settings updates it.
 
 ## Another version
 
@@ -39,7 +39,7 @@ Save & Apply.
 - It's kept at that version ("Held") until you choose **Back to the
   newest**, even when Pushraker is updated. No update notifications for
   it meanwhile.
-- A version that needs a newer Pushraker can't be chosen. One made with
+- A version that needs a newer Pushraker can't be chosen. One released with
   an older Pushraker says so; it may not work with yours.
 - **Someone else's version** (a fork, a fix not released yet): add it
   under **Third-party plugins**, from its repository or a .zip. If it has
@@ -49,9 +49,10 @@ Save & Apply.
 
 ## Harnesses
 
-Every harness Pushraker has, under the plugins. A harness is installed
-by adding a printer that uses it and removed with its last printer; from
-here it can only be updated, the same way as a plugin. Connectors (the
+The harnesses installed here, under the plugins, with the printers each
+is for (experimental ones marked). A harness is installed by adding a
+printer that uses it and removed with its last printer; from here it can
+only be updated, or set to another version, the same way as a plugin. Connectors (the
 part that talks to Klipper or to a Bambu Lab printer) change only with
 Pushraker itself.
 - A printer with hardware a plugin is for, without the plugin: a banner
@@ -108,7 +109,7 @@ newer: which notifications are on, their priority, each destination on
 or off, and a test.
 
 1. Install the plugin.
-2. Tick the printer in the plugin's Settings and press **Install**
+2. In the plugin's Settings, **Install** beside the printer
    (standalone), or in the printer's settings, **General › Add to
    HelixScreen**.
 3. On the printer: **Settings › Plugins › Pushraker**.
