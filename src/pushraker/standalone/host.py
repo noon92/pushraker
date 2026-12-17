@@ -808,14 +808,14 @@ class Host:
     async def _update_loop(self) -> None:
         """Check for updates automatically: a while after start, then once
         a day. Pushraker updates goes out once, from the first printer (by
-        name) that has it on (it names no printer)."""
-        if not selfupdate.checks_itself():
-            return
+        name) that has it on (it names no printer). Plugins and harnesses
+        are checked even where Pushraker doesn't update itself."""
         await asyncio.sleep(selfupdate.AUTO_FIRST)
         while True:
             if selfupdate.auto:
                 try:
-                    info = await selfupdate.check()
+                    info = await selfupdate.check() \
+                        if selfupdate.checks_itself() else {}
                     for p in sorted(self.printers.values(),
                                     key=lambda x: x.display_name().lower()):
                         comp = getattr(p, "component", None)
@@ -835,8 +835,8 @@ class Host:
         update notified once, from the first printer (by name) that has
         Pushraker updates on."""
         reg = extensions.REGISTRY
-        if not any(reg.auto(i) and reg.installed(i)
-                   for i in reg.plugin_ids()):
+        if not any(reg.auto(i) and reg.installed(i) and reg.updatable(e)
+                   for i, e in reg.catalog.items()):
             return
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, reg.check_updates)
@@ -845,6 +845,7 @@ class Host:
                             key=lambda x: x.display_name().lower()):
                 comp = getattr(p, "component", None)
                 if comp is not None and await comp.plugin_update(u):
+                    reg.mark_notified(u["id"], u["latest"])
                     break
 
     async def _cleanup(self, _app: web.Application) -> None:
@@ -1646,20 +1647,43 @@ class Host:
             return web.json_response({"macros": f.read(),
                                       "include": INCLUDE})
 
+    def _not_printing(self, ext_id: str) -> None:
+        """Refused while a printer that uses ext_id prints ("": any
+        printer, for a third-party package of unknown use)."""
+        reg = extensions.REGISTRY
+        man = reg.manifest(ext_id) or {} if ext_id else {}
+        busy = []
+        for p in self.printers.values():
+            try:
+                if not p.component._busy():
+                    continue
+            except Exception:
+                continue
+            uses = not ext_id or p.harness() == ext_id or (
+                man.get("kind") == "plugin" and extensions.matches(
+                    man, list(p.component.printer.objects), False))
+            if uses or ext_id == "helixscreen":
+                busy.append(p.display_name())
+        if busy:
+            raise RuntimeError(f"Not while {', '.join(sorted(busy))} "
+                               f"{'is' if len(busy) == 1 else 'are'} "
+                               "printing")
+
     async def screens(self) -> Dict[str, Dict[str, Any]]:
         """Each connected printer's HelixScreen: whether it has one, and
         whether Pushraker's screen plugin is on it (for Settings)."""
-        out: Dict[str, Dict[str, Any]] = {}
-        for p in list(self.printers.values()):
-            if not (getattr(p.client, "connected", None)
-                    and p.client.connected.is_set()):
-                continue
+        live = [p for p in list(self.printers.values())
+                if getattr(p.client, "connected", None)
+                and p.client.connected.is_set()]
+
+        async def one(p: Any) -> Any:
             try:
-                out[p.id] = await asyncio.wait_for(
+                return await asyncio.wait_for(
                     p.component._ep_screen(Request("GET", {})), 5)
             except Exception:
-                continue
-        return out
+                return None
+        got = await asyncio.gather(*(one(p) for p in live))
+        return {p.id: g for p, g in zip(live, got) if g is not None}
 
     def harness_list(self) -> List[Dict[str, Any]]:
         """Pushraker › Plugins and harnesses: every official harness (no
@@ -1770,6 +1794,12 @@ class Host:
             loop = asyncio.get_event_loop()
             try:
                 ext_id = str(body.get("id") or "")
+                if action in ("install", "remove", "printers", "repo",
+                              "upload"):
+                    # Never under a print (a plugin's code changes; every
+                    # printer's plugins are worked out again)
+                    self._not_printing("" if action in ("repo", "upload")
+                                       else ext_id)
                 if action == "install":
                     await loop.run_in_executor(lowprio.POOL, reg.install,
                                                ext_id, lines)
@@ -1787,13 +1817,7 @@ class Host:
                     done = "No updates" if not ups else ", ".join(
                         f"{u['name']} {u['latest']}" for u in ups)
                 elif action == "update":
-                    # A harness: never under a print that uses it
-                    busy = [p.display_name() for p in self.printers.values()
-                            if p.harness() == ext_id
-                            and p.component._busy()]
-                    if busy:
-                        raise RuntimeError(
-                            f"Not while {', '.join(busy)} is printing")
+                    self._not_printing(ext_id)
                     await loop.run_in_executor(lowprio.POOL, reg.update,
                                                ext_id, lines)
                 elif action == "auto":
@@ -1874,12 +1898,7 @@ class Host:
                         lowprio.POOL, reg.versions, ext_id)
                     return web.json_response({"versions": vs, "error": ""})
                 elif action in ("version", "release"):
-                    busy = [p.display_name() for p in self.printers.values()
-                            if p.harness() == ext_id
-                            and p.component._busy()]
-                    if busy:
-                        raise RuntimeError(
-                            f"Not while {', '.join(busy)} is printing")
+                    self._not_printing(ext_id)
                     if action == "version":
                         v = str(body.get("version") or "")
                         await loop.run_in_executor(
@@ -1899,7 +1918,7 @@ class Host:
                     return web.json_response({"versions": [],
                                               "error": str(e)})
                 error = str(e) or type(e).__name__
-            if not error:
+            if not error and action not in ("check", "auto"):
                 # At once, on every printer that's connected
                 for p in list(self.printers.values()):
                     try:

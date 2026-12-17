@@ -461,6 +461,14 @@ class Registry:
             raise RuntimeError(NO_FOLDER)
         folder = KINDS[entry["kind"]]
         got: Dict[str, bytes] = {}
+        for name in entry.get("files") or {}:
+            # From a downloaded list: never outside its folder
+            parts = str(name).replace("\\", "/").split("/")
+            if not name or str(name).startswith("/") or ".." in parts \
+                    or any(not p for p in parts):
+                raise RuntimeError(f"{ext_id}: a file name that can't be "
+                                   f"used: {name!r}")
+        hist: List[Dict[str, Any]] = []
         for name, digest in sorted((entry.get("files") or {}).items()):
             data = None
             # Another version (its commit); an update the user took
@@ -468,6 +476,8 @@ class Registry:
             for ref in ([entry["commit"]] if entry.get("commit")
                         else [self.ref or "main"] if entry.get("adopted")
                         else refs(self.version, self.ref)):
+                if not ref:
+                    continue
                 url = RAW_URL.format(ref=ref, folder=folder, id=ext_id,
                                      file=name)
                 lines.append(f"Downloading {url}")
@@ -491,7 +501,7 @@ class Registry:
             if data is None:
                 # Last: where the version history says this version is (a
                 # test build's own version, or one no tag has)
-                commit = self._commit_of(ext_id, entry)
+                commit = self._commit_of(ext_id, entry, hist)
                 if commit:
                     url = RAW_URL.format(ref=commit, folder=folder,
                                          id=ext_id, file=name)
@@ -506,8 +516,10 @@ class Registry:
                     except Exception:
                         pass
             if data is None:
-                raise RuntimeError(f"{ext_id}/{name}: no copy matching "
-                                   f"Pushraker {self.version}'s checksum")
+                raise RuntimeError(
+                    f"{ext_id}/{name}: no copy matching {entry.get('name') or ext_id} "
+                    f"{entry.get('version') or ''}'s checksum (GitHub may "
+                    "not have it yet: try again in a few minutes)")
             got[name] = data
         lines.append(f"Checksums OK ({len(got)} files)")
         self._write(self._official_dir(ext_id), got)
@@ -726,6 +738,11 @@ class Registry:
                 ext_id = man["id"]
                 if ext_id in RESERVED:
                     raise RuntimeError(f"{ext_id!r} can't be an id")
+                if ext_id in self.catalog and \
+                        not self.updatable(self.catalog[ext_id]):
+                    # A connector: only Pushraker's own, ever
+                    raise RuntimeError(f"{ext_id!r} is a connector; only "
+                                       "Pushraker's own are used")
                 if ext_id in self.catalog and not replace:
                     # Asked first: it takes the official one's place
                     raise Replaces(ext_id, str(self.catalog[ext_id].get(
@@ -798,7 +815,8 @@ class Registry:
         for ext_id, entry in self.bundled.items():
             h = held.get(ext_id)
             if self.updatable(h) and self.updatable(entry) and \
-                    h.get("kind") == entry.get("kind"):
+                    h.get("kind") == entry.get("kind") and \
+                    self.compatible(h):
                 # Another version the user chose: kept until they let go
                 self.catalog[ext_id] = dict(h, adopted=True, held=True)
                 continue
@@ -901,13 +919,19 @@ class Registry:
             (st.get("held") or {}).pop(ext_id, None)
             self._save_state(st)
 
-    def _commit_of(self, ext_id: str, entry: Dict[str, Any]) -> str:
+    def _commit_of(self, ext_id: str, entry: Dict[str, Any],
+                   cache: Optional[List[Dict[str, Any]]] = None) -> str:
         """The commit the version history has for this version of ext_id
-        with these files ("" when it can't be read)."""
+        with these files ("" when it can't be read). cache: the history,
+        read once for a whole install."""
         if entry.get("commit"):
             return ""
         try:
-            for v in self._history():
+            if cache is not None and not cache:
+                cache.extend(self._history() or [{}])
+            for v in (cache if cache is not None else self._history()):
+                if not v:
+                    continue
                 if v["id"] == ext_id and v.get("files") == entry.get(
                         "files"):
                     return str(v["commit"])
@@ -967,6 +991,31 @@ class Registry:
             raise RuntimeError(
                 f"{pick.get('name', ext_id)} {version} needs Pushraker "
                 f"{pick.get('requires_pushraker')} or newer")
+        # The newest there is (of every version known, Pushraker's own
+        # and the newest list's too): not held, updates go on
+        known = [str(v.get("version")) for v in self._history()
+                 if v["id"] == ext_id]
+        known += [str((self.bundled.get(ext_id) or {}).get("version") or "0"),
+                  str(((self._state().get("latest") or {}).get(ext_id) or {})
+                      .get("version") or "0")]
+        if not any(newer(k, version) for k in known):
+            st = self._state()
+            if ext_id in (st.get("held") or {}):
+                self.release(ext_id, log_lines)
+                if str(self.catalog[ext_id].get("version")) == str(version):
+                    return
+            with self._lock:
+                self.catalog[ext_id] = dict(pick, adopted=True)
+                try:
+                    self._install(ext_id, log_lines)
+                except Exception:
+                    self.catalog[ext_id] = old
+                    raise
+                st = self._state()
+                st.setdefault("adopted", {})[ext_id] = pick
+                (st.get("held") or {}).pop(ext_id, None)
+                self._save_state(st)
+            return
         with self._lock:
             self.catalog[ext_id] = dict(pick, adopted=True, held=True)
             try:
@@ -1026,19 +1075,34 @@ class Registry:
             self._save_state(st)
 
     def unnotified(self) -> List[Dict[str, Any]]:
-        """Updates not notified yet, of plugins whose automatic check is
-        on: marked notified here (one notification for each update)."""
+        """Updates not notified yet, of plugins and harnesses whose
+        automatic check is on (mark_notified once one has gone out: one
+        notification for each update)."""
+        told = self._state().get("notified") or {}
+        return [u for u in self.updates()
+                if self.auto(u["id"]) and not u["held"]
+                and told.get(u["id"]) != u["latest"]]
+
+    def mark_notified(self, ext_id: str, version: str) -> None:
         with self._lock:
             st = self._state()
-            told = st.setdefault("notified", {})
-            out = [u for u in self.updates()
-                   if self.auto(u["id"]) and not u["held"]
-                   and told.get(u["id"]) != u["latest"]]
-            for u in out:
-                told[u["id"]] = u["latest"]
-            if out:
+            st.setdefault("notified", {})[ext_id] = version
+            self._save_state(st)
+
+    def _forget_versions(self, ext_id: str) -> None:
+        """Removed: its held, taken and notified versions forgotten, so an
+        install later starts from Pushraker's own."""
+        with self._lock:
+            st = self._state()
+            hit = False
+            for k in ("held", "adopted", "notified"):
+                if ext_id in (st.get(k) or {}):
+                    st[k].pop(ext_id)
+                    hit = True
+            if hit:
                 self._save_state(st)
-        return out
+            if ext_id in self.bundled:
+                self.catalog[ext_id] = self.bundled[ext_id]
 
     def remove(self, ext_id: str) -> None:
         if ext_id in RESERVED:
@@ -1050,6 +1114,7 @@ class Registry:
             return
         if (self.catalog.get(ext_id) or {}).get("kind") == "plugin":
             self._set_declined(ext_id, True)
+        self._forget_versions(ext_id)
         for d in (self._official_dir(ext_id), self._third_dir(ext_id)):
             if d and ext_id and ID_RE.match(ext_id) and os.path.isdir(d):
                 shutil.rmtree(d)
@@ -1139,8 +1204,9 @@ class Registry:
         """A third-party copy that replaces the official one of this id
         (the user was warned)."""
         d = self._third_dir(ext_id)
-        return bool(ext_id in self.catalog and d and os.path.isfile(
-            os.path.join(d, "__init__.py")))
+        return bool(ext_id in self.catalog
+                    and self.updatable(self.catalog[ext_id])
+                    and d and os.path.isfile(os.path.join(d, "__init__.py")))
 
     def manifest(self, ext_id: str) -> Optional[Dict[str, Any]]:
         if self.custom(ext_id):

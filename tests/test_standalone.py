@@ -1539,6 +1539,22 @@ async def test_plugin_printers():
                   hx["printers"] and not any(p["fits"]
                                              for p in hx["printers"]),
                   hx["printers"])
+            # A printer printing: plugin changes refused; a check never
+            # works every printer's plugins out again
+            calls = []
+            a._repick = lambda: calls.append("a") or asyncio.sleep(0)
+            a._busy = lambda: True
+            r = await client.post("/api/plugins", json={
+                "action": "repo", "url": "https://github.com/x/y"})
+            j2 = await r.json()
+            check("...not while a printer prints",
+                  "printing" in (j2["error"] or "") and not calls, j2["error"])
+            r = await client.post("/api/plugins", json={
+                "action": "auto", "id": "bmcu", "on": True})
+            check("...a setting with no code change: no printer reloaded",
+                  not calls)
+            a._busy = lambda: False
+            del a._repick
             r = await client.post("/api/plugins", json={
                 "action": "printers", "id": "bmcu", "install": [ida]})
             check("...all back on", "plugins_off" not in host.conf
@@ -1874,7 +1890,10 @@ async def test_mmu_panel():
     from types import SimpleNamespace
     from pushraker.component import PushNotifications as PN
     app = web.Application()
-    app.router.add_get("/panel/", lambda r: web.Response(text="ok"))
+    app.router.add_get("/panel/", lambda r: web.Response(
+        text="<title>X panel</title>"))
+    app.router.add_get("/ui/", lambda r: web.Response(
+        text="<title>Mainsail</title>"))
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0)
@@ -1897,6 +1916,9 @@ async def test_mmu_panel():
         found = await PN._find_mmu_ui(me)
         check("MMU panel: the place that answers is used",
               found == [{"name": "X", "port": port, "path": "/panel/"}], found)
+        mod.MMU_UI = [{"name": "X", "port": port, "path": "/ui/"}]
+        check("MMU panel: the web page's catch-all (Mainsail) isn't it",
+              await PN._find_mmu_ui(me) == [])
         mod.MMU_UI = [{"name": "X", "port": port, "path": "/missing/"}]
         check("MMU panel: none answers, no button",
               await PN._find_mmu_ui(me) == [])
