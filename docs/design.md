@@ -323,3 +323,11 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   printer: a printer's own copy (HelixScreen's screen plugin) is updated
   from the plugin's Settings. One notification for each update, for Pushraker
   and for plugins.
+- **Another version** (decided 17 Dec): `extensions-history.json` (kept by
+  tools/catalog.py, added to and never rewritten) lists every version of
+  every harness and plugin with the commit its files are at and the
+  Pushraker it was made with. Settings › Install another version installs
+  one from its commit, checked against the history's checksums, and holds
+  it until Back to the newest. Someone else's version comes through
+  Third-party; with an official id it replaces ours only after the user
+  is asked, is marked Custom and never updated. Never a connector.

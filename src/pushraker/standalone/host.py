@@ -1674,6 +1674,8 @@ class Host:
             here = reg.installed(ext_id)
             out.append({"id": ext_id, "name": man.get("name") or ext_id,
                         "installed": here,
+                        "custom": reg.custom(ext_id),
+                        "held": bool(man.get("held")),
                         "version": str(man.get("version") or ""),
                         "update": ups.get(ext_id) if here else None,
                         "experimental": bool(man.get("experimental")),
@@ -1738,6 +1740,8 @@ class Host:
                         # requires, ok}
                         "update": ups.get(x["id"]),
                         "auto": reg.auto(x["id"]),
+                        "custom": x.get("custom", False),
+                        "held": x.get("held", False),
                         "printers": each if x["kind"] == "plugin" else [],
                         "in_use": users, "error": x["error"]})
         return sorted(out, key=lambda x: (x["third_party"],
@@ -1748,6 +1752,7 @@ class Host:
         {"action": "repo", "url"} or {"action": "upload", "name", "data":
         a .zip, base64} (third party, at the user's risk)."""
         error, done = "", ""
+        replaces: Optional[Dict[str, str]] = None
         # What it did, for the console (an install: each download)
         lines: List[str] = []
         if request.method == "POST":
@@ -1843,7 +1848,8 @@ class Host:
                 elif action == "repo":
                     got = await loop.run_in_executor(
                         lowprio.POOL, reg.install_repo,
-                        str(body.get("url") or ""))
+                        str(body.get("url") or ""), None,
+                        bool(body.get("replace")))
                     done = "Added " + ", ".join(got)
                 elif action == "upload":
                     from ..component import _b64_file
@@ -1851,11 +1857,39 @@ class Host:
                         lowprio.POOL, _b64_file, str(body.get("data") or ""))
                     got = await loop.run_in_executor(
                         lowprio.POOL, reg.install_upload, blob,
-                        str(body.get("name") or ""))
+                        str(body.get("name") or ""),
+                        bool(body.get("replace")))
                     done = "Added " + ", ".join(got)
+                elif action == "versions":
+                    # Settings › Install another version: the list only
+                    vs = await loop.run_in_executor(
+                        lowprio.POOL, reg.versions, ext_id)
+                    return web.json_response({"versions": vs, "error": ""})
+                elif action in ("version", "release"):
+                    busy = [p.display_name() for p in self.printers.values()
+                            if p.harness() == ext_id
+                            and p.component._busy()]
+                    if busy:
+                        raise RuntimeError(
+                            f"Not while {', '.join(busy)} is printing")
+                    if action == "version":
+                        v = str(body.get("version") or "")
+                        await loop.run_in_executor(
+                            lowprio.POOL, reg.install_version, ext_id, v,
+                            lines)
+                    else:
+                        await loop.run_in_executor(
+                            lowprio.POOL, reg.release, ext_id, lines)
                 else:
                     raise RuntimeError("Unknown action")
+            except extensions.Replaces as e:
+                error = str(e)
+                replaces = {"id": e.ext_id, "name": e.name}
             except Exception as e:
+                if request.method == "POST" and \
+                        str(body.get("action")) == "versions":
+                    return web.json_response({"versions": [],
+                                              "error": str(e)})
                 error = str(e) or type(e).__name__
             if not error:
                 # At once, on every printer that's connected
@@ -1868,6 +1902,9 @@ class Host:
         return web.json_response({"plugins": self.plugins(
             await self.screens()), "done": done,
                                   "harness_list": self.harness_list(),
+                                  # A third-party one with an official
+                                  # one's id: the page asks first
+                                  "replaces": replaces,
                                   # Plugin updates: when last checked, and
                                   # whether Pushraker checks by itself
                                   "checked": extensions.REGISTRY.checked(),

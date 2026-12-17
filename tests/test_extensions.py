@@ -14,6 +14,7 @@ the package itself carries none of them.
 import asyncio
 import hashlib
 import io
+import zipfile
 import json
 import os
 import subprocess
@@ -462,10 +463,10 @@ def run_tests():
               and ex._docs_url({"docs": "../x.md"}, False) == "")
         for name, blob, word in (
                 ("a ../ path", tarball({"repo/../evil.py": b"x"}), "Unsafe"),
-                ("an official id",
+                ("an official id, not asked about yet",
                  tarball({"r/plugin.json": json.dumps(
                      {"id": "afc"}).encode(), "r/__init__.py": b""}),
-                 "official"),
+                 "take its place"),
                 ("nothing to install", tarball({"r/x": b""}), "No harness")):
             reg6 = ex.Registry(os.path.join(tmp, "ext6"), dev=False,
                                opener=lambda u, timeout=None, b=blob: Resp(b))
@@ -692,6 +693,97 @@ def run_tests():
         check("...files that don't match the list's checksums: refused, "
               "the plugin as it was", failed and reg.installed("afc")
               and reg.catalog["afc"]["version"] == "9.0.0")
+    # Another version: from the history's commit, held there, released;
+    # someone else's version in place of ours, with consent
+    with tempfile.TemporaryDirectory() as tmp:
+        files = repo_files("plugins", "afc")
+        served = {("v0.5.0", "plugins", "afc", n): d
+                  for n, d in files.items()}
+        gh = GitHub(served)
+        cat = ex.load_catalog()
+        reg = ex.Registry(os.path.join(tmp, "ext"), dev=False, opener=gh,
+                          catalog=copy.deepcopy(cat), version="0.5.0")
+        reg.install("afc")
+        old_files = dict(files)
+        old_files["__init__.py"] = files["__init__.py"] + b"\n# old\n"
+        old = dict(copy.deepcopy(cat["afc"]), version="0.9.0",
+                   commit="abc123", made_for="0.4.8",
+                   files={n: hashlib.sha256(d).hexdigest()
+                          for n, d in old_files.items()})
+        too_new = dict(copy.deepcopy(old), version="0.9.5",
+                       requires_pushraker="9.0.0")
+        conn = dict(copy.deepcopy(cat["moonraker"]), commit="abc123")
+        served[("main", "extensions-history.json")] = _json.dumps(
+            {"versions": [old, too_new, conn]}).encode()
+        for n, d in old_files.items():
+            served[("abc123", "plugins", "afc", n)] = d
+        vs = reg.versions("afc")
+        check("versions: every one in the history, newest first, the "
+              "one needing a newer Pushraker marked",
+              [(v["version"], v["ok"]) for v in vs]
+              == [("0.9.5", False), ("0.9.0", True)], vs)
+        check("...never a connector's", reg.versions("moonraker") == [])
+        reg.install_version("afc", "0.9.0")
+        check("...installed from its commit, checked, held",
+              reg.catalog["afc"]["version"] == "0.9.0"
+              and reg.catalog["afc"].get("held")
+              and open(os.path.join(tmp, "ext", "afc", "__init__.py"),
+                       "rb").read().endswith(b"# old\n"))
+        st = reg._state()
+        st["latest"] = {"afc": dict(copy.deepcopy(cat["afc"]),
+                                    version="9.9.9")}
+        reg._save_state(st)
+        u = reg.updates()
+        check("...held: the newer one shown, never notified",
+              [(x["id"], x["held"]) for x in u] == [("afc", True)]
+              and reg.unnotified() == [], u)
+        again = ex.Registry(None, dev=False, opener=gh,
+                            catalog=copy.deepcopy(cat), version="0.6.0")
+        again.configure(os.path.join(tmp, "ext"))
+        check("...kept after a restart, even under a newer Pushraker",
+              again.catalog["afc"]["version"] == "0.9.0"
+              and again.installed("afc"))
+        refused = False
+        try:
+            reg.install_version("afc", "0.9.5")
+        except RuntimeError:
+            refused = True
+        check("...a version needing a newer Pushraker: refused",
+              refused and reg.catalog["afc"]["version"] == "0.9.0")
+        reg.release("afc")
+        check("...Back to the newest: Pushraker's own again",
+              reg.catalog["afc"]["version"] == cat["afc"]["version"]
+              and not reg.catalog["afc"].get("held")
+              and reg.installed("afc"))
+        # Someone else's AFC
+        zbuf = io.BytesIO()
+        with zipfile.ZipFile(zbuf, "w") as z:
+            z.writestr("afc/plugin.json", _json.dumps(
+                {"id": "afc", "name": "AFC (fork)", "version": "7.0.0",
+                 "match": {"objects_all": ["AFC"]}}))
+            z.writestr("afc/__init__.py", "# fork\n")
+        asked = None
+        try:
+            reg.install_upload(zbuf.getvalue(), "afc-fork.zip")
+        except ex.Replaces as e:
+            asked = e.name
+        check("someone else's version of ours: asked first, nothing "
+              "changed", asked and not reg.custom("afc")
+              and reg.catalog["afc"]["version"] == cat["afc"]["version"],
+              asked)
+        reg.install_upload(zbuf.getvalue(), "afc-fork.zip", replace=True)
+        check("...with consent: used in place of ours, never updated",
+              reg.custom("afc") and reg.manifest("afc")["name"]
+              == "AFC (fork)" and reg.location("afc").endswith(
+                  os.path.join("third_party", "afc"))
+              and not any(x["id"] == "afc" for x in reg.updates()))
+        check("...listed once, marked Custom",
+              [x["custom"] for x in reg.overview([])
+               if x["id"] == "afc"] == [True])
+        reg.remove("afc")
+        check("...removed: ours back", not reg.custom("afc")
+              and reg.installed("afc")
+              and reg.manifest("afc")["name"] == cat["afc"]["name"])
     return _failures
 
 

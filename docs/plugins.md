@@ -29,6 +29,24 @@ A plugin can be updated without updating Pushraker.
   screen plugin is on the printer: "Snapmaker U1 has 1.4.6" means that
   printer's copy is older. Tick it in Settings and press **Install**.
 
+## Another version
+
+To go back to an earlier version (a newer one has a bug, say):
+**Settings › Install another version** for a plugin, or a harness's
+**Settings**. Every version there has been is listed; choose one, then
+Save & Apply.
+
+- It's kept at that version ("Held") until you choose **Back to the
+  newest**, even when Pushraker is updated. No update notifications for
+  it meanwhile.
+- A version that needs a newer Pushraker can't be chosen. One made with
+  an older Pushraker says so; it may not work with yours.
+- **Someone else's version** (a fork, a fix not released yet): add it
+  under **Third-party plugins**, from its repository or a .zip. If it has
+  the same id as one of Pushraker's, you're asked first; it then takes
+  that one's place, marked **Custom**, and Pushraker doesn't check or
+  update it. Removing it brings Pushraker's own back.
+
 ## Harnesses
 
 Every harness Pushraker has, under the plugins. A harness is installed
@@ -41,7 +59,8 @@ Pushraker itself.
 
 [multiACE](#multiace) · [AFC](#afc) · [Happy Hare](#happy-hare) · [BMCU-Klipper](#bmcu-klipper) ·
 [Flashforge VDS](#flashforge-vds) · [HelixScreen](#helixscreen) ·
-[Third-party plugins](#third-party-plugins) · [Updates](#updates) · [Harnesses](#harnesses)
+[Third-party plugins](#third-party-plugins) · [Updates](#updates) ·
+[Another version](#another-version) · [Harnesses](#harnesses)
 
 ## multiACE
 
