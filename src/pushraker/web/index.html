@@ -136,8 +136,17 @@
     .px-act { flex: 0 0 auto; text-align: center; }
     .px-pair { flex: 0 0 auto; display: flex; gap: 6px; }
     .px-gear { padding-left: 10px; padding-right: 10px; }
-    .px-gear-list label { display: block; margin: 6px 0; }
-    .px-gear-list small { color: var(--text-muted); }
+    .px-gear-list label { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid #3a3a3a; }
+    .px-gear-list small { color: var(--muted); }
+    .px-st { font-size: 12px; color: var(--muted); text-align: right; }
+    .px-st.ok { color: var(--success); }
+    .px-st.up { color: var(--warning); }
+    .px-gear-acts { display: flex; gap: 8px; margin-top: 12px; }
+    .px-gear-auto { position: relative; margin-top: 14px; padding-top: 12px; border-top: 1px solid #3a3a3a; }
+    .px-dim { opacity: 0.45; }
+    .px-tag.up { background: #4a3a1c; color: var(--warning); }
+    .px-note.warn { color: var(--warning); }
+    .px-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
     .px-act small { margin-top: 4px; }
     .px-act small.found { color: var(--success); }
     .px-empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
@@ -1211,6 +1220,7 @@
         <div class="nt-hook-add"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">Add</button> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-up">Upload .zip</button><input type="file" id="px-file" accept=".zip,application/zip" hidden></div>
         <div class="px-warn" style="margin-top:10px">Only add plugins you trust.</div>
         <div class="nt-hook-msg" id="px-msg"></div>
+        <div class="px-foot"><span class="pr-status" id="px-checked"></span><button type="button" class="btn btn-secondary" id="px-check">Check for updates</button></div>
     </div>
     </div>
 </div>
@@ -1682,6 +1692,7 @@
                 if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
                 else if (q.kind === 'plugin') {
                     if (q.action === 'install') say(`Downloading the ${q.name} plugin${q.size || ''}…`);
+                    if (q.action === 'update') say(`Updating the ${q.name} plugin…`);
                     const d = await call('/server/pushraker/extensions', q.action === 'repo' ? { action: 'repo', url: q.id }
                         : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data } : { action: q.action, id: q.id });
                     if (d.error) throw new Error(d.error);
@@ -2478,7 +2489,10 @@
             const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; info.append(s); };
             if (x.third_party) tag('Third party');
             if (x.error) tag('Failed', 'err');
-            else if (x.installed) tag('Installed', 'on');
+            else if (x.installed) tag('Installed' + (x.version ? ' ' + x.version : ''), 'on');
+            // A newer version of the plugin (Check for updates)
+            const up = x.installed ? (d.updates || []).find(u => u.id === x.id) : null;
+            if (up) tag(up.ok ? 'Update available: ' + up.latest : `${up.latest} needs Pushraker ${up.requires}`, 'up');
             // Its hardware isn't seen on this printer: said, never blocked
             // (it may be on its way, or not show itself to Klipper)
             const notHere = !x.installed && !x.third_party && x.matchable && !x.needed;
@@ -2512,7 +2526,7 @@
                 if (wait.action === 'remove') info.classList.add('q-gone');
                 const t = document.createElement('span');
                 t.className = 'q-tag';
-                t.textContent = ['repo', 'upload'].includes(wait.action) ? 'Added when you save' : 'Installed when you save';
+                t.textContent = ['repo', 'upload'].includes(wait.action) ? 'Added when you save' : wait.action === 'update' ? 'Updated when you save' : 'Installed when you save';
                 if (wait.action !== 'remove') name.after(t);
                 row.append(undoBtn(() => { unqueue(wait); pxRender(pxLast); }));
                 list.append(row);
@@ -2532,10 +2546,37 @@
                 if (here) n.className = 'found';
                 act.append(btn, n);
                 row.append(act);
+            } else if (up && up.ok) {
+                // Update: the newer plugin, downloaded at Save & Apply
+                const u = document.createElement('button');
+                u.type = 'button';
+                u.className = 'btn btn-primary';
+                u.textContent = 'Update';
+                u.onclick = () => { queue({ kind: 'plugin', action: 'update', id: x.id, name: x.name }); pxRender(pxLast); };
+                const pair = document.createElement('div');
+                pair.className = 'px-pair';
+                pair.append(u, btn);
+                row.append(pair);
             } else row.append(btn);
             list.append(row);
         }
+        // Under the list: when updates were last looked for
+        const n = (d.updates || []).length, when = d.checked ? new Date(d.checked * 1000) : null;
+        const today = when && when.toDateString() === new Date().toDateString();
+        el('px-checked').textContent = !when ? 'Not checked yet'
+            : `Checked ${today ? 'today' : when.toLocaleDateString()} ${when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${n ? n + (n === 1 ? ' update' : ' updates') + ' available' : 'no updates'}`;
     }
+    // Check for updates: now, every plugin (nothing to save)
+    el('px-check').onclick = async () => {
+        el('px-check').disabled = true;
+        el('px-checked').textContent = 'Checking…';
+        try {
+            const r = await api('/server/pushraker/extensions', 'POST', { action: 'check' });
+            pxRender(r);
+            if (r.error) pxMsg(r.error, true);
+        } catch (e) { pxMsg(String(e.message || e), true); el('px-checked').textContent = ''; }
+        el('px-check').disabled = false;
+    };
     function pxMsg(text, err) { const m = el('px-msg'); m.textContent = text || ''; m.classList.toggle('err', !!err); }
     async function loadPlugins() {
         try { pxRender(await api('/server/pushraker/extensions')); } catch (e) { el('px-list').innerHTML = ''; pxMsg(String(e.message || e), true); }

@@ -603,6 +603,90 @@ def run_tests():
         check("a plugin added by hand only (HelixScreen) is never suggested",
               not any(x["id"] == "helixscreen"
                       for x in reg.suggested(voron + ["helixscreen"])))
+    # Plugin updates without a new Pushraker: the newest catalogue read,
+    # the update taken, kept across a restart, notified once
+    import copy, hashlib, json as _json
+    with tempfile.TemporaryDirectory() as tmp:
+        files = repo_files("plugins", "afc")
+        served = {("v0.5.0", "plugins", "afc", n): d
+                  for n, d in files.items()}
+        gh = GitHub(served)
+        cat = ex.load_catalog()
+        reg = ex.Registry(os.path.join(tmp, "ext"), dev=False, opener=gh,
+                          catalog=copy.deepcopy(cat), version="0.5.0")
+        reg.install("afc")
+        was = cat["afc"]["version"]
+        check("plugin updates: none before a check",
+              reg.updates() == [] and reg.checked() == 0)
+        new_files = dict(files)
+        new_files["__init__.py"] = files["__init__.py"] + b"\n# newer\n"
+        entry = copy.deepcopy(cat["afc"])
+        entry["version"] = "9.0.0"
+        entry["files"] = {n: hashlib.sha256(d).hexdigest()
+                          for n, d in new_files.items()}
+        newest = {"extensions": [entry, dict(copy.deepcopy(cat["ace"]),
+                                             version="9.0.0")]}
+        served[("main", "src", "pushraker", "extensions.json")] = \
+            _json.dumps(newest).encode()
+        for n, d in new_files.items():
+            served[("main", "plugins", "afc", n)] = d
+        ups = reg.check_updates()
+        check("...Check for updates: the installed plugin's newer version, "
+              "not one that isn't installed",
+              [(u["id"], u["current"], u["latest"], u["ok"]) for u in ups]
+              == [("afc", was, "9.0.0", True)] and reg.checked() > 0, ups)
+        check("...notified once", [u["id"] for u in reg.unnotified()]
+              == ["afc"] and reg.unnotified() == [])
+        reg.set_auto("afc", False)
+        check("...its automatic check off: kept", not reg.auto("afc")
+              and reg.auto("ace"))
+        reg.update("afc")
+        check("...Update: the newer files, checked, in place",
+              reg.installed("afc") and reg.catalog["afc"]["version"]
+              == "9.0.0" and reg.updates() == []
+              and open(os.path.join(tmp, "ext", "afc", "__init__.py"), "rb")
+              .read().endswith(b"# newer\n"))
+        again = ex.Registry(None, dev=False, opener=gh,
+                            catalog=copy.deepcopy(cat), version="0.5.0")
+        again.configure(os.path.join(tmp, "ext"))
+        check("...kept after a restart", again.installed("afc")
+              and again.catalog["afc"]["version"] == "9.0.0")
+        bundled_newer = copy.deepcopy(cat)
+        bundled_newer["afc"]["version"] = "10.0.0"
+        later = ex.Registry(None, dev=False, opener=gh,
+                            catalog=bundled_newer, version="0.6.0")
+        later.configure(os.path.join(tmp, "ext"))
+        check("...a newer Pushraker's own copy wins",
+              later.catalog["afc"]["version"] == "10.0.0")
+        entry2 = dict(copy.deepcopy(entry), version="9.1.0",
+                      requires_pushraker="99.0.0")
+        served[("main", "src", "pushraker", "extensions.json")] = \
+            _json.dumps({"extensions": [entry2]}).encode()
+        ups = reg.check_updates()
+        refused = False
+        try:
+            reg.update("afc")
+        except RuntimeError as e:
+            refused = "needs Pushraker 99.0.0" in str(e)
+        check("...an update that needs a newer Pushraker: said, refused, "
+              "the plugin as it was",
+              [(u["latest"], u["ok"], u["requires"]) for u in ups]
+              == [("9.1.0", False, "99.0.0")] and refused
+              and reg.catalog["afc"]["version"] == "9.0.0"
+              and reg.installed("afc"), ups)
+        served[("main", "plugins", "afc", "__init__.py")] = b"tampered"
+        entry3 = dict(copy.deepcopy(entry), version="9.2.0")
+        served[("main", "src", "pushraker", "extensions.json")] = \
+            _json.dumps({"extensions": [entry3]}).encode()
+        reg.check_updates()
+        failed = False
+        try:
+            reg.update("afc")
+        except RuntimeError:
+            failed = True
+        check("...files that don't match the list's checksums: refused, "
+              "the plugin as it was", failed and reg.installed("afc")
+              and reg.catalog["afc"]["version"] == "9.0.0")
     return _failures
 
 

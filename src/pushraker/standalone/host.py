@@ -824,7 +824,28 @@ class Host:
                             break
                 except Exception as e:
                     log.info("[pushraker] update check: %s", e)
+                try:
+                    await self.plugin_updates_check()
+                except Exception as e:
+                    log.info("[pushraker] plugin update check: %s", e)
             await asyncio.sleep(selfupdate.AUTO_EVERY)
+
+    async def plugin_updates_check(self) -> None:
+        """The daily check, for plugins: the newest list read, each new
+        update notified once, from the first printer (by name) that has
+        Pushraker updates on."""
+        reg = extensions.REGISTRY
+        if not any(reg.auto(i) and reg.installed(i)
+                   for i in reg.plugin_ids()):
+            return
+        await asyncio.get_event_loop().run_in_executor(
+            lowprio.POOL, reg.check_updates)
+        for u in reg.unnotified():
+            for p in sorted(self.printers.values(),
+                            key=lambda x: x.display_name().lower()):
+                comp = getattr(p, "component", None)
+                if comp is not None and await comp.plugin_update(u):
+                    break
 
     async def _cleanup(self, _app: web.Application) -> None:
         if self._update_task is not None:
@@ -1648,6 +1669,7 @@ class Host:
         need it."""
         reg = extensions.REGISTRY
         out = []
+        ups = {u["id"]: u for u in reg.updates()}
         for x in reg.overview([], on_printer=False):
             if x["kind"] == "harness" and not x["third_party"]:
                 continue
@@ -1663,7 +1685,13 @@ class Host:
                     sc = (screens or {}).get(p.id) or {}
                     each.append({"id": p.id, "name": p.display_name(),
                                  "fits": bool(sc.get("helixscreen")),
-                                 "on": bool(sc.get("added"))})
+                                 "on": bool(sc.get("added")),
+                                 # What's on its screen ("": unknown),
+                                 # and whether that's older than the
+                                 # plugin here
+                                 "version": str(sc.get("version") or ""),
+                                 "behind": bool(sc.get("added"))
+                                 and not sc.get("current")})
                     continue
                 fits = extensions.matches(
                     man, list(p.component.printer.objects), False) \
@@ -1684,6 +1712,11 @@ class Host:
                         # " (62 KB)": for "Downloading the … plugin"
                         "size": download_size(x["id"]),
                         "type": x.get("type") or "",
+                        "version": x.get("version") or "",
+                        # A newer version (Check for updates): {latest,
+                        # requires, ok}
+                        "update": ups.get(x["id"]),
+                        "auto": reg.auto(x["id"]),
                         "printers": each if x["kind"] == "plugin" else [],
                         "in_use": users, "error": x["error"]})
         return sorted(out, key=lambda x: (x["third_party"],
@@ -1714,26 +1747,55 @@ class Host:
                     await loop.run_in_executor(lowprio.POOL, reg.remove,
                                                ext_id)
                     done = f"Removed {ext_id}"
+                elif action == "check":
+                    ups = await loop.run_in_executor(
+                        lowprio.POOL, reg.check_updates)
+                    done = "No updates" if not ups else ", ".join(
+                        f"{u['name']} {u['latest']}" for u in ups)
+                elif action == "update":
+                    await loop.run_in_executor(lowprio.POOL, reg.update,
+                                               ext_id, lines)
+                elif action == "auto":
+                    reg.set_auto(ext_id, bool(body.get("on")))
+                    done = str((reg.manifest(ext_id) or {}).get("name")
+                               or ext_id) + ": automatic update check " \
+                        + ("on" if body.get("on") else "off")
                 elif action == "printers" and ext_id == "helixscreen":
-                    # ⚙️ HelixScreen: added to or removed from each screen
-                    want = set(str(i) for i in body.get("off") or [])
+                    # ⚙️ HelixScreen: installed on (or updated on) the
+                    # screens asked for, removed from the others asked
+                    # for. One printer failing is said; the rest go on
                     sc = await self.screens()
-                    for pid, st in sc.items():
-                        p = self.printers[pid]
-                        go = "remove" if pid in want else "add"
-                        if (go == "add") == bool(st.get("added")) or \
-                                (go == "add" and not st.get("helixscreen")):
+                    todo = [(str(i), "add") for i in body.get("install")
+                            or []] + [(str(i), "remove")
+                                      for i in body.get("uninstall") or []]
+                    for pid, go in todo:
+                        p = self.printers.get(pid)
+                        if p is None:
                             continue
-                        await p.component._ep_screen(
-                            Request("POST", {"action": go}))
-                        lines.append(f"{p.display_name()}: "
-                                     + ("added to HelixScreen" if go == "add"
-                                        else "removed from HelixScreen"))
+                        st = sc.get(pid) or {}
+                        if go == "remove" and not st.get("added"):
+                            continue
+                        try:
+                            await p.component._ep_screen(
+                                Request("POST", {"action": go}))
+                            lines.append(
+                                f"{p.display_name()}: HelixScreen plugin "
+                                + ("installed" if go == "add"
+                                   else "uninstalled"))
+                        except Exception as e:
+                            lines.append(f"!! {p.display_name()}: "
+                                         f"{getattr(e, 'message', None) or e}")
                     done = "HelixScreen: no change" if not lines else ""
                 elif action == "printers":
                     # ⚙️: the printers it's off for
+                    # ("install" / "uninstall": the printers asked for;
+                    # the others stay as they are)
                     off = dict(self.conf.get("plugins_off") or {})
-                    want = set(str(i) for i in body.get("off") or [])
+                    was = {pid for pid in self.printers
+                           if ext_id in (off.get(pid) or ())}
+                    want = (was | set(str(i) for i in body.get("uninstall")
+                                      or [])) \
+                        - set(str(i) for i in body.get("install") or [])
                     for pid in self.printers:
                         ids = [i for i in off.get(pid) or [] if i != ext_id]
                         if pid in want:
@@ -1777,6 +1839,10 @@ class Host:
                                     p.conf.get("name"), e)
         return web.json_response({"plugins": self.plugins(
             await self.screens()), "done": done,
+                                  # Plugin updates: when last checked, and
+                                  # whether Pushraker checks by itself
+                                  "checked": extensions.REGISTRY.checked(),
+                                  "auto_global": bool(selfupdate.auto),
                                   "lines": lines or ([done] if done else []),
                                   "error": error})
 

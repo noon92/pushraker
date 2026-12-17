@@ -314,3 +314,12 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   change raises the middle (1.1 → 1.2); a very major change or a total
   or near-total rewrite raises the first (1 → 2). Every change raises
   something.
+- **Plugin updates without a new Pushraker** (decided 17 Dec): the list
+  of plugins and their checksums ships with Pushraker; Check for updates
+  (and the daily check) reads the newest list from the repository. An
+  update is taken only when the user presses Update, and only if its
+  `requires_pushraker` (the oldest Pushraker it works with, in
+  plugin.json) is met. Updating a plugin never changes what's on a
+  printer: a printer's own copy (HelixScreen's screen plugin) is updated
+  from the plugin's ⚙️. One notification for each update, for Pushraker
+  and for plugins.
