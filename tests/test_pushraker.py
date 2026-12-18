@@ -3171,6 +3171,34 @@ async def test_file_mode():
               c.settings["name"] == fresh["name"]
               and c.settings["buttons"]["slots"][0] == {"kind": "none"},
               c.settings["buttons"])
+        # Incoming webhooks, the remote address, the notice: all gone
+        await c._ep_hooks(WebRequest("POST", {"add": "Reset me"}))
+        await c._save(dict(c.settings, remote_host="u1.tail1234.ts.net"))
+        await ep(WebRequest("POST", {"how": "reset_now",
+                                     "sections": ["stock"]}))
+        kept = len(c.settings["hooks"])
+        await ep(WebRequest("POST", {"how": "reset_now",
+                                     "sections": ["general"]}))
+        check("reset now, general: the incoming webhooks and the remote "
+              "access hostname gone (kept by another part's reset)",
+              kept == 1 and c.settings["hooks"] == []
+              and c.store.load()["hooks"] == []
+              and c.settings["remote_host"] == ""
+              and c.store.load()["remote_host"] == "",
+              (kept, c.settings["hooks"], c.settings["remote_host"],
+               c.store.load()["hooks"], c.store.load()["remote_host"],
+               c.store.load()["printer_url"]))
+        await c._ep_agree(WebRequest("POST", {}))
+        yes = (await c._ep_agree(WebRequest("GET", {})))["agreed"]
+        no = (await c._ep_agree(WebRequest("POST", {"reset": True})))["agreed"]
+        check("the no-warranty notice: asked again after a reset",
+              yes and not no, (yes, no))
+        check("Automatic by the button's place: Web UI, Live Camera, the "
+              "maker's error page on a fault",
+              (pn.cfgmod.button(c.settings, {"kind": "auto"}, c.env, 0)
+               or ("",))[0] in ("ui", "")
+              and pn.cfgmod.AUTO_KINDS == {0: "ui", 1: "camera",
+                                           "fault": "error"}, "")
         await ep(WebRequest("POST", {"how": "reset_now",
                                      "sections": ["buttons"]}))
         check("reset now, buttons: as a new install has them",

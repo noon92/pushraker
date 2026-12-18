@@ -297,7 +297,7 @@ const EMBED = !!window.PUSHRAKER_EMBED;
 // countdown); 0: none
 const homeCountdown = () => {
     const v = window.PUSHRAKER_COUNTDOWN;
-    return Number.isInteger(v) && v >= 0 ? Math.min(v, 60) : 5;
+    return Number.isInteger(v) && v >= 0 ? Math.min(v, 60) : 4;
 };
 // Embedded, pushraker's own address, port and password go on top of the
 // printer page's About tab (one About everywhere)
@@ -1734,7 +1734,7 @@ async function apply(say, rep, lines) {
                 pxOpenAfter.push(a.id);
                 if (EMBED && P.afterClose) P.afterClose(() => loadPlugins().then(pxGlow));
             }
-        } catch (e) { say(`!! ${a.name || a.url}: ${e.message}`); rep('err', `${esc(a.name || a.url)}: ${esc(e.message)}`); }
+        } catch (e) { rep('err', `${esc(a.name || a.url)}: ${esc(e.message)}`); }   // once: the report, not the console too
     }
     pxPending = [];
     await tsApply(say, rep);
@@ -1763,10 +1763,11 @@ async function apply(say, rep, lines) {
                     if (!await askPlugin(r.name, x)) { say(`${x.name}: not installed (Plugins tab, any time)`); continue; }
                     try {
                         say(`Downloading the ${x.name} plugin…`);
-                        const d = await api('/api/plugins', 'POST', {action: 'install', id: x.id});
+                        // Offered for this printer: on it from the start
+                        const d = await api('/api/plugins', 'POST', {action: 'install', id: x.id, for: [r.name]});
                         if (d.error) throw new Error(d.error);
                         (d.lines || []).forEach(l => say(l));
-                    } catch (e) { say(`!! ${x.name}: ${e.message}`); rep('err', `${esc(x.name)} plugin not installed: ${esc(e.message)}`); }
+                    } catch (e) { rep('err', `${esc(x.name)} plugin not installed: ${esc(e.message)}`); }
                 }
             }
         } catch (e) { say('!! ' + e.message); rep('err', '' + esc(e.message)); failed.push(...sent); }

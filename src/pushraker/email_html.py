@@ -94,8 +94,12 @@ def card_html(card: Dict[str, Any]) -> str:
         if done or card.get("progress") is not None:
             p = 100 if done else \
                 int(min(max(float(card["progress"]), 0.), 1.) * 100)
+            # The chamber (when the print heats it), left of the meter
+            ch = _cell("Chamber", _heater(card["chamber"])) \
+                if card.get("chamber") else ""
             rows.append(
-                f'<tr><td colspan="3" style="padding:8px 8px 4px 8px">'
+                f'<tr>{ch}<td colspan="{2 if ch else 3}" '
+                f'style="padding:8px 8px 4px 8px">'
                 f'<div style="{_LABEL}">Progress · {p}%</div>'
                 f'<table role="presentation" width="100%" cellpadding="0" '
                 f'cellspacing="0" style="margin-top:5px;border-radius:4px;'

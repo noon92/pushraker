@@ -641,7 +641,7 @@ def _defaults(name: str) -> Dict[str, Any]:
         "reconnect_minutes": 10,  # min unreachable (row: reconnected)
         # Seconds before a confirmation's red button works (Reset, Remove,
         # Restore, Discard changes...); 0: no countdown. Only in the file
-        "countdown": 5,
+        "countdown": 4,
         # layers before a pause in the file (row: upcoming_pause)
         "upcoming_pause_layers": 3,
         "report_interval": 30,  # minutes of print time between status reports
@@ -2657,11 +2657,20 @@ def live_link(s: Dict[str, Any], env: Optional[Env]) -> str:
     return camera_live_url(s, env) if env is not None else ""
 
 
-def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env]
-           ) -> Optional[Tuple[str, str, str]]:
+# Automatic, by the button's place: the first the Web UI, the second the
+# Live Camera, the fault button the maker's error page; the third (None
+# here) the printer's MMU's panel, else its Spoolman
+AUTO_KINDS = {0: "ui", 1: "camera", "fault": "error"}
+
+
+def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
+           slot: Any = None) -> Optional[Tuple[str, str, str]]:
     """(kind, title, url) of one button, None when it has nothing to open
-    (no UI link, no camera, a printer without an error page)."""
+    (no UI link, no camera, a printer without an error page). slot: its
+    place (0, 1, 2 or "fault"), which decides what Automatic means."""
     kind = b.get("kind")
+    if kind == "auto" and slot in AUTO_KINDS:
+        return button(s, {"kind": AUTO_KINDS[slot]}, env)
     if kind == "ui":
         # A printer whose UI is its maker's app (Bambu Handy): always the
         # app (another address is a Custom URL button)
@@ -2750,9 +2759,10 @@ def button_items(s: Dict[str, Any], rid: str, env: Optional[Env]
     slots, and on a fault the fault button after them, or in place of the
     third."""
     cfg = s.get("buttons") or DEFAULT_BUTTONS
-    out = [x for x in (button(s, b, env) for b in cfg["slots"]) if x]
+    out = [x for x in (button(s, b, env, i)
+                       for i, b in enumerate(cfg["slots"])) if x]
     if rid in ERROR_ROWS:
-        f = button(s, cfg.get("fault") or {}, env)
+        f = button(s, cfg.get("fault") or {}, env, "fault")
         if f and f[2] not in (u for _, _, u in out):
             out = out[:BUTTON_SLOTS - 1] + [f] if len(out) >= BUTTON_SLOTS \
                 else out + [f]
@@ -2941,13 +2951,17 @@ def reset(s: Dict[str, Any], fresh: Dict[str, Any],
     out = json.loads(json.dumps(s))
     fresh = json.loads(json.dumps(fresh))
     if "all" in sections:
-        keys: List[str] = [k for k in fresh if k != "hooks"]
+        keys: List[str] = list(fresh)
     else:
-        # general: the General tab (Buttons/links is a part of its own)
+        # general: the General tab (Buttons/links is a part of its own),
+        # its incoming webhooks with it: a reset leaves nothing behind
+        # The remote access IP or hostname goes with the links made from
+        # it (left, they'd bring it back on the next load); the buttons'
+        # own choices, ports and paths stay
         keys = [k for x in sections for k in (
-            [g for g in part_keys(fresh, x)
-             if g not in RESET_SECTIONS["buttons"][0]]
+            [g for g in part_keys(fresh, x) if g != "buttons"] + ["hooks"]
             if x == "general" else RESET_SECTIONS[x][0])]
+        keys = list(dict.fromkeys(keys))
     for key in keys:
         out[key] = fresh[key]
     # The destinations go whole (their secrets with them): nothing to forget
@@ -3603,11 +3617,10 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     if text_links:
         # The buttons as links in the text: the slots, and the fault
         # button with how it goes in (component._links)
-        slots = [x for x in (button(s, b, env) for b in
-                             (s.get("buttons") or DEFAULT_BUTTONS)["slots"])
-                 if x]
+        slots = [x for x in (button(s, b, env, i) for i, b in enumerate(
+            (s.get("buttons") or DEFAULT_BUTTONS)["slots"])) if x]
         f = button(s, (s.get("buttons") or DEFAULT_BUTTONS).get("fault")
-                   or {}, env)
+                   or {}, env, "fault")
         out["buttons"] = json.dumps({
             "slots": [list(x) for x in slots],
             "fault": list(f) if f else None}, ensure_ascii=False)

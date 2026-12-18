@@ -87,7 +87,7 @@ HAND_CONF_TEXT = """\
 [pushraker]
 # Seconds before a confirmation's red button works (Reset, Remove,
 # Restore, Discard changes); 0: no countdown
-countdown: 5
+countdown: 4
 # Names besides the local ones that may open Pushraker (a reverse
 # proxy's), comma-separated
 allowed_hosts:
@@ -394,8 +394,8 @@ class Host:
         """Seconds before a confirmation's red button works (Reset,
         Remove, Restore, Discard changes...): pushraker.conf's countdown
         (an older standalone.json's "countdown" too), 0 to 60; 0: no
-        countdown. The default 5."""
-        v = self.hand().get("countdown") or self.conf.get("countdown", 5)
+        countdown. The default 4."""
+        v = self.hand().get("countdown") or self.conf.get("countdown", 4)
         try:
             n = int(v)
         except (TypeError, ValueError):
@@ -1038,7 +1038,18 @@ class Host:
     async def h_agree(self, request: web.Request) -> web.Response:
         """The no-warranty notice (first launch): agreed to or not, kept in
         standalone.json for this whole install."""
-        if request.method == "POST" and not self.conf.get("agreed"):
+        body: Dict[str, Any] = {}
+        if request.method == "POST":
+            try:
+                body = await request.json()
+            except Exception:
+                body = {}
+        if request.method == "POST" and isinstance(body, dict) \
+                and body.get("reset"):
+            # Reset: asked again, as on a new install
+            self.conf.pop("agreed", None)
+            self.save()
+        elif request.method == "POST" and not self.conf.get("agreed"):
             self.conf["agreed"] = time.strftime("%Y-%m-%d %H:%M:%S")
             self.save()
         return web.json_response({"agreed": bool(self.conf.get("agreed"))})
@@ -1649,12 +1660,18 @@ class Host:
             return web.json_response({"macros": f.read(),
                                       "include": INCLUDE})
 
-    def _plugin_off_everywhere(self, ext_id: str) -> None:
+    def _plugin_off_everywhere(self, ext_id: str,
+                               but: Any = ()) -> None:
         """A plugin just installed: on no printer yet (Settings › Install
-        puts it on the ones the user picks)."""
+        puts it on the ones the user picks). but: the printers (by id or
+        name) Pushraker offered it for, where it's on from the start."""
+        on = {str(x) for x in but or ()}
         off = dict(self.conf.get("plugins_off") or {})
-        for pid in self.printers:
+        for pid, p in self.printers.items():
             ids = [i for i in off.get(pid) or [] if i != ext_id]
+            if pid in on or str(p.display_name()) in on:
+                off[pid] = ids
+                continue
             off[pid] = ids + [ext_id]
         self.conf["plugins_off"] = off
         self.save()
@@ -1834,7 +1851,9 @@ class Host:
                     # On no printer until the user installs it on one
                     # (its Settings)
                     if (reg.manifest(ext_id) or {}).get("kind") == "plugin":
-                        self._plugin_off_everywhere(ext_id)
+                        self._plugin_off_everywhere(
+                            ext_id, body.get("for")
+                            if isinstance(body.get("for"), list) else ())
                 elif action == "remove":
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():
