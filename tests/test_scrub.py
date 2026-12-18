@@ -291,6 +291,11 @@ def run_scrub_tests():
     check("a Discord webhook as a log's request line (no host)",
           "abcDEF" not in out and "123456789012345678" not in out
           and out.endswith("HTTP/1.1"), out)
+    own = S._OWN_VERSION
+    out = S.scrub_text('{"pushraker": "%s+arch1", "host": "192.168.0.9"}'
+                       % own)
+    check("Pushraker's own version isn't taken for an address",
+          own in out and "192.168.0.9" not in out, out)
     return _failures
 
 

@@ -98,6 +98,16 @@ PLAIN = (
     (r"DEVICE_OFFLINE",
      "The BMCU went offline during an unload. Check the BMCU's USB"
      " cable."),
+    # A print's tools against what feeds each toolhead
+    (r"T(\d+) cannot use native U1 Head (\d+): owner is bmcu",
+     "T{0} is set to print from the U1's own feeder on toolhead {1}, but"
+     " the BMCU feeds toolhead {1}. Change the print's filament mapping, or"
+     " confirm Empty for toolhead {1} in the BMCU panel."),
+    (r"T(\d+) cannot use native U1 Head (\d+): owner is (\w+)",
+     "T{0} can't use the U1's own feeder on toolhead {1} right now"
+     " ({2})."),
+    (r"T(\d+) native U1 Head (\d+) endpoint is unavailable",
+     "T{0}: toolhead {1} isn't available to the print."),
     # Toolhead sensors
     (r"U1_ENTRY_SENSOR_MISMATCH",
      "{where}: the toolhead's filament sensor disagrees with the BMCU about"
@@ -218,6 +228,20 @@ def plain(code: str, details: str, where: str) -> str:
         return (f"BMCU-Klipper had an internal problem ({code or 'error'}):"
                 f" {details}. Download diagnostics has its logs.")
     return f"{where}: {details or code}"
+
+
+def plain_text(text: str) -> Optional[str]:
+    """BMCU-Klipper's words for a text it raised on the printer's screen
+    without recording it (a print refused at its start); None for a text
+    that isn't one of its own."""
+    if not text:
+        return None
+    where = _where({}, text)
+    for pattern, words in PLAIN:
+        m = re.search(pattern, text)
+        if m:
+            return words.format(*m.groups(), where=where)
+    return None
 
 
 def _where(e: Dict[str, Any], details: str) -> str:
