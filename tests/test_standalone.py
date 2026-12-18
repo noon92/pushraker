@@ -1815,9 +1815,26 @@ async def test_diagnostics():
             p = host.printers[pid]
             await wait_for(lambda: p.client.connected.is_set(), 10)
             await asyncio.sleep(1)
+            # A kept notification, with a photo and an address in it
+            hid = "1797600000000-001"
+            hdir = os.path.join(p.component.history.folder, hid)
+            os.makedirs(hdir, exist_ok=True)
+            with open(os.path.join(hdir, "entry.json"), "w") as f:
+                json.dump({"id": hid, "title": "Print started",
+                           "body": "from 192.168.44.9"}, f)
+            with open(os.path.join(hdir, "picture.jpg"), "wb") as f:
+                f.write(b"\xff\xd8photo")
             r = await client.post(f"/p/{pid}/server/pushraker/diagnostics",
                                   json={})
             d = (await r.json()).get("result") or {}
+            hz = zipfile.ZipFile(io.BytesIO(base64.b64decode(d["data"])))
+            check("diagnostics: the notification history, its photos as "
+                  "they are, its text scrubbed",
+                  hz.read(f"notification-history/{hid}/picture.jpg")
+                  == b"\xff\xd8photo" and b"192.168.44.9" not in
+                  hz.read(f"notification-history/{hid}/entry.json")
+                  and b"Print started" in
+                  hz.read(f"notification-history/{hid}/entry.json"))
             check("diagnostics: a zip for the page to download",
                   r.status == 200 and d.get("name", "").endswith(".zip"),
                   (r.status, list(d)))

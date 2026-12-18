@@ -131,6 +131,7 @@ Which notifications a printer can send, and which template values have data on i
 | `job.objects.by_object` | ✅ | ✅ | ✅ |
 | `job.objects.count` | ✅ | ✅ | ✅ |
 | `job.objects.current` | ✅ | ✅ | ✅ |
+| `job.objects.excluded` | ✅ | ✅ | ✅ |
 | `job.objects.names` | ✅ | ✅ | ✅ |
 | `job.pause#.kind` | ✅ | ✅ | ✅ |
 | `job.pause#.layer` | ✅ | ✅ | ✅ |

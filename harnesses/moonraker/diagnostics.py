@@ -94,6 +94,8 @@ What's in it
 - config/: the printer's configuration files.
 - gcode/: the last file printed{gcode_note}, and its details.
 - api-check.txt: which parts of Moonraker's API pushraker can use here.
+- notification-history/: the notifications pushraker kept for this
+  printer, including photos.
 
 Removed: passwords, keys, tokens, IP and MAC addresses, e-mail
 addresses, phone numbers, card and bank account numbers, notification
