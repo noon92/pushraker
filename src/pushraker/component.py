@@ -241,6 +241,7 @@ TITLES = {
     "intervention": "👋 {name} user intervention needed",
     "file_pause": "👋 {name} paused by the print job",
     "upcoming_pause": "🔜 {name} pause in {left}",
+    "pause_skipped": "⚠️ {name} planned pause skipped",
     "chamber_waiting": "🌡️ {name} waiting for chamber temperature",
     "chamber_reached": "🌡️ {name} chamber temperature reached",
     "chamber_timeout": "⚠️ {name} timed out waiting for chamber "
@@ -2924,6 +2925,10 @@ class PushNotifications:
             # How far along a download in progress is (the page's bar)
             return {"percent": self._diag_percent,
                     "stage": self._diag_stage}
+        if web_request.get_args().get("action") == "cancel":
+            # Cancel, by the bar: the gathering stops at its next step
+            self._diag_cancel = bool(self._diag_running)
+            return {"cancelled": self._diag_cancel}
         if self._on_printer and self._ps_state() in ("printing", "paused"):
             # Inside Moonraker, on the printer's own small computer: never
             # while a print could be hurt by the load
@@ -2972,8 +2977,11 @@ class PushNotifications:
             if s else None}
         self._diag_percent = 0
         self._diag_stage = "gathering"
+        self._diag_cancel = False
 
         def progress(pct: int, stage: str = "gathering") -> None:
+            if getattr(self, "_diag_cancel", False):
+                raise RuntimeError("Cancelled")
             self._diag_percent = pct
             self._diag_stage = stage
             if budget is not None:
@@ -3462,8 +3470,10 @@ class PushNotifications:
             elif action == "keep":
                 try:
                     n = int(args.get("keep"))
-                    await self.eventloop.run_in_thread(histmod.set_keep_all,
-                                                       n)
+                    mb = args.get("mb")
+                    await self.eventloop.run_in_thread(
+                        histmod.set_keep_all, n,
+                        None if mb is None else int(mb))
                 except (TypeError, ValueError) as e:
                     raise self.server.error(
                         str(e) if isinstance(e, ValueError) and "Keep" in
@@ -3473,8 +3483,8 @@ class PushNotifications:
         entries = await self.eventloop.run_in_thread(h.entries)
         size = await self.eventloop.run_in_thread(h.size)
         totals = await self.eventloop.run_in_thread(histmod.totals)
-        return {"keep": h.keep, "size": size, "entries": entries,
-                "totals": totals}
+        return {"keep": h.keep, "mb": histmod.MB, "size": size,
+                "entries": entries, "totals": totals}
 
     async def _ep_logging(self, web_request: Any) -> Dict[str, Any]:
         """Pushraker › About › Debug logging: GET the state; POST
@@ -7719,6 +7729,8 @@ class PushNotifications:
         message everything in between. On printers without this component
         the line is only console output."""
         self._console_mmu_error(str(response or ""))
+        if "Cannot pause while in an excluded region" in str(response or ""):
+            self._pause_skipped()
         for line in str(response or "").splitlines():
             if self._ppw is not None and not self._pp_sent:
                 self._ppw.console(line)
@@ -8371,6 +8383,19 @@ class PushNotifications:
             f.write(raw)
         return path
 
+    def _cal_name(self, state: Any) -> str:
+        """A machine state's calibration by name, "" when it is none. A
+        printer that names its other states (msm_other) has every state
+        that isn't one of those, idle or abnormal taken for a calibration:
+        one its maker adds later comes through as plain "Calibration"."""
+        p = self.printer
+        if state in p.calibrations:
+            return str(p.calibrations[state])
+        if p.msm_other and state is not None and state not in (
+                p.msm_idle, p.msm_abnormal) + tuple(p.msm_other):
+            return "Calibration"
+        return ""
+
     def _track_calibration(self) -> None:
         """Manual calibrations (touchscreen: bed levelling, XYZ offset,
         flow, input shaper), one row: "<which> complete" when its machine
@@ -8394,44 +8419,26 @@ class PushNotifications:
             done, self._calibrating = self._calibrating, None
             self._cal_action = None
             self._cal_hold += 1
-            names = self.printer.calibrations
-            others = (self.printer.msm_idle, self.printer.msm_abnormal) \
-                + tuple(self.printer.msm_other)
-
-            class _Cal(dict):   # type: ignore[type-arg]
-                """Every calibration by name; one without a name (its
-                maker added it since) is still a calibration where the
-                printer names its other states."""
-                def __contains__(self, k: Any) -> bool:
-                    return k in names or (
-                        bool(self_.printer.msm_other) and k not in others)
-
-                def __getitem__(self, k: Any) -> str:
-                    return names.get(k, "Calibration")
-
-                def get(self, k: Any, d: Any = None) -> Any:
-                    return self[k] if k in self else d
-            self_ = self
-            cal = _Cal()
+            name = self._cal_name
             if done is not None and state == self.printer.msm_abnormal:
                 self._spawn(self._send(
                     "calibration",
                     self._title("calibration_failed",
-                                what=cal[done]),
+                                what=name(done)),
                     "The printer reports an abnormal state; check the "
                     "screen.", camera_wait=0., event={"calibration": {
-                        "name": cal[done], "result": "failed"}}))
+                        "name": name(done), "result": "failed"}}))
             elif done is not None and (state == self.printer.msm_idle
-                                       or state in cal):
+                                       or name(state)):
                 self._spawn(self._send(
                     "calibration",
-                    self._title("calibration", what=cal[done]),
+                    self._title("calibration", what=name(done)),
                     "Printer is idle." if state == self.printer.msm_idle else
-                    f"{cal[state]} starts next.", camera_wait=0.,
+                    f"{name(state)} starts next.", camera_wait=0.,
                     event={"calibration": {
-                        "name": cal[done], "result": "complete",
-                        "next": cal.get(state)}}))
-            if state in cal:
+                        "name": name(done), "result": "complete",
+                        "next": name(state) or None}}))
+            if name(state):
                 self._calibrating = state
             else:
                 return
@@ -8439,7 +8446,7 @@ class PushNotifications:
             return
         self._cal_action = action
         self._cal_hold += 1
-        what = self.printer.calibrations.get(state, "Calibration")
+        what = self._cal_name(state) or "Calibration"
         if action in self.printer.manual_clean:
             self._spawn(self._send(
                 "calibration", self._title("intervention"),
@@ -9857,6 +9864,39 @@ class PushNotifications:
                 event={"layer": layer, "layers_left": left,
                        "layers_before": self.upcoming_layers,
                        "pause": {"number": i + 1, "layer": at}}))
+
+    def _pause_skipped(self) -> None:
+        """Klipper refused a pause because the nozzle was inside an
+        excluded object ("Cannot pause while in an excluded region"): the
+        planned pause didn't happen and the print carries on. Said once
+        for each, by Upcoming pause (the notification about pauses that
+        are planned)."""
+        if not self._job_active:
+            return
+        now = time.monotonic()
+        if now - getattr(self, "_pause_skip_at", -60.) < 30.:
+            return
+        self._pause_skip_at = now
+        rid = "upcoming_pause"      # its template words both
+        if rid not in self.rows:
+            return
+        layer = int(((self._status["print_stats"].get("info") or {})
+                     .get("current_layer")) or 0)
+        # The file's pause nearest this layer, when the file was read
+        at = min((p["layer"] for p in self._job_pauses if p.get("layer")),
+                 key=lambda x: abs(x - layer), default=0)
+        if not (at and abs(at - layer) <= 3):
+            at = 0
+        where = f"The pause at layer {at}" if at else "A pause"
+        filename = self._job_filename or ""
+        self._spawn(self._send(
+            rid, self._title("pause_skipped"),
+            self._lines(shown(filename) if filename else "",
+                        f"{where} didn't happen: the printer can't pause "
+                        "while the nozzle is inside an excluded object.",
+                        "The print carries on."),
+            event={"layer": layer, "pause": {"layer": at or None,
+                                             "skipped": True}}))
 
     def _file_pause(self, position: Any) -> Optional[int]:
         """Index of the file's pause the print job stopped at, if the file
