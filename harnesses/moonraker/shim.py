@@ -487,6 +487,8 @@ class _Request:
 
 
 # A Klipper ready this soon after connecting: maybe Moonraker's own start
+UPTIME_TRIES = 10      # asking for the printer's uptime after a (re)connect
+UPTIME_RETRY = 3.      # seconds between
 READY_AFTER_CONNECT = 90.
 
 
@@ -712,10 +714,19 @@ class Shim:
 
     async def _read_uptime(self) -> bool:
         """The printer's uptime; True when it booted since the last look
-        (its boot time moved: no boot id over the API)."""
+        (its boot time moved: no boot id over the API). Moonraker just
+        started can't answer yet (seen on a U1 after a power loss: the
+        first answer came a minute later): asked again for a while."""
         try:
-            r = await self.client.call("machine.proc_stats")
-            up = r.get("system_uptime")
+            up = None
+            for _ in range(UPTIME_TRIES):
+                try:
+                    r = await self.client.call("machine.proc_stats")
+                except Exception:
+                    await asyncio.sleep(UPTIME_RETRY)
+                    continue
+                up = r.get("system_uptime")
+                break
             if up is None:
                 return False
             self._uptime = float(up)
