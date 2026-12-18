@@ -722,6 +722,102 @@
    "type": "hardware",
    "url": "https://github.com/jarczakpawel/BMCU-Klipper",
    "version": "1.2.0"
+  },
+  {
+   "commit": "8e0fef483d2a03e16b8935968a6a964d4c2ebe64",
+   "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
+   "docs": "plugins.md#multiace",
+   "files": {
+    "__init__.py": "8dc109d5e16a32ca3d1e86ec009a6622e980a9e3ad999da7de2024c433b0a298",
+    "plugin.json": "5ef90d91078af66f9cb3fc24f98e1fade9510fbdbfe5a42810c6d012d3dbd1c4"
+   },
+   "id": "ace",
+   "kind": "plugin",
+   "made_for": "0.4.4.1",
+   "match": {
+    "objects_all": [
+     "ace"
+    ]
+   },
+   "name": "multiACE",
+   "rows": [],
+   "size": 9236,
+   "type": "hardware",
+   "url": "https://github.com/decay71/multiACE",
+   "version": "1.2.0"
+  },
+  {
+   "commit": "8e0fef483d2a03e16b8935968a6a964d4c2ebe64",
+   "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
+   "docs": "plugins.md#afc",
+   "files": {
+    "__init__.py": "3221d652c28715ee7e08c07ca17593c960dd8a28ae3d06193b9883f711c52c94",
+    "plugin.json": "c6c349a52ba1c972a99f0bbc818d0fc7e9c366ada6049d7937ffd9191f9dbbba"
+   },
+   "id": "afc",
+   "kind": "plugin",
+   "made_for": "0.4.4.1",
+   "match": {
+    "objects_all": [
+     "AFC"
+    ]
+   },
+   "name": "Automated Filament Control (AFC Klipper Add-on)",
+   "rows": [
+    "filament_change",
+    "spool_switch"
+   ],
+   "size": 9150,
+   "type": "hardware",
+   "url": "https://github.com/AFCProject/AFC-Klipper-Add-On",
+   "version": "1.1.0"
+  },
+  {
+   "commit": "8e0fef483d2a03e16b8935968a6a964d4c2ebe64",
+   "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
+   "docs": "plugins.md#bmcu-klipper",
+   "files": {
+    "__init__.py": "2fb2ffc51282a714bf7782eb760a37a1e1de4c8c0a15f2f0ea09b0c67107dd38",
+    "plugin.json": "d06dca9daacf3f276365cda3ebd699d8414ce36568338588be8de724b2525167"
+   },
+   "id": "bmcu",
+   "kind": "plugin",
+   "made_for": "0.4.4.1",
+   "match": {
+    "objects_all": [
+     "bmcu"
+    ]
+   },
+   "name": "BMCU-Klipper",
+   "rows": [],
+   "size": 14120,
+   "type": "hardware",
+   "url": "https://github.com/jarczakpawel/BMCU-Klipper",
+   "version": "1.2.1"
+  },
+  {
+   "commit": "8e0fef483d2a03e16b8935968a6a964d4c2ebe64",
+   "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
+   "docs": "plugins.md#happy-hare",
+   "files": {
+    "__init__.py": "6d23bf91eb51cbe2cb4050b7401bb7fbe9c989e36e278916b4ad26cedff190bf",
+    "plugin.json": "927410b44b5d02224f3877fd1560ae45d075844eb58d7ddb4b2a6e19a99f846a"
+   },
+   "id": "happy_hare",
+   "kind": "plugin",
+   "made_for": "0.4.4.1",
+   "match": {
+    "objects_all": [
+     "mmu",
+     "mmu_machine"
+    ]
+   },
+   "name": "Happy Hare",
+   "rows": [],
+   "size": 9987,
+   "type": "hardware",
+   "url": "https://github.com/moggieuk/Happy-Hare",
+   "version": "1.2.0"
   }
  ]
 }
