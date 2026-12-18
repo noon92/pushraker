@@ -2217,6 +2217,13 @@ class PushNotifications:
         data = web_request.get_args()
         rows = data.get("rows") or {}
         tpls = data.get("templates") or {}
+        if data.get("reset"):
+            # Reset: as a new install has them
+            fresh = cfgmod.defaults(self.store.default_name,
+                                    self.store.unavailable)
+            rows = {r: fresh["rows"][r] for r in cfgmod.UNIVERSAL_ROWS
+                    if r in fresh["rows"]}
+            tpls = {}
         if not isinstance(rows, dict) or not isinstance(tpls, dict) or \
                 any(k not in cfgmod.UNIVERSAL_ROWS
                     for k in list(rows) + list(tpls)):

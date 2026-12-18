@@ -1759,6 +1759,23 @@ async def test_tailscale():
                 "action": "test", "id": pid})).json()
             check("Test: an answer either way, with what happened",
                   isinstance(r.get("ok"), bool) and r.get("detail"), r)
+            # Reset…: another site number, every printer ticked again,
+            # no printer's remote access on its Tailscale name
+            await client.post("/api/tailscale", json={
+                "action": "choose", "ids": []})
+            d = await (await client.post("/api/tailscale", json={
+                "action": "reset"})).json()
+            cfg = await p.component._ep_config(Request("GET", {}))
+            check("Reset: a new site number, the old one's routes dropped",
+                  d["site"] != 42 and 100 <= d["site"] <= ts.SITE_MAX
+                  and 42 in host.conf["tailscale_old_sites"], d["site"])
+            check("...every printer ticked again",
+                  "tailscale_ids" not in host.conf
+                  and d["printers"][0]["on"], d["printers"][0])
+            check("...the printer's remote access back on its own address",
+                  cfg["remote_host"] == "192.168.77.5" and
+                  cfg["printer_url"] == "http://192.168.77.5:4408/",
+                  cfg["printer_url"])
         finally:
             ts.SOCKET = real_sock
             await client.close()

@@ -3156,6 +3156,31 @@ async def test_file_mode():
         check("reset now: general back to new, saved at once, rows kept",
               c.settings["name"] == fresh["name"]
               and c.settings["bed_cool_temp"] == 51, c.settings["name"])
+        # Buttons/links: a part of its own, not General's
+        mine = json.loads(json.dumps(c.settings["buttons"]))
+        mine["slots"][0] = {"kind": "none"}
+        await c._save(dict(c.settings, buttons=mine, name="Mine"))
+        await ep(WebRequest("POST", {"how": "reset_now",
+                                     "sections": ["general"]}))
+        check("reset now, general: the buttons kept",
+              c.settings["name"] == fresh["name"]
+              and c.settings["buttons"]["slots"][0] == {"kind": "none"},
+              c.settings["buttons"])
+        await ep(WebRequest("POST", {"how": "reset_now",
+                                     "sections": ["buttons"]}))
+        check("reset now, buttons: as a new install has them",
+              c.settings["buttons"] == fresh["buttons"],
+              c.settings["buttons"])
+        # Pushraker's own notifications: back to new
+        uni = server.endpoints["/server/pushraker/universal"]
+        row = dict(c.settings["rows"]["pushraker_error"], priority="min")
+        await uni(WebRequest("POST", {"rows": {"pushraker_error": row}}))
+        was = c.settings["rows"]["pushraker_error"]["priority"]
+        await uni(WebRequest("POST", {"reset": True}))
+        check("Pushraker's own notifications reset: as a new install",
+              was == "min" and c.settings["rows"]["pushraker_error"]
+              == fresh["rows"]["pushraker_error"],
+              c.settings["rows"]["pushraker_error"])
         edited = dict(c.settings, templates={"complete": {
             "contents": "My own words {{ job.file }}"}})
         await c._save(edited)

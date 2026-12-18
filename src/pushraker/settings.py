@@ -2924,6 +2924,8 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "report_interval", "dryer_humidity", "update_times",
                "update_days", "update_notify", "update_ignore"), ()),
     "custom": (("custom",), ()),
+    # The Buttons/links tab
+    "buttons": (("buttons", "printer_url", "live_camera"), ()),
 }
 
 
@@ -2941,8 +2943,11 @@ def reset(s: Dict[str, Any], fresh: Dict[str, Any],
     if "all" in sections:
         keys: List[str] = [k for k in fresh if k != "hooks"]
     else:
+        # general: the General tab (Buttons/links is a part of its own)
         keys = [k for x in sections for k in (
-            part_keys(fresh, x) if x == "general" else RESET_SECTIONS[x][0])]
+            [g for g in part_keys(fresh, x)
+             if g not in RESET_SECTIONS["buttons"][0]]
+            if x == "general" else RESET_SECTIONS[x][0])]
     for key in keys:
         out[key] = fresh[key]
     # The destinations go whole (their secrets with them): nothing to forget
