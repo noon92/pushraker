@@ -1617,6 +1617,7 @@ el('hm-px-file').onchange = async () => {
         r.readAsDataURL(f);
     }).catch(e => { el('hm-px-msg').className = 'hm-msg err'; el('hm-px-msg').textContent = String(e); return null; });
     if (data === null) return;
+    if (pxPending.some(a => a.action === 'upload' && a.name === f.name)) { el('hm-px-msg').className = 'hm-msg err'; el('hm-px-msg').textContent = `${f.name} is already waiting for Save & Apply.`; return; }
     pxPending.push({action: 'upload', name: f.name, data});
     renderPlugins(); dirty();
 };

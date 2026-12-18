@@ -1217,6 +1217,22 @@ def dest_is_local(dest: "Destination") -> bool:
     return True
 
 
+def _lan_ip() -> str:
+    """This machine's IPv4 address on the local network ("" when it has
+    none): the one it would send from. Nothing is sent."""
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(("192.0.2.1", 9))
+            ip = str(s.getsockname()[0])
+        finally:
+            s.close()
+        return "" if ip.startswith("127.") or ip == "0.0.0.0" else ip
+    except OSError:
+        return ""
+
+
 class PushNotifications:
     def __init__(self, config: ConfigHelper) -> None:
         self.apprise_log = AppriseLog.install()
@@ -2422,6 +2438,10 @@ class PushNotifications:
         # Fill in; the harness reads them (Printer.own_addresses)
         out["meta"]["own_addresses"] = await self.eventloop.run_in_thread(
             self.printer.own_addresses) if self._on_printer else []
+        # On the printer: its own address on the local network, for the
+        # remote access IP or hostname a new (or reset) install starts
+        # with, however the page was opened (by name, through a proxy)
+        out["meta"]["own_ip"] = _lan_ip() if self._on_printer else ""
         out["meta"]["sending"] = "nothing" if not self.rows else \
             "previous" if out["meta"].get("stored_error") else "current"
         return out
@@ -5533,7 +5553,10 @@ class PushNotifications:
             except extensions.Replaces as e:
                 error = str(e)
                 replaces = {"id": e.ext_id, "name": e.name,
-                            "current": e.current}
+                            "current": e.current,
+                            # Ours isn't on this machine: nothing is
+                            # replaced, this one is used in its stead
+                            "installed": reg.installed(e.ext_id)}
             except Exception as e:
                 error = str(e)
         if action == "versions":

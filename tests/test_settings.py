@@ -1185,9 +1185,13 @@ def run_remote_access_tests():
     st.migrate_remote(old)
     check("old settings: the IP from the UI link, the ports and paths on "
           "the buttons", old["remote_host"] == "192.168.0.215"
-          and old["buttons"]["slots"][0] == {"kind": "ui", "path": ":4408/"}
-          and old["buttons"]["slots"][1] == {"kind": "camera",
-                                             "path": ":8080/stream"},
+          # (Automatic, every button's default: the first stands for the
+          # Web UI, the second for the Live Camera)
+          and old["buttons"]["slots"][0] == {"kind": "auto", "path": ":4408/"}
+          and old["buttons"]["slots"][1] == {"kind": "auto",
+                                             "path": ":8080/stream"}
+          and st.button_kind(old["buttons"]["slots"][0], 0) == "ui"
+          and st.button_kind(old["buttons"]["fault"], "fault") == "error",
           old["buttons"])
     old = fresh()
     old.update(printer_url="bambulab://bbl/home",
