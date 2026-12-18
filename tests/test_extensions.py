@@ -612,6 +612,19 @@ def run_tests():
         check("a plugin added by hand only (HelixScreen) is never suggested",
               not any(x["id"] == "helixscreen"
                       for x in reg.suggested(voron + ["helixscreen"])))
+        # The "found, not installed" banner: closed once per install
+        check("the banner: nothing closed at first",
+              reg.banner(["bmcu@U1", "afc@Hi"]) == [])
+        check("...closed: kept",
+              reg.banner(["bmcu@U1", "afc@Hi"], close=True)
+              == ["afc@Hi", "bmcu@U1"]
+              and reg.banner(["bmcu@U1", "afc@Hi"]) == ["afc@Hi", "bmcu@U1"])
+        check("...a newly found one isn't closed",
+              reg.banner(["bmcu@U1", "afc@Hi", "ace@U1"])
+              == ["afc@Hi", "bmcu@U1"])
+        check("...no longer found: forgotten, so it shows when it's back",
+              reg.banner(["afc@Hi"]) == ["afc@Hi"]
+              and reg.banner(["bmcu@U1", "afc@Hi"]) == ["afc@Hi"])
     # Plugin updates without a new Pushraker: the newest catalogue read,
     # the update taken, kept across a restart, notified once
     import copy, hashlib, json as _json

@@ -314,8 +314,6 @@
     .px-row.q-wait { border-style: dashed; }
     .btn-undo { background: var(--accent); color: #000; }
     .btn-undo:hover { background: #29b6f6; }
-    .pr-suggest { flex: 0 0 100%; font-size: 14px; margin: 0 0 4px; color: var(--text); }
-    .pr-suggest a { color: var(--accent); cursor: pointer; margin-left: 6px; font-weight: 600; }
     .pr-unsaved { flex: 0 0 100%; color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 4px; }
     .nt-hook b { color: inherit; font-weight: 600; min-width: 70px; }
     .nt-hook code { flex: 1 1 220px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(127,127,127,.12); padding: 2px 6px; border-radius: 4px; }
@@ -1253,7 +1251,6 @@
 <div class="nt-public" id="nt-stored-error" style="display:none; margin: 0 0 12px"></div>
 <div class="pr-actions">
     <div class="pr-off-all" id="pr-off-all" style="display:none"><span id="pr-off-text">Notifications are disabled</span><a id="pr-enable" role="button" tabindex="0">Enable</a></div>
-    <div class="pr-suggest" id="pr-suggest" style="display:none"></div>
     <div class="pr-unsaved" id="pr-unsaved" style="display:none">Unsaved changes</div>
     <span class="pr-save-wrap">
         <button type="button" class="btn btn-save" id="pr-save">Save &amp; Apply</button>
@@ -2095,26 +2092,36 @@
     // A newer Pushraker (the last check, automatic or not): a banner at the
     // top, until closed for that version (this browser)
     // Hardware a plugin is for, on a printer, without the plugin: a banner
-    // that says so and leads to Plugins (closed: for this browser session)
+    // that says so and leads to Plugins. Closed: once per install (kept by
+    // Pushraker), and shown again if the hardware goes and comes back.
     async function pxBanner() {
         const b = el('px-banner');
         let miss = [];
+        // The found-and-closed list, kept by Pushraker
+        const banner = async body => {
+            body = Object.assign({ action: 'banner' }, body);
+            if (!window.PushrakerHome) return api('/server/pushraker/extensions', 'POST', body);
+            return (await fetch('/api/plugins', { method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+        };
+        let keys = [];
         try {
             if (window.PushrakerHome) {
                 // Standalone: Pushraker's plugins, each with the printers it's for
                 const d = await (await fetch('/api/plugins', { credentials: 'same-origin' })).json();
                 miss = (d.plugins || []).filter(x => !x.installed && !x.third_party && (x.in_use || []).length)
-                    .map(x => ({ name: x.name, where: x.in_use.join(', ') }));
+                    .map(x => ({ id: x.id, name: x.name, printers: x.in_use }));
             } else {
                 const d = await api('/server/pushraker/extensions');
                 miss = (d.extensions || []).filter(x => x.kind === 'plugin' && !x.installed && x.needed)
-                    .map(x => ({ name: x.name, where: (state && state.name) || 'This printer' }));
+                    .map(x => ({ id: x.id, name: x.name, printers: [(state && state.name) || 'This printer'] }));
             }
+            keys = miss.flatMap(m => m.printers.map(p => m.id + '@' + p));
+            const closed = new Set((await banner({ current: keys })).closed || []);
+            miss = miss.map(m => Object.assign(m, { printers: m.printers.filter(p => !closed.has(m.id + '@' + p)) }))
+                .filter(m => m.printers.length).map(m => Object.assign(m, { where: m.printers.join(', ') }));
         } catch (e) { miss = []; }
-        const key = miss.map(m => m.name + '@' + m.where).join('|');
-        let closed = '';
-        try { closed = sessionStorage.getItem('pushraker-px-banner') || ''; } catch (e) { /* private window */ }
-        if (!miss.length || closed === key) { b.hidden = true; return; }
+        if (!miss.length) { b.hidden = true; return; }
         el('px-banner-text').innerHTML = miss.map(m => `🧩 <b>${esc(m.where)}</b> has hardware the <b>${esc(m.name)}</b> plugin supports, but the plugin isn't installed.`).join('<br>')
             + ' <a href="#" id="px-banner-go">Install it in Plugins</a>';
         el('px-banner-go').onclick = e => {
@@ -2122,7 +2129,7 @@
             const t = document.querySelector('.tb-tab[data-tab="hm-plugins"]') || document.querySelector('.tb-tab[data-tab="plugins"]');
             if (t) { const acc = t.closest('.tb-acc'); if (acc) acc.classList.add('open'); t.click(); }
         };
-        el('px-banner-x').onclick = () => { b.hidden = true; try { sessionStorage.setItem('pushraker-px-banner', key); } catch (e) { /* private window */ } };
+        el('px-banner-x').onclick = () => { b.hidden = true; banner({ current: keys, close: true }).catch(() => { /* hidden here anyway */ }); };
         b.hidden = false;
     }
     function upBanner(d) {
@@ -2543,7 +2550,8 @@
             const notHere = !x.installed && !x.third_party && x.matchable && !x.needed;
             const here = !x.installed && x.needed;
             const small = document.createElement('small');
-            small.textContent = [x.description, x.error].filter(Boolean).join(' · ');
+            // Not installed: the version Add would install
+            small.textContent = [x.description, !x.installed && !x.third_party && x.version ? 'Version ' + x.version : '', x.error].filter(Boolean).join(' · ');
             const url = x.url || (x.third_party && x.source) || '';
             if (url) {
                 const a = document.createElement('a');
@@ -5082,19 +5090,6 @@
         el('ab-ver').textContent = data.meta.version || '';
         hiData = null;
         if (document.querySelector('.tb-tab.on[data-tab="history"]')) hiLoad();
-        // Hardware here whose plugin isn't installed: a line above the
-        // buttons, linking to Plugins (Pushraker's, standalone)
-        {
-            const sug = (data.meta.plugin_suggest || []);
-            const box = el('pr-suggest');
-            box.style.display = sug.length ? '' : 'none';
-            box.innerHTML = sug.map(p => `🧩 ${esc(p.name)} found: add its plugin<a data-suggest>Plugins</a>`).join('<br>');
-            box.querySelectorAll('[data-suggest]').forEach(a => a.onclick = () => {
-                const t = window.PushrakerHome ? 'hm-plugins' : 'plugins';
-                showTab(t);
-                if (t === 'hm-plugins') window.PushrakerHome.loadPlugins(); else loadPlugins();
-            });
-        }
         if (el('me-head')) el('me-head').textContent = data.name || 'Printer';
         el('nt-enabled').checked = data.enabled;
         if (flashEnable) {
