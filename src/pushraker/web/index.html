@@ -1362,7 +1362,7 @@
     <div class="pr-modal-box">
         <h3 id="dg-title">Download diagnostics</h3>
         <div class="bk-to">
-            <label for="dg-printer">Printers</label>
+            <label for="dg-printer">Include</label>
             <select class="nt-input" id="dg-printer"></select>
         </div>
         <p class="bk-note">Pushraker's own logs are always included.</p>
@@ -6514,16 +6514,18 @@
         bar.value = 100; bar.style.display = '';
         el('ab-status').textContent = 'Ready';
     }
-    // Standalone with several printers: all of them, or one
+    // What to download: everything (the default), or Pushraker alone;
+    // standalone with several printers: one printer too (with Pushraker,
+    // without the others). Standalone with no printer: Pushraker alone
     function choosePrinters() {
         const list = window.PUSHRAKER_PRINTERS || [];
-        if (list.length < 1) return Promise.resolve('-');
+        if (window.PUSHRAKER_PRINTER && list.length < 1) return Promise.resolve('-');
         return new Promise(resolve => {
             const sel = el('dg-printer'), box = el('dg-modal');
             sel.innerHTML = '';
-            sel.add(new Option('All printers', ''));
-            sel.add(new Option('Pushraker only (no printer)', '-'));
-            list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)))
+            sel.add(new Option('All diagnostics', ''));
+            sel.add(new Option('Pushraker only', '-'));
+            if (list.length > 1) list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)))
                 .forEach(p => sel.add(new Option(p.name || p.id, p.id)));
             box.classList.add('open');
             const end = v => { box.classList.remove('open'); resolve(v); };
@@ -6565,18 +6567,18 @@
     el('ab-diag').onclick = async () => {
         const b = el('ab-diag');
         if (b.disabled) return;
-        let only = '';
-        if (window.PUSHRAKER_PRINTER) {
-            only = await choosePrinters();
-            if (only === null) return;
-        }
+        const only = await choosePrinters();
+        if (only === null) return;
         b.disabled = true;
         el('ab-share').style.display = 'none';
         el('ab-fail').style.display = 'none'; el('ab-fail').textContent = '';
         const bar = el('ab-bar');
         // Gathering, then Anonymizing, each with its percent; standalone,
         // the printer it's on (the bar: all printers together)
+        // (an answer still on its way after Cancel or the end: not shown)
+        let live = true;
         const show = (pct, stage, own, printer) => {
+            if (!live) return;
             bar.value = pct; bar.style.display = '';
             const what = stage === 'anonymizing' ? 'Anonymizing' : 'Gathering';
             const n = own === undefined ? pct : own;
@@ -6586,7 +6588,7 @@
         const poll = setInterval(async () => {
             try { const r = await api('/server/pushraker/diagnostics', 'POST', { action: 'progress' }); show(r.percent || 0, r.stage); } catch (e) { /* the download itself reports */ }
         }, 700);
-        const stop = () => { clearInterval(poll); bar.style.display = 'none'; el('ab-cancel').style.display = 'none'; diagStop = diagAbort = null; };
+        const stop = () => { live = false; clearInterval(poll); bar.style.display = 'none'; el('ab-cancel').style.display = 'none'; diagStop = diagAbort = null; };
         el('ab-cancel').style.display = '';
         try {
             let d, blob;
@@ -6598,7 +6600,7 @@
                 d = { name: all.name, size: blob.size };
             } else {
                 // Cancel: the answer isn't waited for any longer
-                d = await Promise.race([api('/server/pushraker/diagnostics', 'POST', {}),
+                d = await Promise.race([api('/server/pushraker/diagnostics', 'POST', only === '-' ? { only: 'pushraker' } : {}),
                     new Promise((res, rej) => { diagAbort = () => {
                         // The gathering itself stops too, at its next step
                         api('/server/pushraker/diagnostics', 'POST', { action: 'cancel' }).catch(() => { /* gone already */ });
@@ -6606,6 +6608,7 @@
                     }; })]);
                 clearInterval(poll);
                 ready();
+                live = false;
                 stop();
                 const bin = atob(d.data), bytes = new Uint8Array(bin.length);
                 for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);

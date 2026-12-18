@@ -2837,6 +2837,35 @@ async def test_file_mode():
         check("diagnostics: a second download while one is gathered is "
               "refused, the first finishing", "already" in twice
               and r["name"] == "d.zip" and not c._diag_running, twice)
+        # Pushraker only: its summary and its own lines of Moonraker's
+        # log, nothing gathered from the printer
+        import io as _io
+        import zipfile as _zf
+        _was_client = c.server.client
+
+        class _LogClient:
+            async def download(self, path, dest, limit, tail=False):
+                with open(dest, "w") as f:
+                    f.write("2026-12-18 10:00:00,000 [x.py:a()] - other\n"
+                            "2026-12-18 10:00:01,000 [component.py:b()] - "
+                            "[pushraker] sent\n  under it\n"
+                            "2026-12-18 10:00:02,000 [x.py:a()] - other\n")
+                return True
+        c.server.client = _LogClient()
+        own = await c._ep_diagnostics(WebRequest(
+            "POST", {"only": "pushraker"}))
+        c.server.client = _was_client
+        with _zf.ZipFile(_io.BytesIO(base64.b64decode(own["data"]))) as z:
+            names = z.namelist()
+            mine = z.read("logs/moonraker-pushraker-lines.log").decode() \
+                if "logs/moonraker-pushraker-lines.log" in names else ""
+        check("diagnostics, Pushraker only: its summary and its own log "
+              "lines (with what's under them), no printer files",
+              "pushraker.json" in names and "[pushraker] sent" in mine
+              and "under it" in mine and "other" not in mine
+              and not any(n.startswith(("state/", "config/", "gcode/"))
+                          for n in names) and not c._diag_running,
+              (names, mine))
         go.clear()
         second = asyncio.ensure_future(
             c._ep_diagnostics(WebRequest("POST", {})))
@@ -5168,6 +5197,26 @@ async def test_calibration():
           "loads and upgrades not", titles() == [
               "📐 U1 Motor vibration calibration complete",
               "📐 U1 Calibration complete"], titles())
+    log.clear()
+    # Klipper says "ready" again while one runs (the U1 does, during its
+    # motor vibration calibration): still running, so its end is told
+    await msm(14, 896)
+    STATE["machine_state_manager"] = {"main_state": 14, "action_code": 896}
+    await server.handlers["server:klippy_ready"]()
+    await msm(0)
+    await asyncio.sleep(0.8)
+    check("a calibration still running when Klipper says ready again: "
+          "its end is told", titles() == [
+              "📐 U1 Motor vibration calibration complete"], titles())
+    # ...and one cut short by a restart (idle when ready): nothing
+    await msm(14, 896)
+    STATE["machine_state_manager"] = {"main_state": 0, "action_code": 0}
+    await server.handlers["server:klippy_ready"]()
+    await msm(0)
+    await asyncio.sleep(0.5)
+    check("a calibration ended by a restart: not called complete",
+          len(titles()) == 1, titles())
+    STATE.pop("machine_state_manager", None)
     log.clear()
     await msm(2, 1)                # XYZ offset: homing
     await msm(2, 200)              # auto clean
