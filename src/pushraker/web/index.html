@@ -2578,7 +2578,7 @@
             // Older than 0.4.6: they only reach the pushraker on the printer
             if (m.console === false) el('mx-status').textContent = 'This printer\'s Pushraker is older than 0.4.6. Update that Pushraker to get pictures before the printer parks here too.';
             else {
-                el('mx-status').innerHTML = 'Already on this printer, not added from here.' + infoButton('From its firmware, or a Pushraker installed on the printer. Macros just removed stay in Klipper until it restarts.');
+                el('mx-status').innerHTML = 'Already on this printer, added by another Pushraker.' + infoButton('From its firmware, or a Pushraker installed on the printer. Macros just removed stay in Klipper until it restarts.');
                 wireTips(el('mx-status'));
             }
             return;
@@ -5632,11 +5632,18 @@
         // (ntfy) or recipients (email)
         live.forEach(d => {
             if (!['ntfy', 'email'].includes(d.type) || !strict) return;
-            const used = shownKeys().some(k => toOf(k).includes(d.id));
-            if (used && !String(chan[d.id] || '').trim()) {
-                showTab('general');
-                fail(`${d.name}: ${(state.meta.channel_labels || {})[d.type] || 'Channel'} for ${state.name || 'this printer'} is missing.`);
-            }
+            const label = (state.meta.channel_labels || {})[d.type] || 'Channel';
+            // (the page stays where it is: the message says which)
+            // Every printer's (standalone), before anything is saved
+            const pids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(x => x.id) : [''];
+            pids.forEach(pid => {
+                const pg = pageOf(pid);
+                if (!pg || !pg.keys.some(k => pg.to(k).includes(d.id))) return;
+                if (!String(pg.chan[d.id] || '').trim()) fail(`${d.name}: ${label} for ${pg.name || 'this printer'} is missing.`);
+            });
+            // The system notifications' own, as a printer's
+            const sys = UNIVERSAL_ROWS.some(k => state.rows[k] && rowTr(k) && toOf(k).includes(d.id));
+            if (sys && !String((state.system_channels || {})[d.id] || '').trim()) fail(`${d.name}: ${label} for System notifications is missing.`);
         });
         // Each notification's template: the whole of an edited one (what
         // equals the default is dropped on save), null for the default
@@ -7400,7 +7407,10 @@
         if (/^\s*<(!doctype|html)/i.test(t)) {
             const d = new DOMParser().parseFromString(t, 'text/html');
             d.querySelectorAll('style, script, title, img').forEach(x => x.remove());
-            t = (d.body ? d.body.innerText || d.body.textContent : '').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
+            // (not drawn, so its line breaks are put in by hand)
+            d.querySelectorAll('br').forEach(x => x.replaceWith('\n'));
+            d.querySelectorAll('p, div, tr, li, h1, h2, h3').forEach(x => x.append('\n'));
+            t = (d.body ? d.body.textContent : '').replace(/[ \t]+\n/g, '\n').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
         }
         let h = esc(t);
         const link = (name, url) => `<a href="${url}" target="_blank" rel="noopener">${name}</a>`;
