@@ -4504,7 +4504,7 @@ class PushNotifications:
                 "pauses": self._pauses_values([self._sample_pause(1)]),
                 "objects": {"count": 3, "names": ["Base", "Lid", "Hinge"],
                             "current": "Lid", "by_object": True,
-                            "excluded": None},
+                            "excluded": 1},
                 "time": dict(self._times(
                     spread, SAMPLE_LEFT, 18 * 3600 + 51 * 60, sample=True,
                     prep=self.printer.prep_minutes * 60.),
