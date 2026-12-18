@@ -378,7 +378,7 @@ PAUSE_CONSOLE_WAIT = 10.
 # empty in normal use (the toolhead's during a filament change, a gate's
 # after its spool ran out and a backup took over, a buffer's)
 RUNOUT_PAUSE_WINDOW = 30.
-PAUSE_REASON_MAX = 200
+PAUSE_REASON_MAX = 320     # Happy Hare adds what to do
 # (the pushraker. keeps a plain word from setting one off by chance)
 CUSTOM_CALL = "pushraker."
 RX_CUSTOM_CALL = re.compile(r"pushraker\.([A-Za-z0-9_]+)(?:\s+(.*))?",
@@ -7232,7 +7232,38 @@ class PushNotifications:
                         self._mmu_covered = {}
                     self._mmu_covered[str(err["key"])] = time.monotonic()
                     return str(err.get("message") or msg)
+            said = self._mmu_plain(msg)
+            if said:
+                return said
         return describe(ex, self.printer.exception_text_paths)
+
+    def _mmu_said(self, mmu_type: str, hook: str, text: str) -> str:
+        """One MMU plugin's words for its own text (hook: plain_text,
+        pause_text), or ""."""
+        for mod in getattr(self.printer, "mmu_mods", None) or []:
+            if getattr(mod, "MMU_TYPE", None) != mmu_type:
+                continue
+            f = getattr(mod, hook, None)
+            try:
+                return str(f(text) or "") if callable(f) else ""
+            except Exception:
+                return ""
+        return ""
+
+    def _mmu_plain(self, text: str) -> str:
+        """An MMU plugin's plain words for a text it wrote (a pause reason,
+        a fault on the screen), or "" when none claims it."""
+        for mod in getattr(self.printer, "mmu_mods", None) or []:
+            f = getattr(mod, "plain_text", None)
+            if not callable(f):
+                continue
+            try:
+                said = f(text)
+            except Exception:
+                said = None
+            if said:
+                return str(said)
+        return ""
 
     def _fault_event(self, ex: Dict[str, Any]) -> Dict[str, Any]:
         """event.fault, its text as _fault_text writes it."""
@@ -9706,14 +9737,19 @@ class PushNotifications:
         if self._afc_on:
             objs["AFC"] = ["message", "error_state"]
         if self._hh_on:
-            objs["mmu"] = ["reason_for_pause", "is_paused", "print_state"]
+            objs["mmu"] = ["reason_for_pause", "pause_hint", "is_paused",
+                           "print_state"]
         state = await self._query(objs) if objs else {}
         # Happy Hare says why it paused, in words for people
         mmu = state.get("mmu") or {}
         why = str(mmu.get("reason_for_pause") or "").strip()
         if why and (mmu.get("is_paused") or str(
                 mmu.get("print_state") or "").startswith("pause")):
-            return found(why, "happy_hare")
+            hint = str(mmu.get("pause_hint") or "").strip()
+            said = self._mmu_said("happy_hare", "pause_text",
+                                  f"{why}\n{hint}" if hint else why)
+            return found(said or (f"{why}. {hint}" if hint else why),
+                         "happy_hare")
         afc = state.get("AFC") or {}
         msg = afc.get("message")
         text = str((msg or {}).get("message") or "") \
@@ -9721,7 +9757,8 @@ class PushNotifications:
         kind = str((msg or {}).get("type") or "") \
             if isinstance(msg, dict) else ""
         if text and (afc.get("error_state") or kind == "error"):
-            return found(text, "afc")
+            return found(self._mmu_said("afc", "plain_text", text) or text,
+                         "afc")
         # A runout sensor that went from filament to none just before (the
         # latest first), and is still on and still empty
         for s, at in sorted(self._runout_at.items(), key=lambda x: -x[1]):
