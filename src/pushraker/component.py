@@ -1750,6 +1750,9 @@ class PushNotifications:
         self._ev_pct = 0
         self._ev_tool = ""
         self._ev_excluded: Set[str] = set()
+        # Every object excluded in this print job (Klipper may forget
+        # them when the print ends: Print complete still says how many)
+        self._excluded_seen: Set[str] = set()
         # pushraker's own console lines, and how many events are being
         # evaluated (a flood of console lines isn't rendered one each)
         self._own_lines: Deque[str] = collections.deque(maxlen=50)
@@ -2970,6 +2973,8 @@ class PushNotifications:
             raise self.server.error(f"Diagnostics failed: {e}", 500)
         finally:
             self._diag_running = False
+        # This printer's notification history, with its photos
+        data = await lowprio.run(self._add_history, data)
         if not self._on_printer and not web_request.get_args().get(
                 "bundled"):
             # Standalone, this printer alone: its own log too (in a
@@ -2980,6 +2985,49 @@ class PushNotifications:
         encoded = await lowprio.run(
             lambda: base64.b64encode(data).decode("ascii"))
         return {"name": name, "size": len(data), "data": encoded}
+
+    # Diagnostics on a printer: at most this much of the history's photos
+    DIAG_PHOTOS_MAX = 20 * 1024 * 1024
+
+    def _add_history(self, data: bytes) -> bytes:
+        """The diagnostics .zip with this printer's notification history
+        added: each notification's record (scrubbed) and its photos (as
+        they are: the page says so). A failure leaves the file as it
+        was."""
+        import io
+        import zipfile
+        from . import scrub as scrubmod
+        folder = self.history.folder
+        if not os.path.isdir(folder):
+            return data
+        try:
+            buf = io.BytesIO(data)
+            left = self.DIAG_PHOTOS_MAX if self._on_printer else None
+            with zipfile.ZipFile(buf, "a", zipfile.ZIP_DEFLATED) as z:
+                for ident in sorted(os.listdir(folder)):
+                    sub = os.path.join(folder, ident)
+                    if not histmod.RX_ID.match(ident) or \
+                            not os.path.isdir(sub):
+                        continue
+                    for name in sorted(os.listdir(sub)):
+                        path = os.path.join(sub, name)
+                        arc = f"notification-history/{ident}/{name}"
+                        if name == "entry.json":
+                            with open(path, encoding="utf-8") as f:
+                                z.writestr(arc, scrubmod.scrub_text(f.read()))
+                            continue
+                        size = os.path.getsize(path)
+                        if size > histmod.PICTURE_MAX or (
+                                left is not None and size > left):
+                            continue
+                        if left is not None:
+                            left -= size
+                        z.write(path, arc, compress_type=zipfile.ZIP_STORED)
+            return buf.getvalue()
+        except Exception:
+            logging.exception("[pushraker] diagnostics: notification "
+                              "history not added")
+            return data
 
     async def _ep_notification(self, how: str, args: Dict[str, Any]
                                ) -> Dict[str, Any]:
@@ -4322,7 +4370,11 @@ class PushNotifications:
         now; whether the print job prints object by object."""
         objs = self._objects()
         cur = self._status["exclude_object"].get("current_object") or None
+        gone = set(self._status["exclude_object"].get("excluded_objects")
+                   or []) | getattr(self, "_excluded_seen", set())
         return {"count": len(objs) or None,
+                # How many were excluded in this print job
+                "excluded": len(gone) or None,
                 "names": [self._object_info(o)["name"] for o in objs]
                 or None,
                 "current": self._object_info(cur)["name"] if cur else None,
@@ -4451,7 +4503,8 @@ class PushNotifications:
                 "preprint": ["Bed levelling", "Flow calibration"],
                 "pauses": self._pauses_values([self._sample_pause(1)]),
                 "objects": {"count": 3, "names": ["Base", "Lid", "Hinge"],
-                            "current": "Lid", "by_object": True},
+                            "current": "Lid", "by_object": True,
+                            "excluded": None},
                 "time": dict(self._times(
                     spread, SAMPLE_LEFT, 18 * 3600 + 51 * 60, sample=True,
                     prep=self.printer.prep_minutes * 60.),
@@ -4962,6 +5015,8 @@ class PushNotifications:
             n("objects", hint="exclude-object objects", children=[
                 leaf("objects.count"), leaf("objects.names"),
                 leaf("objects.current", info="The one printing now."),
+                leaf("objects.excluded", info="How many were excluded in "
+                     "this print job."),
                 leaf("objects.by_object", info="True when printing by "
                      "object (Orca's Print sequence: By object).")]),
             n("pauses", hint="pauses in the file", info="M600, PAUSE, "
@@ -7155,6 +7210,7 @@ class PushNotifications:
         self._ev_tool = str(self._status["toolhead"].get("extruder") or "")
         self._ev_excluded = set(
             self._status["exclude_object"].get("excluded_objects") or [])
+        self._excluded_seen = set(self._ev_excluded)
         self._milestones_sent = {
             m for m, v in cfgmod.progress_values(self.settings).items()
             if v <= pct}
@@ -7939,6 +7995,7 @@ class PushNotifications:
                 self._custom_fire("excluded",
                                   {"object": self._object_info(name)})
             self._ev_excluded = now
+            self._excluded_seen |= now
         printing = self._ps_state() == "printing"
         layer = int(((self._status["print_stats"].get("info") or {})
                      .get("current_layer")) or 0)

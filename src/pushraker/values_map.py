@@ -181,6 +181,7 @@ VALUES: Dict[str, Tuple[str, ...]] = {
     'job.objects.by_object': ('creality', 'generic', 'snapmaker_u1'),
     'job.objects.count': ('creality', 'generic', 'snapmaker_u1'),
     'job.objects.current': ('creality', 'generic', 'snapmaker_u1'),
+    'job.objects.excluded': ('creality', 'generic', 'snapmaker_u1'),
     'job.objects.names': ('creality', 'generic', 'snapmaker_u1'),
     'job.pause#.kind': ('creality', 'generic', 'snapmaker_u1'),
     'job.pause#.layer': ('creality', 'generic', 'snapmaker_u1'),

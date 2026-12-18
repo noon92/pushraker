@@ -7,6 +7,10 @@ Object {{ event.object.number }} of {{ event.object.count }}: {{ event.object.na
 {% endif %}
 {% else %}
 Print time: {{ job.time.elapsed|default("0m") }}
+{# Objects excluded during the print job #}
+{% if job.objects.excluded %}
+{{ job.objects.excluded|plural("1 object", "objects") }} excluded
+{% endif %}
 {# Moonraker's job queue: what is still waiting #}
 {% if job.queue.remaining %}
 {{ job.queue.remaining|plural("1 print", "prints") }} remaining in queue{% if job.queue.remaining > 1 and (job.queue.time or job.queue.materials or job.queue.grams) %} ({% if job.queue.time %}Estimated print time: {{ job.queue.time }}{% endif %}{% if job.queue.materials %}{% if job.queue.time %}, {% endif %}Materials: {{ job.queue.materials|join("/") }}{% endif %}{% if job.queue.grams %}{% if job.queue.time or job.queue.materials %}, {% endif %}Filament: {{ job.queue.grams|round|int }} g{% endif %}){% endif %}
