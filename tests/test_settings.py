@@ -1126,7 +1126,19 @@ def run_routing_tests():
               "refused", False)
     except st.ConfigError as e:
         check("used only by system notifications, no channel at all: "
-              "refused", "system notifications" in str(e), str(e))
+              "refused", "System notifications" in str(e), str(e))
+    # A system notification and the printer's own going to one, no
+    # system channel set: the printer's (the page asks for theirs)
+    both = {rid: {"to": []} for rid in st.ROW_IDS}
+    both["pushraker_error"] = {"to": ["a"]}
+    both["complete"] = {"to": ["a"]}
+    kept = st.validate({"rows": both,
+                        "dest_channels": {"a": "u1", "b": "x"}}, s)
+    check("no system channel of their own: the printer's, and the page "
+          "is shown it",
+          "/u1" in st.render_options(kept, ENV).get("pushraker_error", "")
+          and st.public_view(kept, ENV, False, "0")["system_channels"]
+          .get("a") == "u1")
     ok = st.validate({"rows": only, "dest_channels": {"a": "u1", "b": ""},
                       "system_channels": {"b": "sys"}}, s)
     oo = st.render_options(ok, ENV)

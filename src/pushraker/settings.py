@@ -1916,10 +1916,14 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         if own and not str(view(s, d).get(field) or "").strip():
             raise _dest_error(d, f"{CHANNEL_LABEL[d['type']]} for "
                                  f"{s['name']} is missing", field)
-        if users and not own and \
-                not str(view(ss, d).get(field) or "").strip():
-            raise _dest_error(d, f"{CHANNEL_LABEL[d['type']]} for the "
-                                 "system notifications is missing", field)
+        # By a system notification: theirs, or with none set the
+        # printer's (the page is shown that one, and asks for one)
+        system = [r for r in users if r in UNIVERSAL_ROWS
+                  and (env is None or r in available_rows(env))]
+        theirs = str(view(ss, d).get(field) or "").strip()
+        if (system or (users and not own)) and not theirs:
+            raise _dest_error(d, f"{CHANNEL_LABEL[d['type']]} for "
+                                 "System notifications is missing", field)
     if s["enabled"] and not configured(s):
         raise ConfigError("No destinations enabled"
                           if s["destinations"] else
@@ -3959,7 +3963,13 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
             ch = channel(s, d)
             chans[d["id"]] = ch if ch is not None else str(d.get(field) or "")
     out["dest_channels"] = chans
-    out["system_channels"] = dict(s.get("system_channels") or {})
+    # The system notifications' own; where none is set, the printer's
+    # (what they are sent to), so the page shows it and saves it
+    sysch = dict(s.get("system_channels") or {})
+    for d in s.get("destinations") or []:
+        if d["type"] in CHANNEL_REQUIRED and not sysch.get(d["id"]):
+            sysch[d["id"]] = chans.get(d["id"], "")
+    out["system_channels"] = {k: v for k, v in sysch.items() if v}
     # The incoming webhooks' keys: only through /server/pushraker/hooks
     out.pop("hooks", None)
     out["meta"] = {
