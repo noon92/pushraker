@@ -169,8 +169,10 @@ ROWS = [
 ]
 ROW_IDS = [r[0] for r in ROWS]
 # Notifications whose text can't be edited (pushraker's own): the editor
-# shows it read-only, and edits are dropped
+# shows it read-only, and edits to it are dropped. The rest (the limit,
+# the status card...) is the user's, as the priority is
 LOCKED_ROWS = ("pushraker_error",)
+LOCKED_FIELDS = ("title", "contents")
 # Pushraker's own notifications, set once for every printer (Pushraker ›
 # General): on standalone each printer keeps a copy, and a save on one
 # copies them to the others (copy_universal)
@@ -2211,9 +2213,10 @@ def clean_templates(tpls: Dict[str, Any],
     from . import engine
     out: Dict[str, Any] = {}
     for key, t in (tpls or {}).items():
-        if key not in TEMPLATE or not isinstance(t, dict) or \
-                key in LOCKED_ROWS:
+        if key not in TEMPLATE or not isinstance(t, dict):
             continue
+        if key in LOCKED_ROWS:
+            t = {k: v for k, v in t.items() if k not in LOCKED_FIELDS}
         d = template_default(key)
         kept: Dict[str, Any] = {}
         for field in TEMPLATE_FIELDS:
@@ -2281,8 +2284,10 @@ def template(s: Dict[str, Any], key: str) -> Dict[str, Any]:
     """A notification's template as it stands: its edits over the
     default."""
     t = template_default(key)
-    if key not in LOCKED_ROWS:
-        t.update((s.get("templates") or {}).get(key) or {})
+    mine = (s.get("templates") or {}).get(key) or {}
+    if key in LOCKED_ROWS:
+        mine = {k: v for k, v in mine.items() if k not in LOCKED_FIELDS}
+    t.update(mine)
     return t
 
 
