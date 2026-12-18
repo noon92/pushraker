@@ -323,26 +323,6 @@ class Host:
         self.conf = self._load()
         self.hand_path = os.path.join(self.data_dir, HAND_CONF)
         self._hand: Tuple[float, Dict[str, str]] = (-1., {})
-        if os.path.exists(self.hand_path) and \
-                not self.conf.get("countdown_4"):
-            # pushraker.conf from before the default became 4: its written
-            # default follows, once (a 5 chosen since stays)
-            try:
-                with open(self.hand_path, encoding="utf-8") as f:
-                    text = f.read()
-                new = re.sub(r"(?m)^countdown: 5[ \t]*$", "countdown: 4",
-                             text, count=1)
-                if new != text:
-                    with open(self.hand_path, "w", encoding="utf-8") as f:
-                        f.write(new)
-            except OSError:
-                pass
-        if not self.conf.get("countdown_4"):
-            self.conf["countdown_4"] = True
-            try:
-                self.save()
-            except Exception:
-                pass
         if not os.path.exists(self.hand_path):
             try:
                 with open(self.hand_path, "w", encoding="utf-8") as f:
