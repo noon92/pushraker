@@ -2169,6 +2169,27 @@ class Host:
             self.conf["tailscale_ids"] = [str(x) for x in body.get("ids")
                                           or [] if str(x) in self.printers]
             self.save()
+        elif action == "reset":
+            # Reset: another site number (the old one's routes dropped,
+            # as when it's changed), every printer ticked, and a
+            # printer's remote access on its Tailscale name back on its
+            # own address
+            old = self.ts_site()
+            for p in await self._ts_printers(old):
+                pr = self.printers.get(p["id"])
+                cur = str((pr.component.settings or {}).get("remote_host")
+                          or "") if pr is not None else ""
+                if cur and (cur == p.get("via") or cur.endswith(".ts.net")
+                            or "-via-" in cur):
+                    await pr.component._ep_config(Request("POST", {
+                        "remote_host": p.get("ip") or scan.address_of(
+                            pr.conf["url"]).split(":")[0]}))
+            self.conf["tailscale_old_sites"] = list(dict.fromkeys(
+                [int(x) for x in self.conf.get("tailscale_old_sites") or []
+                 if str(x).isdigit()] + [old]))[-20:]
+            self.conf.pop("tailscale_site", None)
+            self.conf.pop("tailscale_ids", None)
+            self.save()
         site = self.ts_site()
         printers = await self._ts_printers(site)
         if action == "test":

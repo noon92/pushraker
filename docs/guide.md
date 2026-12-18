@@ -209,10 +209,22 @@ onto. The restore happens at once, after a 5-second countdown.
 
 ## Reset
 
-**Reset…** puts back what you tick to how Pushraker came: parts of each
-printer's settings, every destination, every plugin (uninstalled), and
-the macros Pushraker added to a printer. **Everything** ticks every
-part. The reset happens at once, after a 5-second countdown.
+**Reset…** puts back what you tick to how Pushraker came. **Everything**
+ticks every part. The reset happens at once, after a 5-second countdown.
+
+- **Pushraker**: General (notification history, debug logging, update
+  checks, Pushraker's own notifications; standalone: its address, port
+  and password too), Tailscale, every destination, plugins and harnesses
+  (every plugin uninstalled, harnesses back to Pushraker's releases).
+  Standalone: **Remove all printers**, with the macros Pushraker added
+  to them.
+- **Printers**: each printer's General, Buttons/links, Stock
+  notifications, Custom notifications, and the macros Pushraker added.
+  With more than one printer that's a grid: tick a cell, a printer's
+  whole row, or a column for every printer.
+
+Standalone, when General moves Pushraker back to port 4665: the box says
+so in red first, and **Reset complete** gives the new address.
 
 ## Updates
 
