@@ -219,12 +219,15 @@ ticks every part. The reset happens at once, after a 5-second countdown.
   Standalone: **Remove all printers**, with the macros Pushraker added
   to them.
 - **Printers**: each printer's General, Buttons/links, Stock
-  notifications, Custom notifications, and the macros Pushraker added.
+  notifications, Custom notifications, its notification history, and the
+  macros Pushraker added.
   With more than one printer that's a grid: tick a cell, a printer's
   whole row, or a column for every printer.
 
 Standalone, when General moves Pushraker back to port 4665: the box says
 so in red first, and **Reset complete** gives the new address.
+**Reset complete** lists what was done, and with ⚠️ what couldn't be
+(a printer that isn't connected keeps its macros).
 
 ## Updates
 
