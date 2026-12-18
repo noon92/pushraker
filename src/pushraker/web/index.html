@@ -1218,10 +1218,11 @@
             <input type="file" id="bk-file" accept=".json,application/json" style="display:none">
             <span class="bk-status" id="bk-status"></span>
         </div>
-        <div class="nt-section" style="margin-top:24px">Notification history <button type="button" class="nt-i pr-info" data-info="How many notifications each printer keeps in its Notification history tab, with their pictures. Off: none kept." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section" style="margin-top:24px">Notification history <button type="button" class="nt-i pr-info" data-info="How many notifications each printer keeps in its Notification history tab, with their pictures, and how much room they may take. The oldest go first. Off: none kept." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">Guide</a></div>
         <div class="hi-top">
             <label for="hk-keep">Keep</label>
             <select class="nt-input" id="hk-keep"><option value="0">Off</option><option value="9">9</option><option value="27">27</option><option value="54">54</option><option value="99">99</option></select>
+            <span id="hk-mb-wrap">notifications or <select class="nt-input" id="hk-mb" aria-label="Size limit"><option value="5">5 MB</option><option value="10">10 MB</option><option value="20">20 MB</option><option value="50">50 MB</option><option value="100">100 MB</option></select>, whichever is less</span>
             <span class="hi-size" id="hk-size"></span>
             <button type="button" class="btn btn-secondary" id="hk-clear">Clear history</button>
         </div>
@@ -6176,8 +6177,8 @@
         }
         if (hk) {
             try {
-                hkShow(await api('/server/pushraker/history', 'POST', { action: 'keep', keep: parseInt(el('hk-keep').value, 10) }), true);
-                lines.push(`Notification history: ${hkSaved ? 'keep ' + hkSaved : 'off'}.`);
+                hkShow(await api('/server/pushraker/history', 'POST', { action: 'keep', keep: parseInt(el('hk-keep').value, 10), mb: parseInt(el('hk-mb').value, 10) }), true);
+                lines.push(`Notification history: ${hkSaved ? `keep ${hkSaved} or ${hkMbSaved} MB` : 'off'}.`);
             } catch (e) { ok = false; lines.push(`!! Notification history: ${e.message}`); }
         }
         if (dbg) {
@@ -6533,7 +6534,11 @@
             } else {
                 // Cancel: the answer isn't waited for any longer
                 d = await Promise.race([api('/server/pushraker/diagnostics', 'POST', {}),
-                    new Promise((res, rej) => { diagAbort = () => rej(new Error('Cancelled')); })]);
+                    new Promise((res, rej) => { diagAbort = () => {
+                        // The gathering itself stops too, at its next step
+                        api('/server/pushraker/diagnostics', 'POST', { action: 'cancel' }).catch(() => { /* gone already */ });
+                        rej(new Error('Cancelled'));
+                    }; })]);
                 clearInterval(poll);
                 ready();
                 stop();
@@ -6799,7 +6804,7 @@
         if (w.pk.has('general')) {
             try {
                 await api('/server/pushraker/universal', 'POST', { reset: true });
-                await api('/server/pushraker/history', 'POST', { action: 'keep', keep: 27 });
+                await api('/server/pushraker/history', 'POST', { action: 'keep', keep: 27, mb: 5 });
                 await api('/server/pushraker/logging', 'POST', { debug: false });
                 try { await upCall({ action: 'auto', on: true }); } catch (e) { /* not checked from here */ }
                 if (BK_SA) {
@@ -7215,11 +7220,13 @@
     }
     // Pushraker › General: how many every printer keeps (with Save &
     // Apply), every printer's together, and Clear history for all
-    var hkSaved = null;
-    function hkChanged() { return hkSaved !== null && parseInt(el('hk-keep').value, 10) !== hkSaved; }
+    var hkSaved = null, hkMbSaved = null;
+    function hkChanged() { return hkSaved !== null && (parseInt(el('hk-keep').value, 10) !== hkSaved || (hkMbSaved !== null && parseInt(el('hk-mb').value, 10) !== hkMbSaved)); }
     function hkShow(d, saved) {
-        if (saved || hkSaved === null || !hkChanged()) el('hk-keep').value = String(d.keep);
+        if (saved || hkSaved === null || !hkChanged()) { el('hk-keep').value = String(d.keep); if (d.mb) el('hk-mb').value = String(d.mb); }
         hkSaved = d.keep;
+        if (d.mb) hkMbSaved = d.mb;
+        el('hk-mb-wrap').style.display = el('hk-keep').value === '0' ? 'none' : '';
         hiOffNote();
         const t = d.totals || { count: 0, size: 0 };
         el('hk-size').textContent = !t.count ? '' : `Currently ${t.count} notification${t.count === 1 ? '' : 's'} in ${hiMB(t.size)}`;
@@ -7369,7 +7376,8 @@
     el('hi-close').onclick = hiShut;
     el('hi-modal').onclick = e => { if (e.target === el('hi-modal')) hiShut(); };
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && hiOpen) hiShut(); });
-    el('hk-keep').onchange = () => { hiOffNote(); markDirty(); };
+    el('hk-keep').onchange = () => { hiOffNote(); el('hk-mb-wrap').style.display = el('hk-keep').value === '0' ? 'none' : ''; markDirty(); };
+    el('hk-mb').onchange = () => markDirty();
     // Clearing happens at once, after the 5-second countdown: there's no
     // undoing it
     async function hiClear(all) {
@@ -7454,7 +7462,7 @@
         if (window.PushrakerHome) window.PushrakerHome.discard();
         if (dbgSaved !== null) el('ab-debug').checked = dbgSaved;
         if (upAutoSaved !== null) el('up-auto').checked = upAutoSaved;
-        if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); hiOffNote(); }
+        if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); if (hkMbSaved) el('hk-mb').value = String(hkMbSaved); hiOffNote(); }
         if (pfSaved !== null) el('pf-harness').value = pfSaved;
         render(savedState || state);
         if (pfView && pfView.needed) el('pf-name').value = el('nt-name').value;

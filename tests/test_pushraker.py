@@ -577,8 +577,29 @@ async def test_history():
                                                   "keep": 0}))
     check("Keep (Pushraker's, every printer's) off: none kept, saved",
           not c.history.entries() and not c.history.on and not other.on
-          and open(os.path.join(keep_dir, "history_keep")).read().strip()
+          and open(os.path.join(keep_dir, "history_keep")).read().split()[0]
           == "0", got.get("keep"))
+    # The size limit: the oldest beyond it go, the newest always stays
+    big = hm.History(tempfile.mkdtemp(dir=WORK), keep=27)
+    for i in range(4):
+        d = os.path.join(big.folder, "%013d-%03d" % (1700000000000 + i, 0))
+        os.makedirs(d)
+        with open(os.path.join(d, "p.jpg"), "wb") as f:
+            f.write(b"x" * (2 * 1024 * 1024))
+    was_mb = hm.MB
+    hm.MB = 5
+    big.prune()
+    left = big._ids()
+    hm.MB = was_mb
+    got2 = await c._ep_history(WebRequest("POST", {"action": "keep",
+                                                   "keep": 0, "mb": 20}))
+    check("history over its MB limit: the oldest removed (4 of 2 MB at 5 "
+          "MB: the newest 2 stay); the limit saved beside Keep",
+          left == ["1700000000003-000", "1700000000002-000"]
+          and got2.get("mb") == 20
+          and open(os.path.join(keep_dir, "history_keep")).read().split()
+          == ["0", "20"], (left, got2.get("mb")))
+    hm.MB = hm.MB_DEFAULT
     await c._send("complete", "not kept", "x")
     await asyncio.sleep(0.3)
     check("...and none stored", not c.history.entries())
@@ -2358,6 +2379,17 @@ async def test_upcoming_pause():
     check("a layer skipped past the window's start: sent with the real count",
           [e["title"] for e in log] == ["🔜 U1 pause in 2 layers"],
           [e["title"] for e in log])
+    # The printer refuses a pause inside an excluded object: said, once
+    log.clear()
+    c._on_gcode_response("// Cannot pause while in an excluded region")
+    c._on_gcode_response("// Cannot pause while in an excluded region")
+    await asyncio.sleep(0.2)
+    check("a planned pause the printer skipped (inside an excluded "
+          "object): said once, in plain words",
+          [e["title"] for e in log] == ["⚠️ U1 planned pause skipped"]
+          and "didn't happen" in log[0]["body"]
+          and "excluded object" in log[0]["body"],
+          [(e["title"], e["body"]) for e in log])
     await server.handlers["job_state:state_changed"](
         JobEvent.COMPLETE, {}, ps("complete", "Magnets.gcode"))
     await asyncio.sleep(0.2)

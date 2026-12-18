@@ -37,6 +37,10 @@ from typing import Any, Dict, List, Optional
 KEEP_CHOICES = (0, 9, 27, 54, 99)
 KEEP_DEFAULT = 27
 KEEP = KEEP_DEFAULT
+# ...or this many MB (each printer's, pictures included), whichever is less
+MB_CHOICES = (5, 10, 20, 50, 100)
+MB_DEFAULT = 5
+MB = MB_DEFAULT
 _keep_file = ""
 # Every printer's history in this process (standalone: all of them)
 INSTANCES: "weakref.WeakSet[History]" = weakref.WeakSet()
@@ -45,31 +49,40 @@ INSTANCES: "weakref.WeakSet[History]" = weakref.WeakSet()
 def load_keep(folder: str) -> int:
     """How many are kept, from the file in `folder` (the default when
     there's none or it's odd)."""
-    global KEEP, _keep_file
+    global KEEP, MB, _keep_file
     _keep_file = os.path.join(folder, "history_keep")
+    KEEP, MB = KEEP_DEFAULT, MB_DEFAULT
     try:
+        # "<how many>" (before the size limit), or "<how many> <MB>"
         with open(_keep_file, encoding="utf-8") as f:
-            n = int(f.read().strip())
+            parts = f.read().split()
+        n = int(parts[0])
         KEEP = n if n in KEEP_CHOICES else KEEP_DEFAULT
-    except (OSError, ValueError):
-        KEEP = KEEP_DEFAULT
+        if len(parts) > 1 and int(parts[1]) in MB_CHOICES:
+            MB = int(parts[1])
+    except (OSError, ValueError, IndexError):
+        pass
     for h in list(INSTANCES):
         h.set_keep(KEEP)
     return KEEP
 
 
-def set_keep_all(n: int) -> int:
-    """Pushraker › General's Keep: saved, and every printer's history
-    trimmed to it (or emptied: off)."""
-    global KEEP
+def set_keep_all(n: int, mb: Optional[int] = None) -> int:
+    """Pushraker › General's Keep (how many, and at most how many MB):
+    saved, and every printer's history trimmed to it (or emptied: off)."""
+    global KEEP, MB
     if n not in KEEP_CHOICES:
         raise ValueError("Keep 0, 9, 27, 54 or 99")
+    if mb is not None and mb not in MB_CHOICES:
+        raise ValueError("Keep 5, 10, 20, 50 or 100 MB")
     KEEP = n
+    if mb is not None:
+        MB = mb
     if _keep_file:
         try:
             os.makedirs(os.path.dirname(_keep_file), exist_ok=True)
             with open(_keep_file, "w", encoding="utf-8") as f:
-                f.write(f"{n}\n")
+                f.write(f"{n} {MB}\n")
         except OSError:
             pass
     for h in list(INSTANCES):
@@ -214,8 +227,17 @@ class History:
         return sorted((n for n in names if RX_ID.match(n)), reverse=True)
 
     def prune(self) -> None:
-        for ident in self._ids()[self.keep:]:
+        ids = self._ids()
+        for ident in ids[self.keep:]:
             shutil.rmtree(os.path.join(self.folder, ident),
+                          ignore_errors=True)
+        # ...and the oldest beyond the size limit (the newest always stays)
+        ids = ids[:self.keep]
+        sizes = [_size(os.path.join(self.folder, i)) for i in ids]
+        total, limit = sum(sizes), MB * 1024 * 1024
+        while len(ids) > 1 and total > limit:
+            total -= sizes.pop()
+            shutil.rmtree(os.path.join(self.folder, ids.pop()),
                           ignore_errors=True)
 
     def set_keep(self, keep: int) -> None:

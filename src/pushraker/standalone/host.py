@@ -1122,6 +1122,15 @@ class Host:
             request.match_info["jid"])
         if t is not None and not t.done():
             t.cancel()
+            # ...and the printer's own gathering under it, at its next step
+            for p in list(self.printers.values()):
+                ep = p.shim.endpoints.get("/server/pushraker/diagnostics")
+                handler = ep[1] if isinstance(ep, tuple) else ep
+                try:
+                    if handler is not None:
+                        await handler(Request("POST", {"action": "cancel"}))
+                except Exception:
+                    pass
         return web.json_response({"ok": True})
 
     async def h_diagnostics(self, request: web.Request) -> web.Response:

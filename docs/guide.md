@@ -164,7 +164,9 @@ See [Plugins › HelixScreen](plugins.md#helixscreen).
 ## Notification history
 
 Each printer's last tab: the notifications it sent, newest first, 9 to a
-page (6 on a phone), Send Test included.
+page (6 on a phone), Send Test included. **Pushraker › General** sets how
+many each printer keeps (27) and how many MB at most (5), whichever is
+less; the oldest go first.
 
 - Click one: the notification as each destination got it, and **Sent
   to**: each destination's result, attempts and time, and every attempt.
@@ -176,7 +178,8 @@ page (6 on a phone), Send Test included.
 
 **Pushraker › General › Notification history:**
 
-- **Keep:** Off, 9, 27 (the default), 54 or 99 per printer, with the
+- **Keep:** Off, 9, 27 (the default), 54 or 99 per printer, or 5 (the
+  default), 10, 20, 50 or 100 MB, whichever is less, with the
   space every printer's together takes beside it. Saved with **Save &
   Apply**.
 - **Clear history** deletes every printer's, at once, after a 4-second
