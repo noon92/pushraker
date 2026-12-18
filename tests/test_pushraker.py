@@ -1804,6 +1804,54 @@ async def test_bmcu_errors():
         t.cancel()
 
 
+async def test_mmu_errors_out_of_print():
+    print("AFC and Happy Hare errors outside a print: Error, once, in "
+          "plain words")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"error": [("ntfy", ntfy, False)]})
+    c.settle_time = 0.05
+    import importlib.util
+
+    def plugin(name):
+        spec = importlib.util.spec_from_file_location(
+            name + "_t2", os.path.join(HERE, "..", "plugins", name,
+                                       "__init__.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    afc, hh = plugin("afc"), plugin("happy_hare")
+    c.printer.mmu_mods = [afc, hh]
+    c._status["AFC"] = {"message": {"message": "", "type": ""},
+                        "error_state": False}
+    await c._on_status_update({"AFC": c._status["AFC"]}, 0)
+    bad = {"message": {"message": "Hub is not clearing, filament may be "
+                       "stuck in hub", "type": "error"}, "error_state": True}
+    c._status["AFC"] = bad
+    await c._on_status_update({"AFC": bad}, 0)
+    await asyncio.sleep(2.4)
+    check("an AFC failure outside a print: Error, in plain words",
+          len(log) == 1 and "The hub isn't clearing" in log[0]["body"], log)
+    typo = {"message": {"message": "Cannot eject lane while printer is "
+                        "printing", "type": "error"}, "error_state": True}
+    c._status["AFC"] = typo
+    await c._on_status_update({"AFC": typo}, 0)
+    await asyncio.sleep(2.4)
+    check("...an AFC answer to a command typed wrong: not sent",
+          len(log) == 1, [e["body"] for e in log])
+    server.handlers["server:gcode_response"](
+        "!! MMU issue: Gate 3 is empty!\nNo alternatives gates available")
+    server.handlers["server:gcode_response"](
+        "!! MMU issue: Gate 3 is empty!\nNo alternatives gates available")
+    await asyncio.sleep(0.3)
+    check("a Happy Hare problem outside a print: Error once",
+          len(log) == 2 and log[-1]["body"].startswith(
+              "Gate 3 is empty! No alternatives"), [e["body"] for e in log])
+    for t in list(c._tasks):
+        t.cancel()
+
+
 async def test_ace():
     print("multiACE: Quad Replenish backups, reload hold, slot ran empty")
     reset_world()
@@ -9140,7 +9188,7 @@ async def run_component_tests():
               test_history,
               test_send_errors,
               test_hh_changes,
-              test_fault_dedup, test_fault_once_and_power_loss,
+              test_fault_dedup, test_fault_once_and_power_loss, test_mmu_errors_out_of_print,
               test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
