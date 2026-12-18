@@ -2492,18 +2492,7 @@
         }
         saPlace(window.PUSHRAKER_PRINTER);
         // The lines kept up to date
-        setInterval(async () => {
-            try {
-                const r = await fetch('/api/printers', { credentials: 'same-origin' });
-                const d = await r.json();
-                for (const p of d.printers || []) {
-                    if (p.id === window.PUSHRAKER_PRINTER) offlineLine(p);
-                    const dot = document.querySelector(`[data-printer-dot="${CSS.escape(p.id)}"]`);
-                    if (!dot) continue;
-                    pstat(dot, p);
-                }
-            } catch (e) { /* the host restarting: next time */ }
-        }, 15000);
+        setInterval(printersRefresh, 15000);
     })();
     document.querySelectorAll('.tb-tab[data-tab]').forEach(b => { b.onclick = () => {
         showTab(b.dataset.tab);
@@ -5301,8 +5290,33 @@
             since = ' since ' + (at.toDateString() === now.toDateString() ? hm
                 : at.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + hm);
         }
-        box.textContent = `Printer offline${since}` + (p.error ? ` (${p.error})` : '');
+        box.textContent = `Printer offline${since}` + (p.error ? ` (${p.error})` : '') + ' ';
+        // Refresh: this line and the menu's, now (they're read again every
+        // 15 seconds anyway)
+        const a = document.createElement('a');
+        a.href = '#';
+        a.textContent = 'Refresh';
+        a.style.color = 'var(--accent)';
+        a.onclick = async e => {
+            e.preventDefault();
+            a.textContent = 'Refreshing…';
+            await printersRefresh();
+            if (a.isConnected) a.textContent = 'Refresh';
+        };
+        box.append(a);
         box.hidden = false;
+    }
+    // Every printer's line in the menu, and this one's Printer offline
+    async function printersRefresh() {
+        try {
+            const r = await fetch('/api/printers', { credentials: 'same-origin' });
+            const d = await r.json();
+            for (const p of d.printers || []) {
+                if (p.id === window.PUSHRAKER_PRINTER) offlineLine(p);
+                const dot = document.querySelector(`[data-printer-dot="${CSS.escape(p.id)}"]`);
+                if (dot) pstat(dot, p);
+            }
+        } catch (e) { /* the host restarting: next time */ }
     }
     let savedState = null;
     function render(data) {
