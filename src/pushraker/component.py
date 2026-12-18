@@ -2995,6 +2995,25 @@ class PushNotifications:
                 sorted(self.printer.missing_rows()),
             "settings": cfgmod.backup(s, __version__, "")["settings"]
             if s else None}
+        if web_request.get_args().get("only") == "pushraker":
+            # Pushraker only: its summary, its own log lines and the
+            # notification history; nothing of the printer's
+            self._diag_running = True
+            try:
+                name, data = await self._diag_own(client, extra)
+            except Exception as e:
+                logging.exception("[pushraker] diagnostics")
+                raise self.server.error(f"Diagnostics failed: {e}", 500)
+            finally:
+                self._diag_running = False
+            data = await lowprio.run(self._add_history, data)
+            if not self._on_printer:
+                from .standalone import hostlog
+                data = await self.eventloop.run_in_thread(
+                    hostlog.add_to, data)
+            encoded = await lowprio.run(
+                lambda: base64.b64encode(data).decode("ascii"))
+            return {"name": name, "size": len(data), "data": encoded}
         self._diag_percent = 0
         self._diag_stage = "gathering"
         self._diag_cancel = False
@@ -3034,6 +3053,63 @@ class PushNotifications:
         encoded = await lowprio.run(
             lambda: base64.b64encode(data).decode("ascii"))
         return {"name": name, "size": len(data), "data": encoded}
+
+    # Pushraker only, on a printer: this much of Moonraker's log is read
+    # for Pushraker's lines
+    DIAG_OWN_LOG = 8 * 1024 * 1024
+
+    async def _diag_own(self, client: Any,
+                        extra: Dict[str, Any]) -> Tuple[str, bytes]:
+        """(file name, the .zip) of Pushraker alone: pushraker.json and,
+        on a printer, Pushraker's lines of Moonraker's log (standalone's
+        own log is added by the caller). Scrubbed as the rest is."""
+        import io
+        import zipfile
+        from . import scrub as scrubmod
+        self._diag_percent, self._diag_stage = 5, "gathering"
+        lines = ""
+        if self._on_printer:
+            tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
+            try:
+                dest = os.path.join(tmp, "log")
+                if await client.download(
+                        "/server/files/logs/moonraker.log", dest,
+                        self.DIAG_OWN_LOG, tail=True):
+                    lines = await lowprio.run(self._diag_log_lines, dest)
+            except Exception as e:
+                lines = f"({type(e).__name__}: {e})\n"
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+        self._diag_percent, self._diag_stage = 50, "anonymizing"
+
+        def build() -> bytes:
+            literals = scrubmod.literals_from(extra)
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("pushraker.json", scrubmod.scrub_text(
+                    json.dumps(extra, indent=1, default=str), literals))
+                if lines:
+                    z.writestr("logs/moonraker-pushraker-lines.log",
+                               scrubmod.scrub_text(lines, literals))
+            return buf.getvalue()
+        data = await lowprio.run(build)
+        self._diag_percent = 100
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
+        return f"pushraker-diagnostics-pushraker-only-{stamp}.zip", data
+
+    @staticmethod
+    def _diag_log_lines(path: str) -> str:
+        """Pushraker's lines of a Moonraker log: each line naming it, and
+        the lines under it that belong to it (a traceback)."""
+        out: List[str] = []
+        mine = False
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if re.match(r"\d{4}-\d\d-\d\d ", line):
+                    mine = "pushraker" in line.lower()
+                if mine:
+                    out.append(line)
+        return "".join(out)
 
     # Diagnostics on a printer: at most this much of the history's photos
     DIAG_PHOTOS_MAX = 20 * 1024 * 1024
@@ -9163,7 +9239,16 @@ class PushNotifications:
         for obj in self._status:
             self._status[obj].update(status.get(obj) or {})
         self.printer.adjust_status(status, self._status)
-        self._calibrating = self._cal_action = None   # Klipper restarted
+        # Klipper restarted: the calibration it was in is over, unsaid. A
+        # calibration still running (subscribed again after a save) is
+        # kept, for its end to be told
+        try:
+            still = int(self._status["machine_state_manager"].get(
+                "main_state"))
+        except (TypeError, ValueError, KeyError):
+            still = None
+        if still is None or still != self._calibrating:
+            self._calibrating = self._cal_action = None
         self._ace_src = self._ace_sources()
         if self.printer.afc:
             self.printer.afc.seed(self._status)
