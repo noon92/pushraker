@@ -363,6 +363,7 @@
     .nt-hook-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .nt-hook-add .nt-input { width: 170px; }
     .nt-hook-msg { display: block; margin-top: 4px; }
+    .nt-hook-msg.err { color: var(--error); }
     .nt-hook-btn { min-height: 26px; padding: 3px 10px; font-size: 12px; }
     .nt-sub select.nt-input.nt-layer { font-size: 12px; padding: 2px 4px; max-width: 140px; }
     .nt-sub input.nt-input.nt-deg { width: 40px; font-size: 12px; padding: 2px 3px; display: inline-block; }
@@ -1144,7 +1145,7 @@
             </div>
             <div class="nt-field">
                 <label for="nt-email-to">To</label>
-                <input class="nt-input" id="nt-email-to" placeholder="you@example.com" autocomplete="off" spellcheck="false">
+                <input class="nt-input" id="nt-email-to" type="email" multiple name="email" placeholder="you@example.com" autocomplete="email" spellcheck="false">
                 <div class="nt-hint">Up to 5 addresses, separated by commas.</div>
             </div>
         </div>
@@ -1802,8 +1803,10 @@
                     let d = await call('/server/pushraker/extensions', body);
                     // Someone else's version of one of ours: asked first
                     if (d.replaces) {
-                        if (!await confirmDanger(`⚠️ Replace ${d.replaces.current || "Pushraker's " + d.replaces.name}?`,
-                            `It has the same id as Pushraker's own ${d.replaces.name} and takes its place. Pushraker doesn't check or update it. Remove it to bring Pushraker's own back.`, 'Install', null, false, null, 'Don\'t install')) {
+                        const here = d.replaces.installed !== false;
+                        if (!await confirmDanger(here ? `⚠️ Replace ${d.replaces.current || "Pushraker's " + d.replaces.name}?` : `⚠️ Install this in place of Pushraker's ${d.replaces.name}?`,
+                            (here ? `It has the same id as Pushraker's own ${d.replaces.name} and takes its place.` : `It has the same id as Pushraker's own ${d.replaces.name}, which isn't installed here. This one would be used wherever that one is needed.`)
+                            + ` Pushraker doesn't check or update it. Revert it to bring Pushraker's own back.`, 'Install', null, false, null, 'Don\'t install')) {
                             say(`${d.replaces.name}: replacement not installed`);
                             unqueue(q);
                             continue;
@@ -2743,10 +2746,19 @@
             const up = h.installed ? (d.updates || []).find(u => u.id === h.id) : null;
             if (up) tag(up.ok ? 'Update available: ' + up.latest : `${up.latest} needs Pushraker ${up.requires}`, 'up');
             const wait = queued.find(q => q.kind === 'plugin' && q.id === h.id);
-            if (wait) tag(wait.action === 'update' ? 'Updated when you save' : 'Version changed when you save');
+            if (wait) tag(wait.action === 'update' ? 'Updated when you save' : wait.action === 'revert' ? 'Reverted when you save' : 'Version changed when you save');
             row.append(info);
             if (wait) row.append(undoBtn(() => { unqueue(wait); pxRender(pxLast); }));
-            else if (h.installed && !h.custom && !(up && up.ok && !up.held)) {
+            else if (h.custom) {
+                // Someone else's version in its place: Pushraker's own back
+                const r = document.createElement('button');
+                r.type = 'button';
+                r.className = 'btn btn-secondary';
+                r.textContent = 'Revert';
+                r.title = "Back to Pushraker's release";
+                r.onclick = () => { queue({ kind: 'plugin', action: 'revert', id: h.id, name: h.name, harness: true }); pxRender(pxLast); };
+                row.append(r);
+            } else if (h.installed && !h.custom && !(up && up.ok && !up.held)) {
                 const v = document.createElement('button');
                 v.type = 'button';
                 v.className = 'btn btn-secondary';
@@ -2910,6 +2922,7 @@
         }).catch(e => { pxMsg(String(e), true); return null; });
         if (data === null) return;
         pxMsg('');
+        if (queued.some(q => q.kind === 'plugin' && q.action === 'upload' && q.name === f.name)) { pxMsg(`${f.name} is already waiting for Save & Apply.`, true); return; }
         queue({ kind: 'plugin', action: 'upload', id: 'upload:' + f.name, name: f.name, data });
         pxRender(pxLast);
     };
@@ -4243,6 +4256,7 @@
         inp.value = pg.chan[d.id] || '';
         inp.spellcheck = false;
         inp.autocomplete = 'off';
+        if (d.type === 'email') { inp.type = 'email'; inp.multiple = true; inp.name = 'email'; inp.autocomplete = 'email'; }
         inp.oninput = () => { pg.chan[d.id] = inp.value.trim(); markDirty(); renderDestNav(); };
         if (optional && !placeholder) {
             const w = document.createElement('div');
@@ -4458,7 +4472,13 @@
     // aside and saved
     // Buttons/links: three slots and the fault button (settings.py
     // BUTTON_KINDS); the sample notification above shows what they make
-    let bt = { slots: [{ kind: 'ui' }, { kind: 'camera' }, { kind: 'none' }], fault: { kind: 'error' } }, btMeta = {};
+    let bt = { slots: [{ kind: 'auto' }, { kind: 'auto' }, { kind: 'auto' }], fault: { kind: 'auto' } }, btMeta = {};
+    // A button's kind as it acts: Automatic is what it stands for in its
+    // place (settings.button_kind)
+    const BT_AUTO = { 0: 'ui', 1: 'camera', fault: 'error' };
+    const btEff = (b, slot) => b.kind === 'auto' && BT_AUTO[slot] ? BT_AUTO[slot] : b.kind;
+    // Every button with its place
+    const btAll = () => bt.slots.map((b, i) => [b, i]).concat([[bt.fault, 'fault']]);
     function btUiName() {
         // A printer whose UI is its maker's app (Bambu Handy): the app
         const def = (btMeta.app_urls || []).find(a => a.default);
@@ -4520,12 +4540,13 @@
         // Web UI and Live Camera: the remote access IP or hostname, then
         // the button's own port and path. Fixed where they aren't the
         // printer's own pages (the maker's app, Pushraker's live view)
-        const appUi = b.kind === 'ui' && (btMeta.app_urls || []).some(a => a.default);
-        const bridgeCam = b.kind === 'camera' && btMeta.klipper === false;
+        const eff = btEff(b, slot);
+        const appUi = eff === 'ui' && (btMeta.app_urls || []).some(a => a.default);
+        const bridgeCam = eff === 'camera' && btMeta.klipper === false;
         let addr = '';
         if (appUi) addr = '<div class="bt-fixed">Opens the app</div>';
         else if (bridgeCam) addr = `<a class="bt-fixed" href="https://github.com/noon92/pushraker/blob/main/docs/printers/bambu-lab.md#camera-bridge" target="_blank" rel="noopener">Pushraker camera bridge</a>${btMeta.bridge && !btMeta.bridge_url ? '<div class="bt-fixed bt-warn">Needs Pushraker\'s address (Pushraker › General)</div>' : ''}`;
-        else if (b.kind === 'ui' || b.kind === 'camera') addr = `<div class="bt-pre">${esc(remoteRoot())}…</div><input class="nt-input" id="${id}-path" placeholder="${b.kind === 'camera' ? 'The printer has no camera' : '/'}" aria-label="Rest of the address" value="${esc(b.path || '')}" spellcheck="false" autocomplete="off">`;
+        else if (eff === 'ui' || eff === 'camera') addr = `<div class="bt-pre">${esc(remoteRoot())}…</div><input class="nt-input" id="${id}-path" placeholder="${eff === 'camera' ? 'The printer has no camera' : '/'}" aria-label="Rest of the address" value="${esc(b.path || '')}" spellcheck="false" autocomplete="off">`;
         return `<div class="bt-ctl">
             <select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b.kind, slot)}</select>
             ${addr}
@@ -4562,18 +4583,18 @@
         bt.slots.concat([bt.fault]).forEach(x => { if (x.path && /^:\d+$/.test(x.path)) x.path += '/'; });
         btRender();
     }
-    function btHasCamera() { btRead(); return bt.slots.concat([bt.fault]).some(b => b.kind === 'camera'); }
+    function btHasCamera() { btRead(); return btAll().some(([b, slot]) => btEff(b, slot) === 'camera'); }
     function btCollect() {
         btRead();
-        const one = b => {
+        const one = (b, slot) => {
             // A Custom URL left empty is no button
             if (b.kind === 'custom' && !b.name && !b.url) return { kind: 'none' };
             const o = { kind: b.kind };
             if (b.kind === 'custom') { o.name = b.name || ''; o.url = b.url || ''; }
-            if ((b.kind === 'ui' || b.kind === 'camera') && b.path) o.path = b.path;
+            if (['ui', 'camera'].includes(btEff(b, slot)) && b.path) o.path = b.path;
             return o;
         };
-        return { slots: bt.slots.map(one), fault: one(bt.fault) };
+        return { slots: bt.slots.map((b, i) => one(b, i)), fault: one(bt.fault, 'fault') };
     }
     el('bt-set').addEventListener('change', e => {
         if (e.target.id && e.target.id.endsWith('-kind')) { btRead(); btRender(); } else { btRead(); btChips(); }
@@ -5478,12 +5499,17 @@
             setUiLink(ownAddress());
         }
         updatePrinterUrl();
-        el('nt-remote-host').value = data.remote_host || hostOf(/^https?:/.test(uiLink()) ? uiLink() : '') || hostOf(ownAddress());
+        // Unset (a new install, or General reset): the printer's own local
+        // IP where Pushraker knows it, not the name this page was opened by
+        const ownIp = (data.meta && data.meta.own_ip) || '';
+        const opened = hostOf(/^https?:/.test(uiLink()) ? uiLink() : '') || hostOf(ownAddress());
+        el('nt-remote-host').value = data.remote_host || (ownIp && !/^\d+\.\d+\.\d+\.\d+$/.test(opened) ? ownIp : opened);
         // A new printer's Web UI button: its web page's port and path
-        bt.slots.concat([bt.fault]).forEach(b => {
-            if (b.kind === 'ui' && !b.path) b.path = afterHost(uiLink()) || afterHost(ownAddress()) || '/';
+        btAll().forEach(([b, slot]) => {
+            const eff = btEff(b, slot);
+            if (eff === 'ui' && !b.path) b.path = afterHost(uiLink()) || afterHost(ownAddress()) || '/';
             // The Live Camera button: the printer's camera's own address
-            if (b.kind === 'camera' && !b.path && data.meta && data.meta.camera_auto) b.path = afterHost(data.meta.camera_auto);
+            if (eff === 'camera' && !b.path && data.meta && data.meta.camera_auto) b.path = afterHost(data.meta.camera_auto);
             if (b.path && /^:\d+$/.test(b.path)) b.path += '/';
         });
         btRender();

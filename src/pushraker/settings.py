@@ -371,9 +371,9 @@ BUTTON_SLOTS = 3
 RX_BUTTON_NAME = re.compile(r"[\w .()\-&'!/+#]{1,24}")
 # auto (the third's default): the printer's MMU's web panel, else its
 # Spoolman, else nothing; each printer by its own hardware
-DEFAULT_BUTTONS = {"slots": [{"kind": "ui"}, {"kind": "camera"},
+DEFAULT_BUTTONS = {"slots": [{"kind": "auto"}, {"kind": "auto"},
                              {"kind": "auto"}],
-                   "fault": {"kind": "error"}}
+                   "fault": {"kind": "auto"}}
 BUTTON_TITLES = {"ui": "Web UI", "camera": "Live Camera",
                  "error": "Error page", "spoolman": "Spoolman"}
 RX_CAMERA = re.compile(r"[^\x00-\x1f\x7f]{0,64}")   # a Moonraker webcam name
@@ -1516,10 +1516,26 @@ def _after_host(url: str) -> str:
     return port + (rest or ("/" if port else ""))
 
 
+def button_kind(b: Any, slot: Any) -> str:
+    """A button's kind as it acts: Automatic is what it stands for in its
+    place (the first the Web UI, the second the Live Camera, the fault
+    button the error page; the third stays Automatic)."""
+    kind = str((b or {}).get("kind") or "") if isinstance(b, dict) else ""
+    return AUTO_KINDS.get(slot, kind) if kind == "auto" else kind
+
+
+def _slots(bt: Dict[str, Any]) -> List[Tuple[Any, Dict[str, Any]]]:
+    """Each button with its place: (0, 1, 2 or "fault", the button)."""
+    out: List[Tuple[Any, Dict[str, Any]]] = list(
+        enumerate(bt.get("slots") or []))
+    return out + [("fault", bt.get("fault") or {})]
+
+
 def _slot_path(s: Dict[str, Any], kind: str) -> str:
     bt = s.get("buttons") or DEFAULT_BUTTONS
-    for b in list(bt.get("slots") or []) + [bt.get("fault") or {}]:
-        if isinstance(b, dict) and b.get("kind") == kind and b.get("path"):
+    for slot, b in _slots(bt):
+        if isinstance(b, dict) and button_kind(b, slot) == kind \
+                and b.get("path"):
             return str(b["path"])
     return ""
 
@@ -1595,12 +1611,12 @@ def migrate_remote(s: Dict[str, Any]) -> None:
     except ValueError:
         host = ""
     bt = s.get("buttons") or json.loads(json.dumps(DEFAULT_BUTTONS))
-    every = list(bt.get("slots") or []) + [bt.get("fault") or {}]
+    every = _slots(bt)
     if host:
         s["remote_host"] = host
         rest = _after_host(pu)
-        for b in every:
-            if b.get("kind") == "ui" and not b.get("path") and rest \
+        for slot, b in every:
+            if button_kind(b, slot) == "ui" and not b.get("path") and rest \
                     and rest != "/":
                 b["path"] = rest
     lc = s.get("live_camera") or ""
@@ -1610,8 +1626,8 @@ def migrate_remote(s: Dict[str, Any]) -> None:
                 == host.lower()
         except ValueError:
             same = False
-        for b in every:
-            if b.get("kind") != "camera":
+        for slot, b in every:
+            if button_kind(b, slot) != "camera":
                 continue
             if same:
                 b["path"] = _after_host(lc) or "/"
@@ -2441,7 +2457,8 @@ def _clean_button(raw: Any) -> Dict[str, str]:
     if kind not in BUTTON_KINDS:
         raise ConfigError("Invalid request")
     out = {"kind": kind}
-    if kind in ("ui", "camera"):
+    # (Automatic keeps one too: the first two stand for these)
+    if kind in ("ui", "camera", "auto"):
         path = str(raw.get("path") or "").strip()
         if path:
             m = re.match(r":(\d+)", path)
@@ -2711,7 +2728,8 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
     place (0, 1, 2 or "fault"), which decides what Automatic means."""
     kind = b.get("kind")
     if kind == "auto" and slot in AUTO_KINDS:
-        return button(s, {"kind": AUTO_KINDS[slot]}, env)
+        # What it stands for there, with its own port and path
+        return button(s, dict(b, kind=AUTO_KINDS[slot]), env)
     if kind == "ui":
         # A printer whose UI is its maker's app (Bambu Handy): always the
         # app (another address is a Custom URL button)
