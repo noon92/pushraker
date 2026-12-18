@@ -83,6 +83,11 @@ class Printer:
     calibrations: Dict[int, str] = {}
     msm_idle = 0
     msm_abnormal = 7
+    # The states that are no calibration (printing, a firmware upgrade,
+    # loads and unloads). A printer that names them gets every other state
+    # reported as a calibration, by name where `calibrations` has one
+    # (a calibration its maker adds later still comes through)
+    msm_other: Tuple[int, ...] = ()
     # action_code values of the steps that wait for a person: the toolhead
     # to brush, by number
     manual_clean: Dict[int, int] = {}

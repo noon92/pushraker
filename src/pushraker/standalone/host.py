@@ -779,6 +779,7 @@ class Host:
         r.add_post("/api/probe", self.h_probe)
         r.add_post("/api/scan", self.h_scan)
         r.add_get("/api/jobs/{jid}", self.h_job)
+        r.add_delete("/api/jobs/{jid}", self.h_job_cancel)
         r.add_post("/api/diagnostics", self.h_diagnostics)
         r.add_get("/api/diagnostics/{jid}", self.h_diagnostics_file)
         r.add_get("/p/{pid}", self.h_page_redirect)
@@ -1098,16 +1099,30 @@ class Host:
         async def run() -> None:
             try:
                 job["result"] = await coro_fn(job["lines"].append)
+            except asyncio.CancelledError:
+                # Cancelled from the page (h_job_cancel)
+                job["error"] = "Cancelled"
+                job["lines"].append("Cancelled")
             except Exception as e:
                 job["error"] = str(e) or type(e).__name__
                 job["lines"].append("Failed: " + job["error"])
             finally:
                 job["done"] = True
+                tasks.pop(jid, None)
                 # Forgotten after a while
                 await asyncio.sleep(600)
                 self.jobs.pop(jid, None)
-        asyncio.ensure_future(run())
+        tasks = self.__dict__.setdefault("_job_tasks", {})
+        tasks[jid] = asyncio.ensure_future(run())
         return jid
+
+    async def h_job_cancel(self, request: web.Request) -> web.Response:
+        """A job stopped from the page (Download diagnostics › Cancel)."""
+        t = self.__dict__.get("_job_tasks", {}).get(
+            request.match_info["jid"])
+        if t is not None and not t.done():
+            t.cancel()
+        return web.json_response({"ok": True})
 
     async def h_diagnostics(self, request: web.Request) -> web.Response:
         """Pushraker › About › Download diagnostics, standalone: every
@@ -1123,9 +1138,10 @@ class Host:
             body = await request.json()
         except Exception:
             body = {}
+        # "-": no printer, Pushraker's own summary and log only
         only = str((body or {}).get("printer") or "")
         printers = [p for p in self.printers.values()
-                    if not only or p.id == only]
+                    if only != "-" and (not only or p.id == only)]
         # Overall percent across the printers, and the current printer's
         # stage ("gathering", then "anonymizing")
         prog: Dict[str, Any] = {"done": 0, "total": 100,
@@ -2314,7 +2330,17 @@ class Host:
         if action == "check":
             # Asked for: a version skipped with the banner's ✕ shows again
             selfupdate.close_banner("")
-            return web.json_response(selfupdate.status(new, err))
+            out = selfupdate.status(new, err)
+            # The plugins and harnesses too
+            try:
+                ups = await asyncio.get_event_loop().run_in_executor(
+                    lowprio.POOL, extensions.REGISTRY.check_updates)
+                out["plugins"] = [f"{u['name']} {u['latest']}"
+                                  for u in ups or []]
+            except Exception as e:
+                log.info("[pushraker] plugin update check: %s", e)
+                out["plugins"] = []
+            return web.json_response(out)
         if how != "pip":
             return web.json_response({"error": {
                 "message": "Not updated from here"}}, status=400)
