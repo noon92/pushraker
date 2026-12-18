@@ -16,6 +16,7 @@ Read only; nothing is sent to it."""
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional, Sequence
 
 from pushraker import mmu
@@ -33,23 +34,78 @@ MMU_TYPE = "bmcu"
 MMU_UI = [{"name": "BMCU", "port": 8291, "path": "/"}]
 
 
+# BMCU-Klipper's errors in plain words (the codes and details seen in a
+# U1's logs, Dec 2026), with what to do. Checked in order: the first
+# whose pattern is in "code: details" wins.
+PLAIN = (
+    (r"ENDPOINT_NOT_REACHED: (?:timeout|entry_sensor_not_triggered) after"
+     r" ([\d.]+) mm",
+     "{where}: the filament didn't reach the toolhead after {0} mm. Check"
+     " the tube, the spool and the filament tip."),
+    (r"ENDPOINT_NOT_CLEARED",
+     "{where}: unloading didn't clear the toolhead's filament sensor. Check"
+     " for filament left in the toolhead or the tube."),
+    (r"encoder failed",
+     "{where}: the encoder saw no filament moving. Check that the filament"
+     " is in the feeder and not tangled."),
+    (r"route is UNCERTAIN|UNCERTAIN BMCU route",
+     "{where}: the BMCU doesn't know whether this channel is loaded."
+     " Confirm Empty or Loaded in the BMCU panel."),
+    (r"ROUTE_RECONCILE_REQUIRED",
+     "The BMCU doesn't know whether some channels are loaded. Confirm"
+     " Empty or Loaded for each in the BMCU panel."),
+    (r"ROUTE_UNCERTAIN",
+     "{where}: power was lost or a load stopped part way, so the BMCU"
+     " doesn't know whether this channel is loaded. Confirm Empty or Loaded"
+     " in the BMCU panel."),
+    (r"serial EOF|U1_FEEDER_SAFETY_HOLD",
+     "Lost the connection to the BMCU; feeding is held until it's back."
+     " Check the BMCU's USB cable."),
+    (r"DEVICE_RESET",
+     "The BMCU restarted during a load. Check the channels in the BMCU"
+     " panel before printing."),
+    (r"U1_PERSISTENT_HOLD",
+     "The U1's own feeder stays off until you confirm Empty in the BMCU"
+     " panel."),
+    (r"U1_TOOLHEAD_NOT_LOADED",
+     "{where}: the filament didn't seem to arrive at the toolhead."),
+    (r"filament sensor (?:is|became) unavailable",
+     "{where}: the toolhead's filament sensor stopped answering during an"
+     " unload."),
+)
+
+
+def plain(code: str, details: str, where: str) -> str:
+    """BMCU-Klipper's error in plain words, or its own text."""
+    text = f"{code}: {details}"
+    for pattern, words in PLAIN:
+        m = re.search(pattern, text)
+        if m:
+            return words.format(*m.groups(), where=where)
+    return f"{where}: {details or code}"
+
+
 def mmu_error(status: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """BMCU-Klipper's last error, for the Error notification: {key (the
-    same error, the same key), kind, message}; None without one. Seen in
-    the U1's recordings: "encoder failed", a serial disconnect (safety
-    hold), the BMCU restarting mid-route, an unload that didn't clear."""
+    same error, the same key), kind, code, where, details (BMCU-Klipper's
+    own text, the same as the fault it raises on the screen), message (in
+    plain words)}; None without one."""
     e = (status.get(OBJECT) or {}).get("last_error")
     if not isinstance(e, dict) or not e.get("code"):
         return None
     dev = str(e.get("device") or "")
     ch = e.get("channel")
-    where = f"{dev} channel {ch + 1}" if dev and isinstance(ch, int) \
-        and ch >= 0 else dev or "BMCU"
-    details = str(e.get("details") or e.get("code"))
+    details = str(e.get("details") or "")
+    if dev and isinstance(ch, int) and ch >= 0:
+        where = f"{dev} channel {ch + 1}"
+    else:
+        m = re.search(r"\bbmcu\d+ Channel \d+", details)
+        where = m.group(0).replace("Channel", "channel") if m else "BMCU"
     key = "|".join(str(e.get(k) or "") for k in
                    ("code", "device", "channel", "phase", "details"))
     return {"key": key, "kind": "BMCU", "code": str(e["code"]),
-            "where": where, "message": f"{where}: {details}"}
+            "where": where, "details": details,
+            "message": plain(str(e["code"]), details, where)}
 
 
 def mmu_fields(objects: Sequence[str]) -> Dict[str, List[str]]:
