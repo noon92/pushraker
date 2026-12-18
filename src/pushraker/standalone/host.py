@@ -778,6 +778,8 @@ class Host:
         r.add_post("/api/tailscale", self.h_tailscale)
         r.add_post("/api/probe", self.h_probe)
         r.add_post("/api/scan", self.h_scan)
+        r.add_get("/api/history", self.h_history)
+        r.add_post("/api/history", self.h_history)
         r.add_get("/api/jobs/{jid}", self.h_job)
         r.add_delete("/api/jobs/{jid}", self.h_job_cancel)
         r.add_post("/api/diagnostics", self.h_diagnostics)
@@ -1035,6 +1037,47 @@ class Host:
         except cfgmod.ConfigError as e:
             return web.json_response({"ok": False, "lines": [str(e)]})
         return web.json_response(res)
+
+    async def h_history(self, request: web.Request) -> web.Response:
+        """Pushraker › History: every printer's notifications together,
+        newest first, each with whose it is ("printer": its id; the system
+        notifications are told by their row). POST {clear: {system: bool,
+        printers: [ids]}}: those deleted, at once."""
+        loop = asyncio.get_event_loop()
+        hs = [(p, p.component.history) for p in self.printers.values()
+              if getattr(p, "component", None) is not None
+              and getattr(p.component, "history", None) is not None]
+        if request.method == "POST":
+            try:
+                body = await request.json()
+            except Exception:
+                body = {}
+            what = (body or {}).get("clear") or {}
+            ids = {str(i) for i in what.get("printers") or []}
+            for p, h in hs:
+                own, system = p.id in ids, bool(what.get("system"))
+                if own and system:
+                    await loop.run_in_executor(lowprio.POOL, h.clear)
+                elif own or system:
+                    await loop.run_in_executor(
+                        lowprio.POOL, h.clear, "own" if own else "system")
+        entries: List[Dict[str, Any]] = []
+        owners = []
+        for p, h in hs:
+            es = await loop.run_in_executor(lowprio.POOL, h.entries)
+            for e in es:
+                e["printer"] = p.id
+            entries += es
+            owners.append({"id": p.id, "name": str(p.display_name()),
+                           "count": sum(1 for e in es
+                                        if not history.is_system(e))})
+        entries.sort(key=lambda e: e.get("time") or 0, reverse=True)
+        totals = await loop.run_in_executor(lowprio.POOL, history.totals)
+        return web.json_response({
+            "entries": entries, "owners": owners, "totals": totals,
+            "system": sum(1 for e in entries if history.is_system(e)),
+            "keep": history.KEEP, "mb": history.MB,
+            "size": totals["size"]})
 
     async def h_agree(self, request: web.Request) -> web.Response:
         """The no-warranty notice (first launch): agreed to or not, kept in

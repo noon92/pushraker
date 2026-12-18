@@ -600,6 +600,23 @@ async def test_history():
           and open(os.path.join(keep_dir, "history_keep")).read().split()
           == ["0", "20"], (left, got2.get("mb")))
     hm.MB = hm.MB_DEFAULT
+    # One History: the system notifications told apart, cleared apart
+    mix = hm.History(tempfile.mkdtemp(dir=WORK), keep=27)
+    for i, rid in enumerate(("complete", "pushraker_update", "started")):
+        d = os.path.join(mix.folder, "%013d-%03d" % (1700000000000 + i, 0))
+        os.makedirs(d)
+        with open(os.path.join(d, "entry.json"), "w") as f:
+            json.dump({"id": os.path.basename(d), "rid": rid,
+                       "time": 1700000000 + i}, f)
+    c0 = mix.counts()
+    w0 = mix.would_delete(9, 5), mix.would_delete(0, 5)
+    mix.clear("system")
+    c1 = [e["rid"] for e in mix.entries()]
+    mix.clear("own")
+    check("history: system notifications counted and cleared apart from "
+          "the printer's own; a smaller Keep says how many it deletes",
+          c0 == {"own": 2, "system": 1} and c1 == ["started", "complete"]
+          and not mix.entries() and w0 == (0, 3), (c0, c1, w0))
     await c._send("complete", "not kept", "x")
     await asyncio.sleep(0.3)
     check("...and none stored", not c.history.entries())
