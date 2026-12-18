@@ -259,8 +259,10 @@ reconnects in about a minute. Settings are kept.
 
 **Pushraker › About › Download diagnostics**: one .zip with the logs,
 configuration files, the last file printed, the printer's state and
-Pushraker's settings. Standalone, it also holds Pushraker's own log, and
-the download covers every printer, one printer, or **Pushraker only**.
+Pushraker's settings. Standalone, it also holds Pushraker's own log.
+It asks what to include: **All diagnostics**, or **Pushraker only** (its
+settings summary, its own log lines and the notification history, nothing
+else of the printer's). Standalone with several printers, one printer too.
 **Cancel**, by the bar, stops it.
 
 **Debug logging** (Pushraker › About): records everything the printer

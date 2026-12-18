@@ -149,10 +149,40 @@ SLOW_FIELDS = ("print_duration", "total_duration", "filament_used",
                "progress", "file_position", "printing_time", "last_stats",
                "power", "temperature", "humidity", "pressure", "value",
                "speed", "rpm", "measured_min_temp", "measured_max_temp",
-               "force_g", "min_force_g", "max_force_g", "gas", "eventtime")
+               "force_g", "min_force_g", "max_force_g", "gas", "eventtime",
+               "high_level_tick", "duty_percent", "current", "age")
 SLOW_EVERY = 30.
 FLOAT_EVERY = 2.
+# A value that is itself a group of readings (a sensor's {temp, age}): it
+# changes with every report, so one every few seconds
+GROUP_EVERY = 3.
+WHOLE_EVERY = 600.
 SKIP_EVENTS = ("notify_proc_stat_update",)
+
+
+def _has_float(v: Any) -> bool:
+    """A group of readings: a dict or list with a decimal number in it
+    (layer counts and states, whole numbers, are kept at once)."""
+    if isinstance(v, dict):
+        v = list(v.values())
+    return isinstance(v, list) and any(
+        isinstance(x, float) or _has_float(x) for x in v)
+
+
+def _changed(new: Any, old: Any) -> Any:
+    """What of a group differs from the one recorded last: its changed
+    entries alone (a group inside it, the same way); None: nothing."""
+    if not isinstance(new, dict) or not isinstance(old, dict):
+        return None if new == old else new
+    out = {}
+    for k, v in new.items():
+        if k not in old:
+            out[k] = v
+            continue
+        d = _changed(v, old[k])
+        if d is not None:
+            out[k] = d
+    return out or None
 
 
 class Recorder:
@@ -162,6 +192,8 @@ class Recorder:
     def __init__(self, printer: str = "") -> None:
         self.printer = printer
         self.last: Dict[Any, float] = {}
+        # Each group as recorded last: only what changed is written again
+        self.groups: Dict[Any, Any] = {}
 
     def write(self, kind: str, data: Any) -> None:
         if not debug:
@@ -173,10 +205,15 @@ class Recorder:
     def status(self, st: Dict[str, Any], first: bool = False) -> None:
         if not debug or not isinstance(st, dict):
             return
+        now = time.time()
         if first:
             self.write("status_all", st)
+            for obj, fields in st.items():
+                for k, v in (fields.items() if isinstance(fields, dict)
+                             else ()):
+                    if isinstance(v, dict) and v:
+                        self.groups[(obj, k)] = (now, v)
             return
-        now = time.time()
         keep: Dict[str, Any] = {}
         for obj, fields in st.items():
             if obj in DROP_OBJECTS or not isinstance(fields, dict):
@@ -187,11 +224,25 @@ class Recorder:
                 if k in drop:
                     continue
                 every = SLOW_EVERY if k in SLOW_FIELDS else \
-                    FLOAT_EVERY if isinstance(v, float) else 0
+                    FLOAT_EVERY if isinstance(v, float) else \
+                    GROUP_EVERY if _has_float(v) else 0
                 if every:
                     if now - self.last.get((obj, k), 0.) < every:
                         continue
                     self.last[(obj, k)] = now
+                if isinstance(v, dict) and v:
+                    # A group: its changed entries alone (the first time,
+                    # and in "status_all", all of it)
+                    # (whole again every WHOLE_EVERY, for a log whose
+                    # start has been rotated away)
+                    at, was = self.groups.get((obj, k), (0., None))
+                    if was is None or now - at >= WHOLE_EVERY:
+                        self.groups[(obj, k)] = (now, v)
+                    else:
+                        self.groups[(obj, k)] = (at, v)
+                        v = _changed(v, was)
+                        if v is None:
+                            continue
                 out[k] = v
             if out:
                 keep[obj] = out

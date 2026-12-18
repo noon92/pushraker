@@ -89,6 +89,11 @@ def run_hostlog_tests():
             "mmu": {"operation": "toolchange"},
             "toolhead": {"position": [1, 2, 3]},
             "motion_report": {"live_position": [1, 2]}}, 1.0])
+        # A sensor's group of readings, four times a second: one kept
+        for n in range(4):
+            rec.notification("notify_status_update", [{
+                "remote_temp": {"chamber": {"temp": 24.1, "age": n / 4}},
+                "print_stats": {"info": {"current_layer": n}}}, 1.0])
         rec.notification("notify_gcode_response", ["// Tool change requested"])
         rec.notification("notify_proc_stat_update", [{}])
         for h in root.handlers + debuglog.recording_log.handlers:
@@ -101,6 +106,10 @@ def run_hostlog_tests():
               and "live_position" not in text and "position" not in
               text.split("REC [neptune]")[-1].split("console")[0]
               and "proc_stat" not in text, text[-600:])
+        check("a group of readings arriving many times a second is "
+              "recorded once in a few seconds; whole-number states at once",
+              text.count('"remote_temp"') == 1
+              and text.count('"current_layer"') == 4, text[-900:])
 
         # Debug: two files of 10 MB; back to standard with the file over
         # 5 MB: rotated at once, then 5 MB a file

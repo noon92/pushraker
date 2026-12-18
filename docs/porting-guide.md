@@ -244,6 +244,10 @@ diagnostics), standalone in `standalone-logs/`. Each recording line is
 with the same kinds as the recorder below (`status_all` when it starts
 or reconnects, then `status`, `console`, `event`; Bambu Lab: `mqtt`, each
 report as the printer sent it). Fast values are thinned the same way.
+A field that is a group (`{"chamber": {"temp": 24.1, "age": 3.2}}`) is
+whole the first time, every ten minutes and in `status_all`; between
+those only its changed entries are written, so merge it into the last
+one when replaying.
 Match each step to the changes around it: the owner doesn't note times.
 
 The project's own recorders, used with owners we work with directly, have
