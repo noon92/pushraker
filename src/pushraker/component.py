@@ -8766,8 +8766,10 @@ class PushNotifications:
             else None
         remaining = self._remaining(spool)
         # Unloaded: what it had. Loaded: never the last filament's name
-        name = self._spool_name(spool) or self._printer_filament(ptc, ch) \
-            or ("" if now else self._exist_names.get(ch, ""))
+        # ...by the name it was loaded under, so the two match
+        name = self._spool_name(spool) \
+            or ("" if now else self._exist_names.get(ch, "")) \
+            or self._printer_filament(ptc, ch)
         if now and name:
             self._exist_names[ch] = name
         elif not now:
@@ -10706,10 +10708,24 @@ class PushNotifications:
     def _spool_name(spool: Optional[Dict[str, Any]]) -> str:
         fil = (spool or {}).get("filament") or {}
         vendor = (fil.get("vendor") or {}).get("name") or ""
-        fname = fil.get("name") or fil.get("material") or ""
+        material = str(fil.get("material") or "").strip()
+        fname = str(fil.get("name") or "").strip() or material
         # Spoolman filament names often already start with the vendor
         if vendor and fname.lower().startswith(vendor.lower()):
             vendor = ""
+        # ...and often leave the material out ("transparent"): said, right
+        # after the vendor ("Alma HIPS transparent")
+        if material and not re.search(
+                r"(?<![A-Za-z0-9])" + re.escape(material) + r"(?![A-Za-z0-9])",
+                fname, re.I):
+            if not vendor and fname.lower() != material.lower():
+                # The name began with the vendor: the material after it
+                v = (fil.get("vendor") or {}).get("name") or ""
+                rest = fname[len(v):].strip() if v and \
+                    fname.lower().startswith(v.lower()) else ""
+                if rest or v:
+                    return " ".join(x for x in (v, material, rest) if x)
+            return " ".join(x for x in (vendor, material, fname) if x)
         return " ".join(x for x in (vendor, fname) if x)
 
     def _spool_colour(self, spool: Optional[Dict[str, Any]],

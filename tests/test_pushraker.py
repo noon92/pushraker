@@ -1267,6 +1267,16 @@ async def test_email_threads():
 async def test_filament_measured():
     print("Filament still needed is measured from Spoolman")
     reset_world()
+    nm = lambda v, n, m: type(make({}, {})[1])._spool_name(
+        {"filament": {"vendor": {"name": v}, "name": n, "material": m}})
+    check("a Spoolman name without its material gets it, after the vendor; "
+          "one that has it is left alone",
+          nm("Alma", "transparent", "HIPS") == "Alma HIPS transparent"
+          and nm("Alma", "Alma transparent", "HIPS") == "Alma HIPS transparent"
+          and nm("X", "PLA+ Red", "PLA") == "X PLA+ Red"
+          and nm("eSun", "", "PETG") == "eSun PETG",
+          nm("Alma", "transparent", "HIPS"))
+    reset_world()
     log = []
     ntfy = FakeService(log, "ntfy")
     server, c = make({"spoolman_url": "http://spoolman:7912",
