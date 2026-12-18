@@ -117,6 +117,10 @@ _QUERY_PAIR = re.compile(r"(?m)((?:^|[?&;\s,(])([A-Za-z0-9_.-]+)=)"
                          r"[^&\s\"'#,)]+")
 
 
+from . import __version__ as _version
+# Not an address: this Pushraker's version, where it has four numbers
+_OWN_VERSION = (re.match(r"\d+(?:\.\d+)*", _version) or [""])[0]
+
 def _secret_name(name: str) -> bool:
     """A name with one of the secret words as a whole part of it."""
     parts = re.split(r"[_.-]", name.lower())
@@ -353,8 +357,9 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
     if "::" in text or _IP6ISH.search(text):
         text = IPV6.sub("<ip>", text)
     if "." in text:
+        # (Pushraker's own version can look like one: 0.4.4.1)
         text = IPV4.sub(lambda m: m.group(0) if m.group(0) in (
-            "127.0.0.1", "0.0.0.0") else "<ip>", text)
+            "127.0.0.1", "0.0.0.0", _OWN_VERSION) else "<ip>", text)
     if "/home/" in text or "Users" in text:
         text = HOME_USER.sub(lambda m: m.group(0) if m.group(2).lower()
                              in GENERIC_USERS else m.group(1) + "<user>", text)

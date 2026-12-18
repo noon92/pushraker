@@ -1795,6 +1795,11 @@ async def test_bmcu_errors():
         {"level": 2, "id": 522, "index": 0, "code": 0,
          "message": route["details"]})
     await asyncio.sleep(2.6)
+    check("a print refused at its start, in plain words",
+          "the BMCU feeds toolhead 1" in (bmcu.plain_text(
+              "T0 cannot use native U1 Head 1: owner is bmcu (BMCU route "
+              "journal owns the shared path)") or "")
+          and bmcu.plain_text("Inner fan fault detected") is None)
     check("an MMU error the U1 also raises: sent once",
           len(log) == 2, [e["body"] for e in log])
     check("...in the BMCU's words",
