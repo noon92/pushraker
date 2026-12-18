@@ -2457,14 +2457,6 @@ class PushNotifications:
         # Off the printer: the printer's own address, for Fill in (this
         # page's address is the machine pushraker runs on, not the printer)
         out["meta"]["printer_host"] = "" if self._on_printer else self._host
-        # Hardware this printer has, whose plugin isn't installed (removed,
-        # or not downloaded): the page suggests it
-        try:
-            out["meta"]["plugin_suggest"] = extensions.REGISTRY.suggested(
-                list(self.printer.objects), self._on_printer) \
-                if self.printer is not None else []
-        except Exception:
-            out["meta"]["plugin_suggest"] = []
 
     def _page_port(self) -> Optional[int]:
         """The page's own nginx server (install --page-port), if any."""
@@ -5367,6 +5359,11 @@ class PushNotifications:
 
         def low(fn: Callable[..., Any], *a: Any) -> Awaitable[Any]:
             return loop.run_in_executor(lowprio.POOL, fn, *a)
+        if action == "banner":
+            cur = args.get("current")
+            return {"closed": reg.banner(
+                cur if isinstance(cur, list) else [],
+                bool(args.get("close")))}
         if action:
             versions: List[Dict[str, Any]] = []
             replaces: Optional[Dict[str, str]] = None

@@ -1360,7 +1360,8 @@ function renderPlugins() {
         // None of the printers shows its hardware: said, never blocked
         const notHere = !x.installed && !x.third_party && !x.repo && x.matchable && !x.in_use.length;
         const here = !x.installed && !x.repo && x.in_use.length > 0;
-        const sub = [x.description, x.in_use.length ? 'For ' + x.in_use.join(', ') : '', x.error || ''].filter(Boolean).map(esc).join(' · ');
+        // Not installed: the version Add would install
+        const sub = [x.description, x.in_use.length ? 'For ' + x.in_use.join(', ') : '', !x.installed && !x.repo && x.version ? 'Version ' + x.version : '', x.error || ''].filter(Boolean).map(esc).join(' · ');
         const link = x.url && !x.repo ? `${sub ? ' · ' : ''}<a href="${esc(x.url)}" target="_blank" rel="noopener">Project page</a>` : '';
         const guide = x.docs && !x.repo ? `${sub || link ? ' · ' : ''}<a href="${esc(x.docs)}" target="_blank" rel="noopener">Guide</a>` : '';
         const note = x.installed && x.note ? `<span class="px-note">${esc(x.note)}</span>` : '';

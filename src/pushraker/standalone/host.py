@@ -1808,6 +1808,11 @@ class Host:
             action = str(body.get("action") or "")
             reg = extensions.REGISTRY
             loop = asyncio.get_event_loop()
+            if action == "banner":
+                cur = body.get("current")
+                return web.json_response({"closed": reg.banner(
+                    cur if isinstance(cur, list) else [],
+                    bool(body.get("close")))})
             try:
                 ext_id = str(body.get("id") or "")
                 if action in ("install", "remove", "printers", "repo",
