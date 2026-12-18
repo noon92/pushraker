@@ -208,7 +208,7 @@ def card_embed(embed: Dict[str, Any], card: Dict[str, Any],
     if label:
         fields.append({"name": "Status", "value": label, "inline": True})
     for key, name in (("extruder", card.get("extruder_label") or "Extruder"),
-                      ("bed", "Bed")):
+                      ("bed", "Bed"), ("chamber", "Chamber")):
         if card.get(key):
             fields.append({"name": name, "value": _heater(card[key]),
                            "inline": True})

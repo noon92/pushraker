@@ -1047,8 +1047,8 @@ def run_routing_tests():
     # The countdown (only in the file for now): 0 is none, kept within
     # 0 to 60, and a request may set it
     cs = st.defaults("U1")
-    check("countdown: 5 by default, written to the file",
-          cs["countdown"] == 5 and "countdown: 5\n" in st.section_lines(cs))
+    check("countdown: 4 by default, written to the file",
+          cs["countdown"] == 4 and "countdown: 4\n" in st.section_lines(cs))
     try:
         st.validate({"countdown": 61}, cs, ENV)
         refused = False
