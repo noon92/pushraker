@@ -560,6 +560,8 @@ THREAD_ROWS = ("started", "preprint_done", "layer_started", "first_layer",
                "chamber_waiting", "chamber_reached", "chamber_fault",
                "filament_change", "filament_short", "filament_low",
                "spool_switch", "slot_empty")
+# After the print: still its thread (they name it)
+THREAD_END_ROWS = ("started", "complete", "cancelled", "bed_cooled")
 THREAD_FAULT_WINDOW = 120.
 NAME_CAP_MIN = 8
 PTC_FIELDS = ["extruder_map_table", "filament_spool_id", "extruders_used",
@@ -2220,6 +2222,9 @@ class PushNotifications:
         data = web_request.get_args()
         rows = data.get("rows") or {}
         tpls = data.get("templates") or {}
+        chans = data.get("channels")
+        if data.get("reset"):
+            chans = {}
         if data.get("reset"):
             # Reset: as a new install has them
             fresh = cfgmod.defaults(self.store.default_name,
@@ -2240,6 +2245,14 @@ class PushNotifications:
                       if r in s["rows"]},
              "templates": {r: (s.get("templates") or {}).get(r)
                            for r in cfgmod.UNIVERSAL_ROWS}}
+        if chans is not None:
+            # Each destination's own channel for the system notifications
+            try:
+                u["channels"] = cfgmod.clean_channels(chans)
+            except cfgmod.ConfigError as e:
+                raise self.server.error(str(e), 400)
+        elif self.settings.get("system_channels"):
+            u["channels"] = dict(self.settings["system_channels"])
         if self.set_universal is not None:
             await self.set_universal(u)
         else:
@@ -2762,7 +2775,9 @@ class PushNotifications:
         if action == "check":
             # Asked for: a version skipped with the banner's ✕ shows again
             selfupdate.close_banner("")
-            return selfupdate.status(new, err)
+            out = selfupdate.status(new, err)
+            out["plugins"] = await self._plugin_updates_now()
+            return out
         if how not in ("pip", "installer"):
             raise self.server.error("Not updated from here", 400)
         if not new or not selfupdate.newer(new):
@@ -6279,6 +6294,11 @@ class PushNotifications:
         with the image inline. The headers are set right before each attempt
         (the channel sends one at a time)."""
         thread = self._thread_for(rid)
+        if thread is None:
+            # Not about a print: the printer's one general thread
+            thread = {"id": "general." + hashlib.sha1(
+                self.name.encode("utf-8", "replace")).hexdigest()[:12],
+                "file": ""}
         headers: Dict[str, str] = {}
         # Gmail hides text a thread already showed ("•••"), so a repeated
         # notification (same fault twice) would look empty: the time at the
@@ -6288,7 +6308,8 @@ class PushNotifications:
             datetime.datetime.now()
         subject = title
         if thread is not None:
-            subject = f"{self.name}: {shown(thread['file'])}"
+            subject = f"{self.name}: {shown(thread['file'])}" \
+                if thread["file"] else str(self.name)
             ref = f"<{thread['id']}@push-notifications.u1>"
             headers = {"In-Reply-To": ref, "References": ref}
         text = body.strip() or title
@@ -6315,13 +6336,20 @@ class PushNotifications:
         th = self._thread
         if th is None:
             return None
-        if rid in THREAD_ROWS:
+        # Never a print's: Pushraker's own (its errors, its updates) and
+        # the filament dryers'
+        if rid in cfgmod.UNIVERSAL_ROWS or rid.startswith("dryer"):
+            return None
+        # The print's thread: everything from Print started to Print
+        # complete or cancelled (loads, runouts, incoming webhooks and
+        # errors too), and what names it afterwards (Bed cooled)
+        if self._job_active or rid in THREAD_END_ROWS:
             return th
         if rid == "power_loss":
             return th if self._pl_file and \
                 self._pl_file == os.path.basename(th["file"]) else None
-        # Faults: while printing, or right as the print ended
-        if self._job_active or (
+        # The error that ended it can come a moment after it stopped
+        if rid in cfgmod.ERROR_ROWS and (
                 time.monotonic() - self._job_ended < THREAD_FAULT_WINDOW):
             return th
         return None
@@ -6450,6 +6478,7 @@ class PushNotifications:
         card = card if not dest.email and dest.channel == "discord" \
             and discord is not None else None
         for shown_title, body, path in msgs:
+            said = body     # for Notification history: the text, not email's page
             title, body, headers = self._prepare(rid, dest, shown_title,
                                                  body, path, email_card)
             result: Dict[str, Any] = dict(title=shown_title,
@@ -6472,7 +6501,8 @@ class PushNotifications:
                 if card:
                     discord.drop_card(title, card)
                 if hist is not None:
-                    await self._hist_add(hist, dest, shown_title, body, path,
+                    await self._hist_add(hist, dest, shown_title,
+                                         said if dest.email else body, path,
                                          email_card or card, result)
             if report is not None:
                 report.append(result)
@@ -8370,7 +8400,25 @@ class PushNotifications:
             done, self._calibrating = self._calibrating, None
             self._cal_action = None
             self._cal_hold += 1
-            cal = self.printer.calibrations
+            names = self.printer.calibrations
+            others = (self.printer.msm_idle, self.printer.msm_abnormal) \
+                + tuple(self.printer.msm_other)
+
+            class _Cal(dict):   # type: ignore[type-arg]
+                """Every calibration by name; one without a name (its
+                maker added it since) is still a calibration where the
+                printer names its other states."""
+                def __contains__(self, k: Any) -> bool:
+                    return k in names or (
+                        bool(self_.printer.msm_other) and k not in others)
+
+                def __getitem__(self, k: Any) -> str:
+                    return names.get(k, "Calibration")
+
+                def get(self, k: Any, d: Any = None) -> Any:
+                    return self[k] if k in self else d
+            self_ = self
+            cal = _Cal()
             if done is not None and state == self.printer.msm_abnormal:
                 self._spawn(self._send(
                     "calibration",
@@ -8397,7 +8445,7 @@ class PushNotifications:
             return
         self._cal_action = action
         self._cal_hold += 1
-        what = self.printer.calibrations[state]
+        what = self.printer.calibrations.get(state, "Calibration")
         if action in self.printer.manual_clean:
             self._spawn(self._send(
                 "calibration", self._title("intervention"),
@@ -9512,6 +9560,16 @@ class PushNotifications:
     async def _scan_job_file(self, filename: str, layer: int) -> None:
         """What the job's file says: by object, slicer, M73, pauses."""
         run = self.eventloop.run_in_thread
+        if not self._on_printer:
+            # Standalone: the file is still being downloaded; read once
+            # it's here (_on_file_ready), not before
+            try:
+                fm = self.server.lookup_component("file_manager")
+                if not os.path.exists(os.path.join(
+                        fm.get_directory("gcodes"), filename)):
+                    return
+            except Exception:
+                pass
         self._by_object = await run(self._is_by_object, filename)
         self._job_sliced = await run(self._sliced_at, filename)
         self._job_slicer = await run(self._slicer_settings, filename)
@@ -10131,9 +10189,6 @@ class PushNotifications:
         out = set() if getattr(um, "present", False) else {"updates"}
         if self._on_printer:
             out.add("reconnected")
-        if selfupdate.method() == "firmware":
-            # The firmware brings Pushraker, and its updates
-            out.add("pushraker_update")
         return out
 
     def _bridge_url(self) -> str:
@@ -10326,6 +10381,7 @@ class PushNotifications:
                  "date": str(info.get("date") or ""),
                  "security": bool(info.get("security")),
                  "how": selfupdate.HOW.get(how, "")}
+        event["how"] = self._with_page(event["how"])
         selfupdate.mark_notified(new)
         return await self._send(
             "pushraker_update",
@@ -10338,6 +10394,16 @@ class PushNotifications:
                 event["how"]),
             event=event)
 
+    def _with_page(self, how: str) -> str:
+        """An update notification's last line, with Pushraker's own page
+        where its address is known (standalone, the Pushraker address
+        set)."""
+        try:
+            url = self.page_url()
+        except Exception:
+            url = ""
+        return "\n".join(x for x in (how, url) if x)
+
     async def plugin_update(self, u: Dict[str, Any]) -> bool:
         """Pushraker updates, for a plugin (extensions.Registry.updates's
         entry): once for each update (the registry keeps which). True
@@ -10346,6 +10412,7 @@ class PushNotifications:
             return False
         how = "Update: Pushraker › Plugins and harnesses › Update." if u.get("ok") else \
             f"It needs Pushraker {u.get('requires')} or newer."
+        how = self._with_page(how)
         event = {"what": str(u["name"]), "version": str(u["latest"]),
                  "current": str(u["current"]), "date": "",
                  "security": False, "how": how}
@@ -10356,6 +10423,18 @@ class PushNotifications:
             self._lines(f"{event['what']} {event['version']} is available. "
                         f"You have {event['current']}.", how),
             event=event)
+
+    async def _plugin_updates_now(self) -> List[str]:
+        """About's Check for updates: the plugins and harnesses too.
+        "<name> <version>" of each with an update ([] when the list
+        can't be read: Pushraker's own answer still stands)."""
+        try:
+            ups = await self.eventloop.run_in_thread(
+                extensions.REGISTRY.check_updates)
+            return [f"{u['name']} {u['latest']}" for u in ups or []]
+        except Exception as e:
+            logging.info("[pushraker] plugin update check: %s", e)
+            return []
 
     async def plugin_updates_check(self) -> None:
         """The daily check, for plugins (on a printer; standalone, the

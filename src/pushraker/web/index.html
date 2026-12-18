@@ -437,6 +437,9 @@
     .dt th.c, .dt td.c { text-align: center; width: 160px; }
     .dt td { background: var(--item); padding: 8px 10px; font-size: 14px; color: #fff; }
     .dt td:first-child { border-radius: 6px 0 0 6px; }
+    /* Between the printers and the system notifications: a dashed line in the gap */
+    .dt tr.dp-gap td { background: none; padding: 3px 2px; }
+    .dt tr.dp-gap td div { border-top: 1px dashed #666; }
     .dt td:last-child { border-radius: 0 6px 6px 0; }
     .dt input.nt-input { height: 34px; padding: 4px 10px; width: 100%; box-sizing: border-box; }
     .dt .dt-none { color: var(--muted); }
@@ -709,8 +712,11 @@
     /* The buttons' settings: one under another, a line between button 3
        and Fault (the sample notification above stays a row) */
     #bt-set { grid-template-columns: 1fr; max-width: 560px; }
-    #bt-set .bt-vr { height: 0; background: none; border-top: 1px dotted #555; align-self: auto; margin: 4px 0; }
-    #bt-set .bt-col:not(.bt-f) + .bt-col { border-top: 1px dotted #555; padding-top: 10px; }
+    /* Dashed between the buttons; solid before Fault */
+    #bt-set .bt-vr { height: 0; background: none; border-top: 1px solid #666; align-self: auto; margin: 4px 0; }
+    #bt-set .bt-col:not(.bt-f) + .bt-col { border-top: 1px dashed #555; padding-top: 10px; }
+    /* The rest of the address: set in under the address it continues */
+    .bt-ctl .bt-pre + .nt-input { margin-left: 18px; width: calc(100% - 18px); }
     #bt-set .bt-col { padding-bottom: 6px; }
     #bt-set .bt-col { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: start; gap: 8px; }
     #bt-set .bt-col > .bt-lab { justify-content: flex-start; margin-top: 0; height: auto; padding-top: 9px; }
@@ -1136,8 +1142,7 @@
             </div>
         </div>
         </div>
-        <div class="nt-section" style="margin-top:24px">Printers</div>
-        <table class="dt" id="dp-table"></table>
+        <table class="dt" id="dp-table" style="margin-top:24px"></table>
         <div class="ds-actions" style="margin-top:20px"><button type="button" class="btn btn-secondary" id="ds-test">Send Test</button><button type="button" class="btn btn-secondary" id="ds-remove">Remove destination</button></div>
         </div>
     </div>
@@ -1276,7 +1281,7 @@
         </ul>
         <p class="ab-p">Removed: passwords, keys and tokens; IP, MAC and e-mail addresses; phone and card numbers; notification and server addresses; Wi-Fi names, serial numbers and user names.</p>
         <p class="ab-p bk-red">⚠️ May still contain identifying information.</p>
-        <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><button type="button" class="btn btn-secondary" id="ab-share" style="display:none">Share…</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress></div>
+        <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><button type="button" class="btn btn-secondary" id="ab-share" style="display:none">Share…</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress><a href="#" id="ab-cancel" style="display:none;color:#e05050;font-size:14px">Cancel</a></div>
         <div class="ab-fail" id="ab-fail" style="display:none"></div>
         <p class="ab-p" style="margin-top:10px"><a href="https://github.com/noon92/pushraker/blob/main/docs/adding-support.md" target="_blank" rel="noopener">Adding support for your printer</a></p>
     </div>
@@ -1765,6 +1770,11 @@
         for (const q of todo) {
             try {
                 if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
+                else if (q.kind === 'screen') {
+                    // HelixScreen (its plugin's Settings): on the printer's screen, or off it
+                    await call('/server/pushraker/screen', { action: q.action });
+                    say(q.action === 'remove' ? 'HelixScreen: Pushraker removed from the screen' : 'HelixScreen: installed on the screen. Turn the plugin on in HelixScreen: Settings › Plugins.');
+                }
                 else if (q.kind === 'plugin') {
                     // Refused (a print is running) before anything is said to download
                     if (q.action !== 'remove') await call('/server/pushraker/extensions', { action: 'ready' });
@@ -2097,7 +2107,7 @@
         (state.meta.templates || []).forEach(t => {
             if (UNIVERSAL_ROWS.includes(t.row) && !LOCKED_ROWS.includes(t.key)) templates[t.key] = isEdited(t.key) ? effective(t.key) : null;
         });
-        return { rows, templates };
+        return { rows, templates, channels: Object.assign({}, state.system_channels || {}) };
     }
     let savedUni = null;
     const uniChanged = () => SA && savedUni !== null && JSON.stringify(uniPayload()) !== savedUni;
@@ -2231,7 +2241,12 @@
     el('up-check').onclick = async () => {
         const st = el('up-status');
         st.classList.remove('bk-red'); st.textContent = 'Checking…';
-        try { upShow(await upCall({ action: 'check' }), true); } catch (e) { st.classList.add('bk-red'); st.textContent = String(e.message || e); }
+        try {
+            const d = await upCall({ action: 'check' });
+            upShow(d, true);
+            // The plugins and harnesses were checked too
+            if ((d.plugins || []).length) st.append(` Plugin updates: ${d.plugins.join(', ')} (Plugins and harnesses).`);
+        } catch (e) { st.classList.add('bk-red'); st.textContent = String(e.message || e); }
     };
     async function upRun(v) {
         if (!await confirmDanger(`Update to ${v}?`, 'Pushraker restarts. The printer\'s web interface reconnects in about a minute.', 'Update', null, true)) return;
@@ -2486,7 +2501,10 @@
     // ---- HelixScreen: pushraker's settings on the printer's screen -------
     // Added or removed at once, only when asked (plugins/helixscreen)
     async function hxLoad() {
-        let st;
+        // HelixScreen's settings are in its plugin's Settings (Plugins), nowhere else
+        el('hx-wrap').style.display = 'none';
+        return;
+        let st;   // eslint-disable-line no-unreachable
         // Not a Klipper printer (Bambu Lab): no HelixScreen
         if (state && state.meta && state.meta.klipper === false) { el('hx-wrap').style.display = 'none'; return; }
         try { st = await api('/server/pushraker/screen'); } catch (e) { el('hx-wrap').style.display = 'none'; return; }
@@ -2664,34 +2682,25 @@
                 if (here) n.className = 'found';
                 act.append(btn, n);
                 row.append(act);
-            } else if (x.installed && !x.third_party && !x.custom && !(up && up.ok && !up.held)) {
-                const v = document.createElement('button');
-                v.type = 'button';
-                v.className = 'btn btn-secondary';
-                v.textContent = 'Versions';
-                v.onclick = () => pxVersionsP(x, false);
+            } else if (x.installed) {
+                // Installed: Settings (this printer, another version,
+                // Remove), as standalone; Update beside it when there is one
+                const g = document.createElement('button');
+                g.type = 'button';
+                g.className = 'btn btn-secondary';
+                g.textContent = 'Settings';
+                g.onclick = () => pxGearP(x);
                 const pair = document.createElement('div');
                 pair.className = 'px-pair';
-                pair.append(v, btn);
-                row.append(pair);
-            } else if (up && up.ok) {
-                // Update: the newer plugin, downloaded at Save & Apply
-                const u = document.createElement('button');
-                u.type = 'button';
-                u.className = 'btn btn-primary';
-                u.textContent = 'Update';
-                u.onclick = () => { queue({ kind: 'plugin', action: 'update', id: x.id, name: x.name }); pxRender(pxLast); };
-                const pair = document.createElement('div');
-                pair.className = 'px-pair';
-                if (!x.third_party && !x.custom) {
-                    const v = document.createElement('button');
-                    v.type = 'button';
-                    v.className = 'btn btn-secondary';
-                    v.textContent = 'Versions';
-                    v.onclick = () => pxVersionsP(x, false);
-                    pair.append(v);
+                if (up && up.ok) {
+                    const u = document.createElement('button');
+                    u.type = 'button';
+                    u.className = 'btn btn-primary';
+                    u.textContent = 'Update';
+                    u.onclick = () => { queue({ kind: 'plugin', action: 'update', id: x.id, name: x.name }); pxRender(pxLast); };
+                    pair.append(u);
                 }
-                pair.append(u, btn);
+                pair.append(g);
                 row.append(pair);
             } else row.append(btn);
             list.append(row);
@@ -2745,6 +2754,76 @@
         const today = when && when.toDateString() === new Date().toDateString();
         el('px-checked').textContent = !when ? 'Not checked yet'
             : `Checked ${today ? 'today' : when.toLocaleDateString()} ${when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${n ? n + (n === 1 ? ' update' : ' updates') + ' available' : 'no updates'}`;
+    }
+    // An installed plugin's Settings, on the printer: this printer's line
+    // (HelixScreen: its screen, installed, updated or uninstalled when you
+    // save), Install another version, Remove. As standalone's.
+    async function pxGearP(x) {
+        const screen = x.id === 'helixscreen';
+        let st = null;
+        if (screen) { try { st = await api('/server/pushraker/screen'); } catch (e) { st = null; } }
+        const was = queued.find(q => q.kind === 'screen');
+        let act = was ? was.action : '';
+        const box = document.createElement('div');
+        const list = document.createElement('div');
+        list.className = 'px-gear-list';
+        const draw = () => {
+            list.textContent = '';
+            const row = document.createElement('div');
+            row.className = 'px-gear-row';
+            const here = screen ? !!(st && st.added) : true;
+            const behind = screen && st && st.added && !st.current;
+            const waiting = act === 'add' ? (here ? 'Updated when you save' : 'Installed when you save') : act === 'remove' ? 'Uninstalled when you save' : '';
+            const what = waiting || (screen
+                ? (!st || !st.helixscreen ? 'HelixScreen not detected'
+                    : st.by_hand ? 'HelixScreen detected\nPlugin put there by hand'
+                    : here ? `HelixScreen detected\nPlugin ${behind ? 'update available' : 'installed'}`
+                    : 'HelixScreen detected\nPlugin not installed')
+                : x.matchable && !x.needed ? (x.type === 'software' ? 'Not detected' : 'Hardware not detected') + '\nInstalled'
+                : 'Installed');
+            row.innerHTML = `<span>${esc((state && state.name) || 'This printer')}${!screen && x.version ? ` <small>(${esc(x.version)})</small>` : ''}</span><span class="px-st ${waiting ? '' : here ? (behind ? 'up' : 'ok') : ''}">${esc(what)}</span>`;
+            const btns = document.createElement('span');
+            btns.className = 'px-gear-btns';
+            const b = (text, cls, fn, off) => { const e = document.createElement('button'); e.type = 'button'; e.className = 'btn ' + cls; e.textContent = text; e.disabled = !!off; if (off) e.title = off; e.onclick = () => { fn(); draw(); }; btns.append(e); };
+            if (screen && !(st && st.by_hand)) {
+                if (waiting) b('Undo', 'btn-undo', () => { act = ''; });
+                else if (here) {
+                    if (behind) b('Update', 'btn-primary', () => { act = 'add'; });
+                    b('Uninstall', 'btn-secondary', () => { act = 'remove'; });
+                } else b('Install', 'btn-primary', () => { act = 'add'; }, st && st.helixscreen ? '' : 'HelixScreen isn\'t on this printer');
+            }
+            row.append(btns);
+            list.append(row);
+            if (screen && st && st.other && !st.by_hand) {
+                const n = document.createElement('small');
+                n.textContent = `HelixScreen is connected to ${st.other_is_printers ? 'the Pushraker installed on the printer' : 'a standalone Pushraker'}. Install connects it to this one instead.`;
+                list.append(n);
+            }
+        };
+        draw();
+        const rm = document.createElement('div');
+        rm.className = 'px-gear-rm';
+        let gone = false;
+        const rmDraw = () => {
+            rm.innerHTML = gone ? 'Removed when you save · <a role="button" tabindex="0">Undo</a>' : `<a role="button" tabindex="0">Remove ${esc(x.name)}</a>`;
+            rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); };
+        };
+        rmDraw();
+        box.append(list, rm);
+        let other = null, wantOther = false;
+        if (!x.third_party && !x.custom) {
+            other = document.createElement('a');
+            other.role = 'button';
+            other.textContent = 'Install another version';
+            other.onclick = () => { wantOther = true; document.getElementById('pr-danger-no').click(); };
+        }
+        const ok = await confirmDanger(`${x.name}${x.version ? ' ' + x.version : ''}`, '', 'Done', box, true, other);
+        if (wantOther) { await pxVersionsP(x, false); return; }
+        if (!ok) return;
+        if (gone) { queue({ needed: !!x.needed, kind: 'plugin', action: 'remove', id: x.id, name: x.name }); pxRender(pxLast); return; }
+        if (was) unqueue(was);
+        if (act) queue({ kind: 'screen', action: act, name: 'HelixScreen', id: 'helixscreen@screen' });
+        pxRender(pxLast);
     }
     // Check for updates: now, every plugin (nothing to save)
     el('px-check').onclick = async () => {
@@ -4132,7 +4211,7 @@
             const item = (text, fn, cls) => { const i = document.createElement('div'); i.className = 'mn-i' + (cls ? ' ' + cls : ''); i.textContent = text; i.onclick = ev => { ev.stopPropagation(); stClose(); fn(); }; menu.append(i); };
             item(`Add to all ${m} notifications`, () => { pg.keys.forEach(k => { const ids = pg.to(k); if (!ids.includes(d.id)) pg.setTo(k, ids.concat(d.id)); }); afterBulk(); });
             item(`Remove from all ${m}`, () => { pg.keys.forEach(k => pg.setTo(k, pg.to(k).filter(x => x !== d.id))); afterBulk(); });
-            if (pg.live) item('Choose…', () => showTab('stock'), 'mn-sel');
+            if (pg.live) item('Choose…', () => showTab(pg.sys ? 'backup' : 'stock'), 'mn-sel');
             dd.append(menu);
             stOpen = menu;
         };
@@ -4203,6 +4282,22 @@
             chanCell(tr.children[2], pg, d, label);
             t.tBodies[0].append(tr);
         });
+        // The system notifications (Pushraker's errors and its updates):
+        // no printer's, so a line of their own, set apart
+        const sysKeys = UNIVERSAL_ROWS.filter(r => state.rows[r] && rowTr(r));
+        if (sysKeys.length) {
+            const sys = { live: true, sys: true, name: 'System notifications', keys: sysKeys,
+                to: k => toOf(k), setTo: (k, ids) => setTo(k, ids),
+                chan: state.system_channels || (state.system_channels = {}) };
+            const gap = document.createElement('tr');
+            gap.className = 'dp-gap';
+            gap.innerHTML = '<td colspan="3"><div></div></td>';
+            const tr = document.createElement('tr');
+            tr.innerHTML = '<td>System notifications</td><td class="c"></td><td></td>';
+            countMenu(tr.children[1], sys, d);
+            chanCell(tr.children[2], sys, d, label);
+            t.tBodies[0].append(gap, tr);
+        }
         wireTips(t);
     }
     // Used by some notification on some printer
@@ -4402,7 +4497,7 @@
     function remoteChanged() {
         const h = el('nt-remote-host').value.trim();
         el('nt-remote-warn').style.display = h && isLanOnly('http://' + (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h)) ? '' : 'none';
-        document.querySelectorAll('.bt-pre').forEach(x => { x.textContent = remoteRoot(); });
+        document.querySelectorAll('.bt-pre').forEach(x => { x.textContent = remoteRoot() + '…'; });
     }
     function btControls(b, id, fault, slot) {
         const custom = b.kind === 'custom';
@@ -4414,7 +4509,7 @@
         let addr = '';
         if (appUi) addr = '<div class="bt-fixed">Opens the app</div>';
         else if (bridgeCam) addr = `<a class="bt-fixed" href="https://github.com/noon92/pushraker/blob/main/docs/printers/bambu-lab.md#camera-bridge" target="_blank" rel="noopener">Pushraker camera bridge</a>${btMeta.bridge && !btMeta.bridge_url ? '<div class="bt-fixed bt-warn">Needs Pushraker\'s address (Pushraker › General)</div>' : ''}`;
-        else if (b.kind === 'ui' || b.kind === 'camera') addr = `<div class="bt-pre">${esc(remoteRoot())}</div><input class="nt-input" id="${id}-path" placeholder="${b.kind === 'camera' ? 'The printer has no camera' : '/'}" aria-label="Rest of the address" value="${esc(b.path || '')}" spellcheck="false" autocomplete="off">`;
+        else if (b.kind === 'ui' || b.kind === 'camera') addr = `<div class="bt-pre">${esc(remoteRoot())}…</div><input class="nt-input" id="${id}-path" placeholder="${b.kind === 'camera' ? 'The printer has no camera' : '/'}" aria-label="Rest of the address" value="${esc(b.path || '')}" spellcheck="false" autocomplete="off">`;
         return `<div class="bt-ctl">
             <select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b.kind, slot)}</select>
             ${addr}
@@ -5212,7 +5307,13 @@
         el('ab-ver').textContent = data.meta.version || '';
         hiData = null;
         if (document.querySelector('.tb-tab.on[data-tab="history"]')) hiLoad();
-        if (el('me-head')) el('me-head').textContent = data.name || 'Printer';
+        if (el('me-head')) {
+            el('me-head').textContent = data.name || 'Printer';
+            // On the printer: connected by definition. Green, or yellow
+            // with its notifications off, as standalone's printers
+            el('me-head').classList.add('tb-pstat');
+            pstat(el('me-head'), { connected: true, enabled: !!data.enabled });
+        }
         el('nt-enabled').checked = data.enabled;
         if (flashEnable) {
             flashEnable = false;
@@ -5505,6 +5606,7 @@
             enabled,
             destinations: live.map(destPayload),
             dest_channels: Object.assign({}, chan),
+            system_channels: Object.assign({}, state.system_channels || {}),
             ...(el('nt-addr-field').style.display !== 'none' ? { _address: el('nt-addr').value.trim() } : {}),
             ...(el('nt-hn-field').style.display !== 'none' ? { _harness: el('nt-hn').value } : {}),
             name: el('nt-name').value.trim() || state.meta.default_name || 'Printer',
@@ -6345,11 +6447,12 @@
     // Standalone with several printers: all of them, or one
     function choosePrinters() {
         const list = window.PUSHRAKER_PRINTERS || [];
-        if (list.length < 2) return Promise.resolve('');
+        if (list.length < 1) return Promise.resolve('-');
         return new Promise(resolve => {
             const sel = el('dg-printer'), box = el('dg-modal');
             sel.innerHTML = '';
             sel.add(new Option('All printers', ''));
+            sel.add(new Option('Pushraker only (no printer)', '-'));
             list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)))
                 .forEach(p => sel.add(new Option(p.name || p.id, p.id)));
             box.classList.add('open');
@@ -6358,11 +6461,21 @@
             el('dg-cancel').onclick = () => end(null);
         });
     }
+    // Cancel, by the bar: the gathering stopped (standalone: its job; on
+    // the printer: the answer dropped), nothing downloaded
+    let diagStop = null, diagAbort = null;
+    el('ab-cancel').onclick = e => {
+        e.preventDefault();
+        el('ab-cancel').style.display = 'none';
+        if (diagStop) diagStop();
+        if (diagAbort) diagAbort();
+    };
     async function diagAll(show, only) {
         const r = await fetch('/api/diagnostics', { method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(only ? { printer: only } : {}) });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const jid = (await r.json()).job;
+        diagStop = () => fetch(`/api/jobs/${jid}`, { method: 'DELETE', credentials: 'same-origin' });
         for (;;) {
             await new Promise(res => setTimeout(res, 700));
             const jr = await fetch(`/api/jobs/${jid}`, { credentials: 'same-origin' });
@@ -6403,7 +6516,8 @@
         const poll = setInterval(async () => {
             try { const r = await api('/server/pushraker/diagnostics', 'POST', { action: 'progress' }); show(r.percent || 0, r.stage); } catch (e) { /* the download itself reports */ }
         }, 700);
-        const stop = () => { clearInterval(poll); bar.style.display = 'none'; };
+        const stop = () => { clearInterval(poll); bar.style.display = 'none'; el('ab-cancel').style.display = 'none'; diagStop = diagAbort = null; };
+        el('ab-cancel').style.display = '';
         try {
             let d, blob;
             if (window.PUSHRAKER_PRINTER) {
@@ -6413,7 +6527,9 @@
                 blob = all.blob;
                 d = { name: all.name, size: blob.size };
             } else {
-                d = await api('/server/pushraker/diagnostics', 'POST', {});
+                // Cancel: the answer isn't waited for any longer
+                d = await Promise.race([api('/server/pushraker/diagnostics', 'POST', {}),
+                    new Promise((res, rej) => { diagAbort = () => rej(new Error('Cancelled')); })]);
                 clearInterval(poll);
                 ready();
                 stop();
@@ -6431,7 +6547,7 @@
             try { if (navigator.canShare && navigator.canShare({ files: [abFile] })) el('ab-share').style.display = ''; } catch (e) { /* no sharing here */ }
         } catch (e) {
             stop();
-            el('ab-status').textContent = '⚠️ ' + e.message;
+            el('ab-status').textContent = e.message === 'Cancelled' ? 'Cancelled' : '⚠️ ' + e.message;
         } finally { b.disabled = false; }
     };
     el('ab-share').onclick = async () => {
@@ -7171,13 +7287,37 @@
         if (c.eta_text) rows.push(['ETA', c.eta_text]);
         return `<div class="hi-card">${rows.map(([a, b]) => `<div><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div>`;
     }
+    // What a destination got, as it shows it: Discord's and Gotify's
+    // Markdown (escapes gone, links, bold), Telegram's HTML links; an
+    // email kept from before as its whole page: its text
+    function hiText(type, text) {
+        let t = String(text);
+        if (/^\s*<(!doctype|html)/i.test(t)) {
+            const d = new DOMParser().parseFromString(t, 'text/html');
+            d.querySelectorAll('style, script, title, img').forEach(x => x.remove());
+            t = (d.body ? d.body.innerText || d.body.textContent : '').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
+        }
+        let h = esc(t);
+        const link = (name, url) => `<a href="${url}" target="_blank" rel="noopener">${name}</a>`;
+        if (/discord|gotify/.test(type || '')) {
+            h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, name, url) => link(name, url))
+                .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+                .replace(/\\([\\_*~`|>#\-\[\]().!+])/g, '$1');
+        } else if (/telegram/.test(type || '')) {
+            h = h.replace(/&lt;a href=&quot;(https?:\/\/[^&\s]*(?:&amp;[^&\s]*)*)&quot;&gt;([\s\S]*?)&lt;\/a&gt;/g, (m, url, name) => link(name, url))
+                .replace(/&lt;(\/?)(b|i|u|s|code)&gt;/g, '<$1$2>')
+                .replace(/&amp;(amp|lt|gt|quot);/g, '&$1;');
+        }
+        return h;
+    }
     async function hiView(n, s) {
         const v = el('hi-view');
         v.classList.toggle('dark', !s || s.type !== 'email');
         const links = !s || s.type === 'webhook' ? [] : s.type === 'pushover' ? (n.links || []).slice(0, 1) : (n.links || []);
-        v.innerHTML = `<div class="hi-vt">${esc((s ? s.title : n.title) || '')}</div>`
-            + (s && s.picture ? '<img alt="" id="hi-vimg">' : '')
-            + `<div class="hi-vb">${esc((s ? s.body : n.body) || '')}</div>`
+        // The picture, then the title and the text as the destination shows them
+        v.innerHTML = (s && s.picture ? '<img alt="" id="hi-vimg">' : '')
+            + `<div class="hi-vt">${hiText(s && s.type, (s ? s.title : n.title) || '')}</div>`
+            + `<div class="hi-vb">${hiText(s && s.type, (s ? s.body : n.body) || '')}</div>`
             + hiCard(s && s.card)
             + (links.length ? `<div class="hi-btns">${links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</div>` : '');
         if (s && s.picture) {

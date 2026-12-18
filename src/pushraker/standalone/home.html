@@ -732,7 +732,12 @@ async function upLoad() {
 if (!EMBED) el('hm-up-check').onclick = async () => {
     const st = el('hm-up-status');
     st.classList.remove('bk-red'); st.textContent = 'Checking…';
-    try { upShow(await upCall({action: 'check'}), true); } catch (e) { st.classList.add('bk-red'); st.textContent = String(e.message || e); }
+    try {
+        const d = await upCall({action: 'check'});
+        upShow(d, true);
+        // The plugins and harnesses were checked too
+        if ((d.plugins || []).length) st.append(` Plugin updates: ${d.plugins.join(', ')} (Plugins and harnesses).`);
+    } catch (e) { st.classList.add('bk-red'); st.textContent = String(e.message || e); }
 };
 async function upRun(v) {
     if (!await confirmBox(`Update to ${v}?`, 'Pushraker restarts and is back in about a minute.', 'Update', null, true)) return;

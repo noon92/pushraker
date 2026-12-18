@@ -38,7 +38,13 @@ class SnapmakerU1(Printer):
     # calibration is complete when the state goes back to IDLE (0; PRINTING
     # is 1, seen in the Moonraker log as "machine state: {...}")
     calibrations = {2: "XYZ offset calibration", 3: "Bed levelling",
-                    4: "Flow calibration", 5: "Input shaper calibration"}
+                    4: "Flow calibration", 5: "Input shaper calibration",
+                    8: "Screws tilt adjust", 12: "Park point calibration",
+                    13: "Homing origin calibration",
+                    14: "Motor vibration calibration"}
+    # PRINTING, UPGRADING, AUTO_LOAD, AUTO_UNLOAD, MANUAL_LOAD: no
+    # calibrations (a state Snapmaker adds later is taken for one)
+    msm_other = (1, 6, 9, 10, 11)
     msm_idle = 0
     msm_abnormal = 7
     # action_code values (same file) of the steps that wait for a person:

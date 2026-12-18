@@ -8,9 +8,11 @@ Plugins add support for hardware (MMUs, dryers) or software
 - **Detected** under a plugin's button: Pushraker sees its hardware.
 - **Not detected:** it doesn't. You can install it anyway.
 - Nothing is installed unless you choose it.
-- **Settings** beside an installed plugin (standalone): its printers,
-  each with **Install**, or **Uninstall** (and **Update** when that
-  printer's copy is older); it takes effect at Save & Apply. The button
+- **Settings** beside an installed plugin: its printers (on a printer:
+  that printer), each with **Install**, or **Uninstall** (and **Update**
+  when that printer's copy is older); it takes effect at Save & Apply.
+  A plugin Pushraker offered when you added a printer is on that printer
+  from the start. The button
   glows after the plugin is installed: a new plugin is on no printer
   until you install it on one there. **Remove** is in there too. A
   printer where the plugin's hardware (or HelixScreen) isn't detected says
@@ -126,9 +128,7 @@ newer: which notifications are on, their priority, each destination on
 or off, and a test.
 
 1. Install the plugin.
-2. In the plugin's Settings, **Install** beside the printer
-   (standalone), or in the printer's settings, **General › Add to
-   HelixScreen**.
+2. In the plugin's Settings, **Install** beside the printer.
 3. On the printer: **Settings › Plugins › Pushraker**.
 
 First written by [DIEHARDave ↗](https://projects.die-hard.net).

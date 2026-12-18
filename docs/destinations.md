@@ -210,6 +210,11 @@ Any email account works, through its SMTP server. The recipients are each
 printer's, under its **General › Destinations**: up to 5 addresses,
 separated by commas.
 
+Emails come in two kinds of thread. A print's own: everything from
+Print started to Print complete or cancelled, and Bed cooled. And one
+general thread for each printer: everything else, the system
+notifications and filament dryers included, even during a print.
+
 <img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
 <sub>Not enough filament, by email</sub>
 
