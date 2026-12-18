@@ -261,7 +261,8 @@ To send notifications **into** Pushraker: [Incoming](incoming.md).
 ## Status card
 
 Discord and email also show the printer's state under the text: status,
-temperatures, progress, print time, ETA, layer and file.
+temperatures (the chamber's too, when the print heats it), progress,
+print time, ETA, layer and file.
 
 - On for every notification. Turn it off for one under **Status card** in
   its editor.

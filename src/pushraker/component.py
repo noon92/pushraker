@@ -2653,7 +2653,19 @@ class PushNotifications:
                     # edited one named, to go back to its default
                     out2["templates"] = {
                         k: None for k in (s.get("templates") or {})}
-                return {"notes": await self._save(out2)}
+                notes = await self._save(out2)
+                if "hooks" in keys and (self.settings or {}).get("hooks"):
+                    # The incoming webhooks go with General (saving keeps
+                    # them otherwise: their keys never pass through a form)
+                    gone = dict(self.settings or {}, hooks=[])
+                    try:
+                        self.store.save(gone)
+                    except (OSError, cfgmod.SecretsNotRestored) as e:
+                        raise self.server.error(
+                            f"Could not remove the incoming webhooks: {e}",
+                            500)
+                    self.settings = gone
+                return {"notes": notes}
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
         if how == "restore":
@@ -3396,6 +3408,13 @@ class PushNotifications:
         """The no-warranty notice shown on first launch: whether it was
         agreed to (GET), and agreeing to it (POST), kept on this machine."""
         if web_request.get_action() == "POST" and \
+                web_request.get_args().get("reset"):
+            # Reset: asked again, as on a new install
+            try:
+                os.remove(self._agree_path)
+            except OSError:
+                pass
+        elif web_request.get_action() == "POST" and \
                 not os.path.exists(self._agree_path):
             os.makedirs(os.path.dirname(self._agree_path), exist_ok=True)
             with open(self._agree_path, "w", encoding="utf-8") as f:
@@ -5435,6 +5454,9 @@ class PushNotifications:
                 ext_id = str(args.get("id") or "")
                 if self._on_printer and self._busy():
                     raise RuntimeError("Not while printing")
+                if action == "ready":
+                    # Asked before a download is announced
+                    return {"ready": True}
                 if action == "install":
                     await low(reg.install, ext_id, log)
                 elif action == "check":
@@ -6552,6 +6574,13 @@ class PushNotifications:
                 if h.get("temperature") is not None:
                     card[key] = (float(h["temperature"]),
                                  float(h.get("target") or 0.))
+            # The chamber, when this print heats it (a target is set)
+            try:
+                ch_target, ch_temp, _ = self._chamber_now()
+                if ch_target > 0 and ch_temp is not None:
+                    card["chamber"] = (float(ch_temp), float(ch_target))
+            except Exception:
+                pass
             filename = self._job_filename or str(ps.get("filename") or "")
             if not filename:
                 return card

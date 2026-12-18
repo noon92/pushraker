@@ -15,7 +15,7 @@ you pick.
 | MFG error page | The maker's page for the fault's code, or its list of codes. Only for printers that have one (Snapmaker U1, Bambu Lab) |
 | Spoolman | Your Spoolman. Only when the printer's Moonraker has Spoolman set up |
 | MMU | The printer's MMU's web panel (BMCU, multiACE). Only on a printer with one, and its plugin installed. Pushraker finds where the panel answers when Klipper starts |
-| Automatic | Button 3's default: the MMU's panel, else Spoolman, else none. Each printer by its own hardware |
+| Automatic | By the button's place. Button 1: Web UI. Button 2: Live Camera. Button 3 (its default): the MMU's panel, else Spoolman, else none. Fault: MFG error page |
 | Custom URL | Any address, with the button text you choose |
 
 **Fault:** only on errors, warnings and shutdowns. It comes after your

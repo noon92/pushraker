@@ -200,7 +200,7 @@ Then **Download**, **Send by push** or **Send by email**.
 public ntfy.sh server is in it.
 
 **Restore / Import…** opens a backup and asks which printer each one goes
-onto. The restore happens at once, after a 5-second countdown.
+onto. The restore happens at once, after a 4-second countdown.
 
 - Tokens and passwords stay as they are.
 - A backup from another printer model gets a warning.
@@ -210,15 +210,16 @@ onto. The restore happens at once, after a 5-second countdown.
 ## Reset
 
 **Reset…** puts back what you tick to how Pushraker came. **Everything**
-ticks every part. The reset happens at once, after a 5-second countdown.
+ticks every part. The reset happens at once, after a 4-second countdown.
 
 - **Pushraker**: General (notification history, debug logging, update
-  checks, Pushraker's own notifications; standalone: its address, port
-  and password too), Tailscale, every destination, plugins and harnesses
+  checks, system notifications, the no-warranty notice, which is asked
+  again; standalone: its address, port and password too), Tailscale, every destination, plugins and harnesses
   (every plugin uninstalled, harnesses back to Pushraker's releases).
   Standalone: **Remove all printers**, with the macros Pushraker added
   to them.
-- **Printers**: each printer's General, Buttons/links, Stock
+- **Printers**: each printer's General (its incoming webhooks and
+  remote access IP or hostname with it), Buttons/links, Stock
   notifications, Custom notifications, its notification history, and the
   macros Pushraker added.
   With more than one printer that's a grid: tick a cell, a printer's

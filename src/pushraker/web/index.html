@@ -317,6 +317,8 @@
     .nt-secret { display: flex; gap: 6px; }
     .nt-secret .btn { min-height: 0; padding: 0 12px; }
     .nt-table-wrap { overflow-x: auto; margin-bottom: 12px; }
+    /* Two rows: their Send to list opens over the page, not inside a scrolling box */
+    .nt-table-wrap.nt-pwrap { overflow: visible; }
     .nt-table { width: 100%; border-collapse: separate; border-spacing: 0 4px; min-width: 460px; }
     .nt-table th { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; text-align: left; padding: 0 10px 2px; }
     .nt-table th.nt-c, .nt-table td.nt-c, .nt-table th.nt-ch { text-align: center; width: 64px; white-space: nowrap; }
@@ -842,7 +844,13 @@
             </div>
             <div class="nt-field" id="nt-remote-field" style="grid-column: 1 / -1">
                 <label for="nt-remote-host">Remote access IP or hostname <button type="button" class="nt-i pr-info" data-info="What the notifications' Web UI and Live Camera buttons open: http://this, then each button's own port and path (Buttons/links). The local address works only on the printer's network; a Tailscale name works anywhere." aria-label="About">?</button><a class="nt-guide" href="#" id="nt-remote-ts" style="display:none">Tailscale settings</a><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md#away-from-home" target="_blank" rel="noopener">Guide</a></label>
-                <input class="nt-input" id="nt-remote-host" autocomplete="off" spellcheck="false" aria-label="Remote access IP or hostname">
+                <div class="nt-fill-wrap" id="rh-fill-wrap">
+                    <div class="nt-inline">
+                        <input class="nt-input" id="nt-remote-host" autocomplete="off" spellcheck="false" aria-label="Remote access IP or hostname">
+                        <button type="button" class="btn btn-secondary" id="rh-fill" aria-haspopup="true" aria-expanded="false">Fill in ▾</button>
+                    </div>
+                    <div class="nt-fill-menu" id="rh-fill-menu" role="menu"></div>
+                </div>
                 <div class="nt-public" id="nt-remote-warn" style="display:none">This is a local address: the buttons work only on the printer's network.</div>
             </div>
             <div class="nt-field" id="nt-ui-field" style="grid-column: 1 / -1; display:none">
@@ -1119,7 +1127,7 @@
             </div>
             <div class="nt-field">
                 <label for="nt-email-from">From</label>
-                <input class="nt-input" id="nt-email-from" placeholder="printer@example.com" autocomplete="off" spellcheck="false">
+                <input class="nt-input" id="nt-email-from" type="email" name="email" placeholder="printer@example.com" autocomplete="email" spellcheck="false">
             </div>
             <div class="nt-field">
                 <label for="nt-email-to">To</label>
@@ -1184,6 +1192,7 @@
         <div class="hi-top">
             <span class="hi-size" id="hi-size"></span>
             <button type="button" class="btn btn-secondary" id="hi-clear">Clear history</button>
+            <button type="button" class="btn btn-secondary" id="hi-refresh" style="margin-left:auto">Refresh</button>
         </div>
         <div class="hi-grid" id="hi-grid"></div>
         <div class="hi-pages" id="hi-pages"></div>
@@ -1213,8 +1222,8 @@
         </div>
         <div class="hi-off" id="hi-off" style="display:none">Pushraker's log still records when each notification was sent and to where, not what it said.</div>
         <div id="nt-pnotes">
-        <div class="nt-section" style="margin-top:24px">Pushraker notifications <button type="button" class="nt-i pr-info" data-info="Pushraker's own notifications: its errors and its updates. The same for every printer." aria-label="About">?</button></div>
-        <div class="nt-table-wrap">
+        <div class="nt-section" style="margin-top:24px">System notifications <button type="button" class="nt-i pr-info" data-info="Pushraker's own notifications: its errors and its updates. The same for every printer." aria-label="About">?</button></div>
+        <div class="nt-table-wrap nt-pwrap">
             <table class="nt-table">
                 <thead>
                     <tr><th>Notification</th><th class="nt-data"></th><th class="nt-c nt-col-push nt-st-h">Send to</th></tr>
@@ -1243,7 +1252,7 @@
     <div class="tb-panel" data-panel="about" role="tabpanel">
         <div class="nt-section">About</div>
         <p class="ab-p"><b>Pushraker</b> <span id="ab-ver"></span> · <a href="https://github.com/noon92/pushraker" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">Guide</a><br><span id="ab-res"></span> · <a href="https://ko-fi.com/noon_" target="_blank" rel="noopener">Support this project on Ko-Fi</a></p>
-        <div class="nt-section" style="margin-top:24px">Updates<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#updates" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section" id="up-sec" style="margin-top:24px">Updates<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#updates" target="_blank" rel="noopener">Guide</a></div>
         <div class="bk-row up-row"><button type="button" class="btn btn-secondary" id="up-check" hidden>Check for updates</button><button type="button" class="btn btn-secondary" id="up-go" hidden></button><span class="bk-status" id="up-status"></span><progress id="up-bar" max="100" value="0" hidden></progress></div>
         <p class="ab-p" id="up-text" hidden></p>
         <pre class="up-cmd" id="up-cmd" hidden></pre>
@@ -1723,7 +1732,7 @@
     // setting (pushraker.conf; standalone: standalone.json). 0: none
     function countdown() {
         const v = window.PUSHRAKER_COUNTDOWN ?? (state && state.countdown);
-        return Number.isInteger(v) && v >= 0 ? Math.min(v, 60) : 5;
+        return Number.isInteger(v) && v >= 0 ? Math.min(v, 60) : 4;
     }
     function confirmModal(title, text, yesLabel, noLabel) {
         return new Promise(resolve => {
@@ -1757,6 +1766,8 @@
             try {
                 if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
                 else if (q.kind === 'plugin') {
+                    // Refused (a print is running) before anything is said to download
+                    if (q.action !== 'remove') await call('/server/pushraker/extensions', { action: 'ready' });
                     if (q.action === 'install') say(`Downloading the ${q.name} plugin${q.size || ''}…`);
                     if (q.action === 'update') say(`Updating the ${q.name} ${q.harness ? 'harness' : 'plugin'}…`);
                     const body = q.action === 'repo' ? { action: 'repo', url: q.id }
@@ -2193,6 +2204,11 @@
         const t = el('up-text'), st = el('up-status');
         st.classList.remove('bk-red');
         el('up-check').hidden = !d.checkable;
+        // Where the firmware brings Pushraker, it checks nothing: no Updates at all
+        const none = !d.checkable && !d.auto_offered;
+        el('up-sec').hidden = none;
+        el('up-sec').nextElementSibling.hidden = none;
+        if (none) { el('up-text').hidden = true; el('up-auto-wrap').hidden = true; return; }
         el('up-go').hidden = true;
         el('up-cmd').hidden = true;
         if (!d.checkable) { t.textContent = UP_TEXT[d.method] || ''; t.hidden = !t.textContent; st.textContent = ''; return; }
@@ -2264,6 +2280,11 @@
     // printers, standalone) on a tab that isn't the printer's own
     let titleName = '';
     // A printer's line in the menu: green, yellow, red
+    // A click on an accordion head's chevron (its right end), not its name
+    function onChevron(head, e) {
+        const r = head.getBoundingClientRect();
+        return e.clientX >= r.right - 36;
+    }
     function pstat(head, p) {
         const mute = p.connected !== false && p.enabled === false;
         head.classList.toggle('off', p.connected === false);
@@ -2430,9 +2451,11 @@
             head.onclick = e => {
                 e.preventDefault();
                 if (p.id !== window.PUSHRAKER_PRINTER) { switchPrinter(p.id, 'general'); return; }
-                const open = !acc.classList.contains('open');
-                acc.classList.toggle('open', open);
-                if (open) showTab('general');
+                // Its name: its General tab (opened if folded); only the
+                // chevron folds and unfolds it
+                if (onChevron(head, e)) { acc.classList.toggle('open'); return; }
+                acc.classList.add('open');
+                showTab('general');
             };
             acc.append(head);
             saAccs[p.id] = acc;
@@ -4059,12 +4082,13 @@
     const CHANNEL_OPTIONAL = ['telegram', 'discord_dm'];
     function pageOf(pid) {
         if (!pid || pid === window.PUSHRAKER_PRINTER) {
-            return { live: true, name: state.name || el('nt-name').value, keys: shownKeys(),
+            // The printer's own: not the system notifications (Pushraker › General)
+            return { live: true, name: state.name || el('nt-name').value, keys: shownKeys().filter(k => !UNIVERSAL_ROWS.includes(k)),
                 to: k => toOf(k), setTo: (k, ids) => setTo(k, ids), chan };
         }
         const c = ctxs[pid] ? ctxs[pid].page : others[pid] && others[pid].page;
         if (!c) return null;     // not loaded (yet): others[pid] says why
-        const keys = Object.keys(c.rows || {}).concat((c.custom || []).map((x, i) => 'c:' + i));
+        const keys = Object.keys(c.rows || {}).filter(k => !UNIVERSAL_ROWS.includes(k)).concat((c.custom || []).map((x, i) => 'c:' + i));
         const get = k => k.startsWith('c:') ? c.custom[Number(k.slice(2))] : c.rows[k];
         return { live: false, name: printerName(pid), keys,
             to: k => get(k).to || [],
@@ -4332,26 +4356,34 @@
         const app = (btMeta.app_urls || []).find(a => a.url === url);
         return app ? (app.button || 'App') : 'Web UI';
     }
-    function btOptions(cur) {
+    function btOptions(cur, slot) {
         const app = (btMeta.app_urls || []).find(a => a.default);
         const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', btMeta.klipper === false ? 'Live Camera (bridge)' : 'Live Camera']];
         if (btMeta.error_page || cur === 'error') o.push(['error', 'MFG error page']);
         if (btMeta.spoolman || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
         if (btMeta.mmu_ui || cur === 'mmu') o.push(['mmu', btMeta.mmu_ui ? `MMU (${btMeta.mmu_ui})` : 'MMU']);
-        o.push(['auto', `Automatic (${btAutoName() || 'none here'})`]);
+        o.push(['auto', `Automatic (${btAutoName(slot) || 'none here'})`]);
         o.push(['custom', 'Custom URL']);
         return o.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     }
     // Automatic: this printer's MMU's panel, else Spoolman, else nothing
-    function btAutoName() { return btMeta.mmu_ui || (btMeta.spoolman ? 'Spoolman' : ''); }
-    function btTitle(b) {
-        if (b.kind === 'auto') return btAutoName();
+    // Automatic, by the button's place: the first the Web UI (or the
+    // maker's app), the second the Live Camera, the third this printer's
+    // MMU's panel, else Spoolman; the fault button the MFG error page
+    function btAutoName(slot) {
+        if (slot === 0) return btUiName();
+        if (slot === 1) return 'Live Camera';
+        if (slot === 'fault') return btMeta.error_page ? 'Error page' : '';
+        return btMeta.mmu_ui || (btMeta.spoolman ? 'Spoolman' : '');
+    }
+    function btTitle(b, slot) {
+        if (b.kind === 'auto') return btAutoName(slot);
         return { none: '', ui: btUiName(), camera: 'Live Camera', error: 'Error page', spoolman: 'Spoolman', mmu: btMeta.mmu_ui || 'MMU' }[b.kind] ?? (b.name || 'Custom');
     }
     function btChips() {
-        const chip = (b, cls) => `<div class="bt-chip${b.kind === 'none' ? ' bt-none' : ''}${cls || ''}">${esc(btTitle(b)) || '&nbsp;'}</div>`;
-        el('bt-chips').innerHTML = bt.slots.map(b => chip(b)).join('') + '<div class="bt-vr"></div>'
-            + (bt.fault.kind === 'none' ? '<div></div>' : chip(bt.fault, ' bt-fault'));
+        const chip = (b, cls, slot) => `<div class="bt-chip${b.kind === 'none' ? ' bt-none' : ''}${cls || ''}">${esc(btTitle(b, slot)) || '&nbsp;'}</div>`;
+        el('bt-chips').innerHTML = bt.slots.map((b, i) => chip(b, '', i)).join('') + '<div class="bt-vr"></div>'
+            + (bt.fault.kind === 'none' ? '<div></div>' : chip(bt.fault, ' bt-fault', 'fault'));
         // A destination that sends only the first button
         let push1 = false;
         try { push1 = onTypes().has('pushover'); } catch (e) { /* not loaded yet */ }
@@ -4372,7 +4404,7 @@
         el('nt-remote-warn').style.display = h && isLanOnly('http://' + (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h)) ? '' : 'none';
         document.querySelectorAll('.bt-pre').forEach(x => { x.textContent = remoteRoot(); });
     }
-    function btControls(b, id, fault) {
+    function btControls(b, id, fault, slot) {
         const custom = b.kind === 'custom';
         // Web UI and Live Camera: the remote access IP or hostname, then
         // the button's own port and path. Fixed where they aren't the
@@ -4384,16 +4416,16 @@
         else if (bridgeCam) addr = `<a class="bt-fixed" href="https://github.com/noon92/pushraker/blob/main/docs/printers/bambu-lab.md#camera-bridge" target="_blank" rel="noopener">Pushraker camera bridge</a>${btMeta.bridge && !btMeta.bridge_url ? '<div class="bt-fixed bt-warn">Needs Pushraker\'s address (Pushraker › General)</div>' : ''}`;
         else if (b.kind === 'ui' || b.kind === 'camera') addr = `<div class="bt-pre">${esc(remoteRoot())}</div><input class="nt-input" id="${id}-path" placeholder="${b.kind === 'camera' ? 'The printer has no camera' : '/'}" aria-label="Rest of the address" value="${esc(b.path || '')}" spellcheck="false" autocomplete="off">`;
         return `<div class="bt-ctl">
-            <select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b.kind)}</select>
+            <select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b.kind, slot)}</select>
             ${addr}
             ${custom ? `<input class="nt-input" id="${id}-name" maxlength="24" placeholder="Button text" aria-label="Button text" value="${esc(b.name || '')}" spellcheck="false">
             <input class="nt-input" id="${id}-url" placeholder="http://192.168.1.20:7912/" aria-label="Address" value="${esc(b.url || '')}" spellcheck="false" autocomplete="off">` : ''}
         </div>`;
     }
     function btRender() {
-        el('bt-set').innerHTML = bt.slots.map((b, i) => `<div class="bt-col"><div class="bt-lab">Button ${i + 1}</div>${btControls(b, 'bt-s' + i, false)}</div>`).join('')
+        el('bt-set').innerHTML = bt.slots.map((b, i) => `<div class="bt-col"><div class="bt-lab">Button ${i + 1}</div>${btControls(b, 'bt-s' + i, false, i)}</div>`).join('')
             + '<div class="bt-vr"></div>'
-            + `<div class="bt-col bt-f"><div class="bt-lab">Fault <button type="button" class="nt-i pr-info" data-info="Only on errors, warnings and shutdowns: the next button after yours, or in place of button 3 when all three are in use." aria-label="About">?</button></div>${btControls(bt.fault, 'bt-f', true)}</div>`;
+            + `<div class="bt-col bt-f"><div class="bt-lab">Fault <button type="button" class="nt-i pr-info" data-info="Only on errors, warnings and shutdowns: the next button after yours, or in place of button 3 when all three are in use." aria-label="About">?</button></div>${btControls(bt.fault, 'bt-f', true, 'fault')}</div>`;
         btChips();
     }
     function btRead() {
@@ -4649,8 +4681,42 @@
         const first = menu.querySelector('button');
         if (first) first.focus();
     }
+    // Remote access IP or hostname: Fill in lists the printer's own
+    // addresses (the IP alone; a local one still gets its warning)
+    function rhClose() {
+        el('rh-fill-menu').classList.remove('open');
+        el('rh-fill').setAttribute('aria-expanded', 'false');
+    }
+    async function rhOpen() {
+        const menu = el('rh-fill-menu');
+        const seen = new Set(), hosts = [];
+        for (const c of await fillOptions()) {
+            let h = '';
+            try { h = new URL(c.url).hostname; } catch (e) { continue; }
+            if (!h || seen.has(h)) continue;
+            seen.add(h);
+            // Its label (the interface, "This browser's address"), without the port and path
+            hosts.push({ host: h, label: String(c.html).split(':')[0].replace(/<[^>]*>/g, '').replace(/\s*\(port \d+\)/, '') });
+        }
+        menu.innerHTML = hosts.map((x, i) => `<button type="button" role="menuitem" data-i="${i}">${esc(x.label)}: <code>${esc(x.host)}</code></button>`).join('')
+            || '<button type="button" role="menuitem" disabled>No address found</button>';
+        menu.querySelectorAll('button[data-i]').forEach(b => b.onclick = () => {
+            el('nt-remote-host').value = hosts[+b.dataset.i].host;
+            rhClose();
+            remoteChanged();
+            markDirty();
+        });
+        menu.classList.add('open');
+        el('rh-fill').setAttribute('aria-expanded', 'true');
+        const first = menu.querySelector('button');
+        if (first) first.focus();
+    }
+    el('rh-fill').onclick = e => {
+        e.stopPropagation();
+        if (el('rh-fill-menu').classList.contains('open')) rhClose(); else rhOpen();
+    };
     document.addEventListener('click', e => {
-        if (!e.target.closest('.nt-fill-wrap')) closeFill();
+        if (!e.target.closest('.nt-fill-wrap')) { closeFill(); rhClose(); }
     });
     document.addEventListener('keydown', e => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
@@ -4832,6 +4898,8 @@
                 if (!has('email_host')) return 'Enter the SMTP server.';
                 if (has('email_username') && !t.email_password && !d.has_email_password) return 'Enter the email password.';
                 if (!has('email_from')) return 'Enter the From address.';
+                // To: the destination's own, or this printer's
+                if (!has('email_to') && !String((typeof chan === 'object' && chan && chan[d.id]) || '').trim()) return 'Enter who it goes to (To).';
                 return '';
             case 'webhook': return t.webhook_url || d.has_webhook_url ? '' : 'Enter the webhook URL.';
         }
@@ -5035,6 +5103,8 @@
         destIdsUsed.add(d.id);
         d.name = uniqueName(defaultDestName(''), d.id);
         dests.push(d);
+        // A new destination gets the system notifications from the start
+        UNIVERSAL_ROWS.forEach(r => { if (state.rows[r] && rowTr(r) && !toOf(r).includes(d.id)) setTo(r, toOf(r).concat(d.id)); });
         curId = d.id;
         loadDest(d);
         showTab('dest');
@@ -5048,7 +5118,12 @@
     el('ds-add-first').onclick = addDest;
     // (Standalone builds its own Pushraker accordion)
     if (el('pk-head')) el('pk-head').onclick = e => { e.preventDefault(); el('pk-acc').classList.toggle('open'); };
-    if (el('me-head')) el('me-head').onclick = e => { e.preventDefault(); el('me-acc').classList.toggle('open'); };
+    if (el('me-head')) el('me-head').onclick = e => {
+        e.preventDefault();
+        if (onChevron(el('me-head'), e)) { el('me-acc').classList.toggle('open'); return; }
+        el('me-acc').classList.add('open');
+        showTab('general');
+    };
     el('ds-head').onclick = e => {
         e.preventDefault();
         if (!dests.length) { loadDest(null); showTab('dest'); return; }
@@ -5752,7 +5827,9 @@
             el('ab-debug').checked = dbgSaved;
         } catch (e) { /* older: the box does nothing */ }
     })();
-    if (!window.PUSHRAKER_EMBED) agreeGate(() => api('/server/pushraker/agree'), () => api('/server/pushraker/agree', 'POST', {}));
+    // Standalone: one notice for the whole install (its own, not each printer's)
+    const agreeSa = body => fetch('/api/agree', body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' } : { credentials: 'same-origin' }).then(r => r.json());
+    if (!window.PUSHRAKER_EMBED) agreeGate(() => window.PUSHRAKER_PRINTER ? agreeSa() : api('/server/pushraker/agree'), () => window.PUSHRAKER_PRINTER ? agreeSa(true) : api('/server/pushraker/agree', 'POST', {}));
 
     async function switchPrinter(id, toTab) {
         if (id === window.PUSHRAKER_PRINTER) { if (toTab) showTab(toTab); return; }
@@ -5951,7 +6028,6 @@
                     await new Promise(res => setTimeout(res, 1500));   // reconnecting
                 }
                 const data = await apiAt(job.id, '/server/pushraker/config', 'POST', body);
-                say('Settings saved and applied.');
                 // Renamed: the tab list says so at once
                 const pn = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === job.id);
                 if (pn && data.name) {
@@ -5961,10 +6037,13 @@
                 (data.notes || []).forEach(say);
                 if (job.id === me) render(data);
                 else { delete ctxs[job.id]; delete others[job.id]; }
+                // Last, after everything this printer had to do
+                let left = true;
                 if (job.queued.length) {
-                    const left = await runQueued(say, job.id, job.queued);
+                    left = await runQueued(say, job.id, job.queued);
                     ok = ok && left;
                 }
+                say(left ? 'Settings saved and applied.' : 'Settings saved and applied, except the above.');
                 if (job.id === me) queued = [];
             } catch (e) {
                 ok = false;
@@ -5986,8 +6065,8 @@
             try {
                 await api('/server/pushraker/universal', 'POST', uniPayload());
                 savedUni = JSON.stringify(uniPayload());
-                lines.push('Pushraker notifications: saved for every printer.');
-            } catch (e) { ok = false; lines.push(`!! Pushraker notifications: ${e.message}`); }
+                lines.push('System notifications: saved.');
+            } catch (e) { ok = false; lines.push(`!! System notifications: ${e.message}`); }
         }
         if (hk) {
             try {
@@ -6607,6 +6686,10 @@
                     await rsCall('/api/address', 'POST', { address: '' });
                     if (rsInfo.password) await rsCall('/api/password', 'POST', { password: '' });
                 }
+                // The no-warranty notice: asked again, as on a new install
+                if (BK_SA) await rsCall('/api/agree', 'POST', { reset: true });
+                else await api('/server/pushraker/agree', 'POST', { reset: true });
+                go.reload = true;
                 lines.push('✓ Pushraker: general settings reset' + (BK_SA && rsInfo.password ? ', password removed' : ''));
             } catch (e) { lines.push('⚠️ Pushraker\'s general settings: not all reset: ' + e.message); }
         }
@@ -7036,7 +7119,9 @@
         el('hi-size').textContent = !n ? '' : `${n} notification${n === 1 ? '' : 's'}, ${hiMB(hiData.size)}`;
         el('hi-clear').style.display = n ? '' : 'none';
     }
+    el('hi-refresh').onclick = async () => { el('hi-refresh').disabled = true; await hiLoad(); el('hi-refresh').disabled = false; };
     async function hiLoad() {
+        if (!hiData) el('hi-grid').innerHTML = '<div class="hi-empty pr-loading"></div>';
         try { hiData = await api('/server/pushraker/history'); }
         catch (e) { el('hi-grid').innerHTML = `<div class="hi-empty">Couldn't load the history: ${esc(e.message)}</div>`; return; }
         hkShow(hiData);
