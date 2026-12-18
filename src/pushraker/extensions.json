@@ -351,9 +351,10 @@
   {
    "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
    "docs": "plugins.md#bmcu-klipper",
+   "experimental": true,
    "files": {
-    "__init__.py": "2fb2ffc51282a714bf7782eb760a37a1e1de4c8c0a15f2f0ea09b0c67107dd38",
-    "plugin.json": "d06dca9daacf3f276365cda3ebd699d8414ce36568338588be8de724b2525167"
+    "__init__.py": "6bb26ad48a181c19ba300b785005f6aa134c519a4dc63de15bd441744bbddfe7",
+    "plugin.json": "3a9de878fc5e904aede5d989f66acfb72f5094dfad7dd5a94052f4d8978af77f"
    },
    "id": "bmcu",
    "kind": "plugin",
@@ -364,10 +365,10 @@
    },
    "name": "BMCU-Klipper",
    "rows": [],
-   "size": 14120,
+   "size": 15191,
    "type": "hardware",
    "url": "https://github.com/jarczakpawel/BMCU-Klipper",
-   "version": "1.2.1"
+   "version": "1.2.2"
   },
   {
    "description": "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high.",
