@@ -661,6 +661,9 @@ def _defaults(name: str) -> Dict[str, Any]:
         # recipients, Telegram chat, Discord user), by destination id; a
         # destination missing here uses its own (settings from before)
         "dest_channels": {},
+        # The system notifications' own channel for a destination (empty:
+        # the printer's that sends them)
+        "system_channels": {},
         # The notifications' buttons (DEFAULT_BUTTONS, clean_buttons)
         "buttons": json.loads(json.dumps(DEFAULT_BUTTONS)),
         # Each notification's template and image, where they differ from
@@ -931,6 +934,10 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
                  "recipients, chat), by id")
     lines.append("dest_channels: " + json.dumps(
         s.get("dest_channels") or {}, ensure_ascii=False))
+    if s.get("system_channels"):
+        lines.append("# The same, for the system notifications")
+        lines.append("system_channels: " + json.dumps(
+            s.get("system_channels") or {}, ensure_ascii=False))
     lines.append("# Notification buttons/links: three slots and the fault "
                  "button (kind: none|ui|camera|error|custom)")
     lines.append("buttons: " + json.dumps(
@@ -1127,6 +1134,12 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
         try:
             s["dest_channels"] = clean_channels(json.loads(
                 sec.get("dest_channels")))
+        except (ValueError, ConfigError):
+            pass
+    if sec.get("system_channels"):
+        try:
+            s["system_channels"] = clean_channels(json.loads(
+                sec.get("system_channels")))
         except (ValueError, ConfigError):
             pass
     if sec.get("buttons"):
@@ -1515,7 +1528,11 @@ def copy_universal(src: Dict[str, Any], dst: Dict[str, Any]) -> bool:
     changed anything."""
     before = json.dumps([dst["rows"].get(r) for r in UNIVERSAL_ROWS]
                         + [(dst.get("templates") or {}).get(r)
-                           for r in UNIVERSAL_ROWS], sort_keys=True)
+                           for r in UNIVERSAL_ROWS]
+                        + [dst.get("system_channels") or {}],
+                        sort_keys=True)
+    if "channels" in src:
+        dst["system_channels"] = dict(src.get("channels") or {})
     for rid in UNIVERSAL_ROWS:
         if rid in src.get("rows", {}):
             dst["rows"][rid] = json.loads(json.dumps(src["rows"][rid]))
@@ -1527,7 +1544,9 @@ def copy_universal(src: Dict[str, Any], dst: Dict[str, Any]) -> bool:
             dst["templates"][rid] = json.loads(json.dumps(tpl))
     after = json.dumps([dst["rows"].get(r) for r in UNIVERSAL_ROWS]
                        + [(dst.get("templates") or {}).get(r)
-                          for r in UNIVERSAL_ROWS], sort_keys=True)
+                          for r in UNIVERSAL_ROWS]
+                       + [dst.get("system_channels") or {}],
+                       sort_keys=True)
     return before != after
 
 
@@ -1749,6 +1768,8 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                 r["to"] = None
     if "dest_channels" in data:
         s["dest_channels"] = clean_channels(data["dest_channels"])
+    if "system_channels" in data:
+        s["system_channels"] = clean_channels(data["system_channels"])
     if "buttons" in data:
         s["buttons"] = clean_buttons(data["buttons"])
     if "templates" in data:
@@ -3633,23 +3654,31 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     # destinations in the same order at every priority; <key>_names: their
     # names, line for line (a template can pick by name)
     to: List[str] = []
+    # The system notifications: each destination's own channel for them,
+    # where one is set (else this printer's)
+    sysch = {k: v for k, v in (s.get("system_channels") or {}).items() if v}
+    ss = dict(s, dest_channels=dict(s.get("dest_channels") or {}, **sysch))
+    mine = (pv, ev, wv)
+    system = (push_views(ss), email_views(ss), webhook_views(ss)) \
+        if sysch else mine
+    cur = [mine]
 
     def push(rid: str, prio: str, kind: str) -> str:
         return "\n".join(
             f"{'none' if v['provider'] == 'gotify' else kind}, "
-            f"{row_url(v, rid, prio, env)}" for v in _views_to(pv, to))
+            f"{row_url(v, rid, prio, env)}" for v in _views_to(cur[0][0], to))
 
     def push_urls(rid: str, prio: str) -> str:
         return "\n".join(row_url(v, rid, prio, env)
-                         for v in _views_to(pv, to))
+                         for v in _views_to(cur[0][0], to))
 
     def mail(kind: str) -> str:
         return "\n".join(f"{kind}, {email_url(v)}"
-                         for v in _views_to(ev, to))
+                         for v in _views_to(cur[0][1], to))
 
     def hook(kind: str, name: str) -> str:
         return "\n".join(f"{kind}, {webhook_url(v, name, env)}"
-                         for v in _views_to(wv, to))
+                         for v in _views_to(cur[0][2], to))
 
     def names(views: List[Dict[str, Any]]) -> str:
         return "\n".join(v["dest_name"] for v in _views_to(views, to))
@@ -3713,6 +3742,7 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         if rid == "reconnected":
             # Connection lost goes one step above this
             out["reconnected_priority"] = s["rows"][rid]["priority"]
+        cur[0] = system if rid in UNIVERSAL_ROWS else mine
         if rid in push_on:
             prio = s["rows"][rid]["priority"]
             put(rid, push(rid, prio, kind), pv)
@@ -3879,6 +3909,7 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
             ch = channel(s, d)
             chans[d["id"]] = ch if ch is not None else str(d.get(field) or "")
     out["dest_channels"] = chans
+    out["system_channels"] = dict(s.get("system_channels") or {})
     # The incoming webhooks' keys: only through /server/pushraker/hooks
     out.pop("hooks", None)
     out["meta"] = {

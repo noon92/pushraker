@@ -710,7 +710,10 @@ async def test_send_errors():
     errs = [e for e in log if e["channel"] == "email"]
     check("...reported at once as a pushraker error, not through the "
           "destination that failed",
-          len(errs) == 1 and "Pushraker error" in errs[0]["title"]
+          # By email: the printer's general thread (its name the subject,
+          # the notification's title in the email)
+          len(errs) == 1 and errs[0]["title"] == "U1"
+          and "Pushraker error" in errs[0]["body"]
           and "401" in errs[0]["body"],
           [(e["channel"], e["title"]) for e in log])
 
@@ -1215,9 +1218,10 @@ async def test_email_threads():
     ap = apprise.Apprise()
     ap.add(url)
     server, c = make({"web_ui_url": "http://u1/"},
-                     {r: [("email", ap, True)] for r in ("started",
-                                                         "complete",
-                                                         "bed_cooled")})
+                     {r: [("email", ap, True)] for r in (
+                         "started", "complete", "bed_cooled",
+                         "filament_change", "calibration",
+                         "pushraker_update")})
     await start_job(server)
     await asyncio.sleep(0.3)
     await c._send_unchecked("complete", "✅ U1 complete", "Benchy\nPrint time: 10m")
@@ -1234,6 +1238,26 @@ async def test_email_threads():
               "later too", refs[0] and refs[0] == refs[1] == refs[2], refs)
         subj = [str(m["Subject"]) for m in msgs]
         check("...with the print's subject", len(set(subj)) == 1, subj)
+    # Outside a print: the printer's general thread, not the last print's
+    sent.clear()
+    await c._send_unchecked("filament_change", "🧵 U1 filament loaded", "T0")
+    await c._send_unchecked("calibration", "📐 U1 Bed levelling complete", "")
+    c._job_active = True
+    await c._send_unchecked("filament_change", "🧵 U1 filament loaded", "T0")
+    await c._send_unchecked("pushraker_update", "⬆️ Pushraker 9 available", "")
+    c._job_active = False
+    more = [email.message_from_string(m) for m in sent]
+    if len(more) == 4 and len(msgs) == 3:
+        r2 = [m["References"] for m in more]
+        check("outside a print: one general thread for the printer, its "
+              "name as the subject; in a print: the print's thread, but "
+              "never a system notification",
+              r2[0] == r2[1] == r2[3] and r2[0] != msgs[0]["References"]
+              and r2[2] == msgs[0]["References"]
+              and str(more[0]["Subject"]) == "U1", (r2, str(more[0]["Subject"])))
+    else:
+        check("four more emails sent", False, len(more))
+    if len(msgs) == 3:
         parts = [p.get_content_type() for p in msgs[1].walk()]
         check("HTML with a plain-text version and the image inline",
               "text/html" in parts and "text/plain" in parts
@@ -5071,6 +5095,20 @@ async def test_calibration():
     await asyncio.sleep(0.8)
     check("a touchscreen calibration ending in idle is reported, by name",
           titles() == ["📐 U1 Bed levelling complete"], titles())
+    log.clear()
+    await msm(14, 896)             # motor vibration (Snapmaker, Dec 2026)
+    await msm(0)
+    await msm(15, 960)             # one Snapmaker adds later: no name yet
+    await msm(0)
+    await msm(9, 576)              # an auto load: no calibration
+    await msm(0)
+    await msm(6)                   # a firmware upgrade: neither
+    await msm(0)
+    await asyncio.sleep(0.8)
+    check("a newer calibration by name, an unknown one still reported, "
+          "loads and upgrades not", titles() == [
+              "📐 U1 Motor vibration calibration complete",
+              "📐 U1 Calibration complete"], titles())
     log.clear()
     await msm(2, 1)                # XYZ offset: homing
     await msm(2, 200)              # auto clean

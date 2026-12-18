@@ -172,7 +172,7 @@ page (6 on a phone), Send Test included.
   where.
 - ⚠️ on a notification: a destination didn't get it.
 - **Clear history** on the tab deletes that printer's, at once, after a
-  5-second countdown.
+  4-second countdown. **Refresh** reads it again.
 
 **Pushraker › General › Notification history:**
 
@@ -254,7 +254,8 @@ reconnects in about a minute. Settings are kept.
 **Pushraker › About › Download diagnostics**: one .zip with the logs,
 configuration files, the last file printed, the printer's state and
 Pushraker's settings. Standalone, it also holds Pushraker's own log, and
-the download covers every printer.
+the download covers every printer, one printer, or **Pushraker only**.
+**Cancel**, by the bar, stops it.
 
 **Debug logging** (Pushraker › About): records everything the printer
 reports, for [adding support for your printer](adding-support.md).
