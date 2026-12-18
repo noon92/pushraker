@@ -101,6 +101,10 @@ GITHUB_RE = re.compile(
 log = logging.getLogger(__name__)
 
 
+# A harness's connector, as its row's tag names it (Plugins and harnesses)
+CONNECTOR_LABELS = {"moonraker": "Klipper", "bambu": "Bambu"}
+
+
 class Replaces(RuntimeError):
     """A third-party harness or plugin has an official one's id: asked
     about first (it takes that one's place)."""

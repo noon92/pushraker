@@ -1719,6 +1719,9 @@ class Host:
                         "custom": reg.custom(ext_id),
                         "replaces": ours if reg.custom(ext_id) else "",
                         "held": bool(man.get("held")),
+                        # The connector it runs on, as the page names it
+                        "connector": extensions.CONNECTOR_LABELS.get(
+                            str(man.get("connector") or ""), ""),
                         "version": str(man.get("version") or ""),
                         "update": ups.get(ext_id) if here else None,
                         # Its printers, as the add-printer list names

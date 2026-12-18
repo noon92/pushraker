@@ -129,6 +129,11 @@
     .px-row small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
     .px-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--item); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
     .px-tag.use { background: var(--accent); color: #111; }
+    /* A harness's tags: beside its name; on a phone, on the next line */
+    @media (max-width: 700px) {
+        .px-tags { display: block; margin-top: 4px; }
+        .px-tags .px-tag:first-child { margin-left: 0; }
+    }
     .px-tag.on { background: var(--success); color: #111; }
     .px-note { display: block; color: var(--text); font-size: 12px; margin-top: 2px; }
     .px-tag.err { background: var(--error); color: #fff; }
@@ -2675,8 +2680,13 @@
             const name = document.createElement('b');
             name.textContent = h.name;
             info.append(name);
-            const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; info.append(s); };
+            // Its tags together (on a phone: a line of their own)
+            const tags = document.createElement('span');
+            tags.className = 'px-tags';
+            info.append(tags);
+            const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; tags.append(s); };
             if (h.installed) tag('Installed' + (h.version ? ' ' + h.version : ''), 'on');
+            if (h.connector) tag(h.connector);
             const models = (h.models || []).concat((h.experimental || []).map(m => m + ' [experimental]'));
             if (models.length) { const m = document.createElement('span'); m.className = 'px-hx-models'; m.textContent = models.join(' · '); info.append(m); }
             if (h.custom) tag('Custom', 'custom');
@@ -5311,7 +5321,9 @@
                 btn.textContent = show ? 'Hide' : 'Show';
             };
         });
-        el('pr-status').textContent = data.meta.summary || '';
+        // Which destinations are on: the menu's lines say (only trouble
+        // is said here)
+        el('pr-status').textContent = /^Enabled/.test(data.meta.summary || '') ? '' : data.meta.summary || '';
         stockChanged = false;
         setTimeout(fitTabs, 0);
         el('nt-ext-gcode').checked = data.external_gcode !== false;

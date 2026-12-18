@@ -5447,6 +5447,9 @@ class PushNotifications:
                                  if x not in (m.get("experimental") or [])],
                       "experimental": list(m.get("experimental") or []),
                       "custom": reg.custom(i), "held": bool(m.get("held")),
+                      # The connector it runs on, as the page names it
+                      "connector": extensions.CONNECTOR_LABELS.get(
+                          str(m.get("connector") or ""), ""),
                       "version": str(m.get("version") or "")}
                      for i, m in reg.catalog.items()
                      if m.get("kind") == "harness" and reg.updatable(m)
