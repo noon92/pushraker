@@ -254,10 +254,20 @@
     .rs-list .rs-grid td:first-child label { align-items: center; gap: 8px; font-weight: 600; }
     .rs-grid tr + tr td { border-top: 1px solid #383838; }
     .rs-grid .rs-na { color: #666; }
+    /* "Notifications" over Stock and Custom: a square bracket, its
+       sides as long as the two headings (not down to their boxes) */
+    .rs-grid .rs-grp th { padding: 0 0 2px; border: 0; }
+    .rs-grid .rs-grp span { display: block; text-align: center; white-space: nowrap; border-bottom: 1px solid var(--muted); padding-bottom: 2px; }
+    .rs-grid tr.rs-grp + tr th { border-top: 0; padding-top: 4px; position: relative; }
+    .rs-grid th.rs-nl::before, .rs-grid th.rs-nr::before { content: ''; position: absolute; top: -3px; bottom: 32px; }
+    .rs-grid th.rs-nl::before { left: 0; border-left: 1px solid var(--muted); }
+    .rs-grid th.rs-nr::before { right: 0; border-right: 1px solid var(--muted); }
     /* A phone: six columns fit with their headings on their side */
     @media (max-width: 520px) {
         .rs-grid th:not(:first-child) { width: 30px; }
-        .rs-grid th span { writing-mode: vertical-rl; transform: rotate(180deg); }
+        .rs-grid th.rs-nl, .rs-grid th.rs-nr { width: 34px; }
+        .rs-grid tr:not(.rs-grp) th span { writing-mode: vertical-rl; transform: rotate(180deg); }
+        .rs-grid .rs-grp span { font-size: 10.5px; }
     }
     .rs-one { display: flex; flex-direction: column; gap: 10px; }
     .rs-off { opacity: .35; }
@@ -6368,12 +6378,16 @@
     // a column), as a new install has them, at once
     let rsLeft = 0, rsTimer = null, rsInfo = {};
     const RS_PORT = 4665;
+    // In the grid's order (Stock and Custom side by side, under
+    // "Notifications" and its bracket)
     const RS_COLS = [['general', 'General', 'General settings', 'general settings'],
+        ['macros', 'Macros', 'Remove macros', ''],
         ['buttons', 'Buttons', 'Buttons/links', 'buttons/links'],
         ['stock', 'Stock', 'Stock notifications', 'stock notifications'],
         ['custom', 'Custom', 'Custom notifications', 'custom notifications'],
-        ['history', 'History', 'Notification history', 'notification history'],
-        ['macros', 'Macros', 'Remove macros', '']];
+        ['history', 'History', 'Notification history', 'notification history']];
+    // One printer: a list, the macros last
+    const RS_LIST = ['general', 'buttons', 'stock', 'custom', 'history', 'macros'].map(k => RS_COLS.find(c => c[0] === k));
     const rsList = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join('');
     const rsPortMoves = () => BK_SA && !rsInfo.docker && !!rsInfo.port && rsInfo.port !== RS_PORT;
     const rsUrl = () => `${location.protocol}//${location.hostname}:${RS_PORT}`;
@@ -6393,8 +6407,9 @@
             + item('plugins', 'Plugins and harnesses', 'All plugins uninstalled; harnesses back to Pushraker\'s releases');
         const cols = RS_COLS;
         if (ps.length > 1) {
-            h += '<div class="rs-sub" data-grid>Printers</div><table class="rs-grid" data-grid><tr><th></th>'
-                + cols.map(c => `<th><label><span>${c[1]}</span><input type="checkbox" data-col="${c[0]}"></label></th>`).join('') + '</tr>'
+            h += '<div class="rs-sub" data-grid>Printers</div><table class="rs-grid" data-grid>'
+                + '<tr class="rs-grp"><th colspan="4"></th><th colspan="2"><span>Notifications</span></th><th></th></tr><tr><th></th>'
+                + cols.map(c => `<th${c[0] === 'stock' ? ' class="rs-nl"' : c[0] === 'custom' ? ' class="rs-nr"' : ''}><label><span>${c[1]}</span><input type="checkbox" data-col="${c[0]}"></label></th>`).join('') + '</tr>'
                 + ps.map(p => `<tr><td><label><input type="checkbox" data-row="${esc(p.id)}"> <span>${esc(p.name)}</span></label></td>`
                     + cols.map(c => c[0] === 'macros' && !rsMacros[p.id] ? '<td class="rs-na">–</td>'
                         : `<td><input type="checkbox" data-p="${esc(p.id)}" data-c="${c[0]}" aria-label="${esc(p.name)}: ${c[2]}"></td>`).join('') + '</tr>').join('')
@@ -6402,8 +6417,8 @@
         } else if (ps.length) {
             // One printer (always, on a printer): a plain list
             const p = ps[0];
-            h += `<div class="rs-sub" data-grid>${BK_SA ? esc(p.name) : 'This printer'}</div><div class="rs-one" data-grid>`
-                + cols.filter(c => c[0] !== 'macros' || rsMacros[p.id]).map(c =>
+            h += `<div class="rs-sub" data-grid>${esc(p.name)}</div><div class="rs-one" data-grid>`
+                + RS_LIST.filter(c => c[0] !== 'macros' || rsMacros[p.id]).map(c =>
                     `<label><input type="checkbox" data-p="${esc(p.id)}" data-c="${c[0]}"> <span><b>${c[2]}</b></span></label>`).join('') + '</div>';
         }
         return h;
