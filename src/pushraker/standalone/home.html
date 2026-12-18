@@ -1262,13 +1262,14 @@ function renderHarnesses() {
         row.className = 'px-row' + (wUp ? ' hm-pending' : '');
         const wVer = pxPending.find(a => a.id === x.id && ['version', 'release', 'revert'].includes(a.action));
         const tags = (x.installed ? `<span class="px-tag on">Installed${x.version ? ' ' + esc(x.version) : ''}</span>` : '') +
+            (x.connector ? `<span class="px-tag">${esc(x.connector)}</span>` : '') +
             (x.custom ? '<span class="px-tag custom">Custom</span>' : '') +
             (x.update ? `<span class="px-tag up">${x.update.held ? 'Held · ' + esc(x.update.latest) + ' available' : x.update.ok ? 'Update available: ' + esc(x.update.latest) : esc(x.update.latest) + ' needs Pushraker ' + esc(x.update.requires)}</span>` : x.held ? '<span class="px-tag">Held</span>' : '') +
             (wUp ? '<span class="px-tag">Updated when you save</span>' : '') +
             (wVer ? '<span class="px-tag">Version changed when you save</span>' : '');
         // Its printers as the add-printer list names them, experimental marked
         const models = (x.models || []).concat((x.experimental || []).map(m => m + ' [experimental]'));
-        row.innerHTML = `<div><b>${esc(x.name)}</b>${tags}${x.replaces ? `<span class="px-hx-models">In place of Pushraker's ${esc(x.replaces)}</span>` : ''}${models.length ? `<span class="px-hx-models">${esc(models.join(' · '))}</span>` : ''}${x.in_use.length ? `<small>For ${esc(x.in_use.join(', '))}</small>` : ''}</div>`;
+        row.innerHTML = `<div><b>${esc(x.name)}</b><span class="px-tags">${tags}</span>${x.replaces ? `<span class="px-hx-models">In place of Pushraker's ${esc(x.replaces)}</span>` : ''}${models.length ? `<span class="px-hx-models">${esc(models.join(' · '))}</span>` : ''}${x.in_use.length ? `<small>For ${esc(x.in_use.join(', '))}</small>` : ''}</div>`;
         const pair = document.createElement('div');
         pair.className = 'px-pair';
         if (wVer) {
