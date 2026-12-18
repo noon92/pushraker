@@ -223,3 +223,20 @@ def pause_text(text: str) -> Optional[str]:
         return None
     return " ".join(p[0].upper() + p[1:] + ("" if p[-1] in "!?" else ".")
                     for p in parts)
+
+
+def console_error(response: str) -> Optional[Dict[str, Any]]:
+    """An MMU problem Happy Hare reports outside a print, or while a print
+    is already paused: its console's "MMU issue: <reason>" (in a print it
+    pauses instead, and the pause says why). Same shape as mmu_error."""
+    text = re.sub(r"<[^>]+>", "", str(response or ""))
+    m = re.search(r"^!! MMU issue(?:: | detected whilst printer is paused"
+                  r"\s*\n?Reason:\s*)(.+)", text, re.S | re.M)
+    if not m:
+        return None
+    reason = m.group(1).strip()
+    if not reason:
+        return None
+    return {"key": reason, "kind": "Happy Hare", "code": "", "where": "",
+            "details": reason, "message": pause_text(reason) or reason}
+

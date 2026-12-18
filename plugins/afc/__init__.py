@@ -24,7 +24,7 @@ from pushraker import mmu
 
 OBJECT = "AFC"
 LANE_PREFIXES = ("AFC_lane ", "AFC_stepper ")
-FIELDS = ["current_load"]
+FIELDS = ["current_load", "message", "error_state"]
 LANE_FIELDS = ["status", "map", "extruder", "material", "color",
                "spool_id", "weight", "unit", "load", "prep"]
 INFINITE = "Infinite Runout"
@@ -209,3 +209,23 @@ def plain_text(text: str) -> Optional[str]:
             got = [g or "The lane" for g in m.groups()]
             return words.format(*got)
     return flat if flat != text.strip() else None
+
+
+def mmu_error(status: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """AFC's error message, for the Error notification, in or out of a
+    print: only the failures PLAIN knows (a command typed wrong, "Cannot
+    eject lane while printer is printing", isn't one)."""
+    st = status.get(OBJECT) or {}
+    msg = st.get("message")
+    text = str((msg or {}).get("message") or "") if isinstance(msg, dict) \
+        else str(msg or "")
+    kind = str((msg or {}).get("type") or "") if isinstance(msg, dict) \
+        else ""
+    if not text or not (st.get("error_state") or kind == "error"):
+        return None
+    flat = _tidy(text)
+    if not any(re.search(p, flat) for p, _w in PLAIN):
+        return None
+    return {"key": flat, "kind": "AFC", "code": "", "where": "",
+            "details": text, "message": plain_text(text) or flat}
+

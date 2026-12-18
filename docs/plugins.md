@@ -73,14 +73,19 @@ Pushraker itself.
 Anycubic ACE units on the Snapmaker U1's extended firmware
 ([multiACE ↗](https://github.com/decay71/multiACE)). Each ACE's slots
 appear in notifications and templates (`mmu.ace.*`), and a slot running
-out says which one.
+out says which one. When multiACE pauses a print (feed assist stopped,
+the ACE disconnected, a backup spool that didn't load), the notification
+says so in plain words, with what to do.
 
 ## AFC
 
 Box Turtle and other units run by
 [Automated Filament Control (AFC Klipper Add-on) ↗](https://github.com/AFCProject/AFC-Klipper-Add-On). Lanes
 loaded and unloaded, and a backup lane taking over, in notifications.
-Lanes are named as in your AFC config (`mmu.afc.*`).
+Lanes are named as in your AFC config (`mmu.afc.*`). AFC's failures (a
+load that didn't reach the hub or the toolhead, a hub that won't clear,
+a lane that ran out with no backup) are sent as **Error** in plain words,
+in a print or out of one; once when AFC also pauses the print.
 
 ## Happy Hare
 
@@ -88,7 +93,9 @@ MMUs run by [Happy Hare ↗](https://github.com/moggieuk/Happy-Hare):
 the Qidi Box, ERCF, Tradrack and others. Their slots (`mmu.happy_hare.*`),
 the dryer in units that have one (drying done, humidity high), filament
 changes during a print (**Filament change started / complete**), and
-loads and unloads outside one (**Filament loaded / unloaded**).
+loads and unloads outside one (**Filament loaded / unloaded**). When
+Happy Hare pauses a print, the notification gives its reason and what to
+do; a problem outside a print is sent as **Error**.
 
 ## BMCU-Klipper
 

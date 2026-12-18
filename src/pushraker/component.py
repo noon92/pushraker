@@ -7228,14 +7228,47 @@ class PushNotifications:
         if msg:
             for _name, err in self._mmu_errors():
                 if str(err.get("details") or "").strip() == msg:
-                    if self._mmu_covered is PushNotifications._mmu_covered:
-                        self._mmu_covered = {}
-                    self._mmu_covered[str(err["key"])] = time.monotonic()
+                    self._cover_mmu_error(str(err["key"]))
                     return str(err.get("message") or msg)
             said = self._mmu_plain(msg)
             if said:
                 return said
         return describe(ex, self.printer.exception_text_paths)
+
+    def _console_mmu_error(self, response: str) -> None:
+        """An MMU error its plugin finds in the console (Happy Hare outside
+        a print): Error, once per repeat interval."""
+        if "!!" not in response or "error" not in self.rows:
+            return
+        for mod in getattr(self.printer, "mmu_mods", None) or []:
+            f = getattr(mod, "console_error", None)
+            if not callable(f):
+                continue
+            try:
+                err = f(response)
+            except Exception:
+                err = None
+            if not isinstance(err, dict) or not err.get("key"):
+                continue
+            name = str(getattr(mod, "MMU_TYPE", "") or "")
+            key = ("console", name, str(err["key"]))
+            if self._fault_recent(key):
+                self._skip("error", f"{name} error already reported")
+                return
+            self._faults_sent[key] = time.monotonic()
+            event = {"kind": str(err.get("kind") or name),
+                     "message": str(err.get("message") or ""),
+                     "code": str(err.get("code") or ""),
+                     "where": str(err.get("where") or ""), "mmu": name}
+            self._spawn(self._send(
+                "error", self._title("error", kind=event["kind"]),
+                self._lines(event["message"]), event=event))
+            return
+
+    def _cover_mmu_error(self, key: str) -> None:
+        if self._mmu_covered is PushNotifications._mmu_covered:
+            self._mmu_covered = {}
+        self._mmu_covered[key] = time.monotonic()
 
     def _mmu_said(self, mmu_type: str, hook: str, text: str) -> str:
         """One MMU plugin's words for its own text (hook: plain_text,
@@ -7567,6 +7600,7 @@ class PushNotifications:
         " || ", the priority the last field if it is one of min..max, the
         message everything in between. On printers without this component
         the line is only console output."""
+        self._console_mmu_error(str(response or ""))
         for line in str(response or "").splitlines():
             if self._ppw is not None and not self._pp_sent:
                 self._ppw.console(line)
@@ -9757,6 +9791,10 @@ class PushNotifications:
         kind = str((msg or {}).get("type") or "") \
             if isinstance(msg, dict) else ""
         if text and (afc.get("error_state") or kind == "error"):
+            # The same error's own notification (mmu_error) stands down
+            for _name, err in self._mmu_errors():
+                if str(err.get("details") or "") == text:
+                    self._cover_mmu_error(str(err["key"]))
             return found(self._mmu_said("afc", "plain_text", text) or text,
                          "afc")
         # A runout sensor that went from filament to none just before (the
