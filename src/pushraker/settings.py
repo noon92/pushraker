@@ -1880,13 +1880,28 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             d, d, s) for d in s.get("destinations") or []]
     _sync_to(s)
     # A destination a notification sends to needs this printer's channel
+    ss = system_settings(s)
+    if ss is not s:
+        # The system notifications' own channels: checked as a printer's
+        for d in s["destinations"]:
+            if (s.get("system_channels") or {}).get(d["id"]):
+                _check_destination(d, d, ss)
     for d in s["destinations"]:
         field = CHANNEL_FIELD.get(d["type"]) \
             if d["type"] in CHANNEL_REQUIRED else None
-        if field and dest_in_use(s, d["id"]) and \
-                not str(view(s, d).get(field) or "").strip():
+        if not field:
+            continue
+        # Used by a notification of this printer's: its channel here;
+        # only by the system notifications: theirs will do
+        users = [rid for rid, ids in all_to(s) if d["id"] in ids]
+        own = [r for r in users if r not in UNIVERSAL_ROWS]
+        if own and not str(view(s, d).get(field) or "").strip():
             raise _dest_error(d, f"{CHANNEL_LABEL[d['type']]} for "
                                  f"{s['name']} is missing", field)
+        if users and not own and \
+                not str(view(ss, d).get(field) or "").strip():
+            raise _dest_error(d, f"{CHANNEL_LABEL[d['type']]} for the "
+                                 "system notifications is missing", field)
     if s["enabled"] and not configured(s):
         raise ConfigError("No destinations enabled"
                           if s["destinations"] else
@@ -3521,22 +3536,33 @@ def _views_to(views: List[Dict[str, Any]],
     return [v for v in views if v["dest_id"] in ids]
 
 
-def push_rows(s: Dict[str, Any], env: Env) -> List[str]:
-    pv = push_views(s)
+def system_settings(s: Dict[str, Any]) -> Dict[str, Any]:
+    """The settings as the system notifications (UNIVERSAL_ROWS) see them:
+    each destination's own channel for them where one is set, else this
+    printer's. s itself when none is set."""
+    sysch = {k: v for k, v in (s.get("system_channels") or {}).items() if v}
+    if not sysch:
+        return s
+    return dict(s, dest_channels=dict(s.get("dest_channels") or {}, **sysch))
+
+
+def _rows_with(s: Dict[str, Any], env: Env, views: Any) -> List[str]:
+    mine, system = views(s), views(system_settings(s))
     return [rid for rid in available_rows(env)
-            if _views_to(pv, row_to(s, s["rows"][rid], rid))]
+            if _views_to(system if rid in UNIVERSAL_ROWS else mine,
+                         row_to(s, s["rows"][rid], rid))]
+
+
+def push_rows(s: Dict[str, Any], env: Env) -> List[str]:
+    return _rows_with(s, env, push_views)
 
 
 def email_rows(s: Dict[str, Any], env: Env) -> List[str]:
-    ev = email_views(s)
-    return [rid for rid in available_rows(env)
-            if _views_to(ev, row_to(s, s["rows"][rid], rid))]
+    return _rows_with(s, env, email_views)
 
 
 def webhook_rows(s: Dict[str, Any], env: Env) -> List[str]:
-    wv = webhook_views(s)
-    return [rid for rid in available_rows(env)
-            if _views_to(wv, row_to(s, s["rows"][rid], rid))]
+    return _rows_with(s, env, webhook_views)
 
 
 def enabled_rows(s: Dict[str, Any], env: Env) -> List[str]:
@@ -3656,11 +3682,10 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     to: List[str] = []
     # The system notifications: each destination's own channel for them,
     # where one is set (else this printer's)
-    sysch = {k: v for k, v in (s.get("system_channels") or {}).items() if v}
-    ss = dict(s, dest_channels=dict(s.get("dest_channels") or {}, **sysch))
+    ss = system_settings(s)
     mine = (pv, ev, wv)
     system = (push_views(ss), email_views(ss), webhook_views(ss)) \
-        if sysch else mine
+        if ss is not s else mine
     cur = [mine]
 
     def push(rid: str, prio: str, kind: str) -> str:
@@ -3709,6 +3734,9 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         put(f"{rid}_email", mail(kind), ev)
         put(f"{rid}_webhook", hook(kind, rid), wv)
     for rid in rows:
+        # Before anything is made for the row (a branch below may be done
+        # with it early)
+        cur[0] = system if rid in UNIVERSAL_ROWS else mine
         kind = image_kind(s, rid, env)
         to[:] = row_to(s, s["rows"][rid], rid)
         if rid == "progress":
@@ -3742,19 +3770,18 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         if rid == "reconnected":
             # Connection lost goes one step above this
             out["reconnected_priority"] = s["rows"][rid]["priority"]
-        cur[0] = system if rid in UNIVERSAL_ROWS else mine
         if rid in push_on:
             prio = s["rows"][rid]["priority"]
-            put(rid, push(rid, prio, kind), pv)
+            put(rid, push(rid, prio, kind), cur[0][0])
             # A template may set its own priority ({% set priority =
             # "max" %}): the row's push addresses at each other priority
             for p in PRIORITIES:
                 if p != prio:
                     out[f"{rid}@{p}"] = push_urls(rid, p)
         if rid in email_on:
-            put(f"{rid}_email", mail(kind), ev)
+            put(f"{rid}_email", mail(kind), cur[0][1])
         if rid in hook_on:
-            put(f"{rid}_webhook", hook(kind, rid), wv)
+            put(f"{rid}_webhook", hook(kind, rid), cur[0][2])
     return out
 
 

@@ -1861,15 +1861,29 @@ class Host:
                     self._not_printing("" if action in ("repo", "upload")
                                        else ext_id)
                 if action == "install":
+                    had = reg.installed(ext_id)
                     await loop.run_in_executor(lowprio.POOL, reg.install,
                                                ext_id, lines)
                     done = f"Installed {ext_id}"
-                    # On no printer until the user installs it on one
-                    # (its Settings)
-                    if (reg.manifest(ext_id) or {}).get("kind") == "plugin":
-                        self._plugin_off_everywhere(
-                            ext_id, body.get("for")
-                            if isinstance(body.get("for"), list) else ())
+                    offered = body.get("for") \
+                        if isinstance(body.get("for"), list) else ()
+                    is_plugin = (reg.manifest(ext_id) or {}).get(
+                        "kind") == "plugin"
+                    if is_plugin and had and offered:
+                        # Already here, offered for one more printer: on
+                        # for it too, the others as they are
+                        on = {str(x) for x in offered}
+                        off = dict(self.conf.get("plugins_off") or {})
+                        for pid, p in self.printers.items():
+                            if pid in on or str(p.display_name()) in on:
+                                off[pid] = [i for i in off.get(pid) or []
+                                            if i != ext_id]
+                        self.conf["plugins_off"] = off
+                        self.save()
+                    elif is_plugin:
+                        # On no printer until the user installs it on one
+                        # (its Settings), but the ones it was offered for
+                        self._plugin_off_everywhere(ext_id, offered)
                 elif action == "remove":
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():

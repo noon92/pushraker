@@ -1100,6 +1100,39 @@ def run_routing_tests():
           back["rows"]["complete"]["to"] == ["a", "m"]
           and back["dest_channels"] == {"a": "u1"}, (back["rows"]["complete"],
                                                     text[:0]))
+    # The system notifications' own channel for a destination
+    sy = json.loads(json.dumps(v))
+    sy["system_channels"] = {"a": "pushraker"}
+    so = st.render_options(sy, ENV)
+    check("system notifications go to their own channel; every other "
+          "notification (incoming ones too) to the printer's",
+          "/pushraker" in so.get("pushraker_error", "")
+          and "/u1" not in so.get("pushraker_error", "")
+          and "/u1" in so.get("macro_default", "")
+          and "/pushraker" not in so.get("macro_default", "")
+          and "/u1" in so.get("started", ""),
+          (so.get("pushraker_error"), so.get("macro_default")))
+    try:
+        st.validate({"system_channels": {"a": "bad topic/x?priority=max"}}, v)
+        check("a system channel is checked as a printer's is", False)
+    except st.ConfigError:
+        check("a system channel is checked as a printer's is", True)
+    only = {rid: {"to": []} for rid in st.ROW_IDS}
+    only["pushraker_error"] = {"to": ["b"]}
+    try:
+        st.validate({"rows": only, "dest_channels": {"a": "u1", "b": ""},
+                     "system_channels": {}}, s)
+        check("used only by system notifications, no channel at all: "
+              "refused", False)
+    except st.ConfigError as e:
+        check("used only by system notifications, no channel at all: "
+              "refused", "system notifications" in str(e), str(e))
+    ok = st.validate({"rows": only, "dest_channels": {"a": "u1", "b": ""},
+                      "system_channels": {"b": "sys"}}, s)
+    oo = st.render_options(ok, ENV)
+    check("...with a system channel: saved and sent there, the printer's "
+          "left empty", "/sys" in oo.get("pushraker_error", ""),
+          oo.get("pushraker_error"))
     pv = st.public_view(v, ENV, False, "x")
     check("the page gets each row's destinations and each channel",
           pv["rows"]["complete"]["to"] == ["a", "m"]

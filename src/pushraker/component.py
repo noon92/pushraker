@@ -552,14 +552,6 @@ class ErrorLog(logging.Handler):
 FILE_CAP = 30
 # Emails about one print go in one thread (see _email_prepare). Faults
 # join it while printing and this long after the print ended.
-THREAD_ROWS = ("started", "preprint_done", "layer_started", "first_layer",
-               "progress_25", "progress_50",
-               "progress_75", "status_report", "paused", "file_pause",
-               "upcoming_pause", "resumed", "object_complete",
-               "complete", "cancelled", "bed_cooled",
-               "chamber_waiting", "chamber_reached", "chamber_fault",
-               "filament_change", "filament_short", "filament_low",
-               "spool_switch", "slot_empty")
 # After the print: still its thread (they name it)
 THREAD_END_ROWS = ("started", "complete", "cancelled", "bed_cooled")
 THREAD_FAULT_WINDOW = 120.
@@ -2225,7 +2217,6 @@ class PushNotifications:
         chans = data.get("channels")
         if data.get("reset"):
             chans = {}
-        if data.get("reset"):
             # Reset: as a new install has them
             fresh = cfgmod.defaults(self.store.default_name,
                                     self.store.unavailable)
@@ -2237,8 +2228,11 @@ class PushNotifications:
                     for k in list(rows) + list(tpls)):
             raise self.server.error("Invalid request", 400)
         try:
-            s = cfgmod.validate({"rows": rows, "templates": tpls},
-                                self.settings, self.env)
+            data2: Dict[str, Any] = {"rows": rows, "templates": tpls}
+            if chans is not None:
+                # Checked as a printer's own channels are
+                data2["system_channels"] = chans
+            s = cfgmod.validate(data2, self.settings, self.env)
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
         u = {"rows": {r: s["rows"][r] for r in cfgmod.UNIVERSAL_ROWS
@@ -9569,6 +9563,14 @@ class PushNotifications:
                 fm = self.server.lookup_component("file_manager")
                 if not os.path.exists(os.path.join(
                         fm.get_directory("gcodes"), filename)):
+                    # Nothing of the last job's file until this one's is
+                    # here (or for good, if it never arrives)
+                    self._by_object = False
+                    self._job_sliced = None
+                    self._job_slicer = {}
+                    self._job_m73 = []
+                    self._job_pauses = []
+                    self._upcoming_sent = set()
                     return
             except Exception:
                 pass
@@ -10710,8 +10712,11 @@ class PushNotifications:
         vendor = (fil.get("vendor") or {}).get("name") or ""
         material = str(fil.get("material") or "").strip()
         fname = str(fil.get("name") or "").strip() or material
-        # Spoolman filament names often already start with the vendor
-        if vendor and fname.lower().startswith(vendor.lower()):
+        # Spoolman filament names often already start with the vendor (the
+        # whole word: "Prusa" isn't the start of "Prusament")
+        starts = bool(vendor) and re.match(
+            re.escape(vendor) + r"(?![A-Za-z0-9])", fname, re.I) is not None
+        if starts:
             vendor = ""
         # ...and often leave the material out ("transparent"): said, right
         # after the vendor ("Alma HIPS transparent")
@@ -10721,10 +10726,9 @@ class PushNotifications:
             if not vendor and fname.lower() != material.lower():
                 # The name began with the vendor: the material after it
                 v = (fil.get("vendor") or {}).get("name") or ""
-                rest = fname[len(v):].strip() if v and \
-                    fname.lower().startswith(v.lower()) else ""
-                if rest or v:
-                    return " ".join(x for x in (v, material, rest) if x)
+                if starts and v:
+                    return " ".join(x for x in (
+                        v, material, fname[len(v):].strip()) if x)
             return " ".join(x for x in (vendor, material, fname) if x)
         return " ".join(x for x in (vendor, fname) if x)
 

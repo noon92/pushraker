@@ -1777,7 +1777,10 @@
                 }
                 else if (q.kind === 'plugin') {
                     // Refused (a print is running) before anything is said to download
-                    if (q.action !== 'remove') await call('/server/pushraker/extensions', { action: 'ready' });
+                    if (q.action !== 'remove') {
+                        const rd = await call('/server/pushraker/extensions', { action: 'ready' });
+                        if (rd && rd.error) throw new Error(rd.error);
+                    }
                     if (q.action === 'install') say(`Downloading the ${q.name} plugin${q.size || ''}…`);
                     if (q.action === 'update') say(`Updating the ${q.name} ${q.harness ? 'harness' : 'plugin'}…`);
                     const body = q.action === 'repo' ? { action: 'repo', url: q.id }
@@ -4994,7 +4997,8 @@
                 if (has('email_username') && !t.email_password && !d.has_email_password) return 'Enter the email password.';
                 if (!has('email_from')) return 'Enter the From address.';
                 // To: the destination's own, or this printer's
-                if (!has('email_to') && !String((typeof chan === 'object' && chan && chan[d.id]) || '').trim()) return 'Enter who it goes to (To).';
+                if (!has('email_to') && !String((typeof chan === 'object' && chan && chan[d.id]) || '').trim()
+                    && shownKeys().some(k => toOf(k).includes(d.id))) return 'Enter who it goes to (To).';
                 return '';
             case 'webhook': return t.webhook_url || d.has_webhook_url ? '' : 'Enter the webhook URL.';
         }
