@@ -99,7 +99,9 @@ Each BMCU's channels in notifications' texts (`mmu.bmcu.*`): material,
 colour, the tool each stands for (T4 and up on a Snapmaker U1), and
 whether it's loaded or empty. A new BMCU-Klipper error (a channel's
 encoder failing, the BMCU disconnecting or restarting, an unload that
-didn't clear) is sent as **Error**, once.
+didn't clear) is sent as **Error**, once, in plain words with what to do.
+When the printer also shows it as a fault, that's one notification, in
+the BMCU's words.
 
 ## Flashforge VDS
 

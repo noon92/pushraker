@@ -1747,6 +1747,7 @@ async def test_bmcu_errors():
     bmcu = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bmcu)
     c.printer.mmu_mods = [bmcu]
+    c.settle_time = 0.05
     old = {"code": "DEVICE_RESET", "device": "bmcu0", "channel": -1,
            "details": "BMCU restarted while one or more Channel routes "
                       "were active"}
@@ -1759,16 +1760,32 @@ async def test_bmcu_errors():
            "evidence": {"buffer_pct": 49}}
     c._status["bmcu"]["last_error"] = new
     await c._on_status_update({"bmcu": {"last_error": new}}, 0)
-    await asyncio.sleep(0.3)
-    check("a new one: Error, naming the channel",
+    await asyncio.sleep(2.4)
+    check("a new one: Error, naming the channel, in plain words",
           len(log) == 1 and "Error: BMCU" in log[0]["title"]
-          and "bmcu0 channel 2: bmcu0 Channel 2 encoder failed"
+          and "bmcu0 channel 2: the encoder saw no filament moving"
           in log[0]["body"], log)
     again = dict(new, evidence={"buffer_pct": 50})
     c._status["bmcu"]["last_error"] = again
     await c._on_status_update({"bmcu": {"last_error": again}}, 0)
-    await asyncio.sleep(0.2)
+    await asyncio.sleep(2.4)
     check("...the same error again (other evidence): once", len(log) == 1)
+    # The U1 raises the same error on its screen: one notification, the
+    # BMCU's words
+    route = {"code": "SNAPMAKER_TOOL_CHANGE_FAILED", "device": "",
+             "channel": -1, "phase": "TOOL_CHANGE",
+             "details": "u1_head0 has an UNCERTAIN BMCU route: bmcu0 Channel 4"}
+    c._status["bmcu"]["last_error"] = route
+    await c._on_status_update({"bmcu": {"last_error": route}}, 0)
+    await server.handlers["snapmaker:exception_notification"](
+        {"level": 2, "id": 522, "index": 0, "code": 0,
+         "message": route["details"]})
+    await asyncio.sleep(2.6)
+    check("an MMU error the U1 also raises: sent once",
+          len(log) == 2, [e["body"] for e in log])
+    check("...in the BMCU's words",
+          "bmcu0 channel 4: the BMCU doesn't know whether this channel is"
+          " loaded" in log[-1]["body"], log[-1]["body"])
     for t in list(c._tasks):
         t.cancel()
 

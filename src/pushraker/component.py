@@ -7022,10 +7022,10 @@ class PushNotifications:
                 self._mark_fault(fault_key(ex))
                 self._spawn(self._send(
                     "error", self._title("error", kind="paused"),
-                    f"{shown(filename)}\n{describe(ex, self.printer.exception_text_paths)}",
+                    f"{shown(filename)}\n{self._fault_text(ex)}",
                     delay=PAUSE_SNAPSHOT_DELAY,
                     event={"kind": "paused", "file": shown(filename),
-                           "fault": fault_event(ex, self.printer.exception_text_paths)}))
+                           "fault": self._fault_event(ex)}))
             elif "paused" in self.rows and self._job_pauses:
                 self._spawn(self._file_pause_alert(filename))
             else:
@@ -7056,8 +7056,8 @@ class PushNotifications:
                                          "file": shown(filename)}
                 if ex is not None:
                     self._mark_fault(fault_key(ex))
-                    detail = f"{describe(ex, self.printer.exception_text_paths)}"
-                    event["fault"] = fault_event(ex, self.printer.exception_text_paths)
+                    detail = f"{self._fault_text(ex)}"
+                    event["fault"] = self._fault_event(ex)
                 else:
                     detail = ps.get("message") or "Print failed"
                     event["message"] = detail
@@ -7202,6 +7202,44 @@ class PushNotifications:
     # already there when Pushraker started isn't news
     _mmu_err: Dict[str, Optional[str]] = {}
 
+    # MMU errors a fault notification already carried (its message is the
+    # MMU's): the MMU's own notification isn't sent again
+    _mmu_covered: Dict[str, float] = {}
+
+    def _mmu_errors(self) -> List[Tuple[str, Dict[str, Any]]]:
+        out = []
+        for mod in getattr(self.printer, "mmu_mods", None) or []:
+            if not callable(getattr(mod, "mmu_error", None)):
+                continue
+            try:
+                err = mod.mmu_error(self._status)
+            except Exception:
+                continue
+            if isinstance(err, dict) and err.get("key"):
+                out.append((str(getattr(mod, "MMU_TYPE", "") or
+                                getattr(mod, "__name__", "")), err))
+        return out
+
+    def _fault_text(self, ex: Dict[str, Any]) -> str:
+        """A fault's text for a notification. A fault an MMU raised (its
+        message is the MMU's last error): the MMU plugin's words, sent
+        once."""
+        msg = str(ex.get("message") or "").strip()
+        if msg:
+            for _name, err in self._mmu_errors():
+                if str(err.get("details") or "").strip() == msg:
+                    if self._mmu_covered is PushNotifications._mmu_covered:
+                        self._mmu_covered = {}
+                    self._mmu_covered[str(err["key"])] = time.monotonic()
+                    return str(err.get("message") or msg)
+        return describe(ex, self.printer.exception_text_paths)
+
+    def _fault_event(self, ex: Dict[str, Any]) -> Dict[str, Any]:
+        """event.fault, its text as _fault_text writes it."""
+        ev = fault_event(ex, self.printer.exception_text_paths)
+        ev["text"] = self._fault_text(ex)
+        return ev
+
     def _track_mmu_error(self, mod: Any) -> None:
         name = str(getattr(mod, "MMU_TYPE", "") or getattr(mod, "__name__",
                                                             ""))
@@ -7225,9 +7263,18 @@ class PushNotifications:
                  "message": str(err.get("message") or ""),
                  "code": str(err.get("code") or ""),
                  "where": str(err.get("where") or ""), "mmu": name}
-        asyncio.ensure_future(self._send(
-            "error", self._title("error", kind=event["kind"]),
-            self._lines(event["message"]), event=event))
+        self._spawn(self._send_mmu_error(str(key), event))
+
+    async def _send_mmu_error(self, key: str, event: Dict[str, Any]) -> None:
+        # An MMU error the printer also raises as a fault (a pause, an
+        # error on the screen): one notification, in the MMU's words.
+        # Wait for that one first.
+        await asyncio.sleep(self.settle_time + 2.)
+        if key in self._mmu_covered:
+            self._skip("error", f"{event['mmu']} error sent with the fault")
+            return
+        await self._send("error", self._title("error", kind=event["kind"]),
+                         self._lines(event["message"]), event=event)
 
     async def _report_unseen(self, ps: Dict[str, Any],
                              ago: Optional[float]) -> None:
@@ -7290,9 +7337,9 @@ class PushNotifications:
             event: Dict[str, Any] = {}
         elif ex is not None and fault_reported:
             rid, title = "cancelled", self._title("cancelled")
-            body = f"{shown(filename)}\nAfter: {describe(ex, self.printer.exception_text_paths)}"
+            body = f"{shown(filename)}\nAfter: {self._fault_text(ex)}"
             event = {"kind": "cancelled", "file": shown(filename),
-                     "fault": fault_event(ex, self.printer.exception_text_paths), "after_fault": True}
+                     "fault": self._fault_event(ex), "after_fault": True}
         elif ex is not None:
             rid = self._fault_row()
             if rid is None:
@@ -7304,9 +7351,9 @@ class PushNotifications:
             self._mark_fault(fault_key(ex))
             title = self._title("error", kind="cancelled") \
                 if rid == "error" else self._title("cancelled")
-            body = f"{shown(filename)}\n{describe(ex, self.printer.exception_text_paths)}"
+            body = f"{shown(filename)}\n{self._fault_text(ex)}"
             event = {"kind": "cancelled", "file": shown(filename),
-                     "fault": fault_event(ex, self.printer.exception_text_paths)}
+                     "fault": self._fault_event(ex)}
         else:
             rid, title, body = "cancelled", self._title("cancelled"), shown(filename)
             event = {"kind": "cancelled", "file": shown(filename)}
@@ -8594,7 +8641,7 @@ class PushNotifications:
                                  self._lines(shown(filename), msg),
                                  event=dict({"kind": other,
                                              "file": shown(filename),
-                                             "fault": fault_event(excep, self.printer.exception_text_paths)},
+                                             "fault": self._fault_event(excep)},
                                             **extra))
             return
         level = int(excep.get("level") or 0)
@@ -8634,7 +8681,7 @@ class PushNotifications:
                 rid, title = "error", self._title("error", kind="fault")
             if rid not in self.rows:
                 return
-            details = describe(excep, self.printer.exception_text_paths)
+            details = self._fault_text(excep)
             filename = ps.get("filename") or ""
             if filename and ps.get("state") in ("printing", "paused"):
                 details = f"{shown(filename)}\n{details}"
@@ -8644,7 +8691,7 @@ class PushNotifications:
             self._faults_sent[same] = time.monotonic()
             await self._send(rid, title, details.strip(), event={
                 "kind": "fault", "file": shown(filename),
-                "fault": fault_event(excep, self.printer.exception_text_paths)})
+                "fault": self._fault_event(excep)})
         finally:
             self._faults_pending.discard(key)
             self._faults_pending.discard(same)
@@ -11256,9 +11303,9 @@ class PushNotifications:
         finally:
             self._ace_runouts.discard(ch)
         await self._send("error", self._title("error", kind="paused"),
-                         f"{shown(filename)}\n{describe(ex, self.printer.exception_text_paths)}",
+                         f"{shown(filename)}\n{self._fault_text(ex)}",
                          event={"kind": "paused", "file": shown(filename),
-                                "fault": fault_event(ex, self.printer.exception_text_paths)})
+                                "fault": self._fault_event(ex)})
 
     def _check_spool_switch(self) -> None:
         """A slicer filament moved to another toolhead mid-print: the

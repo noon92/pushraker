@@ -2874,6 +2874,14 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
     return base + ("&" if own else "?") + "&".join(params)
 
 
+def _apprise_major() -> int:
+    try:
+        import apprise
+        return int(str(apprise.__version__).split(".")[0])
+    except Exception:
+        return 0
+
+
 def email_url(s: Dict[str, Any], inline: bool = True) -> str:
     """Apprise URL for email (SMTP). inline: the image shown in the HTML
     card (a backup file goes as a plain attachment)."""
@@ -2885,8 +2893,14 @@ def email_url(s: Dict[str, Any], inline: bool = True) -> str:
     # HTML card (pushraker.email_html) with the image inline; Apprise adds
     # a plain-text version
     params = {"from": s["email_from"], "to": ",".join(recipients(s)),
-              "name": "Pushraker", "format": "html",
-              "inline": "yes" if inline else "no"}
+              "format": "html", "inline": "yes" if inline else "no"}
+    # The sender's name: from="Name <address>" where Apprise has
+    # deprecated name= (2.x); name= on the older ones printers ship
+    # (the Hi's 1.2.0)
+    if _apprise_major() >= 2:
+        params["from"] = f"Pushraker <{s['email_from']}>"
+    else:
+        params["name"] = "Pushraker"
     if s["email_security"] != "none":
         params["mode"] = s["email_security"]
     return (f"{scheme}://{userinfo}{s['email_host']}:{s['email_port']}"

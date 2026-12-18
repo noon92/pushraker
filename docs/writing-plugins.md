@@ -95,7 +95,20 @@ def mmu_units(status, objects):
                       active=(i == st.get("current")), word="bay")
              for i, s in enumerate(st.get("slots") or [])]
     return [mmu.unit(MMU_TYPE, "0", "My MMU", "", slots, word="bay")]
+def mmu_error(status):                     # optional: its errors as Error
+    e = (status.get("my_mmu") or {}).get("error")
+    if not e:
+        return None
+    return {"key": e["id"],                # the same error, the same key
+            "kind": "My MMU", "code": e["code"], "where": "slot 2",
+            "details": e["text"],          # as the printer's fault says it
+            "message": "Slot 2: the filament didn't arrive."}
 ```
+
+`mmu_error` is optional. A new key is sent as **Error** once; the one
+there when Pushraker starts isn't. When the printer raises the same error
+as a fault (its message is `details`), one notification goes, with
+`message`.
 
 A slot's status is `loaded`, `ready`, `empty` or `unknown`. Name units
 and slots the way the MMU names them, never by their place in a list.
