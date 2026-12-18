@@ -2277,7 +2277,7 @@ class Host:
             selfupdate.set_auto(cfgmod.truthy(body.get("on")))
             return web.json_response(selfupdate.status())
         if action == "close":
-            # The banner's ✕: until Pushraker next starts
+            # The banner's ✕: that version skipped
             selfupdate.close_banner(body.get("version"))
             return web.json_response(selfupdate.status())
         if how not in selfupdate.CHECKABLE or \
@@ -2289,6 +2289,8 @@ class Host:
         except Exception as e:
             new, err = "", f"Couldn't reach PyPI: {e}"
         if action == "check":
+            # Asked for: a version skipped with the banner's ✕ shows again
+            selfupdate.close_banner("")
             return web.json_response(selfupdate.status(new, err))
         if how != "pip":
             return web.json_response({"error": {
