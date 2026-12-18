@@ -336,9 +336,10 @@
     .pr-off-note { flex: 0 0 100%; color: #ff6b6b; font-weight: 600; font-size: 13px; }
     .pr-ro-note { flex: 0 0 100%; color: #8a8f98; font-size: 13px; }
     /* pushraker's own notification: shown, not editable */
-    #pr-data.pr-ro .pr-col-l input, #pr-data.pr-ro .pr-col-l select, #pr-data.pr-ro .pr-col-l textarea,
-    #pr-data.pr-ro .pr-col-l .cm-content, #pr-data.pr-ro .pr-col-l button:not(.nt-i) { pointer-events: none; }
-    #pr-data.pr-ro #pr-data-ok, #pr-data.pr-ro #pr-data-reset, #pr-data.pr-ro #pr-data-delete { display: none; }
+    /* Text locked (Pushraker error): the title and message only */
+    #pr-data.pr-ro .pr-col-l textarea, #pr-data.pr-ro #pr-t-title,
+    #pr-data.pr-ro .pr-col-l .cm-content { pointer-events: none; }
+    #pr-data.pr-ro #pr-data-delete { display: none; }
     .nt-icon { display: inline-block; width: 24px; }
     .nt-table select.nt-input.nt-layer { width: auto; padding: 4px 6px; display: inline-block; font-family: inherit; }
     .nt-sub { display: block; margin-top: 4px; padding-left: 26px; font-size: 12px; color: #8a8f98; white-space: normal; }
@@ -750,6 +751,12 @@
     .hi-ts { font-size: 11px; color: var(--muted); padding: 7px 10px 6px; display: flex; justify-content: space-between; gap: 6px; align-items: center; }
     .hi-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #111; }
     .hi-txt { aspect-ratio: 4 / 3; overflow: hidden; font-size: 12px; color: var(--muted); padding: 12px; line-height: 1.4; background: #262626; white-space: pre-line; }
+    .hi-who { color: var(--accent); font-weight: 600; }
+    .hi-who.sys { color: #e5b300; }
+    .hi-clr { display: flex; flex-direction: column; gap: 10px; font-size: 15px; margin-top: 6px; }
+    .hi-clr input { accent-color: #e05050; }
+    .hi-clr small { color: var(--muted); }
+    .hi-clr-line { border-top: 1px solid #444; margin: 2px 0; }
     .hi-t { font-size: 13px; padding: 8px 10px 10px; line-height: 1.3; overflow-wrap: anywhere; }
     .hi-flag { font-size: 11px; color: var(--warning); white-space: nowrap; }
     .hi-flag.bad { color: var(--error); }
@@ -799,10 +806,10 @@
     <nav class="tb-nav" id="tb-nav" aria-label="Settings">
         <button type="button" class="tb-menu" id="tb-menu" aria-expanded="false" aria-controls="tb-navin"><span class="tb-burger" aria-hidden="true">☰</span><span id="tb-where">Menu</span></button>
         <div class="tb-navin" id="tb-navin" role="tablist">
-            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="backup">General</button><button type="button" class="tb-tab" role="tab" data-tab="printer" id="pf-tab" style="display:none">Printer</button><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins and harnesses</button><button type="button" class="tb-tab" role="tab" data-tab="about">About</button></div></div>
+            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="backup">General</button><button type="button" class="tb-tab" role="tab" data-tab="printer" id="pf-tab" style="display:none">Printer</button><button type="button" class="tb-tab" role="tab" data-tab="plugins">Plugins and harnesses</button><button type="button" class="tb-tab" role="tab" data-tab="history">History</button><button type="button" class="tb-tab" role="tab" data-tab="about">About</button></div></div>
             <div class="tb-acc tb-dests here open" id="ds-acc"><a class="tb-acc-head" href="#" id="ds-head">Destinations</a><div class="tb-acc-body" id="ds-body"></div></div>
             <div class="tb-label">Printers</div>
-            <div class="tb-acc here open" id="me-acc"><a class="tb-acc-head" href="#" id="me-head">Printer</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="general">General</button><button type="button" class="tb-tab" role="tab" data-tab="buttons">Buttons/links</button><button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button><button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button><button type="button" class="tb-tab" role="tab" data-tab="history">Notification history</button></div></div>
+            <div class="tb-acc here open" id="me-acc"><a class="tb-acc-head" href="#" id="me-head">Printer</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="general">General</button><button type="button" class="tb-tab" role="tab" data-tab="buttons">Buttons/links</button><button type="button" class="tb-tab" role="tab" data-tab="stock">Stock notifications</button><button type="button" class="tb-tab" role="tab" data-tab="custom">Custom notifications</button></div></div>
         </div>
     </nav>
     <div class="tb-main nt-body">
@@ -1193,8 +1200,10 @@
         </div>
     </div>
     <div class="tb-panel" data-panel="history" role="tabpanel">
-        <div class="nt-section">Notification history <button type="button" class="nt-i pr-info" data-info="The last notifications this printer sent, newest first, with what each destination got and how its send went. Kept with Pushraker's settings; never sent anywhere." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section">History <button type="button" class="nt-i pr-info" data-info="The last notifications this printer sent, newest first, with what each destination got and how its send went. Kept with Pushraker's settings; never sent anywhere." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">Guide</a></div>
         <div class="hi-top">
+            <label for="hi-filter" style="color:var(--muted)">Filter</label>
+            <select class="nt-input" id="hi-filter" aria-label="Filter"></select>
             <span class="hi-size" id="hi-size"></span>
             <button type="button" class="btn btn-secondary" id="hi-clear">Clear history</button>
             <button type="button" class="btn btn-secondary" id="hi-refresh" style="margin-left:auto">Refresh</button>
@@ -1218,7 +1227,7 @@
             <input type="file" id="bk-file" accept=".json,application/json" style="display:none">
             <span class="bk-status" id="bk-status"></span>
         </div>
-        <div class="nt-section" style="margin-top:24px">Notification history <button type="button" class="nt-i pr-info" data-info="How many notifications each printer keeps in its Notification history tab, with their pictures, and how much room they may take. The oldest go first. Off: none kept." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">Guide</a></div>
+        <div class="nt-section" style="margin-top:24px">Notification history <button type="button" class="nt-i pr-info" data-info="How many notifications each printer keeps for the History tab, with their pictures, and how much room they may take. The oldest go first. Off: none kept." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">Guide</a></div>
         <div class="hi-top">
             <label for="hk-keep">Keep</label>
             <select class="nt-input" id="hk-keep"><option value="0">Off</option><option value="9">9</option><option value="27">27</option><option value="54">54</option><option value="99">99</option></select>
@@ -1226,6 +1235,7 @@
             <span class="hi-size" id="hk-size"></span>
             <button type="button" class="btn btn-secondary" id="hk-clear">Clear history</button>
         </div>
+        <div class="nt-public" id="hk-warn" style="display:none"></div>
         <div class="hi-off" id="hi-off" style="display:none">Pushraker's log still records when each notification was sent and to where, not what it said.</div>
         <div id="nt-pnotes">
         <div class="nt-section" style="margin-top:24px">System notifications <button type="button" class="nt-i pr-info" data-info="Pushraker's own notifications: its errors and its updates. The same for every printer." aria-label="About">?</button></div>
@@ -1482,7 +1492,7 @@
         <div class="pr-buttons">
             <div class="pr-block-pop" id="pr-block-pop" role="alert" style="display:none"></div>
             <div class="pr-off-note" id="pr-off-note" style="display:none">This notification is not enabled.</div>
-            <div class="pr-ro-note" id="pr-ro-note" style="display:none">Pushraker's own notification: its text can't be changed.</div>
+            <div class="pr-ro-note" id="pr-ro-note" style="display:none">Pushraker's own notification: its text can't be changed. Its priority and the rest can.</div>
             <button type="button" class="btn btn-save" id="pr-data-ok">Save</button>
             <span class="pr-gap"></span>
             <button type="button" class="btn btn-secondary" id="pr-data-cancel">Cancel</button>
@@ -2109,7 +2119,7 @@
             rows[meta.id] = { enabled: to.length > 0, priority: state.rows[meta.id].priority, email: to.some(x => kindOf[x] === 'email'), to };
         });
         (state.meta.templates || []).forEach(t => {
-            if (UNIVERSAL_ROWS.includes(t.row) && !LOCKED_ROWS.includes(t.key)) templates[t.key] = isEdited(t.key) ? effective(t.key) : null;
+            if (UNIVERSAL_ROWS.includes(t.row)) templates[t.key] = isEdited(t.key) ? effective(t.key) : null;
         });
         return { rows, templates, channels: Object.assign({}, state.system_channels || {}) };
     }
@@ -2413,7 +2423,7 @@
         // Plugins are global: under Pushraker, not under a printer; so are
         // the destinations (every printer sends to them)
         const destAcc = el('ds-acc');
-        const pkAcc = el('pk-acc'), bkTab = pkAcc.querySelector('[data-tab="backup"]'), abTab = pkAcc.querySelector('[data-tab="about"]');
+        const pkAcc = el('pk-acc'), bkTab = pkAcc.querySelector('[data-tab="backup"]'), abTab = pkAcc.querySelector('[data-tab="about"]'), hiTab = pkAcc.querySelector('[data-tab="history"]');
         const tabs = [...navin.querySelectorAll('.tb-tab')].filter(t => !pkAcc.contains(t) && !destAcc.contains(t));
         navin.textContent = '';
         // Pushraker: an accordion like the printers' (Printers, Plugins:
@@ -2438,7 +2448,7 @@
         };
         // General (address, port, password, backup and reset) first; a new
         // install still opens on Printers
-        pbody.append(bkTab, saTab('Printers', 'printers', '/'), saTab('Plugins and harnesses', 'hm-plugins', '/#plugins'), saTab('Tailscale', 'hm-tailscale', '/#tailscale'), abTab);
+        pbody.append(bkTab, saTab('Printers', 'printers', '/'), saTab('Plugins and harnesses', 'hm-plugins', '/#plugins'), saTab('Tailscale', 'hm-tailscale', '/#tailscale'), hiTab, abTab);
         pacc.append(phead, pbody);
         if (/^#(backup|printers|plugins|tailscale)$/.test(location.hash)) pacc.classList.add('open');
         navin.append(pacc);
@@ -3676,18 +3686,20 @@
         el('pr-guide').href = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#'
             + (isCustom(key) ? 'custom-notifications' : 'templates');
     }
-    // pushraker's own notifications (settings.LOCKED_ROWS): the editor
-    // shows them read-only
+    // pushraker's own notifications (settings.LOCKED_ROWS): their text
+    // (title and message) can't be changed; priority, the limit and the
+    // rest can
     const LOCKED_ROWS = ['pushraker_error'];
     const isLocked = key => LOCKED_ROWS.includes(key);
+    const inLockedText = t => !!(t && t.closest && t.closest('.cm-editor, textarea, #pr-t-title'));
     el('pr-data').addEventListener('keydown', e => {
-        if (editing && isLocked(editing.key) && !['Escape', 'Tab'].includes(e.key)
+        if (editing && isLocked(editing.key) && inLockedText(e.target) && !['Escape', 'Tab'].includes(e.key)
             && !e.key.startsWith('Arrow') && !((e.ctrlKey || e.metaKey) && 'ac'.includes(e.key))) {
             e.preventDefault(); e.stopPropagation();
         }
     }, true);
     ['beforeinput', 'paste', 'drop', 'cut'].forEach(t => el('pr-data').addEventListener(t, e => {
-        if (editing && isLocked(editing.key)) { e.preventDefault(); e.stopPropagation(); }
+        if (editing && isLocked(editing.key) && inLockedText(e.target)) { e.preventDefault(); e.stopPropagation(); }
     }, true));
     async function openEditor(key) {
         const meta = tplMeta(key);
@@ -3695,7 +3707,7 @@
         showOffNote(key);
         el('pr-data').classList.toggle('pr-ro', isLocked(key));
         el('pr-ro-note').style.display = isLocked(key) ? '' : 'none';
-        el('pr-data-cancel').textContent = isLocked(key) ? 'Close' : 'Cancel';
+        el('pr-data-cancel').textContent = 'Cancel';
         editing = Object.assign({ key }, effective(key));
         if (!isCustom(key)) editing.priority = (state.rows[key] || {}).priority || 'default';
         delete imgCache['camera:' + (editing.camera || '')];
@@ -3718,7 +3730,6 @@
         if (isCustom(key) && !editing.name) el('pr-cname').focus({ preventScroll: true });
     }
     async function closeEditor(keep) {
-        if (editing && isLocked(editing.key)) keep = false;
         if (keep && previewError) {
             // Next to Save: why it can't close (the fields are outlined)
             FIELDS.forEach(f => touched.add(f));
@@ -3746,6 +3757,7 @@
             const t = {};
             TPL_FIELDS.forEach(f => { t[f] = editing[f]; });
             const diff = diffFromDefault(editing.key, t);
+            if (isLocked(editing.key)) { delete diff.title; delete diff.contents; }   // its text stays the default's
             if (Object.keys(diff).length) tplEdits[editing.key] = diff;
             else delete tplEdits[editing.key];
             if (state.rows[editing.key]) state.rows[editing.key].priority = editing.priority;
@@ -5944,6 +5956,12 @@
         switching = true;
         const from = window.PUSHRAKER_PRINTER;
         const live = dests;
+        // Unsaved system notification edits (Pushraker › General) are no
+        // printer's: carried over to the page that opens
+        const uniKeep = uniChanged() ? {
+            was: savedUni, rows: uniPayload().rows, channels: Object.assign({}, state.system_channels || {}),
+            tpl: Object.fromEntries(UNIVERSAL_ROWS.filter(k => tplEdits[k]).map(k => [k, tplEdits[k]]))
+        } : null;
         // This printer's page as it is, to come back to
         storeDest();
         ctxs[from] = {
@@ -5988,6 +6006,19 @@
         }
         // The destinations are every printer's: as they are on the page
         dests = live;
+        if (uniKeep) {
+            UNIVERSAL_ROWS.forEach(rid => {
+                const r = uniKeep.rows[rid];
+                if (!r || !state.rows[rid]) return;
+                state.rows[rid].priority = r.priority;
+                state.rows[rid].to = r.to;
+                state.rows[rid].enabled = r.enabled;
+                if (uniKeep.tpl[rid]) tplEdits[rid] = uniKeep.tpl[rid]; else delete tplEdits[rid];
+            });
+            state.system_channels = uniKeep.channels;
+            renderRows();
+            savedUni = uniKeep.was;
+        }
         loadDest(curDest());
         renderDestNav();
         if (hooksWired) hookCall();
@@ -6178,6 +6209,7 @@
         if (hk) {
             try {
                 hkShow(await api('/server/pushraker/history', 'POST', { action: 'keep', keep: parseInt(el('hk-keep').value, 10), mb: parseInt(el('hk-mb').value, 10) }), true);
+                el('hk-warn').style.display = 'none';
                 lines.push(`Notification history: ${hkSaved ? `keep ${hkSaved} or ${hkMbSaved} MB` : 'off'}.`);
             } catch (e) { ok = false; lines.push(`!! Notification history: ${e.message}`); }
         }
@@ -7233,30 +7265,66 @@
         el('hk-clear').style.display = t.count ? '' : 'none';
     }
     const hkLoad = () => api('/server/pushraker/history').then(d => hkShow(d)).catch(() => { /* older */ });
-    async function hiPic(id, name) {
-        const k = id + '/' + name;
+    async function hiPic(id, name, pid) {
+        const k = (pid || '') + '/' + id + '/' + name;
         if (!(k in hiPics)) {
-            try { hiPics[k] = (await api('/server/pushraker/history', 'POST', { action: 'picture', id, name })).image; }
+            try { hiPics[k] = (await apiAt(pid || '', '/server/pushraker/history', 'POST', { action: 'picture', id, name })).image; }
             catch (e) { hiPics[k] = ''; }
         }
         return hiPics[k];
     }
+    // One History for everything: the system notifications and every
+    // printer's. Filter: All, System notifications, then the printers by
+    // name ('' all, 'sys', or a printer's id; on a printer: 'own')
+    let hiFilter = '';
+    const HI_SYS = ['pushraker_error', 'pushraker_update'];
+    const hiIsSys = n => HI_SYS.includes(n.rid);
+    const hiSA = () => !!window.PUSHRAKER_PRINTER;
+    // Whose an entry is: 'sys', or its printer's id ('own' on a printer)
+    const hiOwner = n => hiIsSys(n) ? 'sys' : (hiSA() ? n.printer : 'own');
+    // [key, name, how many], in the filter's order
+    function hiOwners() {
+        const all = (hiData && hiData.entries) || [];
+        const count = k => all.filter(n => hiOwner(n) === k).length;
+        const out = [['sys', 'System notifications', count('sys')]];
+        if (hiSA()) {
+            [...(hiData && hiData.owners || [])].sort((a, b) => String(a.name).localeCompare(String(b.name)))
+                .forEach(o => out.push([o.id, o.name, count(o.id)]));
+        } else out.push(['own', (state && state.name) || 'This printer', count('own')]);
+        return out;
+    }
+    const hiName = k => k === 'sys' ? 'System' : (hiOwners().find(o => o[0] === k) || [0, ''])[1];
+    const hiList = () => ((hiData && hiData.entries) || []).filter(n => !hiFilter || hiOwner(n) === hiFilter);
+    function hiFilterDraw() {
+        const sel = el('hi-filter'), owners = hiOwners();
+        if (hiFilter && !owners.some(o => o[0] === hiFilter)) hiFilter = '';
+        sel.innerHTML = '<option value="">All</option>' + owners.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('');
+        sel.value = hiFilter;
+    }
+    el('hi-filter').onchange = () => { hiFilter = el('hi-filter').value; hiPage = 0; hiDraw(); };
     function hiSizeLine() {
-        const n = hiData ? hiData.entries.length : 0;
-        el('hi-size').textContent = !n ? '' : `${n} notification${n === 1 ? '' : 's'}, ${hiMB(hiData.size)}`;
-        el('hi-clear').style.display = n ? '' : 'none';
+        const all = hiData ? hiData.entries.length : 0, n = hiList().length;
+        el('hi-size').textContent = !n ? '' : `${n} notification${n === 1 ? '' : 's'}` + (!hiFilter && hiData.size ? `, ${hiMB(hiData.size)}` : '');
+        el('hi-clear').style.display = all ? '' : 'none';
     }
     el('hi-refresh').onclick = async () => { el('hi-refresh').disabled = true; await hiLoad(); el('hi-refresh').disabled = false; };
     async function hiLoad() {
         if (!hiData) el('hi-grid').innerHTML = '<div class="hi-empty pr-loading"></div>';
-        try { hiData = await api('/server/pushraker/history'); }
-        catch (e) { el('hi-grid').innerHTML = `<div class="hi-empty">Couldn't load the history: ${esc(e.message)}</div>`; return; }
+        try {
+            // Standalone: every printer's together, from Pushraker itself
+            if (hiSA()) {
+                const r = await fetch('/api/history', { credentials: 'same-origin' });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                hiData = await r.json();
+            } else hiData = await api('/server/pushraker/history');
+        } catch (e) { el('hi-grid').innerHTML = `<div class="hi-empty">Couldn't load the history: ${esc(e.message)}</div>`; return; }
         hkShow(hiData);
+        hiFilterDraw();
         hiDraw();
     }
     function hiDraw() {
         hiSizeLine();
-        const list = (hiData && hiData.entries) || [];
+        const list = hiList();
         const per = hiPer(), pages = Math.max(1, Math.ceil(list.length / per));
         hiPage = Math.min(hiPage, pages - 1);
         const grid = el('hi-grid');
@@ -7272,14 +7340,14 @@
                 : bad ? `<span class="hi-flag">⚠️ ${bad} failed</span>` : '';
             const pic = (n.pictures || [])[0];
             return `<button type="button" class="hi-n" data-hi="${hiPage * per + i}">
-                <span class="hi-ts"><span>${esc(hiWhen(n.time))}</span>${flag}</span>
-                ${pic ? `<img class="hi-img" alt="" data-hi-pic="${esc(n.id)}/${esc(pic)}">` : `<span class="hi-txt">${esc(String(n.body || '').slice(0, 240))}</span>`}
+                <span class="hi-ts"><span><b class="hi-who${hiIsSys(n) ? ' sys' : ''}">${esc(hiName(hiOwner(n)))}</b> · ${esc(hiWhen(n.time))}</span>${flag}</span>
+                ${pic ? `<img class="hi-img" alt="" data-hi-pic="${esc(n.id)}/${esc(pic)}" data-hi-at="${esc(n.printer || '')}">` : `<span class="hi-txt">${esc(String(n.body || '').slice(0, 240))}</span>`}
                 <span class="hi-t">${esc(n.title || n.label || '')}</span></button>`;
         }).join('');
         grid.querySelectorAll('[data-hi]').forEach(b => b.onclick = () => hiShow(list[+b.dataset.hi]));
         grid.querySelectorAll('[data-hi-pic]').forEach(async img => {
             const [id, name] = img.dataset.hiPic.split('/');
-            const src = await hiPic(id, name);
+            const src = await hiPic(id, name, img.dataset.hiAt);
             if (src) img.src = src;
         });
         el('hi-pages').innerHTML = pages < 2 ? '' : Array.from({ length: pages }, (_, p) =>
@@ -7332,7 +7400,7 @@
             + hiCard(s && s.card)
             + (links.length ? `<div class="hi-btns">${links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</div>` : '');
         if (s && s.picture) {
-            const src = await hiPic(n.id, s.picture);
+            const src = await hiPic(n.id, s.picture, n.printer);
             const img = el('hi-vimg');
             if (img && src) img.src = src; else if (img) img.remove();
         }
@@ -7340,7 +7408,7 @@
     function hiShow(n) {
         hiOpen = n;
         const sends = hiSends(n);
-        el('hi-head').textContent = `${hiWhen(n.time, true)} · ${n.label || ''}`;
+        el('hi-head').textContent = `${hiName(hiOwner(n))} · ${hiWhen(n.time, true)} · ${n.label || ''}`;
         const as = el('hi-as');
         as.innerHTML = sends.length > 1 ? 'As sent to: ' + sends.map((s, i) =>
             `<button type="button" data-hi-as="${i}" class="${i ? '' : 'on'}">${esc(s.name || HI_TYPE[s.type] || s.type)}</button>`).join('') : '';
@@ -7376,22 +7444,66 @@
     el('hi-close').onclick = hiShut;
     el('hi-modal').onclick = e => { if (e.target === el('hi-modal')) hiShut(); };
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && hiOpen) hiShut(); });
-    el('hk-keep').onchange = () => { hiOffNote(); el('hk-mb-wrap').style.display = el('hk-keep').value === '0' ? 'none' : ''; markDirty(); };
-    el('hk-mb').onchange = () => markDirty();
-    // Clearing happens at once, after the 5-second countdown: there's no
-    // undoing it
-    async function hiClear(all) {
-        const who = all ? 'every printer' : (state && state.name) || 'this printer';
-        if (!await confirmDanger(`⚠️ Clear the notification history of ${who}?`,
-            'Its notifications and their pictures are deleted. This can\'t be undone.', 'Clear history')) return;
+    // A smaller Keep than what's there: how many go, in red under it,
+    // before Save & Apply
+    async function hkWarn() {
+        const w = el('hk-warn');
+        w.style.display = 'none';
+        if (!hkChanged()) return;
         try {
-            const d = await api('/server/pushraker/history', 'POST', { action: 'clear', all });
-            hkShow(d);
-            if (!all || hiData) { hiData = d; hiDraw(); }
-        } catch (e) { showError(`Notification history: ${e.message}`); }
+            const d = await api('/server/pushraker/history', 'POST', { action: 'preview', keep: parseInt(el('hk-keep').value, 10), mb: parseInt(el('hk-mb').value, 10) });
+            if (!hkChanged() || !d.delete) return;
+            w.textContent = `${d.delete} notification${d.delete === 1 ? '' : 's'} will be deleted.`;
+            w.style.display = '';
+        } catch (e) { /* an older Pushraker behind the page: no count */ }
     }
-    el('hi-clear').onclick = () => hiClear(false);
-    el('hk-clear').onclick = () => hiClear(true);
+    el('hk-keep').onchange = () => { hiOffNote(); el('hk-mb-wrap').style.display = el('hk-keep').value === '0' ? 'none' : ''; markDirty(); hkWarn(); };
+    el('hk-mb').onchange = () => { markDirty(); hkWarn(); };
+    // Clear history: a box to choose whose (All, System notifications, each
+    // printer). At once, after the countdown: there's no undoing it
+    async function hiClear() {
+        if (!hiData) await hiLoad();
+        const owners = hiOwners();
+        const box = document.createElement('div');
+        box.className = 'hi-clr';
+        box.innerHTML = '<label><input type="checkbox" data-hc=""> <b>All</b></label><div class="hi-clr-line"></div>'
+            + owners.map(o => `<label><input type="checkbox" data-hc="${esc(o[0])}"${o[2] ? '' : ' disabled'}> ${esc(o[1])} <small>· ${o[2]}</small></label>`).join('');
+        const boxes = () => [...box.querySelectorAll('[data-hc]')].filter(b => b.dataset.hc);
+        const yes = el('pr-danger-yes');
+        const sync = () => {
+            const on = boxes().filter(b => b.checked);
+            box.querySelector('[data-hc=""]').checked = on.length > 0 && on.length === boxes().filter(b => !b.disabled).length;
+            yes.dataset.none = on.length ? '' : '1';
+            yes.style.opacity = on.length ? '' : '0.45';
+        };
+        box.onchange = e => {
+            if (e.target.dataset.hc === '') boxes().forEach(b => { if (!b.disabled) b.checked = e.target.checked; });
+            sync();
+        };
+        // The filter's own choice ticked to begin with
+        boxes().forEach(b => { b.checked = !b.disabled && hiFilter === b.dataset.hc; });
+        setTimeout(sync, 0);
+        const ok = await confirmDanger('⚠️ Clear history', 'The notifications ticked and their pictures are deleted. This can\'t be undone.', 'Clear history', box);
+        yes.style.opacity = ''; delete yes.dataset.none;
+        const keys = boxes().filter(b => b.checked).map(b => b.dataset.hc);
+        if (!ok || !keys.length) return;
+        try {
+            if (hiSA()) {
+                const r = await fetch('/api/history', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ clear: { system: keys.includes('sys'), printers: keys.filter(k => k !== 'sys') } }) });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                hiData = await r.json();
+            } else {
+                const what = keys.length === 2 ? 'all' : keys[0] === 'sys' ? 'system' : 'own';
+                hiData = await api('/server/pushraker/history', 'POST', { action: 'clear', what });
+            }
+            hkShow(hiData);
+            hiFilterDraw();
+            hiDraw();
+        } catch (e) { showError(`History: ${e.message}`); }
+    }
+    el('hi-clear').onclick = () => hiClear();
+    el('hk-clear').onclick = () => hiClear();
     hkLoad();
     matchMedia('(max-width: 700px)').addEventListener('change', () => { if (hiData) hiDraw(); });
 
@@ -7462,7 +7574,7 @@
         if (window.PushrakerHome) window.PushrakerHome.discard();
         if (dbgSaved !== null) el('ab-debug').checked = dbgSaved;
         if (upAutoSaved !== null) el('up-auto').checked = upAutoSaved;
-        if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); if (hkMbSaved) el('hk-mb').value = String(hkMbSaved); hiOffNote(); }
+        if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); if (hkMbSaved) el('hk-mb').value = String(hkMbSaved); hiOffNote(); el('hk-warn').style.display = 'none'; }
         if (pfSaved !== null) el('pf-harness').value = pfSaved;
         render(savedState || state);
         if (pfView && pfView.needed) el('pf-name').value = el('nt-name').value;

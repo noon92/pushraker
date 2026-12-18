@@ -163,27 +163,30 @@ See [Plugins › HelixScreen](plugins.md#helixscreen).
 
 ## Notification history
 
-Each printer's last tab: the notifications it sent, newest first, 9 to a
-page (6 on a phone), Send Test included. **Pushraker › General** sets how
-many each printer keeps (27) and how many MB at most (5), whichever is
-less; the oldest go first.
+**Pushraker › History**: every notification sent, the system
+notifications and every printer's together, newest first, 9 to a page (6
+on a phone), Send Test included. Each says whose it is. **Filter** shows
+All, System notifications, or one printer. **Pushraker › General** sets
+how many each printer keeps (27) and how many MB at most (5), whichever
+is less; the oldest go first.
 
 - Click one: the notification as each destination got it, and **Sent
   to**: each destination's result, attempts and time, and every attempt.
 - From G-code or an incoming webhook: what Pushraker received, and from
   where.
 - ⚠️ on a notification: a destination didn't get it.
-- **Clear history** on the tab deletes that printer's, at once, after a
-  4-second countdown. **Refresh** reads it again.
+- **Clear history** asks whose: All, System notifications, or the
+  printers you tick. Deleted at once, after a 4-second countdown.
+  **Refresh** reads it again.
 
 **Pushraker › General › Notification history:**
 
 - **Keep:** Off, 9, 27 (the default), 54 or 99 per printer, or 5 (the
   default), 10, 20, 50 or 100 MB, whichever is less, with the
   space every printer's together takes beside it. Saved with **Save &
-  Apply**.
-- **Clear history** deletes every printer's, at once, after a 4-second
-  countdown.
+  Apply**. A smaller Keep than what's there says, in red, how many
+  notifications it will delete.
+- **Clear history**: as on the History tab.
 - Kept on the printer (standalone: on Pushraker's computer). Never sent
   anywhere. With history off, Pushraker's log still records when each
   notification was sent and to where, not what it said.

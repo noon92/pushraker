@@ -90,6 +90,21 @@ def set_keep_all(n: int, mb: Optional[int] = None) -> int:
     return n
 
 
+# The system notifications (Pushraker's errors and its updates): no
+# printer's, though one sends and keeps them (settings.UNIVERSAL_ROWS)
+SYSTEM_ROWS = ("pushraker_error", "pushraker_update")
+
+
+def is_system(entry: Dict[str, Any]) -> bool:
+    return entry.get("rid") in SYSTEM_ROWS
+
+
+def would_delete(keep: int, mb: int) -> int:
+    """How many notifications a smaller Keep (how many, how many MB) would
+    delete, every printer's together."""
+    return sum(h.would_delete(keep, mb) for h in list(INSTANCES))
+
+
 def totals() -> Dict[str, int]:
     """Every printer's history together: how many, and their size."""
     count = size = 0
@@ -247,10 +262,36 @@ class History:
         else:
             self.clear()
 
-    def clear(self) -> None:
-        for ident in self._ids():
+    def clear(self, what: str = "all") -> None:
+        """Everything, or only the system notifications ("system"), or
+        only this printer's own ("own")."""
+        ids = self._ids()
+        if what in ("system", "own"):
+            keep_sys = what == "own"
+            sysids = {str(e.get("id")) for e in self.entries()
+                      if is_system(e)}
+            ids = [i for i in ids if (i in sysids) != keep_sys]
+        for ident in ids:
             shutil.rmtree(os.path.join(self.folder, ident),
                           ignore_errors=True)
+
+    def counts(self) -> Dict[str, int]:
+        es = self.entries()
+        n = sum(1 for e in es if is_system(e))
+        return {"own": len(es) - n, "system": n}
+
+    def would_delete(self, keep: int, mb: int) -> int:
+        ids = self._ids()
+        if keep <= 0:
+            return len(ids)
+        gone = max(0, len(ids) - keep)
+        ids = ids[:keep]
+        sizes = [_size(os.path.join(self.folder, i)) for i in ids]
+        total = sum(sizes)
+        while len(sizes) > 1 and total > mb * 1024 * 1024:
+            total -= sizes.pop()
+            gone += 1
+        return gone
 
     def entries(self) -> List[Dict[str, Any]]:
         """Newest first; one that can't be read is left out."""

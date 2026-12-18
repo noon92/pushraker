@@ -3463,10 +3463,24 @@ class PushNotifications:
                 mime = {"jpg": "jpeg"}.get(ext, ext)
                 return {"image": f"data:image/{mime};base64,"
                         + await self.eventloop.run_in_thread(read)}
+            if action == "preview":
+                # A smaller Keep: how many it would delete (said in red
+                # under the setting, before Save & Apply)
+                try:
+                    n = await self.eventloop.run_in_thread(
+                        histmod.would_delete, int(args.get("keep")),
+                        int(args.get("mb") or histmod.MB))
+                except (TypeError, ValueError):
+                    raise self.server.error("Invalid request", 400)
+                return {"delete": n}
             if action == "clear":
-                await self.eventloop.run_in_thread(
-                    histmod.clear_all if cfgmod.truthy(args.get("all"))
-                    else h.clear)
+                what = str(args.get("what") or "all")
+                if cfgmod.truthy(args.get("all")):
+                    await self.eventloop.run_in_thread(histmod.clear_all)
+                elif what in ("system", "own"):
+                    await self.eventloop.run_in_thread(h.clear, what)
+                else:
+                    await self.eventloop.run_in_thread(h.clear)
             elif action == "keep":
                 try:
                     n = int(args.get("keep"))

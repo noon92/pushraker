@@ -1351,6 +1351,14 @@ def run_locked_rows_tests():
           st.template(s, "pushraker_error") == d)
     check("...and dropped when the templates are cleaned",
           "pushraker_error" not in st.clean_templates(s["templates"]))
+    s["templates"] = {"pushraker_error": {"title": "x", "limit": 10}}
+    check("...but its limit (and the rest that isn't its text) is the "
+          "user's: kept, the text still the default's",
+          st.template(s, "pushraker_error")["limit"] == 10
+          and st.template(s, "pushraker_error")["title"] == d["title"]
+          and st.clean_templates(s["templates"]).get("pushraker_error")
+          == {"limit": 10},
+          st.clean_templates(s["templates"]))
     groups = dict((r[0], r[6]) for r in st.ROWS)
     check("...on by default, push and email, in Pushraker",
           s["rows"]["pushraker_error"]["enabled"]
