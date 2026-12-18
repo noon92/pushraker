@@ -179,7 +179,7 @@ page (6 on a phone), Send Test included.
 - **Keep:** Off, 9, 27 (the default), 54 or 99 per printer, with the
   space every printer's together takes beside it. Saved with **Save &
   Apply**.
-- **Clear history** deletes every printer's, at once, after a 5-second
+- **Clear history** deletes every printer's, at once, after a 4-second
   countdown.
 - Kept on the printer (standalone: on Pushraker's computer). Never sent
   anywhere. With history off, Pushraker's log still records when each

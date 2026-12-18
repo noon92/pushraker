@@ -214,7 +214,7 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   - a modal (never the browser's `confirm()`/`alert()`/"Leave site?"
     prompt for anything inside Pushraker),
   - ⚠️ in the title,
-  - a red button that only works after a **5-second countdown**
+  - a red button that only works after a **4-second countdown**
     ("Remove (5)"), and a green **Keep editing**/**Keep** button that has
     the focus.
 - Exception: **Replace macros** is a plain dialog, green Replace macros,
