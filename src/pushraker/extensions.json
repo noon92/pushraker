@@ -229,17 +229,17 @@
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "1e3251b62e66733bc1c857efeba6b723b0461486ee651c81c80d79b6d0b3de26",
     "diagnostics.py": "11fd428055cf88fe48d1fa37fb694e756c95b97b4af127cb55002837899603f4",
-    "harness.json": "934accfad31e65ba3d1ddc12c52dfbefea8a621a461c6d96f2908c432c668075",
+    "harness.json": "83edba530bf04b9f408be6f8359230e2c30da0ccb44d4d29eee21a78100adfcc",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
-    "shim.py": "a2cef53aa5307cbfc5ed5696884feaf5dd3e16d78a9bbc87755ca298dd0df3f9",
+    "shim.py": "87cf2ceedbdcc876e99bd54ccd4d80c229a3102526a236efa85ba2c057abf9ef",
     "tornado_http.py": "30e20ace569c3f4a7af5a397e7b6b241928619235bfdc9017f75cf1ae99db4ae"
    },
    "id": "moonraker",
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 108134,
-   "version": "1.6.3"
+   "size": 108642,
+   "version": "1.6.4"
   },
   {
    "connector": "moonraker",
@@ -352,8 +352,8 @@
    "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
    "docs": "plugins.md#bmcu-klipper",
    "files": {
-    "__init__.py": "d3d7b2b56b9eede0f6d78706e882eb9f7972a9d146fece309a4382183274b21f",
-    "plugin.json": "b3e4acad04f2df658b99b64dc749481b7beee5d6fa875325127216ab253b4c23"
+    "__init__.py": "24f076bb5259f9b8d6ddd703239bdf7c2704ddcb134a3b2aba092b14b5af84df",
+    "plugin.json": "33068cbe4f7692e7e189a5a02d552785fd69bbcf2055cc04e80b3cc16dc51501"
    },
    "id": "bmcu",
    "kind": "plugin",
@@ -364,10 +364,10 @@
    },
    "name": "BMCU-Klipper",
    "rows": [],
-   "size": 4758,
+   "size": 7140,
    "type": "hardware",
    "url": "https://github.com/jarczakpawel/BMCU-Klipper",
-   "version": "1.1.7"
+   "version": "1.2.0"
   },
   {
    "description": "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high.",
