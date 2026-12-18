@@ -233,7 +233,8 @@ so in red first, and **Reset complete** gives the new address.
 
 **Pushraker › About › Updates**. **Check for updates automatically** (on
 by default) checks once a day. A new version shows a banner at the top of
-the page (closed, it comes back when Pushraker next starts) and sends
+the page (closed, that version is skipped: the banner is back with the
+next version, or when you press Check for updates) and sends
 [Pushraker updates](notifications.md#pushraker). Or press **Check for
 updates**.
 

@@ -1362,7 +1362,6 @@
     <div class="pr-modal-box">
         <h3 id="rs-title">⚠️ Reset settings</h3>
         <div class="rs-list" id="rs-what"></div>
-        <p class="bk-red" id="rs-red" style="display:none"></p>
         <div class="pr-buttons">
             <button type="button" class="btn btn-discard" id="rs-yes" disabled>Reset</button>
             <button type="button" class="btn btn-secondary" id="rs-no">Cancel</button>
@@ -2169,8 +2168,8 @@
     }
     function upBanner(d) {
         const b = el('up-banner');
-        // Closed: until Pushraker next starts (kept by Pushraker, not this
-        // browser)
+        // Closed: that version skipped (kept by Pushraker, not this
+        // browser), until a newer one or Check for updates
         if (!d || !d.newer || !d.latest || d.closed === d.latest) { b.hidden = true; return; }
         const how = { bespok3d: ' Update in Bespok3d.', docker: '', source: ' Update with git.' }[d.method] ?? '';
         el('up-banner-text').innerHTML = `${d.security ? '⚠️ Security update: ' : ''}Pushraker ${esc(d.latest)} is available${d.date ? ` (${esc(d.date)})` : ''}. <a href="https://github.com/noon92/pushraker/releases/tag/v${esc(d.latest)}" target="_blank" rel="noopener">What's new</a> · <a href="#" id="up-banner-go">Update</a>${esc(how)}`;
@@ -6456,7 +6455,6 @@
         else if (rsTimer === null && rsLeft > 0) rsTimer = setTimeout(() => { rsTimer = null; rsLeft--; rsShow(); }, 1000);
         el('rs-yes').disabled = rsLeft > 0 || !w.ok;
         el('rs-yes').textContent = rsLeft > 0 ? `Reset (${rsLeft})` : 'Reset';
-        el('rs-red').style.display = w.ok ? '' : 'none';
         const ps = bkPrinters(), many = ps.length > 1;
         // Pushraker › General: its port and password go with it
         const port = rsPortMoves(), pw = BK_SA && !!rsInfo.password;
@@ -6471,18 +6469,6 @@
             wr.innerHTML = '<b>⚠️ ' + (many ? `All ${ps.length} printers` : esc(ps[0].name)) + ' will be removed'
                 + (withMacros.length ? `, and Pushraker's macros will be removed from ${esc(rsList(withMacros))}.` : '.') + '</b>';
         }
-        const said = [];
-        if (w.pk.has('general')) said.push('Pushraker\'s general settings' + (port || pw ? ` (${[port ? `port ${rsInfo.port} → ${RS_PORT}` : '', pw ? 'password removed' : ''].filter(Boolean).join(', ')})` : ''));
-        if (w.pk.has('printers')) said.push((many ? `all ${ps.length} printers` : ps[0].name) + ' removed', ...(withMacros.length ? ['macros removed from ' + withMacros.join(', ')] : []));
-        if (w.pk.has('tailscale')) said.push('Tailscale settings');
-        if (w.pk.has('destinations')) said.push('every destination');
-        if (w.pk.has('plugins')) said.push('every plugin uninstalled, harnesses back to Pushraker\'s releases');
-        RS_COLS.forEach(c => {
-            const ids = Object.keys(w.per).filter(id => w.per[id].includes(c[0]));
-            if (ids.length) said.push(c[3] + (many ? ' on ' + ids.map(bkName).join(', ') : ''));
-        });
-        if (w.macros.length) said.push('macros removed' + (many ? ' from ' + w.macros.map(bkName).join(', ') : ''));
-        el('rs-red').textContent = '⚠️ Reset now: ' + said.join('; ') + '.';
     }
     el('rs-open').onclick = async () => {
         if (!state) return;

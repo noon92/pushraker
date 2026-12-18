@@ -123,6 +123,13 @@ def load_auto(folder: str) -> None:
     auto_file = os.path.join(folder, "no_update_check")
     notified_file = os.path.join(folder, "update_notified")
     auto = not os.path.exists(auto_file)
+    global closed, closed_file
+    closed_file = os.path.join(folder, "update_closed")
+    try:
+        with open(closed_file) as f:
+            closed = f.read().strip()[:40]
+    except OSError:
+        closed = ""
 
 
 def set_auto(on: bool) -> None:
@@ -222,14 +229,26 @@ async def check(opener: Any = None) -> Dict[str, Any]:
     return info
 
 
-# The banner closed for this version: until Pushraker next starts (a
-# run, not for good)
+# The banner closed for this version ("skip this version"): kept, so it
+# stays closed after a restart; a newer version shows the banner again,
+# and so does Check for updates ("": forgotten)
 closed = ""
+closed_file = ""
 
 
 def close_banner(version: str) -> None:
     global closed
     closed = str(version or "")[:40]
+    if not closed_file:
+        return
+    try:
+        if closed:
+            with open(closed_file, "w") as f:
+                f.write(closed)
+        elif os.path.exists(closed_file):
+            os.remove(closed_file)
+    except OSError:
+        pass
 
 
 def status(latest_version: str = "", error: str = "",

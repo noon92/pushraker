@@ -2734,7 +2734,7 @@ class PushNotifications:
                 web_request.get_args().get("on")))
             return selfupdate.status()
         if action == "close":
-            # The banner's ✕: until Pushraker next starts
+            # The banner's ✕: that version skipped
             selfupdate.close_banner(web_request.get_args().get("version"))
             return selfupdate.status()
         if how not in selfupdate.CHECKABLE or \
@@ -2745,6 +2745,8 @@ class PushNotifications:
         except Exception as e:
             new, err = "", f"Couldn't reach PyPI: {e}"
         if action == "check":
+            # Asked for: a version skipped with the banner's ✕ shows again
+            selfupdate.close_banner("")
             return selfupdate.status(new, err)
         if how not in ("pip", "installer"):
             raise self.server.error("Not updated from here", 400)
