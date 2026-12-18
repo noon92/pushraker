@@ -8012,6 +8012,10 @@ async def test_custom_events():
     check("an object excluded, even while paused",
           [e["title"] for e in log] and
           log[0]["title"].startswith("X "), [e["title"] for e in log])
+    c._status["exclude_object"]["excluded_objects"] = []
+    check("Print complete's values say how many objects were excluded, "
+          "also once Klipper has forgotten them",
+          c._objects_values()["excluded"] == 1, c._objects_values())
     log.clear()
     await c._on_status_update({"toolhead": {"extruder": "extruder"}}, 0)
     c._status["print_stats"]["state"] = "printing"

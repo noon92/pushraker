@@ -1,7 +1,7 @@
 {
   "id": "moonraker",
   "name": "Moonraker",
-  "version": "1.6.4",
+  "version": "1.6.5",
   "description": "Klipper printers, through Moonraker: the connector the printer harnesses run on.",
   "connector": "moonraker",
   "rows": []
