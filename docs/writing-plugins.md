@@ -110,6 +110,20 @@ there when Pushraker starts isn't. When the printer raises the same error
 as a fault (its message is `details`), one notification goes, with
 `message`.
 
+Errors are worded for people ([design](design.md#architecture-standalone-and-on-the-printer)):
+gather every error the device can report, from its code, docs and real
+logs. Use its own words where they're written for people, its docs'
+where they aren't, and write them yourself where neither is: what
+happened, where, what to do.
+
+- `mmu_error(status)`: errors the MMU keeps in its status (BMCU-Klipper's
+  `last_error`).
+- `plain_text(text)`: words for an error text the MMU writes elsewhere (a
+  pause reason, a fault on the printer's screen, the console); None when
+  the text isn't the MMU's.
+- `pause_text(text)`: only for an MMU whose pause reason Pushraker reads
+  itself (Happy Hare: its reason and hint).
+
 A slot's status is `loaded`, `ready`, `empty` or `unknown`. Name units
 and slots the way the MMU names them, never by their place in a list.
 `word` is what the MMU's own docs call a slot ("channel", "lane",

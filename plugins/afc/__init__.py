@@ -17,6 +17,7 @@ sends the notifications (it has Spoolman and the settings)."""
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pushraker import mmu
@@ -143,3 +144,68 @@ def mmu_units(status: Status, objects: Sequence[str]
             grams_left=st.get("weight"), active=on))
     return [mmu.unit(MMU_TYPE, u, u, "AFC", slots, word="lane")
             for u, slots in by_unit.items()]
+
+
+# AFC's error texts (AFC-Klipper-Add-On, Dec 2026) in plain words: the
+# failures a print can meet. Its diagrams (||==>--||) and HTML are left
+# out; anything else is AFC's own text, tidied.
+PLAIN = (
+    (r"(\S+)? ?FAILED TO LOAD, CHECK FILAMENT AT TRIGGER",
+     "{0}: the filament didn't load. Check it at the lane's trigger."),
+    (r"LOAD TRIGGER NOT TRIGGERED",
+     "The lane's load sensor didn't trigger. Check the filament."),
+    (r"did not trigger hub sensor",
+     "The filament didn't reach the hub. Check the filament path."),
+    (r"(?:failed to|did not) trigger pre extruder gear toolhead sensor",
+     "The filament didn't reach the toolhead sensor. Check the filament"
+     " path."),
+    (r"Hub not clear when trying to load",
+     "The hub isn't clear, so it won't load. Check for broken filament in"
+     " the hub."),
+    (r"Hub is not clearing|HUB NOT CLEARING",
+     "The hub isn't clearing; filament may be stuck in it."),
+    (r"Failed to unload filament from toolhead",
+     "Unloading failed: filament is stuck in the toolhead."),
+    (r"Buffer did not become compressed after (\d+) short moves",
+     "The buffer didn't compress after {0} short moves. Check the filament"
+     " at the toolhead."),
+    (r"Buffer toolhead loaded check failed for (\S+?)\.",
+     "{0}: couldn't confirm it's loaded into the toolhead."),
+    (r"for lane (\S+) and runout lane is not setup",
+     "{0} ran out and has no backup lane set up."),
+    (r"Filament Sensor (\S+?): filament not detected",
+     "{0}: no filament detected."),
+    (r"Cannot load (\S+) load sensor is triggered",
+     "Can't load {0}: its load sensor is already triggered."),
+    (r"Error occurred when trying to home to (\S+?),",
+     "Homing to {0} failed."),
+    (r"Toolhead runout detected by (\S+) sensor in bypass",
+     "The toolhead ran out of filament ({0} sensor), in bypass mode."),
+    (r"Lane identified as loaded\s*but not identified as loaded in extruder",
+     "A lane shows as loaded but the toolhead doesn't see it."),
+    (r"'?(\S+?)'? failed to reset to hub",
+     "{0} couldn't go back to the hub."),
+    (r"AFC NOT FEEDING", "AFC isn't feeding."),
+)
+
+
+def _tidy(text: str) -> str:
+    text = re.sub(r"<[^>]+>", "", text or "")
+    lines = [ln.strip() for ln in text.split("\n")]
+    lines = [ln for ln in lines if ln and not re.fullmatch(r"[|=>\- ]+", ln)
+             and not re.fullmatch(r"(?:TRG|LOAD|HUB|TOOL|\s)+\.?", ln)]
+    return " ".join(lines).strip()
+
+
+def plain_text(text: str) -> Optional[str]:
+    """AFC's error text in plain words; None for a text that isn't
+    AFC's."""
+    if not text:
+        return None
+    flat = _tidy(text)
+    for pattern, words in PLAIN:
+        m = re.search(pattern, flat)
+        if m:
+            got = [g or "The lane" for g in m.groups()]
+            return words.format(*got)
+    return flat if flat != text.strip() else None
