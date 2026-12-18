@@ -442,6 +442,31 @@ class Registry:
         except OSError as e:
             log.warning("[pushraker] %s: %s", p, e)
 
+    def banner(self, current: Sequence[str], close: bool = False
+               ) -> List[str]:
+        """The "hardware found, plugin not installed" banner, closed once
+        per install: the keys (plugin@printer) closed, of those still
+        found (one no longer found is forgotten, so it shows again if the
+        hardware comes back). close: all of current are closed now."""
+        p = os.path.join(self.install_dir, "banner.json") \
+            if self.install_dir else None
+        try:
+            with open(p) as f:          # type: ignore[arg-type]
+                got = json.load(f)
+            was = {str(x) for x in got} if isinstance(got, list) else set()
+        except (OSError, TypeError, ValueError):
+            was = set()
+        now = {str(x)[:200] for x in list(current)[:200]}
+        closed = now if close else was & now
+        if closed != was and p:
+            try:
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w") as f:
+                    json.dump(sorted(closed), f)
+            except OSError as e:
+                log.warning("[pushraker] %s: %s", p, e)
+        return sorted(closed)
+
     # -- getting them --
 
     def install(self, ext_id: str, log_lines: Optional[List[str]] = None
