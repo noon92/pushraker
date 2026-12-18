@@ -247,13 +247,18 @@
     .rs-warn span { color: var(--text); display: block; margin-top: 2px; overflow-wrap: anywhere; }
     .rs-grid { border-collapse: collapse; width: 100%; }
     .rs-grid th, .rs-grid td { padding: 8px 2px; text-align: center; }
-    .rs-grid th { font-size: 11.5px; color: var(--muted); font-weight: 600; vertical-align: bottom; }
+    .rs-grid th { font-size: 11px; color: var(--muted); font-weight: 600; vertical-align: bottom; }
     .rs-list .rs-grid th label { flex-direction: column; align-items: center; gap: 5px; font-size: inherit; }
     .rs-list .rs-grid input { margin: 0; }
     .rs-grid td:first-child, .rs-grid th:first-child { text-align: left; }
     .rs-list .rs-grid td:first-child label { align-items: center; gap: 8px; font-weight: 600; }
     .rs-grid tr + tr td { border-top: 1px solid #383838; }
     .rs-grid .rs-na { color: #666; }
+    /* A phone: six columns fit with their headings on their side */
+    @media (max-width: 520px) {
+        .rs-grid th:not(:first-child) { width: 30px; }
+        .rs-grid th span { writing-mode: vertical-rl; transform: rotate(180deg); }
+    }
     .rs-one { display: flex; flex-direction: column; gap: 10px; }
     .rs-off { opacity: .35; }
     #rs-modal .pr-modal-box { max-height: 92vh; overflow-y: auto; }
@@ -6367,6 +6372,7 @@
         ['buttons', 'Buttons', 'Buttons/links', 'buttons/links'],
         ['stock', 'Stock', 'Stock notifications', 'stock notifications'],
         ['custom', 'Custom', 'Custom notifications', 'custom notifications'],
+        ['history', 'History', 'Notification history', 'notification history'],
         ['macros', 'Macros', 'Remove macros', '']];
     const rsList = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join('');
     const rsPortMoves = () => BK_SA && !rsInfo.docker && !!rsInfo.port && rsInfo.port !== RS_PORT;
@@ -6375,7 +6381,7 @@
         const ps = bkPrinters();
         const item = (k, t, sub) => `<label><input type="checkbox" data-pk="${k}"> <span><b>${t}</b><small>${sub}</small></span></label>`;
         const gen = [BK_SA ? 'address' : '', BK_SA && !rsInfo.docker ? 'port' : '', BK_SA ? 'password' : '',
-            'notification history', 'debug logging', 'update checks', 'Pushraker\'s own notifications'].filter(Boolean).join(', ');
+            'notification history size', 'debug logging', 'update checks', 'Pushraker\'s own notifications'].filter(Boolean).join(', ');
         let h = '<label class="rs-every"><input type="checkbox" data-all> <span><b>Everything</b></span></label>'
             + '<div class="rs-sub">Pushraker</div>'
             + item('general', 'General', gen[0].toUpperCase() + gen.slice(1))
@@ -6388,7 +6394,7 @@
         const cols = RS_COLS;
         if (ps.length > 1) {
             h += '<div class="rs-sub" data-grid>Printers</div><table class="rs-grid" data-grid><tr><th></th>'
-                + cols.map(c => `<th><label>${c[1]}<input type="checkbox" data-col="${c[0]}"></label></th>`).join('') + '</tr>'
+                + cols.map(c => `<th><label><span>${c[1]}</span><input type="checkbox" data-col="${c[0]}"></label></th>`).join('') + '</tr>'
                 + ps.map(p => `<tr><td><label><input type="checkbox" data-row="${esc(p.id)}"> <span>${esc(p.name)}</span></label></td>`
                     + cols.map(c => c[0] === 'macros' && !rsMacros[p.id] ? '<td class="rs-na">–</td>'
                         : `<td><input type="checkbox" data-p="${esc(p.id)}" data-c="${c[0]}" aria-label="${esc(p.name)}: ${c[2]}"></td>`).join('') + '</tr>').join('')
@@ -6443,7 +6449,7 @@
         wp.hidden = !(w.pk.has('general') && (port || pw));
         if (!wp.hidden) wp.innerHTML = '<b>⚠️ ' + (port ? `Pushraker port will change from ${rsInfo.port} to ${RS_PORT}` + (pw ? ', and the password will be removed.' : '.') : 'The password will be removed.') + '</b>'
             + (port ? `<span>After the reset, configure Pushraker at <u>${esc(rsUrl())}</u></span>` : '');
-        const withMacros = ps.filter(p => rsMacros[p.id]).map(p => p.name);
+        const withMacros = ps.filter(p => rsMacros[p.id] === true).map(p => p.name);
         const wr = el('rs-w-rm');
         if (wr) {
             wr.hidden = !w.pk.has('printers');
@@ -6474,7 +6480,10 @@
                     const r = await fetch('/api/printers/' + encodeURIComponent(p.id) + '/macros');
                     const m = await r.json();
                     if (r.ok && m.file && m.included && !m.elsewhere) rsMacros[p.id] = true;
-                } catch (e) { /* not reachable: nothing to offer */ }
+                    // Not reachable: offered all the same, and the report
+                    // says if they couldn't be removed
+                    else if (!r.ok) rsMacros[p.id] = 'unknown';
+                } catch (e) { rsMacros[p.id] = 'unknown'; }
             }));
         } else {
             // On the printer: its own macros, if Pushraker added them
@@ -6523,23 +6532,30 @@
         const ps = bkPrinters(), many = ps.length > 1;
         const who = id => many ? bkName(id) : (BK_SA ? bkName(id) : 'This printer');
         for (const id of Object.keys(w.per)) {
-            try {
-                const r = await bkApi(id, { how: 'reset_now', sections: w.per[id] });
-                lines.push(`✓ ${who(id)}: ${w.per[id].map(k => RS_COLS.find(c => c[0] === k)[3]).join(', ')} reset`, ...(r.notes || []));
-            } catch (e) { lines.push(`⚠️ ${who(id)}: ${e.message}`); }
+            const parts = w.per[id].filter(k => k !== 'history');
+            if (parts.length) try {
+                const r = await bkApi(id, { how: 'reset_now', sections: parts });
+                lines.push(`✓ ${who(id)}: ${parts.map(k => RS_COLS.find(c => c[0] === k)[3]).join(', ')} reset`, ...(r.notes || []));
+            } catch (e) { lines.push(`⚠️ ${who(id)}: not reset: ${e.message}`); }
+            // Its notification history: as Clear history on its own tab
+            if (w.per[id].includes('history')) try {
+                if (!BK_SA || id === window.PUSHRAKER_PRINTER) await api('/server/pushraker/history', 'POST', { action: 'clear' });
+                else await rsCall(`/p/${encodeURIComponent(id)}/server/pushraker/history`, 'POST', { action: 'clear' });
+                lines.push(`✓ ${who(id)}: notification history cleared`);
+            } catch (e) { lines.push(`⚠️ ${who(id)}: notification history not cleared: ${e.message}`); }
         }
         for (const id of w.macros) {
             try {
                 if (BK_SA) await rsCall('/api/printers/' + encodeURIComponent(id) + '/macros', 'DELETE');
                 else await api('/server/pushraker/macros', 'POST', { action: 'remove' });
                 lines.push(`✓ ${who(id)}: macros removed (takes effect when the printer restarts)`);
-            } catch (e) { lines.push(`⚠️ ${who(id)}: macros: ${e.message}`); }
+            } catch (e) { lines.push(`⚠️ ${who(id)}: macros not removed: ${e.message}`); }
         }
         if (w.pk.has('destinations')) {
             try {
                 const r = await bkApi(bkMe(), { how: 'reset_now', sections: ['destinations'] });
                 lines.push('✓ Destinations: reset', ...(r.notes || []));
-            } catch (e) { lines.push('⚠️ Destinations: ' + e.message); }
+            } catch (e) { lines.push('⚠️ Destinations: not reset: ' + e.message); }
         }
         if (w.pk.has('plugins')) {
             try {
@@ -6551,7 +6567,7 @@
                 const mine = list.filter(x => x.installed);
                 for (const x of mine) {
                     const r = await post({ action: 'remove', id: x.id });
-                    lines.push(r.error ? `⚠️ ${x.name}: ${r.error}` : `✓ ${x.name}: uninstalled`);
+                    lines.push(r.error ? `⚠️ ${x.name}: not uninstalled: ${r.error}` : `✓ ${x.name}: uninstalled`);
                 }
                 if (!mine.length) lines.push('✓ Plugins: none installed');
                 // Harnesses: someone else's version, or one held: Pushraker's release
@@ -6563,7 +6579,7 @@
         }
         if (w.pk.has('tailscale')) {
             try { await rsCall('/api/tailscale', 'POST', { action: 'reset' }); lines.push('✓ Tailscale: reset'); }
-            catch (e) { lines.push('⚠️ Tailscale: ' + e.message); }
+            catch (e) { lines.push('⚠️ Tailscale: not reset: ' + e.message); }
         }
         if (w.pk.has('general')) {
             try {
@@ -6576,13 +6592,19 @@
                     if (rsInfo.password) await rsCall('/api/password', 'POST', { password: '' });
                 }
                 lines.push('✓ Pushraker: general settings reset' + (BK_SA && rsInfo.password ? ', password removed' : ''));
-            } catch (e) { lines.push('⚠️ Pushraker\'s general settings: ' + e.message); }
+            } catch (e) { lines.push('⚠️ Pushraker\'s general settings: not all reset: ' + e.message); }
         }
         if (w.pk.has('printers')) {
             let gone = 0;
             for (const p of ps) {
-                try { await rsCall('/api/printers/' + encodeURIComponent(p.id), 'DELETE'); gone++; lines.push(`✓ ${p.name}: removed` + (rsMacros[p.id] ? ', with its macros' : '')); }
-                catch (e) { lines.push(`⚠️ ${p.name}: ${e.message}`); }
+                try {
+                    const d = await rsCall('/api/printers/' + encodeURIComponent(p.id), 'DELETE');
+                    gone++;
+                    // What Pushraker added there and couldn't take off
+                    const left = d.left || [];
+                    lines.push(left.length ? `⚠️ ${p.name}: removed, but it didn't answer, so these stay on the printer: ${left.join(', ')}`
+                        : `✓ ${p.name}: removed` + (rsMacros[p.id] === true ? ', with its macros' : ''));
+                } catch (e) { lines.push(`⚠️ ${p.name}: not removed: ${e.message}`); }
             }
             // This page's printer is gone: OK leads to Pushraker's first page
             go.home = gone > 0;
@@ -6593,7 +6615,7 @@
                 await rsCall('/api/port', 'POST', { port: RS_PORT });
                 go.url = rsUrl() + (go.home ? '/' : location.pathname);
                 go.port = RS_PORT;
-            } catch (e) { lines.push('⚠️ Port: ' + e.message); }
+            } catch (e) { lines.push('⚠️ Port: not changed: ' + e.message); }
         }
         el('rs-modal').classList.remove('open');
         bkDone('Reset complete', lines, go);

@@ -576,7 +576,9 @@ class Host:
         a printer never waits on it."""
         every = ["macros", "Mainsail sidebar link", "HelixScreen plugin"]
         if not p.client.connected.is_set():
-            return every
+            # Left there: what Pushraker's own records say it added
+            return [{"Macros": "macros"}.get(x["name"], x["name"])
+                    for x in self.added_to(p)]
         done: List[str] = []
         try:
             left = await asyncio.wait_for(self._unhook(p, done),
