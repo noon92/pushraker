@@ -264,6 +264,15 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   under its button, nothing more. Installing or removing one takes
   effect at once, without restarting Klipper. A plugin's tag is
   **Installed**, never "In use".
+- **Every plugin words its device's errors for people** (decided 18
+  Dec). Making a plugin includes gathering every error the device or its
+  software can report (its code, its docs, real logs). Where the device
+  already writes them for people, use its words (tidied: no diagrams,
+  markup or prefixes). Where it doesn't, take the wording from its docs;
+  where the docs have none, write it: what happened, where (unit and
+  slot in the device's own words), and what to do. Unknown errors still
+  come through, in the device's own text. One error is one notification,
+  even when the printer also shows it as a fault.
 - What only one firmware has (Zmod's, Kiln OS's and the FLSUN T1's
   power-loss records) belongs in that printer's harness, not in a plugin.
 - **Third-party plugins** (from a repository) are added under

@@ -934,6 +934,20 @@ async def test_fault_once_and_power_loss():
     await asyncio.sleep(0.3)
     check("a different message is its own fault", len(log) == 2,
           [e["title"] for e in log])
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "ace_t", os.path.join(HERE, "..", "plugins", "ace", "__init__.py"))
+    ace = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ace)
+    c.printer.mmu_mods = [ace]
+    await server.handlers["snapmaker:exception_notification"](
+        {"level": 2, "id": 525, "index": 0, "code": 1,
+         "message": "[multiACE] MMU 2 comms lost (Head 3) - check "
+                    "USB/power, then RESUME"})
+    await asyncio.sleep(0.3)
+    check("a multiACE fault in plain words",
+          len(log) == 3 and "Lost the connection to ACE 2 (toolhead 3)"
+          in log[-1]["body"], log[-1]["body"])
 
 
 async def test_same_preparation_everywhere():
@@ -2130,9 +2144,9 @@ async def test_pause_reason():
                                 "and runout lane is not setup",
                                 "type": "error"}, "error_state": True}
     e = await pause()
-    check("AFC's error, before a sensor",
-          e.get("body") == "Benchy\nWhy: Runout triggered for lane lane2 "
-          "and runout lane is not setup.", e)
+    check("AFC's error (in plain words), before a sensor",
+          e.get("body") == "Benchy\nWhy: lane2 ran out and has no backup"
+          " lane set up.", e)
     STATE["AFC"] = {"message": {"message": "Lane loaded", "type": "info"},
                     "error_state": False}
     e = await pause()
@@ -2144,6 +2158,37 @@ async def test_pause_reason():
     e = await pause()
     check("Happy Hare's own reason, before a sensor that ran out",
           e.get("body") == "Benchy\nWhy: Clog detected on gate 2.", e)
+    import importlib.util
+
+    def plugin(name):
+        spec = importlib.util.spec_from_file_location(
+            name + "_t", os.path.join(HERE, "..", "plugins", name,
+                                      "__init__.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    c.printer.mmu_mods = [plugin("happy_hare"), plugin("afc")]
+    STATE["mmu"] = {"reason_for_pause": "Gate 3 is empty!\nNo alternatives"
+                    " gates available", "pause_hint": "Load a new spool",
+                    "is_paused": True, "print_state": "pause_locked"}
+    e = await pause()
+    check("Happy Hare's reason with its hint, as sentences",
+          e.get("body") == "Benchy\nWhy: Gate 3 is empty! No alternatives"
+          " gates available. Load a new spool.", e)
+    STATE["mmu"] = {"is_paused": False, "print_state": "printing"}
+    STATE["AFC"] = {"message": {"message": "lane3 FAILED TO LOAD, CHECK "
+                                "FILAMENT AT TRIGGER\n||==>--||----||\n"
+                                "TRG   LOAD   HUB    TOOL",
+                                "type": "error"}, "error_state": True}
+    e = await pause()
+    check("AFC's error in plain words, its diagram left out",
+          e.get("body") == "Benchy\nWhy: lane3: the filament didn't load."
+          " Check it at the lane's trigger.", e)
+    STATE["AFC"] = {"message": {"message": "Lane loaded", "type": "info"},
+                    "error_state": False}
+    c.printer.mmu_mods = []
+    STATE["mmu"] = {"reason_for_pause": "Clog detected on gate 2",
+                    "is_paused": True, "print_state": "pause_locked"}
     STATE["mmu"] = {"reason_for_pause": "Old reason", "is_paused": False,
                     "print_state": "printing"}
     c._runout_at.clear()
@@ -2158,15 +2203,15 @@ async def test_pause_reason():
     STATE.pop("mmu", None)
     c._console_errors.clear()
     c._console_errors.append((time.monotonic() - 60, "Old error"))
-    server.handlers["server:gcode_response"]("notify_pause " + "x" * 300)
+    server.handlers["server:gcode_response"]("notify_pause " + "x" * 400)
     c._pause_said = (time.monotonic() - 120, "too old")
     e = await pause()
     check("an old console error or an old notify_pause: unknown",
           e.get("body") == "Benchy", e)
-    server.handlers["server:gcode_response"]("notify_pause " + "x" * 300)
+    server.handlers["server:gcode_response"]("notify_pause " + "x" * 400)
     e = await pause()
     check("...a long reason is cut",
-          len(e.get("body", "")) < 220 and "…" in e.get("body", ""), e)
+          len(e.get("body", "")) < 340 and "…" in e.get("body", ""), e)
     STATE.pop(SENSOR, None)
     STATE.pop("AFC", None)
     await server.handlers["job_state:state_changed"](

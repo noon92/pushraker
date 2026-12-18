@@ -15,6 +15,7 @@ from 1."""
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pushraker import mmu
@@ -183,3 +184,45 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
         out.append(mmu.unit(MMU_TYPE, str(a + 1), name, "Anycubic ACE",
                             slots))
     return out
+
+
+# multiACE's pause texts (its i18n/en.json, Dec 2026) in plain words.
+# It calls an ACE "MMU n" and a toolhead "head n".
+PLAIN = (
+    (r"MMU (\d+) slot (\d+): feed assist stopped \((.*?)\) while head (\d+)"
+     r" prints",
+     "ACE {0} slot {1}: feed assist stopped ({2}) while toolhead {3} was"
+     " printing. Check the spool and its path, then Resume."),
+    (r"Feed-assist could not be armed on MMU (\d+) slot (\d+) \((\d+)"
+     r" attempts\) - head (\d+)",
+     "ACE {0} slot {1}: feed assist couldn't start ({2} tries), so toolhead"
+     " {3} would print without feeding. Fix the ACE (a jam, or the"
+     " filament), then Resume."),
+    (r"MMU (\d+) comms lost \(Head (\d+)\)",
+     "Lost the connection to ACE {0} (toolhead {1}). Check its USB cable"
+     " and power, then Resume."),
+    (r"Quad Replenish FAILED on Head (\d+) \(backup MMU (\d+) / Slot"
+     r" (\d+)\)",
+     "Toolhead {0}: switching to the backup spool (ACE {1} slot {2})"
+     " didn't finish. Check the backup spool, reload it from the screen or"
+     " the web page, then Resume."),
+    (r"Head (\d+) is printing, but its filament \(MMU (\d+) / Slot (\d+)\)"
+     r" is only staged",
+     "Toolhead {0} is printing, but its filament (ACE {1} slot {2}) is only"
+     " at the toolhead, not loaded. Unload toolhead {0}, load the slot this"
+     " print expects, then Resume."),
+)
+
+
+def plain_text(text: str) -> Optional[str]:
+    """multiACE's error text in plain words; None for one that isn't
+    multiACE's."""
+    if not text:
+        return None
+    for pattern, words in PLAIN:
+        m = re.search(pattern, text)
+        if m:
+            return words.format(*m.groups())
+    if text.startswith("[multiACE]"):
+        return text[len("[multiACE]"):].strip()
+    return None
