@@ -1282,6 +1282,8 @@ class Registry:
                 "url": man.get("url") or "",
                 "rows": list(man.get("rows") or []),
                 "third_party": bool(man.get("third_party")),
+                # Not yet proven on enough printers: marked [experimental]
+                "experimental": man.get("experimental") is True,
                 "source": (man.get("source") or {}).get("url"),
                 "installed": self.installed(ext_id),
                 "loaded": ext_id in self._modules,

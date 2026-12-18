@@ -99,6 +99,8 @@ do; a problem outside a print is sent as **Error**.
 
 ## BMCU-Klipper
 
+**[experimental]**: built from one U1's data so far.
+
 BMCUs run from Klipper by
 [BMCU-Klipper ↗](https://github.com/jarczakpawel/BMCU-Klipper). A BMCU on
 a Bambu Lab printer runs as an AMS: no plugin.

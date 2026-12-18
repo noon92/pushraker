@@ -1793,6 +1793,7 @@ class Host:
                         "update": ups.get(x["id"]),
                         "auto": reg.auto(x["id"]),
                         "custom": x.get("custom", False),
+                        "experimental": x.get("experimental", False),
                         "replaces": x.get("replaces", ""),
                         "held": x.get("held", False),
                         "printers": each if x["kind"] == "plugin" else [],

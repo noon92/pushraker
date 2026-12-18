@@ -1366,7 +1366,7 @@ function renderPlugins() {
         const link = x.url && !x.repo ? `${sub ? ' · ' : ''}<a href="${esc(x.url)}" target="_blank" rel="noopener">Project page</a>` : '';
         const guide = x.docs && !x.repo ? `${sub || link ? ' · ' : ''}<a href="${esc(x.docs)}" target="_blank" rel="noopener">Guide</a>` : '';
         const note = x.installed && x.note ? `<span class="px-note">${esc(x.note)}</span>` : '';
-        row.innerHTML = `<div><b>${esc(x.name)}</b>${tags}${x.replaces ? `<span class="px-hx-models">In place of Pushraker's ${esc(x.replaces)}</span>` : ''}<small>${sub}${link}${guide}</small>${note}${behind}</div>`;
+        row.innerHTML = `<div><b>${esc(x.name)}${x.experimental ? '<span class="px-exp"> [experimental]</span>' : ''}</b>${tags}${x.replaces ? `<span class="px-hx-models">In place of Pushraker's ${esc(x.replaces)}</span>` : ''}<small>${sub}${link}${guide}</small>${note}${behind}</div>`;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'btn ' + (w ? 'btn-undo' : 'btn-secondary');
