@@ -258,6 +258,10 @@ class Recorder:
         self.last: Dict[Any, float] = {}
         # Each group as recorded last: only what changed is written again
         self.groups: Dict[Any, Any] = {}
+        # A change held back by the thinning: the newest value of each
+        # field, written once its time is up (Moonraker sends a change
+        # once: dropped, the log would hold the old value for good)
+        self.pending: Dict[Any, Any] = {}
 
     def write(self, kind: str, data: Any) -> None:
         if not debug:
@@ -279,7 +283,15 @@ class Recorder:
                         self.groups[(obj, k)] = (now, v)
             return
         keep: Dict[str, Any] = {}
+        due: Dict[str, Any] = {}
+        for (obj, k), (v, every) in list(self.pending.items()):
+            if now - self.last.get((obj, k), 0.) >= every:
+                due.setdefault(obj, {})[k] = v
+                del self.pending[(obj, k)]
         for obj, fields in st.items():
+            if isinstance(fields, dict):
+                due.setdefault(obj, {}).update(fields)
+        for obj, fields in due.items():
             if obj in DROP_OBJECTS or not isinstance(fields, dict):
                 continue
             drop = DROP_FIELDS.get(obj, ())
@@ -292,8 +304,10 @@ class Recorder:
                     GROUP_EVERY if _has_float(v) else 0
                 if every:
                     if now - self.last.get((obj, k), 0.) < every:
+                        self.pending[(obj, k)] = (v, every)
                         continue
                     self.last[(obj, k)] = now
+                    self.pending.pop((obj, k), None)
                 if isinstance(v, dict) and v:
                     # A group: its changed entries alone (the first time,
                     # and in "status_all", all of it)

@@ -20,6 +20,7 @@ import logging
 import logging.handlers
 import os
 import re
+import time
 import zipfile
 from typing import List, Optional
 
@@ -113,16 +114,24 @@ def scrub(text: str) -> str:
 
 
 def write_to(z: zipfile.ZipFile, folder: str = "standalone-logs") -> int:
-    """This install's log files into an open .zip, scrubbed. How many."""
+    """This install's log files into an open .zip, scrubbed. How many.
+    A piece at a time (whole lines): a debug log is many MB, and read
+    whole it would take several times its size in memory."""
     n = 0
     for p in files():
         try:
-            with open(p, encoding="utf-8", errors="replace") as f:
-                text = f.read()
+            info = zipfile.ZipInfo(f"{folder}/{os.path.basename(p)}",
+                                   time.localtime()[:6])
+            info.compress_type = zipfile.ZIP_DEFLATED
+            with open(p, encoding="utf-8", errors="replace") as f, \
+                    z.open(info, "w", force_zip64=True) as out:
+                while True:
+                    lines = f.readlines(1 << 20)
+                    if not lines:
+                        break
+                    out.write(scrub("".join(lines)).encode("utf-8"))
         except OSError:
             continue
-        z.writestr(f"{folder}/{os.path.basename(p)}", scrub(text),
-                   compress_type=zipfile.ZIP_DEFLATED)
         n += 1
     return n
 
