@@ -3599,11 +3599,19 @@ class PushNotifications:
     async def _ep_logging(self, web_request: Any) -> Dict[str, Any]:
         """Pushraker › About › Debug logging: GET the state; POST
         {debug: true/false} turns it on or off at once (standalone: for
-        every printer)."""
+        every printer), {mb} sets its log's maximum size."""
         if web_request.get_action() == "POST":
-            debuglog.set_debug(cfgmod.truthy(
-                web_request.get_args().get("debug")))
-        return {"debug": debuglog.debug}
+            args = web_request.get_args()
+            if args.get("mb") is not None:
+                # The log's maximum size with debug logging on
+                try:
+                    debuglog.set_mb(args.get("mb"))
+                except ValueError as e:
+                    raise self.server.error(str(e), 400)
+            if "debug" in args:
+                debuglog.set_debug(cfgmod.truthy(args.get("debug")))
+        return {"debug": debuglog.debug, "mb": debuglog.debug_mb,
+                "free_mb": debuglog.free_mb()}
 
     async def _ep_test(self, web_request: Any) -> Dict[str, Any]:
         """Send a test notification with the settings the page holds (not

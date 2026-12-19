@@ -5,7 +5,7 @@
 """Standalone pushraker's own log: pushraker.log in the data folder,
 rotated with one older file kept (pushraker.log.1): info and up, 5 MB a
 file; with debug logging (pushraker.debuglog), everything and each
-printer's recording, 10 MB a file. Each line names the printer it's
+printer's recording, up to the Maximum log size. Each line names the printer it's
 about. On a printer pushraker
 logs into Moonraker's log instead, so none of this runs there.
 
