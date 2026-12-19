@@ -3297,6 +3297,37 @@ async def test_file_mode():
         m = await ep(WebRequest("POST", {"how": "map", "known": theirs}))
         check("map: the same matching without restoring the destinations",
               m["ids"] == r["ids"], m)
+        # A destination of the backup's under another name here: its
+        # notifications would go nowhere, so the restore says which
+        renamed = [dict(d, name="Elsewhere " + d["name"])
+                   if d["id"] == swap[first["id"]] else d for d in theirs]
+        m2 = await ep(WebRequest("POST", {"how": "map", "known": renamed}))
+        lone = json.loads(json.dumps(moved))
+        lone["settings"]["rows"]["complete"]["to"] = [swap[first["id"]]]
+        keep_rows = json.loads(json.dumps(c.settings["rows"]))
+        keep_ch = dict(c.settings["dest_channels"])
+        r2 = await ep(WebRequest("POST", {
+            "how": "apply", "printer": lone, "parts": ["stock"],
+            "ids": m2["ids"], "known": renamed}))
+        check("apply stock, a backup destination with no match here: said "
+              "by name",
+              swap[first["id"]] not in m2["ids"]
+              and any("No destination here matches" in n
+                      and "Elsewhere " + first["name"] in n
+                      for n in r2["notes"]), (m2, r2["notes"]))
+        await c._save(dict(c.settings, rows=keep_rows,
+                           dest_channels=keep_ch))
+        # A file with the wrong shape inside: refused, not a crash
+        try:
+            await ep(WebRequest("POST", {
+                "how": "apply", "printer": dict(moved, settings=dict(
+                    moved["settings"], rows=["x"], custom=5)),
+                "parts": ["stock", "custom"], "ids": r["ids"]}))
+            bad_shape = "no error"
+        except Exception as e:
+            bad_shape = (getattr(e, "status_code", None), str(e))
+        check("apply a file whose rows aren't rows: refused (400)",
+              bad_shape != "no error" and bad_shape[0] == 400, bad_shape)
         # Backed up without the destinations: nothing about them in the
         # file, and a restore leaves each notification going where it
         # goes here
