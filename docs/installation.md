@@ -10,7 +10,7 @@
 | [Flashforge AD5X, Adventurer 5M, Creator 5](printers/flashforge.md) | pip, or one command over SSH |
 | [FLSUN T1, T1 Pro](printers/flsun-t1.md) | pip, or one command over SSH |
 | [Elegoo Neptune 4 Pro, Plus, Max](printers/elegoo-neptune-4.md) | pip, or one command over SSH |
-| [Bambu Lab A1, A1 mini](printers/bambu-lab.md) | Standalone only (preliminary) |
+| [Bambu Lab A1, A1 mini](printers/bambu-lab.md) | Standalone only |
 | [Other Klipper printers](printers/other-klipper.md) | pip, or one command over SSH |
 | [Standalone](install-standalone.md) | On another computer, for any of them: Docker or pip |
 
