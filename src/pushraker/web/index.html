@@ -5744,7 +5744,7 @@
             ...(SA ? {} : { system_channels: Object.assign({}, state.system_channels || {}) }),
             ...(el('nt-addr-field').style.display !== 'none' ? { _address: el('nt-addr').value.trim() } : {}),
             ...(el('nt-hn-field').style.display !== 'none' ? { _harness: el('nt-hn').value } : {}),
-            name: el('nt-name').value.trim() || state.meta.default_name || 'Printer',
+            name: el('nt-name').value.trim(),
             camera: el('nt-camera').value,
             printer_url: uiLink(),
             // Bambu Lab: the Live Camera button is Pushraker's live view
