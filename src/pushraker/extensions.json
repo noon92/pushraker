@@ -353,8 +353,8 @@
    "docs": "plugins.md#bmcu-klipper",
    "experimental": true,
    "files": {
-    "__init__.py": "6bb26ad48a181c19ba300b785005f6aa134c519a4dc63de15bd441744bbddfe7",
-    "plugin.json": "5031dff9879cd909b008191c380aebe6b29c2276cfd967a6fae9a6af1678d8e0"
+    "__init__.py": "e7be2d2d18a66680b1fd932b0e7ce78b3af8a3b2cfb9f7f187fd21a702689bdd",
+    "plugin.json": "a1bd21d66b689e33e9798204f41ef801f13a824955f4015d83af0be50f74133d"
    },
    "id": "bmcu",
    "kind": "plugin",
@@ -365,10 +365,10 @@
    },
    "name": "BMCU-Klipper",
    "rows": [],
-   "size": 15191,
+   "size": 15248,
    "type": "hardware",
    "url": "https://github.com/jarczakpawel/BMCU-Klipper",
-   "version": "1.2.3"
+   "version": "1.2.4"
   },
   {
    "description": "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high.",
