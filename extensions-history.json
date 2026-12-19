@@ -1002,6 +1002,30 @@
    "type": "hardware",
    "url": "https://github.com/jarczakpawel/BMCU-Klipper",
    "version": "1.2.4"
+  },
+  {
+   "commit": "226bf8eb1dd7bd651e4d1ba7a78d415e4f5fe2ae",
+   "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
+   "docs": "plugins.md#bmcu-klipper",
+   "experimental": true,
+   "files": {
+    "__init__.py": "e7be2d2d18a66680b1fd932b0e7ce78b3af8a3b2cfb9f7f187fd21a702689bdd",
+    "plugin.json": "bdcb269be3af98608a83073507be5afb57010f64563456aed4feee44d04d8bae"
+   },
+   "id": "bmcu",
+   "kind": "plugin",
+   "made_for": "0.5.0b1",
+   "match": {
+    "objects_all": [
+     "bmcu"
+    ]
+   },
+   "name": "BMCU-Klipper",
+   "rows": [],
+   "size": 15248,
+   "type": "hardware",
+   "url": "https://github.com/jarczakpawel/BMCU-Klipper",
+   "version": "1.2.5"
   }
  ]
 }
