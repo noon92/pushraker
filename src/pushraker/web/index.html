@@ -4321,12 +4321,18 @@
     // ('' when none): every printer's (standalone: before anything is
     // saved, whichever page is open), then the System notifications'
     function chanMissing() {
+        // (checked afresh each time: an outline from an earlier refusal goes)
+        chanBadSet.clear();
+        document.querySelectorAll('input[data-chan-dest].nt-live-bad').forEach(i => i.classList.remove('nt-live-bad'));
         const live = dests.filter(d => !d._removed);
+        // (a printer about to be removed needs none)
+        const gone = window.PushrakerHome ? window.PushrakerHome.removing() : new Set();
         for (const d of live) {
             if (!['ntfy', 'email'].includes(d.type)) continue;
             const label = (state.meta.channel_labels || {})[d.type] || 'Channel';
             const pids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(x => x.id) : [''];
             for (const pid of pids) {
+                if (pid && gone.has(pid)) continue;
                 const pg = pageOf(pid);
                 if (!pg || !pg.keys.some(k => pg.to(k).includes(d.id))) continue;
                 if (!String(pg.chan[d.id] || '').trim()) { chanBad(d.id, pg.name || ''); return `${d.name}: ${label} for ${pg.name || 'this printer'} is missing.`; }
@@ -5418,6 +5424,7 @@
     let savedState = null;
     function render(data) {
         state = data;
+        chanBadSet.clear();
         // A copy: the page changes state's rows as they're edited, and
         // Discard goes back to this
         savedState = JSON.parse(JSON.stringify(data));
@@ -6556,7 +6563,7 @@
     }
     // Plugins and harnesses, both ways (standalone keeps them itself; on
     // the printer, its Pushraker)
-    const bkPlugPost = body => BK_SA ? fetch('/api/plugins', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json())
+    const bkPlugPost = body => BK_SA ? fetch('/api/plugins', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).then(r => r || {}, e => ({ error: e.message || 'No answer from Pushraker' }))
         : api('/server/pushraker/extensions', 'POST', body).then(r => r || {}, e => ({ error: e.message }));
     async function bkPlugList() {
         const d = BK_SA ? await (await fetch('/api/plugins', { credentials: 'same-origin' })).json() : await api('/server/pushraker/extensions');
@@ -7198,7 +7205,7 @@
         if (hasOwn) h += `<label><input type="checkbox" id="bk-own" checked> <span><b>General</b><small>${BK_OWN}</small></span></label>`;
         // Its address and port: ticked only when they are this install's
         // (another computer's would break every link)
-        if (hasAddr) h += `<label><input type="checkbox" id="bk-addr"${own.address.address === addrHere ? ' checked' : ''}> <span><b>Address and port</b><small>${esc(own.address.address || 'none')}, port ${esc(String(own.address.port || ''))}</small></span></label>`;
+        if (hasAddr) h += `<label><input type="checkbox" id="bk-addr"${own.address.address === addrHere ? ' checked' : ' data-apart'}> <span><b>Address and port</b><small>${esc(own.address.address || 'none')}, port ${esc(String(own.address.port || ''))}</small></span></label>`;
         if (hasTs) h += `<label><input type="checkbox" id="bk-ts" checked> <span><b>Tailscale</b><small>Site number ${esc(String(own.tailscale.site))}${(own.tailscale.printers || []).length ? '; ' + esc(own.tailscale.printers.join(', ')) : ''}</small></span></label>`
             + '<label class="rs-in"><input type="checkbox" id="bk-ts-adv"> <span><b>Advertise the routes</b><small>Changes the routes this computer advertises to your tailnet</small></span></label>';
         if (hasDest) h += `<label><input type="checkbox" id="bk-dest" checked> <span><b>Destinations (${rd.destinations.length})</b><small>Replaces every destination. Tokens and passwords stay the ones here</small></span></label>`;
@@ -7270,7 +7277,7 @@
             warn.textContent = (t ? differs(t) : here.length > 0 && here.every(differs))
                 ? `⚠️ Different printer model (${p.model})` : '';
         });
-        const boxes = [...document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3)')];
+        const boxes = [...document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3):not([data-apart])')];
         const all = document.querySelector('#bk-map [data-all]');
         if (all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
         if (bkLeft > 0 && bkTimer === null) bkTimer = setTimeout(() => { bkTimer = null; bkLeft--; bkMapShow(); }, 1000);
@@ -7284,7 +7291,7 @@
     el('bk-map').addEventListener('input', e => { if (e.target.dataset && 'code' in e.target.dataset) bkMapShow(); });
     el('bk-map').addEventListener('change', e => {
         if (e.target.type === 'checkbox' && 'all' in e.target.dataset)
-            document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3)').forEach(b => { b.checked = e.target.checked; });
+            document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3):not([data-apart])').forEach(b => { b.checked = e.target.checked; });
         bkMapShow();
     });
     el('bk-no').onclick = () => { if (bkBusy) return; clearTimeout(bkTimer); el('bk-modal').classList.remove('open'); bkIn = null; };
