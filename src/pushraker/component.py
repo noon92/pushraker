@@ -2650,7 +2650,8 @@ class PushNotifications:
                 printers = args.get("printers") or []
                 data = cfgmod.backup_file(
                     printers, args.get("destinations"), __version__,
-                    now.isoformat(timespec="seconds"))
+                    now.isoformat(timespec="seconds"),
+                    args.get("pushraker"))
                 name = cfgmod.backup_file_name(printers,
                                                now.strftime("%Y-%m-%d"))
                 via = str(args.get("via") or "download")
@@ -2665,12 +2666,22 @@ class PushNotifications:
                     str(args.get("to") or "").strip(), "backup")
             if how == "read":
                 return cfgmod.backup_read(args.get("backup"))
+            if how == "map":
+                # A backup's destinations matched to the ones here
+                return {"ids": cfgmod.dest_map(
+                    args.get("known"),
+                    list(s.get("destinations") or []))}
             if how == "apply":
                 # Restore, at once: one printer's parts from a file, and/or
                 # the destinations
-                return {"notes": await self._apply_backup(
+                ids: Dict[str, str] = {}
+                notes = await self._apply_backup(
                     args.get("printer"), args.get("parts") or [],
-                    args.get("destinations"))}
+                    args.get("destinations"), args.get("ids"),
+                    args.get("known"), ids)
+                # ids: each of the backup's destinations, as it is here
+                # now (the page passes it on with each printer)
+                return {"notes": notes, "ids": ids}
             if how == "reset_now":
                 fresh = cfgmod.defaults(self.store.default_name,
                                         self.store.unavailable)
@@ -3350,15 +3361,34 @@ class PushNotifications:
             data["remote_host"] = self.settings.get("remote_host", "")
         return data
 
-    async def _apply_backup(self, printer: Any, parts: Any,
-                            dests: Any) -> List[str]:
+    async def _apply_backup(self, printer: Any, parts: Any, dests: Any,
+                            ids: Any = None, known: Any = None,
+                            mapped: Optional[Dict[str, str]] = None
+                            ) -> List[str]:
         """Restore now (no Save & Apply): the chosen parts of one printer
         from a backup file onto this one, and/or the destinations. Tokens
         and passwords stay the ones here; a restored destination with
-        none here is switched off, and the notes say so."""
+        none here is switched off, and the notes say so.
+        A backup's destinations are matched to the ones here by kind and
+        name (their ids differ between installs), and the printer's
+        notifications and channels follow: by `ids` ({the backup's id:
+        the id here}, from restoring the destinations just before), or
+        worked out from `known`, the backup's destinations. mapped: told
+        the ids, for the page to pass on."""
         assert self.store is not None
         data = json.loads(json.dumps(self.settings))
         notes: List[str] = []
+        here_dests = list(self.settings.get("destinations") or [])
+        if not isinstance(ids, dict) or not all(
+                isinstance(k, str) and isinstance(v, str)
+                for k, v in ids.items()):
+            ids = None
+        if dests is not None:
+            dests, ids = cfgmod.restore_destinations(dests, here_dests)
+            if mapped is not None:
+                mapped.update(ids)
+        elif ids is None and isinstance(known, list):
+            ids = cfgmod.dest_map(known, here_dests)
         if printer is not None:
             if not isinstance(printer, dict) or not isinstance(
                     printer.get("settings"), dict) or not isinstance(
@@ -3370,6 +3400,9 @@ class PushNotifications:
                        "secret_for", "email_password_for", "meta",
                        "destinations", "hooks")
                    and not k.startswith("has_")}
+            src = json.loads(json.dumps(src))
+            if ids is not None:
+                cfgmod.remap_destinations(src, ids)
             for k in {k for x in parts for k in cfgmod.part_keys(src, x)}:
                 if k in src:
                     data[k] = src[k]
@@ -3384,11 +3417,7 @@ class PushNotifications:
             data = self._restore_clean(data, bool(
                 theirs and here and theirs.lower() != here.lower()))
         if dests is not None:
-            if not isinstance(dests, list):
-                raise cfgmod.ConfigError("The backup is damaged")
-            data["destinations"] = [
-                {k: v for k, v in d.items() if k not in cfgmod.SECRET_FIELDS
-                 + cfgmod.SECRET_SCOPES} for d in dests if isinstance(d, dict)]
+            data["destinations"] = dests
         tries = [data]
         if dests is not None:
             # Their tokens aren't in the file: one that has none here goes

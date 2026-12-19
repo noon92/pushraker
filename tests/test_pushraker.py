@@ -3233,7 +3233,7 @@ async def test_file_mode():
                                            "backup": bk["backup"]}))
         check("read: a format 1 file is one printer with every part",
               len(rd1["printers"]) == 1 and rd1["printers"][0]["parts"]
-              == ["general", "stock", "custom"]
+              == ["general", "buttons", "stock", "custom"]
               and "destinations" not in rd1["printers"][0]["settings"]
               and len(rd1["destinations"]) == 3, rd1["printers"][0]["parts"])
         mine = json.loads(json.dumps(ex["printer"]))
@@ -3260,13 +3260,52 @@ async def test_file_mode():
               "to what the backup has", edited and not (
                   c.settings.get("templates") or {}).get("complete"),
               c.settings.get("templates"))
-        gone = [dict(d, id="new" + d["id"]) for d in ex["destinations"]]
+        # A backup from another install: the same destinations under
+        # other ids. Matched by kind and name, so the tokens here stay,
+        # and the printer's notifications and channels follow
+        swap = {d["id"]: "x" + d["id"] for d in ex["destinations"]}
+        theirs = [dict(d, id=swap[d["id"]]) for d in ex["destinations"]]
+        first = c.settings["destinations"][0]
+        moved = json.loads(json.dumps(ex["printer"]))
+        moved["settings"]["rows"]["complete"]["to"] = [swap[first["id"]]]
+        moved["settings"]["dest_channels"] = {
+            swap[k]: v for k, v in
+            (moved["settings"].get("dest_channels") or {}).items()}
+        moved["settings"]["dest_channels"][swap[first["id"]]] = "restored"
+        was_on = c.settings["enabled"]
+        r = await ep(WebRequest("POST", {"how": "apply",
+                                         "destinations": theirs}))
+        check("apply destinations from another install: matched by kind "
+              "and name, ids and tokens here kept, nothing switched off",
+              r["ids"] == {v: k for k, v in swap.items()}
+              and [d["id"] for d in c.settings["destinations"]]
+              == [d["id"] for d in ex["destinations"]]
+              and c.settings["destinations"][0]["secret"] == "tok123"
+              and c.settings["enabled"] == was_on
+              and not any("switched off" in n for n in r["notes"]),
+              (r, c.settings["destinations"][0]))
+        await ep(WebRequest("POST", {
+            "how": "apply", "printer": moved,
+            "parts": ["general", "stock"], "ids": r["ids"]}))
+        check("...then a printer: its notification's destination and its "
+              "channel land on the destination here",
+              c.settings["rows"]["complete"]["to"] == [first["id"]]
+              and c.settings["dest_channels"].get(first["id"]) == "restored"
+              and c.settings["enabled"] == was_on,
+              (c.settings["rows"]["complete"],
+               c.settings["dest_channels"]))
+        m = await ep(WebRequest("POST", {"how": "map", "known": theirs}))
+        check("map: the same matching without restoring the destinations",
+              m["ids"] == r["ids"], m)
+        gone = [dict(d, id="new" + d["id"], name="Other " + d["id"])
+                for d in ex["destinations"]]
         r = await ep(WebRequest("POST", {"how": "apply",
                                          "destinations": gone}))
         check("apply destinations without tokens here: restored, switched "
               "off, and said so", all(not d["enabled"] for d in
                                       c.settings["destinations"])
               and any("switched off" in n for n in r["notes"]), r["notes"])
+        await c._save(dict(c.settings, bed_cool_temp=51))
         await ep(WebRequest("POST", {"how": "reset_now",
                                      "sections": ["general"]}))
         fresh = pn.cfgmod.defaults(c.store.default_name, c.store.unavailable)

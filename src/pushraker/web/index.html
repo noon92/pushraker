@@ -289,10 +289,12 @@
     #up-bar { width: 140px; height: 8px; accent-color: var(--accent); }
     .ab-list { font-size: 14px; line-height: 1.6; margin: 0 0 10px 18px; padding: 0; }
     .rs-sub { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; }
-    .bk-mrow { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 8px 0; border-top: 1px solid #333; font-size: 14px; }
+    .bk-mrow { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 0; border-top: 1px solid #333; font-size: 14px; }
+    .bk-mrow .bk-parts { margin: 2px 0 0; }
+    .bk-mrow .bk-red:empty { display: none; }
     .bk-mrow small { display: block; color: var(--muted); font-size: 12px; }
     .bk-mrow .bk-red { grid-column: 1 / -1; margin: 0; font-size: 13px; }
-    .bk-mrow select { max-width: 200px; }
+    .bk-mrow select { width: auto; max-width: 100%; }
     .nt-fill-menu.bk-menu.bk-down { top: calc(100% + 4px); bottom: auto; }
     .bk-to { margin: 4px 0 8px; }
     .bk-to label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
@@ -4262,7 +4264,10 @@
         inp.spellcheck = false;
         inp.autocomplete = 'off';
         if (d.type === 'email') { inp.type = 'email'; inp.multiple = true; inp.name = 'email'; inp.autocomplete = 'email'; }
-        inp.oninput = () => { pg.chan[d.id] = inp.value.trim(); markDirty(); renderDestNav(); };
+        // (whose it is, for a missing one to be outlined: chanBad)
+        inp.dataset.chanDest = d.id;
+        inp.dataset.chanOf = pg.sys ? '*system' : (pg.name || '');
+        inp.oninput = () => { pg.chan[d.id] = inp.value.trim(); inp.classList.remove('nt-live-bad'); markDirty(); renderDestNav(); };
         if (optional && !placeholder) {
             const w = document.createElement('div');
             w.className = 'dt-opt';
@@ -4270,6 +4275,12 @@
             w.insertAdjacentHTML('beforeend', infoButton(chanTip(d.type)));
             cell.append(w);
         } else cell.append(inp);
+    }
+    // A missing topic or recipient outlined, wherever its field is shown
+    function chanBad(destId, of) {
+        document.querySelectorAll('input[data-chan-dest]').forEach(i => {
+            if (i.dataset.chanDest === destId && i.dataset.chanOf === of) i.classList.add('nt-live-bad');
+        });
     }
     // Printer › General: each destination, how many notifications, channel
     function gdRender() {
@@ -5011,37 +5022,53 @@
         return `${base} ${i}`;
     }
     // What a destination that's on still needs ("" when nothing)
+    // Why a destination can't be used yet ('' when it can); destBad: the
+    // field to fill in (outlined in red by destOutline)
+    let destBad = '';
     function destMissing(d) {
+        destBad = '';
+        const bad = (id, msg) => { destBad = id; return msg; };
         const t = d._typed || {};
         const saved = d.has_secret && d._orig && d._orig.type === d.type;
         const secret = !!t.secret || saved;
         const has = k => !!String(d[k] || '').trim();
         switch (d.type) {
-            case '': return 'Choose a type.';
+            case '': return bad('ds-type', 'Choose a type.');
             case 'ntfy':
-                if (!has('server')) return 'Enter the ntfy server URL.';
-                if (d.auth !== 'none' && !t.secret && !(saved && d.auth === d._orig.auth)) return d.auth === 'token' ? 'Enter the access token.' : 'Enter the password.';
+                if (!has('server')) return bad('nt-server', 'Enter the ntfy server URL.');
+                if (d.auth !== 'none' && !t.secret && !(saved && d.auth === d._orig.auth)) return bad('nt-secret', d.auth === 'token' ? 'Enter the access token.' : 'Enter the password.');
                 return '';
             case 'pushover':
-                if (!has('pushover_user')) return 'Enter your Pushover user key.';
-                return secret ? '' : 'Enter the Pushover application API token.';
+                if (!has('pushover_user')) return bad('nt-po-user', 'Enter your Pushover user key.');
+                return secret ? '' : bad('nt-po-token', 'Enter the Pushover application API token.');
             case 'gotify':
-                if (!has('gotify_server')) return 'Enter the Gotify server URL.';
-                return secret ? '' : 'Enter the Gotify app token.';
-            case 'telegram': return secret ? '' : 'Enter the Telegram bot token from @BotFather.';
-            case 'discord': return secret ? '' : 'Enter the Discord webhook URL.';
-            case 'discord_dm': return secret ? '' : 'Enter the Discord bot token.';
+                if (!has('gotify_server')) return bad('nt-gt-server', 'Enter the Gotify server URL.');
+                return secret ? '' : bad('nt-gt-token', 'Enter the Gotify app token.');
+            case 'telegram': return secret ? '' : bad('nt-tg-token', 'Enter the Telegram bot token from @BotFather.');
+            case 'discord': return secret ? '' : bad('nt-dc-hook', 'Enter the Discord webhook URL.');
+            case 'discord_dm': return secret ? '' : bad('nt-dc-token', 'Enter the Discord bot token.');
             case 'email':
-                if (!has('email_host')) return 'Enter the SMTP server.';
-                if (has('email_username') && !t.email_password && !d.has_email_password) return 'Enter the email password.';
-                if (!has('email_from')) return 'Enter the From address.';
+                if (!has('email_host')) return bad('nt-email-host', 'Enter the SMTP server.');
+                if (has('email_username') && !t.email_password && !d.has_email_password) return bad('nt-email-password', 'Enter email password.');
+                if (!has('email_from')) return bad('nt-email-from', 'Enter the From address.');
                 // To: the destination's own, or this printer's
                 if (!has('email_to') && !String((typeof chan === 'object' && chan && chan[d.id]) || '').trim()
-                    && shownKeys().some(k => toOf(k).includes(d.id))) return 'Enter who it goes to (To).';
+                    && shownKeys().some(k => toOf(k).includes(d.id))) return bad('nt-email-to', 'Enter who it goes to (To).');
                 return '';
-            case 'webhook': return t.webhook_url || d.has_webhook_url ? '' : 'Enter the webhook URL.';
+            case 'webhook': return t.webhook_url || d.has_webhook_url ? '' : bad('nt-wh-url', 'Enter the webhook URL.');
         }
         return '';
+    }
+    // The open destination's missing field outlined (cleared when it's
+    // typed in, or by the next check)
+    function destOutline(d) {
+        document.querySelectorAll('#ds-form .nt-live-bad, #ds-type.nt-live-bad').forEach(n => n.classList.remove('nt-live-bad'));
+        if (!d || !destMissing(d) || !destBad) return;
+        const input = el(destBad);
+        if (!input) return;
+        input.classList.add('nt-live-bad');
+        input.addEventListener('input', () => input.classList.remove('nt-live-bad'), { once: true });
+        input.addEventListener('change', () => input.classList.remove('nt-live-bad'), { once: true });
     }
     const PUSH_KEYS = ['server', 'topic', 'auth', 'username', 'pushover_user', 'pushover_device', 'gotify_server',
         'telegram_chat', 'discord_user', 'discord_mention'];
@@ -5615,7 +5642,7 @@
         if (enabled && !live.some(d => d.enabled)) fail(live.length ? 'No destinations enabled.' : 'No destinations set up: add one under Destinations.');
         live.filter(d => d.enabled).forEach(d => {
             const why = destMissing(d);
-            if (why && strict) { curId = d.id; loadDest(d); renderDestNav(); showTab('dest'); fail(`${d.name}: ${why}`); }
+            if (why && strict) { curId = d.id; loadDest(d); renderDestNav(); showTab('dest'); destOutline(d); fail(`${d.name}: ${why}`); }
         });
         const rows = {};
         const kindOf = {};
@@ -5644,11 +5671,11 @@
             pids.forEach(pid => {
                 const pg = pageOf(pid);
                 if (!pg || !pg.keys.some(k => pg.to(k).includes(d.id))) return;
-                if (!String(pg.chan[d.id] || '').trim()) fail(`${d.name}: ${label} for ${pg.name || 'this printer'} is missing.`);
+                if (!String(pg.chan[d.id] || '').trim()) { chanBad(d.id, pg.name || ''); fail(`${d.name}: ${label} for ${pg.name || 'this printer'} is missing.`); }
             });
             // The system notifications' own, as a printer's
             const sys = UNIVERSAL_ROWS.some(k => state.rows[k] && rowTr(k) && toOf(k).includes(d.id));
-            if (sys && !String((state.system_channels || {})[d.id] || '').trim()) fail(`${d.name}: ${label} for System notifications is missing.`);
+            if (sys && !String((state.system_channels || {})[d.id] || '').trim()) { chanBad(d.id, '*system'); fail(`${d.name}: ${label} for System notifications is missing.`); }
         });
         // Each notification's template: the whole of an edited one (what
         // equals the default is dropped on save), null for the default
@@ -6283,7 +6310,7 @@
         if (typeof only === 'string' && only) {
             payload = collect(false);
             const d = curDest(), why = d && destMissing(d);
-            if (why) { showError(`${d.name || defaultDestName(d.type)}: ${why}`); return; }
+            if (why) { destOutline(d); showError(`${d.name || defaultDestName(d.type)}: ${why}`); return; }
             payload.dest = only;
         } else {
             try { payload = collect(true); } catch (e) { showError(e.message); return; }
@@ -6409,24 +6436,63 @@
     // Which printers (when there's more than one) and which parts
     // Reset only: the printers whose macros pushraker added (standalone)
     let rsMacros = {};
+    // Backup: Pushraker's own settings and the destinations, then each
+    // printer's parts (as Reset lays them out: a grid with several
+    // printers, a list with one)
+    const BK_COLS = [['general', 'General', 'General settings'],
+        ['buttons', 'Buttons', 'Buttons/links'],
+        ['stock', 'Stock', 'Stock notifications'],
+        ['custom', 'Custom', 'Custom notifications']];
+    const BK_OWN = 'Notification history size, debug logging, update checks, System notifications';
+    const bkPart = k => (BK_COLS.find(c => c[0] === k) || [k, k, k])[2];
     function bkWhatHtml(on) {
         const ps = bkPrinters(), c = on ? ' checked' : '';
-        let h = `<label class="rs-every"><input type="checkbox" data-all${c}> <span><b>Everything</b></span></label>`;
+        const item = (k, t, sub) => `<label><input type="checkbox" data-pk="${k}"${c}> <span><b>${t}</b><small>${sub}</small></span></label>`;
+        let h = `<label class="rs-every"><input type="checkbox" data-all${c}> <span><b>Everything</b></span></label>`
+            + '<div class="rs-sub">Pushraker</div>'
+            + item('general', 'General', BK_OWN)
+            + item('destinations', 'Destinations', 'All of them, without their tokens and passwords');
         if (ps.length > 1) {
-            h += '<div class="rs-sub">Printers</div>' + ps.map(p => `<label><input type="checkbox" data-wp="${esc(p.id)}"${c}> <span><b>${esc(p.name)}</b></span></label>`).join('');
-            h += '<div class="rs-sub">Settings</div>';
+            h += '<div class="rs-sub">Printers</div><table class="rs-grid">'
+                + '<tr class="rs-grp"><th colspan="3"></th><th colspan="2"><span>Notifications</span></th></tr><tr><th></th>'
+                + BK_COLS.map(x => `<th${x[0] === 'stock' ? ' class="rs-nl"' : x[0] === 'custom' ? ' class="rs-nr"' : ''}><label><span>${x[1]}</span><input type="checkbox" data-col="${x[0]}"${c}></label></th>`).join('') + '</tr>'
+                + ps.map(p => `<tr><td><label><input type="checkbox" data-row="${esc(p.id)}"${c}> <span>${esc(p.name)}</span></label></td>`
+                    + BK_COLS.map(x => `<td><input type="checkbox" data-p="${esc(p.id)}" data-c="${x[0]}" aria-label="${esc(p.name)}: ${x[2]}"${c}></td>`).join('') + '</tr>').join('')
+                + '</table>';
+        } else if (ps.length) {
+            const p = ps[0];
+            h += `<div class="rs-sub">${esc(p.name)}</div><div class="rs-one">`
+                + BK_COLS.map(x => `<label><input type="checkbox" data-p="${esc(p.id)}" data-c="${x[0]}"${c}> <span><b>${x[2]}</b></span></label>`).join('') + '</div>';
         }
-        h += BK_PARTS.map(([k, t, sub]) => `<label><input type="checkbox" data-wk="${k}"${c}> <span><b>${t}</b><small>${sub}</small></span></label>`).join('');
-        h += `<label><input type="checkbox" data-wk="destinations"${c}> <span><b>Destinations</b><small>All of them</small></span></label>`;
         return h;
     }
     function bkWhat(root) {
-        const ps = bkPrinters();
-        const ids = ps.length > 1 ? [...root.querySelectorAll('[data-wp]:checked')].map(b => b.dataset.wp) : ps.map(p => p.id);
-        const keys = [...root.querySelectorAll('[data-wk]:checked')].map(b => b.dataset.wk);
-        const parts = keys.filter(k => k !== 'destinations');
-        return { ids: parts.length ? ids : [], parts, dest: keys.includes('destinations'),
-            ok: (ids.length > 0 && parts.length > 0) || keys.includes('destinations') };
+        const pk = new Set([...root.querySelectorAll('[data-pk]:checked')].map(b => b.dataset.pk));
+        const per = {};
+        root.querySelectorAll('[data-c]:checked').forEach(b => { (per[b.dataset.p] = per[b.dataset.p] || []).push(b.dataset.c); });
+        return { per, ids: Object.keys(per), own: pk.has('general'), dest: pk.has('destinations'),
+            ok: pk.size > 0 || Object.keys(per).length > 0 };
+    }
+    // Every box in step: a row's and a column's with their cells,
+    // Everything with all of them
+    function bkTick(root, e) {
+        const t = e.target, d = t.dataset;
+        const cells = [...root.querySelectorAll('[data-c]')];
+        if ('all' in d) root.querySelectorAll('[data-pk], [data-c]').forEach(b => { b.checked = t.checked; });
+        else if (d.row !== undefined) cells.filter(b => b.dataset.p === d.row).forEach(b => { b.checked = t.checked; });
+        else if (d.col) cells.filter(b => b.dataset.c === d.col).forEach(b => { b.checked = t.checked; });
+        root.querySelectorAll('[data-row]').forEach(b => { const x = cells.filter(y => y.dataset.p === b.dataset.row); b.checked = x.length > 0 && x.every(y => y.checked); });
+        root.querySelectorAll('[data-col]').forEach(b => { const x = cells.filter(y => y.dataset.c === b.dataset.col); b.checked = x.length > 0 && x.every(y => y.checked); });
+        root.querySelector('[data-all]').checked = [...root.querySelectorAll('[data-pk]'), ...cells].every(b => b.checked);
+    }
+    // Pushraker's own settings, as saved (Pushraker > General, About)
+    function bkOwn() {
+        const own = {};
+        if (hkSaved !== null) own.history = { keep: hkSaved, mb: hkMbSaved };
+        if (dbgSaved !== null) own.logging = { debug: dbgSaved, mb: dbgMbSaved };
+        if (upAutoSaved !== null && !el('up-auto-wrap').hidden) own.updates = { auto: upAutoSaved };
+        try { if (savedUni) own.system = JSON.parse(savedUni); } catch (e) { /* none */ }
+        return own;
     }
     const bkName = id => (bkPrinters().find(p => p.id === id) || {}).name || 'Printer';
     function bkShowMenu() {
@@ -6469,7 +6535,7 @@
         el('bk-out-never').textContent = 'Not included: tokens, passwords and webhook URLs.';
         el('bk-go').disabled = !w.ok;
     }
-    el('bk-what').addEventListener('change', bkFile);
+    el('bk-what').addEventListener('change', e => { bkTick(el('bk-what'), e); bkFile(); });
     el('bk-cancel').onclick = () => el('bk-out').classList.remove('open');
     el('bk-go').onclick = async () => {
         if (el('bk-go').disabled) return;
@@ -6480,13 +6546,19 @@
         try {
             const printers = [];
             let dests;
+            // The destinations go in whenever a printer does (without
+            // them a restore can't tell which destination a notification
+            // went to); "destinations_chosen" says they were asked for
+            const withDests = w.dest || w.ids.length > 0;
             for (const id of w.ids) {
-                const r = await bkApi(id, { how: 'export', parts: w.parts, destinations: w.dest && dests === undefined });
+                const r = await bkApi(id, { how: 'export', parts: w.per[id], destinations: withDests && dests === undefined });
                 printers.push(r.printer);
                 if (r.destinations) dests = r.destinations;
             }
-            if (w.dest && dests === undefined) dests = (await bkApi(bkMe(), { how: 'export', parts: [], destinations: true })).destinations;
-            const data = await bkApi(bkMe(), { how: 'bundle', printers, destinations: w.dest ? dests : null,
+            if (withDests && dests === undefined) dests = (await bkApi(bkMe(), { how: 'export', parts: [], destinations: true })).destinations;
+            const own = w.own ? bkOwn() : {};
+            if (withDests && !w.dest) own.destinations_for_matching = true;
+            const data = await bkApi(bkMe(), { how: 'bundle', printers, destinations: withDests ? dests : null, pushraker: own,
                 via: bkHow, to: bkHow === 'email' ? el('bk-to').value.trim() : '' });
             if (bkHow === 'download') {
                 const url = URL.createObjectURL(new Blob([JSON.stringify(data.backup, null, 2)], { type: 'application/json' }));
@@ -6964,25 +7036,36 @@
         el('bk-in-file').textContent = '📄 ' + f.name;
         el('bk-in-list').innerHTML = (when || rd.version) ? `<li>${[when, rd.version ? 'Pushraker ' + rd.version.split('+')[0] : ''].filter(Boolean).map(esc).join(', ')}</li>` : '';
         const lc = x => String(x || '').toLowerCase();
+        // Onto which printer here: the one of the same name; else the only
+        // one of the same model; else, one printer each side, that one
+        const named = new Set(rd.printers.map(p => (here.find(h => lc(h.name) === lc(p.name)) || {}).id).filter(x => x !== undefined));
         const pick = (p, n) => {
             const byName = here.find(h => lc(h.name) === lc(p.name));
             if (byName) return byName.id;
-            if (n === 1 && here.length === 1) return here[0].id;
-            const same = here.filter(h => h.model && lc(h.model) === lc(p.model));
-            return n === 1 && same.length === 1 ? same[0].id : null;
+            const same = here.filter(h => h.model && lc(h.model) === lc(p.model) && !named.has(h.id));
+            if (same.length === 1 && rd.printers.filter(x => lc(x.model) === lc(p.model)).length === 1) return same[0].id;
+            return n === 1 && here.length === 1 ? here[0].id : null;
         };
-        let h = '<div class="rs-list"><label class="rs-every"><input type="checkbox" data-all checked> <span><b>Everything</b></span></label></div>';
+        // A printer here, in full: its model where its name is only the
+        // model's short form ("U1": "Snapmaker U1")
+        const full = x => x.model && lc(x.model) !== lc(x.name) && lc(x.model).endsWith(lc(x.name)) ? x.model : x.name;
+        const own = rd.pushraker || {};
+        const hasOwn = ['history', 'logging', 'updates', 'system'].some(k => own[k]);
+        const hasDest = !!(rd.destinations && rd.destinations.length) && !own.destinations_for_matching;
+        let h = '<div class="rs-list"><label class="rs-every"><input type="checkbox" data-all checked> <span><b>Everything</b></span></label>';
+        if (hasOwn || hasDest) h += '<div class="rs-sub">Pushraker</div>';
+        if (hasOwn) h += `<label><input type="checkbox" id="bk-own" checked> <span><b>General</b><small>${BK_OWN}</small></span></label>`;
+        if (hasDest) h += `<label><input type="checkbox" id="bk-dest" checked> <span><b>Destinations (${rd.destinations.length})</b><small>Replaces every destination. Tokens and passwords stay the ones here</small></span></label>`;
+        h += '</div>';
+        if (rd.printers.length) h += '<div class="rs-sub">Printers</div>';
         h += rd.printers.map((p, i) => {
             const t = pick(p, rd.printers.length);
-            return `<div class="bk-mrow"><div><b>${esc(p.name)}</b>${p.model ? ' (' + esc(p.model) + ')' : ''}</div>` +
+            return `<div class="bk-mrow"><div><b>${esc(p.name)}</b>${p.model && lc(p.model) !== lc(p.name) ? ' (' + esc(p.model) + ')' : ''}</div>` +
                 `<select class="nt-input" data-mi="${i}" aria-label="Restore onto"><option value="-">Don't restore</option>` +
-                here.map(x => `<option value="${esc(x.id)}"${x.id === t ? ' selected' : ''}>Onto ${esc(x.name)}</option>`).join('') +
-                `</select><div class="rs-list bk-parts">${p.parts.map(k => `<label><input type="checkbox" data-mp="${i}" data-part="${esc(k)}" checked> <span><b>${esc((BK_PARTS.find(x => x[0] === k) || [k, k])[1])}</b></span></label>`).join('')}</div>` +
-                `<p class="bk-red" data-mw="${i}"></p></div>`;
+                here.map(x => `<option value="${esc(x.id)}"${x.id === t ? ' selected' : ''}>Onto ${esc(full(x))}</option>`).join('') +
+                `</select><p class="bk-red" data-mw="${i}"></p>` +
+                `<div class="rs-list bk-parts">${p.parts.map(k => `<label><input type="checkbox" data-mp="${i}" data-part="${esc(k)}" checked> <span><b>${esc(bkPart(k))}</b></span></label>`).join('')}</div></div>`;
         }).join('');
-        if (rd.destinations && rd.destinations.length) {
-            h += `<div class="bk-mrow rs-list"><label><input type="checkbox" id="bk-dest" checked> <span><b>Destinations (${rd.destinations.length})</b><small>Replaces every destination</small></span></label></div>`;
-        }
         el('bk-map').innerHTML = h;
         el('bk-in-red').textContent = '⚠️ Restoring this backup will replace existing settings. Tokens, passwords and webhook URLs stay as they are.';
         clearTimeout(bkTimer);
@@ -6992,26 +7075,38 @@
         el('bk-modal').classList.add('open');
         el('bk-no').focus();
     };
-    // Restore works 5 seconds after the dialog opens, with something chosen;
-    // another model gets a warning of its own
+    // Restore works after the countdown, with something chosen; a printer
+    // not restored has its parts greyed out; another model gets a warning
     let bkLeft = 0, bkTimer = null;
     function bkMapShow() {
         if (!bkIn) return;
         const { rd, here } = bkIn;
-        let any = !!(el('bk-dest') && el('bk-dest').checked);
+        const on = id => !!(el(id) && el(id).checked);
+        let any = on('bk-dest') || on('bk-own');
         document.querySelectorAll('#bk-map [data-mi]').forEach(sel => {
             const i = +sel.dataset.mi, p = rd.printers[i], t = here.find(x => x.id === sel.value);
             const warn = document.querySelector(`#bk-map [data-mw="${i}"]`);
+            document.querySelectorAll(`#bk-map [data-mp="${i}"]`).forEach(b => {
+                b.disabled = !t;
+                b.closest('label').classList.toggle('rs-off', !t);
+            });
             if (t && document.querySelector(`#bk-map [data-mp="${i}"]:checked`)) any = true;
-            warn.textContent = t && p.model && t.model && p.model.toLowerCase() !== t.model.toLowerCase()
-                ? `⚠️ Backup from a different printer model (${p.model})` : '';
+            const differs = x => p.model && x.model && p.model.toLowerCase() !== x.model.toLowerCase();
+            // Onto another model; or not restored, and no printer here is
+            // that model
+            warn.textContent = (t ? differs(t) : here.length > 0 && here.every(differs))
+                ? `⚠️ Different printer model (${p.model})` : '';
         });
+        const boxes = [...document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled)')];
+        const all = document.querySelector('#bk-map [data-all]');
+        if (all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
         if (bkLeft > 0 && bkTimer === null) bkTimer = setTimeout(() => { bkTimer = null; bkLeft--; bkMapShow(); }, 1000);
         el('bk-yes').disabled = bkLeft > 0 || !any;
         el('bk-yes').textContent = bkLeft > 0 ? `Restore (${bkLeft})` : 'Restore';
     }
     el('bk-map').addEventListener('change', e => {
-        if (e.target.type === 'checkbox') everything(el('bk-map'), e);
+        if (e.target.type === 'checkbox' && 'all' in e.target.dataset)
+            document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled)').forEach(b => { b.checked = e.target.checked; });
         bkMapShow();
     });
     el('bk-no').onclick = () => { clearTimeout(bkTimer); el('bk-modal').classList.remove('open'); bkIn = null; };
@@ -7020,26 +7115,53 @@
         const { rd, here } = bkIn;
         el('bk-yes').disabled = true;
         const lines = [];
+        const on = id => !!(el(id) && el(id).checked);
+        // First the destinations: each of the backup's, as it is here
+        // then (ids), for the notifications and channels to follow.
+        // Not restored: matched to the ones here by kind and name
+        let ids = null;
+        if (on('bk-dest')) {
+            try {
+                const r = await bkApi(bkMe(), { how: 'apply', destinations: rd.destinations });
+                ids = r.ids || null;
+                lines.push('✓ Destinations: restored', ...(r.notes || []));
+            } catch (e) { lines.push('⚠️ Destinations: ' + e.message); }
+        }
+        if (!ids && rd.destinations) {
+            try { ids = (await bkApi(bkMe(), { how: 'map', known: rd.destinations })).ids; } catch (e) { ids = null; }
+        }
         for (const sel of document.querySelectorAll('#bk-map [data-mi]')) {
             const p = rd.printers[+sel.dataset.mi], t = here.find(x => x.id === sel.value);
             const parts = [...document.querySelectorAll(`#bk-map [data-mp="${sel.dataset.mi}"]:checked`)].map(b => b.dataset.part);
             if (!t || !parts.length) continue;
             try {
-                const r = await bkApi(t.id, { how: 'apply', printer: p, parts });
-                lines.push(`✓ ${t.name}: restored from ${p.name}`, ...(r.notes || []));
+                const r = await bkApi(t.id, { how: 'apply', printer: p, parts, ids });
+                lines.push(`✓ ${t.name}: ${parts.map(bkPart).join(', ')} restored from ${p.name}`, ...(r.notes || []));
             } catch (e) { lines.push(`⚠️ ${t.name}: ${e.message}`); }
         }
-        if (el('bk-dest') && el('bk-dest').checked) {
-            try {
-                const r = await bkApi(bkMe(), { how: 'apply', destinations: rd.destinations });
-                lines.push('✓ Destinations: restored', ...(r.notes || []));
-            } catch (e) { lines.push('⚠️ Destinations: ' + e.message); }
-        }
+        if (on('bk-own')) lines.push(...await bkOwnRestore(rd.pushraker || {}, ids));
         clearTimeout(bkTimer);
         el('bk-modal').classList.remove('open');
         bkIn = null;
         bkDone('Restore', lines);
     };
+    // Pushraker's own settings from a backup, each saved where the page
+    // saves it; the System notifications' destinations by `ids`
+    async function bkOwnRestore(own, ids) {
+        const lines = [];
+        const tryTo = async (what, f) => { try { await f(); lines.push('✓ ' + what + ': restored'); } catch (e) { lines.push(`⚠️ ${what}: ${e.message}`); } };
+        if (own.history) await tryTo('Notification history size', () => api('/server/pushraker/history', 'POST', { action: 'keep', keep: own.history.keep, mb: own.history.mb || 5 }));
+        if (own.logging) await tryTo('Debug logging', () => api('/server/pushraker/logging', 'POST', { debug: !!own.logging.debug, mb: own.logging.mb || 150 }));
+        if (own.updates && !el('up-auto-wrap').hidden) await tryTo('Update checks', () => upCall({ action: 'auto', on: !!own.updates.auto }));
+        if (own.system) await tryTo('System notifications', () => {
+            const sys = JSON.parse(JSON.stringify(own.system));
+            const move = to => Array.isArray(to) ? (ids ? to.filter(x => ids[x]).map(x => ids[x]) : to) : to;
+            Object.values(sys.rows || {}).forEach(r => { if (r && Array.isArray(r.to)) { r.to = move(r.to); r.enabled = r.to.length > 0; } });
+            if (ids && sys.channels) sys.channels = Object.fromEntries(Object.entries(sys.channels).filter(([k]) => ids[k]).map(([k, v]) => [ids[k], v]));
+            return api('/server/pushraker/universal', 'POST', sys);
+        });
+        return lines;
+    }
     // ---- one notification in a file: Export (from its editor) and Import
     // The file: {pushraker_notification, from, kind, id | name,
     // notification}; checked by pushraker both ways, like a save
