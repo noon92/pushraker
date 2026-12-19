@@ -7357,7 +7357,7 @@
             }
             if (!t || !parts.length) continue;
             try {
-                const r = await bkApi(t.id, { how: 'apply', printer: p, parts, ids });
+                const r = await bkApi(t.id, { how: 'apply', printer: p, parts, ids, known: (rd.destinations || []).map(d => ({ id: d.id, name: d.name, type: d.type })) });
                 lines.push(`✓ ${t.name}: ${parts.map(bkPart).join(', ')} restored from ${p.name}`, ...(r.notes || []));
             } catch (e) { lines.push(`⚠️ ${t.name}: ${e.message}`); }
         }
