@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.5.0 (not released yet)
+## 0.5.0b1
+
+The beta of 0.5.0.
 
 ⚠️ **Breaking:** multiACE and AFC support are now plugins, and plugins are
 never downloaded without asking. After upgrading, their notifications stop
