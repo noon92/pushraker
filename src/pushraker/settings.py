@@ -22,7 +22,8 @@ import os
 import re
 import urllib.error
 import urllib.request
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import (Any, Callable, Dict, List, Optional, Sequence, Set,
+                    Tuple)
 from urllib.parse import quote, urlparse
 
 from . import updates as updmod
@@ -3022,7 +3023,7 @@ def reset(s: Dict[str, Any], fresh: Dict[str, Any],
         # it (left, they'd bring it back on the next load); the buttons'
         # own choices, ports and paths stay
         keys = [k for x in sections for k in (
-            [g for g in part_keys(fresh, x) if g != "buttons"] + ["hooks"]
+            part_keys(fresh, x) + ["printer_url", "live_camera", "hooks"]
             if x == "general" else RESET_SECTIONS[x][0])]
         keys = list(dict.fromkeys(keys))
     for key in keys:
@@ -3045,8 +3046,8 @@ def truthy(v: Any) -> bool:
 # 1: one printer's settings (destinations in them); 2: any printers, each
 # with the parts chosen, and the destinations on their own
 BACKUP_FORMAT = 2
-# A printer's settings in three parts (Backup, Restore and Reset choose)
-BACKUP_PARTS = ("general", "stock", "custom")
+# A printer's settings in parts (Backup, Restore and Reset choose)
+BACKUP_PARTS = ("general", "buttons", "stock", "custom")
 
 
 def part_keys(s: Dict[str, Any], part: str) -> List[str]:
@@ -3057,9 +3058,85 @@ def part_keys(s: Dict[str, Any], part: str) -> List[str]:
         return list(RESET_SECTIONS["stock"][0])
     if part == "custom":
         return ["custom"]
-    taken = set(RESET_SECTIONS["stock"][0]) | {"custom", "destinations",
-                                                 "hooks"}
+    if part == "buttons":
+        return list(RESET_SECTIONS["buttons"][0])
+    taken = set(RESET_SECTIONS["stock"][0]) | set(
+        RESET_SECTIONS["buttons"][0]) | {"custom", "destinations", "hooks"}
     return [k for k in s if k not in taken]
+
+
+def dest_map(theirs: Any, here: List[Dict[str, Any]]) -> Dict[str, str]:
+    """A backup's destinations matched to the ones here: {its id: the id
+    here}. The same kind and name; failing that, the same kind and id.
+    One with no match isn't in it."""
+    out: Dict[str, str] = {}
+    taken: Set[str] = set()
+
+    def find(test: Callable[[Dict[str, Any]], bool]) -> Optional[str]:
+        return next((h["id"] for h in here
+                     if h["id"] not in taken and test(h)), None)
+    items = [d for d in theirs or [] if isinstance(d, dict)]
+    for by_name in (True, False):
+        for d in items:
+            old, kind = str(d.get("id") or ""), d.get("type")
+            if old in out:
+                continue
+            name = str(d.get("name") or "").strip().lower()
+            got = find(lambda h: h["type"] == kind and str(
+                h.get("name") or "").strip().lower() == name) if by_name \
+                else find(lambda h: h["type"] == kind and h["id"] == old)
+            if got:
+                out[old] = got
+                taken.add(got)
+    return out
+
+
+def restore_destinations(theirs: Any, here: List[Dict[str, Any]]
+                         ) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
+    """A backup's destinations to save here, and {its id: the id here}:
+    one that matches a destination here (dest_map) takes its id, so the
+    token or password stored for it stays; another gets an id nothing
+    here has."""
+    if not isinstance(theirs, list):
+        raise ConfigError("The backup is damaged")
+    ids = dest_map(theirs, here)
+    used = set(ids.values()) | {h["id"] for h in here}
+    out: List[Dict[str, Any]] = []
+    for d in theirs:
+        if not isinstance(d, dict):
+            continue
+        old = str(d.get("id") or "")
+        if old not in ids:
+            new, n = old, 1
+            while not RX_DEST_ID.fullmatch(new) or new in used:
+                new, n = f"r{n}", n + 1
+            ids[old] = new
+            used.add(new)
+        out.append(dict({k: v for k, v in d.items()
+                         if k not in SECRET_FIELDS + SECRET_SCOPES},
+                        id=ids[old]))
+    return out, ids
+
+
+def remap_destinations(settings: Dict[str, Any],
+                       ids: Dict[str, str]) -> None:
+    """A backup's settings pointed at the destinations here: each
+    notification's list and each channel, by `ids` ({the backup's id: the
+    id here}); one with no match is dropped."""
+    def move(to: Any) -> Any:
+        if not isinstance(to, list):
+            return to
+        return [ids[x] for x in to if x in ids]
+    for r in (settings.get("rows") or {}).values():
+        if isinstance(r, dict) and "to" in r:
+            r["to"] = move(r["to"])
+    for c in settings.get("custom") or []:
+        if isinstance(c, dict) and "to" in c:
+            c["to"] = move(c["to"])
+    for key in ("dest_channels", "system_channels"):
+        if isinstance(settings.get(key), dict):
+            settings[key] = {ids[k]: v for k, v in settings[key].items()
+                             if k in ids}
 
 
 def backup_printer(s: Dict[str, Any], version: str, model: str,
@@ -3081,13 +3158,13 @@ def backup_destinations(s: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def backup_file(printers: Any, destinations: Any, version: str,
-                created: str) -> Dict[str, Any]:
+                created: str, own: Any = None) -> Dict[str, Any]:
     """A backup file: the printers' parts and, if chosen, the
     destinations."""
     if not isinstance(printers, list) or not all(
             isinstance(p, dict) for p in printers):
         raise ConfigError("Choose what to back up")
-    if not printers and not isinstance(destinations, list):
+    if not printers and not isinstance(destinations, list) and not own:
         raise ConfigError("Choose what to back up")
     data: Dict[str, Any] = {
         "pushraker_backup": BACKUP_FORMAT, "version": version,
@@ -3095,6 +3172,9 @@ def backup_file(printers: Any, destinations: Any, version: str,
         "printers": printers}
     if isinstance(destinations, list):
         data["destinations"] = destinations
+    if isinstance(own, dict) and own:
+        # Pushraker's own settings (the page gathers them): as given
+        data["pushraker"] = own
     return data
 
 
@@ -3136,15 +3216,23 @@ def backup_read(data: Any) -> Dict[str, Any]:
         if not isinstance(p, dict) or not isinstance(p.get("settings"),
                                                      dict):
             raise ConfigError("The backup is damaged")
+        parts = list(p.get("parts") or [])
+        if "general" in parts and any(
+                k in p["settings"] for k in RESET_SECTIONS["buttons"][0]):
+            # From before Buttons/links was a part of its own
+            parts.append("buttons")
         printers.append({
             "name": str(p.get("name") or "Printer"),
             "model": str(p.get("model") or ""),
-            "parts": [x for x in BACKUP_PARTS if x in (p.get("parts") or [])],
+            "parts": [x for x in BACKUP_PARTS if x in parts],
             "settings": dict(p["settings"])})
     dests = data.get("destinations")
     out["printers"] = printers
     out["destinations"] = dests if isinstance(dests, list) else None
-    if not printers and out["destinations"] is None:
+    own = data.get("pushraker")
+    out["pushraker"] = own if isinstance(own, dict) and own else None
+    if not printers and out["destinations"] is None \
+            and out["pushraker"] is None:
         raise ConfigError("The backup has no settings")
     return out
 # Push services that can carry a backup file, and why the others can't

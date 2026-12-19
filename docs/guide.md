@@ -193,12 +193,16 @@ is less; the oldest go first.
 
 ## Backup
 
-**Pushraker › General › Backup ▾**. Choose the printers and what goes in:
+**Pushraker › General › Backup ▾**. Choose what goes in:
 
-- General settings
-- Stock notifications
-- Custom notifications
-- Destinations
+- **Pushraker › General:** notification history size, debug logging,
+  update checks, System notifications
+- **Destinations**
+- Each printer's **General settings**, **Buttons/links**, **Stock
+  notifications** and **Custom notifications**
+
+Not in a backup: Tailscale, plugins and harnesses, the notification
+history itself, and standalone's address, port and password.
 
 Then **Download**, **Send by push** or **Send by email**.
 
@@ -209,7 +213,13 @@ public ntfy.sh server is in it.
 onto. The restore happens at once, after a 4-second countdown.
 
 - Tokens and passwords stay as they are.
+- A backup's destinations are matched to the ones here by kind and name,
+  so a backup from another install lands on the right ones: each
+  notification still goes where it went, and topics and recipients follow.
+- A destination with no match here is added switched off, until its token
+  or password is entered.
 - A backup from another printer model gets a warning.
+- A printer set to **Don't restore** is left alone.
 - **Restore / Import…** also takes a single
   [notification file](notification-files.md).
 
