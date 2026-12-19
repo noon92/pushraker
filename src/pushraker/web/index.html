@@ -2028,11 +2028,13 @@
                 <td class="nt-c nt-col-push" data-st="c:${id}"></td>
             </tr>`;
         }).join('') + (customs.length < max
-            ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">➕ Add custom notification</button></td></tr>' : '');
+            ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">➕ Add custom notification</button> <button type="button" class="btn btn-secondary nt-data-btn" id="nt-import-custom">Import…</button></td></tr>' : '');
         const rows = el('nt-crows');
         stFill(rows);
         rows.querySelectorAll('[data-ctpl]').forEach(b => { b.onclick = e => { e.preventDefault(); openEditor('custom:' + b.dataset.ctpl); }; });
         rows.querySelectorAll('[data-cdel]').forEach(b => { b.onclick = async e => { e.preventDefault(); await deleteCustom(customById(Number(b.dataset.cdel))); }; });
+        // Import…: a notification file (or a backup), as Restore / Import… on General
+        if (el('nt-import-custom')) el('nt-import-custom').onclick = e => { e.preventDefault(); el('bk-restore').click(); };
         if (el('nt-add-custom')) el('nt-add-custom').onclick = e => {
             e.preventDefault();
             draft = Object.assign({ _id: ++customSeq, _saved: null, name: '' }, JSON.parse(JSON.stringify(state.meta.custom_default)));
