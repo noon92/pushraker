@@ -47,8 +47,7 @@ Then: [the beginner's guide](docs/guide.md).
 - **Other Bambu Lab printers:** the P1, X1 and H2 series, untested.
 
 What works on each: [features by printer](docs/printers.md). To get your
-printer supported: [Adding support for your printer](docs/adding-support.md). Adding a
-printer: [porting guide](docs/porting-guide.md).
+printer supported: [Adding support for your printer](docs/adding-support.md).
 
 <img width="520" alt="A sample of Not enough filament by email, with the spools the printer would refill from" src="docs/screenshots/email-not-enough-filament.png" /><br>
 <sub>Not enough filament, by email</sub>
