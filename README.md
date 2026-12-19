@@ -42,7 +42,7 @@ Then: [the beginner's guide](docs/guide.md).
   [Snapmaker U1 Extended Firmware ↗](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)),
   Creality Hi, Qidi Q2 (with Happy Hare; a stock Q2 is untested),
   Flashforge AD5X and Creator 5 (Zmod, Kiln OS), FLSUN T1, Elegoo Neptune
-  4 Pro, Bambu Lab A1 mini (preliminary).
+  4 Pro, Bambu Lab A1 mini.
 - **Other Klipper printers:** anything with Klipper and Moonraker.
 - **Other Bambu Lab printers:** the P1, X1 and H2 series, untested.
 

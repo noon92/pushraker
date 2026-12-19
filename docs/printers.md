@@ -11,7 +11,7 @@ Each printer's page:
 [Flashforge AD5X, Adventurer 5M, Creator 5](printers/flashforge.md) (on Zmod or Kiln OS) ·
 [FLSUN T1, T1 Pro](printers/flsun-t1.md) ·
 [Elegoo Neptune 4](printers/elegoo-neptune-4.md) ·
-[Bambu Lab A1, A1 mini](printers/bambu-lab.md) (preliminary) ·
+[Bambu Lab A1, A1 mini](printers/bambu-lab.md) ·
 [other Klipper printers](printers/other-klipper.md)
 
 | | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab A1/A1 mini |

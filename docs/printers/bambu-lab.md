@@ -2,7 +2,7 @@
 
 # Bambu Lab A1 and A1 mini
 
-*Preliminary: tested on one A1 mini (firmware 01.03.30), over a VPN.*
+*Tested on an A1 mini (firmware 01.03.30).*
 
 Experimental, untested: the A2L (the A1 harness), the P1P and P1S (their
 own harness, the same protocol and camera).
