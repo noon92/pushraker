@@ -232,14 +232,15 @@ onto. The restore happens at once, after a 4-second countdown.
 - A backup from another printer model gets a warning.
 - A printer set to **Don't restore** is left alone. Standalone, **Create
   new printer** adds it again at the backup's address (under "Name 2"
-  when the name is taken), then restores onto it. A Bambu Lab printer
-  can't be added this way: its access code isn't in a backup.
+  when the name is taken), then restores onto it. For a Bambu Lab
+  printer the dialog asks for its access code, which isn't in a backup.
 - Incoming webhooks that aren't here are made again with new URLs: their
   keys aren't in a backup.
 - **Plugins and harnesses** are installed again at the backup's versions:
   Pushraker's from its catalogue, someone else's from its own address (at
   your own risk, as when it was added). An uploaded one has to be
-  uploaded again.
+  uploaded again. HelixScreen comes back as a plugin; put it on each
+  printer's screen again from its Settings.
 - **Tailscale:** the site number and printers are restored; **Advertise
   the routes** is asked, since it changes what this computer advertises.
 - **Address and port** is ticked only when the backup's address is this
