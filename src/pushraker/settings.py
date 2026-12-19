@@ -3026,7 +3026,10 @@ def reset(s: Dict[str, Any], fresh: Dict[str, Any],
         keys = [k for x in sections for k in (
             part_keys(fresh, x) + ["printer_url", "live_camera", "hooks"]
             if x == "general" else RESET_SECTIONS[x][0])]
-        keys = list(dict.fromkeys(keys))
+        # Each destination's topic or recipients for this printer stay
+        # with the destinations (kept: a destination in use without one
+        # can't be saved)
+        keys = [k for k in dict.fromkeys(keys) if k not in ASSIGNMENT_KEYS]
     for key in keys:
         out[key] = fresh[key]
     # The destinations go whole (their secrets with them): nothing to forget
@@ -3211,6 +3214,12 @@ def keep_assignments(src: Dict[str, Any], here: Dict[str, Any]) -> None:
             for key in ("to", "enabled", "email", "topic"):
                 if key in old:
                     c[key] = old[key]
+        elif isinstance(c, dict):
+            # Not here yet: everywhere when it is on, nowhere when off
+            # (with no list the old on/off flags would choose for it)
+            c["to"] = [d["id"] for d in here.get("destinations") or []
+                       if isinstance(d, dict) and d.get("id")] \
+                if c.get("enabled", True) else []
     # A notification's own topic: the one here
     mine_tpl = here.get("templates") or {}
     for key, t in (src.get("templates") or {}).items():
