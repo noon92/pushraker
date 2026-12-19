@@ -620,13 +620,25 @@ async def test_history():
     await c._send("complete", "not kept", "x")
     await asyncio.sleep(0.3)
     check("...and none stored", not c.history.entries())
-    try:
-        await c._ep_history(WebRequest("POST", {"action": "keep",
-                                                "keep": 30}))
-        check("...a number not offered: refused", False)
-    except server.error:
-        check("...a number not offered: refused", True)
-    await c._ep_history(WebRequest("POST", {"action": "keep", "keep": 27}))
+    for bad_args in ({"keep": 501}, {"keep": "ten"}, {"keep": -1},
+                     {"keep": 30, "mb": 201}, {"keep": 30, "mb": 0}):
+        try:
+            await c._ep_history(WebRequest("POST", dict(bad_args,
+                                                        action="keep")))
+            check(f"...on a printer, {bad_args} refused", False)
+        except server.error:
+            check(f"...on a printer, {bad_args} refused", True)
+    got = await c._ep_history(WebRequest("POST", {"action": "keep",
+                                                  "keep": "500", "mb": 200}))
+    check("...any number up to 500 notifications and 200 MB",
+          got["keep"] == 500 and got["mb"] == 200
+          and got["cap"] == (500, 200), (got["keep"], got["mb"]))
+    got = await c._ep_history(WebRequest("POST", {
+        "action": "keep", "keep": 2000, "mb": 900, "clamp": True}))
+    check("...a restore asking for more: the most allowed",
+          got["keep"] == 500 and got["mb"] == 200)
+    await c._ep_history(WebRequest("POST", {"action": "keep", "keep": 27,
+                                            "mb": 5}))
     await c._send("complete", "kept", "x")
     await asyncio.sleep(0.3)
     got = await c._ep_history(WebRequest("GET", {}))
@@ -653,6 +665,76 @@ async def test_history():
           and got2 == {"from": "Incoming webhook: Obico",
                        "values": {"where": "Box Riser"}}
           and c._hist_received("complete", {}) is None, (got, got2))
+    check("its source, for the history's line",
+          pn.hist_source({"source": "Obico", "webhook": True})
+          == {"kind": "webhook", "name": "Obico"}
+          and pn.hist_source({"source": "gcode", "webhook": False})
+          == {"kind": "gcode"} and pn.hist_source({}) is None)
+    await c._send("complete", "Spaghetti", "Box Riser",
+                  event={"source": "Obico", "webhook": True})
+    await asyncio.sleep(0.4)
+    got = await c._ep_history(WebRequest("GET", {}))
+    check("...kept with the notification",
+          got["entries"] and got["entries"][0].get("source")
+          == {"kind": "webhook", "name": "Obico"},
+          got["entries"][:1])
+    # The history page: only the page shown is read
+    paged = hm.History(tempfile.mkdtemp(dir=WORK), keep=500)
+    for i in range(30):
+        d = os.path.join(paged.folder, "%013d-%03d" % (1700000000000 + i, 0))
+        os.makedirs(d)
+        with open(os.path.join(d, "entry.json"), "w") as f:
+            json.dump({"id": os.path.basename(d), "time": 1700000000 + i,
+                       "rid": "pushraker_error" if i % 3 == 0
+                       else "complete"}, f)
+        if i >= 15:
+            open(os.path.join(d, "rid." + ("pushraker_error" if i % 3 == 0
+                                           else "complete")), "w").close()
+    paged.index()       # the ones from before rid files: read once, marked
+    reads = []
+    real_read = paged.read
+
+    def counting(ident):
+        reads.append(ident)
+        return real_read(ident)
+    paged.read = counting
+    was_h, c.history = c.history, paged
+    got = await c._ep_history(WebRequest("GET", {"page": 1, "per": 9}))
+    check("one page of the history: only its entries are read",
+          len(reads) == 9 and [e["id"] for e in got["entries"]] == reads
+          and got["page"] == 1 and got["pages"] == 4 and got["count"] == 30
+          and got["counts"] == {"sys": 10, "own": 20}, (len(reads), got.get("count")))
+    reads.clear()
+    got = await c._ep_history(WebRequest("GET", {"filter": "sys",
+                                                 "per": 9}))
+    check("...a filter is chosen without reading the rest",
+          len(reads) == 9 and got["count"] == 10 and got["pages"] == 2
+          and all(e["rid"] == "pushraker_error" for e in got["entries"]),
+          (len(reads), got.get("count")))
+    reads.clear()
+    got = await c._ep_history(WebRequest("GET", {"page": 99, "per": 9}))
+    check("...a page past the end: the last one",
+          got["page"] == 3 and len(got["entries"]) == 3)
+    check("...entries from before rid files got theirs",
+          all(any(n.startswith("rid.") for n in os.listdir(
+              os.path.join(paged.folder, i))) for i in paged._ids()))
+    c.history = was_h
+    # A printer's Enable notification history off: its own deleted, no
+    # more kept; the system notifications still kept
+    c.settings["history_enabled"] = False
+    await c._history_own()
+    await c._send("complete", "not kept", "x")
+    sysn = c.history.start("pushraker_error", "pushraker_error", "x", "t",
+                           "b", [])
+    c.history.finish(sysn)
+    await asyncio.sleep(0.3)
+    left = [e["rid"] for e in c.history.entries()]
+    check("Enable notification history off: the printer's own deleted and "
+          "none kept, the system notifications still kept",
+          left == ["pushraker_error"], left)
+    c.settings["history_enabled"] = True
+    await c._history_own()
+    hm.load_keep(tempfile.mkdtemp(dir=WORK))
 
 
 async def test_pushraker_update():

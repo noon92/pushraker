@@ -1621,6 +1621,29 @@ async def test_plugin_printers():
             check("About: Pushraker's memory now and its storage",
                   (res["memory"] or 0) > 0 and res["storage"] > 0
                   and set(res) == {"memory", "storage"}, res)
+            # Pushraker › History: every printer's together, one page read
+            ha, hb = a.history, b.history
+            for i in range(7):
+                for h, rid in ((ha, "complete"), (hb, "started")):
+                    e = h.start("pushraker_error" if i == 6 else rid, rid,
+                                "x", f"t{i}", "b", [])
+                    h.finish(e)
+            r = await client.get("/api/history?page=0&per=4")
+            jh = await r.json()
+            check("History: every printer's merged newest first, one page",
+                  len(jh["entries"]) == 4 and jh["count"] == 14
+                  and jh["pages"] == 4 and jh["system"] == 2
+                  and [x["id"] for x in jh["entries"]] == sorted(
+                      (x["id"] for x in jh["entries"]), reverse=True)
+                  and {o["count"] for o in jh["owners"]} == {6}, (
+                      jh.get("count"), jh.get("pages"), jh.get("system")))
+            r = await client.get(f"/api/history?filter={ida}&per=9")
+            jh = await r.json()
+            check("...one printer's (its own, not the system ones)",
+                  jh["count"] == 6 and all(x["printer"] == ida
+                                           and x["rid"] == "complete"
+                                           for x in jh["entries"]),
+                  jh.get("count"))
             # A plugin just installed: on no printer until the user picks
             import base64, io as _io, zipfile as _zf
             zb = _io.BytesIO()

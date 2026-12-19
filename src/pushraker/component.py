@@ -478,6 +478,19 @@ _NO_ERROR_REPORT: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "pushraker_no_error_report", default=False)
 
 
+def hist_source(event: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
+    """Who sent a notification, for its history entry: G-code (the
+    console, a macro or the print job) or an incoming webhook (by name);
+    None for Pushraker's own."""
+    if not isinstance(event, dict) or not event.get("source"):
+        return None
+    if event.get("webhook"):
+        return {"kind": "webhook", "name": str(event["source"])}
+    if str(event["source"]).lower() == cfgmod.GCODE_SOURCE:
+        return {"kind": "gcode"}
+    return None
+
+
 class ErrorLog(logging.Handler):
     """Every error pushraker logs, anticipated or not, as a pushraker
     errors notification: one handler for the process, sent by the
@@ -2108,8 +2121,18 @@ class PushNotifications:
                           said)
         self._stored_said = said
         self._stored_fixes = (fixes, getattr(self.store, "saves", 0))
+        await self._history_own()
         logging.info("[pushraker] settings applied (%s)", why)
         await self._push_hooks()
+
+    async def _history_own(self) -> None:
+        """Enable notification history (General): off, this printer's own
+        notifications are deleted and no more are kept (the system
+        notifications are kept whatever it says)."""
+        own = (self.settings or {}).get("history_enabled", True) is not False
+        self.history.own = own
+        if not own:
+            await self.eventloop.run_in_thread(self.history.clear, "own")
 
     async def _mainsail_link(self) -> None:
         """Mainsail's "Push notifications" sidebar link (sidebar.py): added
@@ -2654,6 +2677,7 @@ class PushNotifications:
         self._apply_options(opts)
         await self._push_hooks()
         await self._mainsail_link()
+        await self._history_own()
         for v in cfgmod.push_views(s):
             if v["provider"] == "gotify":
                 notes.append(f"{v['dest_name']}: text only (Gotify doesn't "
@@ -3776,8 +3800,11 @@ class PushNotifications:
         kept and every printer's together (totals); POST action=picture
         (id, name): one of a notification's pictures, as a data URL;
         action=clear: this printer's deleted (all: every printer's), at
-        once; action=keep (keep): how many every printer keeps (Pushraker
-        › General's Save & Apply)."""
+        once; action=keep (keep, mb; default: this install's defaults;
+        clamp: the nearest allowed): how many every printer keeps
+        (Pushraker › General's Save & Apply). GET (and every answer):
+        one page, ?page (from 0), per (how many to a page), filter ('',
+        'sys' or 'own'): only that page's entries are read."""
         h = self.history
         if web_request.get_action() == "POST":
             args = web_request.get_args()
@@ -3800,10 +3827,11 @@ class PushNotifications:
                 # under the setting, before Save & Apply)
                 try:
                     n = await self.eventloop.run_in_thread(
-                        histmod.would_delete, int(args.get("keep")),
-                        int(args.get("mb") or histmod.MB))
-                except (TypeError, ValueError):
-                    raise self.server.error("Invalid request", 400)
+                        histmod.would_delete,
+                        histmod.check_keep(args.get("keep")),
+                        histmod.check_mb(args.get("mb") or histmod.MB))
+                except ValueError as e:
+                    raise self.server.error(str(e), 400)
                 return {"delete": n}
             if action == "clear":
                 what = str(args.get("what") or "all")
@@ -3814,23 +3842,39 @@ class PushNotifications:
                 else:
                     await self.eventloop.run_in_thread(h.clear)
             elif action == "keep":
+                # (a restore: the nearest allowed, never refused)
+                # (Reset: this install's defaults)
+                dflt = cfgmod.truthy(args.get("default"))
                 try:
-                    n = int(args.get("keep"))
-                    mb = args.get("mb")
                     await self.eventloop.run_in_thread(
-                        histmod.set_keep_all, n,
-                        None if mb is None else int(mb))
-                except (TypeError, ValueError) as e:
-                    raise self.server.error(
-                        str(e) if isinstance(e, ValueError) and "Keep" in
-                        str(e) else "Keep 0, 9, 27, 54 or 99", 400)
+                        histmod.set_keep_all,
+                        histmod.KEEP_DEFAULT if dflt else args.get("keep"),
+                        histmod.MB_DEFAULT if dflt else args.get("mb"),
+                        cfgmod.truthy(args.get("clamp")))
+                except ValueError as e:
+                    raise self.server.error(str(e), 400)
             else:
                 raise self.server.error("Invalid request", 400)
-        entries = await self.eventloop.run_in_thread(h.entries)
-        size = await self.eventloop.run_in_thread(h.size)
-        totals = await self.eventloop.run_in_thread(histmod.totals)
-        return {"keep": h.keep, "mb": histmod.MB, "size": size,
-                "entries": entries, "totals": totals}
+        args = web_request.get_args()
+        whose = str(args.get("filter") or "")
+
+        def one_page() -> Dict[str, Any]:
+            # Only the page shown is read (filter: '' all, 'sys' the
+            # system notifications, 'own' this printer's)
+            idx = h.index()
+            sys_n = sum(1 for _i, rid in idx if rid in histmod.SYSTEM_ROWS)
+            listed = [(i, rid, None) for i, rid in idx
+                      if not whose or (rid in histmod.SYSTEM_ROWS)
+                      == (whose == "sys")]
+            out = histmod.page(listed, lambda _w, i: h.read(i),
+                               args.get("page"), args.get("per") or 9)
+            out["counts"] = {"sys": sys_n, "own": len(idx) - sys_n}
+            out["size"] = h.size()
+            out["totals"] = histmod.totals()
+            return out
+        out = await self.eventloop.run_in_thread(one_page)
+        out.update({"keep": h.keep, "mb": histmod.MB, "cap": histmod.cap()})
+        return out
 
     async def _ep_logging(self, web_request: Any) -> Dict[str, Any]:
         """Pushraker › About › Debug logging: GET the state; POST
@@ -6425,6 +6469,9 @@ class PushNotifications:
                 got = self._hist_received(rid, event)
                 if got:
                     hist.data["received"] = got
+                src = hist_source(event)
+                if src:
+                    hist.data["source"] = src
 
             async def one(d: Destination, t: Ticket, msg: Tuple[str, str, Any],
                           c: Optional[Dict[str, Any]]) -> bool:

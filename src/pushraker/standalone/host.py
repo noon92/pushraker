@@ -363,6 +363,7 @@ class Host:
         # Check for updates automatically (About), for every printer here
         selfupdate.load_auto(self.data_dir)
         # Notification history: how many every printer keeps
+        history.uncapped()
         history.load_keep(self.data_dir)
         self._update_task: Any = None
         # Tailscale's site number: picked at random on the first start
@@ -1133,23 +1134,45 @@ class Host:
                 elif own or system:
                     await loop.run_in_executor(
                         lowprio.POOL, h.clear, "own" if own else "system")
-        entries: List[Dict[str, Any]] = []
-        owners = []
-        for p, h in hs:
-            es = await loop.run_in_executor(lowprio.POOL, h.entries)
-            for e in es:
-                e["printer"] = p.id
-            entries += es
-            owners.append({"id": p.id, "name": str(p.display_name()),
-                           "count": sum(1 for e in es
-                                        if not history.is_system(e))})
-        entries.sort(key=lambda e: e.get("time") or 0, reverse=True)
-        totals = await loop.run_in_executor(lowprio.POOL, history.totals)
-        return web.json_response({
-            "entries": entries, "owners": owners, "totals": totals,
-            "system": sum(1 for e in entries if history.is_system(e)),
-            "keep": history.KEEP, "mb": history.MB,
-            "size": totals["size"]})
+        q = request.query
+        whose = str(q.get("filter") or "")
+        hist = {p.id: h for p, h in hs}
+
+        def one_page() -> Dict[str, Any]:
+            # Every printer's together, newest first, chosen by whose it
+            # is from each entry's rid file: only the page shown is read
+            # ('' all, 'sys' the system notifications, or a printer's id)
+            listed, owners, sys_n = [], [], 0
+            for p, h in hs:
+                idx = h.index()
+                own = 0
+                for ident, rid in idx:
+                    is_sys = rid in history.SYSTEM_ROWS
+                    sys_n += is_sys
+                    own += not is_sys
+                    if not whose or (whose == "sys" and is_sys) or (
+                            whose == p.id and not is_sys):
+                        listed.append((ident, rid, p.id))
+                owners.append({"id": p.id, "name": str(p.display_name()),
+                               "count": own})
+            listed.sort(key=lambda x: x[0], reverse=True)
+
+            def read(pid: str, ident: str) -> Optional[Dict[str, Any]]:
+                d = hist[pid].read(ident)
+                if d is not None:
+                    d["printer"] = pid
+                return d
+            out = history.page(listed, read, q.get("page"),
+                               q.get("per") or 9)
+            totals = history.totals()
+            out.update({"owners": owners, "system": sys_n,
+                        "counts": {"sys": sys_n},
+                        "totals": totals, "size": totals["size"]})
+            return out
+        out = await loop.run_in_executor(lowprio.POOL, one_page)
+        out.update({"keep": history.KEEP, "mb": history.MB,
+                    "cap": history.cap()})
+        return web.json_response(out)
 
     async def h_agree(self, request: web.Request) -> web.Response:
         """The no-warranty notice (first launch): agreed to or not, kept in

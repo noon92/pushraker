@@ -169,13 +169,14 @@ See [Plugins › HelixScreen](plugins.md#helixscreen).
 notifications and every printer's together, newest first, 9 to a page (6
 on a phone), Send Test included. Each says whose it is. **Filter** shows
 All, System notifications, or one printer. **Pushraker › General** sets
-how many each printer keeps (27) and how many MB at most (5), whichever
-is less; the oldest go first.
+how many each printer keeps and how many MB at most, whichever is less;
+the oldest go first.
 
 - Click one: the notification as each destination got it, and **Sent
   to**: each destination's result, attempts and time, and every attempt.
-- From G-code or an incoming webhook: what Pushraker received, and from
-  where.
+- From G-code or an incoming webhook: it says so at the top ("Notification
+  sent by G-code command", or by incoming external webhook and the
+  webhook's name), with what Pushraker received.
 - ⚠️ on a notification: a destination didn't get it.
 - **Clear history** asks whose: All, System notifications, or the
   printers you tick. Deleted at once, after a 4-second countdown.
@@ -183,11 +184,16 @@ is less; the oldest go first.
 
 **Pushraker › General › Notification history:**
 
-- **Keep:** Off, 9, 27 (the default), 54 or 99 per printer, or 5 (the
-  default), 10, 20, 50 or 100 MB, whichever is less, with the
-  space every printer's together takes beside it. Saved with **Save &
-  Apply**. A smaller Keep than what's there says, in red, how many
-  notifications it will delete.
+- **Keep:** how many notifications per printer, or how many MB, whichever
+  is less, with the space every printer's together takes beside it. 0
+  turns history off. On a printer: up to 500 notifications (27 by
+  default) and 200 MB (5 by default). Standalone: any number (50 and 5
+  MB by default). Saved with **Save & Apply**. A smaller Keep than
+  what's there says, in red, how many notifications it will delete.
+- **A printer's General › Enable notification history:** off, that
+  printer's notifications are deleted on **Save & Apply** and no more
+  are kept (the red text beside the box says so). System notifications
+  are kept whatever it says.
 - **Clear history**: as on the History tab.
 - Kept on the printer (standalone: on Pushraker's computer). Never sent
   anywhere. With history off, Pushraker's log still records when each

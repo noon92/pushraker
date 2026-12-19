@@ -11,8 +11,13 @@ entry.json and its pictures (one copy each, shared by the destinations
 that got it). The newest `keep` are kept (KEEP_CHOICES; 0: none, and
 nothing is stored). How many are kept is Pushraker's, for every printer
 (Pushraker › General): KEEP, kept in <folder>/history_keep (load_keep;
-standalone: the host's data folder). Blocking file work: call from a
-thread.
+standalone: the host's data folder). On a printer both limits have a
+ceiling (CAP); standalone has none (uncapped()). Blocking file work:
+call from a thread.
+
+Each entry's folder also holds an empty file named rid.<its rid>, so a
+page of the history is chosen (by whose it is, later by notification)
+without reading every entry.json: only the page's own are read (page).
 
 entry.json:
   {"id", "time" (epoch s), "rid", "key" (its template), "label" (its
@@ -32,18 +37,77 @@ import shutil
 import threading
 import time
 import weakref
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
-KEEP_CHOICES = (0, 9, 27, 54, 99)
+# How many each printer keeps (0: none), and at most how many MB (each
+# printer's, pictures included), whichever is less. On a printer: at
+# most CAP; standalone (uncapped()): any number, a larger default count
+CAP = (500, 200)
 KEEP_DEFAULT = 27
-KEEP = KEEP_DEFAULT
-# ...or this many MB (each printer's, pictures included), whichever is less
-MB_CHOICES = (5, 10, 20, 50, 100)
 MB_DEFAULT = 5
+STANDALONE_DEFAULT = (50, 5)
+KEEP = KEEP_DEFAULT
 MB = MB_DEFAULT
+_cap: Optional[tuple] = CAP
 _keep_file = ""
 # Every printer's history in this process (standalone: all of them)
 INSTANCES: "weakref.WeakSet[History]" = weakref.WeakSet()
+
+
+def uncapped() -> None:
+    """Standalone: no ceiling on either limit, and its own defaults."""
+    global _cap, KEEP_DEFAULT, MB_DEFAULT, KEEP, MB
+    _cap = None
+    KEEP_DEFAULT, MB_DEFAULT = STANDALONE_DEFAULT
+    KEEP, MB = KEEP_DEFAULT, MB_DEFAULT
+
+
+def cap() -> Optional[tuple]:
+    return _cap
+
+
+def check_keep(n: Any) -> int:
+    """How many to keep, as a whole number from 0 (off) up to the cap;
+    ValueError saying what it must be otherwise."""
+    hi = _cap[0] if _cap else None
+    what = f"0 (off) to {hi}" if hi else "0 (off) or more"
+    try:
+        v = int(str(n).strip())
+    except (TypeError, ValueError):
+        raise ValueError(f"Notifications kept: a whole number, {what}")
+    if v < 0 or (hi is not None and v > hi):
+        raise ValueError(f"Notifications kept: {what}")
+    return v
+
+
+def check_mb(n: Any) -> int:
+    """The size limit, as whole MB from 1 up to the cap."""
+    hi = _cap[1] if _cap else None
+    what = f"1 to {hi} MB" if hi else "1 MB or more"
+    try:
+        v = int(str(n).strip())
+    except (TypeError, ValueError):
+        raise ValueError(f"Size limit: a whole number, {what}")
+    if v < 1 or (hi is not None and v > hi):
+        raise ValueError(f"Size limit: {what}")
+    return v
+
+
+def clamp_keep(n: Any) -> int:
+    """A stored or restored count made usable: the nearest allowed."""
+    try:
+        v = max(0, int(n))
+    except (TypeError, ValueError):
+        return KEEP_DEFAULT
+    return min(v, _cap[0]) if _cap else v
+
+
+def clamp_mb(n: Any) -> int:
+    try:
+        v = max(1, int(n))
+    except (TypeError, ValueError):
+        return MB_DEFAULT
+    return min(v, _cap[1]) if _cap else v
 
 
 def load_keep(folder: str) -> int:
@@ -56,10 +120,9 @@ def load_keep(folder: str) -> int:
         # "<how many>" (before the size limit), or "<how many> <MB>"
         with open(_keep_file, encoding="utf-8") as f:
             parts = f.read().split()
-        n = int(parts[0])
-        KEEP = n if n in KEEP_CHOICES else KEEP_DEFAULT
-        if len(parts) > 1 and int(parts[1]) in MB_CHOICES:
-            MB = int(parts[1])
+        KEEP = clamp_keep(parts[0])
+        if len(parts) > 1:
+            MB = clamp_mb(parts[1])
     except (OSError, ValueError, IndexError):
         pass
     for h in list(INSTANCES):
@@ -67,14 +130,15 @@ def load_keep(folder: str) -> int:
     return KEEP
 
 
-def set_keep_all(n: int, mb: Optional[int] = None) -> int:
+def set_keep_all(n: Any, mb: Any = None, clamp: bool = False) -> int:
     """Pushraker › General's Keep (how many, and at most how many MB):
-    saved, and every printer's history trimmed to it (or emptied: off)."""
+    saved, and every printer's history trimmed to it (or emptied: off).
+    ValueError for a value that isn't allowed; with `clamp` (a restore)
+    the nearest allowed one is used instead."""
     global KEEP, MB
-    if n not in KEEP_CHOICES:
-        raise ValueError("Keep 0, 9, 27, 54 or 99")
-    if mb is not None and mb not in MB_CHOICES:
-        raise ValueError("Keep 5, 10, 20, 50 or 100 MB")
+    n = clamp_keep(n) if clamp else check_keep(n)
+    if mb is not None:
+        mb = clamp_mb(mb) if clamp else check_mb(mb)
     KEEP = n
     if mb is not None:
         MB = mb
@@ -99,25 +163,61 @@ def is_system(entry: Dict[str, Any]) -> bool:
     return entry.get("rid") in SYSTEM_ROWS
 
 
+def _each() -> List["History"]:
+    """Every printer's history once: a printer reconnected (or removed and
+    added again) can leave an older History of the same folder behind
+    until it's collected, which would count its notifications twice."""
+    seen: Dict[str, "History"] = {}
+    for h in list(INSTANCES):
+        seen[os.path.realpath(h.folder)] = h
+    return list(seen.values())
+
+
 def would_delete(keep: int, mb: int) -> int:
     """How many notifications a smaller Keep (how many, how many MB) would
     delete, every printer's together."""
-    return sum(h.would_delete(keep, mb) for h in list(INSTANCES))
+    return sum(h.would_delete(keep, mb) for h in _each())
 
 
 def totals() -> Dict[str, int]:
     """Every printer's history together: how many, and their size."""
     count = size = 0
-    for h in list(INSTANCES):
+    for h in _each():
         count += len(h._ids())
         size += h.size()
     return {"count": count, "size": size}
 
 
 def clear_all() -> None:
-    for h in list(INSTANCES):
+    for h in _each():
         h.clear()
 RX_ID = re.compile(r"^\d{13}-\d{3}$")
+RX_RID = re.compile(r"[A-Za-z0-9_.-]{1,80}")
+PER_PAGE_MAX = 60
+
+
+def page(listed: List[Tuple[str, str, Any]], read: Callable[[Any, str],
+         Optional[Dict[str, Any]]], number: Any, per: Any
+         ) -> Dict[str, Any]:
+    """One page of a history: `listed` (id, rid, whose) newest first and
+    already filtered; only the page's entries are read (read(whose, id)).
+    Returns {entries, page, pages, count}."""
+    try:
+        per = min(PER_PAGE_MAX, max(1, int(per)))
+    except (TypeError, ValueError):
+        per = 9
+    pages = max(1, -(-len(listed) // per))
+    try:
+        number = min(max(0, int(number)), pages - 1)
+    except (TypeError, ValueError):
+        number = 0
+    out = []
+    for ident, _rid, whose in listed[number * per:number * per + per]:
+        d = read(whose, ident)
+        if d is not None:
+            out.append(d)
+    return {"entries": out, "page": number, "pages": pages,
+            "count": len(listed)}
 # Pictures bigger than this are kept as they are but not served larger
 PICTURE_MAX = 10 * 1024 * 1024
 
@@ -184,10 +284,16 @@ class Entry:
 class History:
     def __init__(self, folder: str, keep: Optional[int] = None) -> None:
         self.folder = folder
-        keep = KEEP if keep is None else keep
-        self.keep = keep if keep in KEEP_CHOICES else KEEP_DEFAULT
+        self.keep = clamp_keep(KEEP if keep is None else keep)
+        # This printer's own notifications are kept (its General's Enable
+        # notification history); the system notifications are kept
+        # whatever it says
+        self.own = True
         self._lock = threading.Lock()
         self._last = ""
+        # id -> rid, from each entry's rid.<rid> file (an entry from
+        # before it: its entry.json read once, and the file written)
+        self._rids: Dict[str, str] = {}
         INSTANCES.add(self)
 
     def new_id(self) -> str:
@@ -211,7 +317,7 @@ class History:
 
     def start(self, rid: str, key: str, label: str, title: str, body: str,
               links: List[Any], test: bool = False) -> Optional[Entry]:
-        if not self.on:
+        if not self.on or (not self.own and rid not in SYSTEM_ROWS):
             return None
         return Entry(self, rid, key, label, title, body,
                      [[str(a), str(b)] for a, b in links], test)
@@ -229,6 +335,7 @@ class History:
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(data, f, default=str)
             os.replace(tmp, os.path.join(entry.folder, "entry.json"))
+            self._mark(entry.folder, str(data.get("rid") or ""))
         except OSError:
             shutil.rmtree(entry.folder, ignore_errors=True)
             return
@@ -256,7 +363,7 @@ class History:
                           ignore_errors=True)
 
     def set_keep(self, keep: int) -> None:
-        self.keep = keep if keep in KEEP_CHOICES else KEEP_DEFAULT
+        self.keep = clamp_keep(keep)
         if self.keep:
             self.prune()
         else:
@@ -268,17 +375,16 @@ class History:
         ids = self._ids()
         if what in ("system", "own"):
             keep_sys = what == "own"
-            sysids = {str(e.get("id")) for e in self.entries()
-                      if is_system(e)}
-            ids = [i for i in ids if (i in sysids) != keep_sys]
+            ids = [i for i, rid in self.index()
+                   if (rid in SYSTEM_ROWS) != keep_sys]
         for ident in ids:
             shutil.rmtree(os.path.join(self.folder, ident),
                           ignore_errors=True)
 
     def counts(self) -> Dict[str, int]:
-        es = self.entries()
-        n = sum(1 for e in es if is_system(e))
-        return {"own": len(es) - n, "system": n}
+        idx = self.index()
+        n = sum(1 for _i, rid in idx if rid in SYSTEM_ROWS)
+        return {"own": len(idx) - n, "system": n}
 
     def would_delete(self, keep: int, mb: int) -> int:
         ids = self._ids()
@@ -292,6 +398,49 @@ class History:
             total -= sizes.pop()
             gone += 1
         return gone
+
+    @staticmethod
+    def _mark(folder: str, rid: str) -> None:
+        if RX_RID.fullmatch(rid):
+            try:
+                open(os.path.join(folder, "rid." + rid), "w").close()
+            except OSError:
+                pass
+
+    def rid_of(self, ident: str) -> str:
+        """An entry's rid, from its rid.<rid> file ("" unreadable)."""
+        if ident in self._rids:
+            return self._rids[ident]
+        folder = os.path.join(self.folder, ident)
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            return ""
+        rid = next((n[4:] for n in names if n.startswith("rid.")), None)
+        if rid is None:
+            d = self.read(ident) or {}
+            rid = str(d.get("rid") or "")
+            self._mark(folder, rid)
+        self._rids[ident] = rid
+        return rid
+
+    def index(self) -> List[Tuple[str, str]]:
+        """(id, rid) of every entry kept, newest first; no entry.json
+        read (but once for an entry from before rid files)."""
+        ids = self._ids()[:max(self.keep, 0) or None]
+        live = set(ids)
+        for gone in [i for i in self._rids if i not in live]:
+            del self._rids[gone]
+        return [(i, self.rid_of(i)) for i in ids]
+
+    def read(self, ident: str) -> Optional[Dict[str, Any]]:
+        try:
+            with open(os.path.join(self.folder, ident, "entry.json"),
+                      encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            return None
+        return d if isinstance(d, dict) else None
 
     def entries(self) -> List[Dict[str, Any]]:
         """Newest first; one that can't be read is left out."""
