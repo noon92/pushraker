@@ -47,7 +47,6 @@ Which notifications a printer can send, and which template values have data on i
 | Connection lost / restored (`reconnected`) | ✅ | ✅ | ✅ |
 | Pushraker errors (`pushraker_error`) | ✅ | ✅ | ✅ |
 | Pushraker updates (`pushraker_update`) | ✅ | ✅ | ✅ |
-| Repeated wrong passwords (`pushraker_login`) | ✅ | ✅ | ✅ |
 | Incoming (external) notifications (`macro`) | ✅ | ✅ | ✅ |
 
 ## Values
