@@ -39,7 +39,7 @@ progress_values: 25,50,75    # each slot's percentage, 1 to 99
 time_left:                   # time-left method; empty for the printer's default
 console: all                 # Klipper console lines about sends: all | failures | none
 mainsail_link: hidden        # "Push notifications" in Mainsail's sidebar: shown | hidden
-countdown: 4                 # seconds before a confirmation's red button works (Reset, Remove, Restore...); 0: none. Only here
+countdown: 3                 # seconds before a confirmation's red button works (Reset, Remove, Restore...); 0: none. Only here
 # <notification>: on|off, <priority>, email|no_email, to=<destination ids, joined by +>
 started: on, default, no_email, to=push
 paused: on, default, no_email, to=push
