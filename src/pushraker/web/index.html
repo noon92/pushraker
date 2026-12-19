@@ -6754,10 +6754,9 @@
         ['macros', 'Macros', 'Remove macros', ''],
         ['buttons', 'Buttons', 'Buttons/links', 'buttons/links'],
         ['stock', 'Stock', 'Stock notifications', 'stock notifications'],
-        ['custom', 'Custom', 'Custom notifications', 'custom notifications'],
-        ['history', 'History', 'Notification history', 'notification history']];
+        ['custom', 'Custom', 'Custom notifications', 'custom notifications']];
     // One printer: a list, the macros last
-    const RS_LIST = ['general', 'buttons', 'stock', 'custom', 'history', 'macros'].map(k => RS_COLS.find(c => c[0] === k));
+    const RS_LIST = ['general', 'buttons', 'stock', 'custom', 'macros'].map(k => RS_COLS.find(c => c[0] === k));
     const rsList = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join('');
     const rsPortMoves = () => BK_SA && !rsInfo.docker && !!rsInfo.port && rsInfo.port !== RS_PORT;
     const rsUrl = () => `${location.protocol}//${location.hostname}:${RS_PORT}`;
@@ -6774,11 +6773,13 @@
             + '<div class="rs-warn" id="rs-w-rm" hidden></div>'
             + item('tailscale', 'Tailscale', 'Site number and remote access addresses');
         h += item('destinations', 'Destinations', 'All of them, with their tokens and passwords')
-            + item('plugins', 'Plugins and harnesses', 'All plugins uninstalled; harnesses back to Pushraker\'s releases');
+            + item('plugins', 'Plugins and harnesses', 'All plugins uninstalled; harnesses back to Pushraker\'s releases')
+            // One box: every printer's, and the system notifications'
+            + item('history', 'Notification history', ps.length > 1 ? 'Every printer\'s, with the photos' : 'All of it, with the photos');
         const cols = RS_COLS;
         if (ps.length > 1) {
             h += '<div class="rs-sub" data-grid>Printers</div><table class="rs-grid" data-grid>'
-                + '<tr class="rs-grp"><th colspan="4"></th><th colspan="2"><span>Notifications</span></th><th></th></tr><tr><th></th>'
+                + '<tr class="rs-grp"><th colspan="4"></th><th colspan="2"><span>Notifications</span></th></tr><tr><th></th>'
                 + cols.map(c => `<th${c[0] === 'stock' ? ' class="rs-nl"' : c[0] === 'custom' ? ' class="rs-nr"' : ''}><label><span>${c[1]}</span><input type="checkbox" data-col="${c[0]}"></label></th>`).join('') + '</tr>'
                 + ps.map(p => `<tr><td><label><input type="checkbox" data-row="${esc(p.id)}"> <span>${esc(p.name)}</span></label></td>`
                     + cols.map(c => c[0] === 'macros' && !rsMacros[p.id] ? '<td class="rs-na">–</td>'
@@ -6904,17 +6905,23 @@
         const ps = bkPrinters(), many = ps.length > 1;
         const who = id => many ? bkName(id) : (BK_SA ? bkName(id) : 'This printer');
         for (const id of Object.keys(w.per)) {
-            const parts = w.per[id].filter(k => k !== 'history');
+            const parts = w.per[id];
             if (parts.length) try {
                 const r = await bkApi(id, { how: 'reset_now', sections: parts });
                 lines.push(`✓ ${who(id)}: ${parts.map(k => RS_COLS.find(c => c[0] === k)[3]).join(', ')} reset`, ...(r.notes || []));
             } catch (e) { lines.push(`⚠️ ${who(id)}: not reset: ${e.message}`); }
-            // Its notification history: as Clear history on its own tab
-            if (w.per[id].includes('history')) try {
-                if (!BK_SA || id === window.PUSHRAKER_PRINTER) await api('/server/pushraker/history', 'POST', { action: 'clear' });
-                else await rsCall(`/p/${encodeURIComponent(id)}/server/pushraker/history`, 'POST', { action: 'clear' });
-                lines.push(`✓ ${who(id)}: notification history cleared`);
-            } catch (e) { lines.push(`⚠️ ${who(id)}: notification history not cleared: ${e.message}`); }
+        }
+        // The notification history: all of it (every printer's, as Clear
+        // history does for one)
+        if (w.pk.has('history')) {
+            const failed = [];
+            for (const p of ps) {
+                try {
+                    if (!BK_SA || p.id === window.PUSHRAKER_PRINTER) await api('/server/pushraker/history', 'POST', { action: 'clear' });
+                    else await rsCall(`/p/${encodeURIComponent(p.id)}/server/pushraker/history`, 'POST', { action: 'clear' });
+                } catch (e) { failed.push(`${who(p.id)}: ${e.message}`); }
+            }
+            lines.push(failed.length ? `⚠️ Notification history not cleared: ${failed.join('; ')}` : '✓ Notification history cleared');
         }
         for (const id of w.macros) {
             try {
