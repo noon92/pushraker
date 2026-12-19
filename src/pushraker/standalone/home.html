@@ -1289,6 +1289,7 @@ function renderHarnesses() {
             u.type = 'button';
             u.className = 'btn ' + (wUp ? 'btn-undo' : 'btn-primary');
             u.textContent = wUp ? 'Undo' : 'Update';
+            if (!wUp) { u.dataset.pxAct = 'update'; u.dataset.pxId = x.id; }
             u.onclick = () => {
                 if (wUp) pxPending = pxPending.filter(a => a !== wUp);
                 else pxPending.push({action: 'update', id: x.id, name: x.name, harness: true});
@@ -1376,6 +1377,8 @@ function renderPlugins() {
         b.type = 'button';
         b.className = 'btn ' + (w ? 'btn-undo' : 'btn-secondary');
         b.textContent = w ? 'Undo' : x.installed ? 'Remove' : 'Install';
+        // (the banner's link glows it: data-px-act, data-px-id)
+        if (!w && !x.installed) { b.dataset.pxAct = 'install'; b.dataset.pxId = x.id; }
         b.onclick = async () => {
             if (w) { pxPending = pxPending.filter(a => a !== w); renderPlugins(); dirty(); return; }
             // A removal is confirmed at Save & Apply (one box for all)
@@ -1414,6 +1417,7 @@ function renderPlugins() {
                 u.type = 'button';
                 u.className = 'btn ' + (wUp ? 'btn-undo' : 'btn-primary');
                 u.textContent = wUp ? 'Undo' : 'Update';
+                if (!wUp) { u.dataset.pxAct = 'update'; u.dataset.pxId = x.id; }
                 u.onclick = () => {
                     if (wUp) pxPending = pxPending.filter(a => a !== wUp);
                     else pxPending.push({action: 'update', id: x.id, name: x.name});
