@@ -67,7 +67,7 @@ printer: [porting guide](docs/porting-guide.md).
 - [Notification files](docs/notification-files.md): share one
   notification, or have an
   [AI assistant write one](docs/notification-files.md#writing-one-with-an-ai-assistant).
-- For developers: [porting guide](docs/porting-guide.md),
+- [Adding support for your printer](docs/adding-support.md); for developers:
   [contributing](CONTRIBUTING.md).
 
 **Questions, problems, ideas:** the
