@@ -3053,7 +3053,11 @@ class PushNotifications:
                 encoded = await lowprio.run(
                     lambda: base64.b64encode(data).decode("ascii"))
             except Exception as e:
-                logging.exception("[pushraker] diagnostics")
+                # Cancel is the user's own doing: not an error to report
+                if self._diag_cancel:
+                    logging.info("[pushraker] diagnostics cancelled")
+                else:
+                    logging.exception("[pushraker] diagnostics")
                 raise self.server.error(f"Diagnostics failed: {e}", 500)
             finally:
                 self._diag_running = False
@@ -3081,7 +3085,11 @@ class PushNotifications:
                 client, extra, __version__, self.name, lowprio.run,
                 progress)
         except Exception as e:
-            logging.exception("[pushraker] diagnostics")
+            # Cancel is the user's own doing: not an error to report
+            if self._diag_cancel:
+                logging.info("[pushraker] diagnostics cancelled")
+            else:
+                logging.exception("[pushraker] diagnostics")
             raise self.server.error(f"Diagnostics failed: {e}", 500)
         finally:
             self._diag_running = False
@@ -3135,6 +3143,28 @@ class PushNotifications:
                 if lines:
                     z.writestr("logs/moonraker-pushraker-lines.log",
                                scrubmod.scrub_text(lines, literals))
+                # Debug logging on: the whole recording, a piece at a
+                # time (many MB: never all of it in memory)
+                h = debuglog.handler
+                for name in ((debuglog.NAME, debuglog.NAME + ".1")
+                             if debuglog.debug and h is not None
+                             and self._on_printer else ()):
+                    path = os.path.join(os.path.dirname(h.baseFilename),
+                                        name)
+                    if not os.path.isfile(path):
+                        continue
+                    info = zipfile.ZipInfo("logs/" + name,
+                                           time.localtime()[:6])
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    with open(path, encoding="utf-8",
+                              errors="replace") as f, \
+                            z.open(info, "w", force_zip64=True) as out:
+                        while True:
+                            piece = f.readlines(1 << 20)
+                            if not piece:
+                                break
+                            out.write(scrubmod.scrub_text(
+                                "".join(piece), literals).encode("utf-8"))
             return buf.getvalue()
         data = await lowprio.run(build)
         self._diag_percent = 100
