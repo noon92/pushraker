@@ -998,6 +998,43 @@ def run_secret_guard_tests():
           got["field"] == "secret" and got["value"] == "", got)
 
 
+def run_usable_tests():
+    """Stored settings validation refuses are made usable, never dropped."""
+    print("usable stored settings")
+    ok = fresh()
+    out, fixes, left = st.usable(ok, ENV)
+    check("settings that pass: as they are", out == ok and not fixes
+          and not left, (fixes, left))
+    out, fixes, left = st.usable(dict(ok, report_interval=3), ENV)
+    check("a number below what's allowed: the lowest allowed",
+          out["report_interval"] == 5 and not left
+          and [(f["field"], f["was"], f["now"]) for f in fixes]
+          == [("report_interval", 3, 5)] and "5 to 720" in fixes[0]["why"],
+          (fixes, left))
+    out, fixes, left = st.usable(dict(ok, report_interval=9000), ENV)
+    check("...above: the highest allowed", out["report_interval"] == 720
+          and not left, (fixes, left))
+    out, fixes, left = st.usable(
+        dict(ok, report_interval=3, filament_low_percent=400), ENV)
+    check("two refused: both replaced", out["report_interval"] == 5
+          and out["filament_low_percent"] == 90 and len(fixes) == 2
+          and not left, (fixes, left))
+    check("...and what was stored isn't touched", ok["report_interval"]
+          == st.defaults()["report_interval"])
+    check("...and the result passes", not st.stored_error(out, ENV))
+    real = st.validate
+
+    def bad(_old, _s, _env=None):
+        raise st.ConfigError("A notification's template is wrong")
+    st.validate = bad
+    try:
+        out, fixes, left = st.usable(ok, ENV)
+    finally:
+        st.validate = real
+    check("a problem that isn't one setting's: left, and said",
+          out == ok and not fixes and "template is wrong" in left, left)
+
+
 def run_routing_tests():
     """Each notification's own destinations, each printer's channel, and
     settings from before (push on, email on)."""
@@ -1555,6 +1592,7 @@ def run_odd_file_tests():
 if __name__ == "__main__":
     run_odd_file_tests()
     run_locked_rows_tests()
+    run_usable_tests()
     run_routing_tests()
     run_backup_model_tests()
     run_restore_notes_tests()

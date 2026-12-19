@@ -1348,6 +1348,7 @@ class Store:
         only this printer's own files (a change to something of its own:
         its copy of the shared destinations may be older than another
         printer's save, and must not be written back over it)."""
+        self.saves = getattr(self, "saves", 0) + 1
         secrets: Dict[str, str] = {}
         if self.shared is not None:
             if not own_only:
@@ -2673,6 +2674,62 @@ def stored_problem(s: Dict[str, Any], env: Optional[Env] = None
         return {"message": str(e), "field": field, "dest": dest,
                 "value": "" if value is None else str(value)}
     return {"message": "", "field": "", "dest": "", "value": ""}
+
+
+def usable(s: Dict[str, Any], env: Optional[Env] = None
+           ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], str]:
+    """The stored settings made usable when validation refuses them (an
+    edit by hand, a rule a newer release tightened): a refused number
+    becomes the nearest one allowed, anything else refused its default.
+    Returns the settings to apply, what was replaced ([{field, was, now,
+    why}]), and the message of a problem that isn't one setting's (a
+    destination's, a notification's): that one is left as it is."""
+    out = json.loads(json.dumps(s))
+    fixes: List[Dict[str, Any]] = []
+    base = _defaults(str(out.get("name") or "Printer"))
+    for _ in range(40):
+        pb = stored_problem(out, env)
+        if not pb["message"]:
+            return out, fixes, ""
+        field = pb["field"]
+        if not field or pb["dest"] or field not in base \
+                or any(f["field"] == field for f in fixes):
+            return out, fixes, pb["message"]
+        was = out.get(field)
+
+        def passes(value: Any) -> bool:
+            return stored_problem(dict(out, **{field: value}),
+                                  env)["field"] != field
+        now = base[field]
+        if not passes(now):
+            return out, fixes, pb["message"]
+        if _plain_number(was) and _plain_number(now):
+            now = _nearest(now, was, passes)
+        out[field] = now
+        fixes.append({"field": field, "was": was, "now": now,
+                      "why": pb["message"]})
+    return out, fixes, stored_problem(out, env)["message"]
+
+
+def _plain_number(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _nearest(good: Any, bad: Any, passes: Any) -> Any:
+    """The value nearest `bad` that passes, looking between it and
+    `good` (which does)."""
+    if isinstance(good, int) and isinstance(bad, int):
+        while abs(bad - good) > 1:
+            mid = (good + bad) // 2
+            good, bad = (mid, bad) if passes(mid) else (good, mid)
+        return good
+    lo, hi = float(good), float(bad)
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if passes(mid) else (lo, mid)
+    tidy = round(lo, 2)
+    tidy = tidy if passes(tidy) else lo
+    return int(tidy) if isinstance(good, int) and tidy == int(tidy) else tidy
 
 
 # ---- the printer's address and cameras --------------------------------

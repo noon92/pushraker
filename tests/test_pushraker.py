@@ -2191,6 +2191,46 @@ async def test_file_pauses():
         JobEvent.COMPLETE, {}, ps("complete"))
 
 
+async def test_hook_mid_print():
+    print("The print hook's line in the middle of a file")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"complete": [("ntfy", ntfy, False)]})
+    recheck, pn.HOOK_RECHECK = pn.HOOK_RECHECK, (0.2, 0.2)
+    try:
+        await start_job(server)
+        await asyncio.sleep(0.3)
+        await c._on_remote("complete")
+        await c._on_status_update(
+            {"virtual_sdcard": {"file_position": 500000}}, 0.)
+        await asyncio.sleep(0.6)
+        check("the print job reads on after the hook: its end is still "
+              "to be reported", not c._job_done_sent and c._job_active)
+        await asyncio.sleep(3.6)
+        await server.handlers["job_state:state_changed"](
+            JobEvent.COMPLETE, {}, ps("complete"))
+        await asyncio.sleep(3.6)
+        check("...and is, when it comes",
+              len([e for e in log if "complete" in e["title"]]) == 2,
+              [e["title"] for e in log])
+        log.clear()
+        await start_job(server)
+        await asyncio.sleep(0.3)
+        await c._on_remote("complete")
+        await asyncio.sleep(0.8)
+        check("a real end (the file stays where it is): reported once",
+              c._job_done_sent)
+        await server.handlers["job_state:state_changed"](
+            JobEvent.COMPLETE, {}, ps("complete"))
+        await asyncio.sleep(3.6)
+        check("...by the hook", len([e for e in log if "complete"
+                                     in e["title"]]) == 1,
+              [e["title"] for e in log])
+    finally:
+        pn.HOOK_RECHECK = recheck
+
+
 async def test_pause_reason():
     print("Print paused: why, when something says so")
     reset_world()
@@ -3057,6 +3097,48 @@ async def test_file_mode():
     check("a hand edit the page reads is applied as well",
           view["name"] == "Edited2" and c.name == "Edited2", c.name)
     pn.SETTINGS_POLL = 0.1
+    # A hand edit to a number that isn't allowed: the nearest allowed one
+    # is used, said once as a Pushraker error, and the page offers to
+    # save it
+    with open(conf_path) as f:
+        text = f.read()
+    was_line = next(ln for ln in text.splitlines()
+                    if ln.startswith("report_interval:"))
+    errors = []
+
+    class Catch(logging.Handler):
+        def emit(self, record):
+            if record.levelno >= logging.ERROR:
+                errors.append(record.getMessage())
+    catch = Catch()
+    logging.getLogger().addHandler(catch)
+    with open(conf_path, "w") as f:
+        f.write(text.replace(was_line, "report_interval: 3", 1))
+    await asyncio.sleep(0.6)
+    view = await server.endpoints["/server/pushraker/config"](
+        WebRequest("GET"))
+    pb = view["meta"]["stored_problem"]
+    check("a number that isn't allowed in pushraker.conf: the nearest "
+          "allowed one is used", view["report_interval"] == 5
+          and "started" in c.rows, view["report_interval"])
+    check("...said once, naming the setting",
+          len([e for e in errors if e.startswith(
+              "[pushraker] pushraker.conf needs attention: "
+              "report_interval can't be 3") and "using 5" in e]) == 1,
+          errors)
+    check("...and the page says what the file has and what is used",
+          pb["field"] == "report_interval" and pb["value"] == "3"
+          and pb.get("using") == "5"
+          and view["meta"]["sending"] == "repaired", pb)
+    logging.getLogger().removeHandler(catch)
+    with open(conf_path, "w") as f:
+        f.write(text)
+    await asyncio.sleep(0.6)
+    view = await server.endpoints["/server/pushraker/config"](
+        WebRequest("GET"))
+    check("...put right in the file: nothing more to say",
+          not view["meta"]["stored_error"]
+          and view["meta"]["sending"] == "current", view["meta"]["sending"])
     # A hand edit that doesn't validate keeps the last applied settings
     # (the destination's section is the file's last)
     with open(conf_path, "a") as f:
@@ -9552,7 +9634,7 @@ async def run_component_tests():
               test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_bmcu_errors, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_fault_texts_per_printer, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_bmcu_errors, test_file_pauses, test_hook_mid_print, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_fault_texts_per_printer, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
               test_driver_hot, test_dryer, test_printer_on, test_bed_cooled, test_pushraker_values, test_incoming_webhooks,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,

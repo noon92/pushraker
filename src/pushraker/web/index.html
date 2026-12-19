@@ -5523,11 +5523,13 @@
         const pb = data.meta.stored_problem || { message: data.meta.stored_error || '' };
         document.querySelectorAll('.nt-bad').forEach(n => n.classList.remove('nt-bad'));
         if (pb.message) {
-            const sending = data.meta.sending === 'nothing'
+            const sending = pb.using !== undefined
+                ? `<b>Pushraker is using ${esc(pb.using)}.</b>`
+                : data.meta.sending === 'nothing'
                 ? '<b>Nothing is being sent</b> until this is fixed.'
                 : '<b>Notifications are sent with the settings from before this change</b> until the error is fixed.';
             const where = pb.field ? `pushraker.conf has <code>${esc(pb.field)}: ${esc(pb.value)}</code>.` : "pushraker.conf has a setting that can't be used.";
-            el('nt-stored-error').innerHTML = `⚠️ ${sending} ${where} ${esc(pb.message)}. Change it here (outlined in red) and Save &amp; Apply, or in the file.`;
+            el('nt-stored-error').innerHTML = `⚠️ ${sending} ${where} ${esc(pb.message)}. ${pb.using !== undefined ? `Save &amp; Apply to keep ${esc(pb.using)}, or change the setting (outlined in red) here or in the file.` : 'Change it here (outlined in red) and Save &amp; Apply, or in the file.'}`;
             // Outlined once the rows are drawn
             setTimeout(() => {
                 liveCheckAll();
@@ -5677,6 +5679,9 @@
         // Just loaded or saved: nothing to discard, nothing changed
         el('pr-close').disabled = true;
         snapshotFields();
+        // pushraker.conf has a value Pushraker replaced: saving writes
+        // the replacement, so there is something to save
+        if ((data.meta.stored_problem || {}).using !== undefined) { saved = ''; setTimeout(markDirty, 0); }
     }
 
     // Changed fields: each control's value as last loaded or saved; a
@@ -6856,6 +6861,13 @@
                 for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
                 blob = new Blob([bytes], { type: 'application/zip' });
             }
+            // Named by the time here, where the file is downloaded (the
+            // printer's or the server's clock is often in another zone)
+            const t = new Date(), two = n => String(n).padStart(2, '0');
+            const hm = two(t.getHours()) + two(t.getMinutes());
+            d.name = String(d.name || 'pushraker-diagnostics.zip')
+                .replace(/\d{4}-\d{2}-\d{2}-\d{4}(?=\.zip$)/, `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())}-${hm}`)
+                .replace(/\d{8}-\d{4}(?=\.zip$)/, `${t.getFullYear()}${two(t.getMonth() + 1)}${two(t.getDate())}-${hm}`);
             abFile = new File([blob], d.name, { type: 'application/zip' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');

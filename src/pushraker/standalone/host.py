@@ -113,7 +113,10 @@ NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+/?)?$")
 # "allowed_hosts" adds others, e.g. a reverse proxy's): another name is a
 # DNS rebinding page, not the user
 LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal")
-LOGIN_TRIES = 5            # wrong passwords per address per minute
+LOGIN_TRIES = 5            # wrong passwords in a row before logins slow
+LOGIN_SLOW_MAX = 5.0       # the longest a login is held back, seconds
+HOOK_KEYLESS_BODY = 64 * 1024  # a webhook body read before its key is known
+LOGIN_QUEUE_MAX = 30.0     # logins already waiting this long: refuse more
 
 
 def slug(name: str) -> str:
@@ -340,7 +343,12 @@ class Host:
         # Long steps the page follows (adding a printer, a scan): id ->
         # {"lines", "done", "result", "error"}
         self.jobs: Dict[str, Dict[str, Any]] = {}
-        self._tries: Dict[str, List[float]] = {}
+        # Wrong passwords in a row, from anywhere (behind a proxy every
+        # visitor has one address, so nobody is locked out by address):
+        # past LOGIN_TRIES every login waits its turn, longer with each
+        # wrong one, until a right password clears the count.
+        self._wrong = 0
+        self._login_turn = 0.0
         # The web server, so the port can move while running (run() sets
         # them; tests leave them None)
         self.runner: Any = None
@@ -926,29 +934,44 @@ class Host:
         nxt = str(request.query.get("next") or "/")
         if not NEXT_RE.match(nxt):
             nxt = "/"
-        who = request.remote or ""
-        now = time.monotonic()
-        tries = [t for t in self._tries.get(who, []) if now - t < 60]
-        self._tries[who] = tries
-        if len(tries) >= LOGIN_TRIES:
+        wait = self.login_wait()
+        if wait is None:
             return web.Response(text=LOGIN_HTML.replace(
                 "<!--err-->", "<p class=err>Too many tries: wait a "
                 "minute.</p>"), content_type="text/html", status=429)
         # Counted before it's checked (the check takes a while, and tries
         # sent together would all get in under the limit)
-        tries.append(now)
+        self._wrong += 1
+        if wait:
+            await asyncio.sleep(wait)
         if not await self.check_password(str(form.get("password") or "")):
             await asyncio.sleep(1)
             return web.Response(text=LOGIN_HTML.replace(
                 "<!--err-->", "<p class=err>Wrong password.</p>"),
                 content_type="text/html", status=401)
-        if now in tries:
-            tries.remove(now)       # the right one isn't a wrong try
+        self._wrong = 0
+        self._login_turn = 0.0
         resp = web.HTTPFound(nxt)
         exp = int(time.time()) + SESSION_DAYS * 86400
         resp.set_cookie(COOKIE, self._token(exp), max_age=SESSION_DAYS
                         * 86400, httponly=True, samesite="Lax")
         raise resp
+
+    def login_wait(self) -> Optional[float]:
+        """How long this login waits before its password is looked at:
+        nothing until LOGIN_TRIES wrong ones in a row, then a second more
+        for each further one, up to LOGIN_SLOW_MAX. Logins wait one after
+        another (many sent together don't share one wait); None when
+        those already waiting would take longer than LOGIN_QUEUE_MAX."""
+        over = self._wrong - LOGIN_TRIES + 1
+        if over <= 0:
+            return 0.0
+        now = time.monotonic()
+        start = max(now, self._login_turn)
+        if start - now > LOGIN_QUEUE_MAX:
+            return None
+        self._login_turn = start + min(LOGIN_SLOW_MAX, float(over))
+        return self._login_turn - now
 
     async def h_logout(self, request: web.Request) -> web.Response:
         """Logging out ends every session (every browser signed in): the
@@ -2557,6 +2580,17 @@ class Host:
             pass
         return resp
 
+    @staticmethod
+    def hook_may_send(p: Printer, request: web.Request) -> bool:
+        """Whether an incoming webhook's body is read: its key (in the
+        address, where Copy puts it) is one of this printer's. A key
+        sent in the body instead is looked for only in a small body."""
+        key = request.query.get("key")
+        if key is None:
+            size = request.content_length
+            return size is not None and size <= HOOK_KEYLESS_BODY
+        return p.component._hook_for(str(key)) is not None
+
     async def h_api(self, request: web.Request) -> web.Response:
         p = self._printer(request)
         path = "/server/pushraker/" + request.match_info["name"]
@@ -2569,6 +2603,11 @@ class Host:
             return web.json_response({"error": {
                 "message": "Method not allowed"}}, status=405)
         args: Dict[str, Any] = dict(request.query)
+        if path.endswith("/hook") and not self.hook_may_send(p, request):
+            # The key is checked before the body is read: anyone can
+            # reach an incoming webhook, and a body can be 20 MB
+            return web.json_response({"error": {"message": "unknown key"}},
+                                     status=401)
         if request.can_read_body:
             try:
                 body = await request.json()

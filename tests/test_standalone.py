@@ -521,6 +521,27 @@ async def run_tests():
                                   json={"key": "nope", "title": "x"})
             check("an incoming webhook with a wrong key: refused",
                   r.status == 401)
+            big = "x" * (2 * 1024 * 1024)
+            reads = []
+            json_was = web.Request.json
+
+            async def json_spy(self):
+                reads.append(self.path_qs)
+                return await json_was(self)
+            web.Request.json = json_spy
+            try:
+                r = await client.post(
+                    "/p/u1-martha/server/pushraker/hook?key=nope",
+                    json={"title": "x", "message": big})
+                check("...its key is checked before its body is read",
+                      r.status == 401 and not reads, (r.status, reads))
+                r = await client.post("/p/u1-martha/server/pushraker/hook",
+                                      json={"key": "nope", "message": big})
+                check("...and a large body with no key in the address "
+                      "isn't read to look for one",
+                      r.status == 401 and not reads, (r.status, reads))
+            finally:
+                web.Request.json = json_was
             r = await client.get("/p/nobody/")
             check("an unknown printer: 404", r.status == 404)
 
@@ -1080,21 +1101,43 @@ async def run_tests():
             r = await client.post("/login", data={"password": "wrong"},
                                   allow_redirects=False)
             check("a wrong password: refused", r.status == 401)
-            host._tries.clear()
+            host._wrong = 0
+            slow_max, hostmod.LOGIN_SLOW_MAX = hostmod.LOGIN_SLOW_MAX, 0.05
+            t0 = time.monotonic()
             rs = await asyncio.gather(*(client.post(
                 "/login", data={"password": f"guess{i}"},
                 allow_redirects=False) for i in range(20)))
+            took = time.monotonic() - t0
             codes = sorted(x.status for x in rs)
-            check("wrong passwords sent all at once: only a few are "
-                  "tried, the rest told to wait",
-                  codes.count(401) <= hostmod.LOGIN_TRIES
-                  and codes.count(429) >= 15, codes)
-            host._tries.clear()
+            check("wrong passwords sent all at once: nobody is locked "
+                  "out, and past the first few each waits its turn",
+                  codes == [401] * 20 and took >= 1 + 15 * 0.05 - 0.01
+                  and host._wrong == 20, (codes, took, host._wrong))
+            hostmod.LOGIN_SLOW_MAX = slow_max
+            host._login_turn = 0.0
+            check("...the wait grows with each wrong one, to its limit",
+                  abs(host.login_wait() - hostmod.LOGIN_SLOW_MAX) < 1e-6)
+            host._wrong, host._login_turn = hostmod.LOGIN_TRIES, 0.0
+            first = host.login_wait()
+            host._login_turn = 0.0
+            check("...and never shrinks by waiting: only a right "
+                  "password clears it", abs(first - 1.0) < 1e-6
+                  and abs(host.login_wait() - 1.0) < 1e-6, first)
+            host._login_turn = time.monotonic() + 100
+            r = await client.post("/login", data={"password": "hunter2"},
+                                  allow_redirects=False)
+            check("more logins waiting than half a minute's worth: told "
+                  "to wait", r.status == 429)
+            host._wrong, host._login_turn = hostmod.LOGIN_TRIES + 3, 0.0
+            hostmod.LOGIN_SLOW_MAX = 0.05
             r = await client.post("/login?next=/%5Cevil.example",
                                   data={"password": "hunter2"},
                                   allow_redirects=False)
+            hostmod.LOGIN_SLOW_MAX = slow_max
             check("the right one: logged in, never sent off-site",
                   r.status == 302 and r.headers["Location"] == "/")
+            check("...and the wrong ones before it are forgotten",
+                  host._wrong == 0 and host.login_wait() == 0.0)
             r = await client.get("/api/printers")
             check("...then the API answers", r.status == 200)
             with open(os.path.join(data, hostmod.CONFIG)) as f:

@@ -624,6 +624,10 @@ BOOT_WINDOW = 600.
 # Seconds between tries at a harness or plugin that couldn't be downloaded
 EXT_RETRY = (60, 120, 300, 600, 1800, 3600, 3600, 3600)
 EXT_WAIT = 10.      # seconds Klipper ready waits for their download, at most
+# After the print hook: when to look whether the print job is still
+# reading its file (seconds between looks), and how far on counts (bytes)
+HOOK_RECHECK = (10., 20., 60.)
+HOOK_READ_ON = 4096
 HOOK_RATE = 6       # notifications a minute from one incoming webhook
 # Printer on: Klipper's first ready this long after boot at most counts as
 # the printer being switched on (BOOT_WINDOW); the boot's ID makes it once
@@ -2075,20 +2079,33 @@ class PushNotifications:
         self.env = await self._env()
         self.settings = self._own_camera(self._universal_in(self.store.load()))
         await self._mainsail_link()
+        fixes: List[Dict[str, Any]] = []
         try:
-            err = cfgmod.stored_error(self.settings, self.env)
+            self.settings, fixes, err = cfgmod.usable(self.settings,
+                                                      self.env)
         except Exception as e:
             err = f"unreadable ({e})"
-        if err:
+        if err and self.rows:
             logging.warning("[pushraker] settings need attention "
                             "(%s); keeping the last applied ones", err)
             return
+        # At a start there are no last applied ones: what's stored is
+        # applied as far as it can be, never nothing
         try:
             opts = cfgmod.render_options(self.settings, self.env)
             self._apply_options(opts)
         except Exception as e:
             logging.error("[pushraker] settings not applied: %s", e)
             return
+        said = "; ".join(
+            f"{f['field']} can't be {f['was']!r} ({f['why']}): using "
+            f"{f['now']!r}" for f in fixes)
+        said = "; ".join(x for x in (said, err) if x)
+        if said and said != self._stored_said:
+            logging.error("[pushraker] pushraker.conf needs attention: %s",
+                          said)
+        self._stored_said = said
+        self._stored_fixes = (fixes, getattr(self.store, "saves", 0))
         logging.info("[pushraker] settings applied (%s)", why)
         await self._push_hooks()
 
@@ -2216,6 +2233,12 @@ class PushNotifications:
     set_universal: Any = None
     # Standalone: the first printer added's topics and recipients (a reset)
     first_channels: Any = None
+    # What was last said about stored settings that needed repair (said
+    # once, not at every reload)
+    _stored_said = ""
+    # What was replaced in the stored settings to make them usable, and
+    # the store's count of saves then (a save writes the replacement)
+    _stored_fixes: Tuple[List[Dict[str, Any]], int] = ([], 0)
 
     def _universal_in(self, s: Dict[str, Any]) -> Dict[str, Any]:
         """The host's Pushraker notifications in place of this printer's
@@ -2458,6 +2481,17 @@ class PushNotifications:
         out["meta"]["own_ip"] = _lan_ip() if self._on_printer else ""
         out["meta"]["sending"] = "nothing" if not self.rows else \
             "previous" if out["meta"].get("stored_error") else "current"
+        fixes, at = self._stored_fixes
+        if fixes and at == getattr(self.store, "saves", 0) \
+                and not out["meta"].get("stored_error"):
+            # pushraker.conf still has the value that was replaced: the
+            # page says so and saves the replacement
+            f = fixes[0]
+            out["meta"]["stored_error"] = f["why"]
+            out["meta"]["stored_problem"] = {
+                "message": f["why"], "field": f["field"], "dest": "",
+                "value": str(f["was"]), "using": str(f["now"])}
+            out["meta"]["sending"] = "repaired"
         return out
 
     def _page_meta(self, out: Dict[str, Any]) -> None:
@@ -3049,7 +3083,9 @@ class PushNotifications:
                 name, data = await self._diag_own(client, extra)
                 if self._diag_cancel:
                     raise RuntimeError("Cancelled")
+                self._diag_room(budget)
                 data = await lowprio.run(self._add_history, data)
+                self._diag_room(budget)
                 if not self._on_printer:
                     from .standalone import hostlog
                     data = await self.eventloop.run_in_thread(
@@ -3097,8 +3133,15 @@ class PushNotifications:
             raise self.server.error(f"Diagnostics failed: {e}", 500)
         finally:
             self._diag_running = False
-        # This printer's notification history, with its photos
-        data = await lowprio.run(self._add_history, data)
+        # This printer's notification history, with its photos (up to
+        # 20 MB more, then held twice over to send: only with room)
+        try:
+            self._diag_room(budget)
+            data = await lowprio.run(self._add_history, data)
+            self._diag_room(budget)
+        except bootguard.TooHeavy as e:
+            logging.error("[pushraker] diagnostics: %s", e)
+            raise self.server.error(f"Diagnostics failed: {e}", 500)
         if not self._on_printer and not web_request.get_args().get(
                 "bundled"):
             # Standalone, this printer alone: its own log too (in a
@@ -3191,6 +3234,19 @@ class PushNotifications:
 
     # Diagnostics on a printer: at most this much of the history's photos
     DIAG_PHOTOS_MAX = 20 * 1024 * 1024
+
+    @staticmethod
+    def _diag_room(budget: Optional[bootguard.Budget]) -> None:
+        """On a printer, before the diagnostics grow again: TooHeavy when
+        Moonraker has grown past its budget or the printer is short of
+        memory."""
+        if budget is None:
+            return
+        budget.check()
+        free = bootguard.free_mb()
+        if 0 <= free < bootguard.MIN_FREE_MB:
+            raise bootguard.TooHeavy(
+                f"stopped: the printer has only {free} MB of memory free")
 
     def _add_history(self, data: bytes) -> bytes:
         """The diagnostics .zip with this printer's notification history
@@ -7605,6 +7661,7 @@ class PushNotifications:
     async def _on_remote(self, event: str = "", **_kw: Any) -> None:
         if event in ("complete", "cancelled"):
             self._job_done_sent = True
+            at = self._reading()
             state = await self._query({"print_stats": None})
             ps = state.get("print_stats") or {}
             ex = self._live_fault(ps)
@@ -7615,9 +7672,54 @@ class PushNotifications:
                 self._mark_fault(fault_key(ex))
             self._spawn(self._report_end(event, ps, from_hook=True,
                                          fault_reported=reported))
+            self._spawn(self._hook_mid_print(event, self._job_number, at))
         else:
             logging.warning("[pushraker] unknown hook event: %s",
                             event)
+
+    def _reading(self) -> Optional[int]:
+        """Where a print job that is printing is in its file, else None."""
+        if self._status["print_stats"].get("state") != "printing":
+            return None
+        pos = self._status["virtual_sdcard"].get("file_position")
+        return int(pos) if isinstance(pos, (int, float)) else None
+
+    async def _hook_mid_print(self, event: str, job: int,
+                              at: Optional[int]) -> None:
+        """The print hook's line can also be in the middle of a G-code
+        file (a shared file, a slicer snippet). A print job that goes on
+        reading its file after the hook (`at`: where it was then) hasn't
+        ended: its real end is then reported as if the hook had never
+        come. (PRINT_END holds the file where it is until it's done, so
+        a real end never reads on while it is still printing.)"""
+        reading = self._reading
+        try:
+            if at is None:
+                return
+            for wait in HOOK_RECHECK:
+                await asyncio.sleep(wait)
+                if job != self._job_number or not self._job_done_sent:
+                    return
+                now = reading()
+                if now is None:
+                    return
+                if now - at < HOOK_READ_ON:
+                    continue
+                # Twice, so the last comment lines of a file being read
+                # as it ends aren't taken for a print going on
+                await asyncio.sleep(HOOK_RECHECK[0] / 3.)
+                again = reading()
+                if again is not None and again >= now \
+                        and job == self._job_number:
+                    self._job_done_sent = False
+                    logging.warning(
+                        "[pushraker] the print hook said %s, but the "
+                        "print job is going on (a pushraker_hook line "
+                        "in the G-code file?): its end will be reported",
+                        event)
+                return
+        except Exception as e:
+            logging.debug("[pushraker] print hook check: %s", e)
 
     async def _report_unseen_end(self, ps: Dict[str, Any]) -> None:
         """A print job that ended while the printer couldn't be reached:
