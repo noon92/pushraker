@@ -173,8 +173,21 @@ def checks_itself(how: str = "") -> bool:
     return (how or method()) in CHECKABLE
 
 
+_RX_KEY = re.compile(r"^(\d+(?:\.\d+){0,3})(?:(a|b|rc)(\d+))?$")
+_PRE = {"a": 0, "b": 1, "rc": 2}
+
+
 def _key(v: str) -> Tuple[int, ...]:
-    return tuple(int(x) for x in v.split("+")[0].split("."))
+    """A version for comparing: its numbers (up to four), then where it
+    stands before its release: a beta (0.5.0b1) is older than 0.5.0 and
+    newer than 0.4.8. Anything else: ValueError."""
+    m = _RX_KEY.match(v.split("+")[0])
+    if not m:
+        raise ValueError(v)
+    rel = [int(x) for x in m.group(1).split(".")]
+    rel += [0] * (4 - len(rel))
+    pre = (_PRE[m.group(2)], int(m.group(3))) if m.group(2) else (3, 0)
+    return tuple(rel) + pre
 
 
 def newer(latest: str, current: str = __version__) -> bool:
