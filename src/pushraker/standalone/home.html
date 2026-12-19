@@ -1392,6 +1392,13 @@ function renderPlugins() {
             g.onclick = () => pxGear(x);
             const pair = document.createElement('div');
             pair.className = 'px-pair';
+            // Green: installed on a printer; red: on none
+            const dot = document.createElement('span');
+            const lit = (x.printers || []).some(p => p.on && p.fits);
+            dot.className = 'px-dot' + (lit ? ' on' : '');
+            dot.title = lit ? 'Installed on a printer' : 'Not installed on any printer';
+            dot.setAttribute('role', 'img');
+            dot.setAttribute('aria-label', dot.title);
             // Update: the newer plugin downloaded at Save & Apply (never
             // what's on a printer)
             const wVer = pxPending.find(a => a.id === x.id && ['version', 'release', 'revert'].includes(a.action));
@@ -1415,7 +1422,7 @@ function renderPlugins() {
                 pair.append(u);
             }
             // Remove is in Settings; a removal waiting shows its Undo here
-            pair.append(...(w ? [b] : [g]));
+            pair.append(...(w ? [b] : [dot, g]));
             row.append(pair);
             list.append(row);
             continue;
