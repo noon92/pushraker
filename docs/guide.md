@@ -258,6 +258,8 @@ ticks every part. The reset happens at once, after a 4-second countdown.
   again; standalone: its address, port and password too), Tailscale, every destination, plugins and harnesses
   (every plugin uninstalled, harnesses back to Pushraker's releases),
   and **Notification history** (all of it, every printer's).
+  Pushraker's own notifications come back on, to every destination,
+  with the topics and recipients of the first printer added.
   Standalone: **Remove all printers**, with the macros Pushraker added
   to them.
 - **Printers**: each printer's General (its incoming webhooks and
@@ -296,6 +298,7 @@ reconnects in about a minute. Settings are kept.
 **Pushraker › About › Download diagnostics**: one .zip with the logs,
 configuration files, the last file printed, the printer's state and
 Pushraker's settings. Standalone, it also holds Pushraker's own log.
+On a printer with debug logging on, Pushraker's whole debug log is in it (other logs: their newest part).
 It asks what to include: **All diagnostics**, or **Pushraker only** (its
 settings summary, its own log lines and the notification history, nothing
 else of the printer's; standalone: Pushraker's own log and what is

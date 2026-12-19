@@ -2214,6 +2214,8 @@ class PushNotifications:
     # them, None before they're first set) and sets them (set_universal)
     universal: Any = None
     set_universal: Any = None
+    # Standalone: the first printer added's topics and recipients (a reset)
+    first_channels: Any = None
 
     def _universal_in(self, s: Dict[str, Any]) -> Dict[str, Any]:
         """The host's Pushraker notifications in place of this printer's
@@ -2233,12 +2235,20 @@ class PushNotifications:
         tpls = data.get("templates") or {}
         chans = data.get("channels")
         if data.get("reset"):
-            chans = {}
-            # Reset: as a new install has them
+            # Reset: on, to every destination, each with the topic or
+            # recipients of the first printer added (this one, on a
+            # printer): never left blank
+            first = self.first_channels() \
+                if self.first_channels is not None \
+                else self.settings.get("dest_channels")
+            chans = dict(first or {})
             fresh = cfgmod.defaults(self.store.default_name,
                                     self.store.unavailable)
-            rows = {r: fresh["rows"][r] for r in cfgmod.UNIVERSAL_ROWS
-                    if r in fresh["rows"]}
+            everywhere = [d["id"] for d in
+                          self.settings.get("destinations") or []]
+            rows = {r: dict(fresh["rows"][r], enabled=True,
+                            to=list(everywhere))
+                    for r in cfgmod.UNIVERSAL_ROWS if r in fresh["rows"]}
             tpls = {}
         if not isinstance(rows, dict) or not isinstance(tpls, dict) or \
                 any(k not in cfgmod.UNIVERSAL_ROWS

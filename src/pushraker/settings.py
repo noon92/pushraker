@@ -1912,15 +1912,20 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             continue
         # Used by a notification of this printer's: its channel here;
         # only by the system notifications: theirs will do
-        users = [rid for rid, ids in all_to(s) if d["id"] in ids]
+        # (a notification this printer doesn't have, a plugin's not
+        # installed say, uses nothing: the page doesn't show it, so
+        # nobody could give it a channel or take it off)
+        users = [rid for rid, ids in all_to(s) if d["id"] in ids
+                 and (env is None or rid not in ROW_IDS
+                      or (rid in available_rows(env)
+                          and rid not in env.rows_missing))]
         own = [r for r in users if r not in UNIVERSAL_ROWS]
         if own and not str(view(s, d).get(field) or "").strip():
             raise _dest_error(d, f"{CHANNEL_LABEL[d['type']]} for "
                                  f"{s['name']} is missing", field)
         # By a system notification: theirs, or with none set the
         # printer's (the page is shown that one, and asks for one)
-        system = [r for r in users if r in UNIVERSAL_ROWS
-                  and (env is None or r in available_rows(env))]
+        system = [r for r in users if r in UNIVERSAL_ROWS]
         theirs = str(view(ss, d).get(field) or "").strip()
         if (system or (users and not own)) and not theirs:
             raise _dest_error(d, f"{CHANNEL_LABEL[d['type']]} for "
@@ -3070,13 +3075,13 @@ def part_keys(s: Dict[str, Any], part: str) -> List[str]:
 
 
 def dest_map(theirs: Any, here: List[Dict[str, Any]],
-             by_id: bool = True) -> Dict[str, str]:
+             by_id: bool = False) -> Dict[str, str]:
     """A backup's destinations matched to the ones here: {its id: the id
-    here}. The same kind and name; failing that (by_id), the same kind
-    and id. One with no match isn't in it.
-    by_id False: when the destinations themselves aren't restored, an id
-    alone says nothing (every install counts d1, d2...): a notification
-    isn't pointed at a destination of another name."""
+    here}, by kind and name. One with no match isn't in it. Never by id
+    alone: every install counts d1, d2..., so the same id says nothing,
+    and a destination of another name would take over the token stored
+    here (its messages sent with another's credentials). by_id is kept
+    for callers of before and does nothing."""
     out: Dict[str, str] = {}
     taken: Set[str] = set()
 
@@ -3084,7 +3089,7 @@ def dest_map(theirs: Any, here: List[Dict[str, Any]],
         return next((h["id"] for h in here
                      if h["id"] not in taken and test(h)), None)
     items = [d for d in theirs or [] if isinstance(d, dict)]
-    for by_name in (True, False) if by_id else (True,):
+    for by_name in (True,):
         for d in items:
             old, kind = str(d.get("id") or ""), d.get("type")
             if old in out:

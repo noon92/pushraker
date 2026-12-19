@@ -5701,6 +5701,8 @@
     function collect(strict) {
         const fail = msg => { if (strict) throw new Error(msg); };
         const enabled = el('nt-enabled').checked;
+        // A printer has a name (an empty box used to save as the model's default, unasked)
+        if (strict && !el('nt-name').value.trim()) { outlineInput('nt-name'); fail('Enter a name for this printer.'); }
         storeDest();
         const live = dests.filter(d => !d._removed);
         if (enabled && !live.some(d => d.enabled)) fail(live.length ? 'No destinations enabled.' : 'No destinations set up: add one under Destinations.');
@@ -6063,6 +6065,7 @@
         dbgMbSaved = (r || {}).mb || 150;
         el('ab-debug').checked = dbgSaved;
         el('ab-debug-mb').value = dbgMbSaved;
+        el('ab-debug-mb').disabled = !dbgSaved;
         const free = (r || {}).free_mb;
         el('ab-debug-free').textContent = free >= 0 ? `(${free >= 1024 ? (free / 1024).toFixed(1) + ' GB' : free + ' MB'} free on disk)` : '';
     }
@@ -6070,6 +6073,8 @@
         try { dbgShow(await api('/server/pushraker/logging')); } catch (e) { /* older: the box does nothing */ }
     })();
     el('ab-debug-mb').addEventListener('input', () => markDirty());
+    // The size is for debug logging: greyed while that is off
+    el('ab-debug').addEventListener('change', () => { el('ab-debug-mb').disabled = !el('ab-debug').checked; });
     // Standalone: one notice for the whole install (its own, not each printer's)
     const agreeSa = body => fetch('/api/agree', body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' } : { credentials: 'same-origin' }).then(r => r.json());
     if (!window.PUSHRAKER_EMBED) agreeGate(() => window.PUSHRAKER_PRINTER ? agreeSa() : api('/server/pushraker/agree'), () => window.PUSHRAKER_PRINTER ? agreeSa(true) : api('/server/pushraker/agree', 'POST', {}));
@@ -8079,7 +8084,7 @@
         for (const k of Object.keys(ctxs)) delete ctxs[k];
         for (const k of Object.keys(others)) delete others[k];
         if (window.PushrakerHome) window.PushrakerHome.discard();
-        if (dbgSaved !== null) { el('ab-debug').checked = dbgSaved; el('ab-debug-mb').value = dbgMbSaved; }
+        if (dbgSaved !== null) { el('ab-debug').checked = dbgSaved; el('ab-debug-mb').value = dbgMbSaved; el('ab-debug-mb').disabled = !dbgSaved; }
         if (upAutoSaved !== null) el('up-auto').checked = upAutoSaved;
         if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); if (hkMbSaved) el('hk-mb').value = String(hkMbSaved); hiOffNote(); el('hk-warn').style.display = 'none'; }
         if (pfSaved !== null) el('pf-harness').value = pfSaved;

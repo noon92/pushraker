@@ -477,12 +477,24 @@ class Host:
             pp, what, on)
         p.component.universal = lambda: self.conf.get("universal")
         p.component.set_universal = self.set_universal
+        p.component.first_channels = self.first_channels
         # Plugins turned off for this printer (Plugins › Settings)
         p.component.plugins_off = lambda pid=p.id: (
             self.conf.get("plugins_off") or {}).get(pid) or ()
         self.printers[p.id] = p
         p.start()
         return p
+
+    def first_channels(self) -> Dict[str, Any]:
+        """Each destination's topic or recipients for the first printer
+        added: what a reset gives Pushraker's own notifications."""
+        for p in self.printers.values():
+            comp = getattr(p, "component", None)
+            ch = (getattr(comp, "settings", None) or {}).get(
+                "dest_channels") if comp is not None else None
+            if isinstance(ch, dict):
+                return dict(ch)
+        return {}
 
     async def set_universal(self, u: Dict[str, Any]) -> None:
         """Pushraker's own notifications (Pushraker › General): one
