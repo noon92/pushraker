@@ -155,7 +155,9 @@ Each printer gets its own tabs. Destinations are shared.
 - **Port:** 4665. In Docker, set by the `docker run` command (see
   [Docker](install-standalone.md#with-docker)).
 - **Password:** to open Pushraker's web UI. Off by default. Logging out
-  signs out every browser.
+  signs out every browser. After 5 wrong passwords in a row, every login
+  waits a little longer (up to 5 seconds) until the right password is
+  entered.
 
 ## On the printer screen (HelixScreen)
 

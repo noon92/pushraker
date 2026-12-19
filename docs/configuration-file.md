@@ -6,6 +6,10 @@ Settings live in `printer_data/config/pushraker.conf`, a plain INI file.
 The settings page writes it; you can edit it by hand too, and Pushraker
 re-reads it when it changes. Nothing needs a restart.
 
+A number outside what a setting allows is replaced by the nearest allowed
+number: Pushraker keeps working, sends a Pushraker error that names the
+setting, and the settings page offers to save the replacement.
+
 Tokens and passwords are in `printer_data/pushraker.secrets`, never here.
 
 Standalone only: the countdown is in `<data>/pushraker.conf`, for every
