@@ -1054,12 +1054,12 @@ def run_new_system_row_tests():
             text = f.read()
         with open(store.settings_path, "w") as f:
             f.write("".join(ln for ln in text.splitlines(True)
-                            if not ln.startswith("pushraker_login")))
+                            if not ln.startswith("pushraker_update")))
         got = store.load()
     check("not in the file yet: to every destination, email too",
-          sorted(st.row_to(got, got["rows"]["pushraker_login"],
-                           "pushraker_login")) == ["d1", "d2"],
-          st.row_to(got, got["rows"]["pushraker_login"], "pushraker_login"))
+          sorted(st.row_to(got, got["rows"]["pushraker_update"],
+                           "pushraker_update")) == ["d1", "d2"],
+          st.row_to(got, got["rows"]["pushraker_update"], "pushraker_update"))
     check("...one the file has keeps its own",
           st.row_to(got, got["rows"]["pushraker_error"],
                     "pushraker_error") == ["d1"])
@@ -1573,12 +1573,10 @@ def run_locked_rows_tests():
           "temperature, Faults, Pushraker", order == [
               "print", "filaments", "printer", "dryer", "chamber", "fault",
               "pushraker"], order)
-    check("Pushraker holds its errors, its updates, repeated wrong "
-          "passwords and incoming notifications; Software updates is "
-          "under Printer",
+    check("Pushraker holds its errors, its updates and incoming "
+          "notifications; Software updates is under Printer",
           [k for k, g in groups.items() if g == "pushraker"]
-          == ["pushraker_error", "pushraker_update", "pushraker_login",
-              "macro"]
+          == ["pushraker_error", "pushraker_update", "macro"]
           and groups["updates"] == "printer", groups)
     check("Connection lost / restored is in Faults now",
           dict((r[0], r[6]) for r in st.ROWS)["reconnected"] == "fault")

@@ -771,27 +771,6 @@ async def test_pushraker_update():
     c._at_priority = real
 
 
-async def test_pushraker_login():
-    print("Repeated wrong passwords")
-    reset_world()
-    log = []
-    ntfy = FakeService(log, "ntfy")
-    server, c = make({}, {"pushraker_login": [("ntfy", ntfy, False)]})
-    sent = await c.pushraker_login(5, 10, "192.168.1.50")
-    await asyncio.sleep(0.3)
-    check("sent, naming how many, in how long and where from",
-          sent and len(log) == 1
-          and log[0]["title"] == "🔒 Pushraker: repeated wrong passwords"
-          and "5 wrong passwords in the last 10 minutes, the last from "
-          "192.168.1.50." in log[0]["body"], log)
-    check("its text can't be edited, and it is one of Pushraker's own",
-          "pushraker_login" in pn.cfgmod.LOCKED_ROWS
-          and "pushraker_login" in pn.cfgmod.UNIVERSAL_ROWS)
-    c._on_printer = True
-    check("not on a printer (no password there)",
-          "pushraker_login" in c._missing_services())
-
-
 async def test_reconnected():
     print("Connection lost / restored")
     reset_world()
@@ -9739,7 +9718,7 @@ async def test_software_updates():
 async def run_component_tests():
     for t in (test_order_and_priority, test_failing_destination_holds_nothing,
               test_expiry_and_independence,
-              test_rate_limit, test_reconnected, test_pushraker_login, test_pushraker_update,
+              test_rate_limit, test_reconnected, test_pushraker_update,
               test_history,
               test_send_errors,
               test_hh_changes,

@@ -115,12 +115,18 @@ NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+/?)?$")
 LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal")
 LOGIN_TRIES = 5            # wrong passwords in a row before logins slow
 LOGIN_SLOW_MAX = 5.0       # the longest a login is held back, seconds
-# Repeated wrong passwords notification: this many within this long, then
-# not again for as long (or until a right password)
-LOGIN_NOTIFY = 5
-LOGIN_NOTIFY_WINDOW = 600.
+# Wrong passwords, every address's together: more than LOGIN_ALERT within
+# LOGIN_ALERT_WINDOW send a Pushraker error, at most LOGIN_ALERT_PER_HOUR
+# an hour (LOGIN_ALERT_GAP apart), with how many there were in the past
+# hour
+LOGIN_ALERT = 3
+LOGIN_ALERT_WINDOW = 180.
+LOGIN_ALERT_PER_HOUR = 3
+LOGIN_ALERT_GAP = 3600. / LOGIN_ALERT_PER_HOUR
 HOOK_KEYLESS_BODY = 64 * 1024  # a webhook body read before its key is known
-LOGIN_QUEUE_MAX = 30.0     # logins already waiting this long: refuse more
+LOGIN_QUEUE_MAX = 30.0     # an address's logins already waiting this long:
+                           # refuse more from it
+LOGIN_ADDRESSES = 4096     # addresses remembered at most (the oldest go)
 
 
 def slug(name: str) -> str:
@@ -347,12 +353,14 @@ class Host:
         # Long steps the page follows (adding a printer, a scan): id ->
         # {"lines", "done", "result", "error"}
         self.jobs: Dict[str, Dict[str, Any]] = {}
-        # Wrong passwords in a row, from anywhere (behind a proxy every
-        # visitor has one address, so nobody is locked out by address):
-        # past LOGIN_TRIES every login waits its turn, longer with each
-        # wrong one, until a right password clears the count.
-        self._wrong = 0
-        self._login_turn = 0.0
+        # Each address's wrong passwords in a row: past LOGIN_TRIES its
+        # logins wait, longer with each wrong one, until a right password
+        # from it clears its count. One address never slows another.
+        # {address: [wrong in a row, when its next login may be checked,
+        # last seen]}
+        self._logins: Dict[str, List[float]] = {}
+        # Every wrong password in the past hour, every address's together
+        # (the Pushraker error), and when that error last went out
         self._wrong_times: List[float] = []
         self._wrong_told = 0.0
         # The web server, so the port can move while running (run() sets
@@ -941,26 +949,25 @@ class Host:
         nxt = str(request.query.get("next") or "/")
         if not NEXT_RE.match(nxt):
             nxt = "/"
-        wait = self.login_wait()
-        if wait is None:
+        who = request.remote or ""
+        wait = self.login_wait(who)
+        if wait < 0:
             return web.Response(text=LOGIN_HTML.replace(
-                "<!--err-->", "<p class=err>Too many tries: wait a "
-                "minute.</p>"), content_type="text/html", status=429)
+                "<!--err-->", "<p class=err>Too many tries: try again in "
+                f"{int(-wait) + 1} seconds.</p>"), content_type="text/html",
+                status=429)
         # Counted before it's checked (the check takes a while, and tries
         # sent together would all get in under the limit)
-        self._wrong += 1
+        self._logins[who][0] += 1
         if wait:
             await asyncio.sleep(wait)
         if not await self.check_password(str(form.get("password") or "")):
-            self.wrong_password(request.remote or "")
+            self.wrong_password(who)
             await asyncio.sleep(1)
             return web.Response(text=LOGIN_HTML.replace(
                 "<!--err-->", "<p class=err>Wrong password.</p>"),
                 content_type="text/html", status=401)
-        self._wrong = 0
-        self._login_turn = 0.0
-        self._wrong_times.clear()
-        self._wrong_told = 0.0
+        self._logins.pop(who, None)
         resp = web.HTTPFound(nxt)
         exp = int(time.time()) + SESSION_DAYS * 86400
         resp.set_cookie(COOKIE, self._token(exp), max_age=SESSION_DAYS
@@ -968,48 +975,55 @@ class Host:
         raise resp
 
     def wrong_password(self, source: str) -> None:
-        """A wrong password: LOGIN_NOTIFY of them within
-        LOGIN_NOTIFY_WINDOW send Repeated wrong passwords, once for the
-        window (a right password starts the count again)."""
+        """A wrong password, from any address: more than LOGIN_ALERT of
+        them within LOGIN_ALERT_WINDOW send a Pushraker error, at most
+        LOGIN_ALERT_PER_HOUR an hour."""
         now = time.monotonic()
         self._wrong_times = [t for t in self._wrong_times
-                             if now - t < LOGIN_NOTIFY_WINDOW] + [now]
-        if len(self._wrong_times) < LOGIN_NOTIFY or (
-                self._wrong_told
-                and now - self._wrong_told < LOGIN_NOTIFY_WINDOW):
+                             if now - t < 3600.] + [now]
+        recent = sum(1 for t in self._wrong_times
+                     if now - t < LOGIN_ALERT_WINDOW)
+        if recent <= LOGIN_ALERT or (
+                self._wrong_told and now - self._wrong_told < LOGIN_ALERT_GAP):
             return
         self._wrong_told = now
-        asyncio.ensure_future(self._tell_wrong(
-            len(self._wrong_times), source))
+        hour = len(self._wrong_times)
+        for p in sorted(self.printers.values(),
+                        key=lambda x: x.display_name().lower()):
+            comp = getattr(p, "component", None)
+            if comp is not None and "pushraker_error" in (comp.rows or {}):
+                comp._pushraker_error(
+                    "Wrong passwords for Pushraker's page",
+                    f"{hour} in the past hour, the last from {source}",
+                    key="login")
+                return
+        log.warning("[pushraker] %d wrong passwords in the past hour, the "
+                    "last from %s", hour, source)
 
-    async def _tell_wrong(self, count: int, source: str) -> None:
-        # A system notification: by the first printer (by name) that has
-        # it on, as Pushraker updates
-        try:
-            for p in sorted(self.printers.values(),
-                            key=lambda x: x.display_name().lower()):
-                comp = getattr(p, "component", None)
-                if comp is not None and await comp.pushraker_login(
-                        count, int(LOGIN_NOTIFY_WINDOW // 60), source):
-                    return
-        except Exception as e:
-            log.info("[pushraker] repeated wrong passwords: %s", e)
-
-    def login_wait(self) -> Optional[float]:
-        """How long this login waits before its password is looked at:
-        nothing until LOGIN_TRIES wrong ones in a row, then a second more
-        for each further one, up to LOGIN_SLOW_MAX. Logins wait one after
-        another (many sent together don't share one wait); None when
-        those already waiting would take longer than LOGIN_QUEUE_MAX."""
-        over = self._wrong - LOGIN_TRIES + 1
+    def login_wait(self, who: str) -> float:
+        """How long a login from address `who` waits before its password
+        is looked at: nothing until LOGIN_TRIES wrong ones in a row from
+        it, then a second more for each further one, up to
+        LOGIN_SLOW_MAX. Its logins wait one after another (many sent
+        together don't share one wait). Negative, minus the seconds to
+        wait, when its logins already waiting would take longer than
+        LOGIN_QUEUE_MAX: refused."""
+        now = time.monotonic()
+        rec = self._logins.get(who)
+        if rec is None:
+            if len(self._logins) >= LOGIN_ADDRESSES:
+                oldest = min(self._logins, key=lambda a: self._logins[a][2])
+                del self._logins[oldest]
+            rec = self._logins[who] = [0, 0.0, now]
+        rec[2] = now
+        over = rec[0] - LOGIN_TRIES + 1
         if over <= 0:
             return 0.0
-        now = time.monotonic()
-        start = max(now, self._login_turn)
+        start = max(now, rec[1])
         if start - now > LOGIN_QUEUE_MAX:
-            return None
-        self._login_turn = start + min(LOGIN_SLOW_MAX, float(over))
-        return self._login_turn - now
+            return -(start - now - LOGIN_QUEUE_MAX)
+        rec[1] = start + min(LOGIN_SLOW_MAX, float(over))
+        return rec[1] - now
 
     async def h_logout(self, request: web.Request) -> web.Response:
         """Logging out ends every session (every browser signed in): the
