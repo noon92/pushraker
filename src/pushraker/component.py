@@ -164,7 +164,7 @@ ROW_IDS = (
     "filament_short", "filament_low", "spool_switch", "slot_empty",
     "printer_on", "klipper_restart", "reconnected", "pushraker_error",
     "dryer_done", "dryer_fault", "dryer_lost", "dryer_humid",
-    "updates", "pushraker_update",
+    "updates", "pushraker_update", "pushraker_login",
 )
 SPOOLMAN_ROWS = ("filament_short", "filament_low", "spool_switch")
 DATA_QUERY_TIMEOUT = 5.
@@ -266,6 +266,7 @@ TITLES = {
     "klipper_restart": "🔄 {name} firmware restarted",
     "updates": "⬆️ {name} software updates",
     "pushraker_update": "⬆️ {what} {version} available",
+    "pushraker_login": "🔒 Pushraker: repeated wrong passwords",
     "bed_cooled": "🛏️ {name} bed cooled to {limit} °C",
     "filament_loaded": "🧵 {name} filament loaded",
     "mmu_change_started": "🔀 {name} filament change {frm} → {to}",
@@ -459,7 +460,8 @@ CARD_ROW_STATE = {"complete": "complete", "cancelled": "cancelled",
                   "paused": "paused", "file_pause": "paused"}
 # Notifications that aren't about the printer's state get no status card
 # (software updates: the last print's state and temperatures don't belong)
-NO_CARD_ROWS = frozenset({"updates", "pushraker_error", "pushraker_update"})
+NO_CARD_ROWS = frozenset({"updates", "pushraker_error", "pushraker_update",
+                          "pushraker_login"})
 # pushraker's own errors (the pushraker errors notification): the same
 # error (where, why) is reported at most once in ERROR_EVERY, with how
 # many times it happened since. Shared by every printer of a standalone
@@ -5523,6 +5525,8 @@ class PushNotifications:
         if key == ERROR_ROW:
             return {"what": "Couldn't send 'Print started' to ntfy",
                     "cause": "connection refused", "count": 3}
+        if key == "pushraker_login":
+            return {"count": 5, "minutes": 10, "source": "192.168.1.50"}
         if key == "pushraker_update":
             return {"what": "Pushraker", "version": "0.5.1",
                     "current": "0.5.0",
@@ -10662,7 +10666,8 @@ class PushNotifications:
             um = None
         out = set() if getattr(um, "present", False) else {"updates"}
         if self._on_printer:
-            out.add("reconnected")
+            # (and there is no password on a printer's own page)
+            out.update(("reconnected", "pushraker_login"))
         return out
 
     def _bridge_url(self) -> str:
@@ -10839,6 +10844,23 @@ class PushNotifications:
                 except Exception as e:
                     logging.info("[pushraker] plugin update check: %s", e)
             await asyncio.sleep(selfupdate.AUTO_EVERY)
+
+    async def pushraker_login(self, count: int, minutes: int,
+                              source: str) -> bool:
+        """Repeated wrong passwords (standalone): `count` of them in the
+        last `minutes`, the last from `source` (an address). True when
+        it went out."""
+        if "pushraker_login" not in self.rows:
+            return False
+        event = {"count": count, "minutes": minutes, "source": source}
+        return bool(await self._send(
+            "pushraker_login", self._title("pushraker_login"),
+            self._lines(
+                f"{count} wrong passwords in the last {minutes} minutes"
+                + (f", the last from {source}." if source else "."),
+                "Every login waits longer until the right password is "
+                "entered."),
+            event=event))
 
     async def pushraker_update(self, info: Dict[str, Any]) -> bool:
         """Pushraker updates: a newer release than this one, not notified
