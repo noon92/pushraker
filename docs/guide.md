@@ -267,7 +267,9 @@ else of the printer's). Standalone with several printers, one printer too.
 
 **Debug logging** (Pushraker › About): records everything the printer
 reports, for [adding support for your printer](adding-support.md).
-The log files get bigger (2 of 10 MB). Turn debug logging off when you're done.
+The log grows from 10 MB at most to the **Maximum log size** beside it
+(150 MB unless you change it; the free disk space is shown, and the log
+never takes more than half of it). Turn debug logging off when you're done.
 
 - Removed: passwords, keys and tokens; IP, MAC and e-mail addresses;
   phone and card numbers; notification and server addresses; Wi-Fi
