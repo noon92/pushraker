@@ -5705,7 +5705,8 @@
         setTimeout(fitTabs, 0);
         el('nt-ext-gcode').checked = data.external_gcode !== false;
         el('nt-history-on').checked = data.history_enabled !== false;
-        el('nt-history-warn').hidden = el('nt-history-on').checked;
+        histSavedOn = data.history_enabled !== false;
+        el('nt-history-warn').hidden = el('nt-history-on').checked || !histSavedOn;
         el('nt-ext-row').onclick = e => { e.preventDefault(); goToRow('macro'); };
         if (!hooksWired) { hooksWired = true; wireHooks(); }
         pxBanner();
@@ -8071,7 +8072,9 @@
     }
     let hkWait = 0;
     const hkInput = () => { hiOffNote(); hkBad(); el('hk-mb-wrap').style.display = hkNum('hk-keep') === 0 ? 'none' : ''; markDirty(); clearTimeout(hkWait); hkWait = setTimeout(hkWarn, 400); };
-    el('nt-history-on').addEventListener('change', () => { el('nt-history-warn').hidden = el('nt-history-on').checked; });
+    // (only while saving would delete: off and saved off, nothing more goes)
+    var histSavedOn = true;
+    el('nt-history-on').addEventListener('change', () => { el('nt-history-warn').hidden = el('nt-history-on').checked || !histSavedOn; });
     el('hk-keep').oninput = hkInput;
     el('hk-mb').oninput = hkInput;
     // Clear history: a box to choose whose (All, System notifications, each

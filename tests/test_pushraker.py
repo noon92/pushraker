@@ -2305,9 +2305,15 @@ async def test_hook_mid_print():
         await start_job(server)
         await asyncio.sleep(0.3)
         await c._on_remote("complete")
-        await c._on_status_update(
-            {"virtual_sdcard": {"file_position": 500000}}, 0.)
-        await asyncio.sleep(0.6)
+
+        async def reads_on():
+            pos = 1000
+            for _ in range(40):
+                pos += 20000
+                await c._on_status_update(
+                    {"virtual_sdcard": {"file_position": pos}}, 0.)
+                await asyncio.sleep(0.03)
+        await reads_on()
         check("the print job reads on after the hook: its end is still "
               "to be reported", not c._job_done_sent and c._job_active)
         await asyncio.sleep(3.6)
@@ -2321,9 +2327,13 @@ async def test_hook_mid_print():
         await start_job(server)
         await asyncio.sleep(0.3)
         await c._on_remote("complete")
+        # A long PRINT_END (an unload): the position jumped once, before
+        # the first look, then stays while the macro runs
+        await c._on_status_update(
+            {"virtual_sdcard": {"file_position": 900000}}, 0.)
         await asyncio.sleep(0.8)
-        check("a real end (the file stays where it is): reported once",
-              c._job_done_sent)
+        check("a real end (the file stays where it is, even after a jump "
+              "before the first look): reported once", c._job_done_sent)
         await server.handlers["job_state:state_changed"](
             JobEvent.COMPLETE, {}, ps("complete"))
         await asyncio.sleep(3.6)

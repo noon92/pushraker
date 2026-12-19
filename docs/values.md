@@ -92,6 +92,7 @@ What the notification is about; which ones a notification has is listed under ea
 | Value | Kind | Example | About |
 |---|---|---|---|
 | `event.ace` |  | `no` | In: `spool_switch`. |
+| `event.address` |  | `192.168.1.50` | In: `pushraker_login`. |
 | `event.afc` |  | `no` | In: `spool_switch`. |
 | `event.calibration.name` |  | `Bed levelling` | In: `calibration`. |
 | `event.calibration.next` |  | `Flow calibration` | In: `calibration`. |
@@ -175,7 +176,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.security` |  | `no` | In: `pushraker_update`. |
 | `event.slot.label` |  | `ACE 1 slot 2` | In: `slot_empty`. |
 | `event.slot.name` |  | `Elegoo PETG HF Black` | In: `slot_empty`. |
-| `event.source` |  | `gcode` | In: `macro`, `pushraker_login`. |
+| `event.source` |  | `gcode` | In: `macro`. |
 | `event.temperature` | number | `39` | In: `bed_cooled`, `dryer_done`, `dryer_fault`, `dryer_humid`. |
 | `event.time` | duration |  | 🕐 when it was set off {{ event.time }}: the clock time, in its time zone. weekday_number: 1 Monday to 7 Sunday; timestamp: Unix seconds. In: `bed_cooled`, `calibration`, `cancelled`, `chamber_fault`, `chamber_reached`, `chamber_waiting`, `complete`, `custom`, custom (evaluate `console`), custom (evaluate `excluded`), custom (evaluate `layer`), custom (evaluate `object`), custom (evaluate `progress`), custom (evaluate `tool`), `driver_hot`, `dryer_done`, `dryer_fault`, `dryer_humid`, `dryer_lost`, `error`, `filament_change`, `filament_low`, `filament_short`, `first_layer`, `klipper_restart`, `layer_started`, `macro`, `mmu_change`, `paused`, `power_loss`, `preprint_done`, `printer_on`, `progress`, `pushraker_error`, `pushraker_login`, `pushraker_update`, `reconnected`, `resumed`, `shutdown`, `slot_empty`, `spool_switch`, `started`, `status_report`, `upcoming_pause`, `updates`, `warning`. |
 | `event.time.date` |  |  | In: `bed_cooled`, `calibration`, `cancelled`, `chamber_fault`, `chamber_reached`, `chamber_waiting`, `complete`, `custom`, custom (evaluate `console`), custom (evaluate `excluded`), custom (evaluate `layer`), custom (evaluate `object`), custom (evaluate `progress`), custom (evaluate `tool`), `driver_hot`, `dryer_done`, `dryer_fault`, `dryer_humid`, `dryer_lost`, `error`, `filament_change`, `filament_low`, `filament_short`, `first_layer`, `klipper_restart`, `layer_started`, `macro`, `mmu_change`, `paused`, `power_loss`, `preprint_done`, `printer_on`, `progress`, `pushraker_error`, `pushraker_login`, `pushraker_update`, `reconnected`, `resumed`, `shutdown`, `slot_empty`, `spool_switch`, `started`, `status_report`, `upcoming_pause`, `updates`, `warning`. |
