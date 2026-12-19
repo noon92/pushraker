@@ -13,6 +13,8 @@ command (**Without pip**) works with 3.7.
 - With deltakit-updater: turn on `pushraker` in `flsun_plugins.cfg`.
 - Or by hand, as `pi`:
   `git clone https://github.com/noon92/pushraker-install-plugins.git ~/pushraker && ~/pushraker/install.sh`
+- To test a beta: `channel: beta` in the `[update_manager pushraker]`
+  section of `pushraker-plugin.conf`.
 
 Then set up Pushraker on its page: `http://<printer>/server/pushraker/page`.
 

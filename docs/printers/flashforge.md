@@ -26,6 +26,8 @@ page: `http://<printer>/server/pushraker/page`.
    is_system_service: False
    ```
 
+To test a beta: `channel: beta` instead of `channel: stable`.
+
 After an update: `REBOOT` (`RESTART` doesn't reload Pushraker on Zmod).
 Zmod's own notify plugin and Pushraker can't be on together.
 
