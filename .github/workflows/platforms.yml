@@ -59,12 +59,19 @@ jobs:
           python install/plugin/build.py --wheel wheel/pushraker-*.whl --out plugin \
             --origin "https://github.com/$PLUGIN_REPO.git"
           test "$(cat plugin/VERSION)" = "${TAG#v}"
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ vars.PLUGIN_REPO }}
-          token: ${{ secrets.PLUGIN_REPO_TOKEN }}
-          path: plugin-repo
-          fetch-depth: 0
+      # The plugin repo, by plain git: actions/checkout can't check out a
+      # repo with no commits yet (the first release)
+      - name: The plugin repo
+        env:
+          TOKEN: ${{ secrets.PLUGIN_REPO_TOKEN }}
+        run: |
+          git init -q plugin-repo
+          cd plugin-repo
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/$PLUGIN_REPO.git"
+          git fetch -q --tags origin
+          if git rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
+            git checkout -q -B main origin/main
+          fi
       - name: Commit and tag it
         run: |
           cd plugin-repo
