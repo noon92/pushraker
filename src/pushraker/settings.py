@@ -1342,12 +1342,16 @@ class Store:
         self._stamp = self.stamp()
         return s
 
-    def save(self, s: Dict[str, Any]) -> None:
+    def save(self, s: Dict[str, Any], own_only: bool = False) -> None:
         """Save both files, restoring the old secrets if settings fail.
-        Standalone: the destinations go to the shared files."""
+        Standalone: the destinations go to the shared files; own_only:
+        only this printer's own files (a change to something of its own:
+        its copy of the shared destinations may be older than another
+        printer's save, and must not be written back over it)."""
         secrets: Dict[str, str] = {}
         if self.shared is not None:
-            self.shared.save(s.get("destinations") or [])
+            if not own_only:
+                self.shared.save(s.get("destinations") or [])
             s = dict(s, _shared_destinations=True)
         else:
             for d in s.get("destinations") or []:
