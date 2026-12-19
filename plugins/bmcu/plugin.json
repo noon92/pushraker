@@ -3,7 +3,7 @@
   "name": "BMCU-Klipper",
   "type": "hardware",
   "experimental": true,
-  "version": "1.2.6",
+  "version": "1.2.7",
   "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
   "match": {
     "objects_all": [
