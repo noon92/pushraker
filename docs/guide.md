@@ -197,12 +197,21 @@ is less; the oldest go first.
 
 - **Pushraker › General:** notification history size, debug logging,
   update checks, System notifications
+- **Address and port** and **Tailscale** (standalone): where Pushraker is
+  reached; the site number and the printers chosen for remote access
 - **Destinations**
-- Each printer's **General settings**, **Buttons/links**, **Stock
-  notifications** and **Custom notifications**
+- **Plugins and harnesses:** which are installed, their versions, and the
+  printers each plugin is on. An uploaded one's file isn't in the backup;
+  the dialog names it
+- Each printer's **General settings** (its incoming webhooks by name),
+  **Buttons/links**, **Stock notifications** and **Custom notifications**,
+  and where the printer is (its address and harness)
 
-Not in a backup: Tailscale, plugins and harnesses, the notification
-history itself, and standalone's address, port and password.
+Without **Destinations**, nothing about them is in the file: not which
+destinations a notification goes to, nor topics and recipients.
+
+Not in a backup: the notification history itself, the macros on a
+printer, and anything secret (below).
 
 Then **Download**, **Send by push** or **Send by email**.
 
@@ -218,8 +227,23 @@ onto. The restore happens at once, after a 4-second countdown.
   notification still goes where it went, and topics and recipients follow.
 - A destination with no match here is added switched off, until its token
   or password is entered.
+- A backup without destinations leaves each notification going where it
+  goes here.
 - A backup from another printer model gets a warning.
-- A printer set to **Don't restore** is left alone.
+- A printer set to **Don't restore** is left alone. Standalone, **Create
+  new printer** adds it again at the backup's address (under "Name 2"
+  when the name is taken), then restores onto it. A Bambu Lab printer
+  can't be added this way: its access code isn't in a backup.
+- Incoming webhooks that aren't here are made again with new URLs: their
+  keys aren't in a backup.
+- **Plugins and harnesses** are installed again at the backup's versions:
+  Pushraker's from its catalogue, someone else's from its own address (at
+  your own risk, as when it was added). An uploaded one has to be
+  uploaded again.
+- **Tailscale:** the site number and printers are restored; **Advertise
+  the routes** is asked, since it changes what this computer advertises.
+- **Address and port** is ticked only when the backup's address is this
+  install's.
 - **Restore / Import…** also takes a single
   [notification file](notification-files.md).
 
