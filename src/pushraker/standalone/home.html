@@ -1594,6 +1594,8 @@ el('hm-px-check').onclick = async () => {
     try {
         const d = await api('/api/plugins', 'POST', {action: 'check'});
         pxTake(d);
+        // The banner: updates found are shown again
+        if (window.PushrakerBanner) window.PushrakerBanner(true);
         if (d.error) el('hm-px-checked').innerHTML = `<span style="color:var(--error)">${esc(d.error)}</span>`;
     } catch (e) { el('hm-px-checked').innerHTML = `<span style="color:var(--error)">${esc(e.message)}</span>`; }
     b.disabled = false;

@@ -2201,9 +2201,13 @@
     // Hardware a plugin is for, on a printer, without the plugin: a banner
     // that says so and leads to Plugins. Closed: once per install (kept by
     // Pushraker), and shown again if the hardware goes and comes back.
-    async function pxBanner() {
+    // The plugins banner: hardware found whose plugin isn't installed, and
+    // every plugin or harness update available. Closed, it stays closed
+    // (kept by Pushraker) for what it showed: an update until a newer
+    // version or Check for updates (checked: those shown again)
+    async function pxBanner(checked) {
         const b = el('px-banner');
-        let miss = [];
+        let miss = [], ups = [];
         // The found-and-closed list, kept by Pushraker
         const banner = async body => {
             body = Object.assign({ action: 'banner' }, body);
@@ -2218,19 +2222,28 @@
                 const d = await (await fetch('/api/plugins', { credentials: 'same-origin' })).json();
                 miss = (d.plugins || []).filter(x => !x.installed && !x.third_party && (x.in_use || []).length)
                     .map(x => ({ id: x.id, name: x.name, printers: x.in_use }));
+                ups = [...(d.plugins || []), ...(d.harness_list || [])].filter(x => x.installed && x.update && x.update.ok && !x.update.held)
+                    .map(x => ({ id: x.id, name: x.name, latest: x.update.latest }));
             } else {
                 const d = await api('/server/pushraker/extensions');
                 miss = (d.extensions || []).filter(x => x.kind === 'plugin' && !x.installed && x.needed)
                     .map(x => ({ id: x.id, name: x.name, printers: [(state && state.name) || 'This printer'] }));
+                ups = (d.updates || []).filter(u => u.ok && !u.held).map(u => ({ id: u.id, name: u.name, latest: u.latest }));
             }
-            keys = miss.flatMap(m => m.printers.map(p => m.id + '@' + p));
+            const hw = miss.flatMap(m => m.printers.map(p => m.id + '@' + p));
+            const upKey = u => 'update:' + u.id + '@' + u.latest;
+            keys = hw.concat(ups.map(upKey));
+            // Check for updates: the updates' banner shows again
+            if (checked) await banner({ current: hw });
             const closed = new Set((await banner({ current: keys })).closed || []);
+            ups = ups.filter(u => !closed.has(upKey(u)));
             miss = miss.map(m => Object.assign(m, { printers: m.printers.filter(p => !closed.has(m.id + '@' + p)) }))
                 .filter(m => m.printers.length).map(m => Object.assign(m, { where: m.printers.join(', ') }));
-        } catch (e) { miss = []; }
-        if (!miss.length) { b.hidden = true; return; }
-        el('px-banner-text').innerHTML = miss.map(m => `🧩 <b>${esc(m.where)}</b> has hardware the <b>${esc(m.name)}</b> plugin supports, but the plugin isn't installed.`).join('<br>')
-            + ' <a href="#" id="px-banner-go">Install it in Plugins</a>';
+        } catch (e) { miss = []; ups = []; }
+        if (!miss.length && !ups.length) { b.hidden = true; return; }
+        el('px-banner-text').innerHTML = miss.map(m => `🧩 <b>${esc(m.where)}</b> has hardware the <b>${esc(m.name)}</b> plugin supports, but the plugin isn't installed.`)
+            .concat(ups.map(u => `⬆️ <b>${esc(u.name)} ${esc(u.latest)}</b> is available.`)).join('<br>')
+            + ` <a href="#" id="px-banner-go">${!ups.length ? 'Install it in Plugins' : !miss.length ? 'Update in Plugins and harnesses' : 'Go to Plugins and harnesses'}</a>`;
         el('px-banner-go').onclick = e => {
             e.preventDefault();
             const t = document.querySelector('.tb-tab[data-tab="hm-plugins"]') || document.querySelector('.tb-tab[data-tab="plugins"]');
@@ -2289,6 +2302,8 @@
         try {
             const d = await upCall({ action: 'check' });
             upShow(d, true);
+            // (the plugins and harnesses were checked too: their banner)
+            pxBanner(true);
             // The plugins and harnesses were checked too
             if ((d.plugins || []).length) st.append(` Plugin updates: ${d.plugins.join(', ')} (Plugins and harnesses).`);
         } catch (e) { st.classList.add('bk-red'); st.textContent = String(e.message || e); }
@@ -2889,12 +2904,14 @@
         pxRender(pxLast);
     }
     // Check for updates: now, every plugin (nothing to save)
+    window.PushrakerBanner = pxBanner;
     el('px-check').onclick = async () => {
         el('px-check').disabled = true;
         el('px-checked').textContent = 'Checking…';
         try {
             const r = await api('/server/pushraker/extensions', 'POST', { action: 'check' });
             pxRender(r);
+            pxBanner(true);
             if (r.error) pxMsg(r.error, true);
         } catch (e) { pxMsg(String(e.message || e), true); el('px-checked').textContent = ''; }
         el('px-check').disabled = false;
