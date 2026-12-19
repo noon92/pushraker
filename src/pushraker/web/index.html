@@ -292,6 +292,9 @@
     .bk-mrow { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 0; border-top: 1px solid #333; font-size: 14px; }
     .bk-mrow .bk-parts { margin: 2px 0 0; }
     .bk-mrow .bk-red:empty { display: none; }
+    .bk-code label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .bk-code input { width: 12ch; }
+    .bk-code small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
     .bk-mrow small { display: block; color: var(--muted); font-size: 12px; }
     .bk-mrow .bk-red { grid-column: 1 / -1; margin: 0; font-size: 13px; }
     .bk-mrow select { width: auto; max-width: 100%; }
@@ -5718,7 +5721,8 @@
             enabled,
             destinations: live.map(destPayload),
             dest_channels: Object.assign({}, chan),
-            system_channels: Object.assign({}, state.system_channels || {}),
+            // (standalone: Pushraker's, saved on their own: uniPayload)
+            ...(SA ? {} : { system_channels: Object.assign({}, state.system_channels || {}) }),
             ...(el('nt-addr-field').style.display !== 'none' ? { _address: el('nt-addr').value.trim() } : {}),
             ...(el('nt-hn-field').style.display !== 'none' ? { _harness: el('nt-hn').value } : {}),
             name: el('nt-name').value.trim() || state.meta.default_name || 'Printer',
@@ -6137,6 +6141,7 @@
     async function save() {
         showError('');
         const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged(), uni = uniChanged();
+        const uniBody = uni ? uniPayload() : null;
         let payload;
         // Pushraker's own changes (standalone: printers, plugins, port,
         // password), this printer's, and every other printer's kept
@@ -6306,9 +6311,14 @@
         }
         if (uni) {
             try {
-                await api('/server/pushraker/universal', 'POST', uniPayload());
-                savedUni = JSON.stringify(uniPayload());
+                // As the page had them when Save & Apply was pressed (a
+                // printer saved just before has drawn the page again, with
+                // the System notifications as they were)
+                await api('/server/pushraker/universal', 'POST', uniBody);
+                savedUni = JSON.stringify(uniBody);
                 lines.push('System notifications: saved.');
+                // The page, with them as saved now
+                if (ok) try { render(await api('/server/pushraker/config')); } catch (e) { /* the next load shows them */ }
             } catch (e) { ok = false; lines.push(`!! System notifications: ${e.message}`); }
         }
         if (hk) {
@@ -6612,7 +6622,7 @@
         const up = el('bk-w-up');
         if (up) {
             up.hidden = !(w.pk.has('plugins') && bkUps.length);
-            up.textContent = bkUps.length ? `⚠️ Uploaded, so not in the backup (upload again after a restore): ${bkUps.join(', ')}` : '';
+            up.textContent = bkUps.length ? `⚠️ Uploaded by user, not backed up: ${bkUps.join(', ')}` : '';
         }
     }
     // The uploaded plugins and harnesses here, named in the dialog
@@ -6641,7 +6651,7 @@
             // Where each printer is, for a restore to add it back
             printers.forEach((pr, n) => {
                 const id = w.ids[n], x = (window.PUSHRAKER_PRINTERS || []).find(y => y.id === id);
-                if (x) Object.assign(pr, { address: x.address || '', harness: x.harness || '', connector: x.connector || '' });
+                if (x) Object.assign(pr, { address: x.address || '', harness: x.harness || '', connector: x.connector || '' }, x.serial ? { serial: x.serial } : {});
                 else if (state && state.meta && state.meta.own_ip) pr.address = state.meta.own_ip;
             });
             const data = await bkApi(bkMe(), { how: 'bundle', printers, destinations: withDests ? dests : null, pushraker: own,
@@ -7165,7 +7175,7 @@
             const third = (pl.plugins || []).filter(x => x.third_party && !x.uploaded).map(x => x.name);
             h += `<label><input type="checkbox" id="bk-plug" checked> <span><b>Plugins and harnesses</b><small>${all.length ? 'Installed at the backup\'s versions: ' + esc(all.filter(x => !x.uploaded).map(x => x.name + (x.version ? ' ' + x.version : '')).join(', ')) : 'None installed in the backup'}</small></span></label>`
                 + (third.length ? `<div class="rs-warn">⚠️ Not Pushraker's, downloaded from their own addresses at your own risk: ${esc(third.join(', '))}</div>` : '')
-                + (ups.length ? `<div class="rs-warn">⚠️ Uploaded, so not in the backup (upload again): ${esc(ups.join(', '))}</div>` : '');
+                + (ups.length ? `<div class="rs-warn">⚠️ Uploaded by user, not backed up: ${esc(ups.join(', '))}</div>` : '');
         }
         h += '</div>';
         if (rd.printers.length) h += '<div class="rs-sub">Printers</div>';
@@ -7175,8 +7185,12 @@
                 `<select class="nt-input" data-mi="${i}" aria-label="Restore onto"><option value="-">Don't restore</option>` +
                 here.map(x => `<option value="${esc(x.id)}"${x.id === t ? ' selected' : ''}>Onto ${esc(full(x))}</option>`).join('') +
                 // Standalone: the printer added again, at its address
-                (BK_SA && p.address && p.connector !== 'bambu' ? '<option value="+">Create new printer</option>' : '') +
-                `</select><p class="bk-red" data-mw="${i}"></p>` +
+                // (a Bambu Lab one: its access code asked for, below; a
+                // backup never holds it)
+                (BK_SA && p.address && (p.connector !== 'bambu' || p.serial) ? '<option value="+">Create new printer</option>' : '') +
+                `</select>` +
+                (p.connector === 'bambu' ? `<div class="bk-code" data-mc="${i}" hidden><label>Access code <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${esc(p.name)}: access code"></label><small>On the printer's screen, under its network settings. It isn't in a backup.</small></div>` : '') +
+                `<p class="bk-red" data-mw="${i}"></p>` +
                 `<div class="rs-list bk-parts">${p.parts.map(k => `<label><input type="checkbox" data-mp="${i}" data-part="${esc(k)}" checked> <span><b>${esc(bkPart(k))}</b></span></label>`).join('')}</div></div>`;
         }).join('');
         el('bk-map').innerHTML = h;
@@ -7195,13 +7209,19 @@
         if (!bkIn) return;
         const { rd, here } = bkIn;
         const on = id => !!(el(id) && el(id).checked);
-        let any = ['bk-dest', 'bk-own', 'bk-addr', 'bk-ts', 'bk-plug'].some(on);
+        let any = ['bk-dest', 'bk-own', 'bk-addr', 'bk-ts', 'bk-plug'].some(on), noCode = false;
         // (advertising goes with Tailscale)
         if (el('bk-ts-adv')) { el('bk-ts-adv').disabled = !on('bk-ts'); el('bk-ts-adv').closest('label').classList.toggle('rs-off', !on('bk-ts')); if (!on('bk-ts')) el('bk-ts-adv').checked = false; }
         document.querySelectorAll('#bk-map [data-mi]').forEach(sel => {
             const i = +sel.dataset.mi, p = rd.printers[i], make = sel.value === '+';
             const t = make ? { id: '+', name: p.name, model: p.model } : here.find(x => x.id === sel.value);
             const warn = document.querySelector(`#bk-map [data-mw="${i}"]`);
+            // A Bambu Lab printer to add: its access code, before Restore works
+            const code = document.querySelector(`#bk-map [data-mc="${i}"]`);
+            if (code) {
+                code.hidden = !make;
+                if (make && !/^\S{4,16}$/.test(code.querySelector('input').value.trim())) noCode = true;
+            }
             document.querySelectorAll(`#bk-map [data-mp="${i}"]`).forEach(b => {
                 b.disabled = !t;
                 b.closest('label').classList.toggle('rs-off', !t);
@@ -7217,9 +7237,14 @@
         const all = document.querySelector('#bk-map [data-all]');
         if (all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
         if (bkLeft > 0 && bkTimer === null) bkTimer = setTimeout(() => { bkTimer = null; bkLeft--; bkMapShow(); }, 1000);
-        el('bk-yes').disabled = bkLeft > 0 || !any;
+        el('bk-yes').disabled = bkLeft > 0 || !any || noCode;
         el('bk-yes').textContent = bkLeft > 0 ? `Restore (${bkLeft})` : 'Restore';
+        document.querySelectorAll('#bk-map [data-code]').forEach(inp => {
+            const shown = !inp.closest('.bk-code').hidden;
+            inp.classList.toggle('nt-live-bad', shown && !/^\S{4,16}$/.test(inp.value.trim()));
+        });
     }
+    el('bk-map').addEventListener('input', e => { if (e.target.dataset && 'code' in e.target.dataset) bkMapShow(); });
     el('bk-map').addEventListener('change', e => {
         if (e.target.type === 'checkbox' && 'all' in e.target.dataset)
             document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv)').forEach(b => { b.checked = e.target.checked; });
@@ -7260,7 +7285,10 @@
                 let name = p.name;
                 for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${p.name} ${n}`;
                 try {
-                    const made = await bkAddPrinter({ name, address: p.address, harness: p.harness || '' });
+                    const codeIn = document.querySelector(`#bk-map [data-code="${sel.dataset.mi}"]`);
+                    const made = await bkAddPrinter(p.connector === 'bambu'
+                        ? { kind: 'bambu', name, address: p.address, serial: p.serial, access_code: codeIn ? codeIn.value.trim() : '', harness: p.harness || '' }
+                        : { name, address: p.address, harness: p.harness || '' });
                     t = { id: made.id, name: made.name || name, model: p.model };
                     here.push(t);
                     lines.push(`✓ ${t.name}: added at ${p.address}`);
@@ -7321,7 +7349,7 @@
         const said = r => (r && r.error) || '';
         for (const x of pl.plugins || []) {
             const cur = now.list.find(y => y.id === x.id);
-            if (x.uploaded) { lines.push(`⚠️ ${x.name}: uploaded, so not in the backup. Upload it again.`); continue; }
+            if (x.uploaded) { lines.push(`⚠️ ${x.name}: uploaded by user, not backed up`); continue; }
             let err = '';
             if (x.third_party) {
                 if (!(cur && cur.installed)) err = said(await bkPlugPost({ action: 'repo', url: x.source }));
@@ -7347,9 +7375,11 @@
                 if (said(r)) lines.push(`⚠️ ${x.name}: ${said(r)}`);
             }
             lines.push(`✓ ${x.name}${x.version ? ' ' + x.version : ''}: installed`);
+            // Its place on each printer's screen isn't in a backup
+            if (x.id === 'helixscreen') lines.push('HelixScreen: the plugin is back. Put it on each printer\'s screen again from its Settings (Plugins and harnesses).');
         }
         for (const x of pl.harnesses || []) {
-            if (x.custom) { lines.push(`⚠️ ${x.name}: someone else's version, not in the backup. Add it again.`); continue; }
+            if (x.custom) { lines.push(`⚠️ ${x.name}: uploaded by user, not backed up`); continue; }
             const cur = now.harnesses.find(y => y.id === x.id);
             // A harness comes with its printer: only its version is restored
             if (cur && x.version && cur.version !== x.version && !cur.custom) {
