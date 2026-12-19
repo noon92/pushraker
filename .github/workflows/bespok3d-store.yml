@@ -99,7 +99,9 @@ jobs:
           cp install/bespok3d/doc/README.md "assets/pushraker-bespok3d-$v-README.md"
           cp install/bespok3d/doc/CHANGELOG.md "assets/pushraker-bespok3d-$v-CHANGELOG.md"
           gh release upload "$TAG" assets/* --clobber
+      # A pre-release: signed and attached above, never sent to the store
       - name: Write the listing
+        if: ${{ !(contains(inputs.tag, 'a') || contains(inputs.tag, 'b') || contains(inputs.tag, 'rc')) }}
         run: |
           python3 - <<'EOF'
           import json, os
@@ -126,6 +128,7 @@ jobs:
       # Bespok3d's own Action: checks the index assembles with the listing,
       # then opens the pull request from the contributor's fork, against main
       - uses: Bespok3d/main-index/.github/actions/register-atoms@71e15dda7b7d9b535fe2ace3d9d28dafaed76a33
+        if: ${{ !(contains(inputs.tag, 'a') || contains(inputs.tag, 'b') || contains(inputs.tag, 'rc')) }}
         with:
           submission: pull-request
           contributor-token: ${{ secrets.CONTRIBUTOR_TOKEN }}
