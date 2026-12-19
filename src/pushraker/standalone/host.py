@@ -115,6 +115,10 @@ NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+/?)?$")
 LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal")
 LOGIN_TRIES = 5            # wrong passwords in a row before logins slow
 LOGIN_SLOW_MAX = 5.0       # the longest a login is held back, seconds
+# Repeated wrong passwords notification: this many within this long, then
+# not again for as long (or until a right password)
+LOGIN_NOTIFY = 5
+LOGIN_NOTIFY_WINDOW = 600.
 HOOK_KEYLESS_BODY = 64 * 1024  # a webhook body read before its key is known
 LOGIN_QUEUE_MAX = 30.0     # logins already waiting this long: refuse more
 
@@ -349,6 +353,8 @@ class Host:
         # wrong one, until a right password clears the count.
         self._wrong = 0
         self._login_turn = 0.0
+        self._wrong_times: List[float] = []
+        self._wrong_told = 0.0
         # The web server, so the port can move while running (run() sets
         # them; tests leave them None)
         self.runner: Any = None
@@ -945,17 +951,48 @@ class Host:
         if wait:
             await asyncio.sleep(wait)
         if not await self.check_password(str(form.get("password") or "")):
+            self.wrong_password(request.remote or "")
             await asyncio.sleep(1)
             return web.Response(text=LOGIN_HTML.replace(
                 "<!--err-->", "<p class=err>Wrong password.</p>"),
                 content_type="text/html", status=401)
         self._wrong = 0
         self._login_turn = 0.0
+        self._wrong_times.clear()
+        self._wrong_told = 0.0
         resp = web.HTTPFound(nxt)
         exp = int(time.time()) + SESSION_DAYS * 86400
         resp.set_cookie(COOKIE, self._token(exp), max_age=SESSION_DAYS
                         * 86400, httponly=True, samesite="Lax")
         raise resp
+
+    def wrong_password(self, source: str) -> None:
+        """A wrong password: LOGIN_NOTIFY of them within
+        LOGIN_NOTIFY_WINDOW send Repeated wrong passwords, once for the
+        window (a right password starts the count again)."""
+        now = time.monotonic()
+        self._wrong_times = [t for t in self._wrong_times
+                             if now - t < LOGIN_NOTIFY_WINDOW] + [now]
+        if len(self._wrong_times) < LOGIN_NOTIFY or (
+                self._wrong_told
+                and now - self._wrong_told < LOGIN_NOTIFY_WINDOW):
+            return
+        self._wrong_told = now
+        asyncio.ensure_future(self._tell_wrong(
+            len(self._wrong_times), source))
+
+    async def _tell_wrong(self, count: int, source: str) -> None:
+        # A system notification: by the first printer (by name) that has
+        # it on, as Pushraker updates
+        try:
+            for p in sorted(self.printers.values(),
+                            key=lambda x: x.display_name().lower()):
+                comp = getattr(p, "component", None)
+                if comp is not None and await comp.pushraker_login(
+                        count, int(LOGIN_NOTIFY_WINDOW // 60), source):
+                    return
+        except Exception as e:
+            log.info("[pushraker] repeated wrong passwords: %s", e)
 
     def login_wait(self) -> Optional[float]:
         """How long this login waits before its password is looked at:

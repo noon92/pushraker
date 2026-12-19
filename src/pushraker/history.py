@@ -92,7 +92,7 @@ def set_keep_all(n: int, mb: Optional[int] = None) -> int:
 
 # The system notifications (Pushraker's errors and its updates): no
 # printer's, though one sends and keeps them (settings.UNIVERSAL_ROWS)
-SYSTEM_ROWS = ("pushraker_error", "pushraker_update")
+SYSTEM_ROWS = ("pushraker_error", "pushraker_update", "pushraker_login")
 
 
 def is_system(entry: Dict[str, Any]) -> bool:

@@ -1102,6 +1102,12 @@ async def run_tests():
                                   allow_redirects=False)
             check("a wrong password: refused", r.status == 401)
             host._wrong = 0
+            told = []
+
+            async def tell(count, source):
+                told.append((count, source))
+            host._tell_wrong = tell
+            host._wrong_times.clear()
             slow_max, hostmod.LOGIN_SLOW_MAX = hostmod.LOGIN_SLOW_MAX, 0.05
             t0 = time.monotonic()
             rs = await asyncio.gather(*(client.post(
@@ -1113,6 +1119,9 @@ async def run_tests():
                   "out, and past the first few each waits its turn",
                   codes == [401] * 20 and took >= 1 + 15 * 0.05 - 0.01
                   and host._wrong == 20, (codes, took, host._wrong))
+            check("...and Repeated wrong passwords is sent once, at the "
+                  "fifth", len(told) == 1 and told[0][0] == 5
+                  and told[0][1], told)
             hostmod.LOGIN_SLOW_MAX = slow_max
             host._login_turn = 0.0
             check("...the wait grows with each wrong one, to its limit",
@@ -1137,7 +1146,15 @@ async def run_tests():
             check("the right one: logged in, never sent off-site",
                   r.status == 302 and r.headers["Location"] == "/")
             check("...and the wrong ones before it are forgotten",
-                  host._wrong == 0 and host.login_wait() == 0.0)
+                  host._wrong == 0 and host.login_wait() == 0.0
+                  and not host._wrong_times and not host._wrong_told)
+            for _ in range(5):
+                host.wrong_password("10.0.0.9")
+            await asyncio.sleep(0)
+            check("...so five more are told of again",
+                  len(told) == 2 and told[1] == (5, "10.0.0.9"), told)
+            host._wrong_times.clear()
+            host._wrong_told = 0.0
             r = await client.get("/api/printers")
             check("...then the API answers", r.status == 200)
             with open(os.path.join(data, hostmod.CONFIG)) as f:

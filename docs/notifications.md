@@ -253,7 +253,7 @@ DragonBreath, or Snapmaker's own chamber wait.
 
 ## Pushraker
 
-Pushraker errors and Pushraker updates are set in **Pushraker › General**,
+Pushraker errors, Pushraker updates and Repeated wrong passwords are set in **Pushraker › General**,
 once for every printer. Incoming (external) notifications is in each
 printer's Stock notifications.
 
@@ -261,6 +261,7 @@ printer's Stock notifications.
 |---|---|---|
 | ⚠️ Pushraker errors | Pushraker's own errors: a destination that fails, a wrong password or token, a template that won't render, a harness or plugin that can't be downloaded, and any other error it logs | None |
 | ⬆️ Pushraker updates | A new Pushraker is out (checked once a day) | None |
+| 🔒 Repeated wrong passwords | 5 wrong passwords for Pushraker's web UI within 10 minutes, at most once in 10 minutes (standalone only). Its text can't be changed | None |
 | 📣 Incoming (external) notifications | From G-code, macros or another program | Camera |
 
 **Pushraker errors**
