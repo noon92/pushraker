@@ -781,6 +781,7 @@
     .ab-mb input { width: 5.2ch; padding-left: 6px; padding-right: 6px; box-sizing: content-box; text-align: right; -moz-appearance: textfield; }
     .ab-mb input::-webkit-outer-spin-button, .ab-mb input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     .ab-mb span, .ab-mb label { white-space: nowrap; }
+    .ab-mb.off { opacity: .45; }
     .hi-vt { font-size: 16px; font-weight: 600; padding: 12px 14px 6px; overflow-wrap: anywhere; }
     .hi-ty { color: var(--muted); }
     .hi-vb { font-size: 14px; padding: 10px 14px 12px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
@@ -1150,11 +1151,11 @@
             </div>
             <div class="nt-field">
                 <label for="nt-email-from">From</label>
-                <input class="nt-input" id="nt-email-from" type="email" name="email" placeholder="printer@example.com" autocomplete="email" spellcheck="false">
+                <input class="nt-input" id="nt-email-from" type="email" name="email" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="printer@example.com" autocomplete="email" spellcheck="false">
             </div>
             <div class="nt-field">
                 <label for="nt-email-to">To</label>
-                <input class="nt-input" id="nt-email-to" type="email" multiple name="email" placeholder="you@example.com" autocomplete="email" spellcheck="false">
+                <input class="nt-input" id="nt-email-to" type="email" multiple name="email" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="you@example.com" autocomplete="email" spellcheck="false">
                 <div class="nt-hint">Up to 5 addresses, separated by commas.</div>
             </div>
         </div>
@@ -4157,10 +4158,15 @@
                     setTo(key, e.target.checked ? ids.concat(live[0].id) : ids);
                 };
             } else if (live.length) {
-                td.innerHTML = '<span class="st-dd"><button type="button" class="st-btn">Destinations ▾</button></span>';
+                td.innerHTML = `<span class="st-dd"><button type="button" class="st-btn"><span class="st-lab">${stLabel(key)}</span> ▾</button></span>`;
                 td.querySelector('.st-btn').onclick = e => { e.stopPropagation(); stMenu(td.firstChild, key); };
             } else td.innerHTML = '';
         });
+    }
+    // What a notification's destinations button says: All, None, or 2 of 3
+    function stLabel(key) {
+        const live = liveDests().map(d => d.id), n = toOf(key).filter(x => live.includes(x)).length;
+        return !n ? 'None' : n === live.length ? 'All' : `${n} of ${live.length}`;
     }
     let stOpen = null;
     function stClose() { if (stOpen) { stOpen.remove(); stOpen = null; } }
@@ -4177,6 +4183,8 @@
             l.firstChild.onchange = e => {
                 const ids = toOf(key).filter(x => x !== d.id);
                 setTo(key, e.target.checked ? liveDests().map(x => x.id).filter(x => ids.includes(x) || x === d.id) : ids);
+                const lab = anchor.querySelector('.st-lab');
+                if (lab) lab.textContent = stLabel(key);
             };
             m.append(l);
         });
@@ -4266,7 +4274,7 @@
         inp.value = pg.chan[d.id] || '';
         inp.spellcheck = false;
         inp.autocomplete = 'off';
-        if (d.type === 'email') { inp.type = 'email'; inp.multiple = true; inp.name = 'email'; inp.autocomplete = 'email'; }
+        if (d.type === 'email') { inp.type = 'email'; inp.multiple = true; inp.name = 'email'; inp.autocomplete = 'email'; ['data-1p-ignore', 'data-bwignore'].forEach(a => inp.setAttribute(a, '')); inp.setAttribute('data-lpignore', 'true'); inp.setAttribute('data-form-type', 'other'); }
         // (whose it is, for a missing one to be outlined: chanBad)
         inp.dataset.chanDest = d.id;
         inp.dataset.chanOf = pg.sys ? '*system' : (pg.name || '');
@@ -4623,6 +4631,8 @@
         if (appUi) addr = '<div class="bt-fixed">Opens the app</div>';
         else if (bridgeCam) addr = `<a class="bt-fixed" href="https://github.com/noon92/pushraker/blob/main/docs/printers/bambu-lab.md#camera-bridge" target="_blank" rel="noopener">Pushraker camera bridge</a>${btMeta.bridge && !btMeta.bridge_url ? '<div class="bt-fixed bt-warn">Needs Pushraker\'s address (Pushraker › General)</div>' : ''}`;
         else if (eff === 'ui' || eff === 'camera') addr = `<div class="bt-pre">${esc(remoteRoot())}…</div><input class="nt-input" id="${id}-path" placeholder="${eff === 'camera' ? 'The printer has no camera' : '/'}" aria-label="Rest of the address" value="${esc(b.path || '')}" spellcheck="false" autocomplete="off">`;
+        // Spoolman at a local address: said, as under Remote access IP or hostname
+        else if ((eff === 'spoolman' || (b.kind === 'auto' && slot === 2 && !btMeta.mmu_ui && btMeta.spoolman)) && btMeta.spoolman_link && isLanOnly(btMeta.spoolman_link)) addr = '<div class="nt-public">This is a local address: the button works only on the printer\'s network.</div>';
         return `<div class="bt-ctl">
             <select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b.kind, slot)}</select>
             ${addr}
@@ -6065,7 +6075,7 @@
         dbgMbSaved = (r || {}).mb || 150;
         el('ab-debug').checked = dbgSaved;
         el('ab-debug-mb').value = dbgMbSaved;
-        el('ab-debug-mb').disabled = !dbgSaved;
+        el('ab-debug-mb').disabled = !dbgSaved; el('ab-debug-mb').closest('.ab-mb').classList.toggle('off', !dbgSaved);
         const free = (r || {}).free_mb;
         el('ab-debug-free').textContent = free >= 0 ? `(${free >= 1024 ? (free / 1024).toFixed(1) + ' GB' : free + ' MB'} free on disk)` : '';
     }
@@ -6074,7 +6084,7 @@
     })();
     el('ab-debug-mb').addEventListener('input', () => markDirty());
     // The size is for debug logging: greyed while that is off
-    el('ab-debug').addEventListener('change', () => { el('ab-debug-mb').disabled = !el('ab-debug').checked; });
+    el('ab-debug').addEventListener('change', () => { const off = !el('ab-debug').checked; el('ab-debug-mb').disabled = off; el('ab-debug-mb').closest('.ab-mb').classList.toggle('off', off); });
     // Standalone: one notice for the whole install (its own, not each printer's)
     const agreeSa = body => fetch('/api/agree', body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' } : { credentials: 'same-origin' }).then(r => r.json());
     if (!window.PUSHRAKER_EMBED) agreeGate(() => window.PUSHRAKER_PRINTER ? agreeSa() : api('/server/pushraker/agree'), () => window.PUSHRAKER_PRINTER ? agreeSa(true) : api('/server/pushraker/agree', 'POST', {}));
@@ -6489,7 +6499,7 @@
     // Backup & Reset (under Pushraker): every printer's settings, by part,
     // and the destinations. Backup: the saved settings in a file (no
     // tokens, passwords or webhook URLs), downloaded or sent. Restore and
-    // Reset happen at once, after a 5-second countdown
+    // Reset happen at once, after a countdown
     const bkMenu = el('bk-menu');
     let bkHow = '', bkIn = null;
     const bkSay = t => { el('bk-status').textContent = t; };
@@ -7213,7 +7223,7 @@
         if (hasAddr) h += `<label><input type="checkbox" id="bk-addr"${own.address.address === addrHere ? ' checked' : ' data-apart'}> <span><b>Address and port</b><small>${esc(own.address.address || 'none')}, port ${esc(String(own.address.port || ''))}</small></span></label>`;
         if (hasTs) h += `<label><input type="checkbox" id="bk-ts" checked> <span><b>Tailscale</b><small>Site number ${esc(String(own.tailscale.site))}${(own.tailscale.printers || []).length ? '; ' + esc(own.tailscale.printers.join(', ')) : ''}</small></span></label>`
             + '<label class="rs-in"><input type="checkbox" id="bk-ts-adv"> <span><b>Advertise the routes</b><small>Changes the routes this computer advertises to your tailnet</small></span></label>';
-        if (hasDest) h += `<label><input type="checkbox" id="bk-dest" checked> <span><b>Destinations (${rd.destinations.length})</b><small>Replaces every destination. Tokens and passwords stay the ones here</small></span></label>`;
+        if (hasDest) h += `<label><input type="checkbox" id="bk-dest" checked> <span><b>Destinations (${rd.destinations.length})</b><small>Added, or overwritten when one here has the same name (its token or password stays). Others here are left as they are</small></span></label>`;
         if (pl) {
             const all = (pl.plugins || []).concat((pl.harnesses || []).filter(x => x.held));
             const ups = (pl.plugins || []).filter(x => x.uploaded).map(x => x.name).concat((pl.harnesses || []).filter(x => x.custom).map(x => x.name));
@@ -8084,7 +8094,7 @@
         for (const k of Object.keys(ctxs)) delete ctxs[k];
         for (const k of Object.keys(others)) delete others[k];
         if (window.PushrakerHome) window.PushrakerHome.discard();
-        if (dbgSaved !== null) { el('ab-debug').checked = dbgSaved; el('ab-debug-mb').value = dbgMbSaved; el('ab-debug-mb').disabled = !dbgSaved; }
+        if (dbgSaved !== null) { el('ab-debug').checked = dbgSaved; el('ab-debug-mb').value = dbgMbSaved; el('ab-debug-mb').disabled = !dbgSaved; el('ab-debug-mb').closest('.ab-mb').classList.toggle('off', !dbgSaved); }
         if (upAutoSaved !== null) el('up-auto').checked = upAutoSaved;
         if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); if (hkMbSaved) el('hk-mb').value = String(hkMbSaved); hiOffNote(); el('hk-warn').style.display = 'none'; }
         if (pfSaved !== null) el('pf-harness').value = pfSaved;

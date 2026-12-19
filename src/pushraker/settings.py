@@ -644,7 +644,7 @@ def _defaults(name: str) -> Dict[str, Any]:
         "reconnect_minutes": 10,  # min unreachable (row: reconnected)
         # Seconds before a confirmation's red button works (Reset, Remove,
         # Restore, Discard changes...); 0: no countdown. Only in the file
-        "countdown": 4,
+        "countdown": 3,
         # layers before a pause in the file (row: upcoming_pause)
         "upcoming_pause_layers": 3,
         "report_interval": 30,  # minutes of print time between status reports
@@ -3106,29 +3106,40 @@ def dest_map(theirs: Any, here: List[Dict[str, Any]],
 
 def restore_destinations(theirs: Any, here: List[Dict[str, Any]]
                          ) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
-    """A backup's destinations to save here, and {its id: the id here}:
-    one that matches a destination here (dest_map) takes its id, so the
-    token or password stored for it stays; another gets an id nothing
-    here has."""
+    """The destinations to save here after a restore, and {a backup
+    destination's id: its id here}. A backup's destination that matches
+    one here (dest_map: kind and name) overwrites it and takes its id, so
+    the token or password stored for it stays; another is added with an
+    id nothing here has. A destination here that the backup doesn't have
+    stays as it is: a restore adds and overwrites, it never deletes."""
     if not isinstance(theirs, list):
         raise ConfigError("The backup is damaged")
     ids = dest_map(theirs, here)
     used = set(ids.values()) | {h["id"] for h in here}
-    out: List[Dict[str, Any]] = []
+    new: Dict[str, Dict[str, Any]] = {}
+    added: List[Dict[str, Any]] = []
     for d in theirs:
         if not isinstance(d, dict):
             continue
         old = str(d.get("id") or "")
-        if old not in ids:
-            new, n = old, 1
-            while not RX_DEST_ID.fullmatch(new) or new in used:
-                new, n = f"r{n}", n + 1
-            ids[old] = new
-            used.add(new)
-        out.append(dict({k: v for k, v in d.items()
-                         if k not in SECRET_FIELDS + SECRET_SCOPES},
-                        id=ids[old]))
-    return out, ids
+        match = old in ids
+        if not match:
+            nid, n = old, 1
+            while not RX_DEST_ID.fullmatch(nid) or nid in used:
+                nid, n = f"r{n}", n + 1
+            ids[old] = nid
+            used.add(nid)
+        item = dict({k: v for k, v in d.items()
+                     if k not in SECRET_FIELDS + SECRET_SCOPES},
+                    id=ids[old])
+        if match:
+            new[ids[old]] = item
+        else:
+            added.append(item)
+    kept = [new.get(h["id"]) or {k: v for k, v in h.items()
+                                 if k not in SECRET_FIELDS + SECRET_SCOPES}
+            for h in here]
+    return kept + added, ids
 
 
 def remap_destinations(settings: Dict[str, Any],
@@ -4234,6 +4245,8 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
                  for r in ROWS],
         "email_presets": EMAIL_PRESETS,
         "spoolman": bool(env.spoolman_url),
+        # Where the Spoolman button opens (the page warns of a local one)
+        "spoolman_link": spoolman_link(s, env),
         "preprint": env.preprint,
         "progress_marks": list(PROGRESS_MARKS),
         "time_methods": env.time_methods,

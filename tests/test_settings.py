@@ -1047,8 +1047,8 @@ def run_routing_tests():
     # The countdown (only in the file for now): 0 is none, kept within
     # 0 to 60, and a request may set it
     cs = st.defaults("U1")
-    check("countdown: 4 by default, written to the file",
-          cs["countdown"] == 4 and "countdown: 4\n" in st.section_lines(cs))
+    check("countdown: 3 by default, written to the file",
+          cs["countdown"] == 3 and "countdown: 3\n" in st.section_lines(cs))
     try:
         st.validate({"countdown": 61}, cs, ENV)
         refused = False
@@ -1331,8 +1331,26 @@ def run_review2_tests():
                             "name": "family BOT"}], here) == {"d7": "d1"})
     new, ids = st.restore_destinations(
         [{"id": "d1", "type": "telegram", "name": "Work bot"}], here)
-    check("restore_destinations: ...and it comes as a new destination",
-          ids["d1"] != "d1" and new[0]["id"] == ids["d1"], (new, ids))
+    check("restore_destinations: ...and it comes as a new destination, "
+          "the one here kept",
+          ids["d1"] != "d1" and [d["name"] for d in new]
+          == ["Family bot", "Work bot"] and new[1]["id"] == ids["d1"],
+          (new, ids))
+    # A restore adds and overwrites destinations, it never deletes
+    here2 = [{"id": "d1", "type": "email", "name": "Email",
+              "email_host": "h"},
+             {"id": "d2", "type": "ntfy", "name": "ntfy"}]
+    new, ids = st.restore_destinations(
+        [{"id": "d1", "type": "email", "name": "Email 2",
+          "email_host": "x"},
+         {"id": "d5", "type": "ntfy", "name": "NTFY",
+          "server": "https://n.example"}], here2)
+    check("restore_destinations: one here the backup doesn't have stays; "
+          "the same name is overwritten in place; a new one is added",
+          [(d["id"], d["name"]) for d in new]
+          == [("d1", "Email"), ("d2", "NTFY"), (ids["d1"], "Email 2")]
+          and ids["d5"] == "d2" and ids["d1"] not in ("d1", "d2")
+          and new[1].get("server") == "https://n.example", (new, ids))
     # A notification this printer doesn't have uses no destination
     import copy
     base = st.validate(dict(enabled=True, provider="ntfy",

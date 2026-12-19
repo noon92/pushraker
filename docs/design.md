@@ -139,7 +139,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   up; otherwise one stretch for each printer, in name order from the
   top: green, some notification of it goes there; amber, none does.
 - **Which notifications go where** (decided 13 Dec): each notification
-  has its own destinations (a **Destinations ▾** drop-down of checkboxes;
+  has its own destinations (a drop-down of checkboxes whose button says
+  **All ▾**, **None ▾** or **2 of 3 ▾**;
   with one destination, a checkbox headed by its name). A printer's
   General › Destinations and a destination's Printers are the same table
   from both ends: **All / 5 of 18 / None ▾** (Add to all, Remove from all;
@@ -214,8 +215,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   - a modal (never the browser's `confirm()`/`alert()`/"Leave site?"
     prompt for anything inside Pushraker),
   - ⚠️ in the title,
-  - a red button that only works after a **4-second countdown**
-    ("Remove (5)"), and a green **Keep editing**/**Keep** button that has
+  - a red button that only works after a **3-second countdown**
+    ("Remove (3)"), and a green **Keep editing**/**Keep** button that has
     the focus.
 - Exception: **Replace macros** is a plain dialog, green Replace macros,
   grey Keep, no countdown.

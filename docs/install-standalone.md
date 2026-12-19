@@ -70,7 +70,7 @@ setting is used: no restart.
 
 ```ini
 [pushraker]
-countdown: 4          # seconds before a confirmation's red button works (Reset, Remove, Restore); 0: none
+countdown: 3          # seconds before a confirmation's red button works (Reset, Remove, Restore); 0: none
 allowed_hosts: pushraker.example.com   # names besides the local ones that may open Pushraker (a reverse proxy's), comma-separated
 ```
 

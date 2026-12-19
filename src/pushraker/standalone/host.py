@@ -87,7 +87,7 @@ HAND_CONF_TEXT = """\
 [pushraker]
 # Seconds before a confirmation's red button works (Reset, Remove,
 # Restore, Discard changes); 0: no countdown
-countdown: 4
+countdown: 3
 # Names besides the local ones that may open Pushraker (a reverse
 # proxy's), comma-separated
 allowed_hosts:
@@ -394,12 +394,12 @@ class Host:
         """Seconds before a confirmation's red button works (Reset,
         Remove, Restore, Discard changes...): pushraker.conf's countdown
         (an older standalone.json's "countdown" too), 0 to 60; 0: no
-        countdown. The default 4."""
-        v = self.hand().get("countdown") or self.conf.get("countdown", 4)
+        countdown. The default 3."""
+        v = self.hand().get("countdown") or self.conf.get("countdown", 3)
         try:
             n = int(v)
         except (TypeError, ValueError):
-            return 5
+            return 3
         return min(max(n, 0), 60)
 
     def allowed_hosts(self) -> List[str]:
