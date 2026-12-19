@@ -4117,6 +4117,8 @@
     function setTo(key, ids) {
         if (String(key).startsWith('c:')) { const c = customById(Number(String(key).slice(2))); if (c) c.to = ids; }
         else if (state.rows[key]) state.rows[key].to = ids;
+        // Its button says how many, wherever the change came from
+        document.querySelectorAll('td[data-st]').forEach(td => { const lab = td.dataset.st === String(key) && td.querySelector('.st-lab'); if (lab) lab.textContent = stLabel(key); });
         updateRowDimming();
         markDirty();
     }
@@ -5344,6 +5346,8 @@
         dests.push(d);
         // A new destination gets the system notifications from the start
         UNIVERSAL_ROWS.forEach(r => { if (state.rows[r] && rowTr(r) && !toOf(r).includes(d.id)) setTo(r, toOf(r).concat(d.id)); });
+        // (one more destination: every button's count is out of date)
+        stRefresh();
         curId = d.id;
         loadDest(d);
         showTab('dest');
@@ -5399,7 +5403,7 @@
             loadDest(d);
         }
         renderDestNav();
-        updateRowDimming();
+        stRefresh();
         markDirty();
     };
     el('ds-undo').onclick = () => {
@@ -5408,7 +5412,7 @@
         d._removed = false;
         loadDest(d);
         renderDestNav();
-        updateRowDimming();
+        stRefresh();
         markDirty();
     };
     el('ds-test').onclick = () => test(curId);
