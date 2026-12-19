@@ -90,6 +90,12 @@ def main():
     check("a checkout of the repository",
           su.method(src, {}, none) == "source")
 
+    check("newer: a beta is newer than the last release, older than its "
+          "own release and the next beta",
+          su.newer("0.5.0b1", "0.4.8") and su.newer("0.5.0", "0.5.0b1")
+          and su.newer("0.5.0b2", "0.5.0b1")
+          and not su.newer("0.4.8", "0.5.0b1")
+          and not su.newer("0.5.0b1", "0.5.0"))
     check("newer", su.newer("0.5.1", "0.5.0")
           and su.newer("0.5.0", "0.4.4.1")
           and not su.newer("0.5.0", "0.5.0")
