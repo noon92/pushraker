@@ -3456,10 +3456,17 @@ async def test_file_mode():
         await uni(WebRequest("POST", {"rows": {"pushraker_error": row}}))
         was = c.settings["rows"]["pushraker_error"]["priority"]
         await uni(WebRequest("POST", {"reset": True}))
-        check("Pushraker's own notifications reset: as a new install",
-              was == "min" and c.settings["rows"]["pushraker_error"]
-              == fresh["rows"]["pushraker_error"],
-              c.settings["rows"]["pushraker_error"])
+        everywhere = [d["id"] for d in c.settings["destinations"]]
+        got = c.settings["rows"]["pushraker_error"]
+        check("Pushraker's own notifications reset: as new, on, to every "
+              "destination, with this printer's topics and recipients",
+              was == "min" and got["enabled"]
+              and got["priority"]
+              == fresh["rows"]["pushraker_error"]["priority"]
+              and got["to"] == everywhere
+              and all(c.settings["system_channels"].get(k) == v
+                      for k, v in c.settings["dest_channels"].items() if v),
+              (got, c.settings.get("system_channels")))
         edited = dict(c.settings, templates={"complete": {
             "contents": "My own words {{ job.file }}"}})
         await c._save(edited)
