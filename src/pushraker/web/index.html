@@ -7430,6 +7430,8 @@
             if (x.uploaded) { if (ours) lines.push(`⚠️ ${x.name}: uploaded by user, not backed up`); continue; }
             if (x.third_party ? !third : !ours) continue;
             let err = '', held = false;
+            // Here already, at this version: said so (nothing is installed)
+            const was = !!(cur && cur.installed);
             if (x.third_party) {
                 if (!(cur && cur.installed)) err = said(await bkPlugPost({ action: 'repo', url: x.source }));
             } else {
@@ -7454,9 +7456,9 @@
                 const r = await bkPlugPost({ action: 'printers', id: x.id, install: onIds, uninstall: offIds });
                 if (said(r)) lines.push(`⚠️ ${x.name}: ${said(r)}`);
             }
-            lines.push(`✓ ${x.name}${x.version ? ' ' + x.version : ''}: installed` + (held ? ' (the backup\'s version, not the newest: it stays on it, with no update notices, until you choose another under its Settings)' : ''));
+            lines.push(`✓ ${x.name}${x.version ? ' ' + x.version : ''}: ${was && !held ? 'already installed' : 'installed'}` + (held ? ' (the backup\'s version, not the newest: it stays on it, with no update notices, until you choose another under its Settings)' : ''));
             // Its place on each printer's screen isn't in a backup
-            if (x.id === 'helixscreen') lines.push('HelixScreen: the plugin is back. Put it on each printer\'s screen again from its Settings (Plugins and harnesses).');
+            if (x.id === 'helixscreen' && !was) lines.push('HelixScreen: the plugin is back. Put it on each printer\'s screen again from its Settings (Plugins and harnesses).');
         }
         for (const x of ours ? pl.harnesses || [] : []) {
             if (x.custom) { lines.push(`⚠️ ${x.name}: uploaded by user, not backed up`); continue; }
