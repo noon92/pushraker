@@ -1422,7 +1422,9 @@ function renderPlugins() {
                 pair.append(u);
             }
             // Remove is in Settings; a removal waiting shows its Undo here
-            pair.append(...(w ? [b] : [dot, g]));
+            // (no dot for a plugin that has no way to say whether it's
+            // active on a printer)
+            pair.append(...(w ? [b] : (x.matchable || x.id === 'helixscreen' ? [dot, g] : [g])));
             row.append(pair);
             list.append(row);
             continue;

@@ -1101,13 +1101,18 @@ async def run_tests():
             r = await client.post("/login", data={"password": "wrong"},
                                   allow_redirects=False)
             check("a wrong password: refused", r.status == 401)
-            host._wrong = 0
+            host._logins.clear()
             told = []
+            comp0 = sorted(host.printers.values(), key=lambda x: x.display_name().lower())[0].component
+            real_err = comp0._pushraker_error
 
-            async def tell(count, source):
-                told.append((count, source))
-            host._tell_wrong = tell
+            def tell(what, cause, dest=None, key=None):
+                told.append((what, cause))
+            comp0._pushraker_error = tell
+            comp0.rows.setdefault("pushraker_error", ("none", None))
             host._wrong_times.clear()
+            host._wrong_told = 0.0
+            me = "127.0.0.1"
             slow_max, hostmod.LOGIN_SLOW_MAX = hostmod.LOGIN_SLOW_MAX, 0.05
             t0 = time.monotonic()
             rs = await asyncio.gather(*(client.post(
@@ -1115,29 +1120,34 @@ async def run_tests():
                 allow_redirects=False) for i in range(20)))
             took = time.monotonic() - t0
             codes = sorted(x.status for x in rs)
-            check("wrong passwords sent all at once: nobody is locked "
-                  "out, and past the first few each waits its turn",
-                  codes == [401] * 20 and took >= 1 + 15 * 0.05 - 0.01
-                  and host._wrong == 20, (codes, took, host._wrong))
-            check("...and Repeated wrong passwords is sent once, at the "
-                  "fifth", len(told) == 1 and told[0][0] == 5
-                  and told[0][1], told)
+            check("wrong passwords sent all at once from one address: "
+                  "none refused, and past the first few each waits its "
+                  "turn", codes == [401] * 20
+                  and took >= 1 + 15 * 0.05 - 0.01
+                  and host._logins[me][0] == 20, (codes, took))
+            check("...and one Pushraker error, at the fourth within 3 "
+                  "minutes, with how many in the past hour",
+                  len(told) == 1 and told[0][1].startswith("4 in the past "
+                                                           "hour"), told)
             hostmod.LOGIN_SLOW_MAX = slow_max
-            host._login_turn = 0.0
+            check("...another address isn't slowed by them",
+                  host.login_wait("10.1.1.1") == 0.0)
+            host._logins[me][1] = 0.0
             check("...the wait grows with each wrong one, to its limit",
-                  abs(host.login_wait() - hostmod.LOGIN_SLOW_MAX) < 1e-6)
-            host._wrong, host._login_turn = hostmod.LOGIN_TRIES, 0.0
-            first = host.login_wait()
-            host._login_turn = 0.0
+                  abs(host.login_wait(me) - hostmod.LOGIN_SLOW_MAX) < 1e-6)
+            host._logins[me] = [hostmod.LOGIN_TRIES, 0.0, 0.0]
+            first = host.login_wait(me)
+            host._logins[me][1] = 0.0
             check("...and never shrinks by waiting: only a right "
                   "password clears it", abs(first - 1.0) < 1e-6
-                  and abs(host.login_wait() - 1.0) < 1e-6, first)
-            host._login_turn = time.monotonic() + 100
+                  and abs(host.login_wait(me) - 1.0) < 1e-6, first)
+            host._logins[me][1] = time.monotonic() + 100
             r = await client.post("/login", data={"password": "hunter2"},
                                   allow_redirects=False)
-            check("more logins waiting than half a minute's worth: told "
-                  "to wait", r.status == 429)
-            host._wrong, host._login_turn = hostmod.LOGIN_TRIES + 3, 0.0
+            check("more of its logins waiting than half a minute's worth: "
+                  "told how long to wait", r.status == 429
+                  and "try again in" in await r.text())
+            host._logins[me] = [hostmod.LOGIN_TRIES + 3, 0.0, 0.0]
             hostmod.LOGIN_SLOW_MAX = 0.05
             r = await client.post("/login?next=/%5Cevil.example",
                                   data={"password": "hunter2"},
@@ -1145,14 +1155,37 @@ async def run_tests():
             hostmod.LOGIN_SLOW_MAX = slow_max
             check("the right one: logged in, never sent off-site",
                   r.status == 302 and r.headers["Location"] == "/")
-            check("...and the wrong ones before it are forgotten",
-                  host._wrong == 0 and host.login_wait() == 0.0
-                  and not host._wrong_times and not host._wrong_told)
-            for _ in range(5):
+            check("...and that address's wrong ones are forgotten",
+                  me not in host._logins and host.login_wait(me) == 0.0)
+            host._logins.clear()
+            was_max, hostmod.LOGIN_ADDRESSES = hostmod.LOGIN_ADDRESSES, 3
+            for i in range(5):
+                host.login_wait(f"10.9.9.{i}")
+            check("...no more addresses remembered than the limit, the "
+                  "oldest going first", sorted(host._logins)
+                  == ["10.9.9.2", "10.9.9.3", "10.9.9.4"],
+                  sorted(host._logins))
+            hostmod.LOGIN_ADDRESSES = was_max
+            host._logins.clear()
+            host._wrong_times.clear()
+            host._wrong_told = 0.0
+            told.clear()
+            for i in range(4):
+                host.wrong_password(f"10.0.0.{i}")
+            check("...four addresses with one wrong password each, within "
+                  "3 minutes: the error too (every address's together)",
+                  len(told) == 1 and "the last from 10.0.0.3" in told[0][1],
+                  told)
+            for i in range(4):
                 host.wrong_password("10.0.0.9")
-            await asyncio.sleep(0)
-            check("...so five more are told of again",
-                  len(told) == 2 and told[1] == (5, "10.0.0.9"), told)
+            check("...not again within 20 minutes (3 an hour at most)",
+                  len(told) == 1, told)
+            host._wrong_told -= hostmod.LOGIN_ALERT_GAP
+            host.wrong_password("10.0.0.9")
+            check("...then again, counting the past hour's",
+                  len(told) == 2 and told[1][1].startswith("9 in the past "
+                                                           "hour"), told)
+            comp0._pushraker_error = real_err
             host._wrong_times.clear()
             host._wrong_told = 0.0
             r = await client.get("/api/printers")

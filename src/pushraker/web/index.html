@@ -1263,7 +1263,7 @@
         <div class="nt-public" id="hk-warn" style="display:none"></div>
         <div class="hi-off" id="hi-off" style="display:none">Pushraker's log still records when each notification was sent and to where, not what it said.</div>
         <div id="nt-pnotes">
-        <div class="nt-section" style="margin-top:24px">System notifications <button type="button" class="nt-i pr-info" data-info="Pushraker's own notifications: its errors, its updates and repeated wrong passwords (standalone only). The same for every printer." aria-label="About">?</button></div>
+        <div class="nt-section" style="margin-top:24px">System notifications <button type="button" class="nt-i pr-info" data-info="Pushraker's own notifications: its errors and its updates. The same for every printer." aria-label="About">?</button></div>
         <div class="nt-table-wrap nt-pwrap">
             <table class="nt-table">
                 <thead>
@@ -2136,7 +2136,7 @@
         return `${label ? ` <span class="nt-dim">${esc(label)}:</span>` : ''}<button type="button" class="btn btn-secondary ${mini ? 'nt-mini' : 'nt-data-btn'}" data-tpl="${key}">Edit${mark}</button>`;
     }
     // The stock rows: Stock notifications' table and Pushraker › General's
-    const UNIVERSAL_ROWS = ['pushraker_error', 'pushraker_update', 'pushraker_login'];
+    const UNIVERSAL_ROWS = ['pushraker_error', 'pushraker_update'];
     const SA = Array.isArray(window.PUSHRAKER_PRINTERS);
     // Pushraker › General's Pushraker notifications, as the page has them
     function uniPayload() {
@@ -2765,11 +2765,17 @@
                 const dot = document.createElement('span');
                 const lit = on => { dot.className = 'px-dot' + (on ? ' on' : ''); dot.title = on ? 'Installed on this printer' : 'Not installed on this printer'; dot.setAttribute('aria-label', dot.title); };
                 dot.setAttribute('role', 'img');
+                // A plugin that has no way to say whether it's active here
+                // gets no dot
                 if (x.id === 'helixscreen') {
                     lit(false);
                     api('/server/pushraker/screen').then(st => lit(!!(st && st.added))).catch(() => { /* stays red */ });
-                } else lit(!(x.matchable && !x.needed));
-                pair.append(dot, g);
+                    pair.append(dot);
+                } else if (x.matchable) {
+                    lit(!!x.needed);
+                    pair.append(dot);
+                }
+                pair.append(g);
                 row.append(pair);
             } else row.append(btn);
             list.append(row);
@@ -3756,7 +3762,7 @@
     // pushraker's own notifications (settings.LOCKED_ROWS): their text
     // (title and message) can't be changed; priority, the limit and the
     // rest can
-    const LOCKED_ROWS = ['pushraker_error', 'pushraker_login'];
+    const LOCKED_ROWS = ['pushraker_error'];
     const isLocked = key => LOCKED_ROWS.includes(key);
     const inLockedText = t => !!(t && t.closest && t.closest('.cm-editor, textarea, #pr-t-title'));
     el('pr-data').addEventListener('keydown', e => {
