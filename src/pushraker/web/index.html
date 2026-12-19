@@ -773,7 +773,8 @@
     .hi-view { background: #fff; color: #222; margin: 12px 16px; border-radius: 6px; overflow: hidden; }
     .hi-view.dark { background: var(--item); color: var(--text); }
     .ab-mb { margin: 6px 0 0 26px; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-    .ab-mb input { width: 80px; }
+    .ab-mb input { width: 5.2ch; padding-left: 6px; padding-right: 6px; box-sizing: content-box; text-align: right; -moz-appearance: textfield; }
+    .ab-mb input::-webkit-outer-spin-button, .ab-mb input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     .ab-mb span, .ab-mb label { white-space: nowrap; }
     .hi-vt { font-size: 16px; font-weight: 600; padding: 12px 14px 6px; overflow-wrap: anywhere; }
     .hi-ty { color: var(--muted); }
@@ -5985,7 +5986,7 @@
         el('ab-debug').checked = dbgSaved;
         el('ab-debug-mb').value = dbgMbSaved;
         const free = (r || {}).free_mb;
-        el('ab-debug-free').textContent = free >= 0 ? `${free >= 1024 ? (free / 1024).toFixed(1) + ' GB' : free + ' MB'} free on disk` : '';
+        el('ab-debug-free').textContent = free >= 0 ? `(${free >= 1024 ? (free / 1024).toFixed(1) + ' GB' : free + ' MB'} free on disk)` : '';
     }
     (async () => {
         try { dbgShow(await api('/server/pushraker/logging')); } catch (e) { /* older: the box does nothing */ }
