@@ -10,7 +10,8 @@ printer: Moonraker's logs folder, so it's in every diagnostics download):
 - Standard: info and up, two files of 5 MB at most (pushraker.log and
   pushraker.log.1). On a printer pushraker's lines go to moonraker.log as
   always, and pushraker.log is only written in debug.
-- Debug: everything, two files of 10 MB at most, and a **recording**:
+- Debug: everything, two files of debug_mb together at most (the page's
+  Maximum log size), and a **recording**:
   every change of every printer object, console line and event, as the
   printer reports it (the porting guide's §3.3), so a diagnostics download
   shows what happened, field by field. Fast-changing values are kept at
@@ -33,8 +34,12 @@ from typing import Any, Callable, Dict, List, Optional
 
 NAME = "pushraker.log"
 STANDARD_BYTES = 5 * 1024 * 1024
-DEBUG_BYTES = 10 * 1024 * 1024
 BACKUPS = 1
+# Debug logging on: the log's maximum size (its two files together), in
+# MB, as the page sets it
+DEBUG_MB = 150
+MB_MIN, MB_MAX = 10, 5000
+debug_mb = DEBUG_MB
 
 # The recording's lines: their own logger, never Moonraker's log
 recording_log = logging.getLogger("pushraker.recording")
@@ -84,14 +89,67 @@ def load(path: str) -> None:
     if state_file:
         return
     state_file = path
+    global debug_mb
+    try:
+        with open(path + "_mb", encoding="utf-8") as f:
+            debug_mb = min(max(int(f.read().strip()), MB_MIN), MB_MAX)
+    except (OSError, ValueError):
+        pass
     if os.path.isfile(path):
         set_debug(True)
+
+
+def free_mb() -> int:
+    """Free space where the log is kept, in MB (-1: unknown)."""
+    import shutil
+    where = os.path.dirname(handler.baseFilename) if handler is not None \
+        else os.path.dirname(state_file)
+    # (a folder not made yet: the one it will be made in)
+    where = os.path.abspath(where or ".")
+    while not os.path.isdir(where) and os.path.dirname(where) != where:
+        where = os.path.dirname(where)
+    try:
+        return int(shutil.disk_usage(where).free // (1024 * 1024))
+    except (OSError, ValueError):
+        return -1
+
+
+def set_mb(mb: Any) -> None:
+    """The debug log's maximum size, kept and applied at once. Raises
+    ValueError for one that isn't a whole number of MB in range."""
+    global debug_mb
+    try:
+        mb = int(str(mb).strip())
+    except (TypeError, ValueError):
+        raise ValueError("Maximum log size: a whole number of MB")
+    if not MB_MIN <= mb <= MB_MAX:
+        raise ValueError(f"Maximum log size: {MB_MIN} to {MB_MAX} MB")
+    debug_mb = mb
+    if state_file:
+        try:
+            os.makedirs(os.path.dirname(state_file), exist_ok=True)
+            with open(state_file + "_mb", "w", encoding="utf-8") as f:
+                f.write(str(mb))
+        except OSError:
+            pass
+    _apply()
+
+
+def _debug_bytes() -> int:
+    """Each of the two files' size with debug logging on: half the
+    maximum, and never more than half the free space together (a full
+    disk stops the printer's own software)."""
+    mb = debug_mb
+    free = free_mb()
+    if free >= 0:
+        mb = max(MB_MIN, min(mb, free // 2))
+    return mb * 1024 * 1024 // (BACKUPS + 1)
 
 
 def _apply() -> None:
     if handler is not None:
         handler.setLevel(logging.DEBUG if debug else logging.INFO)
-        handler.maxBytes = DEBUG_BYTES if debug else STANDARD_BYTES
+        handler.maxBytes = _debug_bytes() if debug else STANDARD_BYTES
     recording_log.setLevel(logging.DEBUG if debug else logging.WARNING)
     root = logging.getLogger()
     if handler is not None and handler in root.handlers and debug and \
@@ -154,8 +212,8 @@ SLOW_FIELDS = ("print_duration", "total_duration", "filament_used",
 SLOW_EVERY = 30.
 FLOAT_EVERY = 2.
 # A value that is itself a group of readings (a sensor's {temp, age}): it
-# changes with every report, so one every few seconds
-GROUP_EVERY = 3.
+# changes with every report, so one every half minute
+GROUP_EVERY = 30.
 WHOLE_EVERY = 600.
 SKIP_EVENTS = ("notify_proc_stat_update",)
 

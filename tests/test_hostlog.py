@@ -111,14 +111,34 @@ def run_hostlog_tests():
               text.count('"remote_temp"') == 1
               and text.count('"current_layer"') == 4, text[-900:])
 
-        # Debug: two files of 10 MB; back to standard with the file over
+        # The maximum size: 150 MB by default (two files of half), set
+        # by the page, kept, and never over half the free space
+        check("debug log: 150 MB by default, half in each file",
+              debuglog.debug_mb == 150 and debuglog._debug_bytes()
+              <= 75 * 1024 * 1024, debuglog._debug_bytes())
+        debuglog.set_mb("40")
+        try:
+            debuglog.set_mb("3")
+            small = False
+        except ValueError:
+            small = True
+        _free, debuglog.free_mb = debuglog.free_mb, lambda: 30
+        tight = debuglog._debug_bytes()
+        debuglog.free_mb = _free
+        check("...set to 40: 20 MB a file, applied at once; 3 refused; "
+              "with 30 MB free, half of that",
+              debuglog.debug_mb == 40 and small
+              and debuglog.handler.maxBytes == 20 * 1024 * 1024
+              and tight == 15 * 1024 * 1024 // 2,
+              (debuglog.debug_mb, debuglog.handler.maxBytes, tight))
+        # Debug: back to standard with the file over
         # 5 MB: rotated at once, then 5 MB a file
         big = "x" * 1000
         for _ in range(8 * 1024):
             logging.info(big)
         for h in root.handlers:
             h.flush()
-        check("debug logging: one file past 5 MB (10 MB a file)",
+        check("debug logging: one file past 5 MB (20 MB a file here)",
               os.path.getsize(log) > 5 * 1024 * 1024
               and not os.path.isfile(log + ".1"),
               os.path.getsize(log))
@@ -132,7 +152,8 @@ def run_hostlog_tests():
             logging.info(big)
         for h in root.handlers:
             h.flush()
-        names = sorted(os.listdir(d))
+        # (debug_log_mb: the kept maximum size, beside the data here)
+        names = sorted(n for n in os.listdir(d) if n != "debug_log_mb")
         check("rotation: pushraker.log and pushraker.log.1 only",
               names == ["pushraker.log", "pushraker.log.1"], names)
         check("rotation: each at most 5 MB",

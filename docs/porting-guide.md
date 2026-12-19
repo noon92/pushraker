@@ -233,8 +233,8 @@ in [Adding support for your printer](adding-support.md)
 power cut, a cancel, a drying cycle), then downloads the diagnostics.
 
 While debug logging is on, Pushraker subscribes to **every** printer
-object and writes a **recording** into `pushraker.log` (two files of
-10 MB): on a printer in Moonraker's logs folder (`logs/` in the
+object and writes a **recording** into `pushraker.log` (two files, up to
+the Maximum log size together, 150 MB by default): on a printer in Moonraker's logs folder (`logs/` in the
 diagnostics), standalone in `standalone-logs/`. Each recording line is
 
 ```

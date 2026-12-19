@@ -772,6 +772,9 @@
     .hi-as button.on { background: var(--accent); color: #000; }
     .hi-view { background: #fff; color: #222; margin: 12px 16px; border-radius: 6px; overflow: hidden; }
     .hi-view.dark { background: var(--item); color: var(--text); }
+    .ab-mb { margin: 6px 0 0 26px; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+    .ab-mb input { width: 80px; }
+    .ab-mb span, .ab-mb label { white-space: nowrap; }
     .hi-vt { font-size: 16px; font-weight: 600; padding: 12px 14px 6px; overflow-wrap: anywhere; }
     .hi-ty { color: var(--muted); }
     .hi-vb { font-size: 14px; padding: 10px 14px 12px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
@@ -1279,7 +1282,8 @@
         <div class="nt-section" style="margin-top:24px">No warranty</div>
         <p class="ab-p">Pushraker is free software, provided as is. Pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren't responsible for damage to your printer or anything else, including failed prints or notifications that don't arrive. <b>Don't rely on it for safety.</b></p>
         <div class="nt-section" style="margin-top:24px">Logging</div>
-        <label class="ab-chk"><input type="checkbox" id="ab-debug"> Debug logging <button type="button" class="nt-i pr-info" data-info="Records everything your printer reports, for adding support for your printer. The log files get bigger (2 of 10 MB). Turn debug logging off when you're done." data-guide="adding-support" aria-label="About">?</button></label>
+        <label class="ab-chk"><input type="checkbox" id="ab-debug"> Debug logging <button type="button" class="nt-i pr-info" data-info="Records everything your printer reports. Maximum size goes from 10 MB to the one set here. Turn off when you're done." data-guide="adding-support" aria-label="About">?</button></label>
+        <div class="ab-mb"><label for="ab-debug-mb">Maximum log size:</label> <input class="nt-input" id="ab-debug-mb" type="number" min="10" max="5000" step="1" inputmode="numeric"><span>MB</span><span class="nt-dim" id="ab-debug-free"></span></div>
         <div class="nt-section" style="margin-top:24px">Diagnostics<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">Guide</a></div>
         <p class="ab-p">Download printer diagnostics and logs.</p>
         <ul class="ab-list">
@@ -5972,13 +5976,21 @@
     // Debug logging (pushraker.debuglog): applied with Save & Apply, like
     // every other setting (dbgSaved: as it is now; null until read)
     var dbgSaved = null;
-    function dbgChanged() { return dbgSaved !== null && el('ab-debug').checked !== dbgSaved; }
+    var dbgMbSaved = null;
+    function dbgChanged() { return dbgSaved !== null && (el('ab-debug').checked !== dbgSaved || String(el('ab-debug-mb').value).trim() !== String(dbgMbSaved)); }
+    // What the server says: on or off, the maximum size, the free space
+    function dbgShow(r) {
+        dbgSaved = !!(r || {}).debug;
+        dbgMbSaved = (r || {}).mb || 150;
+        el('ab-debug').checked = dbgSaved;
+        el('ab-debug-mb').value = dbgMbSaved;
+        const free = (r || {}).free_mb;
+        el('ab-debug-free').textContent = free >= 0 ? `${free >= 1024 ? (free / 1024).toFixed(1) + ' GB' : free + ' MB'} free on disk` : '';
+    }
     (async () => {
-        try {
-            dbgSaved = !!((await api('/server/pushraker/logging')) || {}).debug;
-            el('ab-debug').checked = dbgSaved;
-        } catch (e) { /* older: the box does nothing */ }
+        try { dbgShow(await api('/server/pushraker/logging')); } catch (e) { /* older: the box does nothing */ }
     })();
+    el('ab-debug-mb').addEventListener('input', () => markDirty());
     // Standalone: one notice for the whole install (its own, not each printer's)
     const agreeSa = body => fetch('/api/agree', body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' } : { credentials: 'same-origin' }).then(r => r.json());
     if (!window.PUSHRAKER_EMBED) agreeGate(() => window.PUSHRAKER_PRINTER ? agreeSa() : api('/server/pushraker/agree'), () => window.PUSHRAKER_PRINTER ? agreeSa(true) : api('/server/pushraker/agree', 'POST', {}));
@@ -6248,9 +6260,8 @@
         }
         if (dbg) {
             try {
-                dbgSaved = !!((await api('/server/pushraker/logging', 'POST', { debug: el('ab-debug').checked })) || {}).debug;
-                el('ab-debug').checked = dbgSaved;
-                lines.push(`Debug logging ${dbgSaved ? 'on' : 'off'}.`);
+                dbgShow(await api('/server/pushraker/logging', 'POST', { debug: el('ab-debug').checked, mb: String(el('ab-debug-mb').value).trim() }));
+                lines.push(`Debug logging ${dbgSaved ? 'on' : 'off'}, at most ${dbgMbSaved} MB.`);
             } catch (e) { ok = false; lines.push(`!! Debug logging: ${e.message}`); }
         }
         showConsole(lines);
@@ -7611,7 +7622,7 @@
         for (const k of Object.keys(ctxs)) delete ctxs[k];
         for (const k of Object.keys(others)) delete others[k];
         if (window.PushrakerHome) window.PushrakerHome.discard();
-        if (dbgSaved !== null) el('ab-debug').checked = dbgSaved;
+        if (dbgSaved !== null) { el('ab-debug').checked = dbgSaved; el('ab-debug-mb').value = dbgMbSaved; }
         if (upAutoSaved !== null) el('up-auto').checked = upAutoSaved;
         if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); if (hkMbSaved) el('hk-mb').value = String(hkMbSaved); hiOffNote(); el('hk-warn').style.display = 'none'; }
         if (pfSaved !== null) el('pf-harness').value = pfSaved;
