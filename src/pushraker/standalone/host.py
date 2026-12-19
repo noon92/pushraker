@@ -1954,9 +1954,11 @@ class Host:
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():
                         raise RuntimeError(f"Not installed: {ext_id}")
+                    shown = str((reg.manifest(ext_id) or {}).get("name")
+                                or ext_id)
                     await loop.run_in_executor(lowprio.POOL, reg.remove,
                                                ext_id)
-                    done = f"Removed {ext_id}"
+                    done = f"Removed {shown}"
                 elif action == "check":
                     ups = await loop.run_in_executor(
                         lowprio.POOL, reg.check_updates)

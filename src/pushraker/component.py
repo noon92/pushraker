@@ -5778,8 +5778,11 @@ class PushNotifications:
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():
                         raise RuntimeError(f"Not installed: {ext_id}")
+                    # (named as the page names it, before it's gone)
+                    shown = str((reg.manifest(ext_id) or {}).get("name")
+                                or ext_id)
                     await low(reg.remove, ext_id)
-                    log.append(f"Removed {ext_id}")
+                    log.append(f"Removed {shown}")
                 elif action == "repo":
                     got = await low(reg.install_repo,
                                     str(args.get("url") or ""), None,
