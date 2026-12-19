@@ -2709,7 +2709,10 @@ def usable(s: Dict[str, Any], env: Optional[Env] = None
         if not pb["message"]:
             return out, fixes, ""
         field = pb["field"]
+        # Only a plain setting (a number, yes/no, text): a list or a
+        # section is never replaced, so a save can't wipe it
         if not field or pb["dest"] or field not in base \
+                or not isinstance(base[field], (int, float, str, bool)) \
                 or any(f["field"] == field for f in fixes):
             return out, fixes, pb["message"]
         was = out.get(field)
