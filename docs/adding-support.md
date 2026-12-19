@@ -42,8 +42,12 @@ Use caution when sharing.
 
 ## Next steps
 
-- **Send us the diagnostics file:** open a
-  [printer support issue](https://github.com/noon92/pushraker/issues/new?template=printer-support.yml)
-  and attach it. Issues are public.
-- **Or create the harness yourself** (with or without AI help): the
-  [porting guide](porting-guide.md).
+**Send us the diagnostics file:** open a
+[printer support issue](https://github.com/noon92/pushraker/issues/new?template=printer-support.yml)
+and attach it. Issues are public.
+
+### Rather not share your diagnostics?
+
+Understandable. Add support for your printer yourself, on your own or
+with an AI assistant: the **[porting guide](porting-guide.md)** walks
+you, or the AI, through it.
