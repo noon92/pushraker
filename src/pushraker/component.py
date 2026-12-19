@@ -2720,6 +2720,13 @@ class PushNotifications:
                 return {"notes": notes}
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
+        except (TypeError, AttributeError, KeyError, ValueError):
+            if how not in ("read", "map", "apply"):
+                raise
+            # A file with the wrong shape inside: refused, not a crash
+            logging.exception("pushraker: backup not readable")
+            raise self.server.error(
+                "This file can't be read as a Pushraker backup", 400)
         if how == "restore":
             return await self._restore_view(args.get("backup"))
         if how == "inspect":
@@ -3423,6 +3430,23 @@ class PushNotifications:
                 notes.append("The backup has no destinations: each "
                              "notification goes where it went here.")
             elif ids is not None:
+                # A destination of the backup's with no match here: said
+                # (its notifications would go nowhere, silently)
+                used = {x for r in list((src.get("rows") or {}).values())
+                        + list(src.get("custom") or [])
+                        if isinstance(r, dict)
+                        and isinstance(r.get("to"), list)
+                        for x in r["to"] if isinstance(x, str)}
+                lost = sorted(used - set(ids))
+                if lost and {"stock", "custom"} & set(parts):
+                    names = {str(d.get("id")): str(d.get("name") or "")
+                             for d in (known if isinstance(known, list)
+                                       else []) if isinstance(d, dict)}
+                    notes.append(
+                        "No destination here matches "
+                        + ", ".join(names.get(x) or x for x in lost)
+                        + ": the notifications that went there are "
+                        "sent nowhere until you choose a destination.")
                 cfgmod.remap_destinations(src, ids)
                 # A destination here that the backup doesn't know (added
                 # since): its topic or recipient here stays
@@ -3441,6 +3465,16 @@ class PushNotifications:
                     data[k] = dict({t: None for t in (
                         self.settings or {}).get("templates") or {}},
                         **(src.get(k) or {}))
+            if "general" not in parts and ids is not None \
+                    and printer.get("assignments") is not False:
+                # The notifications without General: a destination they
+                # now go to that has no topic or recipients here takes
+                # the backup's (it couldn't be saved without one)
+                for key in cfgmod.ASSIGNMENT_KEYS:
+                    for k, v in (src.get(key) or {}).items() \
+                            if isinstance(src.get(key), dict) else []:
+                        if v and not (data.get(key) or {}).get(k):
+                            data[key] = dict(data.get(key) or {}, **{k: v})
             here = self.printer.model(self._hostname)
             theirs = str(printer.get("model") or "")
             data = self._restore_clean(data, bool(

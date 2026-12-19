@@ -1297,6 +1297,32 @@ def run_progress_values_tests():
           == {25: 25, 50: 50, 75: 75})
 
 
+def run_review2_tests():
+    here = {"destinations": [{"id": "d1"}, {"id": "d2"}], "rows": {},
+            "custom": [{"name": "A", "to": ["d2"], "enabled": True}]}
+    src = {"rows": {}, "custom": [
+        {"name": "A", "to": ["x"], "enabled": True},
+        {"name": "New on", "enabled": True},
+        {"name": "New off", "enabled": False, "to": []}]}
+    st.keep_assignments(src, here)
+    check("keep_assignments: a custom notification here keeps its "
+          "destinations; a new one that is on goes everywhere, one that "
+          "is off nowhere",
+          [c.get("to") for c in src["custom"]]
+          == [["d2"], ["d1", "d2"], []], src["custom"])
+    fresh = st.defaults("P", set())
+    s = dict(fresh, name="X", dest_channels={"d1": "t"},
+             system_channels={"d1": "s"})
+    out, _, keys = st.reset(dict(s), fresh, ["general"])
+    check("reset General: the name goes back, each destination's topic "
+          "or recipients for this printer stay (with the destinations)",
+          out["name"] == "P" and out["dest_channels"] == {"d1": "t"}
+          and out["system_channels"] == {"d1": "s"}, out["dest_channels"])
+    out, _, keys = st.reset(dict(s), fresh, ["all"])
+    check("reset Everything: they go too", out["dest_channels"] == {},
+          out["dest_channels"])
+
+
 def run_button_tests():
     print("Buttons/links")
     env = st.Env(cameras=ENV.cameras,
@@ -1479,6 +1505,7 @@ if __name__ == "__main__":
     run_destination_tests()
     run_hidden_rows_tests()
     run_installer_tests()
+    run_review2_tests()
     run_button_tests()
     run_remote_access_tests()
     run_progress_values_tests()

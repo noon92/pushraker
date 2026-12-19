@@ -6586,6 +6586,7 @@
             // Without the destinations, nothing about them: not where the
             // System notifications go, nor their topics and recipients
             Object.values(own.system.rows || {}).forEach(r => { if (r) { delete r.to; delete r.email; } });
+            Object.values(own.system.templates || {}).forEach(t => { if (t && typeof t === 'object') delete t.topic; });
             delete own.system.channels;
             own.system.assignments = false;
         }
@@ -7481,6 +7482,8 @@
                 r.enabled = (r.to || []).length > 0;
             });
             if (keep) sys.channels = here.channels || {};
+            // (and a System notification's own topic: the one here)
+            if (keep) Object.entries(sys.templates || {}).forEach(([k, t]) => { const mine = (here.templates || {})[k]; if (t && typeof t === 'object' && mine && mine.topic) t.topic = mine.topic; });
             else if (sys.channels) sys.channels = Object.fromEntries(Object.entries(sys.channels).filter(([k]) => ids[k]).map(([k, v]) => [ids[k], v]));
             return api('/server/pushraker/universal', 'POST', sys);
         });
