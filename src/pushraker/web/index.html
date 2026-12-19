@@ -140,7 +140,11 @@
     .px-tag.err { background: var(--error); color: #fff; }
     .px-row .btn { flex: 0 0 auto; }
     .px-act { flex: 0 0 auto; text-align: center; }
-    .px-pair { flex: 0 0 auto; display: flex; gap: 6px; }
+    .px-pair { flex: 0 0 auto; display: flex; gap: 6px; align-items: center; }
+    /* An installed plugin: green when it's installed on a printer, red
+       when on none */
+    .px-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: var(--error); margin-right: 2px; }
+    .px-dot.on { background: var(--success); }
     .px-gear { padding-left: 10px; padding-right: 10px; }
     .px-gear-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid #3a3a3a; }
     .px-gear-btns { display: flex; gap: 6px; }
@@ -2730,7 +2734,16 @@
                     u.onclick = () => { queue({ kind: 'plugin', action: 'update', id: x.id, name: x.name }); pxRender(pxLast); };
                     pair.append(u);
                 }
-                pair.append(g);
+                // Green: on this printer (its hardware or software is
+                // seen); red: installed in Pushraker only
+                const dot = document.createElement('span');
+                const lit = on => { dot.className = 'px-dot' + (on ? ' on' : ''); dot.title = on ? 'Installed on this printer' : 'Not installed on this printer'; dot.setAttribute('aria-label', dot.title); };
+                dot.setAttribute('role', 'img');
+                if (x.id === 'helixscreen') {
+                    lit(false);
+                    api('/server/pushraker/screen').then(st => lit(!!(st && st.added))).catch(() => { /* stays red */ });
+                } else lit(!(x.matchable && !x.needed));
+                pair.append(dot, g);
                 row.append(pair);
             } else row.append(btn);
             list.append(row);
