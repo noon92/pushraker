@@ -1489,6 +1489,27 @@ async def test_universal_rows():
                   and a.settings["name"] == "Alpha2"
                   and b.settings["rows"]["pushraker_error"]["priority"]
                   == "max", a.settings["rows"]["pushraker_error"])
+            # A destination one printer's save added: another printer's
+            # older copy isn't written back over it when Pushraker's own
+            # notifications are saved
+            cur = json.loads(json.dumps(a.settings["destinations"]))
+            await a._ep_config(Request("POST", {"destinations": cur + [
+                {"id": "d9", "type": "ntfy", "name": "Newer", "enabled": True,
+                 "server": "https://ntfy.example.com"}]}))
+            names = lambda: [d["name"] for d in a.store.shared.load()]
+            had = "Newer" in names() and "Newer" not in [
+                d["name"] for d in b.settings["destinations"]]
+            await a._ep_universal(Request("POST", {
+                "rows": {"pushraker_error": {"enabled": False,
+                                             "priority": "high",
+                                             "email": False, "to": []}},
+                "templates": {}}))
+            check("Pushraker's notifications saved: the other printer "
+                  "doesn't write its older destinations back",
+                  had and "Newer" in names()
+                  and "Newer" in [d["name"]
+                                  for d in b.settings["destinations"]],
+                  (had, names()))
         finally:
             await client.close()
     await ma.close()
