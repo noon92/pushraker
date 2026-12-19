@@ -1035,6 +1035,36 @@ def run_usable_tests():
           out == ok and not fixes and "template is wrong" in left, left)
 
 
+def run_new_system_row_tests():
+    """A system notification a newer Pushraker brings goes to every
+    destination of an install that has none stored for it."""
+    print("a new system notification")
+    import tempfile
+    nd = st.new_destination
+    s = dict(fresh(), enabled=True, destinations=[
+        dict(nd("ntfy", "push"), id="d1", name="ntfy", server="https://n.example"),
+        dict(nd("email", "email"), id="d2", name="Mail")])
+    for r in s["rows"].values():
+        r["to"] = ["d1"]
+    with tempfile.TemporaryDirectory() as d:
+        store = st.Store(os.path.join(d, "pushraker.conf"),
+                         os.path.join(d, "pushraker.secrets"))
+        store.save(s)
+        with open(store.settings_path) as f:
+            text = f.read()
+        with open(store.settings_path, "w") as f:
+            f.write("".join(ln for ln in text.splitlines(True)
+                            if not ln.startswith("pushraker_login")))
+        got = store.load()
+    check("not in the file yet: to every destination, email too",
+          sorted(st.row_to(got, got["rows"]["pushraker_login"],
+                           "pushraker_login")) == ["d1", "d2"],
+          st.row_to(got, got["rows"]["pushraker_login"], "pushraker_login"))
+    check("...one the file has keeps its own",
+          st.row_to(got, got["rows"]["pushraker_error"],
+                    "pushraker_error") == ["d1"])
+
+
 def run_routing_tests():
     """Each notification's own destinations, each printer's channel, and
     settings from before (push on, email on)."""
@@ -1595,6 +1625,7 @@ if __name__ == "__main__":
     run_odd_file_tests()
     run_locked_rows_tests()
     run_usable_tests()
+    run_new_system_row_tests()
     run_routing_tests()
     run_backup_model_tests()
     run_restore_notes_tests()

@@ -1187,6 +1187,11 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
                 for t in TEMPLATES:
                     if t[1] == rid:
                         s["templates"].setdefault(t[0], {})["image"] = "none"
+    for rid in UNIVERSAL_ROWS:
+        # A system notification this file doesn't have yet (one a newer
+        # Pushraker brought): to every destination, email accounts too
+        if not sec.get(rid) and s["rows"][rid]["enabled"]:
+            s["rows"][rid]["email"] = True
     # Notification data (before templates) isn't carried over: its tokens
     # aren't Jinja; templates replace it
     for key in TEMPLATE_KEYS:
