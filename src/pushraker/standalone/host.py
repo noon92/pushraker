@@ -2460,6 +2460,11 @@ class Host:
                         # The harness chosen when added ("": detected)
                         "harness": x.conf.get("harness") or "",
                         "connector": x.conf.get("connector") or CONNECTOR,
+                        # A Bambu Lab printer's serial number (a backup
+                        # holds it; never its access code)
+                        "serial": str(x.conf.get("username") or "")
+                        if (x.conf.get("connector") or CONNECTOR) == "bambu"
+                        else "",
                         # Not connected: the harness it will run with,
                         # and why it isn't connected (the General tab)
                         "connected": x.client.connected.is_set(),
