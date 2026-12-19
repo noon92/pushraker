@@ -61,11 +61,7 @@ def test_versions_agree():
     assert pin == ["pushraker==" + version]
     assert data["sw_version"] == "pushraker " + version
     pyproject = read(REPO, "pyproject.toml")
-    # A beta (0.5.0b1) isn't on PyPI, where this plugin installs
-    # Pushraker from: the plugin stays on the last release until the
-    # final one
-    if not re.search(r'\nversion = "[0-9.]+(a|b|rc)\d+"', pyproject):
-        assert '\nversion = "%s"' % version in pyproject
+    assert '\nversion = "%s"' % version in pyproject
     assert "## " + version in read(PLUGIN, "doc", "CHANGELOG.md")
 
 

@@ -2132,7 +2132,7 @@ class PushNotifications:
         own = (self.settings or {}).get("history_enabled", True) is not False
         self.history.own = own
         if not own:
-            await self.eventloop.run_in_thread(self.history.clear, "own")
+            await lowprio.run(self.history.clear, "own")
 
     async def _mainsail_link(self) -> None:
         """Mainsail's "Push notifications" sidebar link (sidebar.py): added
@@ -5570,7 +5570,7 @@ class PushNotifications:
             return {"what": "Couldn't send 'Print started' to ntfy",
                     "cause": "connection refused", "count": 3}
         if key == "pushraker_login":
-            return {"count": 5, "minutes": 10, "source": "192.168.1.50"}
+            return {"count": 5, "minutes": 10, "address": "192.168.1.50"}
         if key == "pushraker_update":
             return {"what": "Pushraker", "version": "0.5.1",
                     "current": "0.5.0",
@@ -7747,6 +7747,10 @@ class PushNotifications:
         try:
             if at is None:
                 return
+            # Where it was at the first look, not at the hook: the status
+            # the hook found may be an update old, and PRINT_END (a long
+            # unload, say) holds the file where it is while it runs
+            prev: Optional[int] = None
             for wait in HOOK_RECHECK:
                 await asyncio.sleep(wait)
                 if job != self._job_number or not self._job_done_sent:
@@ -7754,13 +7758,15 @@ class PushNotifications:
                 now = reading()
                 if now is None:
                     return
-                if now - at < HOOK_READ_ON:
+                if prev is None or now - prev < HOOK_READ_ON:
+                    prev = now
                     continue
-                # Twice, so the last comment lines of a file being read
-                # as it ends aren't taken for a print going on
+                # ...and still moving a moment later, so the last comment
+                # lines of a file being read as it ends aren't taken for
+                # a print going on
                 await asyncio.sleep(HOOK_RECHECK[0] / 3.)
                 again = reading()
-                if again is not None and again >= now \
+                if again is not None and again > now \
                         and job == self._job_number:
                     self._job_done_sent = False
                     logging.warning(
@@ -10899,7 +10905,7 @@ class PushNotifications:
         it went out."""
         if "pushraker_login" not in self.rows:
             return False
-        event = {"count": count, "minutes": minutes, "source": source}
+        event = {"count": count, "minutes": minutes, "address": source}
         return bool(await self._send(
             "pushraker_login", self._title("pushraker_login"),
             self._lines(

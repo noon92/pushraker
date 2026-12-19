@@ -418,7 +418,11 @@ class History:
             return ""
         rid = next((n[4:] for n in names if n.startswith("rid.")), None)
         if rid is None:
-            d = self.read(ident) or {}
+            d = self.read(ident)
+            if d is None:
+                # Not written yet (its pictures come first): looked at
+                # again next time, never remembered as nobody's
+                return ""
             rid = str(d.get("rid") or "")
             self._mark(folder, rid)
         self._rids[ident] = rid
@@ -429,8 +433,9 @@ class History:
         read (but once for an entry from before rid files)."""
         ids = self._ids()[:max(self.keep, 0) or None]
         live = set(ids)
-        for gone in [i for i in self._rids if i not in live]:
-            del self._rids[gone]
+        # (another thread may be adding to it: a copy of its keys)
+        for gone in [i for i in list(self._rids) if i not in live]:
+            self._rids.pop(gone, None)
         return [(i, self.rid_of(i)) for i in ids]
 
     def read(self, ident: str) -> Optional[Dict[str, Any]]:
