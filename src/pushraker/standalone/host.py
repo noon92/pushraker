@@ -1293,7 +1293,9 @@ class Host:
                 # This install's own log, last: it holds how this download
                 # went (a printer offline, a failure)
                 say("pushraker's own log")
-                hostlog.write_to(z)
+                # (off the event loop: a debug log is many MB to scrub)
+                await asyncio.get_running_loop().run_in_executor(
+                    None, hostlog.write_to, z)
             stamp = time.strftime("%Y%m%d-%H%M")
             return {"name": f"pushraker-diagnostics-{stamp}.zip",
                     "data": buf.getvalue()}

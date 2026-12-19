@@ -208,7 +208,31 @@ def run_hostlog_tests():
     return _failures
 
 
+def run_held_change_tests():
+    """A change the thinning held back is written later, not lost."""
+    from pushraker import debuglog
+    was = debuglog.debug
+    debuglog.debug = True
+    try:
+        out = []
+        r = debuglog.Recorder()
+        r.write = lambda kind, data: out.append((kind, data))
+        r.status({"extruder": {"target": 150.0}})
+        r.status({"extruder": {"target": 220.0}})
+        check("a second change inside the window: held, not written yet",
+              out == [("status", {"extruder": {"target": 150.0}})], out)
+        r.last[("extruder", "target")] -= 1000
+        r.status({"fan": {"on": True}})
+        check("...and written with the next update once its time is up",
+              out[-1] == ("status", {"extruder": {"target": 220.0},
+                                     "fan": {"on": True}})
+              and not r.pending, (out[-1], r.pending))
+    finally:
+        debuglog.debug = was
+
+
 if __name__ == "__main__":
     run_hostlog_tests()
+    run_held_change_tests()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

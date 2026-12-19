@@ -261,7 +261,8 @@ ticks every part. The reset happens at once, after a 4-second countdown.
   Standalone: **Remove all printers**, with the macros Pushraker added
   to them.
 - **Printers**: each printer's General (its incoming webhooks and
-  remote access IP or hostname with it), Buttons/links, Stock
+  remote access IP or hostname with it; each destination's topic or
+  recipients for the printer stay, with the destinations), Buttons/links, Stock
   notifications, Custom notifications, and the macros Pushraker added.
   With more than one printer that's a grid: tick a cell, a printer's
   whole row, or a column for every printer.
@@ -297,7 +298,9 @@ configuration files, the last file printed, the printer's state and
 Pushraker's settings. Standalone, it also holds Pushraker's own log.
 It asks what to include: **All diagnostics**, or **Pushraker only** (its
 settings summary, its own log lines and the notification history, nothing
-else of the printer's). Standalone with several printers, one printer too.
+else of the printer's; standalone: Pushraker's own log and what is
+installed, nothing from a printer). Standalone with several printers, one
+printer too.
 **Cancel**, by the bar, stops it.
 
 **Debug logging** (Pushraker › About): records everything the printer
