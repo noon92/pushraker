@@ -1860,7 +1860,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     s["filament_change_events"] = ",".join(events)
     if not RX_NAME.fullmatch(s["name"]):
         raise ConfigError("Printer name: up to 32 letters, digits, spaces "
-                          "and . _ - ( )")
+                          "and . _ - ( )", "name")
     if not s["timezone"]:
         s["timezone"] = "browser"
     if not RX_TIMEZONE.fullmatch(s["timezone"]) or \
@@ -3140,16 +3140,65 @@ def remap_destinations(settings: Dict[str, Any],
 
 
 def backup_printer(s: Dict[str, Any], version: str, model: str,
-                   parts: Any) -> Dict[str, Any]:
-    """One printer's chosen parts for a backup file, without secrets."""
+                   parts: Any, assignments: bool = True) -> Dict[str, Any]:
+    """One printer's chosen parts for a backup file, without secrets.
+    assignments False (the destinations aren't in the file): nothing
+    about them either: not which destinations a notification goes to,
+    nor this printer's topics and recipients."""
     if not isinstance(parts, list) or any(x not in BACKUP_PARTS
                                           for x in parts):
         raise ConfigError("Choose what to back up")
     out = backup(s, version, "", model)["settings"]
     keep = {k for x in parts for k in part_keys(out, x)}
-    return {"name": s.get("name") or "Printer", "model": model,
+    kept = {k: v for k, v in out.items() if k in keep}
+    data = {"name": s.get("name") or "Printer", "model": model,
             "parts": [x for x in BACKUP_PARTS if x in parts],
-            "settings": {k: v for k, v in out.items() if k in keep}}
+            "settings": kept}
+    if "general" in parts and s.get("hooks"):
+        # The incoming webhooks by name: never their keys (the secret
+        # part of their URLs)
+        data["hooks"] = [str(h.get("name") or "") for h in s["hooks"]
+                         if isinstance(h, dict) and h.get("name")]
+    if not assignments:
+        strip_assignments(kept)
+        data["assignments"] = False
+    return data
+
+
+ASSIGNMENT_KEYS = ("dest_channels", "system_channels")
+
+
+def strip_assignments(settings: Dict[str, Any]) -> None:
+    """Everything about destinations out of a printer's settings."""
+    for r in (settings.get("rows") or {}).values():
+        if isinstance(r, dict):
+            r.pop("to", None)
+    for c in settings.get("custom") or []:
+        if isinstance(c, dict):
+            c.pop("to", None)
+    for key in ASSIGNMENT_KEYS:
+        settings.pop(key, None)
+
+
+def keep_assignments(src: Dict[str, Any], here: Dict[str, Any]) -> None:
+    """A backup with nothing about destinations, restored: each
+    notification goes where it goes here now (a custom one by its name;
+    a new one, everywhere), and the topics and recipients here stay."""
+    strip_assignments(src)
+    mine = here.get("rows") or {}
+    for rid, r in (src.get("rows") or {}).items():
+        if isinstance(r, dict) and isinstance(mine.get(rid), dict):
+            for key in ("to", "enabled", "email"):
+                if key in mine[rid]:
+                    r[key] = mine[rid][key]
+    by_name = {c.get("name"): c for c in here.get("custom") or []
+               if isinstance(c, dict)}
+    for c in src.get("custom") or []:
+        old = by_name.get(c.get("name")) if isinstance(c, dict) else None
+        if old is not None:
+            for key in ("to", "enabled", "email"):
+                if key in old:
+                    c[key] = old[key]
 
 
 def backup_destinations(s: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -3225,7 +3274,16 @@ def backup_read(data: Any) -> Dict[str, Any]:
             "name": str(p.get("name") or "Printer"),
             "model": str(p.get("model") or ""),
             "parts": [x for x in BACKUP_PARTS if x in parts],
-            "settings": dict(p["settings"])})
+            "settings": dict(p["settings"]),
+            **({"assignments": False} if p.get("assignments") is False
+               else {}),
+            **({"hooks": [str(h) for h in p["hooks"] if isinstance(h, str)
+                          and RX_HOOK_NAME.fullmatch(h)]}
+               if isinstance(p.get("hooks"), list) else {}),
+            # Where the printer is (standalone adds it again from this)
+            **{k: str(p[k])[:200] for k in ("address", "harness",
+                                           "connector")
+               if isinstance(p.get(k), str) and p[k]}})
     dests = data.get("destinations")
     out["printers"] = printers
     out["destinations"] = dests if isinstance(dests, list) else None

@@ -2544,12 +2544,20 @@ class PushNotifications:
         assert self.store is not None
         await self._refresh()
         if web_request.get_action() == "GET":
+            if web_request.get_args().get("problem"):
+                # Why the last save was refused: the setting at fault and
+                # its destination (the page outlines the field)
+                return {"problem": getattr(self, "_save_problem", None)}
             return await self._view()
         data = web_request.get_args()
         try:
             notes = await self._save(dict(data))
         except cfgmod.ConfigError as e:
+            self._save_problem = {
+                "message": str(e), "field": getattr(e, "field", "") or "",
+                "dest": getattr(e, "dest", "") or ""}
             raise self.server.error(str(e), 400)
+        self._save_problem = None
         view = await self._view()
         view["notes"] = notes
         return view
@@ -2641,8 +2649,11 @@ class PushNotifications:
                 # This printer's chosen parts (and the destinations), for
                 # the page to put in one file with the other printers'
                 parts = args.get("parts") or []
+                # assignments: the destinations go in the file too
                 out: Dict[str, Any] = {"printer": cfgmod.backup_printer(
-                    s, __version__, model, parts) if parts else None}
+                    s, __version__, model, parts,
+                    bool(args.get("assignments", True)))
+                    if parts else None}
                 if args.get("destinations"):
                     out["destinations"] = cfgmod.backup_destinations(s)
                 return out
@@ -3401,7 +3412,12 @@ class PushNotifications:
                        "destinations", "hooks")
                    and not k.startswith("has_")}
             src = json.loads(json.dumps(src))
-            if ids is not None:
+            if printer.get("assignments") is False:
+                # Nothing about destinations in the file: as here
+                cfgmod.keep_assignments(src, self.settings)
+                notes.append("The backup has no destinations: each "
+                             "notification goes where it went here.")
+            elif ids is not None:
                 cfgmod.remap_destinations(src, ids)
             for k in {k for x in parts for k in cfgmod.part_keys(src, x)}:
                 if k in src:
@@ -3425,9 +3441,36 @@ class PushNotifications:
             tries.append(dict(data, destinations=[
                 dict(d, enabled=False) for d in data["destinations"]]))
         tries.append(dict(tries[-1], enabled=False))
+        # The backup's incoming webhooks that aren't here: made again, by
+        # name, each with a new key (so a new URL): keys aren't backed up
+        new_hooks: List[str] = []
+        if printer is not None and "general" in parts and isinstance(
+                printer.get("hooks"), list):
+            have = {h["name"].lower() for h in
+                    (self.settings or {}).get("hooks") or []}
+            for name in printer["hooks"]:
+                if isinstance(name, str) and name.lower() not in have \
+                        and name.lower() != cfgmod.GCODE_SOURCE \
+                        and cfgmod.RX_HOOK_NAME.fullmatch(name):
+                    have.add(name.lower())
+                    new_hooks.append(name)
         for n, d in enumerate(tries):
             try:
                 notes += await self._save(d)
+                if new_hooks:
+                    made = dict(self.settings or {}, hooks=list(
+                        (self.settings or {}).get("hooks") or []) + [
+                        {"name": x, "key": secrets.token_urlsafe(30)}
+                        for x in new_hooks])
+                    try:
+                        self.store.save(made)
+                        self.settings = made
+                        notes.append("Incoming webhooks made again with "
+                                     "new URLs (update whatever calls "
+                                     "them): " + ", ".join(new_hooks) + ".")
+                    except (OSError, cfgmod.SecretsNotRestored) as e:
+                        notes.append("Incoming webhooks not restored: "
+                                     f"{e}")
                 if n == 1 and dests is not None:
                     notes.append("Destinations restored switched off: "
                                  "enter their tokens and passwords.")

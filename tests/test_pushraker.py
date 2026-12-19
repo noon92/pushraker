@@ -3297,6 +3297,52 @@ async def test_file_mode():
         m = await ep(WebRequest("POST", {"how": "map", "known": theirs}))
         check("map: the same matching without restoring the destinations",
               m["ids"] == r["ids"], m)
+        # Backed up without the destinations: nothing about them in the
+        # file, and a restore leaves each notification going where it
+        # goes here
+        bare = await ep(WebRequest("POST", {
+            "how": "export", "parts": ["general", "stock", "custom"],
+            "assignments": False}))
+        bs = bare["printer"]["settings"]
+        check("export without destinations: no notification's list, no "
+              "topics or recipients, and said so in the file",
+              bare["printer"].get("assignments") is False
+              and "dest_channels" not in bs and "system_channels" not in bs
+              and not any("to" in r for r in bs["rows"].values())
+              and "destinations" not in bare, sorted(bs)[:8])
+        to_was = json.loads(json.dumps(c.settings["rows"]["complete"]))
+        ch_was = dict(c.settings["dest_channels"])
+        bare["printer"]["settings"]["bed_cool_temp"] = 47
+        r = await ep(WebRequest("POST", {
+            "how": "apply", "printer": bare["printer"],
+            "parts": ["general", "stock"], "ids": {"zz": "zz"}}))
+        check("...restored: its settings, the destinations of each "
+              "notification and the channels as they were here, said so",
+              c.settings["bed_cool_temp"] == 47
+              and c.settings["rows"]["complete"].get("to") == to_was.get("to")
+              and c.settings["dest_channels"] == ch_was
+              and any("no destinations" in n for n in r["notes"]),
+              (c.settings["rows"]["complete"], r["notes"]))
+        # Incoming webhooks: by name in the General part, never a key;
+        # one that isn't here is made again with a new key
+        await server.endpoints["/server/pushraker/hooks"](
+            WebRequest("POST", {"add": "Doorbell"}))
+        key_was = c.settings["hooks"][-1]["key"]
+        hk = await ep(WebRequest("POST", {"how": "export",
+                                          "parts": ["general"]}))
+        check("export general: the incoming webhooks by name, no key",
+              "Doorbell" in hk["printer"].get("hooks", [])
+              and key_was not in json.dumps(hk), hk["printer"].get("hooks"))
+        hk["printer"]["hooks"] = ["Doorbell", "Garage"]
+        r = await ep(WebRequest("POST", {
+            "how": "apply", "printer": hk["printer"], "parts": ["general"]}))
+        names = {h["name"]: h["key"] for h in c.settings["hooks"]}
+        check("...restored: the one here keeps its key, the missing one "
+              "is made with a new one, and said so",
+              names.get("Doorbell") == key_was and len(names.get(
+                  "Garage", "")) > 20
+              and any("Garage" in n for n in r["notes"]),
+              (list(names), r["notes"]))
         gone = [dict(d, id="new" + d["id"], name="Other " + d["id"])
                 for d in ex["destinations"]]
         r = await ep(WebRequest("POST", {"how": "apply",

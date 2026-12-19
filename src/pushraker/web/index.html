@@ -4276,6 +4276,33 @@
             cell.append(w);
         } else cell.append(inp);
     }
+    // A setting (its pushraker.conf name) and the field it is set in
+    const FIELD_INPUT = Object.assign({ driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
+        server: 'nt-server', email_host: 'nt-email-host', email_from: 'nt-email-from', email_username: 'nt-email-username', email_password: 'nt-email-password',
+        gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url' });
+    const DEST_FIELDS_BAD = ['server', 'email_host', 'email_from', 'email_username', 'email_password', 'email_port', 'gotify_server', 'pushover_user', 'webhook_url'];
+    // A refused save: the field the server named, outlined until it's
+    // changed (a destination's own: when that destination is the open
+    // one, or once it is opened)
+    let destBadLater = null;
+    function outlineInput(id) {
+        const input = el(id || '');
+        if (!input) return;
+        input.classList.add('nt-live-bad');
+        const clear = () => input.classList.remove('nt-live-bad');
+        input.addEventListener('input', clear, { once: true });
+        input.addEventListener('change', clear, { once: true });
+    }
+    function outlineProblem(pb, printer) {
+        if (!pb || !pb.field) return;
+        if (pb.dest && (pb.field === 'topic' || pb.field === 'email_to')) { chanBad(pb.dest, printer || ''); return; }
+        if (pb.dest && DEST_FIELDS_BAD.includes(pb.field)) {
+            if (curId === pb.dest) outlineInput(FIELD_INPUT[pb.field]);
+            else destBadLater = { dest: pb.dest, id: FIELD_INPUT[pb.field] };
+            return;
+        }
+        outlineInput(FIELD_INPUT[pb.field]);
+    }
     // A missing topic or recipient outlined, wherever its field is shown
     function chanBad(destId, of) {
         document.querySelectorAll('input[data-chan-dest]').forEach(i => {
@@ -5136,6 +5163,10 @@
     }
     // Open a destination in the form (null: none yet, the first-time card)
     function loadDest(d) {
+        // Another destination's outlined field isn't this one's; one a
+        // refused save named for this destination shows now
+        document.querySelectorAll('#ds-form .nt-live-bad').forEach(n => n.classList.remove('nt-live-bad'));
+        if (d && destBadLater && destBadLater.dest === d.id) { const id = destBadLater.id; destBadLater = null; setTimeout(() => outlineInput(id), 0); }
         el('ds-none').hidden = !!d;
         el('ds-form').hidden = !d;
         el('ds-heading').textContent = d ? (d.name || defaultDestName(d.type)) : 'Destinations';
@@ -5450,7 +5481,6 @@
             // Outlined once the rows are drawn
             setTimeout(() => {
                 liveCheckAll();
-                const FIELD_INPUT = { driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' };
                 const input = el(FIELD_INPUT[pb.field] || '');
                 if (input) {
                     input.classList.add('nt-bad');
@@ -6259,6 +6289,8 @@
             } catch (e) {
                 ok = false;
                 say(`!! ${many ? name + ': ' : ''}${e.message}`);
+                // The field at fault, outlined (this printer's page)
+                if (job.id === me) try { outlineProblem((await apiAt(job.id, '/server/pushraker/config?problem=1')).problem, name); } catch (e2) { /* an older Pushraker */ }
                 if (job.id === me) {
                     // "<destination>: why": that destination's tab
                     const d = dests.find(x => !x._removed && x.name && e.message.startsWith(x.name + ': '));
@@ -6451,7 +6483,10 @@
         let h = `<label class="rs-every"><input type="checkbox" data-all${c}> <span><b>Everything</b></span></label>`
             + '<div class="rs-sub">Pushraker</div>'
             + item('general', 'General', BK_OWN)
-            + item('destinations', 'Destinations', 'All of them, without their tokens and passwords');
+            + (BK_SA ? item('address', 'Address and port', 'Where Pushraker is reached') : '')
+            + (BK_SA ? item('tailscale', 'Tailscale', 'Site number and the printers chosen for remote access') : '')
+            + item('destinations', 'Destinations', 'All of them, without their tokens and passwords')
+            + item('plugins', 'Plugins and harnesses', 'Which are installed, their versions and settings') + '<div class="rs-warn" id="bk-w-up" hidden></div>';
         if (ps.length > 1) {
             h += '<div class="rs-sub">Printers</div><table class="rs-grid">'
                 + '<tr class="rs-grp"><th colspan="3"></th><th colspan="2"><span>Notifications</span></th></tr><tr><th></th>'
@@ -6470,7 +6505,7 @@
         const pk = new Set([...root.querySelectorAll('[data-pk]:checked')].map(b => b.dataset.pk));
         const per = {};
         root.querySelectorAll('[data-c]:checked').forEach(b => { (per[b.dataset.p] = per[b.dataset.p] || []).push(b.dataset.c); });
-        return { per, ids: Object.keys(per), own: pk.has('general'), dest: pk.has('destinations'),
+        return { per, ids: Object.keys(per), pk, own: pk.has('general'), dest: pk.has('destinations'),
             ok: pk.size > 0 || Object.keys(per).length > 0 };
     }
     // Every box in step: a row's and a column's with their cells,
@@ -6484,6 +6519,43 @@
         root.querySelectorAll('[data-row]').forEach(b => { const x = cells.filter(y => y.dataset.p === b.dataset.row); b.checked = x.length > 0 && x.every(y => y.checked); });
         root.querySelectorAll('[data-col]').forEach(b => { const x = cells.filter(y => y.dataset.c === b.dataset.col); b.checked = x.length > 0 && x.every(y => y.checked); });
         root.querySelector('[data-all]').checked = [...root.querySelectorAll('[data-pk]'), ...cells].every(b => b.checked);
+    }
+    // Plugins and harnesses, both ways (standalone keeps them itself; on
+    // the printer, its Pushraker)
+    const bkPlugPost = body => BK_SA ? fetch('/api/plugins', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json())
+        : api('/server/pushraker/extensions', 'POST', body).then(r => r || {}, e => ({ error: e.message }));
+    async function bkPlugList() {
+        const d = BK_SA ? await (await fetch('/api/plugins', { credentials: 'same-origin' })).json() : await api('/server/pushraker/extensions');
+        const list = BK_SA ? d.plugins || [] : (d.extensions || []).filter(x => x.kind === 'plugin' || x.third_party);
+        return { list, harnesses: d.harness_list || [] };
+    }
+    // An uploaded one has no address to get it from again
+    const bkUploaded = x => !!x.third_party && !/^https?:\/\//i.test(x.source || x.url || '');
+    // What's installed: each with its version, where it came from, and
+    // (standalone) the printers it's on
+    async function bkPlugins() {
+        const { list, harnesses } = await bkPlugList();
+        return {
+            plugins: list.filter(x => x.installed).map(x => ({ id: x.id, name: x.name, kind: x.kind, version: x.version || '',
+                third_party: !!x.third_party, source: x.third_party ? (x.source || x.url || '') : '', uploaded: bkUploaded(x),
+                auto: x.auto === undefined ? null : !!x.auto,
+                on: x.id === 'helixscreen' || !Array.isArray(x.printers) ? null : x.printers.filter(e => e.fits && e.on).map(e => e.name) })),
+            harnesses: harnesses.filter(x => x.installed !== false).map(x => ({ id: x.id, name: x.name, version: x.version || '', custom: !!x.custom, held: !!x.held }))
+        };
+    }
+    // Everything of Pushraker's own that was ticked, gathered
+    async function bkOwnGather(w) {
+        const own = w.own ? bkOwn() : {};
+        if (BK_SA && w.pk.has('address')) {
+            const i = await (await fetch('/api/printers', { credentials: 'same-origin' })).json();
+            own.address = { address: i.address || '', port: i.port || 0 };
+        }
+        if (BK_SA && w.pk.has('tailscale')) {
+            const t = await (await fetch('/api/tailscale', { credentials: 'same-origin' })).json();
+            own.tailscale = { site: t.site, printers: (t.printers || []).filter(x => x.on).map(x => x.name) };
+        }
+        if (w.pk.has('plugins')) own.plugins = await bkPlugins();
+        return own;
     }
     // Pushraker's own settings, as saved (Pushraker > General, About)
     function bkOwn() {
@@ -6520,7 +6592,9 @@
         el('bk-out-title').textContent = bkHow === 'download' ? 'Download a backup' :
             bkHow === 'push' ? `Send a backup by push (${t.push_label})` : 'Send a backup by email';
         el('bk-what').innerHTML = bkWhatHtml(true, false);
+        bkUps = [];
         bkFile();
+        bkPlugList().then(d => { bkUps = d.list.filter(x => x.installed && bkUploaded(x)).map(x => x.name); bkFile(); }, () => { /* said on backing up */ });
         el('bk-go').textContent = bkHow === 'download' ? 'Download' : 'Send';
         el('bk-to-wrap').style.display = bkHow === 'email' ? '' : 'none';
         el('bk-to').value = t.email_to || '';
@@ -6532,9 +6606,17 @@
         const day = new Date().toISOString().slice(0, 10), w = bkWhat(el('bk-what'));
         const one = w.ids.length === 1 ? bkName(w.ids[0]).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'Printer' : '';
         el('bk-out-file').textContent = `📄 pushraker-backup-${one ? one + '-' : ''}${day}.json`;
-        el('bk-out-never').textContent = 'Not included: tokens, passwords and webhook URLs.';
+        el('bk-out-never').textContent = 'Not included: tokens, passwords and webhook URLs.'
+            + (w.ids.length && !w.dest ? ' Without Destinations, nothing about them is included: not which destinations each notification goes to, nor topics and recipients.' : '');
         el('bk-go').disabled = !w.ok;
+        const up = el('bk-w-up');
+        if (up) {
+            up.hidden = !(w.pk.has('plugins') && bkUps.length);
+            up.textContent = bkUps.length ? `⚠️ Uploaded, so not in the backup (upload again after a restore): ${bkUps.join(', ')}` : '';
+        }
     }
+    // The uploaded plugins and harnesses here, named in the dialog
+    let bkUps = [];
     el('bk-what').addEventListener('change', e => { bkTick(el('bk-what'), e); bkFile(); });
     el('bk-cancel').onclick = () => el('bk-out').classList.remove('open');
     el('bk-go').onclick = async () => {
@@ -6546,18 +6628,22 @@
         try {
             const printers = [];
             let dests;
-            // The destinations go in whenever a printer does (without
-            // them a restore can't tell which destination a notification
-            // went to); "destinations_chosen" says they were asked for
-            const withDests = w.dest || w.ids.length > 0;
+            // Without the destinations, nothing about them goes in: not
+            // which ones a notification goes to, nor topics or recipients
+            const withDests = w.dest;
             for (const id of w.ids) {
-                const r = await bkApi(id, { how: 'export', parts: w.per[id], destinations: withDests && dests === undefined });
+                const r = await bkApi(id, { how: 'export', parts: w.per[id], assignments: w.dest, destinations: withDests && dests === undefined });
                 printers.push(r.printer);
                 if (r.destinations) dests = r.destinations;
             }
             if (withDests && dests === undefined) dests = (await bkApi(bkMe(), { how: 'export', parts: [], destinations: true })).destinations;
-            const own = w.own ? bkOwn() : {};
-            if (withDests && !w.dest) own.destinations_for_matching = true;
+            const own = await bkOwnGather(w);
+            // Where each printer is, for a restore to add it back
+            printers.forEach((pr, n) => {
+                const id = w.ids[n], x = (window.PUSHRAKER_PRINTERS || []).find(y => y.id === id);
+                if (x) Object.assign(pr, { address: x.address || '', harness: x.harness || '', connector: x.connector || '' });
+                else if (state && state.meta && state.meta.own_ip) pr.address = state.meta.own_ip;
+            });
             const data = await bkApi(bkMe(), { how: 'bundle', printers, destinations: withDests ? dests : null, pushraker: own,
                 via: bkHow, to: bkHow === 'email' ? el('bk-to').value.trim() : '' });
             if (bkHow === 'download') {
@@ -7058,11 +7144,29 @@
         const full = x => x.model && lc(x.model) !== lc(x.name) && lc(x.model).endsWith(lc(x.name)) ? x.model : x.name;
         const own = rd.pushraker || {};
         const hasOwn = ['history', 'logging', 'updates', 'system'].some(k => own[k]);
-        const hasDest = !!(rd.destinations && rd.destinations.length) && !own.destinations_for_matching;
+        // Standalone's own: only restored onto a standalone
+        const hasAddr = BK_SA && !!own.address, hasTs = BK_SA && !!own.tailscale;
+        const pl = own.plugins || null;
+        let addrHere = '';
+        if (hasAddr) try { addrHere = (await (await fetch('/api/printers', { credentials: 'same-origin' })).json()).address || ''; } catch (e) { addrHere = ''; }
+        const hasDest = !!(rd.destinations && rd.destinations.length);
         let h = '<div class="rs-list"><label class="rs-every"><input type="checkbox" data-all checked> <span><b>Everything</b></span></label>';
-        if (hasOwn || hasDest) h += '<div class="rs-sub">Pushraker</div>';
+        if (hasOwn || hasDest || hasAddr || hasTs || pl) h += '<div class="rs-sub">Pushraker</div>';
         if (hasOwn) h += `<label><input type="checkbox" id="bk-own" checked> <span><b>General</b><small>${BK_OWN}</small></span></label>`;
+        // Its address and port: ticked only when they are this install's
+        // (another computer's would break every link)
+        if (hasAddr) h += `<label><input type="checkbox" id="bk-addr"${own.address.address === addrHere ? ' checked' : ''}> <span><b>Address and port</b><small>${esc(own.address.address || 'none')}, port ${esc(String(own.address.port || ''))}</small></span></label>`;
+        if (hasTs) h += `<label><input type="checkbox" id="bk-ts" checked> <span><b>Tailscale</b><small>Site number ${esc(String(own.tailscale.site))}${(own.tailscale.printers || []).length ? '; ' + esc(own.tailscale.printers.join(', ')) : ''}</small></span></label>`
+            + '<label class="rs-in"><input type="checkbox" id="bk-ts-adv"> <span><b>Advertise the routes</b><small>Changes the routes this computer advertises to your tailnet</small></span></label>';
         if (hasDest) h += `<label><input type="checkbox" id="bk-dest" checked> <span><b>Destinations (${rd.destinations.length})</b><small>Replaces every destination. Tokens and passwords stay the ones here</small></span></label>`;
+        if (pl) {
+            const all = (pl.plugins || []).concat((pl.harnesses || []).filter(x => x.held));
+            const ups = (pl.plugins || []).filter(x => x.uploaded).map(x => x.name).concat((pl.harnesses || []).filter(x => x.custom).map(x => x.name));
+            const third = (pl.plugins || []).filter(x => x.third_party && !x.uploaded).map(x => x.name);
+            h += `<label><input type="checkbox" id="bk-plug" checked> <span><b>Plugins and harnesses</b><small>${all.length ? 'Installed at the backup\'s versions: ' + esc(all.filter(x => !x.uploaded).map(x => x.name + (x.version ? ' ' + x.version : '')).join(', ')) : 'None installed in the backup'}</small></span></label>`
+                + (third.length ? `<div class="rs-warn">⚠️ Not Pushraker's, downloaded from their own addresses at your own risk: ${esc(third.join(', '))}</div>` : '')
+                + (ups.length ? `<div class="rs-warn">⚠️ Uploaded, so not in the backup (upload again): ${esc(ups.join(', '))}</div>` : '');
+        }
         h += '</div>';
         if (rd.printers.length) h += '<div class="rs-sub">Printers</div>';
         h += rd.printers.map((p, i) => {
@@ -7070,6 +7174,8 @@
             return `<div class="bk-mrow"><div><b>${esc(p.name)}</b>${p.model && lc(p.model) !== lc(p.name) ? ' (' + esc(p.model) + ')' : ''}</div>` +
                 `<select class="nt-input" data-mi="${i}" aria-label="Restore onto"><option value="-">Don't restore</option>` +
                 here.map(x => `<option value="${esc(x.id)}"${x.id === t ? ' selected' : ''}>Onto ${esc(full(x))}</option>`).join('') +
+                // Standalone: the printer added again, at its address
+                (BK_SA && p.address && p.connector !== 'bambu' ? '<option value="+">Create new printer</option>' : '') +
                 `</select><p class="bk-red" data-mw="${i}"></p>` +
                 `<div class="rs-list bk-parts">${p.parts.map(k => `<label><input type="checkbox" data-mp="${i}" data-part="${esc(k)}" checked> <span><b>${esc(bkPart(k))}</b></span></label>`).join('')}</div></div>`;
         }).join('');
@@ -7089,9 +7195,12 @@
         if (!bkIn) return;
         const { rd, here } = bkIn;
         const on = id => !!(el(id) && el(id).checked);
-        let any = on('bk-dest') || on('bk-own');
+        let any = ['bk-dest', 'bk-own', 'bk-addr', 'bk-ts', 'bk-plug'].some(on);
+        // (advertising goes with Tailscale)
+        if (el('bk-ts-adv')) { el('bk-ts-adv').disabled = !on('bk-ts'); el('bk-ts-adv').closest('label').classList.toggle('rs-off', !on('bk-ts')); if (!on('bk-ts')) el('bk-ts-adv').checked = false; }
         document.querySelectorAll('#bk-map [data-mi]').forEach(sel => {
-            const i = +sel.dataset.mi, p = rd.printers[i], t = here.find(x => x.id === sel.value);
+            const i = +sel.dataset.mi, p = rd.printers[i], make = sel.value === '+';
+            const t = make ? { id: '+', name: p.name, model: p.model } : here.find(x => x.id === sel.value);
             const warn = document.querySelector(`#bk-map [data-mw="${i}"]`);
             document.querySelectorAll(`#bk-map [data-mp="${i}"]`).forEach(b => {
                 b.disabled = !t;
@@ -7104,7 +7213,7 @@
             warn.textContent = (t ? differs(t) : here.length > 0 && here.every(differs))
                 ? `⚠️ Different printer model (${p.model})` : '';
         });
-        const boxes = [...document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled)')];
+        const boxes = [...document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv)')];
         const all = document.querySelector('#bk-map [data-all]');
         if (all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
         if (bkLeft > 0 && bkTimer === null) bkTimer = setTimeout(() => { bkTimer = null; bkLeft--; bkMapShow(); }, 1000);
@@ -7113,7 +7222,7 @@
     }
     el('bk-map').addEventListener('change', e => {
         if (e.target.type === 'checkbox' && 'all' in e.target.dataset)
-            document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled)').forEach(b => { b.checked = e.target.checked; });
+            document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv)').forEach(b => { b.checked = e.target.checked; });
         bkMapShow();
     });
     el('bk-no').onclick = () => { clearTimeout(bkTimer); el('bk-modal').classList.remove('open'); bkIn = null; };
@@ -7137,21 +7246,136 @@
         if (!ids && rd.destinations) {
             try { ids = (await bkApi(bkMe(), { how: 'map', known: rd.destinations })).ids; } catch (e) { ids = null; }
         }
+        // Read now: the dialog closes before the last steps run
+        const want = { own: on('bk-own'), addr: on('bk-addr'), ts: on('bk-ts'), adv: on('bk-ts-adv'), plug: on('bk-plug') };
+        const go = {};
         for (const sel of document.querySelectorAll('#bk-map [data-mi]')) {
-            const p = rd.printers[+sel.dataset.mi], t = here.find(x => x.id === sel.value);
+            const p = rd.printers[+sel.dataset.mi];
+            let t = here.find(x => x.id === sel.value);
             const parts = [...document.querySelectorAll(`#bk-map [data-mp="${sel.dataset.mi}"]:checked`)].map(b => b.dataset.part);
+            if (sel.value === '+') {
+                // Create new printer: added at the backup's address, under
+                // its name (a number after it when that name is taken)
+                const taken = new Set(here.map(x => x.name.toLowerCase()));
+                let name = p.name;
+                for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${p.name} ${n}`;
+                try {
+                    const made = await bkAddPrinter({ name, address: p.address, harness: p.harness || '' });
+                    t = { id: made.id, name: made.name || name, model: p.model };
+                    here.push(t);
+                    lines.push(`✓ ${t.name}: added at ${p.address}`);
+                    go.reload = true;
+                } catch (e) { lines.push(`⚠️ ${name}: not added: ${e.message}`); continue; }
+            }
             if (!t || !parts.length) continue;
             try {
                 const r = await bkApi(t.id, { how: 'apply', printer: p, parts, ids });
                 lines.push(`✓ ${t.name}: ${parts.map(bkPart).join(', ')} restored from ${p.name}`, ...(r.notes || []));
             } catch (e) { lines.push(`⚠️ ${t.name}: ${e.message}`); }
         }
-        if (on('bk-own')) lines.push(...await bkOwnRestore(rd.pushraker || {}, ids));
+        const own = rd.pushraker || {};
+        if (want.own) lines.push(...await bkOwnRestore(own, ids));
+        if (want.plug && own.plugins) lines.push(...await bkPlugRestore(own.plugins, here));
+        if (want.ts && own.tailscale) lines.push(...await bkTsRestore(own.tailscale, here, want.adv));
+        if (want.addr && own.address) {
+            try { await rsCall('/api/address', 'POST', { address: own.address.address || '' }); lines.push('✓ Address: restored'); }
+            catch (e) { lines.push('⚠️ Address: ' + e.message); }
+            // Last: Pushraker moves to the backup's port (this page stops
+            // answering); in Docker the port is the docker command's
+            let info = {};
+            try { info = await (await fetch('/api/printers', { credentials: 'same-origin' })).json(); } catch (e) { info = {}; }
+            const port = Number(own.address.port) || 0;
+            if (port && info.port && port !== info.port) {
+                if (info.docker) lines.push(`⚠️ Port ${port}: not restored. In Docker the port is set by the docker run command.`);
+                else try {
+                    await rsCall('/api/port', 'POST', { port });
+                    go.url = `${location.protocol}//${location.hostname}:${port}${location.pathname}`;
+                    go.port = port;
+                } catch (e) { lines.push('⚠️ Port: not changed: ' + e.message); }
+            }
+        }
         clearTimeout(bkTimer);
         el('bk-modal').classList.remove('open');
         bkIn = null;
-        bkDone('Restore', lines);
+        bkDone('Restore', lines, go.url ? go : null);
     };
+    // Standalone: a printer added, as Add a printer does; its job followed
+    async function bkAddPrinter(body) {
+        const d = await rsCall('/api/printers', 'POST', body);
+        for (;;) {
+            await new Promise(res => setTimeout(res, 700));
+            const j = await (await fetch(`/api/jobs/${d.job}`, { credentials: 'same-origin' })).json();
+            if (j.done) {
+                if (j.error) throw new Error(j.error);
+                return j.result || {};
+            }
+        }
+    }
+    // Plugins and harnesses from a backup: Pushraker's own from the
+    // catalogue, at the backup's version; someone else's from its address;
+    // an uploaded one named as missing. Then each plugin's printers
+    async function bkPlugRestore(pl, here) {
+        const lines = [];
+        let now;
+        try { now = await bkPlugList(); } catch (e) { return ['⚠️ Plugins and harnesses: ' + e.message]; }
+        const said = r => (r && r.error) || '';
+        for (const x of pl.plugins || []) {
+            const cur = now.list.find(y => y.id === x.id);
+            if (x.uploaded) { lines.push(`⚠️ ${x.name}: uploaded, so not in the backup. Upload it again.`); continue; }
+            let err = '';
+            if (x.third_party) {
+                if (!(cur && cur.installed)) err = said(await bkPlugPost({ action: 'repo', url: x.source }));
+            } else {
+                if (!(cur && cur.installed)) err = said(await bkPlugPost({ action: 'install', id: x.id }));
+                // The backup's version, when it isn't the one now here
+                if (!err && x.version) {
+                    let at = '';
+                    try { at = ((await bkPlugList()).list.find(y => y.id === x.id) || {}).version || ''; } catch (e) { at = ''; }
+                    if (at && at !== x.version) err = said(await bkPlugPost({ action: 'version', id: x.id, version: x.version }));
+                }
+            }
+            if (err) { lines.push(`⚠️ ${x.name}: ${err}`); continue; }
+            if (x.auto !== null && x.auto !== undefined) await bkPlugPost({ action: 'auto', id: x.id, on: !!x.auto });
+            // Standalone: on the printers it was on, by name
+            if (BK_SA && Array.isArray(x.on) && x.kind === 'plugin') {
+                // (only printers whose hardware is seen can have it on)
+                let fits = [];
+                try { fits = (((await bkPlugList()).list.find(y => y.id === x.id) || {}).printers || []).filter(e => e.fits).map(e => e.id); } catch (e) { fits = []; }
+                const onIds = here.filter(h => fits.includes(h.id) && x.on.some(n => n.toLowerCase() === h.name.toLowerCase())).map(h => h.id);
+                const offIds = here.filter(h => !onIds.includes(h.id)).map(h => h.id);
+                const r = await bkPlugPost({ action: 'printers', id: x.id, install: onIds, uninstall: offIds });
+                if (said(r)) lines.push(`⚠️ ${x.name}: ${said(r)}`);
+            }
+            lines.push(`✓ ${x.name}${x.version ? ' ' + x.version : ''}: installed`);
+        }
+        for (const x of pl.harnesses || []) {
+            if (x.custom) { lines.push(`⚠️ ${x.name}: someone else's version, not in the backup. Add it again.`); continue; }
+            const cur = now.harnesses.find(y => y.id === x.id);
+            // A harness comes with its printer: only its version is restored
+            if (cur && x.version && cur.version !== x.version && !cur.custom) {
+                const r = await bkPlugPost({ action: 'version', id: x.id, version: x.version });
+                lines.push(said(r) ? `⚠️ ${x.name}: ${said(r)}` : `✓ ${x.name} ${x.version}: installed`);
+            }
+        }
+        if (!lines.length) lines.push('✓ Plugins and harnesses: as in the backup already');
+        return lines;
+    }
+    // Tailscale from a backup: the site number, the printers chosen (by
+    // name), and, when asked, the routes advertised
+    async function bkTsRestore(ts, here, advertise) {
+        const lines = [];
+        try {
+            await rsCall('/api/tailscale', 'POST', { action: 'site', site: ts.site });
+            const ids = here.filter(h => (ts.printers || []).some(n => n.toLowerCase() === h.name.toLowerCase())).map(h => h.id);
+            await rsCall('/api/tailscale', 'POST', { action: 'choose', ids });
+            lines.push('✓ Tailscale: site number and printers restored');
+        } catch (e) { return ['⚠️ Tailscale: ' + e.message]; }
+        if (advertise) {
+            try { await rsCall('/api/tailscale', 'POST', { action: 'advertise' }); lines.push('✓ Tailscale: routes advertised'); }
+            catch (e) { lines.push('⚠️ Tailscale: routes not advertised: ' + e.message); }
+        } else lines.push('Tailscale: routes not advertised (Pushraker › Tailscale does it)');
+        return lines;
+    }
     // Pushraker's own settings from a backup, each saved where the page
     // saves it; the System notifications' destinations by `ids`
     async function bkOwnRestore(own, ids) {
