@@ -2550,6 +2550,8 @@ class PushNotifications:
                 return {"problem": getattr(self, "_save_problem", None)}
             return await self._view()
         data = web_request.get_args()
+        # (cleared first: a save that fails another way names no field)
+        self._save_problem = None
         try:
             notes = await self._save(dict(data))
         except cfgmod.ConfigError as e:
@@ -2681,7 +2683,7 @@ class PushNotifications:
                 # A backup's destinations matched to the ones here
                 return {"ids": cfgmod.dest_map(
                     args.get("known"),
-                    list(s.get("destinations") or []))}
+                    list(s.get("destinations") or []), by_id=False)}
             if how == "apply":
                 # Restore, at once: one printer's parts from a file, and/or
                 # the destinations
@@ -3021,20 +3023,23 @@ class PushNotifications:
             # Pushraker only: its summary, its own log lines and the
             # notification history; nothing of the printer's
             self._diag_running = True
+            self._diag_cancel = False
             try:
                 name, data = await self._diag_own(client, extra)
+                if self._diag_cancel:
+                    raise RuntimeError("Cancelled")
+                data = await lowprio.run(self._add_history, data)
+                if not self._on_printer:
+                    from .standalone import hostlog
+                    data = await self.eventloop.run_in_thread(
+                        hostlog.add_to, data)
+                encoded = await lowprio.run(
+                    lambda: base64.b64encode(data).decode("ascii"))
             except Exception as e:
                 logging.exception("[pushraker] diagnostics")
                 raise self.server.error(f"Diagnostics failed: {e}", 500)
             finally:
                 self._diag_running = False
-            data = await lowprio.run(self._add_history, data)
-            if not self._on_printer:
-                from .standalone import hostlog
-                data = await self.eventloop.run_in_thread(
-                    hostlog.add_to, data)
-            encoded = await lowprio.run(
-                lambda: base64.b64encode(data).decode("ascii"))
             return {"name": name, "size": len(data), "data": encoded}
         self._diag_percent = 0
         self._diag_stage = "gathering"
@@ -3399,7 +3404,7 @@ class PushNotifications:
             if mapped is not None:
                 mapped.update(ids)
         elif ids is None and isinstance(known, list):
-            ids = cfgmod.dest_map(known, here_dests)
+            ids = cfgmod.dest_map(known, here_dests, by_id=False)
         if printer is not None:
             if not isinstance(printer, dict) or not isinstance(
                     printer.get("settings"), dict) or not isinstance(
@@ -3419,6 +3424,14 @@ class PushNotifications:
                              "notification goes where it went here.")
             elif ids is not None:
                 cfgmod.remap_destinations(src, ids)
+                # A destination here that the backup doesn't know (added
+                # since): its topic or recipient here stays
+                for key in cfgmod.ASSIGNMENT_KEYS:
+                    if isinstance(src.get(key), dict):
+                        src[key] = dict({
+                            k: v for k, v in
+                            (self.settings.get(key) or {}).items()
+                            if k not in set(ids.values())}, **src[key])
             for k in {k for x in parts for k in cfgmod.part_keys(src, x)}:
                 if k in src:
                     data[k] = src[k]
@@ -3434,13 +3447,6 @@ class PushNotifications:
                 theirs and here and theirs.lower() != here.lower()))
         if dests is not None:
             data["destinations"] = dests
-        tries = [data]
-        if dests is not None:
-            # Their tokens aren't in the file: one that has none here goes
-            # in switched off
-            tries.append(dict(data, destinations=[
-                dict(d, enabled=False) for d in data["destinations"]]))
-        tries.append(dict(tries[-1], enabled=False))
         # The backup's incoming webhooks that aren't here: made again, by
         # name, each with a new key (so a new URL): keys aren't backed up
         new_hooks: List[str] = []
@@ -3454,9 +3460,36 @@ class PushNotifications:
                         and cfgmod.RX_HOOK_NAME.fullmatch(name):
                     have.add(name.lower())
                     new_hooks.append(name)
-        for n, d in enumerate(tries):
+        # A destination that can't be used as restored (its token,
+        # password or webhook URL isn't here: a backup never holds one) is
+        # switched off, and only that one; the rest stay as they were
+        cur = data
+        off: List[str] = []
+        all_off = False
+        while True:
             try:
-                notes += await self._save(d)
+                notes += await self._save(cur)
+                break
+            except cfgmod.ConfigError as e:
+                did = str(getattr(e, "dest", "") or "")
+                bad = next((x for x in cur.get("destinations") or []
+                            if isinstance(x, dict) and x.get("id") == did
+                            and x.get("enabled", True)), None) \
+                    if did and dests is not None else None
+                if bad is not None:
+                    off.append(str(bad.get("name") or did))
+                    cur = dict(cur, destinations=[
+                        dict(x, enabled=False) if x is bad else x
+                        for x in cur["destinations"]])
+                elif cur.get("enabled") and not all_off:
+                    # Something else can't be used: restored with the
+                    # notifications off, for the page to say what
+                    all_off = True
+                    cur = dict(cur, enabled=False)
+                else:
+                    raise
+        if True:
+            if True:
                 if new_hooks:
                     made = dict(self.settings or {}, hooks=list(
                         (self.settings or {}).get("hooks") or []) + [
@@ -3471,17 +3504,12 @@ class PushNotifications:
                     except (OSError, cfgmod.SecretsNotRestored) as e:
                         notes.append("Incoming webhooks not restored: "
                                      f"{e}")
-                if n == 1 and dests is not None:
-                    notes.append("Destinations restored switched off: "
-                                 "enter their tokens and passwords.")
-                elif n:
-                    notes.append("Notifications restored switched off: "
-                                 "a destination needs its token or "
-                                 "password.")
-                break
-            except cfgmod.ConfigError:
-                if n == len(tries) - 1:
-                    raise
+        if off:
+            notes.append("Restored switched off (enter its token, password "
+                         "or webhook URL): " + ", ".join(off) + ".")
+        if all_off:
+            notes.append("Notifications restored switched off: a setting "
+                         "needs attention.")
         return notes
 
     def _printer_chosen(self) -> bool:
@@ -9322,10 +9350,12 @@ class PushNotifications:
         # Klipper restarted: the calibration it was in is over, unsaid. A
         # calibration still running (subscribed again after a save) is
         # kept, for its end to be told
+        # (from this reply only: what was known before the restart says
+        # nothing about now)
         try:
-            still = int(self._status["machine_state_manager"].get(
+            still = int((status.get("machine_state_manager") or {}).get(
                 "main_state"))
-        except (TypeError, ValueError, KeyError):
+        except (TypeError, ValueError, AttributeError):
             still = None
         if still is None or still != self._calibrating:
             self._calibrating = self._cal_action = None

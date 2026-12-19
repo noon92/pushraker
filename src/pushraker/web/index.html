@@ -547,7 +547,7 @@
     .nt-crow code { font-size: 11px; }
     .nt-add td { padding-top: 10px; }
     tr.nt-topic-bad, tr.nt-bad { outline: 2px solid var(--error); outline-offset: -2px; }
-    input.nt-bad, select.nt-bad, input.nt-live-bad { outline: 2px solid var(--error); }
+    input.nt-bad, select.nt-bad, input.nt-live-bad, select.nt-live-bad { outline: 2px solid var(--error); }
     .nt-live-msg { color: var(--error); font-size: 12px; margin-left: 8px; }
     .nt-field > .nt-live-msg { display: block; margin: 4px 0 0; }
     #nt-stored-error { border-color: var(--error); }
@@ -4298,6 +4298,7 @@
     }
     function outlineProblem(pb, printer) {
         if (!pb || !pb.field) return;
+        if (pb.dest && pb.field === 'system_channels') { chanBad(pb.dest, '*system'); return; }
         if (pb.dest && (pb.field === 'topic' || pb.field === 'email_to')) { chanBad(pb.dest, printer || ''); return; }
         if (pb.dest && DEST_FIELDS_BAD.includes(pb.field)) {
             if (curId === pb.dest) outlineInput(FIELD_INPUT[pb.field]);
@@ -6142,6 +6143,13 @@
         showError('');
         const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged(), uni = uniChanged();
         const uniBody = uni ? uniPayload() : null;
+        if (uniBody) {
+            // (a printer's page checks them with its own; standalone saves
+            // them on their own, so they are checked here)
+            const bad = dests.filter(d => !d._removed && ['ntfy', 'email'].includes(d.type)).find(d =>
+                Object.values(uniBody.rows || {}).some(r => (r.to || []).includes(d.id)) && !String((uniBody.channels || {})[d.id] || '').trim());
+            if (bad) { chanBad(bad.id, '*system'); showError(`${bad.name}: ${(state.meta.channel_labels || {})[bad.type] || 'Channel'} for System notifications is missing.`); return; }
+        }
         let payload;
         // Pushraker's own changes (standalone: printers, plugins, port,
         // password), this printer's, and every other printer's kept
@@ -6317,8 +6325,12 @@
                 await api('/server/pushraker/universal', 'POST', uniBody);
                 savedUni = JSON.stringify(uniBody);
                 lines.push('System notifications: saved.');
-                // The page, with them as saved now
+                // The page, with them as saved now. Something else failed
+                // (its unsaved edits stay on the page): what the page
+                // shows of them counts as saved, so the next Save & Apply
+                // doesn't send the old ones back; a reload shows the new
                 if (ok) try { render(await api('/server/pushraker/config')); } catch (e) { /* the next load shows them */ }
+                else { savedUni = JSON.stringify(uniPayload()); lines.push('System notifications: reload the page to see them as saved.'); }
             } catch (e) { ok = false; lines.push(`!! System notifications: ${e.message}`); }
         }
         if (hk) {
@@ -6496,7 +6508,7 @@
             + (BK_SA ? item('address', 'Address and port', 'Where Pushraker is reached') : '')
             + (BK_SA ? item('tailscale', 'Tailscale', 'Site number and the printers chosen for remote access') : '')
             + item('destinations', 'Destinations', 'All of them, without their tokens and passwords')
-            + item('plugins', 'Plugins and harnesses', 'Which are installed, their versions and settings') + '<div class="rs-warn" id="bk-w-up" hidden></div>';
+            + item('plugins', 'Plugins and harnesses', 'Which are installed, their versions, and the printers each plugin is on') + '<div class="rs-warn" id="bk-w-up" hidden></div>';
         if (ps.length > 1) {
             h += '<div class="rs-sub">Printers</div><table class="rs-grid">'
                 + '<tr class="rs-grp"><th colspan="3"></th><th colspan="2"><span>Notifications</span></th></tr><tr><th></th>'
@@ -6549,13 +6561,22 @@
             plugins: list.filter(x => x.installed).map(x => ({ id: x.id, name: x.name, kind: x.kind, version: x.version || '',
                 third_party: !!x.third_party, source: x.third_party ? (x.source || x.url || '') : '', uploaded: bkUploaded(x),
                 auto: x.auto === undefined ? null : !!x.auto,
-                on: x.id === 'helixscreen' || !Array.isArray(x.printers) ? null : x.printers.filter(e => e.fits && e.on).map(e => e.name) })),
+                on: x.id === 'helixscreen' || !Array.isArray(x.printers) ? null : x.printers.filter(e => e.fits && e.on).map(e => e.name),
+                // (every printer it could be on then: a printer added since is left alone)
+                known: x.id === 'helixscreen' || !Array.isArray(x.printers) ? null : x.printers.filter(e => e.fits).map(e => e.name) })),
             harnesses: harnesses.filter(x => x.installed !== false).map(x => ({ id: x.id, name: x.name, version: x.version || '', custom: !!x.custom, held: !!x.held }))
         };
     }
     // Everything of Pushraker's own that was ticked, gathered
     async function bkOwnGather(w) {
         const own = w.own ? bkOwn() : {};
+        if (own.system && !w.dest) {
+            // Without the destinations, nothing about them: not where the
+            // System notifications go, nor their topics and recipients
+            Object.values(own.system.rows || {}).forEach(r => { if (r) { delete r.to; delete r.email; } });
+            delete own.system.channels;
+            own.system.assignments = false;
+        }
         if (BK_SA && w.pk.has('address')) {
             const i = await (await fetch('/api/printers', { credentials: 'same-origin' })).json();
             own.address = { address: i.address || '', port: i.port || 0 };
@@ -6984,7 +7005,6 @@
         else if (d.col) cells.filter(b => b.dataset.c === d.col).forEach(b => { b.checked = t.checked; });
         rsShow();
     });
-    el('bk-what').addEventListener('change', e => everything(el('bk-what'), e), true);
     el('rs-no').onclick = () => { clearTimeout(rsTimer); el('rs-modal').classList.remove('open'); };
     // Standalone's own API: the answer, or its error
     async function rsCall(url, method, body) {
@@ -7172,9 +7192,13 @@
         if (pl) {
             const all = (pl.plugins || []).concat((pl.harnesses || []).filter(x => x.held));
             const ups = (pl.plugins || []).filter(x => x.uploaded).map(x => x.name).concat((pl.harnesses || []).filter(x => x.custom).map(x => x.name));
-            const third = (pl.plugins || []).filter(x => x.third_party && !x.uploaded).map(x => x.name);
-            h += `<label><input type="checkbox" id="bk-plug" checked> <span><b>Plugins and harnesses</b><small>${all.length ? 'Installed at the backup\'s versions: ' + esc(all.filter(x => !x.uploaded).map(x => x.name + (x.version ? ' ' + x.version : '')).join(', ')) : 'None installed in the backup'}</small></span></label>`
-                + (third.length ? `<div class="rs-warn">⚠️ Not Pushraker's, downloaded from their own addresses at your own risk: ${esc(third.join(', '))}</div>` : '')
+            const third = (pl.plugins || []).filter(x => x.third_party && !x.uploaded);
+            const ours = all.filter(x => !x.uploaded && !x.third_party);
+            h += `<label><input type="checkbox" id="bk-plug" checked> <span><b>Plugins and harnesses</b><small>${ours.length ? 'Installed at the backup\'s versions: ' + esc(ours.map(x => x.name + (x.version ? ' ' + x.version : '')).join(', ')) : 'None of Pushraker\'s in the backup'}</small></span></label>`
+                // Someone else's code, from an address the file names: its
+                // own box, unticked, the address shown
+                + (third.length ? `<label><input type="checkbox" id="bk-plug3"> <span><b>Third-party plugins and harnesses</b><small>${third.map(x => esc(x.name) + ': ' + esc(x.source)).join('<br>')}</small></span></label>`
+                    + '<div class="rs-warn">⚠️ Not Pushraker\'s. Downloaded from the addresses above and run on your printer, at your own risk. Only tick this for a backup you made yourself.</div>' : '')
                 + (ups.length ? `<div class="rs-warn">⚠️ Uploaded by user, not backed up: ${esc(ups.join(', '))}</div>` : '');
         }
         h += '</div>';
@@ -7204,12 +7228,12 @@
     };
     // Restore works after the countdown, with something chosen; a printer
     // not restored has its parts greyed out; another model gets a warning
-    let bkLeft = 0, bkTimer = null;
+    let bkLeft = 0, bkTimer = null, bkBusy = false;
     function bkMapShow() {
-        if (!bkIn) return;
+        if (!bkIn || bkBusy) return;
         const { rd, here } = bkIn;
         const on = id => !!(el(id) && el(id).checked);
-        let any = ['bk-dest', 'bk-own', 'bk-addr', 'bk-ts', 'bk-plug'].some(on), noCode = false;
+        let any = ['bk-dest', 'bk-own', 'bk-addr', 'bk-ts', 'bk-plug', 'bk-plug3'].some(on), noCode = false;
         // (advertising goes with Tailscale)
         if (el('bk-ts-adv')) { el('bk-ts-adv').disabled = !on('bk-ts'); el('bk-ts-adv').closest('label').classList.toggle('rs-off', !on('bk-ts')); if (!on('bk-ts')) el('bk-ts-adv').checked = false; }
         document.querySelectorAll('#bk-map [data-mi]').forEach(sel => {
@@ -7233,11 +7257,11 @@
             warn.textContent = (t ? differs(t) : here.length > 0 && here.every(differs))
                 ? `⚠️ Different printer model (${p.model})` : '';
         });
-        const boxes = [...document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv)')];
+        const boxes = [...document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3)')];
         const all = document.querySelector('#bk-map [data-all]');
         if (all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
         if (bkLeft > 0 && bkTimer === null) bkTimer = setTimeout(() => { bkTimer = null; bkLeft--; bkMapShow(); }, 1000);
-        el('bk-yes').disabled = bkLeft > 0 || !any || noCode;
+        el('bk-yes').disabled = bkBusy || bkLeft > 0 || !any || noCode;
         el('bk-yes').textContent = bkLeft > 0 ? `Restore (${bkLeft})` : 'Restore';
         document.querySelectorAll('#bk-map [data-code]').forEach(inp => {
             const shown = !inp.closest('.bk-code').hidden;
@@ -7247,21 +7271,32 @@
     el('bk-map').addEventListener('input', e => { if (e.target.dataset && 'code' in e.target.dataset) bkMapShow(); });
     el('bk-map').addEventListener('change', e => {
         if (e.target.type === 'checkbox' && 'all' in e.target.dataset)
-            document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv)').forEach(b => { b.checked = e.target.checked; });
+            document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3)').forEach(b => { b.checked = e.target.checked; });
         bkMapShow();
     });
-    el('bk-no').onclick = () => { clearTimeout(bkTimer); el('bk-modal').classList.remove('open'); bkIn = null; };
+    el('bk-no').onclick = () => { if (bkBusy) return; clearTimeout(bkTimer); el('bk-modal').classList.remove('open'); bkIn = null; };
     el('bk-yes').onclick = async () => {
-        if (el('bk-yes').disabled || !bkIn) return;
+        if (el('bk-yes').disabled || !bkIn || bkBusy) return;
         const { rd, here } = bkIn;
+        // One run, with what was chosen when Restore was pressed (the
+        // dialog stays up, and can't change it or start a second one)
+        bkBusy = true;
         el('bk-yes').disabled = true;
+        el('bk-yes').textContent = 'Restoring…';
         const lines = [];
         const on = id => !!(el(id) && el(id).checked);
+        const chosen = [...document.querySelectorAll('#bk-map [data-mi]')].map(sel => {
+            const codeIn = document.querySelector(`#bk-map [data-code="${sel.dataset.mi}"]`);
+            return { p: rd.printers[+sel.dataset.mi], value: sel.value, code: codeIn ? codeIn.value.trim() : '',
+                parts: [...document.querySelectorAll(`#bk-map [data-mp="${sel.dataset.mi}"]:checked`)].map(b => b.dataset.part) };
+        });
+        document.querySelectorAll('#bk-map input, #bk-map select').forEach(x => { x.disabled = true; });
         // First the destinations: each of the backup's, as it is here
         // then (ids), for the notifications and channels to follow.
         // Not restored: matched to the ones here by kind and name
         let ids = null;
-        if (on('bk-dest')) {
+        const want = { own: on('bk-own'), addr: on('bk-addr'), ts: on('bk-ts'), adv: on('bk-ts-adv'), plug: on('bk-plug'), plug3: on('bk-plug3'), dest: on('bk-dest') };
+        if (want.dest) {
             try {
                 const r = await bkApi(bkMe(), { how: 'apply', destinations: rd.destinations });
                 ids = r.ids || null;
@@ -7271,24 +7306,24 @@
         if (!ids && rd.destinations) {
             try { ids = (await bkApi(bkMe(), { how: 'map', known: rd.destinations })).ids; } catch (e) { ids = null; }
         }
-        // Read now: the dialog closes before the last steps run
-        const want = { own: on('bk-own'), addr: on('bk-addr'), ts: on('bk-ts'), adv: on('bk-ts-adv'), plug: on('bk-plug') };
         const go = {};
-        for (const sel of document.querySelectorAll('#bk-map [data-mi]')) {
-            const p = rd.printers[+sel.dataset.mi];
-            let t = here.find(x => x.id === sel.value);
-            const parts = [...document.querySelectorAll(`#bk-map [data-mp="${sel.dataset.mi}"]:checked`)].map(b => b.dataset.part);
-            if (sel.value === '+') {
+        for (const c of chosen) {
+            let p = c.p;
+            const parts = c.parts;
+            let t = here.find(x => x.id === c.value);
+            if (c.value === '+') {
                 // Create new printer: added at the backup's address, under
                 // its name (a number after it when that name is taken)
                 const taken = new Set(here.map(x => x.name.toLowerCase()));
                 let name = p.name;
                 for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${p.name} ${n}`;
                 try {
-                    const codeIn = document.querySelector(`#bk-map [data-code="${sel.dataset.mi}"]`);
                     const made = await bkAddPrinter(p.connector === 'bambu'
-                        ? { kind: 'bambu', name, address: p.address, serial: p.serial, access_code: codeIn ? codeIn.value.trim() : '', harness: p.harness || '' }
+                        ? { kind: 'bambu', name, address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || '' }
                         : { name, address: p.address, harness: p.harness || '' });
+                    // Its settings under the name it was added by (the
+                    // backup's own name may be another printer's here)
+                    if (p.settings && p.settings.name !== undefined) p = Object.assign({}, p, { settings: Object.assign({}, p.settings, { name }) });
                     t = { id: made.id, name: made.name || name, model: p.model };
                     here.push(t);
                     lines.push(`✓ ${t.name}: added at ${p.address}`);
@@ -7303,7 +7338,7 @@
         }
         const own = rd.pushraker || {};
         if (want.own) lines.push(...await bkOwnRestore(own, ids));
-        if (want.plug && own.plugins) lines.push(...await bkPlugRestore(own.plugins, here));
+        if ((want.plug || want.plug3) && own.plugins) lines.push(...await bkPlugRestore(own.plugins, here, want.plug, want.plug3));
         if (want.ts && own.tailscale) lines.push(...await bkTsRestore(own.tailscale, here, want.adv));
         if (want.addr && own.address) {
             try { await rsCall('/api/address', 'POST', { address: own.address.address || '' }); lines.push('✓ Address: restored'); }
@@ -7325,12 +7360,14 @@
         clearTimeout(bkTimer);
         el('bk-modal').classList.remove('open');
         bkIn = null;
+        bkBusy = false;
         bkDone('Restore', lines, go.url ? go : null);
     };
     // Standalone: a printer added, as Add a printer does; its job followed
     async function bkAddPrinter(body) {
         const d = await rsCall('/api/printers', 'POST', body);
-        for (;;) {
+        for (let n = 0; ; n++) {
+            if (n > 250) throw new Error('adding it took too long');   // about 3 minutes
             await new Promise(res => setTimeout(res, 700));
             const j = await (await fetch(`/api/jobs/${d.job}`, { credentials: 'same-origin' })).json();
             if (j.done) {
@@ -7342,15 +7379,16 @@
     // Plugins and harnesses from a backup: Pushraker's own from the
     // catalogue, at the backup's version; someone else's from its address;
     // an uploaded one named as missing. Then each plugin's printers
-    async function bkPlugRestore(pl, here) {
+    async function bkPlugRestore(pl, here, ours, third) {
         const lines = [];
         let now;
         try { now = await bkPlugList(); } catch (e) { return ['⚠️ Plugins and harnesses: ' + e.message]; }
         const said = r => (r && r.error) || '';
         for (const x of pl.plugins || []) {
             const cur = now.list.find(y => y.id === x.id);
-            if (x.uploaded) { lines.push(`⚠️ ${x.name}: uploaded by user, not backed up`); continue; }
-            let err = '';
+            if (x.uploaded) { if (ours) lines.push(`⚠️ ${x.name}: uploaded by user, not backed up`); continue; }
+            if (x.third_party ? !third : !ours) continue;
+            let err = '', held = false;
             if (x.third_party) {
                 if (!(cur && cur.installed)) err = said(await bkPlugPost({ action: 'repo', url: x.source }));
             } else {
@@ -7359,7 +7397,7 @@
                 if (!err && x.version) {
                     let at = '';
                     try { at = ((await bkPlugList()).list.find(y => y.id === x.id) || {}).version || ''; } catch (e) { at = ''; }
-                    if (at && at !== x.version) err = said(await bkPlugPost({ action: 'version', id: x.id, version: x.version }));
+                    if (at && at !== x.version) { err = said(await bkPlugPost({ action: 'version', id: x.id, version: x.version })); held = !err; }
                 }
             }
             if (err) { lines.push(`⚠️ ${x.name}: ${err}`); continue; }
@@ -7370,21 +7408,22 @@
                 let fits = [];
                 try { fits = (((await bkPlugList()).list.find(y => y.id === x.id) || {}).printers || []).filter(e => e.fits).map(e => e.id); } catch (e) { fits = []; }
                 const onIds = here.filter(h => fits.includes(h.id) && x.on.some(n => n.toLowerCase() === h.name.toLowerCase())).map(h => h.id);
-                const offIds = here.filter(h => !onIds.includes(h.id)).map(h => h.id);
+                const knew = n => (x.known || x.on).some(k => k.toLowerCase() === n.toLowerCase());
+                const offIds = here.filter(h => !onIds.includes(h.id) && knew(h.name)).map(h => h.id);
                 const r = await bkPlugPost({ action: 'printers', id: x.id, install: onIds, uninstall: offIds });
                 if (said(r)) lines.push(`⚠️ ${x.name}: ${said(r)}`);
             }
-            lines.push(`✓ ${x.name}${x.version ? ' ' + x.version : ''}: installed`);
+            lines.push(`✓ ${x.name}${x.version ? ' ' + x.version : ''}: installed` + (held ? ' (the backup\'s version, not the newest: it stays on it, with no update notices, until you choose another under its Settings)' : ''));
             // Its place on each printer's screen isn't in a backup
             if (x.id === 'helixscreen') lines.push('HelixScreen: the plugin is back. Put it on each printer\'s screen again from its Settings (Plugins and harnesses).');
         }
-        for (const x of pl.harnesses || []) {
+        for (const x of ours ? pl.harnesses || [] : []) {
             if (x.custom) { lines.push(`⚠️ ${x.name}: uploaded by user, not backed up`); continue; }
             const cur = now.harnesses.find(y => y.id === x.id);
             // A harness comes with its printer: only its version is restored
             if (cur && x.version && cur.version !== x.version && !cur.custom) {
                 const r = await bkPlugPost({ action: 'version', id: x.id, version: x.version });
-                lines.push(said(r) ? `⚠️ ${x.name}: ${said(r)}` : `✓ ${x.name} ${x.version}: installed`);
+                lines.push(said(r) ? `⚠️ ${x.name}: ${said(r)}` : `✓ ${x.name} ${x.version}: installed (the backup's version, not the newest: it stays on it until you choose another)`);
             }
         }
         if (!lines.length) lines.push('✓ Plugins and harnesses: as in the backup already');
@@ -7416,9 +7455,21 @@
         if (own.updates && !el('up-auto-wrap').hidden) await tryTo('Update checks', () => upCall({ action: 'auto', on: !!own.updates.auto }));
         if (own.system) await tryTo('System notifications', () => {
             const sys = JSON.parse(JSON.stringify(own.system));
-            const move = to => Array.isArray(to) ? (ids ? to.filter(x => ids[x]).map(x => ids[x]) : to) : to;
-            Object.values(sys.rows || {}).forEach(r => { if (r && Array.isArray(r.to)) { r.to = move(r.to); r.enabled = r.to.length > 0; } });
-            if (ids && sys.channels) sys.channels = Object.fromEntries(Object.entries(sys.channels).filter(([k]) => ids[k]).map(([k, v]) => [ids[k], v]));
+            // Where they go, by the destinations as they are here (ids).
+            // A backup with nothing about destinations (or none to match
+            // them by): where they go here now, and the channels here
+            const here = savedUni ? JSON.parse(savedUni) : {};
+            const keep = sys.assignments === false || !ids;
+            delete sys.assignments;
+            Object.entries(sys.rows || {}).forEach(([rid, r]) => {
+                if (!r) return;
+                const mine = (here.rows || {})[rid] || {};
+                if (keep) { r.to = mine.to || []; r.email = !!mine.email; }
+                else r.to = (Array.isArray(r.to) ? r.to : []).filter(x => ids[x]).map(x => ids[x]);
+                r.enabled = (r.to || []).length > 0;
+            });
+            if (keep) sys.channels = here.channels || {};
+            else if (sys.channels) sys.channels = Object.fromEntries(Object.entries(sys.channels).filter(([k]) => ids[k]).map(([k, v]) => [ids[k], v]));
             return api('/server/pushraker/universal', 'POST', sys);
         });
         return lines;
