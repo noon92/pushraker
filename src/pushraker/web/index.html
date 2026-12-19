@@ -6410,7 +6410,7 @@
             try { payload = collect(true); } catch (e) { showError(e.message); return; }
         }
         busy(true, 'Sending a test notification…');
-        runStart('Send Test', 'Sending a test notification (this can take up to a minute)…');
+        runStart('Send Test', 'Sending a test notification…');
         const failed = 'Test failed.' + guideLink('troubleshooting', 'Troubleshooting');
         try {
             // One destination's Send Test, standalone: once from every

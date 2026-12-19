@@ -2897,6 +2897,13 @@ async def test_file_mode():
     check("extensions endpoint: on the printer, every official one listed",
           r["mode"] == "printer" and {"snapmaker_u1", "afc"} <= {
               x["id"] for x in r["extensions"]} and not r["error"], r)
+    # A GET does nothing, whatever it carries (a link or a picture
+    # address a browser loads by itself must not install or remove)
+    r = await c._ep_extensions(WebRequest("GET", {"action": "remove",
+                                                  "id": "nonsense"}))
+    check("extensions endpoint: an action on a GET is ignored (the list "
+          "comes back, nothing is tried)",
+          not r["error"] and "extensions" in r, r.get("error"))
     r = await c._ep_extensions(WebRequest("POST", {"action": "remove",
                                                    "id": "nonsense"}))
     check("extensions endpoint: removing what isn't installed is refused",
@@ -8822,6 +8829,10 @@ async def test_codemirror():
               and st["free"] and st["total"] and st["licence"] == "MIT", st)
         js = await c._ep_codemirror_js(WebRequest("GET"))
         check("...and nothing to load", js["js"] is None)
+        st = await c._ep_codemirror(WebRequest("GET", {"action":
+                                                        "remove"}))
+        check("CodeMirror: an action on a GET is ignored",
+              not st.get("error") and not st.get("log"), st)
         st = await c._ep_codemirror(WebRequest("POST", {"action":
                                                         "install"}))
         check("installed from this version's build on GitHub",

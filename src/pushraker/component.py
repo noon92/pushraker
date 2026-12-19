@@ -2285,10 +2285,14 @@ class PushNotifications:
         host's): stored and applied here, nothing else changed."""
         assert self.store is not None
         s = json.loads(json.dumps(self.settings))
+        if self.store.shared is not None:
+            # The shared destinations as they are now (another printer's
+            # save may have changed them since this one read them)
+            s["destinations"] = self.store.shared.load()
         if not cfgmod.copy_universal(src, s):
             return
         opts = cfgmod.render_options(s, self.env)
-        self.store.save(s)
+        self.store.save(s, own_only=True)
         self.settings = self._own_camera(s)
         self._apply_options(opts)
 
@@ -5709,9 +5713,12 @@ class PushNotifications:
         """GET: whether CodeMirror is installed, its size, the printer's
         free space. POST action=install|update|remove."""
         args = dict(web_request.get_args())
-        action = str(args.get("action") or "")
+        # Only a POST does anything: a GET (any link or picture address a
+        # browser loads by itself) only reads
+        action = str(args.get("action") or "") \
+            if web_request.get_action() == "POST" else ""
         log: List[str] = []
-        if web_request.get_action() == "POST" or action:
+        if web_request.get_action() == "POST":
             try:
                 if action in ("install", "update"):
                     if action == "install" or not self._cm_status()[
@@ -5744,7 +5751,10 @@ class PushNotifications:
         What changes takes effect at once: the printer and its plugins
         are worked out again (_repick)."""
         args = dict(web_request.get_args())
-        action = str(args.get("action") or "")
+        # Only a POST does anything: a GET (any link or picture address a
+        # browser loads by itself) only reads
+        action = str(args.get("action") or "") \
+            if web_request.get_action() == "POST" else ""
         reg = extensions.REGISTRY
         log: List[str] = []
         error = ""
@@ -6255,6 +6265,7 @@ class PushNotifications:
             limit = int(self._template(key).get("limit") or 0)
         except (TypeError, ValueError):
             limit = 0
+        rate_before: Optional[Tuple[str, Optional[float]]] = None
         if limit:
             last = self._last_sent.get(key)
             if last is not None and time.time() - last < limit * 60:
@@ -6263,6 +6274,7 @@ class PushNotifications:
                              int(time.time() - last), limit)
                 self._drop_picture(snapshot if snapshot_ready else None)
                 return False
+            rate_before = (key, last)
             self._last_sent[key] = time.time()
         # event.time: this moment, even when the sending waits
         event = dict(event or {}, _at=time.time())
@@ -6275,7 +6287,7 @@ class PushNotifications:
             if not dests:
                 return False
         # Take a place in each channel's queue now, before any waiting
-        tickets = [self._reserve(d.channel, rid) for d in dests]
+        tickets = [self._reserve(f"{d.channel}:{d.name}", rid) for d in dests]
         try:
             if delay:
                 await asyncio.sleep(delay)
@@ -6321,6 +6333,11 @@ class PushNotifications:
                 if not dests:
                     # {% set send = false %} (or nothing left to send
                     # to): not sent, so not counted as sent either
+                    if rate_before is not None:
+                        if rate_before[1] is None:
+                            self._last_sent.pop(rate_before[0], None)
+                        else:
+                            self._last_sent[rate_before[0]] = rate_before[1]
                     self._drop_picture(snapshot if snapshot_ready else None)
                     return False
             # The image a template set (a spool picture only where the
@@ -6525,8 +6542,9 @@ class PushNotifications:
             return path
 
     def _reserve(self, channel: str, rid: str) -> Ticket:
-        """Place in a channel's send order, taken when the notification
-        happens."""
+        """Place in a destination's send order, taken when the
+        notification happens. One line for each destination: one that is
+        down holds up only its own notifications."""
         gate = self._gates.setdefault(channel, ChannelGate())
         return Ticket(gate, gate.ticket(rid in URGENT_ROWS), time.monotonic())
 
@@ -8633,7 +8651,8 @@ class PushNotifications:
                 raise self.server.error("Nothing to do", 400)
             s = dict(self.settings or {}, hooks=hooks)
             try:
-                self.store.save(s)
+                # (its own files only: not the shared destinations)
+                self.store.save(s, own_only=True)
             except (OSError, cfgmod.SecretsNotRestored) as e:
                 raise self.server.error(f"Could not save: {e}", 500)
             self.settings = s
@@ -10735,8 +10754,7 @@ class PushNotifications:
                  "security": bool(info.get("security")),
                  "how": selfupdate.HOW.get(how, "")}
         event["how"] = self._with_page(event["how"])
-        selfupdate.mark_notified(new)
-        return await self._send(
+        sent = await self._send(
             "pushraker_update",
             self._title("pushraker_update", what="Pushraker", version=new),
             self._lines(
@@ -10746,6 +10764,10 @@ class PushNotifications:
                 "This is a security update." if event["security"] else "",
                 event["how"]),
             event=event)
+        if sent:
+            # (only then: a failed send is tried again at the next check)
+            selfupdate.mark_notified(new)
+        return sent
 
     def _with_page(self, how: str) -> str:
         """An update notification's last line, with Pushraker's own page
@@ -12692,7 +12714,7 @@ class PushNotifications:
         if row is None:
             return False
         kind, dests = row
-        tickets = [self._reserve(d.channel, rid) for d in dests]
+        tickets = [self._reserve(f"{d.channel}:{d.name}", rid) for d in dests]
         paths: Dict[Tuple[int, ...], Optional[str]] = {}
         shared_by: Dict[str, Optional[str]] = {}
 
@@ -12707,6 +12729,8 @@ class PushNotifications:
             remaining = self._template(rid).get("remaining", True)
             per_dest: List[List[Tuple[str, str, Optional[str]]]] = []
             sent_to: List[Destination] = []
+            # What the template set, for choosing the destinations
+            picked_by: Dict[str, str] = {}
             for d in dests:
                 prio: Optional[str] = None
                 d_topic = ""
@@ -12716,6 +12740,7 @@ class PushNotifications:
                     for t, b, rows in messages or []:
                         await self._parity(rid, t, b, event)
                         t, b, sets = await self._compose(rid, t, b, event)
+                        picked_by.update(sets)
                         prio = prio or sets.get("priority")
                         d_topic = d_topic or sets.get("topic", "")
                         if spool_instead and not sets.get("image") and \
@@ -12741,6 +12766,7 @@ class PushNotifications:
                             await self._parity(rid, t, body, ev)
                             t, body, sets = await self._compose(
                                 rid, t, body, ev)
+                            picked_by.update(sets)
                             prio = prio or sets.get("priority")
                             d_topic = d_topic or sets.get("topic", "")
                             d_kind = IMAGE_SET.get(sets.get("image", ""),
@@ -12774,8 +12800,27 @@ class PushNotifications:
                 # The priority and topic a template set, for this
                 # destination
                 topic = d_topic or self._template(rid).get("topic") or ""
-                sent_to.append(self._at_priority(rid, [d], prio, topic)[0]
-                               if prio or topic else d)
+                # (asked of the whole row: the addresses are kept one a
+                # push destination, in their order)
+                moved = self._at_priority(rid, dests, prio, topic) \
+                    if prio or topic else dests
+                at = dests.index(d)
+                sent_to.append(moved[at] if len(moved) == len(dests) else d)
+            # The destinations a template named (or left out), by name;
+            # {% set send = false %}: none
+            keep = self._picked(dests, picked_by)
+            if keep is not None:
+                rows_kept = [(d, s2, t, m) for d, s2, t, m in zip(
+                    dests, sent_to, tickets, per_dest) if d in keep]
+                for d, t in zip(dests, tickets):
+                    if d not in keep:
+                        await t.gate.done(t.ticket)
+                dests = [r[0] for r in rows_kept]
+                sent_to = [r[1] for r in rows_kept]
+                tickets = [r[2] for r in rows_kept]
+                per_dest = [r[3] for r in rows_kept]
+                if not dests:
+                    return False
             report: List[Dict[str, Any]] = []
             first = next((m[0] for m in per_dest if m), None)
             hist = self.history.start(
@@ -12887,7 +12932,7 @@ no notifications are sent.</p>
 <p class="m" id="msg"></p></main><script>
 document.getElementById('go').onclick = async () => {
   const m = document.getElementById('msg');
-  m.textContent = 'Turning it back on…';
+  m.textContent = 'Turning Pushraker back on…';
   try {
     await fetch('/server/pushraker/resume', {method: 'POST'});
     await fetch('/server/restart', {method: 'POST'});
