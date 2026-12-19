@@ -281,3 +281,8 @@ Then open `http://<printer>/notifications/`.
 ## License
 
 GPL-3.0-or-later.
+
+## Support this project
+
+If Pushraker is useful to you, you can
+[support this project on Ko-fi ↗](https://ko-fi.com/noon_).
