@@ -5,6 +5,7 @@
 """BMCU (an open-source AMS-style feeder) through BMCU-Klipper
 (https://github.com/jarczakpawel/BMCU-Klipper): each BMCU and its channels
 for notifications' texts (mmu.bmcu.<device>, pushraker.mmu).
+Channels are numbered from 1 in anything a person reads.
 
 BMCU-Klipper's `bmcu` object has `devices`: one per BMCU (name "bmcu0",
 connected, ready, firmware, last_error), each with `channels`: channel
