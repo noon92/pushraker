@@ -4270,7 +4270,8 @@
         // (whose it is, for a missing one to be outlined: chanBad)
         inp.dataset.chanDest = d.id;
         inp.dataset.chanOf = pg.sys ? '*system' : (pg.name || '');
-        inp.oninput = () => { pg.chan[d.id] = inp.value.trim(); inp.classList.remove('nt-live-bad'); markDirty(); renderDestNav(); };
+        if (chanBadSet.has(d.id + '|' + inp.dataset.chanOf)) inp.classList.add('nt-live-bad');
+        inp.oninput = () => { pg.chan[d.id] = inp.value.trim(); inp.classList.remove('nt-live-bad'); chanBadSet.delete(d.id + '|' + inp.dataset.chanOf); markDirty(); renderDestNav(); };
         if (optional && !placeholder) {
             const w = document.createElement('div');
             w.className = 'dt-opt';
@@ -4308,10 +4309,32 @@
         outlineInput(FIELD_INPUT[pb.field]);
     }
     // A missing topic or recipient outlined, wherever its field is shown
+    // (and when it is drawn again: its tab opened later), until it's typed in
+    const chanBadSet = new Set();
     function chanBad(destId, of) {
+        chanBadSet.add(destId + '|' + of);
         document.querySelectorAll('input[data-chan-dest]').forEach(i => {
             if (i.dataset.chanDest === destId && i.dataset.chanOf === of) i.classList.add('nt-live-bad');
         });
+    }
+    // The first missing topic or recipient, said as the page says it
+    // ('' when none): every printer's (standalone: before anything is
+    // saved, whichever page is open), then the System notifications'
+    function chanMissing() {
+        const live = dests.filter(d => !d._removed);
+        for (const d of live) {
+            if (!['ntfy', 'email'].includes(d.type)) continue;
+            const label = (state.meta.channel_labels || {})[d.type] || 'Channel';
+            const pids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(x => x.id) : [''];
+            for (const pid of pids) {
+                const pg = pageOf(pid);
+                if (!pg || !pg.keys.some(k => pg.to(k).includes(d.id))) continue;
+                if (!String(pg.chan[d.id] || '').trim()) { chanBad(d.id, pg.name || ''); return `${d.name}: ${label} for ${pg.name || 'this printer'} is missing.`; }
+            }
+            const sys = UNIVERSAL_ROWS.some(k => state.rows[k] && rowTr(k) && toOf(k).includes(d.id));
+            if (sys && !String((state.system_channels || {})[d.id] || '').trim()) { chanBad(d.id, '*system'); return `${d.name}: ${label} for System notifications is missing.`; }
+        }
+        return '';
     }
     // Printer › General: each destination, how many notifications, channel
     function gdRender() {
@@ -5694,23 +5717,9 @@
                 to
             };
         });
-        // A destination a notification goes to needs this printer's topic
-        // (ntfy) or recipients (email)
-        live.forEach(d => {
-            if (!['ntfy', 'email'].includes(d.type) || !strict) return;
-            const label = (state.meta.channel_labels || {})[d.type] || 'Channel';
-            // (the page stays where it is: the message says which)
-            // Every printer's (standalone), before anything is saved
-            const pids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(x => x.id) : [''];
-            pids.forEach(pid => {
-                const pg = pageOf(pid);
-                if (!pg || !pg.keys.some(k => pg.to(k).includes(d.id))) return;
-                if (!String(pg.chan[d.id] || '').trim()) { chanBad(d.id, pg.name || ''); fail(`${d.name}: ${label} for ${pg.name || 'this printer'} is missing.`); }
-            });
-            // The system notifications' own, as a printer's
-            const sys = UNIVERSAL_ROWS.some(k => state.rows[k] && rowTr(k) && toOf(k).includes(d.id));
-            if (sys && !String((state.system_channels || {})[d.id] || '').trim()) { chanBad(d.id, '*system'); fail(`${d.name}: ${label} for System notifications is missing.`); }
-        });
+        // A destination a notification goes to needs each printer's topic
+        // (ntfy) or recipients (email), and the System notifications' own
+        if (strict) { const cm = chanMissing(); if (cm) fail(cm); }
         // Each notification's template: the whole of an edited one (what
         // equals the default is dropped on save), null for the default
         const templates = {};
@@ -6180,6 +6189,9 @@
         if (pxGone.length && !await confirmDanger(`⚠️ Remove ${pxGone.map(q => q.name).join(', ')}?`,
             pxGone.some(q => q.needed) ? `Notifications from ${pxGone.length > 1 ? 'these plugins' : 'this plugin'} stop.` : 'Deleted from the printer.', 'Remove')) return;
         try { payload = collect(meDirty); } catch (e) { showError(e.message); return; }
+        // Every printer's topics and recipients, before anything is sent
+        // (this printer's page unchanged, another's or a destination's changed)
+        { const cm = chanMissing(); if (cm) { showError(cm); return; } }
         // This printer, then every other one with changes (the same
         // destinations for all: they're shared)
         const jobs = meDirty ? [{ id: me, payload, queued }] : [];
