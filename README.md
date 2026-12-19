@@ -86,3 +86,8 @@ prints or notifications that don't arrive. **Don't rely on it for
 safety.**
 
 The goose tab icon is from [Noto Emoji ↗](https://github.com/googlefonts/noto-emoji) (Google, Apache License 2.0).
+
+## Support this project
+
+If Pushraker is useful to you, you can
+[support this project on Ko-fi ↗](https://ko-fi.com/noon_).

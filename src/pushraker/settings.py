@@ -426,7 +426,8 @@ INT_FIELDS = ("layers_complete", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
               "reconnect_minutes", "countdown")
-BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode")
+BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode",
+               "history_enabled")
 # Destinations: where notifications go, each its own section
 # ([pushraker destination <id>]): a push service, an email account or a
 # webhook. A destination's settings, by kind (the names they had when
@@ -634,6 +635,10 @@ def _defaults(name: str) -> Dict[str, Any]:
         # External notifications: G-code and macros may send them (the
         # incoming webhooks have their own URLs)
         "external_gcode": True,
+        # Notification history: this printer's notifications are kept
+        # (off: deleted, and none kept; the system notifications are kept
+        # whatever it says)
+        "history_enabled": True,
         "hooks": [],
         # The Progress row: which of 25, 50, 75 % it reports
         "progress_marks": "25,50,75",
