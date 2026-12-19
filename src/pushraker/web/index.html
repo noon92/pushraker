@@ -1845,6 +1845,8 @@
                         : [`${q.action === 'remove' ? 'Removed' : ['repo', 'upload'].includes(q.action) ? 'Added' : 'Installed'} ${q.name}`];
                     log.forEach(l => say(l));
                     if (d.restart) say('It takes effect when Klipper starts');
+                    // Installed: its Settings glows once the console is closed
+                    if (q.action === 'install') afterClose.push(() => loadPlugins().then(() => pxGlowWhenShown([`[data-px-set="${CSS.escape(q.id)}"]`])));
                 }
             } catch (e) { ok = false; say(`!! ${q.name}: ${e.message}`); }
         }
@@ -2248,9 +2250,24 @@
             e.preventDefault();
             const t = document.querySelector('.tb-tab[data-tab="hm-plugins"]') || document.querySelector('.tb-tab[data-tab="plugins"]');
             if (t) { const acc = t.closest('.tb-acc'); if (acc) acc.classList.add('open'); t.click(); }
+            // The buttons it's about glow: Install, Update
+            pxGlowWhenShown(miss.map(m => `[data-px-act="install"][data-px-id="${CSS.escape(m.id)}"]`)
+                .concat(ups.map(u => `[data-px-act="update"][data-px-id="${CSS.escape(u.id)}"]`)));
         };
         el('px-banner-x').onclick = () => { b.hidden = true; banner({ current: keys, close: true }).catch(() => { /* hidden here anyway */ }); };
         b.hidden = false;
+    }
+    // Buttons glowing once the list they're in is shown (it loads after
+    // its tab opens): each selector's buttons, the first scrolled to
+    function pxGlowWhenShown(sels) {
+        let tries = 0;
+        const look = () => {
+            const found = sels.flatMap(s => [...document.querySelectorAll(s)]).filter(b => b.offsetParent);
+            if (!found.length) { if (++tries < 40) setTimeout(look, 150); return; }
+            found[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+            found.forEach(b => pulse(b));
+        };
+        setTimeout(look, 150);
     }
     function upBanner(d) {
         const b = el('up-banner');
@@ -2729,6 +2746,8 @@
                 continue;
             }
             btn.textContent = x.installed ? 'Remove' : 'Install';
+            // (the banner's link glows it: data-px-act, data-px-id)
+            if (!x.installed) { btn.dataset.pxAct = 'install'; btn.dataset.pxId = x.id; }
             // A removal is confirmed at Save & Apply (one box for all)
             btn.onclick = async () => {
                 queue({ needed: !!x.needed, kind: 'plugin', action: x.installed ? 'remove' : 'install', id: x.id, name: x.name, size: typeof x.size === 'number' && x.size ? ` (${x.size < 1048576 ? Math.round(x.size / 1024) + ' KB' : (x.size / 1048576).toFixed(1) + ' MB'})` : (x.size || '') });
@@ -2749,6 +2768,7 @@
                 g.type = 'button';
                 g.className = 'btn btn-secondary';
                 g.textContent = 'Settings';
+                g.dataset.pxSet = x.id;
                 g.onclick = () => pxGearP(x);
                 const pair = document.createElement('div');
                 pair.className = 'px-pair';
@@ -2757,6 +2777,7 @@
                     u.type = 'button';
                     u.className = 'btn btn-primary';
                     u.textContent = 'Update';
+                    u.dataset.pxAct = 'update'; u.dataset.pxId = x.id;
                     u.onclick = () => { queue({ kind: 'plugin', action: 'update', id: x.id, name: x.name }); pxRender(pxLast); };
                     pair.append(u);
                 }
@@ -2828,6 +2849,7 @@
                 u.type = 'button';
                 u.className = 'btn btn-primary';
                 u.textContent = 'Update';
+                u.dataset.pxAct = 'update'; u.dataset.pxId = h.id;
                 u.onclick = () => { queue({ kind: 'plugin', action: 'update', id: h.id, name: h.name, harness: true }); pxRender(pxLast); };
                 row.append(u);
             }
@@ -3001,6 +3023,53 @@
     }
     // The first visit's glow waits for the no-warranty notice to be agreed
     const agreed = new Promise(r => { window.__agreed = r; });
+    // Agreed just now, on a printer (a new install): a plugin for each
+    // hardware found here is offered (one box each, as standalone's after
+    // adding a printer; installing it here is turning it on), then Add
+    // destination glows
+    agreed.then(async () => {
+        if (!window.__agreedNow || window.PUSHRAKER_PRINTER || window.PUSHRAKER_EMBED) return;
+        let found = [];
+        try {
+            const d = await api('/server/pushraker/extensions');
+            found = (d.extensions || []).filter(x => x.kind === 'plugin' && !x.installed && !x.third_party && x.needed);
+        } catch (e) { found = []; }
+        const lines = [];
+        const say = l => { lines.push(l); showConsole(lines); };
+        let ran = false;
+        for (const x of found) {
+            const more = document.createElement('a');
+            more.href = 'https://github.com/noon92/pushraker/blob/main/docs/plugins.md';
+            more.target = '_blank'; more.rel = 'noopener'; more.textContent = 'Learn more';
+            if (!await confirmDanger(`${(state && state.name) || 'This printer'}: ${x.name}`,
+                `This printer has hardware the ${x.name} plugin supports. Install the plugin?`,
+                'Install plugin', more, true, null, 'Not now')) continue;
+            if (!ran) { runStart('Installing plugins', 'Installing…'); ran = true; }
+            try {
+                const rd = await api('/server/pushraker/extensions', 'POST', { action: 'ready' });
+                if (rd && rd.error) throw new Error(rd.error);
+                say(`Downloading the ${x.name} plugin…`);
+                const r = await api('/server/pushraker/extensions', 'POST', { action: 'install', id: x.id });
+                if (r.error) throw new Error(r.error);
+                (r.log && r.log.length ? r.log : [`Installed ${x.name}`]).forEach(say);
+                if (r.restart) say('It takes effect when Klipper starts');
+            } catch (e) { say(`!! ${x.name}: ${e.message}`); }
+        }
+        const glowAdd = () => {
+            const a = document.querySelector('.ds-add');
+            if (!a) return;
+            el('ds-acc').classList.add('open');
+            a.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            pulse(a);
+        };
+        if (ran) {
+            runEnd('Done', !lines.some(l => l.startsWith('!! ')));
+            if (pxLoaded) loadPlugins();
+            hxLoad();
+            pxBanner();
+            afterClose.push(glowAdd);
+        } else glowAdd();
+    });
     function glowEnable() {
         agreed.then(() => {
             if (el('nt-enabled').checked) return;
@@ -6115,7 +6184,7 @@
             document.body.append(box);
             box.querySelector('[data-a="agree"]').focus();
             box.querySelector('[data-a="agree"]').onclick = async () => {
-                try { await post(); box.remove(); done(); }
+                try { await post(); box.remove(); window.__agreedNow = true; done(); }
                 catch (e) { box.querySelector('p').textContent = 'Couldn\'t save that: ' + e.message; }
             };
             box.querySelector('[data-a="exit"]').onclick = () => {
