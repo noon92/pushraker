@@ -1132,6 +1132,38 @@ def run_routing_tests():
     both = {rid: {"to": []} for rid in st.ROW_IDS}
     both["pushraker_error"] = {"to": ["a"]}
     both["complete"] = {"to": ["a"]}
+    # A backup's "pushraker" section: only the shapes the page reads
+    own = st._backup_own({
+        "history": {"keep": 27, "mb": 5, "x": "no"},
+        "system": {"rows": {"pushraker_error": {"to": ["a"]}, "started": {}},
+                   "channels": {"a": "t", "b": 3}},
+        "address": {"address": "192.168.1.9", "port": "x"},
+        "tailscale": {"site": 12, "printers": ["A", 3]},
+        "plugins": {"plugins": [{"id": "bmcu", "version": "1.2.3",
+                                 "on": ["A", 5]}, "junk"],
+                    "harnesses": "junk"}})
+    check("backup, Pushraker's own: junk in the file dropped, the rest "
+          "as the page reads it",
+          own["history"] == {"keep": 27, "mb": 5}
+          and list(own["system"]["rows"]) == ["pushraker_error"]
+          and own["system"]["channels"] == {"a": "t"}
+          and own["address"] == {"address": "192.168.1.9", "port": 0}
+          and own["tailscale"] == {"site": 12, "printers": ["A"]}
+          and own["plugins"]["plugins"][0]["on"] == ["A"]
+          and len(own["plugins"]["plugins"]) == 1
+          and own["plugins"]["harnesses"] == []
+          and st._backup_own({"tailscale": "x"}) is None, own)
+    bare = {"rows": {"complete": {"to": ["a"], "email": True,
+                                  "enabled": True}},
+            "custom": [{"name": "c1", "to": ["a"], "topic": "mine"}],
+            "templates": {"complete": {"title": "T", "topic": "other"}},
+            "dest_channels": {"a": "u1"}, "system_channels": {"a": "s"}}
+    st.strip_assignments(bare)
+    check("backup without destinations: no list, email flag, topic of "
+          "its own or channel left anywhere",
+          bare == {"rows": {"complete": {"enabled": True}},
+                   "custom": [{"name": "c1"}],
+                   "templates": {"complete": {"title": "T"}}}, bare)
     kept = st.validate({"rows": both,
                         "dest_channels": {"a": "u1", "b": "x"}}, s)
     check("no system channel of their own: the printer's, and the page "

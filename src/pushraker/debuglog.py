@@ -142,8 +142,10 @@ def _debug_bytes() -> int:
     mb = debug_mb
     free = free_mb()
     if free >= 0:
-        mb = max(MB_MIN, min(mb, free // 2))
-    return mb * 1024 * 1024 // (BACKUPS + 1)
+        # (no floor: with little space left, a small log, down to the
+        # standard one's size)
+        mb = min(mb, free // 2)
+    return max(mb * 1024 * 1024 // (BACKUPS + 1), 1024 * 1024)
 
 
 def _apply() -> None:
@@ -240,6 +242,10 @@ def _changed(new: Any, old: Any) -> Any:
         d = _changed(v, old[k])
         if d is not None:
             out[k] = d
+    # An entry that left the group: recorded as null
+    for k in old:
+        if k not in new:
+            out[k] = None
     return out or None
 
 

@@ -1924,7 +1924,8 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         theirs = str(view(ss, d).get(field) or "").strip()
         if (system or (users and not own)) and not theirs:
             raise _dest_error(d, f"{CHANNEL_LABEL[d['type']]} for "
-                                 "System notifications is missing", field)
+                                 "System notifications is missing",
+                              "system_channels")
     if s["enabled"] and not configured(s):
         raise ConfigError("No destinations enabled"
                           if s["destinations"] else
@@ -3065,10 +3066,14 @@ def part_keys(s: Dict[str, Any], part: str) -> List[str]:
     return [k for k in s if k not in taken]
 
 
-def dest_map(theirs: Any, here: List[Dict[str, Any]]) -> Dict[str, str]:
+def dest_map(theirs: Any, here: List[Dict[str, Any]],
+             by_id: bool = True) -> Dict[str, str]:
     """A backup's destinations matched to the ones here: {its id: the id
-    here}. The same kind and name; failing that, the same kind and id.
-    One with no match isn't in it."""
+    here}. The same kind and name; failing that (by_id), the same kind
+    and id. One with no match isn't in it.
+    by_id False: when the destinations themselves aren't restored, an id
+    alone says nothing (every install counts d1, d2...): a notification
+    isn't pointed at a destination of another name."""
     out: Dict[str, str] = {}
     taken: Set[str] = set()
 
@@ -3076,7 +3081,7 @@ def dest_map(theirs: Any, here: List[Dict[str, Any]]) -> Dict[str, str]:
         return next((h["id"] for h in here
                      if h["id"] not in taken and test(h)), None)
     items = [d for d in theirs or [] if isinstance(d, dict)]
-    for by_name in (True, False):
+    for by_name in (True, False) if by_id else (True,):
         for d in items:
             old, kind = str(d.get("id") or ""), d.get("type")
             if old in out:
@@ -3126,7 +3131,7 @@ def remap_destinations(settings: Dict[str, Any],
     def move(to: Any) -> Any:
         if not isinstance(to, list):
             return to
-        return [ids[x] for x in to if x in ids]
+        return [ids[x] for x in to if isinstance(x, str) and x in ids]
     for r in (settings.get("rows") or {}).values():
         if isinstance(r, dict) and "to" in r:
             r["to"] = move(r["to"])
@@ -3170,12 +3175,19 @@ ASSIGNMENT_KEYS = ("dest_channels", "system_channels")
 
 def strip_assignments(settings: Dict[str, Any]) -> None:
     """Everything about destinations out of a printer's settings."""
+    # (email: whether it went to an email account; topic: a notification's
+    # own ntfy topic)
     for r in (settings.get("rows") or {}).values():
         if isinstance(r, dict):
             r.pop("to", None)
+            r.pop("email", None)
     for c in settings.get("custom") or []:
         if isinstance(c, dict):
-            c.pop("to", None)
+            for key in ("to", "email", "topic"):
+                c.pop(key, None)
+    for t in (settings.get("templates") or {}).values():
+        if isinstance(t, dict):
+            t.pop("topic", None)
     for key in ASSIGNMENT_KEYS:
         settings.pop(key, None)
 
@@ -3196,9 +3208,16 @@ def keep_assignments(src: Dict[str, Any], here: Dict[str, Any]) -> None:
     for c in src.get("custom") or []:
         old = by_name.get(c.get("name")) if isinstance(c, dict) else None
         if old is not None:
-            for key in ("to", "enabled", "email"):
+            for key in ("to", "enabled", "email", "topic"):
                 if key in old:
                     c[key] = old[key]
+    # A notification's own topic: the one here
+    mine_tpl = here.get("templates") or {}
+    for key, t in (src.get("templates") or {}).items():
+        old = mine_tpl.get(key)
+        if isinstance(t, dict) and isinstance(old, dict) \
+                and old.get("topic"):
+            t["topic"] = old["topic"]
 
 
 def backup_destinations(s: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -3287,12 +3306,73 @@ def backup_read(data: Any) -> Dict[str, Any]:
     dests = data.get("destinations")
     out["printers"] = printers
     out["destinations"] = dests if isinstance(dests, list) else None
-    own = data.get("pushraker")
-    out["pushraker"] = own if isinstance(own, dict) and own else None
+    out["pushraker"] = _backup_own(data.get("pushraker"))
     if not printers and out["destinations"] is None \
             and out["pushraker"] is None:
         raise ConfigError("The backup has no settings")
     return out
+def _backup_own(own: Any) -> Optional[Dict[str, Any]]:
+    """A backup's "pushraker" section (Pushraker's own settings, gathered
+    by the page), only in the shapes the page reads: a damaged or made-up
+    file says so here, not as a page that stops."""
+    if not isinstance(own, dict) or not own:
+        return None
+    out: Dict[str, Any] = {}
+
+    def strs(v: Any) -> List[str]:
+        return [x for x in v if isinstance(x, str)] \
+            if isinstance(v, list) else []
+    for key in ("history", "logging", "updates"):
+        if isinstance(own.get(key), dict):
+            out[key] = {k: v for k, v in own[key].items()
+                        if isinstance(v, (bool, int))}
+    sysn = own.get("system")
+    if isinstance(sysn, dict):
+        out["system"] = {
+            "rows": {k: v for k, v in (sysn.get("rows") or {}).items()
+                     if k in UNIVERSAL_ROWS and isinstance(v, dict)}
+            if isinstance(sysn.get("rows"), dict) else {},
+            "templates": {k: v for k, v in
+                          (sysn.get("templates") or {}).items()
+                          if k in UNIVERSAL_ROWS}
+            if isinstance(sysn.get("templates"), dict) else {}}
+        if isinstance(sysn.get("channels"), dict):
+            out["system"]["channels"] = {
+                k: v for k, v in sysn["channels"].items()
+                if isinstance(k, str) and isinstance(v, str)}
+    adr = own.get("address")
+    if isinstance(adr, dict) and isinstance(adr.get("address"), str):
+        out["address"] = {"address": adr["address"][:200],
+                          "port": adr.get("port") if isinstance(
+                              adr.get("port"), int) else 0}
+    ts = own.get("tailscale")
+    if isinstance(ts, dict) and isinstance(ts.get("site"), int):
+        out["tailscale"] = {"site": ts["site"],
+                            "printers": strs(ts.get("printers"))}
+    pl = own.get("plugins")
+    if isinstance(pl, dict):
+        def items(v: Any) -> List[Dict[str, Any]]:
+            got = []
+            for x in v if isinstance(v, list) else []:
+                if isinstance(x, dict) and isinstance(x.get("id"), str):
+                    y = {k: x[k] for k in (
+                        "id", "name", "kind", "version", "source")
+                        if isinstance(x.get(k), str)}
+                    y.setdefault("name", y["id"])
+                    for k in ("third_party", "uploaded", "custom", "held"):
+                        y[k] = bool(x.get(k))
+                    y["auto"] = x.get("auto") if isinstance(
+                        x.get("auto"), bool) else None
+                    for k in ("on", "known"):
+                        y[k] = strs(x[k]) if isinstance(x.get(k), list) \
+                            else None
+                    got.append(y)
+            return got
+        out["plugins"] = {"plugins": items(pl.get("plugins")),
+                          "harnesses": items(pl.get("harnesses"))}
+    return out or None
+
+
 # Push services that can carry a backup file, and why the others can't
 BACKUP_PUSH = {"ntfy": "", "telegram": "", "discord": "", "discord_dm": "",
                "pushover": "Pushover can only send pictures",

@@ -3343,13 +3343,31 @@ async def test_file_mode():
                   "Garage", "")) > 20
               and any("Garage" in n for n in r["notes"]),
               (list(names), r["notes"]))
+        # One restored destination with no token here (a new one): only
+        # that one is switched off; the rest and the notifications stay on
+        extra = ex["destinations"] + [{
+            "id": "d9", "type": "webhook", "name": "Hook from elsewhere",
+            "enabled": True}]
+        on_was = [d["enabled"] for d in c.settings["destinations"]]
+        r = await ep(WebRequest("POST", {"how": "apply",
+                                         "destinations": extra}))
+        got = {d["name"]: d["enabled"] for d in c.settings["destinations"]}
+        check("apply destinations, one without its webhook URL here: "
+              "that one switched off and named, the others and the "
+              "notifications as they were",
+              got.get("Hook from elsewhere") is False
+              and [d["enabled"] for d in c.settings["destinations"]
+                   if d["name"] != "Hook from elsewhere"] == on_was
+              and c.settings["enabled"] == was_on
+              and any("Hook from elsewhere" in n for n in r["notes"]),
+              (got, r["notes"]))
         gone = [dict(d, id="new" + d["id"], name="Other " + d["id"])
                 for d in ex["destinations"]]
         r = await ep(WebRequest("POST", {"how": "apply",
                                          "destinations": gone}))
-        check("apply destinations without tokens here: restored, switched "
-              "off, and said so", all(not d["enabled"] for d in
-                                      c.settings["destinations"])
+        check("apply destinations without tokens here: restored, those "
+              "that need one switched off, and said so",
+              any(not d["enabled"] for d in c.settings["destinations"])
               and any("switched off" in n for n in r["notes"]), r["notes"])
         await c._save(dict(c.settings, bed_cool_temp=51))
         await ep(WebRequest("POST", {"how": "reset_now",
