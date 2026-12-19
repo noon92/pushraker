@@ -1321,6 +1321,46 @@ def run_review2_tests():
     out, _, keys = st.reset(dict(s), fresh, ["all"])
     check("reset Everything: they go too", out["dest_channels"] == {},
           out["dest_channels"])
+    # A destination under another name is never matched by its id (its
+    # token would go to another's messages)
+    here = [{"id": "d1", "type": "telegram", "name": "Family bot"}]
+    check("dest_map: same id and kind, another name: no match",
+          st.dest_map([{"id": "d1", "type": "telegram",
+                        "name": "Work bot"}], here) == {}
+          and st.dest_map([{"id": "d7", "type": "telegram",
+                            "name": "family BOT"}], here) == {"d7": "d1"})
+    new, ids = st.restore_destinations(
+        [{"id": "d1", "type": "telegram", "name": "Work bot"}], here)
+    check("restore_destinations: ...and it comes as a new destination",
+          ids["d1"] != "d1" and new[0]["id"] == ids["d1"], (new, ids))
+    # A notification this printer doesn't have uses no destination
+    import copy
+    base = st.validate(dict(enabled=True, provider="ntfy",
+                            server="https://ntfy.example.com", topic="u1"),
+                       st.defaults("U1"), st.Env())
+    did = base["destinations"][0]["id"]
+
+    def missing(env, row):
+        data = copy.deepcopy(base)
+        data["dest_channels"] = {}
+        for r in data["rows"].values():
+            r["to"] = []
+        data["rows"][row]["to"] = [did]
+        data["destinations"] = [dict(x, topic="")
+                                for x in data["destinations"]]
+        try:
+            st.validate(data, base, env)
+            return ""
+        except st.ConfigError as e:
+            return str(e)
+    check("a topic is asked for a notification this printer has",
+          "Topic for U1 is missing" in missing(st.Env(), "complete")
+          and "Topic for U1 is missing" in missing(st.Env(),
+                                                   "chamber_fault"))
+    check("...not for one it doesn't have (the page doesn't show it)",
+          "is missing" not in missing(
+              st.Env(rows_missing=["chamber_fault"]), "chamber_fault"),
+          missing(st.Env(rows_missing=["chamber_fault"]), "chamber_fault"))
 
 
 def run_button_tests():

@@ -245,6 +245,14 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
             for i, f in enumerate(ordered):
                 at(10 + 45 * i / max(1, len(ordered)))
                 size = int(f.get("size") or 0)
+                mine = _debug_log(f.get("path")) if on_printer else ""
+                if mine:
+                    # Debug logging is on: pushraker's own recording,
+                    # whole, read where it is (no copy) and zipped a piece
+                    # at a time; not counted against the other logs
+                    logs.append((f["path"], mine))
+                    extra.setdefault("whole_logs", []).append(f["path"])
+                    continue
                 if size > file_max:
                     # A long log: its newest part (a compressed one can't
                     # be cut)
@@ -360,6 +368,23 @@ def _api_check(url: str, headers: Dict[str, str]) -> str:
     return "\n".join(ac.lines) + "\n"
 
 
+def _debug_log(name: Any) -> str:
+    """Where pushraker's own debug log of this name is on this computer,
+    while debug logging is on; '' otherwise (an older pushraker too)."""
+    try:
+        from pushraker import debuglog
+        h = debuglog.handler
+        if not debuglog.debug or h is None:
+            return ""
+        base = os.path.basename(str(name or ""))
+        if base not in (debuglog.NAME, debuglog.NAME + ".1"):
+            return ""
+        path = os.path.join(os.path.dirname(h.baseFilename), base)
+        return path if os.path.isfile(path) else ""
+    except Exception:
+        return ""
+
+
 def _read(path: str, name: str, limit: int = FILE_MAX) -> str:
     """A downloaded file's text; a compressed one unpacked, its last
     `limit` bytes at most (a small .gz can unpack to hundreds of MB,
@@ -436,7 +461,26 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
             put(f"state/{fname}.json", text)
         put("pushraker.json", json.dumps(extra, indent=1, default=str))
         limit = PRINTER_FILE_MAX if extra.get("on_printer") else FILE_MAX
+        whole = set(extra.get("whole_logs") or [])
         for name, path in logs:
+            if name in whole:
+                # Many MB: scrubbed and written a piece at a time (whole
+                # lines), never all of it in memory
+                info = zipfile.ZipInfo("logs/" + name,
+                                       time.localtime()[:6])
+                info.compress_type = zipfile.ZIP_DEFLATED
+                with open(path, encoding="utf-8", errors="replace") as f, \
+                        z.open(info, "w", force_zip64=True) as out:
+                    while True:
+                        lines = f.readlines(1 << 20)
+                        if not lines:
+                            break
+                        text = "".join(lines)
+                        out.write(scrub(text, literals,
+                                        moved).encode("utf-8"))
+                        done[0] += len(text)
+                        moved(0)
+                continue
             put("logs/" + re.sub(r"\.gz$", "", name),
                 recent(_read(path, name, limit)))
         for name, path in configs:
