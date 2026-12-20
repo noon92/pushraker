@@ -36,6 +36,9 @@ class SnapmakerU1(Printer):
     # and 4 min 28 s per toolhead it runs on
     prep_minutes = 5.5
     prep_steps = {"auto_bed_leveling": 6.5, "flow_calibrate": 4.4}
+    preprint_ids = {"auto_bed_leveling": "bed_levelling",
+                    "flow_calibrate": "flow_calibration",
+                    "shaper_calibrate": "input_shaping"}
     error_index_url = ("https://wiki.snapmaker.com/en/snapmaker_u1/"
                        "troubleshooting/u1_error_codes")
     web_page_name = "Web UI"

@@ -73,6 +73,10 @@ class Printer:
     # the printer's console history (porting guide § Pre-print timings).
     # The sum gets 10% more, rounded to the minute: an estimate ("~").
     prep_steps: Dict[str, float] = {}
+    # Each pre-print calibration's id in templates (job.preprint.<id>),
+    # keyed as preprint_calibrations: bed_levelling, flow_calibration,
+    # input_shaping, or a new id for a calibration no other printer has
+    preprint_ids: Dict[str, str] = {}
     # The printer's model as people know it ("Snapmaker U1"), for backups'
     # "from"; empty: the profile's name stands in
     model_name = ""

@@ -19,6 +19,12 @@ Numbers start at 1: `job.filament1` is the slicer's first filament.
 
 `job.*`: while a print job runs or is paused, and for 5 minutes after.
 
+Durations (`job.time.*`, `event.down`, `event.left`…) are seconds
+underneath: they read as "42m" and can be added or compared. Older
+values in minutes (`event.down_minutes`, `event.ended_minutes`, a
+dryer's `event.minutes`, `event.chamber.stalled_minutes`) still work in
+templates written with them, but aren't offered any more.
+
 | Name | Value |
 |---|---|
 | `job.file` | File name, no folder or extension |
@@ -86,8 +92,8 @@ lists what each one has.
 | Printer on | `.uptime` |
 | Power loss recovery | `.file`; some printers: `.z`, `.duration`, `.resume` |
 | Bed cooled | `.kind`, `.file`, `.limit`, `.temperature`, `.cooled_in` |
-| Chamber | `.chamber.temperature` `.target`; faults: `.kind` `.stalled_minutes` |
-| Dryer | `.dryer`, `.chamber`, `.temperature`, `.humidity`, `.minutes`, `.fault`, `.fault_code` |
+| Chamber | `.chamber.temperature` `.target`; faults: `.kind` `.stalled` |
+| Dryer | `.dryer`, `.chamber`, `.temperature`, `.humidity`, `.left`, `.fault`, `.fault_code` |
 | Filament loaded / unloaded | `.loaded`, `.extruder`, `.filament.name` `.grams_left` |
 | Not enough filament, Spool running low | `.count`, `.issues` (each: `extruder`, `name`, `grams_left`, `grams_needed`, `status`, …) |
 | Switched to backup spool | `.from`, `.to` (`label`, `extruder`, `name`, `grams_left`) |

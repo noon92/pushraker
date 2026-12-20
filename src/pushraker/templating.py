@@ -132,6 +132,25 @@ class Duration(float):
         return Duration(float(other) - float(self))
 
 
+class Calibrations(list):
+    """job.preprint: the names of the pre-print calibrations chosen (as
+    before: it reads as "Bed levelling, Flow calibration"), and each one
+    the harness knows by its id: job.preprint.bed_levelling.enabled,
+    .time (its estimate as counted, a Duration: seconds underneath),
+    .toolheads (where it runs per toolhead: "T2, T3"). An id the printer
+    doesn't have reads as not enabled, no time."""
+
+    def __init__(self, names: Any = (), each: Any = None) -> None:
+        super().__init__(names or ())
+        self._each = dict(each or {})
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return self._each.get(name) or {"enabled": False, "time": None,
+                                         "toolheads": None}
+
+
 class Clock:
     """A clock time ("21:52", "+1d 09:05" on a later day; patterns)."""
     __slots__ = ("at", "days")
