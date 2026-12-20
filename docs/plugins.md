@@ -15,6 +15,12 @@ Plugins add support for hardware (MMUs, dryers) or software
   until Check for updates.
 - A plugin is **installed** in Pushraker, and **added** to (or
   **removed** from) each printer it's for.
+- A plugin with a web page of its own (BMCU, multiACE): under each
+  printer it's added to, Settings shows **Web UI:** its link there, the
+  one button 3's **Automatic** opens. The default is the plugin's own
+  place at that printer's **General › Remote access IP or hostname**.
+  **Edit** types another (a Tailscale name, say); **Back to default**
+  undoes it. Saved at Save & Apply.
 - **Settings** beside an installed plugin: its printers (on a printer:
   that printer), each with **Add** or **Remove** (HelixScreen: **Install**
   or **Uninstall** on the printer's screen, and **Update** when that copy

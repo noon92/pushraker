@@ -1780,6 +1780,29 @@ async def test_plugin_printers():
                 "action": "auto", "id": "bmcu", "on": True})
             check("...a setting with no code change: no printer reloaded",
                   not calls)
+            a._mmu_ui_found = [{"name": "BMCU", "port": 8291, "path": "/",
+                                "plugin": "bmcu"}]
+            a.env.mmu_ui = list(a._mmu_ui_found)
+            r = await client.post("/api/plugins", json={
+                "action": "link", "id": "bmcu", "printer": ida,
+                "url": "http://10.0.0.40/bmcu"})
+            jl = await r.json()
+            check("...a plugin's link for one printer: saved while it "
+                  "prints, nothing reloaded", not jl.get("error") and not calls
+                  and a.settings.get("plugin_links") == {
+                      "bmcu": "http://10.0.0.40/bmcu"}, jl.get("error"))
+            r = await client.get("/api/plugins")
+            bm = [x for x in (await r.json())["plugins"]
+                  if x["id"] == "bmcu"][0]
+            mine = [p for p in bm["printers"] if p["id"] == ida][0]
+            check("...listed under that printer",
+                  (mine.get("link") or {}).get("typed")
+                  == "http://10.0.0.40/bmcu", mine)
+            await client.post("/api/plugins", json={
+                "action": "link", "id": "bmcu", "printer": ida, "url": ""})
+            check("...back to the default", not a.settings.get("plugin_links"))
+            a._mmu_ui_found = []
+            a.env.mmu_ui = []
             a._busy = lambda: False
             del a._repick
             r = await client.post("/api/plugins", json={
@@ -2194,7 +2217,8 @@ async def test_mmu_panel():
         me._web_port = lambda: PN._web_port(me)
         found = await PN._find_mmu_ui(me)
         check("MMU panel: the place that answers is used",
-              found == [{"name": "X", "port": port, "path": "/panel/"}], found)
+              found == [{"name": "X", "port": port, "path": "/panel/",
+                        "plugin": ""}], found)
         mod.MMU_UI = [{"name": "X", "port": port, "path": "/ui/"}]
         check("MMU panel: the web page's catch-all (Mainsail) isn't it",
               await PN._find_mmu_ui(me) == [])
