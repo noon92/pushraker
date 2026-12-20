@@ -2092,7 +2092,11 @@ class Host:
                     or p.harness() == x["id"]
                 each.append({"id": p.id, "name": p.display_name(),
                              "fits": fits,
-                             "on": x["id"] not in (off.get(p.id) or ())})
+                             "on": x["id"] not in (off.get(p.id) or ()),
+                             # Its web page on this printer (Settings ›
+                             # Web UI): {"default", "typed"}, or none
+                             "link": p.component.plugin_links().get(
+                                 x["id"]) or None})
             each.sort(key=lambda e: e["name"].lower())
             users = [e["name"] for e in each if e["fits"] and e["on"]]
             out.append({"id": x["id"], "name": x["name"],
@@ -2184,6 +2188,19 @@ class Host:
                     self._not_printing(ext_id)
                     await loop.run_in_executor(lowprio.POOL, reg.update,
                                                ext_id, lines)
+                elif action == "link":
+                    # Settings › Web UI: one printer's link to the plugin's
+                    # page, typed or back to the default
+                    p = self.printers.get(str(body.get("printer") or ""))
+                    if p is None:
+                        raise RuntimeError("No such printer")
+                    try:
+                        await p.component.set_plugin_link(
+                            ext_id, str(body.get("url") or ""))
+                    except cfgmod.ConfigError as e:
+                        raise RuntimeError(str(e))
+                    done = f"{p.display_name()}: link " + (
+                        "set" if body.get("url") else "back to the default")
                 elif action == "auto":
                     reg.set_auto(ext_id, bool(body.get("on")))
                     done = str((reg.manifest(ext_id) or {}).get("name")
@@ -2323,7 +2340,7 @@ class Host:
                     return web.json_response({"versions": [],
                                               "error": str(e)})
                 error = str(e) or type(e).__name__
-            if not error and action not in ("check", "auto"):
+            if not error and action not in ("check", "auto", "link"):
                 # At once, on every printer that's connected
                 for p in list(self.printers.values()):
                     try:

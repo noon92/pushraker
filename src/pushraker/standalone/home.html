@@ -1431,7 +1431,7 @@ function renderPlugins() {
         const w = x.repo ? pxPending.find(a => (a.action === 'repo' && a.url === x.id) || (a.action === 'upload' && a.name === x.id)) : pxPending.find(a => a.id === x.id && ['install', 'remove'].includes(a.action));
         // Also waiting for Save & Apply: its update, its printers
         const wUp = pxPending.find(a => a.id === x.id && a.action === 'update');
-        const wPr = pxPending.find(a => a.id === x.id && ['printers', 'auto'].includes(a.action));
+        const wPr = pxPending.find(a => a.id === x.id && ['printers', 'auto', 'link'].includes(a.action));
         const row = document.createElement('div');
         row.className = 'px-row' + (w ? ' hm-pending' : '') + (w && w.action === 'remove' ? ' hm-gone' : '');
         const tags = (x.type ? `<span class="px-tag">${x.type === 'software' ? 'Software' : 'Hardware'}</span>` : '') +
@@ -1537,6 +1537,14 @@ async function pxGear(x) {
     const box = document.createElement('div');
     const list = document.createElement('div');
     list.className = 'px-gear-list';
+    // Each printer's link to its web page (Web UI), where it has one
+    const ql = pxPending.filter(a => a.action === 'link' && a.id === x.id);
+    const links = {};
+    for (const p of x.printers || []) {
+        if (screen || !p.link) continue;
+        const w = ql.find(a => a.printer === p.id);
+        links[p.id] = PluginLink(p.link, w ? w.url : undefined);
+    }
     // Each printer: Add when it isn't on it; when it is, Remove (HelixScreen:
     // Install / Uninstall on its screen, and Update when its copy is
     // older). Waits for Save & Apply. (A plugin is installed in Pushraker,
@@ -1575,6 +1583,7 @@ async function pxGear(x) {
                 p.fits ? '' : screen ? 'HelixScreen isn\'t on this printer' : 'This printer doesn\'t have its hardware');
             row.append(btns);
             list.append(row);
+            if (here && links[p.id]) list.append(links[p.id].el);
         }
     };
     draw();
@@ -1619,7 +1628,11 @@ async function pxGear(x) {
         renderPlugins(); dirty();
         return;
     }
-    pxPending = pxPending.filter(a => a !== qp && a !== qa);
+    pxPending = pxPending.filter(a => a !== qp && a !== qa && !ql.includes(a));
+    for (const [pid, lk] of Object.entries(links)) {
+        const url = lk.value();
+        if (url !== undefined) pxPending.push({action: 'link', id: x.id, name: x.name, printer: pid, url});
+    }
     if (inst.size || unin.size) pxPending.push({action: 'printers', id: x.id, name: x.name, install: [...inst], uninstall: [...unin]});
     const now = auto.querySelector('input').checked;
     if (!x.third_party && pxAutoGlobal && now !== x.auto) pxPending.push({action: 'auto', id: x.id, name: x.name, on: now});

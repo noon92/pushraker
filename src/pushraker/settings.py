@@ -685,6 +685,9 @@ def _defaults(name: str) -> Dict[str, Any]:
         "system_channels": {},
         # The notifications' buttons (DEFAULT_BUTTONS, clean_buttons)
         "buttons": json.loads(json.dumps(DEFAULT_BUTTONS)),
+        # A plugin's web page for this printer, typed in its Settings in
+        # place of the default (plugin id: address); none: the default
+        "plugin_links": {},
         # Each notification's template and image, where they differ from
         # the default: {key: {title, contents, image, camera, remaining}}.
         # What isn't here follows the default, also after an upgrade.
@@ -961,6 +964,11 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
                  "button (kind: none|ui|camera|error|custom)")
     lines.append("buttons: " + json.dumps(
         s.get("buttons") or DEFAULT_BUTTONS, ensure_ascii=False))
+    if s.get("plugin_links"):
+        lines.append("# A plugin's web page typed in its Settings "
+                     "(plugin: address)")
+        lines.append("plugin_links: " + json.dumps(
+            s["plugin_links"], ensure_ascii=False))
     lines.append("# Templates (Jinja; \\n for a line break) and images, "
                  "where they differ from the")
     lines.append("# defaults: <notification>_title, _contents, _image "
@@ -1168,6 +1176,12 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
     if sec.get("buttons"):
         try:
             s["buttons"] = clean_buttons(json.loads(sec.get("buttons")))
+        except (ValueError, ConfigError):
+            pass
+    if sec.get("plugin_links"):
+        try:
+            s["plugin_links"] = clean_plugin_links(
+                json.loads(sec.get("plugin_links")))
         except (ValueError, ConfigError):
             pass
     elif "printer_url" in sec and not s["printer_url"]:
@@ -1821,6 +1835,9 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         s["system_channels"] = clean_channels(data["system_channels"])
     if "buttons" in data:
         s["buttons"] = clean_buttons(data["buttons"])
+    if "plugin_links" in data:
+        # (a backup's; the page sets them through the plugin's Settings)
+        s["plugin_links"] = clean_plugin_links(data["plugin_links"] or {})
     if "templates" in data:
         tpls = data["templates"]
         if not isinstance(tpls, dict):
@@ -1902,6 +1919,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                           "only, like 192.168.1.20 or u1.home (a port goes "
                           "on the button, in Buttons/links)", "remote_host")
     derive_links(s, env)
+    s["plugin_links"] = clean_plugin_links(s.get("plugin_links") or {})
     if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
             and not is_app_url(s["printer_url"]):
         raise ConfigError("UI link must look like http://100.64.0.1")
@@ -2601,6 +2619,27 @@ def _clean_button(raw: Any) -> Dict[str, str]:
     return out
 
 
+RX_PLUGIN_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+
+
+def clean_plugin_links(raw: Any) -> Dict[str, str]:
+    """{plugin id: an http(s) address} typed in plugins' Settings."""
+    if not isinstance(raw, dict):
+        raise ConfigError("Plugin links: a list of plugin: address")
+    out: Dict[str, str] = {}
+    for k, v in raw.items():
+        k, v = str(k), str(v or "").strip()
+        if not v:
+            continue
+        if not RX_PLUGIN_ID.fullmatch(k):
+            raise ConfigError(f"Plugin link: unknown plugin {k[:64]}")
+        if len(v) > 500 or not RX_PRINTER_URL.fullmatch(v):
+            raise ConfigError(f"{k}'s link must look like "
+                              "http://192.168.1.20:8291/")
+        out[k] = v
+    return out
+
+
 def clean_buttons(raw: Any) -> Dict[str, Any]:
     """The Buttons/links tab's settings: three slots and the fault
     button."""
@@ -2940,6 +2979,24 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
     return None
 
 
+def plugin_link(s: Dict[str, Any], env: Optional[Env],
+                plugin: str) -> Dict[str, str]:
+    """A plugin's web page on this printer, for its Settings:
+    {"default": its own place at this printer's address (the remote
+    access IP or hostname from General, where one is set), "typed":
+    what was typed in place of it ("" none)}. Empty: no web page."""
+    places = [ui for ui in getattr(env, "mmu_ui", None) or []
+              if str(ui.get("plugin") or "") == plugin]
+    if not places:
+        return {}
+    bare = dict(s, plugin_links={})
+    one = Env.__new__(Env)
+    one.__dict__.update(getattr(env, "__dict__", {}))
+    one.mmu_ui = places
+    return {"default": mmu_link(bare, one)[0],
+            "typed": str((s.get("plugin_links") or {}).get(plugin) or "")}
+
+
 def mmu_link(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
     """(url, button name) of this printer's MMU's web panel: on a port of
     its own (BMCU's 8291), or a path on the printer's web page (multiACE's
@@ -2950,6 +3007,10 @@ def mmu_link(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
         path = str(ui.get("path") or "/")
         path = path if path.startswith("/") else "/" + path
         name = str(ui.get("name") or "MMU")
+        # Typed in the plugin's Settings for this printer: as typed
+        mine = (s.get("plugin_links") or {}).get(str(ui.get("plugin") or ""))
+        if mine:
+            return (mine, name)
         if not ui.get("port"):
             # On the printer's web page
             if pu and not is_app_url(pu):

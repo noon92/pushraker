@@ -1709,7 +1709,50 @@ def run_odd_file_tests():
         shutil.rmtree(work, ignore_errors=True)
 
 
+def run_plugin_link_tests():
+    print("Plugin web page links")
+    env = st.Env(cameras=ENV.cameras)
+    env.mmu_ui = [{"name": "BMCU", "port": 8291, "path": "/",
+                   "plugin": "bmcu"}]
+    v = st.validate(dict(enabled=False, remote_host="u1.home"), fresh(), env)
+    got = st.plugin_link(v, env, "bmcu")
+    check("default: its own port at General's address",
+          got == {"default": "http://u1.home:8291/", "typed": ""}, got)
+    check("...and button 3's MMU link is it",
+          st.mmu_link(v, env) == ("http://u1.home:8291/", "BMCU"))
+    check("a plugin without a web page: none",
+          st.plugin_link(v, env, "spoolman") == {})
+    w = st.validate({"plugin_links": {"bmcu": "http://10.0.0.40/bmcu"}},
+                    v, env)
+    check("typed: used as typed", st.mmu_link(w, env)
+          == ("http://10.0.0.40/bmcu", "BMCU")
+          and st.plugin_link(w, env, "bmcu")["typed"]
+          == "http://10.0.0.40/bmcu")
+    check("...the default still given",
+          st.plugin_link(w, env, "bmcu")["default"] == "http://u1.home:8291/")
+    x = st.validate({"remote_host": "100.64.0.9"}, w, env)
+    check("a page save without them keeps them",
+          x["plugin_links"] == {"bmcu": "http://10.0.0.40/bmcu"}
+          and st.plugin_link(x, env, "bmcu")["default"]
+          == "http://100.64.0.9:8291/")
+    for bad in ("javascript:alert(1)", "u1.home:8291", "ftp://x/"):
+        try:
+            st.validate({"plugin_links": {"bmcu": bad}}, v, env)
+            ok = False
+        except st.ConfigError:
+            ok = True
+        check(f"refused: {bad}", ok)
+    sec = dict(line.split(": ", 1) for line in st.section_lines(w)
+               if ": " in line and not line.startswith("#"))
+    rt = st.parse_section(sec, st.defaults("U1"))
+    check("kept in the settings file", rt.get("plugin_links")
+          == {"bmcu": "http://10.0.0.40/bmcu"}, rt.get("plugin_links"))
+    check("none: no line", not any(line.startswith("plugin_links")
+                                   for line in st.section_lines(v)))
+
+
 if __name__ == "__main__":
+    run_plugin_link_tests()
     run_odd_file_tests()
     run_locked_rows_tests()
     run_usable_tests()

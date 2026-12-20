@@ -14,7 +14,7 @@ you pick.
 | Live Camera | The printer's live view. On Bambu printers: **Live Camera (bridge)**, Pushraker's [camera bridge](printers/bambu-lab.md#camera-bridge) |
 | MFG error page | The maker's page for the fault's code, or its list of codes. Only for printers that have one (Snapmaker U1, Bambu Lab) |
 | Spoolman | Your Spoolman. Only when the printer's Moonraker has Spoolman set up |
-| MMU | The printer's MMU's web panel (BMCU, multiACE). Only on a printer with one, and its plugin installed. Pushraker finds where the panel answers when Klipper starts |
+| MMU | The printer's MMU's web panel (BMCU, multiACE). Only on a printer with one, and its plugin installed. Pushraker finds where the panel answers when Klipper starts. Its link: the plugin's Settings, **Web UI** ([Plugins](plugins.md)) |
 | Automatic | Every button's default; what it is depends on the button's place. Button 1: Web UI (or the maker's app). Button 2: Live Camera. Button 3: the MMU's panel, else Spoolman, else none. Fault: MFG error page |
 | Custom URL | Any address, with the button text you choose |
 

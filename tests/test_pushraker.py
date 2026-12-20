@@ -3160,6 +3160,31 @@ async def test_file_mode():
                                                    "id": "afc", "on": True}))
     check("extensions endpoint: and back on", r["auto"].get("afc") is True,
           r.get("auto"))
+    # Settings › Web UI: a plugin's web page on this printer
+    c._mmu_ui_found = [{"name": "BMCU", "port": 8291, "path": "/",
+                        "plugin": "bmcu"}]
+    c.env.mmu_ui = list(c._mmu_ui_found)
+    r = await c._ep_extensions(WebRequest("GET", {}))
+    check("extensions endpoint: each plugin's web page listed (default)",
+          set(r["links"].get("bmcu") or {}) == {"default", "typed"}
+          and r["links"]["bmcu"]["typed"] == "", r.get("links"))
+    r = await c._ep_extensions(WebRequest("POST", {
+        "action": "link", "id": "bmcu", "url": "http://10.0.0.40/bmcu"}))
+    check("extensions endpoint: a typed link saved and used",
+          not r["error"] and r["links"]["bmcu"]["typed"]
+          == "http://10.0.0.40/bmcu" and pn.cfgmod.mmu_link(c.settings, c.env)
+          == ("http://10.0.0.40/bmcu", "BMCU"), r.get("error"))
+    r = await c._ep_extensions(WebRequest("POST", {
+        "action": "link", "id": "bmcu", "url": "javascript:x"}))
+    check("extensions endpoint: a link that isn't one refused",
+          "link must look like" in (r["error"] or ""), r.get("error"))
+    r = await c._ep_extensions(WebRequest("POST", {
+        "action": "link", "id": "bmcu", "url": ""}))
+    check("extensions endpoint: back to the default",
+          not r["error"] and r["links"]["bmcu"]["typed"] == ""
+          and not c.settings.get("plugin_links"), r.get("error"))
+    c._mmu_ui_found = []
+    c.env.mmu_ui = []
     check("klippy ready without a settings file: defaults, nothing enabled",
           c.rows == {} and c.settings["name"] == "U1"
           and not c.settings["enabled"])

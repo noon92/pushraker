@@ -2253,7 +2253,9 @@ class PushNotifications:
                 url = f"http://{h}{f':{port}' if port else ''}{path}"
                 if await self.eventloop.run_in_thread(
                         self._answers, url, str(place.get("name") or "")):
-                    found.append(dict(place))
+                    # (which plugin's: its Settings can change the link)
+                    found.append(dict(place, plugin=str(
+                        getattr(mod, "__name__", "")).rsplit(".", 1)[-1]))
                     break
         return found
 
@@ -2333,6 +2335,29 @@ class PushNotifications:
         else:
             await self.take_universal(u)
         return {"ok": True}
+
+    def plugin_links(self) -> Dict[str, Dict[str, str]]:
+        """Each plugin's web page on this printer that has one (its
+        Settings: the default, and what was typed in place of it)."""
+        out = {}
+        for ui in self._mmu_ui_found:
+            pid = str(ui.get("plugin") or "")
+            if pid and pid not in out:
+                got = cfgmod.plugin_link(self.settings or {}, self.env, pid)
+                if got:
+                    out[pid] = got
+        return out
+
+    async def set_plugin_link(self, ext_id: str, url: str) -> None:
+        """A plugin's Settings: this printer's link to its web page typed
+        ("" back to the default). Saved and used at once."""
+        links = dict((self.settings or {}).get("plugin_links") or {})
+        if (url or "").strip():
+            links[str(ext_id)] = url.strip()
+        else:
+            links.pop(str(ext_id), None)
+        # (saved as any settings save is)
+        await self._save({"plugin_links": links})
 
     async def _retry_lookups(self) -> None:
         """Destinations whose Telegram chat or Discord user couldn't be
@@ -6046,7 +6071,10 @@ class PushNotifications:
             replaces: Optional[Dict[str, str]] = None
             try:
                 ext_id = str(args.get("id") or "")
-                if self._on_printer and self._busy():
+                # (its update check and link are settings, saved like the
+                # rest; as standalone's)
+                if self._on_printer and self._busy() and \
+                        action not in ("auto", "link"):
                     raise RuntimeError("Not while printing")
                 if action == "ready":
                     # Asked before a download is announced
@@ -6096,6 +6124,18 @@ class PushNotifications:
                         raise RuntimeError(f"{ext_id} is Pushraker's own")
                     await low(reg.remove, ext_id)
                     log.append(f"{ext_id}: back to Pushraker's release")
+                elif action == "link":
+                    # Settings › its web page on this printer, typed or
+                    # back to the default
+                    try:
+                        await self.set_plugin_link(
+                            ext_id, str(args.get("url") or ""))
+                    except cfgmod.ConfigError as e:
+                        raise RuntimeError(str(e))
+                    log.append(str((reg.manifest(ext_id) or {}).get("name")
+                                   or ext_id) + ": link "
+                               + ("set" if args.get("url") else
+                                  "back to the default"))
                 elif action == "auto":
                     # Settings › Automatically check for updates (this
                     # plugin's own), as standalone's
@@ -6116,7 +6156,9 @@ class PushNotifications:
                 error = str(e)
         if action == "versions":
             return {"versions": versions, "error": error}
-        applied = bool(action) and not error and await self._repick()
+        # (a link is a setting: no plugin changed)
+        applied = bool(action) and not error and action != "link" \
+            and await self._repick()
         objs = list(self.printer.objects)
         return {"mode": "printer" if self._on_printer else "standalone",
                 "printer": {"name": self.printer.name,
@@ -6130,6 +6172,8 @@ class PushNotifications:
                 "auto": {x["id"]: reg.auto(x["id"])
                          for x in reg.overview(objs, self._on_printer)},
                 "auto_global": bool(getattr(selfupdate, "auto", True)),
+                # Each plugin's web page here (Settings › Web UI)
+                "links": self.plugin_links(),
                 # Every official harness (no connector): here or not, its
                 # version (updated from the page, never installed there)
                 "harness_list": sorted(
@@ -6156,7 +6200,8 @@ class PushNotifications:
                 "log": log, "error": error,
                 # A third-party one with an official one's id: asked first
                 "replaces": replaces if action else None,
-                "restart": bool(action) and not error and not applied}
+                "restart": bool(action) and not error and not applied
+                and action != "link"}
 
     async def _ep_codemirror_js(self, web_request: Any) -> Dict[str, Any]:
         """The installed CodeMirror, for the page to load (None when it
