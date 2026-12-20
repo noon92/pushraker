@@ -174,7 +174,18 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Buttons:** the green save button first, a gap, then the rest
   (Save & Apply, a small gap, Discard changes; Send Test lives on each
   destination's tab, not in the bar). Same in modals:
-  the action, a gap, then Cancel.
+  the action, a gap, then Cancel. **Positive actions on the left, exits
+  on the right** (Cancel, Skip for now, Continue without enabling;
+  decided 20 Dec).
+- **Enable notifications off:** a printer's General tab glows it three
+  times each time it opens. After Save & Apply changes a destination
+  that can be sent to while no printer has notifications on:
+  "Notifications disabled" (one printer: "Notifications disabled for
+  <name>"), the printers ticked, **Enable now** or **Continue without
+  enabling** (decided 20 Dec).
+- **Consoles are terse:** what happened, one line each. Nothing a window
+  already said, no explanations, no versions spelled "version" ("BMCU-
+  Klipper 1.2.3 installed").
 - **The action bar** (Save & Apply, Discard changes) sticks to the bottom.
   Red warnings that apply to the whole page ("Notifications are
   disabled") sit above the buttons, not below.
@@ -272,6 +283,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   consent.** Say what will change (in plain words, with a Learn more link
   to the exact files and lines) and let them say no ("Skip for now").
   Changes can be undone the same way (Add macros / Remove macros).
+- **Macros added: Klipper restarts** so they take effect, unless the
+  printer is printing or paused (decided 20 Dec). The question says
+  "Printer may restart."
 - Pushraker never edits the user's own macros, and never retracts
   filament the slicer didn't ask for.
 - On a printer, Pushraker and anything it starts run at the lowest CPU
