@@ -561,8 +561,10 @@ calibration chosen for the job (a per-toolhead one, from
 `preprint_codes`, once per toolhead it runs on) with 10% more, rounded
 to the minute; the notification shows it with "~". *Print started* says
 "ETA to start of first layer ~N min" only when every calibration chosen
-has a `prep_steps` time (none chosen: `prep_minutes` alone). A harness
-with no timings still works: the line is simply left out. Measure;
+has a `prep_steps` time (none chosen: `prep_minutes` alone), and only
+on a harness that can tell which calibrations a job chose
+(`preprint_calibrations`). A harness with no timings, or one that
+can't tell, still works: the line is simply left out. Measure;
 don't guess:
 
 1. Get a diagnostics file from a session with several prints: one with

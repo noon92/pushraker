@@ -2304,7 +2304,7 @@ window.Onboard = {
                     .map(x => ({ id: x.id, name: x.name, printers: (x.printers || []).filter(p => p.fits && !p.on).map(p => p.name) }))
                     .filter(x => x.printers.length);
                 const hx = (d.plugins || []).find(x => x.id === 'helixscreen');
-                screen = hx ? (hx.printers || []).filter(p => p.fits && !p.on).map(p => p.name) : [];
+                screen = hx ? (hx.printers || []).filter(p => p.fits && !p.on && !p.taken).map(p => p.name) : [];
                 ups = [...(d.plugins || []), ...(d.harness_list || [])].filter(x => x.installed && x.update && x.update.ok && !x.update.held)
                     .map(x => ({ id: x.id, name: x.name, latest: x.update.latest }));
             } else {
@@ -2314,7 +2314,7 @@ window.Onboard = {
                 ups = (d.updates || []).filter(u => u.ok && !u.held).map(u => ({ id: u.id, name: u.name, latest: u.latest }));
                 try {
                     const st = await api('/server/pushraker/screen');
-                    if (st.helixscreen && !st.added) screen = [(state && state.name) || 'This printer'];
+                    if (st.helixscreen && !st.added && !st.other && !st.by_hand) screen = [(state && state.name) || 'This printer'];
                 } catch (e) { screen = []; }
             }
             const hw = miss.flatMap(m => m.printers.map(p => m.id + '@' + p))
@@ -3190,14 +3190,15 @@ window.Onboard = {
     // destination glows
     agreed.then(async () => {
         if (window.PUSHRAKER_PRINTER || window.PUSHRAKER_EMBED) return;
+        // Onboarded at the Printer screen's Save & Apply already (read and
+        // cleared on every load: never left for a later one)
+        let done = false;
+        try { done = !!sessionStorage.getItem('pushraker-onboarded'); sessionStorage.removeItem('pushraker-onboarded'); } catch (e) { /* private window */ }
         // Agreed on this load, or on the one before the Printer screen's
         // Save & Apply (which reloads the page)
         let fresh = !!window.__agreedNow;
         try { if (sessionStorage.getItem('pushraker-agreed-now')) fresh = true; sessionStorage.removeItem('pushraker-agreed-now'); } catch (e) { /* private window */ }
         if (!fresh) return;
-        // Onboarded at the Printer screen's Save & Apply already
-        let done = false;
-        try { done = !!sessionStorage.getItem('pushraker-onboarded'); sessionStorage.removeItem('pushraker-onboarded'); } catch (e) { /* private window */ }
         if (done) { glowAdd(); return; }
         // No Printer screen (the printer came chosen: paxx's firmware,
         // whose macros come with it): onboarding here
@@ -6362,7 +6363,7 @@ window.Onboard = {
         } catch (e) { info.plugins = []; }
         try {
             const st = await api('/server/pushraker/screen');
-            info.helixscreen = !!(st.helixscreen && !st.added);
+            info.helixscreen = !!(st.helixscreen && !st.added && !st.other && !st.by_hand);
         } catch (e) { info.helixscreen = false; }
         return info;
     }
@@ -7769,34 +7770,47 @@ window.Onboard = {
             try { ids = (await bkApi(bkMe(), { how: 'map', known: rd.destinations })).ids; } catch (e) { ids = null; }
         }
         const go = {};
+        // Create new printer: every one added first, through onboarding
+        // (all their questions, then one job), at the backup's address,
+        // under its name (a number after it when that name is taken)
+        const made = {};
+        const news = chosen.filter(c => c.value === '+');
+        if (news.length) {
+            const taken = new Set(here.map(x => x.name.toLowerCase()));
+            const bodies = news.map(c => {
+                const p = c.p;
+                let name = p.name;
+                for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${p.name} ${n}`;
+                taken.add(name.toLowerCase());
+                c.name = name;
+                return p.connector === 'bambu'
+                    ? { kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || '' }
+                    : { name, model: p.model || '', address: p.address, harness: p.harness || '' };
+            });
+            let got = [];
+            try { got = await Onboard.add(bodies, pfAsk, l => bkSay(l.length ? l[l.length - 1] : 'Adding printers…')); }
+            catch (e) { lines.push(`⚠️ Not added: ${e.message}`); }
+            for (const r of got) {
+                made[r.name] = r;
+                if (!r.ok) { lines.push(`⚠️ ${r.name}: not added: ${r.error}`); continue; }
+                (r.errors || []).forEach(x => lines.push(`⚠️ ${r.name}: ${x}`));
+                if (r.macros && r.macros.startsWith('failed')) lines.push(`⚠️ ${r.name}: macros not added: ${r.macros.slice(8)}`);
+                lines.push(`✓ ${r.name}: added`);
+                go.reload = true;
+            }
+        }
         for (const c of chosen) {
             let p = c.p;
             const parts = c.parts;
             let t = here.find(x => x.id === c.value);
             if (c.value === '+') {
-                // Create new printer: added at the backup's address, under
-                // its name (a number after it when that name is taken)
-                const taken = new Set(here.map(x => x.name.toLowerCase()));
-                let name = p.name;
-                for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${p.name} ${n}`;
-                try {
-                    // Onboarding, as Add printer's: its questions, then
-                    // it's added and they're done
-                    const got = (await Onboard.add([p.connector === 'bambu'
-                        ? { kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || '' }
-                        : { name, model: p.model || '', address: p.address, harness: p.harness || '' }], pfAsk))[0];
-                    if (!got || !got.ok) throw new Error((got && got.error) || 'not added');
-                    const made = got;
-                    (got.errors || []).forEach(t => lines.push(`⚠️ ${name}: ${t}`));
-                    if (got.macros && got.macros.startsWith('failed')) lines.push(`⚠️ ${name}: macros not added: ${got.macros.slice(8)}`);
-                    // Its settings under the name it was added by (the
-                    // backup's own name may be another printer's here)
-                    if (p.settings && p.settings.name !== undefined) p = Object.assign({}, p, { settings: Object.assign({}, p.settings, { name }) });
-                    t = { id: made.id, name: made.name || name, model: p.model };
-                    here.push(t);
-                    lines.push(`✓ ${t.name}: added at ${p.address}`);
-                    go.reload = true;
-                } catch (e) { lines.push(`⚠️ ${name}: not added: ${e.message}`); continue; }
+                const r = made[c.name];
+                if (!r || !r.ok) continue;
+                // Its settings under the name it was added by (the
+                // backup's own name may be another printer's here)
+                if (p.settings && p.settings.name !== undefined) p = Object.assign({}, p, { settings: Object.assign({}, p.settings, { name: c.name }) });
+                t = { id: r.id, name: c.name, model: p.model };
+                here.push(t);
             }
             if (!t || !parts.length) continue;
             try {

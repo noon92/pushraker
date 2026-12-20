@@ -381,6 +381,30 @@ class Registry:
         return sorted(found, key=lambda i: (
             self.catalog[i].get("kind") != "harness", i))
 
+    def _read_json(self, name: str, default: Any) -> Any:
+        p = os.path.join(self.install_dir, name) if self.install_dir \
+            else None
+        try:
+            with open(p) as f:          # type: ignore[arg-type]
+                got = json.load(f)
+            return got if isinstance(got, type(default)) else default
+        except (OSError, TypeError, ValueError):
+            return default
+
+    def _write_json(self, name: str, data: Any) -> None:
+        """Whole or not at all (a temporary file, then renamed): never a
+        half-written file another thread could read."""
+        if not self.install_dir:
+            return
+        p = os.path.join(self.install_dir, name)
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p + ".tmp", "w") as f:
+                json.dump(data, f)
+            os.replace(p + ".tmp", p)
+        except OSError as e:
+            log.warning("[pushraker] %s: %s", p, e)
+
     def hardware_new(self, key: str,
                      ids: Optional[Sequence[str]]) -> List[str]:
         """Plugin ids whose hardware a printer (key) has now and didn't
@@ -388,30 +412,21 @@ class Registry:
         hardware that goes and comes back is new again). A printer not
         seen before: recorded, nothing new (onboarding asked about it).
         ids None: the printer removed, forgotten."""
-        p = os.path.join(self.install_dir, "hardware.json") \
-            if self.install_dir else None
-        try:
-            with open(p) as f:          # type: ignore[arg-type]
-                got = json.load(f)
-            seen = got if isinstance(got, dict) else {}
-        except (OSError, TypeError, ValueError):
-            seen = {}
-        was = seen.get(key)
-        if ids is None:
-            seen.pop(key, None)
-            new: List[str] = []
-        else:
-            now = sorted({str(i) for i in ids})
-            new = [i for i in now if i not in was] \
-                if isinstance(was, list) else []
-            seen[key] = now
-        if p and seen.get(key) != was:
-            try:
-                os.makedirs(os.path.dirname(p), exist_ok=True)
-                with open(p, "w") as f:
-                    json.dump(seen, f)
-            except OSError as e:
-                log.warning("[pushraker] %s: %s", p, e)
+        # (each printer's ready runs this in a thread, all at once at
+        # start: read, change and write under the lock)
+        with self._lock:
+            seen = self._read_json("hardware.json", {})
+            was = seen.get(key)
+            if ids is None:
+                seen.pop(key, None)
+                new: List[str] = []
+            else:
+                now = sorted({str(i) for i in ids})
+                new = [i for i in now if i not in was] \
+                    if isinstance(was, list) else []
+                seen[key] = now
+            if seen.get(key) != was:
+                self._write_json("hardware.json", seen)
         return new
 
     def suggestions(self, objects: Sequence[str],
@@ -501,23 +516,12 @@ class Registry:
         per install: the keys (plugin@printer) closed, of those still
         found (one no longer found is forgotten, so it shows again if the
         hardware comes back). close: all of current are closed now."""
-        p = os.path.join(self.install_dir, "banner.json") \
-            if self.install_dir else None
-        try:
-            with open(p) as f:          # type: ignore[arg-type]
-                got = json.load(f)
-            was = {str(x) for x in got} if isinstance(got, list) else set()
-        except (OSError, TypeError, ValueError):
-            was = set()
-        now = {str(x)[:200] for x in list(current)[:200]}
-        closed = now if close else was & now
-        if closed != was and p:
-            try:
-                os.makedirs(os.path.dirname(p), exist_ok=True)
-                with open(p, "w") as f:
-                    json.dump(sorted(closed), f)
-            except OSError as e:
-                log.warning("[pushraker] %s: %s", p, e)
+        with self._lock:
+            was = {str(x) for x in self._read_json("banner.json", [])}
+            now = {str(x)[:200] for x in list(current)[:200]}
+            closed = now if close else was & now
+            if closed != was:
+                self._write_json("banner.json", sorted(closed))
         return sorted(closed)
 
     # -- getting them --
