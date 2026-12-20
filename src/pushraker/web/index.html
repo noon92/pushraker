@@ -1646,7 +1646,7 @@ window.Onboard = {
         const e = s => this.esc(s), title = 'Adding printer ' + info.name;
         const out = { macros: false, plugins: [], helixscreen: false };
         if (info.macros !== false)
-            out.macros = await ask(title, `${e(info.model || 'This printer')} requires added macros to take a picture of completed or cancelled prints. <a href="${this.DOCS}guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a>`, 'Add macros');
+            out.macros = await ask(title, `${e(info.model || 'This printer')} requires added macros to take a picture of completed or cancelled prints. Printer may restart. <a href="${this.DOCS}guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a>`, 'Add macros');
         for (const x of info.plugins || [])
             if (await ask(title, `${e(info.name)} has hardware the ${e(x.name)} plugin supports. ${x.installed ? 'Add the plugin to this printer?' : 'Install the plugin?'} <a href="${this.DOCS}plugins.md" target="_blank" rel="noopener">Learn more</a>`, x.installed ? 'Add plugin' : 'Install plugin'))
                 out.plugins.push(x.id);
@@ -1799,7 +1799,7 @@ window.Restore = {
                 // own box, unticked, the address shown
                 + (third.length ? `<label><input type="checkbox" id="bk-plug3"> <span><b>Third-party plugins and harnesses</b><small>${third.map(x => esc(x.name) + ': ' + esc(x.source)).join('<br>')}</small></span></label>`
                     + '<div class="rs-warn">⚠️ Not Pushraker\'s. Downloaded from the addresses above and run on your printer, at your own risk. Only tick this for a backup you made yourself.</div>' : '')
-                + (ups.length ? `<div class="rs-warn">⚠️ Uploaded by user, not backed up: ${esc(ups.join(', '))}</div>` : '');
+                + (ups.length ? `<div class="rs-warn">⚠️ Unavailable: ${esc(ups.join(', '))}</div>` : '');
         }
         h += '</div>';
         if (rd.printers.length) h += '<div class="rs-sub">Printers</div>';
@@ -2683,6 +2683,7 @@ window.Restore = {
         goToSetting('stock', `.tb-panel[data-panel="stock"] tr[data-row="${rid}"] td`);
     }
     function showTab(k) {
+        if (k === 'general') enableNudge();
         if (k === 'about' && !upLoaded) upLoad();
         if (k === 'about') abResources();
         if (k === 'history') hiLoad();
@@ -2941,8 +2942,8 @@ window.Restore = {
             b.disabled = true;
             el('mx-status').textContent = remove ? 'Removing…' : 'Adding…';
             try {
-                await mxCall(remove ? 'remove' : 'add');
-                el('mx-status').textContent = (remove ? 'Removed' : replace ? 'Replaced' : 'Added') + '. Takes effect when the printer restarts.';
+                const r = await mxCall(remove ? 'remove' : 'add');
+                el('mx-status').textContent = (remove ? 'Removed' : replace ? 'Replaced' : 'Added') + (!remove && r && r.restarted ? '. Restarting Klipper.' : '. Takes effect when Klipper restarts.');
             } catch (e) { el('mx-status').textContent = e.message; }
             b.disabled = false;
             mxLoad();
@@ -3422,6 +3423,15 @@ window.Restore = {
         el('ds-acc').classList.add('open');
         a.scrollIntoView({ block: 'center', behavior: 'smooth' });
         pulse(a);
+    }
+    // A printer's General opened (or shown) with its notifications off:
+    // Enable notifications glows three times, every time (decided 20 Dec)
+    function enableNudge() {
+        if (!state || !el('nt-enabled') || el('nt-enabled').checked) return;
+        agreed.then(() => setTimeout(() => {
+            const on = document.querySelector('.tb-tab.on[data-tab]');
+            if (on && on.dataset.tab === 'general' && !el('nt-enabled').checked) pulse(el('nt-enabled').closest('label'));
+        }, 0));
     }
     function glowEnable() {
         agreed.then(() => {
@@ -5980,6 +5990,7 @@ window.Restore = {
             pstat(el('me-head'), { connected: true, enabled: !!data.enabled });
         }
         el('nt-enabled').checked = data.enabled;
+        enableNudge();
         if (flashEnable) {
             flashEnable = false;
             glowEnable();
@@ -6567,8 +6578,8 @@ window.Restore = {
         let ok = true;
         if (ans.macros) {
             try {
-                await api('/server/pushraker/macros', 'POST', { action: 'add' });
-                say('Macros added. They take effect when Klipper restarts.');
+                await api('/server/pushraker/macros', 'POST', { action: 'add', restart: false });
+                say('Macros added');
             } catch (e) { ok = false; say(`!! Macros: ${e.message}`); }
         }
         for (const id of ans.plugins) {
@@ -6588,6 +6599,13 @@ window.Restore = {
                 await api('/server/pushraker/screen', 'POST', { action: 'add' });
                 say('HelixScreen: Pushraker\'s settings added to its screen');
             } catch (e) { ok = false; say(`!! HelixScreen: ${e.message}`); }
+        }
+        if (ans.macros) {
+            // Last: Klipper restarted, the macros in effect
+            try {
+                const r = await api('/server/pushraker/macros', 'POST', { action: 'restart' });
+                say(r.restarted ? 'Restarting Klipper' : 'Macros take effect when Klipper restarts');
+            } catch (e) { say(`!! Klipper not restarted: ${e.message}`); }
         }
         return ok;
     }
@@ -6808,6 +6826,10 @@ window.Restore = {
         if (pxGone.length && !await confirmDanger(`⚠️ Remove ${pxGone.map(q => q.name).join(', ')}?`,
             pxGone.some(q => q.needed) ? `Notifications from ${pxGone.length > 1 ? 'these plugins' : 'this plugin'} stop.` : 'Deleted from the printer.', 'Remove')) return;
         try { payload = collect(meDirty); } catch (e) { showError(e.message); return; }
+        // A destination added or changed: after the save, notifications
+        // off on every printer are offered on (enableAsk)
+        let destTouched = false;
+        try { destTouched = JSON.stringify(collect(false).destinations || []) !== JSON.stringify(JSON.parse(saved).destinations || []); } catch (e) { destTouched = false; }
         // Every printer's topics and recipients, before anything is sent
         // (this printer's page unchanged, another's or a destination's changed)
         chanMissing();      // (outlined; saved as it is, said after)
@@ -6987,9 +7009,64 @@ window.Restore = {
             el('pr-run-close').onclick = () => { closing = true; location.href = after; };
         }
         markDirty();
+        if (ok && destTouched && !after) afterClose.push(enableAsk);
         el('pr-status').textContent = ok ? 'Saved and applied' : (lines.some(l => !l.startsWith('!! ')) ? 'Saved, with errors' : '');
         runEnd(ok ? 'Done' : (lines.some(l => !l.startsWith('!! ')) ? 'Saved, with errors' : 'Not saved'), ok);
         busy(false);
+    }
+
+    // A destination saved, ready to send to, and every printer's
+    // notifications off: "Notifications disabled" (one printer: "...for
+    // <name>"), the printers ticked, Enable now or Continue without
+    // enabling (decided 20 Dec)
+    async function enableAsk() {
+        if (!dests.some(d => !d._removed && d.enabled && !destMissing(d))) return;
+        let ps;
+        if (Array.isArray(window.PUSHRAKER_PRINTERS)) {
+            try { ps = ((await (await fetch('/api/printers', { credentials: 'same-origin' })).json()).printers || []).map(p => ({ id: p.id, name: p.name, enabled: !!p.enabled })); }
+            catch (e) { return; }
+        } else ps = [{ id: '', name: (state && state.name) || 'This printer', enabled: el('nt-enabled').checked }];
+        if (!ps.length || ps.some(p => p.enabled)) return;
+        const pick = await enableBox(ps);
+        if (!pick.length) return;
+        runStart('Enable notifications', 'Enabling…');
+        const lines = [];
+        let ok = true;
+        for (const p of pick) {
+            try {
+                await apiAt(p.id, '/server/pushraker/config', 'POST', { enabled: true });
+                lines.push(`${p.name}: notifications enabled`);
+            } catch (e) { ok = false; lines.push(`!! ${p.name}: ${e.message}`); }
+            showConsole(lines);
+        }
+        const me = window.PUSHRAKER_PRINTER || '';
+        if (pick.some(p => p.id === me)) try { render(await api('/server/pushraker/config')); } catch (e) { /* the next load shows it */ }
+        if (window.PushrakerHome) window.PushrakerHome.reload();
+        if (window.__statLines) window.__statLines();
+        runEnd(ok ? 'Done' : 'Not all enabled', ok);
+    }
+    function enableBox(ps) {
+        return new Promise(resolve => {
+            let m = el('en-modal');
+            if (!m) {
+                m = document.createElement('div');
+                m.className = 'pr-modal';
+                m.id = 'en-modal';
+                m.setAttribute('role', 'dialog');
+                m.setAttribute('aria-labelledby', 'en-title');
+                m.innerHTML = '<div class="pr-modal-box"><h3 id="en-title"></h3><div id="en-body"></div><div class="pr-buttons"><button type="button" class="btn btn-save" id="en-yes">Enable now</button><button type="button" class="btn btn-secondary" id="en-no">Continue without enabling</button></div></div>';
+                document.body.append(m);
+            }
+            const one = ps.length === 1;
+            el('en-title').textContent = one ? `Notifications disabled for ${ps[0].name}` : 'Notifications disabled';
+            el('en-body').innerHTML = one ? '' : '<p>Enable notifications is off for the following printers:</p><div class="rs-list">'
+                + ps.map((p, i) => `<label><input type="checkbox" data-en="${i}" checked> <span><b>${esc(p.name)}</b></span></label>`).join('') + '</div>';
+            const close = v => { m.classList.remove('open'); el('en-yes').onclick = el('en-no').onclick = null; resolve(v); };
+            el('en-yes').onclick = () => close(one ? ps : ps.filter((p, i) => el('en-body').querySelector(`[data-en="${i}"]`).checked));
+            el('en-no').onclick = () => close([]);
+            m.classList.add('open');
+            el('en-yes').focus();
+        });
     }
 
     // Every destination that's on, or one (its tab's Send Test)
@@ -7783,6 +7860,9 @@ window.Restore = {
         try { held = JSON.parse(sessionStorage.getItem('pushraker-restore') || 'null'); } catch (e) { held = null; }
         if (held && held.data && held.ch && held.printer === window.PUSHRAKER_PRINTER) {
             try { sessionStorage.removeItem('pushraker-restore'); } catch (e) { /* private */ }
+            // The console at once, as it was on the home page
+            runStart('Restore', 'Restoring…');
+            showConsole(held.pre || []);
             const go = async () => {
                 if (!state) { setTimeout(go, 300); return; }
                 let rd;
@@ -7847,7 +7927,7 @@ window.Restore = {
         if (bkBusy) return;
         bkBusy = true;
         const lines = (pre || []).slice();
-        runStart('Restore', 'Restoring…');
+        if (!el('pr-run').classList.contains('open')) runStart('Restore', 'Restoring…');
         showConsole(lines);
         const say = (...l) => { lines.push(...l); showConsole(lines); };
         const want = ch.want;
@@ -7944,12 +8024,12 @@ window.Restore = {
         bkBusy = false;
         // Done: the page again, with what was restored (or Pushraker at
         // its new port)
-        const bad = lines.some(l => l.startsWith('⚠️'));
+        const bad = lines.some(l => l.startsWith('⚠️') || l.startsWith('!! '));
         if (go.url) {
             runEnd(`Restored. Pushraker has moved to port ${esc(String(go.port))}: <a href="${esc(go.url)}">${esc(go.url)}</a>`, !bad);
             afterClose.push(() => { location.href = go.url; });
         } else {
-            runEnd(bad ? 'Restored, with warnings above.' : 'Restored.', !bad);
+            runEnd(bad ? 'Restored, with warnings below.' : 'Restored.', !bad);
             afterClose.push(() => { closing = true; location.reload(); });
         }
     }
@@ -7964,7 +8044,8 @@ window.Restore = {
         const said = r => (r && r.error) || '';
         for (const x of pl.plugins || []) {
             const cur = now.list.find(y => y.id === x.id);
-            if (x.uploaded) { if (ours) lines.push(`⚠️ ${x.name}: uploaded by user, not backed up`); continue; }
+            // (uploaded ones: the window said so)
+            if (x.uploaded) continue;
             if (x.third_party ? !third : !ours) continue;
             let err = '', held = false;
             // Here already, at this version: said so (nothing is installed)
@@ -7993,17 +8074,17 @@ window.Restore = {
                 const r = await bkPlugPost({ action: 'printers', id: x.id, install: onIds, uninstall: offIds });
                 if (said(r)) lines.push(`⚠️ ${x.name}: ${said(r)}`);
             }
-            lines.push(`✓ ${x.name}${x.version ? ' ' + x.version : ''}: ${was && !held ? 'already installed' : 'installed'}` + (held ? ' (the backup\'s version, not the newest: it stays on it, with no update notices, until you choose another under its Settings)' : ''));
+            lines.push(`✓ ${x.name}${x.version ? ' ' + x.version : ''} ${was && !held ? 'already installed' : 'installed'}`);
             // Its place on each printer's screen isn't in a backup
             if (x.id === 'helixscreen' && !was) lines.push('HelixScreen: the plugin is back. Put it on each printer\'s screen again from its Settings (Plugins and harnesses).');
         }
         for (const x of ours ? pl.harnesses || [] : []) {
-            if (x.custom) { lines.push(`⚠️ ${x.name}: uploaded by user, not backed up`); continue; }
+            if (x.custom) continue;
             const cur = now.harnesses.find(y => y.id === x.id);
             // A harness comes with its printer: only its version is restored
             if (cur && x.version && cur.version !== x.version && !cur.custom) {
                 const r = await bkPlugPost({ action: 'version', id: x.id, version: x.version });
-                lines.push(said(r) ? `⚠️ ${x.name}: ${said(r)}` : `✓ ${x.name} ${x.version}: installed (the backup's version, not the newest: it stays on it until you choose another)`);
+                lines.push(said(r) ? `⚠️ ${x.name}: ${said(r)}` : `✓ ${x.name} ${x.version} installed`);
             }
         }
         if (!lines.length) lines.push('✓ Plugins and harnesses: as in the backup already');
@@ -8022,7 +8103,7 @@ window.Restore = {
         if (advertise) {
             try { await rsCall('/api/tailscale', 'POST', { action: 'advertise' }); lines.push('✓ Tailscale: routes advertised'); }
             catch (e) { lines.push('⚠️ Tailscale: routes not advertised: ' + e.message); }
-        } else lines.push('Tailscale: routes not advertised (Pushraker › Tailscale does it)');
+        }
         return lines;
     }
     // Pushraker's own settings from a backup, each saved where the page

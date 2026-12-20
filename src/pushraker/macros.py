@@ -201,3 +201,18 @@ async def remove(client: Any, objects: Sequence[str] = (),
                       else line for line in cfg.splitlines(keepends=True))
         await client.upload("config", "printer.cfg", cfg.encode())
     return await status(client, objects, model, own_only)
+
+
+async def restart_if_idle(client: Any) -> bool:
+    """Klipper restarted (FIRMWARE_RESTART) so macros just added take
+    effect, unless the printer is printing or paused (then they wait for
+    the next restart). True: restarted."""
+    st = await client.call("printer.objects.query", {
+        "objects": {"print_stats": ["state"]}})
+    state = ((st or {}).get("status") or {}).get("print_stats", {}) \
+        .get("state")
+    if state in ("printing", "paused"):
+        return False
+    await client.call("printer.firmware_restart")
+    return True
+

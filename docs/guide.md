@@ -105,9 +105,9 @@ printer:
 - one line, `[include pushraker.cf[g]]`, in `printer.cfg`. Written this
   way, Klipper still starts if the file is ever missing.
 
-Then:
+Pushraker then restarts Klipper so they take effect, unless the printer
+is printing. Then:
 
-- Restart Klipper.
 - Call `_PRINT_END_NTFY` at the start of your `PRINT_END` macro and
   `_CANCEL_PRINT_NTFY` at the start of `CANCEL_PRINT`. Pushraker never
   edits your macros.
