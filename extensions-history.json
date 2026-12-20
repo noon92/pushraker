@@ -1103,6 +1103,43 @@
    ],
    "size": 92723,
    "version": "1.0.4"
+  },
+  {
+   "commit": "e68351d1610a7e32de2b3780ab3ed9a7ef8e64b7",
+   "connector": "moonraker",
+   "description": "Snapmaker U1 with the extended firmware.",
+   "events": [
+    "snapmaker:exception_notification"
+   ],
+   "files": {
+    "__init__.py": "1dba0432ace1a45cbbaac41704843b06db6b6e37ec0094cac41ff3f6d6a29009",
+    "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
+    "harness.json": "7583fad33257c42d7d510ce438400094c032ae4c6dc8a8e2952c80224f61a1e2"
+   },
+   "id": "snapmaker_u1",
+   "kind": "harness",
+   "made_for": "0.5.0b1",
+   "maker": "Snapmaker",
+   "match": {
+    "objects_any": [
+     "print_task_config"
+    ]
+   },
+   "models": [
+    "Snapmaker U1"
+   ],
+   "name": "Snapmaker U1",
+   "rows": [
+    "calibration",
+    "filament_change",
+    "power_loss",
+    "preprint_done",
+    "slot_empty",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 92785,
+   "version": "1.0.5"
   }
  ]
 }
