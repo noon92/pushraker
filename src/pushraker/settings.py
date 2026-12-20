@@ -165,6 +165,12 @@ ROWS = [
     # title says "(security)". Not where the firmware brings Pushraker
     ("pushraker_update", "Pushraker updates", "⬆️", True, "default", None,
      "pushraker", False),
+    # Hardware a plugin supports, newly seen on a printer already added
+    # (never while adding one: onboarding asks then), its plugin not on
+    # for that printer; found together, one notification. Text not
+    # editable
+    ("pushraker_hardware", "New supported hardware detected", "🧩", True,
+     "default", None, "pushraker", True),
     ("macro", "Incoming (external) notifications", "📣", True, "default", "snapshot",
      "pushraker", False),
 ]
@@ -172,12 +178,12 @@ ROW_IDS = [r[0] for r in ROWS]
 # Notifications whose text can't be edited (pushraker's own): the editor
 # shows it read-only, and edits to it are dropped. The rest (the limit,
 # the status card...) is the user's, as the priority is
-LOCKED_ROWS = ("pushraker_error",)
+LOCKED_ROWS = ("pushraker_error", "pushraker_hardware")
 LOCKED_FIELDS = ("title", "contents")
 # Pushraker's own notifications, set once for every printer (Pushraker ›
 # General): on standalone each printer keeps a copy, and a save on one
 # copies them to the others (copy_universal)
-UNIVERSAL_ROWS = ("pushraker_error", "pushraker_update")
+UNIVERSAL_ROWS = ("pushraker_error", "pushraker_update", "pushraker_hardware")
 
 # Notification templates (templates/<key>.title.j2 and <key>.j2): key, the
 # row whose destinations it uses, its name on the page, the image it sends
@@ -239,6 +245,8 @@ TEMPLATES = [
     ("updates", "updates", "Software updates", "none", ("none",)),
     ("pushraker_update", "pushraker_update", "Pushraker updates", "none",
      ("none",)),
+    ("pushraker_hardware", "pushraker_hardware",
+     "New supported hardware detected", "none", ("none",)),
     ("filament_short", "filament_short", "Not enough filament", "graphic",
      SPOOL_IMAGES),
     ("filament_low", "filament_low", "Spool running low", "graphic",

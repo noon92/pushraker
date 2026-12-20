@@ -253,7 +253,8 @@ DragonBreath, or Snapmaker's own chamber wait.
 
 ## Pushraker
 
-Pushraker errors and Pushraker updates are set in **Pushraker › General**,
+Pushraker errors, Pushraker updates and New supported hardware detected
+are set in **Pushraker › General**,
 once for every printer. Incoming (external) notifications is in each
 printer's Stock notifications.
 
@@ -261,6 +262,7 @@ printer's Stock notifications.
 |---|---|---|
 | ⚠️ Pushraker errors | Pushraker's own errors: a destination that fails, a wrong password or token, more than 3 wrong passwords for Pushraker's web UI within 3 minutes (standalone; at most 3 times an hour, with how many in the past hour), a template that won't render, a harness or plugin that can't be downloaded, and any other error it logs | None |
 | ⬆️ Pushraker updates | A new Pushraker is out (checked once a day) | None |
+| 🧩 New supported hardware detected | A printer already added shows hardware a plugin supports, and that plugin isn't on for it (found together: one notification) | None |
 | 📣 Incoming (external) notifications | From G-code, macros or another program | Camera |
 
 **Pushraker errors**
@@ -276,6 +278,12 @@ printer's Stock notifications.
 - Default priority; high for a security update.
 - Says how to update this install. Bespok3d: update in Bespok3d.
 - Not where the firmware brings Pushraker.
+
+**New supported hardware detected**
+- Its text can't be edited. Priority, destinations and "at most one
+  every" can be changed, and it can be turned off.
+- Not while a printer is being added: adding it asks about its plugins.
+- Hardware that goes and comes back is reported again.
 
 **Incoming (external) notifications**: see [Incoming](incoming.md).
 

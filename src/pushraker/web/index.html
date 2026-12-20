@@ -2210,7 +2210,7 @@ window.Onboard = {
         return `${label ? ` <span class="nt-dim">${esc(label)}:</span>` : ''}<button type="button" class="btn btn-secondary ${mini ? 'nt-mini' : 'nt-data-btn'}" data-tpl="${key}">Edit${mark}</button>`;
     }
     // The stock rows: Stock notifications' table and Pushraker › General's
-    const UNIVERSAL_ROWS = ['pushraker_error', 'pushraker_update'];
+    const UNIVERSAL_ROWS = ['pushraker_error', 'pushraker_update', 'pushraker_hardware'];
     const SA = Array.isArray(window.PUSHRAKER_PRINTERS);
     // Pushraker › General's Pushraker notifications, as the page has them
     function uniPayload() {
@@ -8237,7 +8237,7 @@ window.Onboard = {
     // printer's. Filter: All, System notifications, then the printers by
     // name ('' all, 'sys', or a printer's id; on a printer: 'own')
     let hiFilter = '';
-    const HI_SYS = ['pushraker_error', 'pushraker_update', 'pushraker_login'];
+    const HI_SYS = ['pushraker_error', 'pushraker_update', 'pushraker_login', 'pushraker_hardware'];
     const hiIsSys = n => HI_SYS.includes(n.rid);
     const hiSA = () => !!window.PUSHRAKER_PRINTER;
     // Whose an entry is: 'sys', or its printer's id ('own' on a printer)

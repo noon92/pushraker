@@ -31,6 +31,8 @@ Numbers start at 1: `job.filament1` is the slicer's first filament.
 | `job.time.elapsed` | Print time so far |
 | `job.time.estimated` | The slicer's estimate |
 | `job.time.eta` | When it should finish |
+| `job.time.prep` | Before printing begins: the printer's preparation still to come (an estimate, added to the ETA) |
+| `job.time.first_layer` | Print started: time to the first layer, only when all of the preparation can be estimated |
 | `job.time.started` `.sliced` | When it was started; when it was sliced |
 | `job.filaments` | The job's filaments: a list, or `.names` `.materials` `.colors` `.grams` `.count` `.total_grams` |
 | `job.filament1.name` `.material` `.color` `.vendor` `.grams` | One filament, by its slicer number |

@@ -1,0 +1,3 @@
+{# Pushraker's own: not editable. event.plugins: the plugins that support hardware newly seen on this printer (not on for it); event.how: where to install or add them #}
+{{ machine.name }} has hardware the {{ event.plugins | join(", ") }} plugin{% if event.plugins | length > 1 %}s support{% else %} supports{% endif %}.
+{{ event.how }}

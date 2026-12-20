@@ -737,6 +737,51 @@ async def test_history():
     hm.load_keep(tempfile.mkdtemp(dir=WORK))
 
 
+async def test_hardware_found():
+    print("New supported hardware detected")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"pushraker_hardware": [("ntfy", ntfy, False)]})
+    reg = pn.extensions.REGISTRY
+    was_dir = reg.install_dir
+    reg.install_dir = tempfile.mkdtemp()
+    found = [{"id": "bmcu", "name": "BMCU-Klipper", "installed": False}]
+    real = reg.suggestions
+    try:
+        reg.suggestions = lambda objs, on=True: [] if "bmcu" not in objs \
+            else found
+        await c._hardware_check(["toolhead"])
+        await c._hardware_check(["toolhead"])
+        await asyncio.sleep(0.2)
+        check("a printer seen the first time: only remembered (onboarding "
+              "asked about it)", not log, log)
+        await c._hardware_check(["toolhead", "bmcu"])
+        await asyncio.sleep(0.3)
+        got = [(e["title"], e["body"]) for e in log if e["ok"]]
+        check("hardware newly seen whose plugin isn't on: one notification, "
+              "its plugin named", len(got) == 1
+              and "new supported hardware detected" in got[0][0]
+              and "BMCU-Klipper plugin supports" in got[0][1], got)
+        log.clear()
+        await c._hardware_check(["toolhead", "bmcu"])
+        await asyncio.sleep(0.2)
+        check("...not again while it stays", not log, log)
+        await c._hardware_check([])
+        await asyncio.sleep(0.2)
+        check("...objects not read: nothing said, nothing forgotten",
+              not log and reg.hardware_new("printer", ["bmcu"]) == [], log)
+        found[0]["installed"] = True
+        await c._hardware_check(["toolhead"])
+        await c._hardware_check(["toolhead", "bmcu"])
+        await asyncio.sleep(0.2)
+        check("...gone and back with its plugin on: nothing to say",
+              not log, log)
+    finally:
+        reg.suggestions = real
+        reg.install_dir = was_dir
+
+
 async def test_pushraker_update():
     print("Pushraker updates")
     reset_world()
@@ -2591,9 +2636,9 @@ async def test_prep_time():
             JobEvent.STARTED, {}, STATE["print_stats"])
         await asyncio.sleep(0.3)
 
-    # prep_minutes (U1 5.5, Hi 8), 10% more, rounded to the minute
+    # prep_minutes (U1 5.5, Hi 8), rounded to the minute
     for profile, minutes in ((_ext("snapmaker_u1").SnapmakerU1([]), 6),
-                             (_ext("creality").Creality([]), 9)):
+                             (_ext("creality").Creality([]), 8)):
         await start_preparing(profile)
         body = log[-1]["body"] if log else ""
         tilde, ahead = eta_minutes(body)
@@ -2620,7 +2665,7 @@ async def test_prep_time():
             JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))
         await asyncio.sleep(0.2)
     # The U1 with bed levelling and flow calibration on two toolheads
-    # chosen: 5.5 + 6.5 + 2 x 4.4 = 20.8 minutes, 10% more: 23
+    # chosen: 5.5 + (6.5 + 2 x 4.4) x 1.1 = 22.33, rounded: 22
     c._status["print_task_config"] = {
         "auto_bed_leveling": True, "flow_calibrate": True,
         "flow_calib_extruders": [True, True, True, True],
@@ -2628,8 +2673,23 @@ async def test_prep_time():
     await start_preparing(_ext("snapmaker_u1").SnapmakerU1([]))
     check("U1: each chosen calibration's minutes added (bed levelling, "
           "flow calibration once per toolhead used)",
-          float(c._job_live()["time"]["prep"]) == 23 * 60.,
+          float(c._job_live()["time"]["prep"]) == 22 * 60.,
           c._job_live()["time"]["prep"])
+    check("...all of them timed: Print started says when the first layer "
+          "starts", "ETA to start of first layer ~22" in (
+              log[-1]["body"] if log else ""), log[-1:] )
+    # Input shaper calibration chosen too: not timed, so no first-layer
+    # ETA (the print's ETA still allows for what is known)
+    await server.handlers["job_state:state_changed"](
+        JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))
+    await asyncio.sleep(0.2)
+    c._status["print_task_config"]["shaper_calibrate"] = True
+    await start_preparing(_ext("snapmaker_u1").SnapmakerU1([]))
+    check("one chosen calibration not timed: no first-layer ETA",
+          "first layer" not in (log[-1]["body"] if log else "")
+          and c._job_live()["time"]["first_layer"] is None
+          and float(c._job_live()["time"]["prep"]) == 22 * 60.,
+          (log[-1:], c._job_live()["time"]))
     await server.handlers["job_state:state_changed"](
         JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))
     await asyncio.sleep(0.2)
@@ -9362,7 +9422,8 @@ async def test_data():
     check("time: remaining (default first, then alphabetical), elapsed, "
           "eta, started, sliced",
           names(job["time"]["children"]) == ["remaining", "elapsed", "eta",
-                                             "prep", "started", "sliced"]
+                                             "prep", "first_layer",
+                                             "started", "sliced"]
           and names(rem["children"])[0] == "default"
           and names(rem["children"])[1:] == sorted(names(rem["children"])[1:])
           and [f["label"] for f in rem["children"][0]["formats"]]

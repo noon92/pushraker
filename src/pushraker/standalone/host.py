@@ -530,6 +530,8 @@ class Host:
         # Plugins turned off for this printer (Plugins › Settings)
         p.component.plugins_off = lambda pid=p.id: (
             self.conf.get("plugins_off") or {}).get(pid) or ()
+        # (whose hardware is remembered: New supported hardware detected)
+        p.component.printer_key = p.id
         self.printers[p.id] = p
         p.start()
         return p
@@ -709,6 +711,7 @@ class Host:
         self.conf["printers"] = [c for c in self.conf["printers"]
                                  if c["id"] != pid]
         (self.conf.get("plugins_off") or {}).pop(pid, None)
+        extensions.REGISTRY.hardware_new(pid, None)
         folder = os.path.join(self.data_dir, "printers", pid)
         if os.path.isdir(folder):
             shutil.rmtree(folder, ignore_errors=True)

@@ -164,7 +164,7 @@ ROW_IDS = (
     "filament_short", "filament_low", "spool_switch", "slot_empty",
     "printer_on", "klipper_restart", "reconnected", "pushraker_error",
     "dryer_done", "dryer_fault", "dryer_lost", "dryer_humid",
-    "updates", "pushraker_update",
+    "updates", "pushraker_update", "pushraker_hardware",
 )
 SPOOLMAN_ROWS = ("filament_short", "filament_low", "spool_switch")
 DATA_QUERY_TIMEOUT = 5.
@@ -266,6 +266,7 @@ TITLES = {
     "klipper_restart": "🔄 {name} firmware restarted",
     "updates": "⬆️ {name} software updates",
     "pushraker_update": "⬆️ {what} {version} available",
+    "pushraker_hardware": "🧩 {name} new supported hardware detected",
     "bed_cooled": "🛏️ {name} bed cooled to {limit} °C",
     "filament_loaded": "🧵 {name} filament loaded",
     "mmu_change_started": "🔀 {name} filament change {frm} → {to}",
@@ -459,7 +460,8 @@ CARD_ROW_STATE = {"complete": "complete", "cancelled": "cancelled",
                   "paused": "paused", "file_pause": "paused"}
 # Notifications that aren't about the printer's state get no status card
 # (software updates: the last print's state and temperatures don't belong)
-NO_CARD_ROWS = frozenset({"updates", "pushraker_error", "pushraker_update"})
+NO_CARD_ROWS = frozenset({"updates", "pushraker_error", "pushraker_update",
+                          "pushraker_hardware"})
 # pushraker's own errors (the pushraker errors notification): the same
 # error (where, why) is reported at most once in ERROR_EVERY, with how
 # many times it happened since. Shared by every printer of a standalone
@@ -4726,6 +4728,10 @@ class PushNotifications:
                 # Until printing begins, the ETA allows for the printer's
                 # preparation (job.time.prep)
                 "prep": self._dur(prep) if prep else None,
+                # The same, only when every part of it is known: Print
+                # started's "ETA to start of first layer"
+                "first_layer": self._dur(prep)
+                if prep and self._prep_known(sample) else None,
                 "eta": self._eta(default + prep if default is not None
                                  else None, sample)}
 
@@ -4743,20 +4749,37 @@ class PushNotifications:
 
     def _prep_allowance(self, sample: bool = False) -> float:
         """Seconds the printer's preparation is expected to take: the
-        profile's prep_minutes, plus each pre-print calibration chosen
-        for this job (prep_steps; a per-toolhead one once per toolhead
-        it runs on), 10% more, rounded to the minute. 0: not known."""
+        profile's prep_minutes (every print's, measured: as it is), plus
+        each pre-print calibration chosen for this job that the profile
+        times (prep_steps; a per-toolhead one once per toolhead it runs
+        on) with 10% more, rounded to the minute. 0: not known."""
         base = float(self.printer.prep_minutes or 0)
         if not base:
             return 0.
         steps = getattr(self.printer, "prep_steps", None) or {}
+        extra = sum(float(steps.get(f) or 0) for f, _ in
+                    self._prep_chosen(sample))
+        return round(base + extra * 1.1) * 60.
+
+    def _prep_chosen(self, sample: bool = False) -> List[Any]:
+        """The job's chosen pre-print calibrations, (flag, toolhead)."""
         if sample:
             # The preview: every calibration the profile times, once
-            chosen = [(f, None) for f in steps]
-        else:
-            chosen = list(getattr(self, "_pp_chosen", ()) or ())
-        total = base + sum(float(steps.get(f) or 0) for f, _ in chosen)
-        return round(total * 1.1) * 60.
+            steps = getattr(self.printer, "prep_steps", None) or {}
+            return [(f, None) for f in steps]
+        return list(getattr(self, "_pp_chosen", ()) or ())
+
+    def _prep_known(self, sample: bool = False) -> bool:
+        """Whether the whole preparation can be estimated: the profile's
+        own time known, and every calibration chosen timed (one not
+        timed: no estimate, job.time.first_layer empty)."""
+        steps = getattr(self.printer, "prep_steps", None) or {}
+        # (a printer whose start macro decides what runs: not known in
+        # advance, the Creality Hi's)
+        if getattr(self.printer, "generic_preprint", False) and not sample:
+            return False
+        return bool(self.printer.prep_minutes) and all(
+            steps.get(f) for f, _ in self._prep_chosen(sample))
 
     def _prep_left(self, printed: float) -> float:
         """Seconds of the printer's usual preparation still to come (the
@@ -5462,6 +5485,11 @@ class PushNotifications:
                         "calibrations), before printing begins: a rough "
                         "figure, added to the ETA. Empty once printing.")]
                   if self.printer.prep_minutes else []),
+                *([leaf("time.first_layer", info="Print started: how long "
+                        "until the first layer starts, when every part of "
+                        "the preparation can be estimated (each pre-print "
+                        "calibration chosen timed). Empty otherwise.")]
+                  if self.printer.prep_minutes else []),
                 leaf("time.started", info="When it was sent to print; "
                      "the date when that was another day."),
                 leaf("time.sliced", info="When the slicer made the file "
@@ -5613,6 +5641,9 @@ class PushNotifications:
         if key == ERROR_ROW:
             return {"what": "Couldn't send 'Print started' to ntfy",
                     "cause": "connection refused", "count": 3}
+        if key == "pushraker_hardware":
+            return {"plugins": ["BMCU-Klipper"],
+                    "how": "Install it: Pushraker › Plugins and harnesses."}
         if key == "pushraker_update":
             return {"what": "Pushraker", "version": "0.5.1",
                     "current": "0.5.0",
@@ -7497,6 +7528,16 @@ class PushNotifications:
         return f"Estimated print time {format_duration(est)}" + (
             f", ETA {'~' if prep else ''}{clock}" if clock else "")
 
+    def _first_layer_line(self) -> str:
+        """Print started: "ETA to start of first layer ~6 min", when all
+        of the printer's preparation can be estimated (job.time
+        .first_layer)."""
+        prep = self._prep_left(float(
+            self._status["print_stats"].get("print_duration") or 0.))
+        if not prep or not self._prep_known():
+            return ""
+        return f"ETA to start of first layer ~{format_duration(prep)}"
+
     def _custom(self, rid: str) -> Optional[Dict[str, Any]]:
         """A custom notification's settings, by the component's name for
         it (custom_<name>)."""
@@ -7614,6 +7655,7 @@ class PushNotifications:
                     "started", self._title("started"),
                     self._lines(shown(filename),
                                 self._slicer_estimate(filename),
+                                self._first_layer_line(),
                                 self._queue_line(filename, starting=True),
                                 self._pauses_line(),
                                 self._preprint_line()),
@@ -9487,6 +9529,10 @@ class PushNotifications:
             objs = await kapis.get_object_list(default=[])
         except Exception:
             objs = []
+        try:
+            await self._hardware_check(objs)
+        except Exception as e:
+            logging.info("[pushraker] new hardware check: %s", e)
         # The harness and plugins this printer needs (downloaded once, at
         # this version: pushraker.extensions), then which printer it is
         # On a printer install, until its printer is chosen (Pushraker ›
@@ -11019,6 +11065,42 @@ class PushNotifications:
                         version=event["version"]),
             self._lines(f"{event['what']} {event['version']} is available. "
                         f"You have {event['current']}.", how),
+            event=event)
+
+    async def _hardware_check(self, objs: Sequence[str]) -> None:
+        """Klipper ready: hardware a plugin supports that this printer
+        didn't have before (the registry keeps what it had; a printer seen
+        for the first time is only recorded: onboarding asked about it),
+        its plugin not on here: New supported hardware detected."""
+        if not objs:
+            return          # (not read: nothing said about its hardware)
+        reg = extensions.REGISTRY
+        found = reg.suggestions(list(objs), self._on_printer)
+        new = set(await self.eventloop.run_in_thread(
+            reg.hardware_new, str(getattr(self, "printer_key", "printer")),
+            [x["id"] for x in found]))
+        off = set(self._plugins_off())
+        todo = [x for x in found
+                if x["id"] in new and (not x["installed"] or x["id"] in off)]
+        if todo:
+            await self.hardware_found([x["name"] for x in todo])
+
+    async def hardware_found(self, names: List[str]) -> bool:
+        """New supported hardware detected (a System notification, its
+        text not editable): the plugins that support it, together."""
+        if "pushraker_hardware" not in self.rows:
+            return False
+        how = self._with_page("Install or add "
+                              + ("them" if len(names) > 1 else "it")
+                              + ": Pushraker › Plugins and harnesses.")
+        event = {"plugins": names, "how": how}
+        which = " and ".join([", ".join(names[:-1]), names[-1]]
+                             if len(names) > 1 else names)
+        return await self._send(
+            "pushraker_hardware", self._title("pushraker_hardware"),
+            self._lines(f"{self.name} has hardware the {which} plugin"
+                        f"{'s' if len(names) > 1 else ''} support"
+                        f"{'' if len(names) > 1 else 's'}.", how),
             event=event)
 
     async def _plugin_updates_now(self) -> List[str]:

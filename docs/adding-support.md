@@ -34,7 +34,8 @@ steps below, then send us a diagnostics file.
    the printer offers it. If it doesn't, start the print again from the
    beginning.
 9. Let the print finish, and clear it from the build plate.
-10. Start the print again, and cancel it after layer 1.
+10. Start the print again with every pre-print calibration turned off,
+    and cancel it after layer 1.
 11. If your printer has a filament dryer: run a drying cycle of any
     length until it's complete.
 12. In Pushraker, go to Pushraker › About › **Download diagnostics**.

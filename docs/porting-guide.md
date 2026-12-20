@@ -383,7 +383,7 @@ Apprise 1.2.x works, with two quirks Pushraker handles (§8). Verify with `check
 | nginx serving Fluidd/Mainsail, and you may edit its config (your own setup) | optionally `location /notifications/ { alias <…>/pushraker/web/; }` (README) |
 | vendor nginx in the firmware | don't edit it; use Moonraker's route |
 | the web UI's address is fixed for the model | harness: `web_page` + `web_page_name` (§5.6). It becomes the UI link's default and first Fill-in choice |
-| the printer spends minutes preparing before it prints (heating, homing, calibrations) | harness: `prep_minutes` (Snapmaker U1: 5.5, Creality Hi: 8), and `prep_steps` for each calibration the job can choose (§5.8.1). Added to the ETA until printing begins, 10% more, rounded to the minute; *Print started* shows that ETA with "~". 0 (the default) when not known |
+| the printer spends minutes preparing before it prints (heating, homing, calibrations) | harness: `prep_minutes` (Snapmaker U1: 5.5, Creality Hi: 8), and `prep_steps` for each calibration the job can choose (§5.8.1). Added to the ETA until printing begins; *Print started* shows that ETA with "~". 0 (the default) when not known |
 | not fixed | nothing: Fill in offers the web pages found on the printer (`discover.web_pages`), never Moonraker's port |
 
 #### 4.6.1 Where the settings page is served
@@ -556,17 +556,22 @@ def model(self, hostname=""):
 
 The ETA before printing begins adds the printer's preparation:
 `prep_minutes` (what every print does: heating, homing, bed detection,
-the purge line) plus `prep_steps[<flag>]` for each calibration chosen
-for the job (a per-toolhead one, from `preprint_codes`, once per
-toolhead it runs on). The sum gets 10% more and is rounded to the
-minute; the notification shows it with "~". Measure; don't guess:
+the purge line, as measured) plus `prep_steps[<flag>]` for each
+calibration chosen for the job (a per-toolhead one, from
+`preprint_codes`, once per toolhead it runs on) with 10% more, rounded
+to the minute; the notification shows it with "~". *Print started* says
+"ETA to start of first layer ~N min" only when every calibration chosen
+has a `prep_steps` time (none chosen: `prep_minutes` alone). A harness
+with no timings still works: the line is simply left out. Measure;
+don't guess:
 
 1. Get a diagnostics file from a session with several prints: one with
    no calibration chosen, one with every calibration the printer offers
    (bed levelling, flow or pressure-advance calibration, input shaping,
    vibration compensation…), and, for a per-toolhead calibration, one
    that uses two toolheads. The [support guide](adding-support.md)'s
-   first test print asks for exactly this.
+   test prints ask for exactly this: the first with every calibration
+   on, the cancelled one with none.
 2. Find the printer's console history with times: Moonraker's
    `state/server_gcode_store_count_1000.json` (the last 1000 lines,
    each with `time`), or a vendor screen log that copies the console
