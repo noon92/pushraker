@@ -1636,6 +1636,75 @@
 </div>
 </div>
 
+<!--onboard-->
+<script>
+// Onboarding a printer (docs/design.md): whenever a printer is added
+// (Add printer, Restore before the first printer, Restore's Create new
+// printer, a new install on the printer), the same questions, all asked
+// before anything is done, in one order: the picture macros, each plugin
+// for hardware it has, HelixScreen. Then it's added and everything said
+// yes to is done in one console run, under its name. One copy: the host
+// puts this block into standalone's home page too.
+window.Onboard = {
+    DOCS: 'https://github.com/noon92/pushraker/blob/main/docs/',
+    esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
+    // info: {name, model, macros: false to skip the question,
+    // plugins: [{id, name, installed}], helixscreen: its screen has
+    // HelixScreen}. ask(title, html, yesText): the page's question box,
+    // true for yes. Answers: {macros, plugins: [ids], helixscreen}
+    async ask(info, ask) {
+        const e = s => this.esc(s), title = 'Adding printer ' + info.name;
+        const out = { macros: false, plugins: [], helixscreen: false };
+        if (info.macros !== false)
+            out.macros = await ask(title, `${e(info.model || 'This printer')} requires added macros to take a picture of completed or cancelled prints. <a href="${this.DOCS}guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a>`, 'Add macros');
+        for (const x of info.plugins || [])
+            if (await ask(title, `${e(info.name)} has hardware the ${e(x.name)} plugin supports. ${x.installed ? 'Add the plugin to this printer?' : 'Install the plugin?'} <a href="${this.DOCS}plugins.md" target="_blank" rel="noopener">Learn more</a>`, x.installed ? 'Add plugin' : 'Install plugin'))
+                out.plugins.push(x.id);
+        if (info.helixscreen)
+            out.helixscreen = await ask(title, `${e(info.name)} has HelixScreen. Add Pushraker's settings to its screen (a Notifications page and a home tile)? <a href="${this.DOCS}plugins.md#helixscreen" target="_blank" rel="noopener">Learn more</a>`, 'Add to screen');
+        return out;
+    },
+    async post(url, body) {
+        const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.error) throw new Error((d.error && (d.error.message || d.error)) || ('HTTP ' + r.status));
+        return d.result || d;
+    },
+    // Standalone: what's at a printer's address, for the questions (a
+    // printer that can't be reached yet: only the macros are asked)
+    async look(body) {
+        if (body.kind === 'bambu') return { macros: false };
+        try {
+            const r = await this.post('/api/probe', { address: body.address });
+            return { plugins: r.plugins || [], helixscreen: !!r.helixscreen };
+        } catch (e) { return {}; }
+    },
+    // Standalone, a list of printers to add (Restore): each one looked
+    // at and asked about, then all added in one job. lines(list): the
+    // console as it goes. The job's report: [{name, ok, id, error,
+    // macros, errors}]
+    async add(bodies, ask, lines) {
+        const todo = [];
+        for (const b of bodies) {
+            const a = await this.ask(Object.assign({ name: b.name, model: b.model }, await this.look(b)), ask);
+            todo.push(Object.assign({}, b, a));
+        }
+        if (!todo.length) return [];
+        const d = await this.post('/api/apply', { printers: todo });
+        for (let n = 0; ; n++) {
+            if (n > 600) throw new Error('adding took too long');
+            await new Promise(res => setTimeout(res, 700));
+            const j = await (await fetch(`/api/jobs/${d.job}`, { credentials: 'same-origin' })).json();
+            if (lines) lines(j.lines || []);
+            if (j.done) {
+                if (j.error) throw new Error(j.error);
+                return j.result || [];
+            }
+        }
+    }
+};
+</script>
+<!--/onboard-->
 <script>
 (function () {
     'use strict';
@@ -2215,7 +2284,8 @@
         const b = el('px-banner');
         // miss: hardware whose plugin isn't installed; off: installed, but
         // not added to that printer (standalone)
-        let miss = [], off = [], ups = [];
+        // screen: HelixScreen on a printer without Pushraker's settings
+        let miss = [], off = [], ups = [], screen = [];
         // The found-and-closed list, kept by Pushraker
         const banner = async body => {
             body = Object.assign({ action: 'banner' }, body);
@@ -2233,6 +2303,8 @@
                 off = (d.plugins || []).filter(x => x.installed && x.kind === 'plugin' && x.id !== 'helixscreen')
                     .map(x => ({ id: x.id, name: x.name, printers: (x.printers || []).filter(p => p.fits && !p.on).map(p => p.name) }))
                     .filter(x => x.printers.length);
+                const hx = (d.plugins || []).find(x => x.id === 'helixscreen');
+                screen = hx ? (hx.printers || []).filter(p => p.fits && !p.on).map(p => p.name) : [];
                 ups = [...(d.plugins || []), ...(d.harness_list || [])].filter(x => x.installed && x.update && x.update.ok && !x.update.held)
                     .map(x => ({ id: x.id, name: x.name, latest: x.update.latest }));
             } else {
@@ -2240,9 +2312,14 @@
                 miss = (d.extensions || []).filter(x => x.kind === 'plugin' && !x.installed && x.needed)
                     .map(x => ({ id: x.id, name: x.name, printers: [(state && state.name) || 'This printer'] }));
                 ups = (d.updates || []).filter(u => u.ok && !u.held).map(u => ({ id: u.id, name: u.name, latest: u.latest }));
+                try {
+                    const st = await api('/server/pushraker/screen');
+                    if (st.helixscreen && !st.added) screen = [(state && state.name) || 'This printer'];
+                } catch (e) { screen = []; }
             }
             const hw = miss.flatMap(m => m.printers.map(p => m.id + '@' + p))
-                .concat(off.flatMap(m => m.printers.map(p => 'add:' + m.id + '@' + p)));
+                .concat(off.flatMap(m => m.printers.map(p => 'add:' + m.id + '@' + p)))
+                .concat(screen.map(p => 'screen:helixscreen@' + p));
             const upKey = u => 'update:' + u.id + '@' + u.latest;
             keys = hw.concat(ups.map(upKey));
             // Check for updates: everything closed shows again (updates
@@ -2254,14 +2331,16 @@
                 .filter(m => m.printers.length).map(m => Object.assign(m, { where: m.printers.join(', ') }));
             off = off.map(m => Object.assign(m, { printers: m.printers.filter(p => !closed.has('add:' + m.id + '@' + p)) }))
                 .filter(m => m.printers.length).map(m => Object.assign(m, { where: m.printers.join(', ') }));
-        } catch (e) { miss = []; off = []; ups = []; }
-        if (!miss.length && !off.length && !ups.length) { b.hidden = true; return; }
+            screen = screen.filter(p => !closed.has('screen:helixscreen@' + p));
+        } catch (e) { miss = []; off = []; ups = []; screen = []; }
+        if (!miss.length && !off.length && !ups.length && !screen.length) { b.hidden = true; return; }
         // The link: what the lines ask (one kind: said; mixed: the tab)
-        const kinds = [miss.length, off.length, ups.length].filter(n => n).length;
+        const kinds = [miss.length, off.length + screen.length, ups.length].filter(n => n).length;
         el('px-banner-text').innerHTML = miss.map(m => `🧩 <b>${esc(m.where)}</b> has hardware the <b>${esc(m.name)}</b> plugin supports, but the plugin isn't installed.`)
             .concat(off.map(m => `🧩 <b>${esc(m.where)}</b> has hardware the <b>${esc(m.name)}</b> plugin supports, but the plugin isn't added to ${m.printers.length > 1 ? 'them' : 'it'}.`))
+            .concat(screen.length ? [`🧩 <b>${esc(screen.join(', '))}</b> ${screen.length > 1 ? 'have' : 'has'} HelixScreen, but Pushraker's settings aren't on ${screen.length > 1 ? 'their screens' : 'its screen'}.`] : [])
             .concat(ups.map(u => `⬆️ <b>${esc(u.name)} ${esc(u.latest)}</b> is available.`)).join('<br>')
-            + ` <a href="#" id="px-banner-go">${kinds > 1 ? 'Go to Plugins and harnesses' : miss.length ? 'Install it in Plugins' : off.length ? 'Add it in Plugins' : 'Update in Plugins and harnesses'}</a>`;
+            + ` <a href="#" id="px-banner-go">${kinds > 1 ? 'Go to Plugins and harnesses' : miss.length ? 'Install it in Plugins' : (off.length || screen.length) ? 'Add it in Plugins' : 'Update in Plugins and harnesses'}</a>`;
         el('px-banner-go').onclick = e => {
             e.preventDefault();
             const t = document.querySelector('.tb-tab[data-tab="hm-plugins"]') || document.querySelector('.tb-tab[data-tab="plugins"]');
@@ -2270,6 +2349,7 @@
             // (not added: its Settings, where Add is)
             pxGlowWhenShown(miss.map(m => `[data-px-act="install"][data-px-id="${CSS.escape(m.id)}"]`)
                 .concat(off.map(m => `.px-gear[data-id="${CSS.escape(m.id)}"]`))
+                .concat(screen.length ? ['.px-gear[data-id="helixscreen"]', '#hx-btn'] : [])
                 .concat(ups.map(u => `[data-px-act="update"][data-px-id="${CSS.escape(u.id)}"]`)));
         };
         el('px-banner-x').onclick = () => { b.hidden = true; banner({ current: keys, close: true }).catch(() => { /* hidden here anyway */ }); };
@@ -2795,7 +2875,8 @@
                 // Remove), as standalone; Update beside it when there is one
                 const g = document.createElement('button');
                 g.type = 'button';
-                g.className = 'btn btn-secondary';
+                g.className = 'btn btn-secondary px-gear';
+                g.dataset.id = x.id;   // (the banner's link glows it)
                 g.textContent = 'Settings';
                 g.dataset.pxSet = x.id;
                 g.onclick = () => pxGearP(x);
@@ -3114,28 +3195,21 @@
         let fresh = !!window.__agreedNow;
         try { if (sessionStorage.getItem('pushraker-agreed-now')) fresh = true; sessionStorage.removeItem('pushraker-agreed-now'); } catch (e) { /* private window */ }
         if (!fresh) return;
-        let found = [];
-        try {
-            const d = await api('/server/pushraker/extensions');
-            found = (d.extensions || []).filter(x => x.kind === 'plugin' && !x.installed && !x.third_party && x.needed);
-        } catch (e) { found = []; }
+        // Onboarded at the Printer screen's Save & Apply already
+        let done = false;
+        try { done = !!sessionStorage.getItem('pushraker-onboarded'); sessionStorage.removeItem('pushraker-onboarded'); } catch (e) { /* private window */ }
+        if (done) { glowAdd(); return; }
+        // No Printer screen (the printer came chosen: paxx's firmware,
+        // whose macros come with it): onboarding here
+        const nm = (state && state.name) || 'This printer';
+        const info = await pfOnboardInfo(nm, (state && state.model) || '', false);
+        const ans = await Onboard.ask(info, pfAsk);
         const lines = [];
         const say = l => { lines.push(l); showConsole(lines); };
-        let ran = false;
-        for (const x of found) {
-            // (as standalone's, when a printer is added)
-            const nm = (state && state.name) || 'This printer';
-            if (!await pfAsk('Adding printer ' + nm, `${esc(nm)} has hardware the ${esc(x.name)} plugin supports. Install the plugin? <a href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Learn more</a>`, 'Install plugin')) continue;
-            if (!ran) { runStart('Installing plugins', 'Installing…'); ran = true; }
-            try {
-                const rd = await api('/server/pushraker/extensions', 'POST', { action: 'ready' });
-                if (rd && rd.error) throw new Error(rd.error);
-                say(`Downloading the ${x.name} plugin…`);
-                const r = await api('/server/pushraker/extensions', 'POST', { action: 'install', id: x.id });
-                if (r.error) throw new Error(r.error);
-                (r.log && r.log.length ? r.log : [`Installed ${x.name}`]).forEach(say);
-                if (r.restart) say('It takes effect when Klipper starts');
-            } catch (e) { say(`!! ${x.name}: ${e.message}`); }
+        const ran = ans.plugins.length > 0 || ans.helixscreen;
+        if (ran) {
+            runStart('Adding printer ' + nm, 'Installing…');
+            await pfOnboardDo(ans, info, say);
         }
         if (ran) {
             runEnd('Done', !lines.some(l => l.startsWith('!! ')));
@@ -6277,8 +6351,49 @@
         then();
     }
     // Standalone's question when a printer is added, as it is
-    function pfAskMacros(name) {
-        return pfAsk('Adding printer ' + name, `${esc(name)} requires added macros to take a picture of completed or cancelled prints. <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a>`, 'Add macros');
+    // Onboarding on the printer itself (a new install): what to ask
+    // about (window.Onboard asks), then doing what was said yes to
+    async function pfOnboardInfo(name, model, macros) {
+        const info = { name, model, macros };
+        try {
+            const d = await api('/server/pushraker/extensions');
+            info.plugins = (d.extensions || []).filter(x => x.kind === 'plugin' && !x.installed && !x.third_party && x.needed && x.id !== 'helixscreen')
+                .map(x => ({ id: x.id, name: x.name, installed: false }));
+        } catch (e) { info.plugins = []; }
+        try {
+            const st = await api('/server/pushraker/screen');
+            info.helixscreen = !!(st.helixscreen && !st.added);
+        } catch (e) { info.helixscreen = false; }
+        return info;
+    }
+    // say(line): the console. false: something failed (said)
+    async function pfOnboardDo(ans, info, say) {
+        let ok = true;
+        if (ans.macros) {
+            try {
+                await api('/server/pushraker/macros', 'POST', { action: 'add' });
+                say('Macros added. They take effect when Klipper restarts.');
+            } catch (e) { ok = false; say(`!! Macros: ${e.message}`); }
+        }
+        for (const id of ans.plugins) {
+            const x = (info.plugins || []).find(y => y.id === id) || { id, name: id };
+            try {
+                const rd = await api('/server/pushraker/extensions', 'POST', { action: 'ready' });
+                if (rd && rd.error) throw new Error(rd.error);
+                say(`Downloading the ${x.name} plugin…`);
+                const r = await api('/server/pushraker/extensions', 'POST', { action: 'install', id });
+                if (r.error) throw new Error(r.error);
+                (r.log && r.log.length ? r.log : [`Installed ${x.name}`]).forEach(say);
+                if (r.restart) say('It takes effect when Klipper starts');
+            } catch (e) { ok = false; say(`!! ${x.name}: ${e.message}`); }
+        }
+        if (ans.helixscreen) {
+            try {
+                await api('/server/pushraker/screen', 'POST', { action: 'add' });
+                say('HelixScreen: Pushraker\'s settings added to its screen');
+            } catch (e) { ok = false; say(`!! HelixScreen: ${e.message}`); }
+        }
+        return ok;
     }
     // The question box (yes, or Skip for now), as standalone's ask()
     function pfAsk(title, html, yesText) {
@@ -6520,7 +6635,9 @@
         // Setting up the printer: the macros question before anything runs
         const setup = pf && !!(pfView && pfView.needed);
         const pd = (pfView && pfView.detected) || {};
-        const wantMacros = setup ? await pfAskMacros(el('nt-name').value.trim() || pd.name || pd.model || 'This printer') : false;
+        // ...onboarding's questions, all before anything runs
+        const obInfo = setup ? await pfOnboardInfo(el('nt-name').value.trim() || pd.name || pd.model || 'This printer', pd.model || '', true) : null;
+        const ob = setup ? await Onboard.ask(obInfo, pfAsk) : null;
         const many = jobs.length > 1 || home || ((dbg || upa || hk || (pf && !setup)) && jobs.length > 0);
         busy(true, 'Saving…');
         runStart('Save & Apply', 'Saving...');
@@ -6544,12 +6661,12 @@
                 showConsole(lines);
                 if (j.error) throw new Error(j.error);
                 if (j.view) pfRender(j.view);
-                if (wantMacros) {
-                    try {
-                        await api('/server/pushraker/macros', 'POST', { action: 'add' });
-                        lines.push('Macros added. They take effect when Klipper restarts.');
-                    } catch (e) { ok = false; lines.push(`!! Macros: ${e.message}`); }
-                    showConsole(lines);
+                if (ob) {
+                    // Onboarding: what was said yes to, in this console
+                    if (!await pfOnboardDo(ob, obInfo, l => { lines.push(l); showConsole(lines); })) ok = false;
+                    // (after the reload: Add destination glows, nothing
+                    // asked again)
+                    try { sessionStorage.setItem('pushraker-onboarded', '1'); } catch (e) { /* private window */ }
                 }
                 after = after || location.pathname;   // the page again, with it
             } catch (e) { ok = false; lines.push(`!! Printer harness: ${e.message}`); showConsole(lines); }
@@ -7663,9 +7780,15 @@
                 let name = p.name;
                 for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${p.name} ${n}`;
                 try {
-                    const made = await bkAddPrinter(p.connector === 'bambu'
-                        ? { kind: 'bambu', name, address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || '' }
-                        : { name, address: p.address, harness: p.harness || '' });
+                    // Onboarding, as Add printer's: its questions, then
+                    // it's added and they're done
+                    const got = (await Onboard.add([p.connector === 'bambu'
+                        ? { kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || '' }
+                        : { name, model: p.model || '', address: p.address, harness: p.harness || '' }], pfAsk))[0];
+                    if (!got || !got.ok) throw new Error((got && got.error) || 'not added');
+                    const made = got;
+                    (got.errors || []).forEach(t => lines.push(`⚠️ ${name}: ${t}`));
+                    if (got.macros && got.macros.startsWith('failed')) lines.push(`⚠️ ${name}: macros not added: ${got.macros.slice(8)}`);
                     // Its settings under the name it was added by (the
                     // backup's own name may be another printer's here)
                     if (p.settings && p.settings.name !== undefined) p = Object.assign({}, p, { settings: Object.assign({}, p.settings, { name }) });
@@ -7709,18 +7832,6 @@
         bkDone('Restore', lines, go.url ? go : null);
     };
     // Standalone: a printer added, as Add a printer does; its job followed
-    async function bkAddPrinter(body) {
-        const d = await rsCall('/api/printers', 'POST', body);
-        for (let n = 0; ; n++) {
-            if (n > 250) throw new Error('adding it took too long');   // about 3 minutes
-            await new Promise(res => setTimeout(res, 700));
-            const j = await (await fetch(`/api/jobs/${d.job}`, { credentials: 'same-origin' })).json();
-            if (j.done) {
-                if (j.error) throw new Error(j.error);
-                return j.result || {};
-            }
-        }
-    }
     // Plugins and harnesses from a backup: Pushraker's own from the
     // catalogue, at the backup's version; someone else's from its address;
     // an uploaded one named as missing. Then each plugin's printers

@@ -201,10 +201,19 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   saved.
 - Plugins (install, add, remove) and deleting an incoming webhook wait
   for Save & Apply.
-  (Exception, decided for beta 1: on a printer, right after the
-  no-warranty notice of a new install, a plugin for hardware found
-  there is offered, one box each, and installed at once when the user
-  says Install plugin: answering the box is the go-ahead.)
+  (Exception: onboarding, below. Answering its box is the go-ahead.)
+- **Onboarding** (decided 20 Dec): whenever a printer is added, period
+  (Add printer, either Restore, a new install on the printer), it goes
+  through one routine (`window.Onboard` in web/index.html, one copy;
+  the host puts it in the home page too). Its questions all come first,
+  in one order: the picture macros, each plugin for hardware it has
+  (install, or add one already installed), HelixScreen on its screen.
+  Then the printer is added and everything said yes to is done in one
+  console run, under its name. A printer that can't be looked at yet
+  (off, booting): only the macros are asked; the banner offers the
+  rest when its hardware shows up. On a printer: at the Printer
+  screen's Save & Apply; with no Printer screen (paxx's firmware), right
+  after the no-warranty notice.
 - **Plugins are never downloaded unasked**, even official ones that match
   the printer's hardware: they're suggested above the buttons instead.
   Only the harness for the printer the user chose downloads by itself.
