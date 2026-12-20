@@ -860,9 +860,12 @@ if (el('hm-rs-go')) {
         el('hm-rs-go').disabled = true;
         // Onboarding, as Add printer's: each one's questions, then all
         // added in one job
-        let results = [];
-        try { results = await Onboard.add(todo, ask, l => show(lines.concat(l))); }
+        let results = [], job = [];
+        try { results = await Onboard.add(todo, ask, l => { job = l; show(lines.concat(l)); }); }
         catch (e) { lines.push(`⚠️ Not added: ${e.message}`); }
+        // The add job's lines stay: the printer page's console goes on
+        // from them
+        lines.push(...job);
         const made = {};
         let first = null;
         for (const r of results) {
@@ -881,7 +884,6 @@ if (el('hm-rs-go')) {
             el('run-close').onclick = () => run.classList.remove('open');
             return;
         }
-        lines.push('', 'Restoring the rest on ' + (results.find(r => r.id === first) || {}).name + '\'s page…');
         show(lines);
         try { sessionStorage.setItem('pushraker-restore', JSON.stringify({name: f.name, data, ch, made, pre: lines, printer: first})); } catch (e) { /* too big: restore it there by hand */ }
         location.href = `/p/${encodeURIComponent(first)}/#backup`;

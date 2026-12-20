@@ -206,6 +206,8 @@ class FakeMoonraker:
                                   "total_duration": 0, "filament_used": 0},
                   "toolhead": {"estimated_print_time": self.ept},
                   "idle_timeout": {"state": "Idle"}}
+        if method == "printer.firmware_restart":
+            return "ok"
         if method == "printer.info":
             return {"state": "ready", "hostname": "u1",
                     "software_version": "v0.13"}
@@ -669,6 +671,17 @@ async def run_tests():
             check("installed on request: the file and the include",
                   m["file"] and m["current"] and m["included"]
                   and "config/pushraker.cfg" in fake.files, m)
+            check("...and Klipper restarted, the macros in effect",
+                  m.get("restarted") is True
+                  and "printer.firmware_restart" in fake.calls, m)
+            fake.calls.clear()
+            fake.state = "printing"
+            m2 = await (await client.post(
+                "/api/printers/u1-martha/macros")).json()
+            check("...not while it prints (they wait for a restart)",
+                  m2.get("restarted") is False
+                  and "printer.firmware_restart" not in fake.calls, m2)
+            fake.state = "standby"
             head = fake.files["config/pushraker.cfg"].decode().splitlines()[0]
             check("...with a first line saying what added it, its version "
                   "and when", head.startswith("# Added by pushraker ")

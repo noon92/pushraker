@@ -748,10 +748,15 @@ class Host:
         return await macros.status(p.client, p.component.printer.objects,
                                    p.model())
 
-    async def macro_install(self, p: Printer) -> Dict[str, Any]:
+    async def macro_install(self, p: Printer,
+                            restart: bool = True) -> Dict[str, Any]:
+        """The macros added; Klipper restarted so they take effect, unless
+        it prints (restart False: the caller does it later)."""
         r = await macros.install(p.client, p.component.printer.objects,
                                  p.model())
         self.record_added(p, "macros", True)
+        if restart:
+            r["restarted"] = await macros.restart_if_idle(p.client)
         return r
 
     async def macro_remove(self, p: Printer) -> Dict[str, Any]:
@@ -1768,16 +1773,23 @@ class Host:
                                 f"{st['compare']} ones (replace them from "
                                 "its General tab)")
                         else:
-                            await self.macro_install(p)
+                            await self.macro_install(p, restart=False)
                             item["macros"] = "installed"
-                            say("Macros added (they take effect when the "
-                                "printer restarts)")
+                            say("Macros added")
                     except Exception as e:
                         item["macros"] = "failed: " + (str(e) or
                                                        type(e).__name__)
                         say("Macros not added: " + item["macros"][8:])
                 # Onboarding's other answers (asked before it was added)
                 await self._onboard(p, b, say, item)
+                if item["macros"] == "installed":
+                    # Last: Klipper restarted, the macros in effect
+                    try:
+                        say("Restarting Klipper" if await
+                            macros.restart_if_idle(p.client) else
+                            "Macros take effect when Klipper restarts")
+                    except Exception as e:
+                        say(f"!! Klipper not restarted: {e}")
                 report.append(item)
             return report
         return web.json_response({"job": self._job(run)})

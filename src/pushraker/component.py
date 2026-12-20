@@ -2916,7 +2916,15 @@ class PushNotifications:
         action = str(web_request.get_args().get("action") or "")
         try:
             if action == "add":
-                return await macros.install(client, objs, own_only=own)
+                out = await macros.install(client, objs, own_only=own)
+                # In effect at once: Klipper restarted unless it prints
+                # (restart false: the caller restarts later, action
+                # restart)
+                if web_request.get_args().get("restart", True):
+                    out["restarted"] = await macros.restart_if_idle(client)
+                return out
+            if action == "restart":
+                return {"restarted": await macros.restart_if_idle(client)}
             if action == "remove":
                 return await macros.remove(client, objs, own_only=own)
         except RuntimeError as e:
@@ -3731,20 +3739,16 @@ class PushNotifications:
         if off:
             notes.append("Restored switched off (enter its token, password "
                          "or webhook URL): " + ", ".join(off) + ".")
-        # Kept with a problem (not sent to until it's fixed): a token,
-        # password or webhook URL to enter (a backup never holds one), or
-        # any other problem, named as it is
+        # Kept with a problem (not sent to until it's fixed): any problem
+        # but a secret to enter, named as it is
         probs = [x for x in (self.settings or {}).get("destinations") or []
                  if x.get("problem") and str(x.get("id")) in restored
                  and str(x.get("name") or x.get("id")) not in off]
-        need = [str(x.get("name") or x.get("id")) for x in probs
-                if x.get("problem_field") in cfgmod.SECRET_FIELDS]
+        # (a token, password or webhook URL to enter: the window said a
+        # backup never holds one, and each is marked on the page; no line)
         bad = [f"{x.get('name') or x.get('id')} ({x['problem']})"
                for x in probs
                if x.get("problem_field") not in cfgmod.SECRET_FIELDS]
-        if need:
-            notes.append("Restored, not sent to until you enter its token, "
-                         "password or webhook URL: " + ", ".join(need) + ".")
         if bad:
             notes.append("Restored, not sent to until set up: "
                          + "; ".join(bad) + ".")
