@@ -2206,10 +2206,11 @@
     // Hardware a plugin is for, on a printer, without the plugin: a banner
     // that says so and leads to Plugins. Closed: once per install (kept by
     // Pushraker), and shown again if the hardware goes and comes back.
-    // The plugins banner: hardware found whose plugin isn't installed, and
-    // every plugin or harness update available. Closed, it stays closed
-    // (kept by Pushraker) for what it showed: an update until a newer
-    // version or Check for updates (checked: those shown again)
+    // The plugins banner: hardware found whose plugin isn't installed (or,
+    // standalone, isn't added to that printer), and every plugin or
+    // harness update available. Closed, it stays closed (kept by
+    // Pushraker) for what it showed, until Check for updates (checked:
+    // all shown again), a newer version, or the hardware gone and back
     async function pxBanner(checked) {
         const b = el('px-banner');
         // miss: hardware whose plugin isn't installed; off: installed, but
@@ -2244,8 +2245,9 @@
                 .concat(off.flatMap(m => m.printers.map(p => 'add:' + m.id + '@' + p)));
             const upKey = u => 'update:' + u.id + '@' + u.latest;
             keys = hw.concat(ups.map(upKey));
-            // Check for updates: the updates' banner shows again
-            if (checked) await banner({ current: hw });
+            // Check for updates: everything closed shows again (updates
+            // and hardware found)
+            if (checked) await banner({ current: [] });
             const closed = new Set((await banner({ current: keys })).closed || []);
             ups = ups.filter(u => !closed.has(upKey(u)));
             miss = miss.map(m => Object.assign(m, { printers: m.printers.filter(p => !closed.has(m.id + '@' + p)) }))
