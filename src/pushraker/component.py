@@ -2334,6 +2334,33 @@ class PushNotifications:
             await self.take_universal(u)
         return {"ok": True}
 
+    async def _retry_lookups(self) -> None:
+        """Destinations whose Telegram chat or Discord user couldn't be
+        looked up: tried again; one found is saved, unmarked and sent to
+        from then on (the rest stay marked)."""
+        if getattr(self, "_lookups_busy", False) or self.store is None:
+            return
+        self._lookups_busy = True
+        try:
+            s = json.loads(json.dumps(self.settings))
+            if self.store.shared is not None:
+                s["destinations"] = self.store.shared.load()
+            was = {d["id"]: d.get("lookup_failed")
+                   for d in s.get("destinations") or []}
+            await self.eventloop.run_in_thread(cfgmod.dest_lookups, s)
+            if all(d.get("lookup_failed") == was.get(d["id"])
+                   for d in s.get("destinations") or []):
+                return
+            opts = cfgmod.render_options(s, self.env)
+            self.store.save(s)
+            self.settings = self._own_camera(s)
+            self._apply_options(opts)
+        except Exception as e:
+            logging.info("[pushraker] looking up a destination again: %s",
+                         e)
+        finally:
+            self._lookups_busy = False
+
     async def take_universal(self, src: Dict[str, Any]) -> None:
         """Pushraker's own notifications' settings (standalone: the
         host's): stored and applied here, nothing else changed."""
@@ -6522,6 +6549,11 @@ class PushNotifications:
         overtaken (e.g. resumed arriving before paused). `camera_wait`
         gives the camera that long to come up (e.g. right after boot).
         """
+        # A Telegram chat or Discord user not found when saved: looked up
+        # again (in the background) each time, until it's found
+        if any(d.get("lookup_failed") and d.get("enabled") for d in
+               (self.settings or {}).get("destinations") or []):
+            self._spawn(self._retry_lookups())
         row = self.rows.get(rid)
         if row is None:
             return False
