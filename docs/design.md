@@ -223,10 +223,11 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Restore and Reset** (Pushraker › Backup & Reset, decided 12 Dec)
   happen at once after their countdown, for every printer chosen.
 - **Restore before the first printer** (standalone, decided 20 Dec):
-  Pushraker › General has Restore… while no printer is added. It adds
-  the backup's printers (at their addresses; a Bambu Lab one with its
-  access code), then the first one's page opens with the usual restore
-  window for the rest.
+  Pushraker › General has Restore… while no printer is added. One
+  restore window, the same as a printer page's (one copy), every
+  printer at Create new printer; Restore adds them and restores the rest
+  in the console, nothing asked twice (changed 20 Dec: it was two
+  windows). Restore runs in the console on every page.
 - While something waits: what's added is marked "Added when you save";
   what's removed stays in place, **struck out**, marked "Removed when you
   save", with a **blue Undo** button. Nothing looks gone before it is.
