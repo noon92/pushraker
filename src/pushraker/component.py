@@ -461,6 +461,11 @@ CARD_ROW_STATE = {"complete": "complete", "cancelled": "cancelled",
                   "paused": "paused", "file_pause": "paused"}
 # Notifications that aren't about the printer's state get no status card
 # (software updates: the last print's state and temperatures don't belong)
+# Event values in minutes kept for templates written before their
+# durations (seconds) replaced them: event.down_minutes (event.down),
+# event.ended_minutes (event.ended_ago), a dryer's event.minutes
+# (event.left), event.chamber.stalled_minutes (event.chamber.stalled)
+OLD_MINUTES = ("down_minutes", "ended_minutes", "minutes")
 NO_CARD_ROWS = frozenset({"updates", "pushraker_error", "pushraker_update",
                           "pushraker_hardware"})
 # pushraker's own errors (the pushraker errors notification): the same
@@ -4770,6 +4775,44 @@ class PushNotifications:
             return [(f, None) for f in steps]
         return list(getattr(self, "_pp_chosen", ()) or ())
 
+    def _preprint_values(self, sample: bool = False) -> Any:
+        """job.preprint: the calibrations chosen, each one the harness
+        names by id with .enabled, .time (its estimate as counted for the
+        ETA: 10% more, per toolhead) and .toolheads."""
+        prof = self.printer
+        cal = prof.preprint_calibrations or {}
+        ids = getattr(prof, "preprint_ids", None) or {}
+        steps = getattr(prof, "prep_steps", None) or {}
+        tools = self._preprint_per_tool()
+        if sample:
+            # The preview: each one chosen, a per-toolhead one on two
+            chosen = [(f, i) for f in cal for i in
+                      ((2, 3) if f in tools else (None,))]
+        else:
+            chosen = list(getattr(self, "_pp_chosen", ()) or ())
+        names = [cal[f] for f in cal if sample] if sample \
+            else list(getattr(self, "_pp_names", []) or [])
+        each: Dict[str, Any] = {}
+        for flag, cid in ids.items():
+            mine = [i for f, i in chosen if f == flag]
+            on = bool(mine)
+            per = [i for i in mine if i is not None]
+            mins = steps.get(flag)
+            each[cid] = {
+                "enabled": on,
+                "time": self._dur(float(mins) * 1.1 * 60.
+                                  * max(1, len(per)))
+                if on and mins else None,
+                "toolheads": ", ".join(f"T{i}" for i in sorted(per))
+                or None}
+        return tp.Calibrations(names, each)
+
+    def _preprint_per_tool(self) -> Set[str]:
+        """The pre-print calibrations that run per toolhead (a toolhead
+        in preprint_codes)."""
+        return {f for f, i in (getattr(self.printer, "preprint_codes", None)
+                               or {}).values() if i is not None}
+
     def _prep_known(self, sample: bool = False) -> bool:
         """Whether the whole preparation can be estimated: the profile's
         own time known, and every calibration chosen timed (one not
@@ -4862,7 +4905,7 @@ class PushNotifications:
             "filaments": fils,
             "pauses": self._pauses_values(self._job_pauses),
             "objects": self._objects_values(),
-            "preprint": list(self._pp_names) or None,
+            "preprint": self._preprint_values(),
             "extruders": sorted({f["extruder"] for f in used
                                  if f.get("extruder")},
                                 key=lambda e: self._ext_index(e) or 0)
@@ -5004,7 +5047,7 @@ class PushNotifications:
         return {"file": SAMPLE_FILE, "progress": 42.3,
                 "layer": 120, "layers": 285, "plate": "Textured PEI Plate",
                 "queue": self._queue_summary(queue, SAMPLE_LEFT, sample=True),
-                "preprint": ["Bed levelling", "Flow calibration"],
+                "preprint": self._preprint_values(sample=True),
                 "pauses": self._pauses_values([self._sample_pause(1)]),
                 "objects": {"count": 3, "names": ["Base", "Lid", "Hinge"],
                             "current": "Lid", "by_object": True,
@@ -5213,6 +5256,13 @@ class PushNotifications:
             # What the notification can also have, for the tree (the
             # preview shows the plain case)
             event.update(SAMPLE_EXTRA.get(key, {}))
+            # Values in minutes, replaced by durations (seconds): they
+            # still work in older templates, but aren't offered
+            for k in OLD_MINUTES:
+                event.pop(k, None)
+            if isinstance(event.get("chamber"), dict):
+                event["chamber"] = {k: v for k, v in event["chamber"].items()
+                                    if k != "stalled_minutes"}
             tv = self._time_values()
             parts = self._value_tree("event.time", {
                 k: v for k, v in tv.items() if k != "clock"})
@@ -5540,8 +5590,24 @@ class PushNotifications:
                                              info="Any message the slicer "
                                              "put with it."),
                   leaf("pause#.kind")]),
-            leaf("preprint", info="Pre-print calibrations chosen "
-                 "(Snapmaker U1)."),
+            n("preprint", token="job.preprint",
+              hint="Bed levelling, Flow calibration",
+              info="Pre-print calibrations chosen (printers that report "
+              "them, like the Snapmaker U1). Each by its id: "
+              ".enabled, .time (its estimate, a duration), .toolheads.",
+              children=[n(cid, children=[
+                  leaf(f"preprint.{cid}.enabled", hint="yes / no",
+                       info="Chosen for this print."),
+                  *([leaf(f"preprint.{cid}.time", info="Its estimated "
+                          "time, as counted in the ETA (10% more; per "
+                          "toolhead).")]
+                    if (getattr(self.printer, "prep_steps", None) or {})
+                    .get(flag) else []),
+                  *([leaf(f"preprint.{cid}.toolheads", hint="T2, T3",
+                          info="The toolheads it runs on.")]
+                    if flag in self._preprint_per_tool() else [])])
+                  for flag, cid in (getattr(self.printer, "preprint_ids",
+                                            None) or {}).items()]),
             n("state", hint="printing, paused…", token="job.state",
               info="Klipper's: standby, printing, paused, complete, "
               "cancelled, error."),
@@ -5637,7 +5703,8 @@ class PushNotifications:
         if key == "printer_on":
             return {"uptime": "1 min 12 s"}
         if key == "reconnected":
-            return {"kind": "restored", "down": "42 min", "down_minutes": 42,
+            return {"kind": "restored", "down": tp.Duration(42 * 60),
+                    "down_minutes": 42,
                     "lost_priority": "high"}
         if key == ERROR_ROW:
             return {"what": "Couldn't send 'Print started' to ntfy",
@@ -5701,20 +5768,21 @@ class PushNotifications:
         if key == "chamber_fault":
             return {"file": file, "chamber": {
                 "kind": "stalled", "temperature": 38., "target": 45.,
-                "stalled_minutes": 10, "waiting": True}}
+                "stalled": tp.Duration(600), "stalled_minutes": 10,
+                "waiting": True}}
         if key == "dryer_done":
             return {"dryer": "VDS", "chamber": "A", "temperature": 55.,
-                    "humidity": 18., "minutes": 0}
+                    "humidity": 18., "minutes": 0, "left": tp.Duration(0)}
         if key == "dryer_fault":
             return {"dryer": "VDS", "chamber": "A", "temperature": 92.,
-                    "humidity": 12., "minutes": 140,
+                    "humidity": 12., "minutes": 140, "left": tp.Duration(140 * 60),
                     "fault": "over temperature", "fault_code": "E004"}
         if key == "dryer_lost":
             return {"dryer": "VDS", "kind": "lost", "seconds": 30,
                     "error": "it reports a communication fault"}
         if key == "dryer_humid":
             return {"dryer": "VDS", "chamber": "B", "temperature": 24.,
-                    "humidity": 46., "minutes": 0, "limit": 40}
+                    "humidity": 46., "minutes": 0, "left": tp.Duration(0), "limit": 40}
         if key == "filament_change":
             name, sid, rem, _col = SAMPLE_SPOOLS[0]
             return {"loaded": True, "extruder": self._ext_name(0),
@@ -8073,9 +8141,10 @@ class PushNotifications:
 
     @staticmethod
     def _ended_event(ago: Optional[float]) -> Dict[str, Any]:
-        """event.unseen, event.ended_ago, event.ended_minutes."""
+        """event.unseen, event.ended_ago (a duration: seconds), and
+        event.ended_minutes (kept for older templates)."""
         return {"unseen": True,
-                "ended_ago": format_duration(ago) if ago is not None else "",
+                "ended_ago": tp.Duration(ago) if ago is not None else "",
                 "ended_minutes": int(ago // 60) if ago is not None else None}
 
     async def _report_end(
@@ -9143,10 +9212,12 @@ class PushNotifications:
                     ch["stall_sent"] = True
                     self._chamber_send(
                         "chamber_fault", "chamber_stalled", filename,
-                        f"No rise in {CHAMBER_STALL_TIME / 60:.0f} min.",
+                        f"No rise in {format_duration(CHAMBER_STALL_TIME)}.",
                         f"Printer still waiting for {deg(T)} "
                         f"(currently {deg(temp)})…", event=dict(
                             kind="stalled", temperature=temp, target=T,
+                            stalled=tp.Duration(CHAMBER_STALL_TIME),
+                            # (kept for older templates)
                             stalled_minutes=round(CHAMBER_STALL_TIME / 60)))
         if not self._ch_device:
             return
@@ -10853,7 +10924,10 @@ class PushNotifications:
         down = format_duration(seconds)
         await self._send("reconnected", self._title("reconnected"),
                          f"Unreachable for {down}.",
-                         event={"kind": "restored", "down": down,
+                         # event.down: a duration (seconds; reads "42m");
+                         # down_minutes: kept for older templates
+                         event={"kind": "restored",
+                                "down": tp.Duration(seconds),
                                 "down_minutes": int(seconds // 60),
                                 "lost_priority": self._lost_priority()})
 
@@ -10873,7 +10947,7 @@ class PushNotifications:
         down = format_duration(wait)
         await self._send("reconnected", self._title("reconnected_lost"),
                          f"No answer for {down}.",
-                         event={"kind": "lost", "down": down,
+                         event={"kind": "lost", "down": tp.Duration(wait),
                                 "down_minutes": int(wait // 60),
                                 "lost_priority": up})
 
@@ -12482,6 +12556,10 @@ class PushNotifications:
         for k in ("temperature", "humidity", "minutes"):
             if info.get(k) is not None:
                 event[k] = info[k]
+        # Time left, a duration (seconds); event.minutes kept for older
+        # templates
+        if info.get("minutes") is not None:
+            event["left"] = tp.Duration(float(info["minutes"]) * 60.)
         reading = self._dryer_reading(info)
         # A dryer with one chamber (the Qidi Box's): no chamber said
         where = f"{name} chamber {chamber}" if chamber else name
