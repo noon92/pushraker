@@ -23,6 +23,7 @@ harnesses and plugins, shared).
 from __future__ import annotations
 
 import asyncio
+import collections
 import configparser
 import hashlib
 from html import escape as html_escape
@@ -115,6 +116,13 @@ NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+/?)?$")
 LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal")
 LOGIN_TRIES = 5            # wrong passwords in a row before logins slow
 LOGIN_SLOW_MAX = 5.0       # the longest a login is held back, seconds
+# Passwords checked at once, every address's together (each check is a
+# slow hash: many addresses can't keep every core busy); the others wait
+# their turn, and past LOGIN_CHECKS_QUEUE waiting more are refused
+LOGIN_CHECKS_MAX = 2
+LOGIN_CHECKS_QUEUE = 32
+# Wrong passwords remembered for the hourly count (the oldest go first)
+LOGIN_WRONG_KEPT = 10000
 # Wrong passwords, every address's together: more than LOGIN_ALERT within
 # LOGIN_ALERT_WINDOW send a Pushraker error, at most LOGIN_ALERT_PER_HOUR
 # an hour (LOGIN_ALERT_GAP apart), with how many there were in the past
@@ -127,6 +135,22 @@ HOOK_KEYLESS_BODY = 64 * 1024  # a webhook body read before its key is known
 LOGIN_QUEUE_MAX = 30.0     # an address's logins already waiting this long:
                            # refuse more from it
 LOGIN_ADDRESSES = 4096     # addresses remembered at most (the oldest go)
+
+
+def login_source(addr: str) -> str:
+    """Whose logins are counted together: an IPv4 address, or an IPv6
+    address's /64 (one home network: many addresses don't each get their
+    own tries)."""
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return addr
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped:
+            return str(ip.ipv4_mapped)
+        if not ip.is_loopback:
+            return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    return str(ip)
 
 
 def slug(name: str) -> str:
@@ -361,7 +385,9 @@ class Host:
         self._logins: Dict[str, List[float]] = {}
         # Every wrong password in the past hour, every address's together
         # (the Pushraker error), and when that error last went out
-        self._wrong_times: List[float] = []
+        self._wrong_times: Any = collections.deque(maxlen=LOGIN_WRONG_KEPT)
+        self._checking = 0      # passwords being checked or waiting
+        self._check_turn: Optional[asyncio.Semaphore] = None
         self._wrong_told = 0.0
         # The web server, so the port can move while running (run() sets
         # them; tests leave them None)
@@ -961,7 +987,7 @@ class Host:
         nxt = str(request.query.get("next") or "/")
         if not NEXT_RE.match(nxt):
             nxt = "/"
-        who = request.remote or ""
+        who = login_source(request.remote or "")
         wait = self.login_wait(who)
         if wait < 0:
             return web.Response(text=LOGIN_HTML.replace(
@@ -973,7 +999,22 @@ class Host:
         self._logins[who][0] += 1
         if wait:
             await asyncio.sleep(wait)
-        if not await self.check_password(str(form.get("password") or "")):
+        # Not more than LOGIN_CHECKS_MAX at once, from all addresses
+        if self._checking >= LOGIN_CHECKS_QUEUE:
+            return web.Response(text=LOGIN_HTML.replace(
+                "<!--err-->", "<p class=err>Too many tries: try again in "
+                "a few seconds.</p>"), content_type="text/html",
+                status=429)
+        if self._check_turn is None:
+            self._check_turn = asyncio.Semaphore(LOGIN_CHECKS_MAX)
+        self._checking += 1
+        try:
+            async with self._check_turn:
+                right = await self.check_password(
+                    str(form.get("password") or ""))
+        finally:
+            self._checking -= 1
+        if not right:
             self.wrong_password(who)
             await asyncio.sleep(1)
             return web.Response(text=LOGIN_HTML.replace(
@@ -991,8 +1032,10 @@ class Host:
         them within LOGIN_ALERT_WINDOW send a Pushraker error, at most
         LOGIN_ALERT_PER_HOUR an hour."""
         now = time.monotonic()
-        self._wrong_times = [t for t in self._wrong_times
-                             if now - t < 3600.] + [now]
+        # (the past hour's, the oldest dropped from the front)
+        while self._wrong_times and now - self._wrong_times[0] >= 3600.:
+            self._wrong_times.popleft()
+        self._wrong_times.append(now)
         recent = sum(1 for t in self._wrong_times
                      if now - t < LOGIN_ALERT_WINDOW)
         if recent <= LOGIN_ALERT or (

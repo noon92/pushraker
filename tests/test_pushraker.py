@@ -3600,10 +3600,11 @@ async def test_file_mode():
                 for d in ex["destinations"]]
         r = await ep(WebRequest("POST", {"how": "apply",
                                          "destinations": gone}))
-        check("apply destinations without tokens here: restored, those "
-              "that need one switched off, and said so",
+        check("apply destinations without tokens here: restored, not "
+              "sent to until their token is entered, and said so",
               any(d.get("problem") for d in c.settings["destinations"])
-              and any("switched off" in n for n in r["notes"]), r["notes"])
+              and any("until you enter its token" in n and "Other push" in n
+                      for n in r["notes"]), r["notes"])
         await c._save(dict(c.settings, bed_cool_temp=51))
         await ep(WebRequest("POST", {"how": "reset_now",
                                      "sections": ["general"]}))

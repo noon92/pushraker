@@ -1077,6 +1077,10 @@ def _check_scopes(d: Dict[str, Any]) -> None:
         d["secret"] = d["secret_for"] = ""
     if d["email_password"] and not d["email_password_for"]:
         d["email_password_for"] = email_scope(v)
+    # A server or account changed by hand drops the password, as a push
+    # secret's does
+    if d["email_password"] and d["email_password_for"] != email_scope(v):
+        d["email_password"] = d["email_password_for"] = ""
 
 
 class DestinationStore:
@@ -2093,7 +2097,17 @@ def mark_problems(s: Dict[str, Any], env: Optional[Env] = None
     try:
         got = validate({}, s, env)
     except ConfigError:
-        return s
+        # Another setting refused: each destination still checked on its
+        # own (a broken one is never sent to because something else is
+        # wrong too)
+        got = {"destinations": []}
+        for d in s.get("destinations") or []:
+            try:
+                got["destinations"].append(_check_destination(d, d, s))
+            except (ConfigError, KeyError, TypeError, ValueError) as e:
+                got["destinations"].append(dict(
+                    id=d.get("id"), problem=str(e),
+                    problem_field=getattr(e, "field", "") or ""))
     marked = {d["id"]: d for d in got.get("destinations") or []}
     for d in s.get("destinations") or []:
         g = marked.get(d["id"]) or {}
@@ -2149,6 +2163,13 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
                            ("email_password", "email_password_for")):
             if d.get(key) and not v.get(key):
                 d[key], d[scope] = "", ""
+        # One typed in this save: tied to the service and server it was
+        # typed for, as on a save that passes (a later save that moves the
+        # server must never send it there)
+        if d.get("secret") and not d.get("secret_for"):
+            d["secret_for"] = secret_scope(v)
+        if d.get("email_password") and not d.get("email_password_for"):
+            d["email_password_for"] = email_scope(v)
         d["problem"] = str(e)
         d["problem_field"] = getattr(e, "field", "") or ""
     if field:
@@ -2759,7 +2780,7 @@ def usable(s: Dict[str, Any], env: Optional[Env] = None
         if not field or pb["dest"] or field not in base \
                 or not isinstance(base[field], (int, float, str, bool)) \
                 or any(f["field"] == field for f in fixes):
-            return out, fixes, pb["message"]
+            return mark_problems(out, env), fixes, pb["message"]
         was = out.get(field)
 
         def passes(value: Any) -> bool:
@@ -2767,13 +2788,13 @@ def usable(s: Dict[str, Any], env: Optional[Env] = None
                                   env)["field"] != field
         now = base[field]
         if not passes(now):
-            return out, fixes, pb["message"]
+            return mark_problems(out, env), fixes, pb["message"]
         if _plain_number(was) and _plain_number(now):
             now = _nearest(now, was, passes)
         out[field] = now
         fixes.append({"field": field, "was": was, "now": now,
                       "why": pb["message"]})
-    return out, fixes, stored_problem(out, env)["message"]
+    return mark_problems(out, env), fixes, stored_problem(out, env)["message"]
 
 
 def _plain_number(v: Any) -> bool:
@@ -3539,7 +3560,8 @@ def backup(s: Dict[str, Any], version: str, created: str,
     out = json.loads(json.dumps(s))
     out.pop("hooks", None)
     for d in out.get("destinations") or []:
-        for key in SECRET_FIELDS + SECRET_SCOPES:
+        for key in SECRET_FIELDS + SECRET_SCOPES + ("problem",
+                                                    "problem_field"):
             d.pop(key, None)
     if not out.get("camera_none"):
         out.pop("camera_none", None)
@@ -3813,7 +3835,9 @@ def backup_targets(s: Dict[str, Any]) -> Dict[str, Any]:
     on = dict(s, enabled=True)
     pv = [v for v in (view(on, dict(d, enabled=True))
                       for d in s.get("destinations") or []
-                      if dest_kind(d["type"]) == "push")
+                      if dest_kind(d["type"]) == "push"
+                      # (one with a problem isn't sent to until fixed)
+                      and not d.get("problem"))
           if push_configured(v)]
     # The first push destination that can carry a file, else the first
     v = next((v for v in pv if not BACKUP_PUSH.get(v["provider"], "x")),
@@ -3824,7 +3848,8 @@ def backup_targets(s: Dict[str, Any]) -> Dict[str, Any]:
         label, dest = v["dest_name"], v["dest_id"]
         push = BACKUP_PUSH.get(v["provider"], "This service can't send files")
     ev = [view(on, d) for d in s.get("destinations") or []
-          if d["type"] == "email" and d["email_host"] and d["email_from"]]
+          if d["type"] == "email" and d["email_host"] and d["email_from"]
+          and not d.get("problem")]
     return {"push": push, "push_label": label, "push_dest": dest,
             "email": "" if ev else "Set up an email destination first",
             "email_dest": ev[0]["dest_id"] if ev else "",
@@ -4280,13 +4305,18 @@ def dest_lookups(s: Dict[str, Any]) -> List[str]:
     Telegram chat, the Discord bot's owner. Lines for the user."""
     lines = []
     for d in s.get("destinations") or []:
-        if not d["enabled"] or d["type"] not in ("telegram", "discord_dm"):
+        if not d["enabled"] or d.get("problem") \
+                or d["type"] not in ("telegram", "discord_dm"):
             continue
         v = view(s, d)
         try:
             line = telegram_find_chat(v) or discord_find_user(v)
         except ConfigError as e:
-            raise _dest_error(d, str(e))
+            # Saved as it is, with its problem (not sent to until fixed)
+            _mark(d, str(e), getattr(e, "field", "") or (
+                "telegram_chat" if d["type"] == "telegram"
+                else "discord_user"))
+            continue
         d["telegram_chat"], d["discord_user"] = v["telegram_chat"], \
             v["discord_user"]
         if line:
