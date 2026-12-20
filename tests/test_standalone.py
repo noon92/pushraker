@@ -1814,6 +1814,18 @@ async def test_plugin_printers():
             await client.post("/api/plugins", json={
                 "action": "link", "id": "bmcu", "printer": ida, "url": ""})
             check("...back to the default", not a.settings.get("plugin_links"))
+            # Reset › Destinations, through Pushraker itself (it works
+            # after every printer is removed): gone, tokens too
+            dsave = hostmod.cfgmod.DestinationStore(host.data_dir)
+            dsave.save([dict(hostmod.cfgmod.new_destination("ntfy", "push"),
+                             id="dz", server="https://ntfy.example.com",
+                             auth="token", topic="x", secret="ztok",
+                             secret_for="ntfy|ntfy.example.com")])
+            r = await client.post("/api/destinations/reset", json={})
+            check("destinations reset: every one gone, its token with it",
+                  r.status == 200 and not dsave.load()
+                  and not os.path.exists(dsave.secrets_path),
+                  await r.text())
             a._mmu_ui_found = []
             a.env.mmu_ui = []
             a._busy = lambda: False

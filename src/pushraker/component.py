@@ -407,6 +407,10 @@ API_PICTURE_MAX = 10 * 1024 * 1024
 # pixels to take hundreds of MB of the printer's memory
 PICTURE_PIXELS = 20 * 1000 * 1000
 
+# Connection lost: at most one this often (minutes) unless the
+# notification has its own "at most one every N minutes"
+LOST_EVERY_MINUTES = 60
+
 
 class _TooLarge(Exception):
     pass
@@ -1530,6 +1534,10 @@ class PushNotifications:
         """Moonraker shutting down or restarting (it reuses the process):
         stop the settings watcher and whatever else is in flight. Stopping
         on purpose isn't a failed start (bootguard.py)."""
+        # Closed: never another notification (standalone: a printer
+        # removed, or Reset; its connection closing after this reads as
+        # lost, which would send Connection lost 10 minutes on)
+        self._closed = True
         if self._guard is not None:
             self._guard.stopped()
         ErrorLog.remove(self)
@@ -2834,6 +2842,10 @@ class PushNotifications:
                                         self.store.unavailable)
                 out2, _, keys = cfgmod.reset(
                     json.loads(json.dumps(s)), fresh, args.get("sections"))
+                if "destinations" in keys and not out2.get("destinations"):
+                    # Nothing left to send to: notifications off (on would
+                    # refuse to save)
+                    out2["enabled"] = False
                 if "templates" in keys:
                     # Saving merges templates into what's stored: each
                     # edited one named, to go back to its default
@@ -6598,6 +6610,9 @@ class PushNotifications:
         overtaken (e.g. resumed arriving before paused). `camera_wait`
         gives the camera that long to come up (e.g. right after boot).
         """
+        if getattr(self, "_closed", False):
+            # (a printer removed, or Pushraker stopping: nothing more)
+            return False
         # A Telegram chat or Discord user not found when saved: looked up
         # again (in the background) each time, until it's found
         if any(d.get("lookup_failed") and d.get("enabled") for d in
@@ -11019,7 +11034,8 @@ class PushNotifications:
     async def _on_connection_lost(self, *_a: Any) -> None:
         """The printer stopped answering (standalone): Connection lost if
         it still doesn't after reconnect_minutes."""
-        if getattr(self, "_lost_task", None) is None:
+        if getattr(self, "_lost_task", None) is None and \
+                not getattr(self, "_closed", False):
             self._lost_task = asyncio.ensure_future(self._connection_lost())
 
     async def _connection_lost(self) -> None:
@@ -11028,6 +11044,20 @@ class PushNotifications:
         self._lost_task = None
         if "reconnected" not in self.rows:
             return
+        # At most one Connection lost an hour by default (the
+        # notification's own "at most one every N minutes" if it has one):
+        # a printer that keeps dropping doesn't send one each time
+        try:
+            every = int(self._template("reconnected").get("limit") or 0) \
+                or LOST_EVERY_MINUTES
+        except (TypeError, ValueError):
+            every = LOST_EVERY_MINUTES
+        last = getattr(self, "_lost_sent_at", None)
+        if last is not None and time.time() - last < every * 60:
+            logging.info("[pushraker] Connection lost: not sent, sent %d s "
+                         "ago", int(time.time() - last))
+            return
+        self._lost_sent_at = time.time()
         up = self._lost_priority()
         down = format_duration(wait)
         await self._send("reconnected", self._title("reconnected_lost"),

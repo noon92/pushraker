@@ -877,6 +877,24 @@ async def test_reconnected():
     check("back before the minutes: neither lost nor restored", not log,
           [e["title"] for e in log])
     c._at_priority = real
+    # Lost again within the hour: not sent again
+    log.clear()
+    c._lost_sent_at = time.time()
+    await c._on_connection_lost()
+    await asyncio.sleep(0.5)
+    check("lost again within the hour: not sent again", not log,
+          [e["title"] for e in log])
+    c._lost_sent_at = None
+    # Closed (standalone: the printer removed, or Reset): its connection
+    # closing after reads as lost; nothing is ever sent
+    log.clear()
+    await c.close()
+    await c._on_connection_lost()
+    await asyncio.sleep(0.5)
+    await c._on_reconnected(42 * 60)
+    await asyncio.sleep(0.2)
+    check("closed: no Connection lost, nothing at all", not log,
+          [e["title"] for e in log])
 
 
 async def test_send_errors():
@@ -3722,27 +3740,39 @@ async def test_file_mode():
         got = {d["name"]: not d.get("problem")
                for d in c.settings["destinations"]}
         check("apply destinations, one without its webhook URL here: "
-              "that one switched off and named, the others and the "
-              "notifications as they were",
+              "that one not sent to until it's entered, the others and "
+              "the notifications as they were",
               got.get("Hook from elsewhere") is False
               and [d["enabled"] for d in c.settings["destinations"]
                    if d["name"] != "Hook from elsewhere"] == on_was
               and c.settings["enabled"] == was_on
-              and any("Hook from elsewhere" in n for n in r["notes"]),
+              # (no line: the window says a backup holds no secret)
+              and not any("Hook from elsewhere" in n for n in r["notes"]),
               (got, r["notes"]))
         gone = [dict(d, id="new" + d["id"], name="Other " + d["id"])
                 for d in ex["destinations"]]
         r = await ep(WebRequest("POST", {"how": "apply",
                                          "destinations": gone}))
         check("apply destinations without tokens here: restored, not "
-              "sent to until their token is entered, and said so",
+              "sent to until their token is entered (no line for it)",
               any(d.get("problem") for d in c.settings["destinations"])
-              and any("until you enter its token" in n and "Other push" in n
-                      for n in r["notes"]), r["notes"])
+              and not any("Other push" in n for n in r["notes"]),
+              r["notes"])
         await c._save(dict(c.settings, bed_cool_temp=51))
         await ep(WebRequest("POST", {"how": "reset_now",
                                      "sections": ["general"]}))
         fresh = pn.cfgmod.defaults(c.store.default_name, c.store.unavailable)
+        # Destinations reset with notifications on: all gone (their
+        # secrets with them), notifications off, nothing refused
+        keep_s = json.loads(json.dumps(c.settings))
+        await c._save(dict(c.settings, enabled=True))
+        rd2 = await ep(WebRequest("POST", {"how": "reset_now",
+                                           "sections": ["destinations"]}))
+        check("reset now, destinations, notifications on: none left, "
+              "notifications off", not c.settings["destinations"]
+              and c.settings["enabled"] is False
+              and "tok123" not in json.dumps(c.store.load()), rd2)
+        await c._save(keep_s)
         check("reset now: general back to new, saved at once, rows kept",
               c.settings["name"] == fresh["name"]
               and c.settings["bed_cool_temp"] == 51, c.settings["name"])

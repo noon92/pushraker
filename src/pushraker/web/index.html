@@ -7764,12 +7764,17 @@ window.Restore = {
                 lines.push(`✓ ${who(id)}: macros removed (takes effect when the printer restarts)`);
             } catch (e) { lines.push(`⚠️ ${who(id)}: macros not removed: ${e.message}`); }
         }
-        if (w.pk.has('destinations')) {
+        // Destinations: standalone through Pushraker itself (every
+        // printer's notifications off with nothing to send to; works after
+        // every printer is removed, so it comes after that)
+        const rsDests = async () => {
             try {
-                const r = await bkApi(bkMe(), { how: 'reset_now', sections: ['destinations'] });
-                lines.push('✓ Destinations: reset', ...(r.notes || []));
+                const r = BK_SA ? await rsCall('/api/destinations/reset', 'POST', {})
+                    : await bkApi(bkMe(), { how: 'reset_now', sections: ['destinations'] });
+                lines.push('✓ Destinations: reset', ...((r && r.notes) || []));
             } catch (e) { lines.push('⚠️ Destinations: not reset: ' + e.message); }
-        }
+        };
+        if (w.pk.has('destinations') && !(BK_SA && w.pk.has('printers'))) await rsDests();
         if (w.pk.has('plugins')) {
             try {
                 // Standalone keeps plugins itself; on the printer, its Pushraker
@@ -7826,6 +7831,7 @@ window.Restore = {
             // This page's printer is gone: OK leads to Pushraker's first page
             go.home = gone > 0;
         }
+        if (w.pk.has('destinations') && BK_SA && w.pk.has('printers')) await rsDests();
         // Last: Pushraker moves to its own port (this page stops answering)
         if (w.pk.has('general') && rsPortMoves()) {
             try {
