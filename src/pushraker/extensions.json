@@ -201,8 +201,8 @@
    "connector": "moonraker",
    "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
    "files": {
-    "__init__.py": "3f2fb0ffd716768020b0f003133328975fc414af8c6db8869515b2b53a0250aa",
-    "harness.json": "2345db84810f7610e6bee597e94eeceda899d59191d05ae79d7e1c76ee6c23a3"
+    "__init__.py": "f5f058907062bc9b6da629e746122c7f343997b8489a7efe6a1e03a641f018e2",
+    "harness.json": "fbae5c8db1ce84eba4a04614afb24ff22e36dd1a5b020fec0770c931d5c389b8"
    },
    "id": "flsun_t1",
    "kind": "harness",
@@ -210,7 +210,8 @@
    "match": {
     "objects_any": [
      "t1_power_loss",
-     "t1_box_light"
+     "t1_box_light",
+     "deltakit_box_light"
     ]
    },
    "models": [
@@ -218,8 +219,8 @@
    ],
    "name": "FLSUN T1",
    "rows": [],
-   "size": 2881,
-   "version": "1.0.0"
+   "size": 3067,
+   "version": "1.0.1"
   },
   {
    "connector": "moonraker",
