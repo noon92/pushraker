@@ -152,6 +152,17 @@ def run_tests():
         got = reg.wanted(fx(fixture))
         check(f"{fixture}: its harness first, then its plugins",
               got[0] == want[0] and set(got) == set(want), got)
+    # DeltaKit v0.5.0 (issue 26): the T1's objects renamed deltakit_*;
+    # deltakit_power_loss is on every DeltaKit printer, so not the T1's
+    renamed = [{"t1_box_light": "deltakit_box_light",
+                "t1_power_loss": "deltakit_power_loss"}.get(o, o)
+               for o in fx("flsun-t1-pro")]
+    got = reg.wanted(renamed)
+    check("FLSUN T1 on DeltaKit v0.5.0: its harness",
+          got and got[0] == "flsun_t1", got)
+    other = [o for o in renamed if o != "deltakit_box_light"]
+    check("...a printer with deltakit_power_loss alone: not the T1",
+          "flsun_t1" not in reg.wanted(other), reg.wanted(other))
     from pushraker.standalone import scan as sc
     got = sc.bambu_identify("0309DA542703256")
     check("a Bambu A1 mini found by its serial: the A1 harness",
