@@ -4741,11 +4741,28 @@ class PushNotifications:
     def error_index_url(self, url: str) -> None:
         self._error_index_url = url
 
+    def _prep_allowance(self, sample: bool = False) -> float:
+        """Seconds the printer's preparation is expected to take: the
+        profile's prep_minutes, plus each pre-print calibration chosen
+        for this job (prep_steps; a per-toolhead one once per toolhead
+        it runs on), 10% more, rounded to the minute. 0: not known."""
+        base = float(self.printer.prep_minutes or 0)
+        if not base:
+            return 0.
+        steps = getattr(self.printer, "prep_steps", None) or {}
+        if sample:
+            # The preview: every calibration the profile times, once
+            chosen = [(f, None) for f in steps]
+        else:
+            chosen = list(getattr(self, "_pp_chosen", ()) or ())
+        total = base + sum(float(steps.get(f) or 0) for f, _ in chosen)
+        return round(total * 1.1) * 60.
+
     def _prep_left(self, printed: float) -> float:
         """Seconds of the printer's usual preparation still to come (the
         profile's prep_minutes): only before printing begins, less the
         time the print job has already been preparing."""
-        allowance = self.printer.prep_minutes * 60.
+        allowance = self._prep_allowance()
         if not allowance or printed > 0. or not self._job_active:
             return 0.
         total = float(self._status["print_stats"].get("total_duration")
@@ -4970,7 +4987,7 @@ class PushNotifications:
                             "excluded": 1},
                 "time": dict(self._times(
                     spread, SAMPLE_LEFT, 18 * 3600 + 51 * 60, sample=True,
-                    prep=self.printer.prep_minutes * 60.),
+                    prep=self._prep_allowance(sample=True)),
                              estimated=self._dur(46 * 3600 + 3 * 60),
                              started=self._clock_at(
                                  time.time() - (18 * 3600 + 51 * 60), True),
@@ -10270,6 +10287,7 @@ class PushNotifications:
         """At the job's start: which pre-print calibrations were chosen
         (print_task_config), and so which runs to wait for."""
         self._pp_names, self._pp_pending = [], set()
+        self._pp_chosen: List[Any] = []
         self._pp_running, self._pp_sent = None, True
         self._ppw = None
         if getattr(self.printer, "generic_preprint", False) and \
@@ -10298,6 +10316,9 @@ class PushNotifications:
                 if (i >= len(which) or which[i]) and \
                         (i >= len(used) or used[i]):
                     self._pp_pending.add((flag, i))
+        # (all chosen at the start, for the ETA's allowance; pending
+        # empties as they run)
+        self._pp_chosen = sorted(self._pp_pending, key=str)
         self._pp_sent = not self._pp_names
 
     def _preprint_line(self) -> str:

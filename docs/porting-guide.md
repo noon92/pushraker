@@ -383,7 +383,7 @@ Apprise 1.2.x works, with two quirks Pushraker handles (§8). Verify with `check
 | nginx serving Fluidd/Mainsail, and you may edit its config (your own setup) | optionally `location /notifications/ { alias <…>/pushraker/web/; }` (README) |
 | vendor nginx in the firmware | don't edit it; use Moonraker's route |
 | the web UI's address is fixed for the model | harness: `web_page` + `web_page_name` (§5.6). It becomes the UI link's default and first Fill-in choice |
-| the printer spends minutes preparing before it prints (heating, homing, calibrations) | harness: `prep_minutes` (Snapmaker U1: 5, Creality Hi: 8). Added to the ETA until printing begins, and *Print started* shows that ETA with "~". A rough figure; 0 (the default) when not known |
+| the printer spends minutes preparing before it prints (heating, homing, calibrations) | harness: `prep_minutes` (Snapmaker U1: 5.5, Creality Hi: 8), and `prep_steps` for each calibration the job can choose (§5.8.1). Added to the ETA until printing begins, 10% more, rounded to the minute; *Print started* shows that ETA with "~". 0 (the default) when not known |
 | not fixed | nothing: Fill in offers the web pages found on the printer (`discover.web_pages`), never Moonraker's port |
 
 #### 4.6.1 Where the settings page is served
@@ -551,6 +551,48 @@ def model(self, hostname=""):
 
 - Generic (default): `bed_mesh`/`z_tilt`/`quad_gantry_level` present and the harness declares none → reported at the first layer.
 - A vendor that announces the job's calibrations: `preprint_calibrations = {<flag in a status object>: "<name>"}` and `preprint_codes = {<action code>: (<flag>, <toolhead or None>)}`, as in `harnesses/snapmaker_u1/__init__.py`. They are then also listed in *Print started*.
+
+#### 5.8.1 Pre-print timings
+
+The ETA before printing begins adds the printer's preparation:
+`prep_minutes` (what every print does: heating, homing, bed detection,
+the purge line) plus `prep_steps[<flag>]` for each calibration chosen
+for the job (a per-toolhead one, from `preprint_codes`, once per
+toolhead it runs on). The sum gets 10% more and is rounded to the
+minute; the notification shows it with "~". Measure; don't guess:
+
+1. Get a diagnostics file from a session with several prints: one with
+   no calibration chosen, one with every calibration the printer offers
+   (bed levelling, flow or pressure-advance calibration, input shaping,
+   vibration compensation…), and, for a per-toolhead calibration, one
+   that uses two toolheads. The [support guide](adding-support.md)'s
+   first test print asks for exactly this.
+2. Find the printer's console history with times: Moonraker's
+   `state/server_gcode_store_count_1000.json` (the last 1000 lines,
+   each with `time`), or a vendor screen log that copies the console
+   (the U1's `logs/gui.log`, times in UTC). The print command itself
+   often says what was chosen (U1: `SDCARD_PRINT_FILE_WITH_PARAMETERS
+   … BED_LEVEL="1" FLOW_CALIBRATE="1"`).
+3. Per print, time the marks: the job's start (U1: "Changed main state
+   to PRINTING"), each calibration's start and end (U1: "Set action
+   code BED_PREHEATING" to the next "IDLE" for bed levelling;
+   "EXTRUDER<n>_FLOW_CALIBRATING" to "IDLE" per toolhead), and the end
+   of preparation (U1: "PRINT_PREEXTRUDING", the purge line).
+4. `prep_minutes` = start to end of preparation with nothing chosen;
+   `prep_steps[flag]` = the calibration's own time (per toolhead where
+   it runs per toolhead). Check: a print with calibrations should come
+   to about the sum.
+5. Leave out waits that aren't the printer's own: a chamber macro
+   waiting for heat, a person (manual cleaning), a door. They vary too
+   much to estimate.
+6. Write the measurements in a comment next to the numbers (date,
+   firmware, how many prints).
+
+The U1's (18 Dec 2026): nothing chosen 5 min 10 s to 5 min 34 s (three
+prints); bed levelling 6 min 26 s and 6 min 27 s; flow calibration
+4 min 20 s and 4 min 28 s per toolhead; a print with bed levelling came
+to 12 min 17 s (5.5 + 6.5 = 12, check). Input shaper calibration isn't
+timed yet: no print had it.
 
 ### 5.9 Other attributes (see `printers/__init__.py` for each one's comment)
 
