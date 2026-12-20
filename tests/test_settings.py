@@ -60,12 +60,57 @@ def P(s, kind="push"):
     return st.view(s, D(s, kind))
 
 
-def bad(data, what, env=ENV):
+def problem_of(call):
+    """A save refused, or saved with a destination's problem (kept, and
+    not sent to until fixed): its message ("" when neither)."""
     try:
-        st.validate(dict(enabled=True, **data), fresh(), env)
-        check(what, False, "accepted")
+        got = call()
+    except st.ConfigError as e:
+        return str(e)
+    bad = [d for d in got.get("destinations") or [] if d.get("problem")]
+    if bad and any(st.view(got, d)[k] for d in bad for k in (
+            "push_enabled", "email_enabled", "webhook_enabled")):
+        return ""       # marked, but still sent to: not what's meant
+    return bad[0]["problem"] if bad else ""
+
+
+def bad(data, what, env=ENV):
+    msg = problem_of(lambda: st.validate(dict(enabled=True, **data),
+                                         fresh(), env))
+    check(what, bool(msg), "accepted")
+
+
+def run_partial_destination_tests():
+    print("A destination not fully set up")
+    base = st.validate(dict(enabled=True, provider="ntfy",
+                            server="https://ntfy.example.com", topic="u1"),
+                       fresh(), ENV)
+    half = st.validate(dict(server="ftp://x"), base, ENV)
+    d = D(half)
+    check("saved, its problem and field marked",
+          d["server"] == "ftp://x" and d.get("problem")
+          and d.get("problem_field") == "server", d)
+    check("...and not sent to", not st.push_views(half))
+    check("...not written to the file",
+          "problem" not in "".join(st.destination_lines(
+              half["destinations"])))
+    fixed = st.validate(dict(server="https://ntfy.example.com"), half, ENV)
+    check("fixed: the problem goes, and it's sent to again",
+          not D(fixed).get("problem") and st.push_views(fixed))
+    try:
+        st.validate(dict(server="https://a\x01b.example"), base, ENV)
+        check("control characters are still refused", False)
     except st.ConfigError:
-        check(what, True)
+        check("control characters are still refused", True)
+    off = with_dest(dict(base, enabled=False), enabled=False, topic="")
+    off["dest_channels"] = {}
+    got = st.validate({}, off, ENV)
+    check("a destination that's off: its missing channel isn't a problem "
+          "(issue 26)", not D(got).get("problem"), D(got))
+    stored = with_dest(base, server="ftp://x")
+    marked = st.mark_problems(json.loads(json.dumps(stored)), ENV)
+    check("stored settings: the problem is marked at load (not sent to)",
+          D(marked).get("problem") and not st.push_views(marked))
 
 
 def run_settings_tests():
@@ -388,23 +433,17 @@ def run_settings_tests():
                           provider="pushover"), back, ENV)
     check("switching services drops the stored secret (never replayed to "
           "another host)", D(sw)["secret"] == "" and not D(sw)["secret_for"])
-    try:
-        st.validate(dict(provider="pushover", pushover_user="u" * 30), back,
-                    ENV)
-        check("...and asks for the new service's own token", False)
-    except st.ConfigError as e:
-        check("...and asks for the new service's own token",
-              "another service" in str(e), str(e))
+    e = problem_of(lambda: st.validate(dict(provider="pushover", pushover_user="u" * 30), back,
+                    ENV))
+    check("...and asks for the new service's own token",
+              "another service" in e, e)
     moved = st.validate(dict(server="http://NTFY.example.com:8080",
                              auth="basic", username="me"), back, ENV)
     check("the same host (port, scheme, path, auth mode changed) keeps it",
           D(moved)["secret"] == "tk_secret123", D(moved)["secret_for"])
-    try:
-        st.validate(dict(server="https://evil.example.net"), back, ENV)
-        check("another host: refused, the token is never sent there", False)
-    except st.ConfigError as e:
-        check("another host: refused, the token is never sent there",
-              "another service or server" in str(e), str(e))
+    e = problem_of(lambda: st.validate(dict(server="https://evil.example.net"), back, ENV))
+    check("another host: refused, the token is never sent there",
+              "another service or server" in e, e)
     off = st.validate(dict(server="https://evil.example.net",
                            enabled=False, push_enabled=False), back, ENV)
     check("...with push off: saved, the token dropped",
@@ -422,26 +461,17 @@ def run_settings_tests():
     check("...and as saved by 0.3.x (the service alone): bound to the "
           "server saved with it", D(bare)["secret_for"] ==
           "ntfy|ntfy.example.com", D(bare)["secret_for"])
-    try:
-        st.validate(dict(server="https://evil.example.net"),
-                    with_dest(back, secret_for="ntfy"), ENV)
-        check("...which then can't move to another host", False)
-    except st.ConfigError as e:
-        check("...which then can't move to another host",
-              "another service or server" in str(e), str(e))
-    try:
-        st.validate({}, with_dest(back, secret_for="ntfy|token|https://a.example|"),
-                    ENV)
-        check("...an old scope for another host isn't carried over", False)
-    except st.ConfigError:
-        check("...an old scope for another host isn't carried over", True)
+    e = problem_of(lambda: st.validate(dict(server="https://evil.example.net"),
+                    with_dest(back, secret_for="ntfy"), ENV))
+    check("...which then can't move to another host",
+              "another service or server" in e, e)
+    e = problem_of(lambda: st.validate({}, with_dest(back, secret_for="ntfy|token|https://a.example|"),
+                    ENV))
+    check("...an old scope for another host isn't carried over", bool(e), e)
     gt = st.validate(dict(provider="gotify", gotify_server="https://g.example",
                           secret="AbCdEf123456789"), back, ENV)
-    try:
-        st.validate(dict(gotify_server="https://h.example"), gt, ENV)
-        check("Gotify: the same", False)
-    except st.ConfigError as e:
-        check("Gotify: the same", "another service or server" in str(e))
+    e = problem_of(lambda: st.validate(dict(gotify_server="https://h.example"), gt, ENV))
+    check("Gotify: the same", "another service or server" in e)
     saved_conf = open(store.settings_path).read()
     with open(store.settings_path, "w") as f:
         f.write(saved_conf.replace("server: https://ntfy.example.com",
@@ -473,14 +503,10 @@ def run_settings_tests():
     for change in (dict(email_host="smtp.evil.example"),
                    dict(email_security="none"),
                    dict(email_username="other@gmail.com")):
-        try:
-            st.validate(dict(mail, email_password="", **change),
-                        store.load(), ENV)
-            check(f"another {list(change)[0]} never gets the saved password",
-                  False)
-        except st.ConfigError as e:
-            check(f"another {list(change)[0]} never gets the saved password",
-                  "another server or account" in str(e), str(e))
+        e = problem_of(lambda: st.validate(
+            dict(mail, email_password="", **change), store.load(), ENV))
+        check(f"another {list(change)[0]} never gets the saved password",
+              "another server or account" in e, e)
     st.validate(dict(mail, email_password="", email_to="you@gmail.com"),
                 store.load(), ENV)
     check("the same server and account keeps it", True)
@@ -1141,13 +1167,10 @@ def run_routing_tests():
     check("...push off, email on: the email account only",
           st.row_to(out, out["rows"]["complete"], "complete") == ["m"],
           out["rows"]["complete"])
-    try:
-        st.validate({"rows": {"complete": {"to": ["b"]}},
-                     "dest_channels": {"b": ""}}, s)
-        check("a topic is required where ntfy is used", False)
-    except st.ConfigError as e:
-        check("a topic is required where ntfy is used",
-              "Topic for" in str(e), str(e))
+    e = problem_of(lambda: st.validate({"rows": {"complete": {"to": ["b"]}},
+                     "dest_channels": {"b": ""}}, s))
+    check("a topic is required where ntfy is used",
+              "Topic for" in e, e)
     rows = {rid: {"to": ["a"]} for rid in st.ROW_IDS}
     rows["complete"] = {"to": ["a", "m"]}
     v = st.validate({"rows": rows,
@@ -1179,21 +1202,14 @@ def run_routing_tests():
           and "/pushraker" not in so.get("macro_default", "")
           and "/u1" in so.get("started", ""),
           (so.get("pushraker_error"), so.get("macro_default")))
-    try:
-        st.validate({"system_channels": {"a": "bad topic/x?priority=max"}}, v)
-        check("a system channel is checked as a printer's is", False)
-    except st.ConfigError:
-        check("a system channel is checked as a printer's is", True)
+    e = problem_of(lambda: st.validate({"system_channels": {"a": "bad topic/x?priority=max"}}, v))
+    check("a system channel is checked as a printer's is", bool(e), e)
     only = {rid: {"to": []} for rid in st.ROW_IDS}
     only["pushraker_error"] = {"to": ["b"]}
-    try:
-        st.validate({"rows": only, "dest_channels": {"a": "u1", "b": ""},
-                     "system_channels": {}}, s)
-        check("used only by system notifications, no channel at all: "
-              "refused", False)
-    except st.ConfigError as e:
-        check("used only by system notifications, no channel at all: "
-              "refused", "System notifications" in str(e), str(e))
+    e = problem_of(lambda: st.validate({"rows": only, "dest_channels": {"a": "u1", "b": ""},
+                     "system_channels": {}}, s))
+    check("used only by system notifications, no channel at all: "
+              "refused", "System notifications" in e, e)
     # A system notification and the printer's own going to one, no
     # system channel set: the printer's (the page asks for theirs)
     both = {rid: {"to": []} for rid in st.ROW_IDS}
@@ -1433,11 +1449,7 @@ def run_review2_tests():
         data["rows"][row]["to"] = [did]
         data["destinations"] = [dict(x, topic="")
                                 for x in data["destinations"]]
-        try:
-            st.validate(data, base, env)
-            return ""
-        except st.ConfigError as e:
-            return str(e)
+        return problem_of(lambda: st.validate(data, base, env))
     check("a topic is asked for a notification this printer has",
           "Topic for U1 is missing" in missing(st.Env(), "complete")
           and "Topic for U1 is missing" in missing(st.Env(),
@@ -1629,6 +1641,7 @@ if __name__ == "__main__":
     run_restore_notes_tests()
     run_secret_guard_tests()
     run_settings_tests()
+    run_partial_destination_tests()
     run_destination_tests()
     run_hidden_rows_tests()
     run_installer_tests()

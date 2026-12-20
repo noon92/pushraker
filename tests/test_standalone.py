@@ -314,6 +314,23 @@ async def run_tests():
             text = await r.text()
             check("the printers page", r.status == 200
                   and "Add a printer" in text)
+            # Restore with no printer yet: the backup read by the host
+            bk = {"pushraker_backup": 2, "printers": [{
+                "name": "Martha", "model": "Snapmaker U1",
+                "address": "192.168.1.20", "parts": ["general"],
+                "settings": {"name": "Martha"}}]}
+            r = await client.post("/api/backup/read", json={"backup": bk})
+            d = await r.json()
+            check("a backup read without a printer: its printers, with "
+                  "their addresses", r.status == 200
+                  and d["printers"][0]["address"] == "192.168.1.20", d)
+            r = await client.post("/api/backup/read",
+                                  json={"backup": {"x": 1}})
+            d = await r.json()
+            check("...not a backup: refused, saying so", r.status == 400
+                  and "backup" in d["error"]["message"], d)
+            check("...the home page offers Restore while there's no "
+                  "printer", 'id="hm-rs-go"' in text)
             r = await client.post("/api/probe", json={"address": maddr})
             d = await r.json()
             check("Test: Moonraker found, no harness for a plain printer",
@@ -1630,6 +1647,15 @@ async def test_plugin_printers():
             _st, jb = await add_printer(client, address=f"127.0.0.1:{mb.port}",
                                         name="Beta")
             ida, idb = ja["result"]["id"], jb["result"]["id"]
+            # Installed before they were added: added to neither (offered,
+            # or put on from Settings)
+            offs = host.conf.get("plugins_off") or {}
+            check("plugins installed before a printer is added aren't added "
+                  "to it", all("bmcu" in offs.get(i, []) for i in (ida, idb))
+                  and all("helixscreen" not in offs.get(i, [])
+                          for i in (ida, idb)), offs)
+            # (from here, as for printers added before: on everywhere)
+            host.conf["plugins_off"] = {}
             r = await client.post("/api/plugins", json={
                 "action": "printers", "id": "bmcu", "uninstall": [ida]})
             j = await r.json()
@@ -1723,11 +1749,15 @@ async def test_plugin_printers():
                   and "bmcu" in host.conf["plugins_off"][ida],
                   j3["error"])
             a.printer.objects = list(a.printer.objects) + ["bmcu"]
+            got = await host._suggest(host.printers[ida])
+            check("a printer added with hardware for an installed plugin: "
+                  "offered (to add, not install)",
+                  any(x["id"] == "bmcu" and x["installed"] for x in got), got)
             r = await client.post("/api/plugins", json={
                 "action": "printers", "id": "bmcu", "install": [ida]})
             j4 = await r.json()
-            check("...installed where it is, and the console says so",
-                  any("installed on Alpha" in l for l in j4["lines"]),
+            check("...added where it is, and the console says so",
+                  any("added to Alpha" in l for l in j4["lines"]),
                   j4["lines"])
             check("...all back on", not any(
                 "bmcu" in v for v in (host.conf.get("plugins_off") or {})
