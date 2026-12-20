@@ -283,7 +283,11 @@ printer's Stock notifications.
 - Its text can't be edited. Priority, destinations and "at most one
   every" can be changed, and it can be turned off.
 - Not while a printer is being added: adding it asks about its plugins.
-- Hardware that goes and comes back is reported again.
+- Hardware that goes and comes back is reported again, except for a
+  plugin removed from that printer on purpose (or not added when
+  asked).
+- A Pushraker update that adds a plugin reports hardware the printer
+  already had.
 
 **Incoming (external) notifications**: see [Incoming](incoming.md).
 
