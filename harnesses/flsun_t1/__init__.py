@@ -21,7 +21,9 @@ from typing import Any, Dict, Optional, Sequence
 
 from pushraker.printers import Printer
 
-OBJECTS = ("t1_power_loss", "t1_box_light")
+# (DeltaKit v0.5.0 renamed t1_box_light to deltakit_box_light; its
+# deltakit_power_loss is on every DeltaKit printer, so it isn't one)
+OBJECTS = ("t1_power_loss", "t1_box_light", "deltakit_box_light")
 
 
 class FlsunT1(Printer):
