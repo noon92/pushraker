@@ -4856,7 +4856,8 @@ window.Onboard = {
         if (btMeta.error_page || cur === 'error') o.push(['error', 'MFG error page']);
         if (btMeta.spoolman || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
         if (btMeta.mmu_ui || cur === 'mmu') o.push(['mmu', btMeta.mmu_ui ? `MMU (${btMeta.mmu_ui})` : 'MMU']);
-        o.push(['auto', `Automatic (${btAutoName(slot) || 'none here'})`]);
+        // (just "Automatic": what it picks depends on the notification)
+        o.push(['auto', 'Automatic']);
         o.push(['custom', 'Custom URL']);
         return o.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     }
