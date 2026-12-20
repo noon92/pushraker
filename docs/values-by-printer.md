@@ -151,7 +151,6 @@ Which notifications a printer can send, and which template values have data on i
 | `job.preprint.flow_calibration.enabled` | ✅ | ❌ | ❌ |
 | `job.preprint.flow_calibration.time` | ✅ | ❌ | ❌ |
 | `job.preprint.flow_calibration.toolheads` | ✅ | ❌ | ❌ |
-| `job.preprint.input_shaping.enabled` | ✅ | ❌ | ❌ |
 | `job.progress` | ✅ | ✅ | ✅ |
 | `job.queue.eta` | ✅ | ✅ | ✅ |
 | `job.queue.grams` | ✅ | ✅ | ✅ |
