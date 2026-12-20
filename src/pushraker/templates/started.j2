@@ -3,6 +3,10 @@
 {% if job.time.estimated %}
 Estimated print time {{ job.time.estimated }}{% if job.time.eta and not event.card %}, ETA {% if job.time.prep %}~{% endif %}{{ job.time.eta }}{% endif %}
 {% endif %}
+{# The printer's preparation, when every part of it can be estimated (the printer's usual start, and each pre-print calibration chosen) #}
+{% if job.time.first_layer %}
+ETA to start of first layer ~{{ job.time.first_layer }}
+{% endif %}
 {# Moonraker's job queue: this print job, then the ones waiting #}
 {% if job.queue.remaining %}
 Print 1/{{ job.queue.remaining + 1 }} remaining in queue{% if job.queue.time %} (total {{ job.time.estimated + job.queue.time }}){% endif %}

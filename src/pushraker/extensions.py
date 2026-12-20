@@ -381,6 +381,39 @@ class Registry:
         return sorted(found, key=lambda i: (
             self.catalog[i].get("kind") != "harness", i))
 
+    def hardware_new(self, key: str,
+                     ids: Optional[Sequence[str]]) -> List[str]:
+        """Plugin ids whose hardware a printer (key) has now and didn't
+        have when last seen (kept in hardware.json: what it has now, so
+        hardware that goes and comes back is new again). A printer not
+        seen before: recorded, nothing new (onboarding asked about it).
+        ids None: the printer removed, forgotten."""
+        p = os.path.join(self.install_dir, "hardware.json") \
+            if self.install_dir else None
+        try:
+            with open(p) as f:          # type: ignore[arg-type]
+                got = json.load(f)
+            seen = got if isinstance(got, dict) else {}
+        except (OSError, TypeError, ValueError):
+            seen = {}
+        was = seen.get(key)
+        if ids is None:
+            seen.pop(key, None)
+            new: List[str] = []
+        else:
+            now = sorted({str(i) for i in ids})
+            new = [i for i in now if i not in was] \
+                if isinstance(was, list) else []
+            seen[key] = now
+        if p and seen.get(key) != was:
+            try:
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w") as f:
+                    json.dump(seen, f)
+            except OSError as e:
+                log.warning("[pushraker] %s: %s", p, e)
+        return new
+
     def suggestions(self, objects: Sequence[str],
                     on_printer: bool = True) -> List[Dict[str, Any]]:
         """The official plugins for hardware these objects show (not
