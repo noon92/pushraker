@@ -29,16 +29,18 @@ class SnapmakerU1(Printer):
     # also serves this page at /notifications/); confirmed by noon on her
     # U1 (http://snapmaker-u1/), 2026-11-21
     web_page = "http://{host}/"
-    # Measured on a U1 (18 Dec 2026, console history): job start to the
-    # purge line 5 min 10 s to 5 min 34 s with nothing chosen (homing,
-    # bed detection, Z offset, heating); bed levelling 6 min 26 s and
-    # 6 min 27 s (BED_PREHEATING to IDLE); flow calibration 4 min 20 s
-    # and 4 min 28 s per toolhead it runs on
-    prep_minutes = 5.5
-    prep_steps = {"auto_bed_leveling": 6.5, "flow_calibrate": 4.4}
+    # Measured on a U1 (18 and 20 Dec 2026): job start to the first layer
+    # with nothing chosen 4 min 23 s to 5 min 34 s (homing, bed detection,
+    # Z offset, heating, filament changes; five prints); bed levelling
+    # 6 min 26 s to 6 min 27 s (BED_PREHEATING to IDLE; three); flow
+    # calibration 3 min 18 s to 4 min 28 s per toolhead it runs on (four):
+    # the averages, rounded up a little
+    prep_minutes = 5.0
+    prep_steps = {"auto_bed_leveling": 6.5, "flow_calibrate": 3.9}
+    # (input shaper calibration: in the firmware, not offered on the
+    # screen at a print's start, so never a pre-print one; 20 Dec 2026)
     preprint_ids = {"auto_bed_leveling": "bed_levelling",
-                    "flow_calibrate": "flow_calibration",
-                    "shaper_calibrate": "input_shaping"}
+                    "flow_calibrate": "flow_calibration"}
     error_index_url = ("https://wiki.snapmaker.com/en/snapmaker_u1/"
                        "troubleshooting/u1_error_codes")
     web_page_name = "Web UI"
@@ -75,14 +77,12 @@ class SnapmakerU1(Printer):
     preprint_calibrations = {
         "auto_bed_leveling": "Bed levelling",
         "flow_calibrate": "Extrusion flow calibration (pressure advance)",
-        "shaper_calibrate": "Input shaper calibration",
     }
     preprint_codes = {
         256: ("auto_bed_leveling", None), 257: ("auto_bed_leveling", None),
         258: ("auto_bed_leveling", None),
         320: ("flow_calibrate", 0), 321: ("flow_calibrate", 1),
         322: ("flow_calibrate", 2), 323: ("flow_calibrate", 3),
-        384: ("shaper_calibrate", None),
     }
     rows_unavailable: Sequence[str] = ()
     # The stock PRINT_END / CANCEL_PRINT raise Z by 5 mm below 265 mm; the

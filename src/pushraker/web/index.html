@@ -74,7 +74,10 @@
     .pr-error { color: var(--error); font-size: 13px; margin: 8px 0; font-weight: 500; scroll-margin-bottom: 90px; }
     .pr-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 10; padding: 20px; }
     .pr-modal.open { display: flex; }
-    .pr-modal-box { background: var(--card); border-radius: 8px; padding: 20px; max-width: 480px; width: 100%; }
+    /* Every window scrolls inside itself (a long Restore on a phone);
+       the page behind it stays put */
+    .pr-modal-box { background: var(--card); border-radius: 8px; padding: 20px; max-width: 480px; width: 100%; max-height: calc(100dvh - 40px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+    body:has(.pr-modal.open) { overflow: hidden; }
     .pr-modal-box h3 { color: #fff; margin-bottom: 12px; font-size: 16px; }
     .pr-modal-box p { white-space: pre-wrap; margin-bottom: 20px; font-size: 14px; line-height: 1.5; }
     .pr-modal-box .pr-buttons { display: flex; gap: 10px; justify-content: flex-end; }
@@ -285,7 +288,6 @@
     }
     .rs-one { display: flex; flex-direction: column; gap: 10px; }
     .rs-off { opacity: .35; }
-    #rs-modal .pr-modal-box { max-height: 92vh; overflow-y: auto; }
     .bk-done-url { display: block; margin-top: 6px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; color: var(--accent); }
     .pr-objhead { display: flex; align-items: center; gap: 6px; }
     .pr-mode { margin-left: auto; display: inline-flex; border: 1px solid #555; border-radius: 6px; overflow: hidden; }
@@ -5916,7 +5918,7 @@ window.Restore = {
         const d = curDest();
         if (!d) return;
         if (!await confirmDanger(`⚠️ Remove ${d.name || 'this destination'}?`,
-            'Its notifications stop going there once you Save & Apply.', 'Remove')) return;
+            '', 'Remove')) return;
         if (curDest() !== d) return;
         if (!d._orig) {
             // Never saved: nothing to wait for
@@ -7003,6 +7005,8 @@ window.Restore = {
         }
         showConsole(lines);
         if (H && !after) H.reload();
+        // The banner as things are now (a plugin just added, say)
+        if (!after) try { pxBanner(); } catch (e) { /* the next load */ }
         // Standalone: the menu's status lines at once, not at the next poll
         if (!after && window.__statLines) window.__statLines();
         if (after) {
@@ -7600,20 +7604,23 @@ window.Restore = {
         const item = (k, t, sub) => `<label><input type="checkbox" data-pk="${k}"> <span><b>${t}</b><small>${sub}</small></span></label>`;
         const gen = [BK_SA ? 'address' : '', BK_SA && !rsInfo.docker ? 'port' : '', BK_SA ? 'password' : '',
             'notification history size', 'debug logging', 'update checks', 'Pushraker\'s own notifications'].filter(Boolean).join(', ');
+        // In the tab list's order (decided 20 Dec); nothing ticked to start
         let h = '<label class="rs-every"><input type="checkbox" data-all> <span><b>Everything</b></span></label>'
             + '<div class="rs-sub">Pushraker</div>'
             + item('general', 'General', gen[0].toUpperCase() + gen.slice(1))
-            + '<div class="rs-warn" id="rs-w-port" hidden></div>';
+            + '<div class="rs-warn" id="rs-w-port" hidden></div>'
+            + item('plugins', 'Plugins and harnesses', 'All plugins uninstalled; harnesses back to Pushraker\'s releases');
+        if (BK_SA) h += item('tailscale', 'Tailscale', 'Site number and remote access addresses');
+        // One box: every printer's, and the system notifications'
+        h += item('history', 'Notification history', ps.length > 1 ? 'Every printer\'s, with the photos' : 'All of it, with the photos')
+            + item('logs', 'Log files', 'Deleted')
+            + item('destinations', 'Destinations', 'All of them, with their tokens and passwords');
+        if (ps.length) h += '<div class="rs-sub">Printers</div>';
         if (BK_SA) h += item('printers', 'Remove all printers', 'Every printer is removed from Pushraker')
-            + '<div class="rs-warn" id="rs-w-rm" hidden></div>'
-            + item('tailscale', 'Tailscale', 'Site number and remote access addresses');
-        h += item('destinations', 'Destinations', 'All of them, with their tokens and passwords')
-            + item('plugins', 'Plugins and harnesses', 'All plugins uninstalled; harnesses back to Pushraker\'s releases')
-            // One box: every printer's, and the system notifications'
-            + item('history', 'Notification history', ps.length > 1 ? 'Every printer\'s, with the photos' : 'All of it, with the photos');
+            + '<div class="rs-warn" id="rs-w-rm" hidden></div>';
         const cols = RS_COLS;
         if (ps.length > 1) {
-            h += '<div class="rs-sub" data-grid>Printers</div><table class="rs-grid" data-grid>'
+            h += '<table class="rs-grid" data-grid>'
                 + '<tr class="rs-grp"><th colspan="4"></th><th colspan="2"><span>Notifications</span></th></tr><tr><th></th>'
                 + cols.map(c => `<th${c[0] === 'stock' ? ' class="rs-nl"' : c[0] === 'custom' ? ' class="rs-nr"' : ''}><label><span>${c[1]}</span><input type="checkbox" data-col="${c[0]}"></label></th>`).join('') + '</tr>'
                 + ps.map(p => `<tr><td><label><input type="checkbox" data-row="${esc(p.id)}"> <span>${esc(p.name)}</span></label></td>`
@@ -7640,18 +7647,19 @@ window.Restore = {
         });
         return { pk, per, macros, ok: pk.size > 0 || Object.keys(per).length > 0 || macros.length > 0 };
     }
-    // Every box in step: a row's and a column's with their cells,
-    // Everything with all of them; the grid off when every printer goes
+    // Every box in step, and every one clickable: a row's and a column's
+    // with their cells, Everything with all of them. Remove all printers
+    // ticks every cell (a printer removed takes all of its own); a cell
+    // unticked unticks it (decided 20 Dec)
     function rsSync() {
         const root = el('rs-what');
         const cells = [...root.querySelectorAll('[data-c]')];
-        const rm = !!root.querySelector('[data-pk="printers"]:checked');
+        const rm = root.querySelector('[data-pk="printers"]');
+        if (rm && rm.checked && cells.some(x => !x.checked)) rm.checked = false;
         root.querySelectorAll('[data-row]').forEach(b => { const c = cells.filter(x => x.dataset.p === b.dataset.row); b.checked = c.length > 0 && c.every(x => x.checked); });
-        root.querySelectorAll('[data-col]').forEach(b => { const c = cells.filter(x => x.dataset.c === b.dataset.col); b.checked = c.length > 0 && c.every(x => x.checked); b.disabled = rm || !c.length; });
-        root.querySelectorAll('[data-grid]').forEach(g => g.classList.toggle('rs-off', rm));
-        root.querySelectorAll('[data-c], [data-row]').forEach(b => { b.disabled = rm; });
+        root.querySelectorAll('[data-col]').forEach(b => { const c = cells.filter(x => x.dataset.c === b.dataset.col); b.checked = c.length > 0 && c.every(x => x.checked); b.disabled = !c.length; });
         const pks = [...root.querySelectorAll('[data-pk]')];
-        root.querySelector('[data-all]').checked = pks.every(b => b.checked) && (rm || cells.every(b => b.checked));
+        root.querySelector('[data-all]').checked = pks.every(b => b.checked) && cells.every(b => b.checked);
     }
     function rsShow() {
         rsSync();
@@ -7719,6 +7727,7 @@ window.Restore = {
         const root = el('rs-what'), t = e.target, d = t.dataset;
         const cells = [...root.querySelectorAll('[data-c]')];
         if ('all' in d) root.querySelectorAll('[data-pk], [data-c]').forEach(b => { b.checked = t.checked; });
+        else if (d.pk === 'printers') cells.forEach(b => { b.checked = t.checked; });
         else if (d.row !== undefined) cells.filter(b => b.dataset.p === d.row).forEach(b => { b.checked = t.checked; });
         else if (d.col) cells.filter(b => b.dataset.c === d.col).forEach(b => { b.checked = t.checked; });
         rsShow();
@@ -7795,6 +7804,10 @@ window.Restore = {
                 }
             } catch (e) { lines.push('⚠️ Plugins and harnesses: ' + e.message); }
         }
+        if (w.pk.has('logs')) {
+            try { await api('/server/pushraker/logging', 'POST', { action: 'clear' }); lines.push('✓ Log files deleted'); }
+            catch (e) { lines.push('⚠️ Log files: ' + e.message); }
+        }
         if (w.pk.has('tailscale')) {
             try { await rsCall('/api/tailscale', 'POST', { action: 'reset' }); lines.push('✓ Tailscale: reset'); }
             catch (e) { lines.push('⚠️ Tailscale: not reset: ' + e.message); }
@@ -7803,7 +7816,8 @@ window.Restore = {
             try {
                 await api('/server/pushraker/universal', 'POST', { reset: true });
                 await api('/server/pushraker/history', 'POST', { action: 'keep', default: true });
-                await api('/server/pushraker/logging', 'POST', { debug: false });
+                // (About's debug logging and its size: General's)
+                await api('/server/pushraker/logging', 'POST', { debug: false, mb: 'default' });
                 try { await upCall({ action: 'auto', on: true }); } catch (e) { /* not checked from here */ }
                 if (BK_SA) {
                     await rsCall('/api/address', 'POST', { address: '' });
@@ -7938,6 +7952,8 @@ window.Restore = {
         const say = (...l) => { lines.push(...l); showConsole(lines); };
         const want = ch.want;
         const chosen = ch.chosen.map(c => Object.assign({}, c, { p: rd.printers[c.i] })).filter(c => c.p);
+        // The printers this restore adds (here, or on the home page before)
+        const fresh = new Set(chosen.filter(c => c.rename).map(c => c.value));
         // First the destinations: each of the backup's, as it is here
         // then (ids), for the notifications and channels to follow.
         // Not restored: matched to the ones here by kind and name
@@ -7998,6 +8014,7 @@ window.Restore = {
                 if (p.settings && p.settings.name !== undefined) p = Object.assign({}, p, { settings: Object.assign({}, p.settings, { name: c.name }) });
                 t = { id: r.id, name: c.name, model: p.model };
                 here.push(t);
+                fresh.add(r.id);
             }
             if (!t || !parts.length) continue;
             say(`${t.name}: restoring…`);
@@ -8008,7 +8025,7 @@ window.Restore = {
         }
         const own = rd.pushraker || {};
         if (want.own) say(...await bkOwnRestore(own, ids));
-        if ((want.plug || want.plug3) && own.plugins) say(...await bkPlugRestore(own.plugins, here, want.plug, want.plug3));
+        if ((want.plug || want.plug3) && own.plugins) say(...await bkPlugRestore(own.plugins, here, want.plug, want.plug3, fresh));
         if (want.ts && own.tailscale) say(...await bkTsRestore(own.tailscale, here, want.adv));
         if (want.addr && own.address) {
             try { await rsCall('/api/address', 'POST', { address: own.address.address || '' }); say('✓ Address: restored'); }
@@ -8043,7 +8060,9 @@ window.Restore = {
     // Plugins and harnesses from a backup: Pushraker's own from the
     // catalogue, at the backup's version; someone else's from its address;
     // an uploaded one named as missing. Then each plugin's printers
-    async function bkPlugRestore(pl, here, ours, third) {
+    // fresh: the printers this restore added (their onboarding answers
+    // stand: a plugin said yes to stays on them)
+    async function bkPlugRestore(pl, here, ours, third, fresh) {
         const lines = [];
         let now;
         try { now = await bkPlugList(); } catch (e) { return ['⚠️ Plugins and harnesses: ' + e.message]; }
@@ -8076,13 +8095,13 @@ window.Restore = {
                 try { fits = (((await bkPlugList()).list.find(y => y.id === x.id) || {}).printers || []).filter(e => e.fits).map(e => e.id); } catch (e) { fits = []; }
                 const onIds = here.filter(h => fits.includes(h.id) && x.on.some(n => n.toLowerCase() === h.name.toLowerCase())).map(h => h.id);
                 const knew = n => (x.known || x.on).some(k => k.toLowerCase() === n.toLowerCase());
-                const offIds = here.filter(h => !onIds.includes(h.id) && knew(h.name)).map(h => h.id);
+                const offIds = here.filter(h => !onIds.includes(h.id) && knew(h.name) && !(fresh || new Set()).has(h.id)).map(h => h.id);
                 const r = await bkPlugPost({ action: 'printers', id: x.id, install: onIds, uninstall: offIds });
                 if (said(r)) lines.push(`⚠️ ${x.name}: ${said(r)}`);
             }
             lines.push(`✓ ${x.name}${x.version ? ' ' + x.version : ''} ${was && !held ? 'already installed' : 'installed'}`);
             // Its place on each printer's screen isn't in a backup
-            if (x.id === 'helixscreen' && !was) lines.push('HelixScreen: the plugin is back. Put it on each printer\'s screen again from its Settings (Plugins and harnesses).');
+            if (x.id === 'helixscreen' && !was) lines.push('HelixScreen: reinstall on each printer\'s screen from Plugins and harnesses');
         }
         for (const x of ours ? pl.harnesses || [] : []) {
             if (x.custom) continue;

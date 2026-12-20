@@ -2122,6 +2122,10 @@ async def test_diagnostics():
                   "plus a summary", f.status == 200 and "Diag.zip" in on
                   and "pushraker.json" in on and not j.get("error"),
                   (f.status, on, j.get("error")))
+            mem = json.loads(outer.read("memory.json"))
+            check("...and what the memory is used for", mem.get("process_mb")
+                  is not None and mem.get("by_type")
+                  and "components" in mem, list(mem))
             inner = zipfile.ZipFile(io.BytesIO(outer.read("Diag.zip")))
             check("...each printer's the same as its own download",
                   "logs/klippy.log" in inner.namelist(), inner.namelist())

@@ -99,6 +99,33 @@ def load(path: str) -> None:
         set_debug(True)
 
 
+def clear() -> int:
+    """Reset › Log files: pushraker.log emptied where it's written, its
+    older file deleted. Bytes freed."""
+    if handler is None:
+        return 0
+    freed = 0
+    handler.acquire()
+    try:
+        base = handler.baseFilename
+        for i in range(1, (handler.backupCount or 0) + 1):
+            p = f"{base}.{i}"
+            if os.path.exists(p):
+                freed += os.path.getsize(p)
+                os.remove(p)
+        if os.path.exists(base):
+            freed += os.path.getsize(base)
+        if handler.stream is not None:
+            handler.stream.flush()
+            handler.stream.seek(0)
+            handler.stream.truncate()
+        elif os.path.exists(base):
+            open(base, "w").close()
+    finally:
+        handler.release()
+    return freed
+
+
 def free_mb() -> int:
     """Free space where the log is kept, in MB (-1: unknown)."""
     import shutil

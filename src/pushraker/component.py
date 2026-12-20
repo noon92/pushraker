@@ -3180,12 +3180,24 @@ class PushNotifications:
                 sorted(self.printer.missing_rows()),
             "settings": cfgmod.backup(s, __version__, "")["settings"]
             if s else None}
+        async def memory() -> None:
+            # What the memory is used for (standalone's download of every
+            # printer has one for the whole install instead)
+            if web_request.get_args().get("bundled"):
+                return
+            from . import memstat
+            try:
+                extra["memory"] = await lowprio.run(
+                    memstat.census, {self.name: self})
+            except Exception as e:
+                extra["memory"] = {"error": str(e)}
         if web_request.get_args().get("only") == "pushraker":
             # Pushraker only: its summary, its own log lines and the
             # notification history; nothing of the printer's
             self._diag_running = True
             self._diag_cancel = False
             try:
+                await memory()
                 name, data = await self._diag_own(client, extra)
                 if self._diag_cancel:
                     raise RuntimeError("Cancelled")
@@ -3225,6 +3237,7 @@ class PushNotifications:
                 raise bootguard.TooHeavy("stopped: a print started")
         self._diag_running = True
         try:
+            await memory()
             # Its heavy work (scrubbing, zipping) at the lowest priority,
             # never on Moonraker's own loop
             name, data = await diag.collect(
@@ -3979,6 +3992,13 @@ class PushNotifications:
         every printer), {mb} sets its log's maximum size."""
         if web_request.get_action() == "POST":
             args = web_request.get_args()
+            if args.get("action") == "clear":
+                # Reset › Log files: Pushraker's log files emptied
+                await self.eventloop.run_in_thread(debuglog.clear)
+                return {"debug": debuglog.debug, "mb": debuglog.debug_mb,
+                        "free_mb": debuglog.free_mb()}
+            if args.get("mb") == "default":
+                args = dict(args, mb=debuglog.DEBUG_MB)
             if args.get("mb") is not None:
                 # The log's maximum size with debug logging on
                 try:
