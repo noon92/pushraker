@@ -583,6 +583,9 @@ DEST_DEFAULTS: Dict[str, Any] = {
     "gotify_server": "",
     "telegram_chat": "",
     "discord_user": "",
+    # Its Telegram chat or Discord user couldn't be looked up (the
+    # message): marked, looked up again before each notification
+    "lookup_failed": "",
     "discord_mention": "",
     "secret": "",
     "secret_for": "",       # the service the push secret belongs to
@@ -2124,6 +2127,11 @@ def mark_problems(s: Dict[str, Any], env: Optional[Env] = None
                 d[key] = g[key]
             else:
                 d.pop(key, None)
+        # A lookup that failed (kept across restarts): still marked
+        if d.get("lookup_failed") and not d.get("problem"):
+            d["problem"] = str(d["lookup_failed"])
+            d["problem_field"] = "telegram_chat" \
+                if d.get("type") == "telegram" else "discord_user"
     return s
 
 
@@ -3568,8 +3576,8 @@ def backup(s: Dict[str, Any], version: str, created: str,
     out = json.loads(json.dumps(s))
     out.pop("hooks", None)
     for d in out.get("destinations") or []:
-        for key in SECRET_FIELDS + SECRET_SCOPES + ("problem",
-                                                    "problem_field"):
+        for key in SECRET_FIELDS + SECRET_SCOPES + (
+                "problem", "problem_field", "lookup_failed"):
             d.pop(key, None)
     if not out.get("camera_none"):
         out.pop("camera_none", None)
@@ -4313,18 +4321,27 @@ def dest_lookups(s: Dict[str, Any]) -> List[str]:
     Telegram chat, the Discord bot's owner. Lines for the user."""
     lines = []
     for d in s.get("destinations") or []:
-        if not d["enabled"] or d.get("problem") \
+        # (one whose lookup failed before: tried again)
+        if not d["enabled"] or (d.get("problem")
+                                and not d.get("lookup_failed")) \
                 or d["type"] not in ("telegram", "discord_dm"):
             continue
-        v = view(s, d)
+        v = view(s, {k: x for k, x in d.items()
+                     if k not in ("problem", "problem_field")})
         try:
             line = telegram_find_chat(v) or discord_find_user(v)
         except ConfigError as e:
-            # Saved as it is, with its problem (not sent to until fixed)
-            _mark(d, str(e), getattr(e, "field", "") or (
+            # Saved as it is, marked (kept across restarts: lookup_failed),
+            # and looked up again before each notification until found
+            msg = str(e)
+            _mark(d, msg, getattr(e, "field", "") or (
                 "telegram_chat" if d["type"] == "telegram"
                 else "discord_user"))
+            d["lookup_failed"] = msg
             continue
+        d["lookup_failed"] = ""
+        d.pop("problem", None)
+        d.pop("problem_field", None)
         d["telegram_chat"], d["discord_user"] = v["telegram_chat"], \
             v["discord_user"]
         if line:
