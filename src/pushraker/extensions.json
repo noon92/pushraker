@@ -276,9 +276,9 @@
     "snapmaker:exception_notification"
    ],
    "files": {
-    "__init__.py": "6bc9b707f0b5848b39c8d3b022459f8d7ca67630b129a6bfea82f7a33e2febb0",
+    "__init__.py": "85f88507de3eae5624a9759e1e0d8dcb8ca58caf2564672b987620824dc86e15",
     "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
-    "harness.json": "318a0e8449e7f84643816affb2d51a040cc873e4fa17bec1e791054925989e6b"
+    "harness.json": "74b8885a993afa5e918ae82bd9d65b81daf1143a3a40a6d82f4d7ce6d3a3288d"
    },
    "id": "snapmaker_u1",
    "kind": "harness",
@@ -301,8 +301,8 @@
     "spool_switch",
     "warning"
    ],
-   "size": 92550,
-   "version": "1.0.3"
+   "size": 92723,
+   "version": "1.0.4"
   },
   {
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
