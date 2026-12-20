@@ -381,6 +381,22 @@ class Registry:
         return sorted(found, key=lambda i: (
             self.catalog[i].get("kind") != "harness", i))
 
+    def suggestions(self, objects: Sequence[str],
+                    on_printer: bool = True) -> List[Dict[str, Any]]:
+        """The official plugins for hardware these objects show (not
+        HelixScreen: a screen, found its own way), each {"id", "name",
+        "installed"}: what onboarding a printer offers, and what's
+        reported as new hardware later."""
+        try:
+            return [{"id": i, "name": str(self.catalog[i].get("name") or i),
+                     "installed": bool(self.installed(i))}
+                    for i in self.wanted(objects, on_printer)
+                    if self.catalog[i].get("kind") == "plugin"
+                    and self.catalog[i].get("match")
+                    and i != "helixscreen"]
+        except Exception:
+            return []
+
     def missing(self, objects: Sequence[str],
                 on_printer: bool = True) -> List[str]:
         """What this printer matches and doesn't have. Harnesses (the

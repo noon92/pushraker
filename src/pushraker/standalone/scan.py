@@ -175,6 +175,8 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
         except Exception:
             pass
         out.update(identify(objects))
+        # Onboarding's question about the plugins for its hardware
+        out["plugins"] = extensions.REGISTRY.suggestions(objects, False)
         man = extensions.REGISTRY.manifest(out["harness"]) \
             if out.get("harness") else None
         if man and man.get("model_by"):
@@ -251,6 +253,21 @@ def _cert_names(der: bytes) -> List[str]:
             if n < 0x80:
                 out.append(der[j + 2:j + 2 + n].decode("utf-8", "replace"))
         i = j
+
+
+async def has_folder(session: aiohttp.ClientSession, base: str,
+                     path: str, headers: Optional[Dict[str, str]] = None,
+                     timeout: float = PROBE_TIMEOUT) -> bool:
+    """Whether Moonraker at base has this folder (config/helixscreen:
+    HelixScreen is on the printer's screen)."""
+    try:
+        async with session.get(
+                base + "/server/files/directory?path=" + path,
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=timeout)) as r:
+            return r.status == 200
+    except Exception:
+        return False
 
 
 async def probe_bambu(session: Any, address: str,

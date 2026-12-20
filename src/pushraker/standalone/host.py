@@ -1548,6 +1548,11 @@ class Host:
         r = await scan.probe(self.session, address, headers)
         if r.get("login") and headers:
             r["error"] = "The API key was refused"
+        if r.get("found") and not r.get("login") and r.get("url"):
+            # Onboarding asks before the printer is added: whether its
+            # screen has HelixScreen (the plugins: probe's "plugins")
+            r["helixscreen"] = await scan.has_folder(
+                self.session, r["url"], "config/helixscreen", headers)
         return web.json_response(r)
 
     async def h_scan(self, request: web.Request) -> web.Response:
@@ -1763,37 +1768,58 @@ class Host:
                         item["macros"] = "failed: " + (str(e) or
                                                        type(e).__name__)
                         say("Macros not added: " + item["macros"][8:])
-                # Hardware it has whose plugin isn't installed: offered on
-                # the page next (never installed unasked)
-                item["plugins"] = await self._suggest(p)
-                for x in item["plugins"]:
-                    say(f"Found hardware for the {x['name']} plugin")
+                # Onboarding's other answers (asked before it was added)
+                await self._onboard(p, b, say, item)
                 report.append(item)
             return report
         return web.json_response({"job": self._job(run)})
 
-    async def _suggest(self, p: Printer) -> List[Dict[str, Any]]:
-        """Plugins for hardware a newly added printer has (once its
-        objects are known: waited for a few seconds). One installed
-        already ("installed": true) is offered too: installed in
-        Pushraker isn't added to this printer."""
-        for _ in range(20):
-            objs = list(getattr(p.component.printer, "objects", []) or [])
-            if objs:
-                break
-            await asyncio.sleep(.5)
-        else:
-            return []
+    async def _onboard(self, p: Printer, b: Dict[str, Any], say: Any,
+                       item: Dict[str, Any]) -> None:
+        """A printer just added: the plugins and HelixScreen the user said
+        yes to before it was added (onboarding, docs/design.md), in its
+        part of the console. Never anything not asked for."""
         reg = extensions.REGISTRY
-        try:
-            return [{"id": i, "name": str(reg.catalog[i].get("name") or i),
-                     "installed": bool(reg.installed(i))}
-                    for i in reg.wanted(objs, False)
-                    if reg.catalog[i].get("kind") == "plugin"
-                    and reg.catalog[i].get("match")
-                    and i != "helixscreen"]
-        except Exception:
-            return []
+        loop = asyncio.get_event_loop()
+        item["errors"] = []
+        for ext_id in [str(i) for i in b.get("plugins") or []]:
+            man = reg.catalog.get(ext_id) or {}
+            if man.get("kind") != "plugin" or ext_id == "helixscreen":
+                continue
+            name = str(man.get("name") or ext_id)
+            try:
+                if reg.installed(ext_id):
+                    self._plugin_on(ext_id, p.id)
+                    say(f"{name}: added to {p.display_name()}")
+                    continue
+                say(f"Downloading the {name} plugin{download_size(ext_id)}…")
+                lines: List[str] = []
+                await loop.run_in_executor(lowprio.POOL, reg.install,
+                                           ext_id, lines)
+                for line in lines:
+                    say(line)
+                self._plugin_off_everywhere(ext_id, [p.id])
+                say(f"{name}: installed, added to {p.display_name()}")
+            except Exception as e:
+                item["errors"].append(f"{name}: {e}")
+                say(f"!! {name}: {e}")
+        if b.get("helixscreen"):
+            try:
+                await p.component._ep_screen(Request("POST",
+                                                     {"action": "add"}))
+                say("HelixScreen: Pushraker's settings added to its screen")
+            except Exception as e:
+                msg = getattr(e, "message", None) or e
+                item["errors"].append(f"HelixScreen: {msg}")
+                say(f"!! HelixScreen: {msg}")
+
+    def _plugin_on(self, ext_id: str, pid: str) -> None:
+        """An installed plugin added to one more printer; the others as
+        they are."""
+        off = dict(self.conf.get("plugins_off") or {})
+        off[pid] = [i for i in off.get(pid) or [] if i != ext_id]
+        self.conf["plugins_off"] = off
+        self.save()
 
     async def h_port(self, request: web.Request) -> web.Response:
         body = await request.json()
@@ -2113,13 +2139,9 @@ class Host:
                         # Already here, offered for one more printer: on
                         # for it too, the others as they are
                         on = {str(x) for x in offered}
-                        off = dict(self.conf.get("plugins_off") or {})
                         for pid, p in self.printers.items():
                             if pid in on or str(p.display_name()) in on:
-                                off[pid] = [i for i in off.get(pid) or []
-                                            if i != ext_id]
-                        self.conf["plugins_off"] = off
-                        self.save()
+                                self._plugin_on(ext_id, pid)
                     elif is_plugin:
                         # On no printer until the user installs it on one
                         # (its Settings), but the ones it was offered for
@@ -2865,6 +2887,11 @@ _HOME_MODALS = INDEX_HTML[INDEX_HTML.index("<!--modals-->"):
                           INDEX_HTML.index("<!--/modals-->")]
 _s = INDEX_HTML.rindex("<script>")
 _HOME_SCRIPT = INDEX_HTML[_s:INDEX_HTML.index("</script>", _s) + 9]
+# Onboarding's script (the printer page's one copy), for the home page
+# shown on its own (no printers yet: Restore adds them)
+_ONBOARD = _page[_page.index("<!--onboard-->"):
+                 _page.index("<!--/onboard-->") + len("<!--/onboard-->")]
+INDEX_HTML = INDEX_HTML[:_s] + _ONBOARD + "\n" + INDEX_HTML[_s:]
 INDEX_HTML = INDEX_HTML.replace("<!--icon-->", ICON_LINK, 1).replace(
     "<!--styles: the printer settings page's own, put in by the host (one "
     "look everywhere, docs/design.md)-->", _STYLE, 1)

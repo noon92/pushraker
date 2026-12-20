@@ -336,6 +336,12 @@ async def run_tests():
             check("Test: Moonraker found, no harness for a plain printer",
                   d["found"] and d["protocol"] == "moonraker"
                   and not d["harness"] and d["url"] == murl, d)
+            check("...and what onboarding asks about: the plugins for its "
+                  "hardware, HelixScreen on its screen",
+                  isinstance(d.get("plugins"), list)
+                  and d.get("helixscreen") is False, d)
+            check("...the home page has onboarding's one routine",
+                  "window.Onboard" in text)
             fake.objects.append("print_task_config")
             r = await client.post("/api/probe", json={"address": maddr})
             d = await r.json()
@@ -786,9 +792,27 @@ async def run_tests():
                   "the rest", len(rep_) == 2 and rep_[0]["ok"]
                   and rep_[0]["macros"] == "older"
                   and not rep_[1]["ok"] and rep_[1]["error"], rep_)
-            check("...with the plugins its hardware would use, to offer "
-                  "(never installed unasked)",
-                  isinstance(rep_[0].get("plugins"), list), rep_[0])
+            # Onboarding: an installed plugin said yes to is added to the
+            # printer (on for it), in its part of the console
+            pa = host.printers["apply-one"]
+            host.conf["plugins_off"] = {"apply-one": ["bmcu"]}
+            was_inst = hostmod.extensions.REGISTRY.installed
+            hostmod.extensions.REGISTRY.installed = lambda i: i == "bmcu" or was_inst(i)
+            said, item = [], {}
+            try:
+                await host._onboard(pa, {"plugins": ["bmcu"]}, said.append,
+                                    item)
+            finally:
+                hostmod.extensions.REGISTRY.installed = was_inst
+            check("onboarding: an installed plugin said yes to is added to "
+                  "the new printer", "bmcu" not in host.conf["plugins_off"]
+                  ["apply-one"] and any("added to" in l for l in said),
+                  (host.conf["plugins_off"], said))
+            # Onboarding asked before: nothing said yes to, nothing done
+            check("...onboarding: nothing installed unasked",
+                  rep_[0].get("errors") == [] and not any(
+                      "Downloading the" in l for l in j["lines"]),
+                  (rep_[0], j["lines"]))
             check("...the printer's older macros left alone (said so, "
                   "replaced only from its General tab)",
                   fake.files["config/pushraker.cfg"].decode() == old)
@@ -1766,7 +1790,8 @@ async def test_plugin_printers():
                   and "bmcu" in host.conf["plugins_off"][ida],
                   j3["error"])
             a.printer.objects = list(a.printer.objects) + ["bmcu"]
-            got = await host._suggest(host.printers[ida])
+            got = hostmod.extensions.REGISTRY.suggestions(
+                list(a.printer.objects), False)
             check("a printer added with hardware for an installed plugin: "
                   "offered (to add, not install)",
                   any(x["id"] == "bmcu" and x["installed"] for x in got), got)
