@@ -803,9 +803,9 @@ function confirmBox(title, text, yesText, extra, green, leftLink, noLabel) {
 }
 
 // ---- Restore, before any printer is added --------------------------------
-// The backup's printers are added first (at the addresses in it; a Bambu
-// Lab one with its access code); the first one's page then opens with the
-// same restore window as always, for everything else
+// The printer page's Restore window (one copy), every printer at Create
+// new printer; those chosen are added here, then the first one's page
+// runs the rest of the restore in its console
 function rsShow() {
     if (el('hm-rs')) el('hm-rs').hidden = !!(state && state.printers.length);
 }
@@ -832,47 +832,61 @@ if (el('hm-rs-go')) {
             say(`⚠️ ${f.name} has no printer to add: add a printer first, then restore on its page (Backup & Reset).`);
             return;
         }
-        // One line each: added or not; a Bambu Lab printer's access code
-        const box = document.createElement('div');
-        box.className = 'rs-list';
-        box.innerHTML = can.map((p, i) => `<label><input type="checkbox" data-ri="${i}" checked> <span><b>${esc(p.name)}</b><small>${esc([p.model, p.address].filter(Boolean).join(', '))}</small></span></label>` +
-            (p.connector === 'bambu' ? `<div class="bk-code" data-rc="${i}"><label>Access code <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${esc(p.name)}: access code"></label><small>On the printer's screen, under its network settings. It isn't in a backup.</small></div>` : '')).join('');
-        if (!await confirmBox('Restore this backup?', 'The printers are added first, at the addresses in the backup. Then the first printer\'s page opens, to restore its settings, the destinations and the rest of the backup.', 'Add printers', box, true)) return;
-        const picked = can.map((p, i) => ({p, on: box.querySelector(`[data-ri="${i}"]`).checked,
-            code: (box.querySelector(`[data-code="${i}"]`) || {}).value || ''})).filter(x => x.on);
-        if (!picked.length) return;
-        el('hm-rs-go').disabled = true;
-        const made = [], lines = [], todo = [];
-        for (const {p, code} of picked) {
-            if (p.connector === 'bambu' && !code.trim()) { lines.push(`⚠️ ${p.name}: not added (no access code)`); continue; }
+        // The printer page's window (one copy): every printer at Create
+        // new printer. Those chosen are added here, in the console; the
+        // first one's page then runs the rest of this restore in its
+        // console, nothing asked again
+        let canAdv = false;
+        if (rd.pushraker && rd.pushraker.tailscale) try { const t = await api('/api/tailscale'); canAdv = !!(t.socket && !t.error); } catch (e) { canAdv = false; }
+        const ch = await Restore.open(rd, f.name, {sa: true, here: [], addrHere: state.address || '',
+            canAdv, countdown: window.PUSHRAKER_COUNTDOWN ?? 4});
+        if (!ch) return;
+        const lines = [], todo = [], at = {};
+        for (const c of ch.chosen) {
+            const p = rd.printers[c.i];
+            if (!p || c.value !== '+') continue;
+            at[p.name.toLowerCase()] = c.i;
             todo.push(p.connector === 'bambu'
-                ? {kind: 'bambu', name: p.name, model: p.model || '', address: p.address, serial: p.serial, access_code: code.trim(), harness: p.harness || ''}
+                ? {kind: 'bambu', name: p.name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || ''}
                 : {name: p.name, model: p.model || '', address: p.address, harness: p.harness || ''});
         }
+        if (!todo.length) { say('No printer chosen to add: nothing restored.'); return; }
+        const run = el('run'), con = el('con');
+        el('run-title').textContent = 'Restore';
+        el('rep').textContent = '';
+        el('run-close').disabled = true;
+        run.classList.add('open');
+        const show = l => { con.textContent = l.join('\n'); con.scrollTop = con.scrollHeight; };
+        el('hm-rs-go').disabled = true;
         // Onboarding, as Add printer's: each one's questions, then all
         // added in one job
         let results = [];
-        if (todo.length) {
-            say(`Adding ${todo.map(q => q.name).join(', ')}…`);
-            try { results = await Onboard.add(todo, ask); }
-            catch (e) { lines.push(`⚠️ Not added: ${e.message}`); }
-        }
+        try { results = await Onboard.add(todo, ask, l => show(lines.concat(l))); }
+        catch (e) { lines.push(`⚠️ Not added: ${e.message}`); }
+        const made = {};
+        let first = null;
         for (const r of results) {
-            if (r.ok) made.push(r);
-            else lines.push(`⚠️ ${r.name}: not added: ${r.error}`);
-            if (r.ok && r.macros.startsWith('failed')) lines.push(`⚠️ ${r.name}: macros not added: ${r.macros.slice(8)} (try again on its General tab)`);
+            if (!r.ok) { lines.push(`⚠️ ${r.name}: not added: ${r.error}`); continue; }
             (r.errors || []).forEach(t => lines.push(`⚠️ ${r.name}: ${t}`));
+            if (r.macros && r.macros.startsWith('failed')) lines.push(`⚠️ ${r.name}: macros not added: ${r.macros.slice(8)} (try again on its General tab)`);
+            lines.push(`✓ ${r.name}: added`);
+            const i = at[String(r.name).toLowerCase()];
+            if (i !== undefined) made[i] = {id: r.id, name: r.name};
+            first = first || r.id;
         }
+        show(lines);
         el('hm-rs-go').disabled = false;
-        if (!made.length) { say(lines.join(' ') || 'No printer added.'); return; }
-        // The rest, on the first one's page: its restore window opens with
-        // this backup (the printers just added matched by name)
-        try { sessionStorage.setItem('pushraker-restore', JSON.stringify({name: f.name, data, printer: made[0].id})); } catch (e) { /* too big: restore it there by hand */ }
-        if (lines.length) alertLines(lines);
-        location.href = `/p/${encodeURIComponent(made[0].id)}/#backup`;
+        if (!first) {
+            el('run-close').disabled = false;
+            el('run-close').onclick = () => run.classList.remove('open');
+            return;
+        }
+        lines.push('', 'Restoring the rest on ' + (results.find(r => r.id === first) || {}).name + '\'s page…');
+        show(lines);
+        try { sessionStorage.setItem('pushraker-restore', JSON.stringify({name: f.name, data, ch, made, pre: lines, printer: first})); } catch (e) { /* too big: restore it there by hand */ }
+        location.href = `/p/${encodeURIComponent(first)}/#backup`;
     };
 }
-function alertLines(lines) { el('hm-rs-status').textContent = lines.join(' '); }
 
 // ---- printers -----------------------------------------------------------
 async function load() {

@@ -1433,20 +1433,6 @@
     </div>
 </div>
 
-<div class="pr-modal bk-modal" id="bk-modal" role="alertdialog" aria-labelledby="bk-title">
-    <div class="pr-modal-box">
-        <h3 id="bk-title">Restore this backup?</h3>
-        <div class="bk-file" id="bk-in-file"></div>
-        <ul class="bk-list" id="bk-in-list"></ul>
-        <div id="bk-map"></div>
-        <p class="bk-red" id="bk-in-red"></p>
-        <div class="pr-buttons">
-            <button type="button" class="btn btn-save" id="bk-yes">Restore</button>
-            <button type="button" class="btn btn-secondary" id="bk-no">Cancel</button>
-        </div>
-    </div>
-</div>
-
 <div class="pr-modal bk-modal" id="bk-done" role="dialog" aria-labelledby="bk-done-title">
     <div class="pr-modal-box">
         <h3 id="bk-done-title"></h3>
@@ -1736,6 +1722,169 @@ window.PluginLink = function (link, was) {
     };
     draw();
     return { el: row, value: () => typed === (link.typed || '') ? undefined : typed };
+};
+// "Restore this backup?" (one copy: the host puts it into standalone's
+// home page too, for a Restore before any printer is added). rd: the
+// backup as read; file: its name; ctx: {sa: standalone, here: [{id,
+// name, model}] the printers here, addrHere: this install's address,
+// canAdv: this computer's routes can be advertised, countdown: seconds
+// before Restore works, part: k => a part's name, own: General's
+// line}. Every printer that can be added again starts at Create new
+// printer when none is here. Resolves {want, chosen}, or null: Cancel
+window.Restore = {
+    PARTS: { general: 'General settings', buttons: 'Buttons/links', stock: 'Stock notifications', custom: 'Custom notifications' },
+    OWN: 'Notification history size, debug logging, update checks, System notifications',
+    open(rd, file, ctx) {
+        ctx = Object.assign({ part: k => this.PARTS[k] || k, own: this.OWN }, ctx);
+        const esc = s => Onboard.esc(s);
+        let m = document.getElementById('bk-modal');
+        if (!m) {
+            m = document.createElement('div');
+            m.className = 'pr-modal bk-modal';
+            m.id = 'bk-modal';
+            m.setAttribute('role', 'alertdialog');
+            m.setAttribute('aria-labelledby', 'bk-title');
+            m.innerHTML = '<div class="pr-modal-box"><h3 id="bk-title">Restore this backup?</h3><div class="bk-file" id="bk-in-file"></div><ul class="bk-list" id="bk-in-list"></ul><div id="bk-map"></div><p class="bk-red" id="bk-in-red"></p><div class="pr-buttons"><button type="button" class="btn btn-save" id="bk-yes">Restore</button><button type="button" class="btn btn-secondary" id="bk-no">Cancel</button></div></div>';
+            document.body.append(m);
+        }
+        const el = id => document.getElementById(id);
+        const map = el('bk-map');
+        const here = ctx.here || [], sa = !!ctx.sa;
+        let when = '';
+        try { when = rd.created ? new Date(rd.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''; } catch (e) { when = ''; }
+        el('bk-in-file').textContent = '📄 ' + file;
+        el('bk-in-list').innerHTML = (when || rd.version) ? `<li>${[when, rd.version ? 'Pushraker ' + rd.version.split('+')[0] : ''].filter(Boolean).map(esc).join(', ')}</li>` : '';
+        const lc = x => String(x || '').toLowerCase();
+        const makeable = p => sa && p.address && (p.connector !== 'bambu' || p.serial);
+        // Onto which printer here: the one of the same name; else the only
+        // one of the same model; else, one printer each side, that one.
+        // None here: each added again
+        const named = new Set(rd.printers.map(p => (here.find(h => lc(h.name) === lc(p.name)) || {}).id).filter(x => x !== undefined));
+        const pick = (p, n) => {
+            if (!here.length) return makeable(p) ? '+' : null;
+            const byName = here.find(h => lc(h.name) === lc(p.name));
+            if (byName) return byName.id;
+            const same = here.filter(h => h.model && lc(h.model) === lc(p.model) && !named.has(h.id));
+            if (same.length === 1 && rd.printers.filter(x => lc(x.model) === lc(p.model)).length === 1) return same[0].id;
+            return n === 1 && here.length === 1 ? here[0].id : null;
+        };
+        // A printer here, in full: its model where its name is only the
+        // model's short form ("U1": "Snapmaker U1")
+        const full = x => x.model && lc(x.model) !== lc(x.name) && lc(x.model).endsWith(lc(x.name)) ? x.model : x.name;
+        const own = rd.pushraker || {};
+        const hasOwn = ['history', 'logging', 'updates', 'system'].some(k => own[k]);
+        // Standalone's own: only restored onto a standalone
+        const hasAddr = sa && !!own.address, hasTs = sa && !!own.tailscale;
+        const pl = own.plugins || null;
+        const hasDest = !!(rd.destinations && rd.destinations.length);
+        let h = '<div class="rs-list"><label class="rs-every"><input type="checkbox" data-all checked> <span><b>Everything</b></span></label>';
+        if (hasOwn || hasDest || hasAddr || hasTs || pl) h += '<div class="rs-sub">Pushraker</div>';
+        if (hasOwn) h += `<label><input type="checkbox" id="bk-own" checked> <span><b>General</b><small>${ctx.own}</small></span></label>`;
+        // Its address and port: ticked only when they are this install's
+        // (another computer's would break every link)
+        if (hasAddr) h += `<label><input type="checkbox" id="bk-addr"${own.address.address === ctx.addrHere ? ' checked' : ' data-apart'}> <span><b>Address and port</b><small>${esc(own.address.address || 'none')}, port ${esc(String(own.address.port || ''))}</small></span></label>`;
+        // Advertising the routes: only where Pushraker reaches this
+        // computer's Tailscale (as Pushraker › Tailscale works it out)
+        if (hasTs) h += `<label><input type="checkbox" id="bk-ts" checked> <span><b>Tailscale</b><small>Site number ${esc(String(own.tailscale.site))}${(own.tailscale.printers || []).length ? '; ' + esc(own.tailscale.printers.join(', ')) : ''}</small></span></label>`
+            + (ctx.canAdv ? '<label class="rs-in"><input type="checkbox" id="bk-ts-adv"> <span><b>Advertise the routes</b><small>Changes the routes this computer advertises to your tailnet</small></span></label>'
+                : `<label class="rs-in rs-off"><input type="checkbox" id="bk-ts-adv" disabled data-never> <span><b>Advertise the routes</b><small>Route advertising unavailable on this computer. <a href="${Onboard.DOCS}tailscale.md" target="_blank" rel="noopener">Docs</a></small></span></label>`);
+        if (hasDest) h += `<label><input type="checkbox" id="bk-dest" checked> <span><b>Destinations (${rd.destinations.length})</b><small>Added, or overwritten when one here has the same name (its token or password stays). Others here are left as they are</small></span></label>`;
+        if (pl) {
+            const all = (pl.plugins || []).concat((pl.harnesses || []).filter(x => x.held));
+            const ups = (pl.plugins || []).filter(x => x.uploaded).map(x => x.name).concat((pl.harnesses || []).filter(x => x.custom).map(x => x.name));
+            const third = (pl.plugins || []).filter(x => x.third_party && !x.uploaded);
+            const ours = all.filter(x => !x.uploaded && !x.third_party);
+            h += `<label><input type="checkbox" id="bk-plug" checked> <span><b>Plugins and harnesses</b><small>${ours.length ? 'Installed at the backup\'s versions: ' + esc(ours.map(x => x.name + (x.version ? ' ' + x.version : '')).join(', ')) : 'None of Pushraker\'s in the backup'}</small></span></label>`
+                // Someone else's code, from an address the file names: its
+                // own box, unticked, the address shown
+                + (third.length ? `<label><input type="checkbox" id="bk-plug3"> <span><b>Third-party plugins and harnesses</b><small>${third.map(x => esc(x.name) + ': ' + esc(x.source)).join('<br>')}</small></span></label>`
+                    + '<div class="rs-warn">⚠️ Not Pushraker\'s. Downloaded from the addresses above and run on your printer, at your own risk. Only tick this for a backup you made yourself.</div>' : '')
+                + (ups.length ? `<div class="rs-warn">⚠️ Uploaded by user, not backed up: ${esc(ups.join(', '))}</div>` : '');
+        }
+        h += '</div>';
+        if (rd.printers.length) h += '<div class="rs-sub">Printers</div>';
+        h += rd.printers.map((p, i) => {
+            const t = pick(p, rd.printers.length);
+            return `<div class="bk-mrow"><div><b>${esc(p.name)}</b>${p.model && lc(p.model) !== lc(p.name) ? ' (' + esc(p.model) + ')' : ''}</div>` +
+                `<select class="nt-input" data-mi="${i}" aria-label="Restore onto"><option value="-">Don't restore</option>` +
+                here.map(x => `<option value="${esc(x.id)}"${x.id === t ? ' selected' : ''}>Onto ${esc(full(x))}</option>`).join('') +
+                // Standalone: the printer added again, at its address
+                // (a Bambu Lab one: its access code asked for, below; a
+                // backup never holds it)
+                (makeable(p) ? `<option value="+"${t === '+' ? ' selected' : ''}>Create new printer</option>` : '') +
+                `</select>` +
+                (p.connector === 'bambu' ? `<div class="bk-code" data-mc="${i}" hidden><label>Access code <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${esc(p.name)}: access code"></label><small>On the printer's screen, under its network settings. It isn't in a backup.</small></div>` : '') +
+                `<p class="bk-red" data-mw="${i}"></p>` +
+                `<div class="rs-list bk-parts">${p.parts.map(k => `<label><input type="checkbox" data-mp="${i}" data-part="${esc(k)}" checked> <span><b>${esc(ctx.part(k))}</b></span></label>`).join('')}</div></div>`;
+        }).join('');
+        map.innerHTML = h;
+        el('bk-in-red').textContent = '⚠️ Restoring this backup will replace existing settings. Tokens, passwords and webhook URLs stay as they are.';
+        const on = id => !!(el(id) && el(id).checked);
+        const boxes = () => [...map.querySelectorAll('input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3):not([data-apart])')];
+        // Restore works after the countdown, with something chosen; a
+        // printer not restored has its parts greyed out; another model
+        // gets a warning
+        let left = ctx.countdown, timer = null;
+        const show = () => {
+            let any = ['bk-dest', 'bk-own', 'bk-addr', 'bk-ts', 'bk-plug', 'bk-plug3'].some(on), noCode = false;
+            // (advertising goes with Tailscale)
+            const adv = el('bk-ts-adv');
+            if (adv && !adv.hasAttribute('data-never')) { adv.disabled = !on('bk-ts'); adv.closest('label').classList.toggle('rs-off', !on('bk-ts')); if (!on('bk-ts')) adv.checked = false; }
+            map.querySelectorAll('[data-mi]').forEach(sel => {
+                const i = +sel.dataset.mi, p = rd.printers[i], make = sel.value === '+';
+                const t = make ? { id: '+', name: p.name, model: p.model } : here.find(x => x.id === sel.value);
+                const warn = map.querySelector(`[data-mw="${i}"]`);
+                // A Bambu Lab printer to add: its access code, before Restore works
+                const code = map.querySelector(`[data-mc="${i}"]`);
+                if (code) {
+                    code.hidden = !make;
+                    if (make && !/^\S{4,16}$/.test(code.querySelector('input').value.trim())) noCode = true;
+                }
+                map.querySelectorAll(`[data-mp="${i}"]`).forEach(b => {
+                    b.disabled = !t;
+                    b.closest('label').classList.toggle('rs-off', !t);
+                });
+                if (t && map.querySelector(`[data-mp="${i}"]:checked`)) any = true;
+                const differs = x => p.model && x.model && p.model.toLowerCase() !== x.model.toLowerCase();
+                // Onto another model; or not restored, and no printer here
+                // is that model
+                warn.textContent = (t ? differs(t) : here.length > 0 && here.every(differs))
+                    ? `⚠️ Different printer model (${p.model})` : '';
+            });
+            const all = map.querySelector('[data-all]');
+            const bs = boxes();
+            if (all) all.checked = bs.length > 0 && bs.every(b => b.checked);
+            if (left > 0 && timer === null) timer = setTimeout(() => { timer = null; left--; show(); }, 1000);
+            el('bk-yes').disabled = left > 0 || !any || noCode;
+            el('bk-yes').textContent = left > 0 ? `Restore (${left})` : 'Restore';
+            map.querySelectorAll('[data-code]').forEach(inp => {
+                const shown = !inp.closest('.bk-code').hidden;
+                inp.classList.toggle('nt-live-bad', shown && !/^\S{4,16}$/.test(inp.value.trim()));
+            });
+        };
+        map.oninput = e => { if (e.target.dataset && 'code' in e.target.dataset) show(); };
+        map.onchange = e => {
+            if (e.target.type === 'checkbox' && 'all' in e.target.dataset) boxes().forEach(b => { b.checked = e.target.checked; });
+            show();
+        };
+        show();
+        m.classList.add('open');
+        el('bk-no').focus();
+        return new Promise(resolve => {
+            const close = v => { clearTimeout(timer); timer = null; left = 0; m.classList.remove('open'); el('bk-yes').onclick = el('bk-no').onclick = null; resolve(v); };
+            el('bk-no').onclick = () => close(null);
+            el('bk-yes').onclick = () => {
+                if (el('bk-yes').disabled) return;
+                // What was chosen when Restore was pressed
+                const chosen = [...map.querySelectorAll('[data-mi]')].map(sel => {
+                    const codeIn = map.querySelector(`[data-code="${sel.dataset.mi}"]`);
+                    return { i: +sel.dataset.mi, value: sel.value, code: codeIn ? codeIn.value.trim() : '',
+                        parts: [...map.querySelectorAll(`[data-mp="${sel.dataset.mi}"]:checked`)].map(b => b.dataset.part) };
+                });
+                close({ chosen, want: { own: on('bk-own'), addr: on('bk-addr'), ts: on('bk-ts'), adv: on('bk-ts-adv'), plug: on('bk-plug'), plug3: on('bk-plug3'), dest: on('bk-dest') } });
+            };
+        });
+    }
 };
 </script>
 <!--/onboard-->
@@ -6979,12 +7128,10 @@ window.PluginLink = function (link, was) {
     // Backup: Pushraker's own settings and the destinations, then each
     // printer's parts (as Reset lays them out: a grid with several
     // printers, a list with one)
-    const BK_COLS = [['general', 'General', 'General settings'],
-        ['buttons', 'Buttons', 'Buttons/links'],
-        ['stock', 'Stock', 'Stock notifications'],
-        ['custom', 'Custom', 'Custom notifications']];
-    const BK_OWN = 'Notification history size, debug logging, update checks, System notifications';
-    const bkPart = k => (BK_COLS.find(c => c[0] === k) || [k, k, k])[2];
+    const BK_COLS = [['general', 'General'], ['buttons', 'Buttons'], ['stock', 'Stock'], ['custom', 'Custom']]
+        .map(([k, t]) => [k, t, Restore.PARTS[k]]);
+    const BK_OWN = Restore.OWN;
+    const bkPart = k => Restore.PARTS[k] || k;
     function bkWhatHtml(on) {
         const ps = bkPrinters(), c = on ? ' checked' : '';
         const item = (k, t, sub) => `<label><input type="checkbox" data-pk="${k}"${c}> <span><b>${t}</b><small>${sub}</small></span></label>`;
@@ -7628,14 +7775,33 @@ window.PluginLink = function (link, was) {
         await bkOpen(f, data);
     };
     // Standalone, Restore before any printer was added: the home page
-    // added the backup's printers and opened the first one's page here,
-    // the backup kept for this restore window (matched to them by name)
+    // asked in the same window, added the printers chosen and opened the
+    // first one's page here; the rest of that one restore runs on in the
+    // console, nothing asked again
     if (window.PUSHRAKER_PRINTER) {
         let held = null;
         try { held = JSON.parse(sessionStorage.getItem('pushraker-restore') || 'null'); } catch (e) { held = null; }
-        if (held && held.data && held.printer === window.PUSHRAKER_PRINTER) {
+        if (held && held.data && held.ch && held.printer === window.PUSHRAKER_PRINTER) {
             try { sessionStorage.removeItem('pushraker-restore'); } catch (e) { /* private */ }
-            const go = () => { if (state) bkOpen({ name: held.name || 'backup.json' }, held.data); else setTimeout(go, 300); };
+            const go = async () => {
+                if (!state) { setTimeout(go, 300); return; }
+                let rd;
+                try { rd = await bkApi(bkMe(), { how: 'read', backup: held.data }); }
+                catch (e) { bkSay('⚠️ Can\'t restore ' + (held.name || 'the backup') + ': ' + e.message); return; }
+                const here = [];
+                for (const p of bkPrinters()) {
+                    let who = { name: p.name, model: '' };
+                    try { who = await bkApi(p.id, { how: 'who' }); } catch (e) { /* offline: no model */ }
+                    here.push({ id: p.id, name: p.name, model: who.model || '' });
+                }
+                // Each one added there: onto it, under the name it got
+                const made = held.made || {};
+                held.ch.chosen.forEach(c => {
+                    const m = made[c.i];
+                    if (c.value === '+') Object.assign(c, m ? { value: m.id, rename: m.name } : { value: '-' });
+                });
+                await bkRun(rd, here, held.ch, held.pre || []);
+            };
             setTimeout(go, 300);
         }
     }
@@ -7662,155 +7828,41 @@ window.PluginLink = function (link, was) {
             try { who = await bkApi(p.id, { how: 'who' }); } catch (e) { /* offline: no model */ }
             here.push({ id: p.id, name: p.name, model: who.model || '' });
         }
-        bkIn = { rd, here };
-        let when = '';
-        try { when = rd.created ? new Date(rd.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''; } catch (e) { when = ''; }
-        el('bk-in-file').textContent = '📄 ' + f.name;
-        el('bk-in-list').innerHTML = (when || rd.version) ? `<li>${[when, rd.version ? 'Pushraker ' + rd.version.split('+')[0] : ''].filter(Boolean).map(esc).join(', ')}</li>` : '';
-        const lc = x => String(x || '').toLowerCase();
-        // Onto which printer here: the one of the same name; else the only
-        // one of the same model; else, one printer each side, that one
-        const named = new Set(rd.printers.map(p => (here.find(h => lc(h.name) === lc(p.name)) || {}).id).filter(x => x !== undefined));
-        const pick = (p, n) => {
-            const byName = here.find(h => lc(h.name) === lc(p.name));
-            if (byName) return byName.id;
-            const same = here.filter(h => h.model && lc(h.model) === lc(p.model) && !named.has(h.id));
-            if (same.length === 1 && rd.printers.filter(x => lc(x.model) === lc(p.model)).length === 1) return same[0].id;
-            return n === 1 && here.length === 1 ? here[0].id : null;
-        };
-        // A printer here, in full: its model where its name is only the
-        // model's short form ("U1": "Snapmaker U1")
-        const full = x => x.model && lc(x.model) !== lc(x.name) && lc(x.model).endsWith(lc(x.name)) ? x.model : x.name;
         const own = rd.pushraker || {};
-        const hasOwn = ['history', 'logging', 'updates', 'system'].some(k => own[k]);
-        // Standalone's own: only restored onto a standalone
-        const hasAddr = BK_SA && !!own.address, hasTs = BK_SA && !!own.tailscale;
-        const pl = own.plugins || null;
-        let addrHere = '';
-        if (hasAddr) try { addrHere = (await (await fetch('/api/printers', { credentials: 'same-origin' })).json()).address || ''; } catch (e) { addrHere = ''; }
-        const hasDest = !!(rd.destinations && rd.destinations.length);
-        let h = '<div class="rs-list"><label class="rs-every"><input type="checkbox" data-all checked> <span><b>Everything</b></span></label>';
-        if (hasOwn || hasDest || hasAddr || hasTs || pl) h += '<div class="rs-sub">Pushraker</div>';
-        if (hasOwn) h += `<label><input type="checkbox" id="bk-own" checked> <span><b>General</b><small>${BK_OWN}</small></span></label>`;
-        // Its address and port: ticked only when they are this install's
-        // (another computer's would break every link)
-        if (hasAddr) h += `<label><input type="checkbox" id="bk-addr"${own.address.address === addrHere ? ' checked' : ' data-apart'}> <span><b>Address and port</b><small>${esc(own.address.address || 'none')}, port ${esc(String(own.address.port || ''))}</small></span></label>`;
-        if (hasTs) h += `<label><input type="checkbox" id="bk-ts" checked> <span><b>Tailscale</b><small>Site number ${esc(String(own.tailscale.site))}${(own.tailscale.printers || []).length ? '; ' + esc(own.tailscale.printers.join(', ')) : ''}</small></span></label>`
-            + '<label class="rs-in"><input type="checkbox" id="bk-ts-adv"> <span><b>Advertise the routes</b><small>Changes the routes this computer advertises to your tailnet</small></span></label>';
-        if (hasDest) h += `<label><input type="checkbox" id="bk-dest" checked> <span><b>Destinations (${rd.destinations.length})</b><small>Added, or overwritten when one here has the same name (its token or password stays). Others here are left as they are</small></span></label>`;
-        if (pl) {
-            const all = (pl.plugins || []).concat((pl.harnesses || []).filter(x => x.held));
-            const ups = (pl.plugins || []).filter(x => x.uploaded).map(x => x.name).concat((pl.harnesses || []).filter(x => x.custom).map(x => x.name));
-            const third = (pl.plugins || []).filter(x => x.third_party && !x.uploaded);
-            const ours = all.filter(x => !x.uploaded && !x.third_party);
-            h += `<label><input type="checkbox" id="bk-plug" checked> <span><b>Plugins and harnesses</b><small>${ours.length ? 'Installed at the backup\'s versions: ' + esc(ours.map(x => x.name + (x.version ? ' ' + x.version : '')).join(', ')) : 'None of Pushraker\'s in the backup'}</small></span></label>`
-                // Someone else's code, from an address the file names: its
-                // own box, unticked, the address shown
-                + (third.length ? `<label><input type="checkbox" id="bk-plug3"> <span><b>Third-party plugins and harnesses</b><small>${third.map(x => esc(x.name) + ': ' + esc(x.source)).join('<br>')}</small></span></label>`
-                    + '<div class="rs-warn">⚠️ Not Pushraker\'s. Downloaded from the addresses above and run on your printer, at your own risk. Only tick this for a backup you made yourself.</div>' : '')
-                + (ups.length ? `<div class="rs-warn">⚠️ Uploaded by user, not backed up: ${esc(ups.join(', '))}</div>` : '');
-        }
-        h += '</div>';
-        if (rd.printers.length) h += '<div class="rs-sub">Printers</div>';
-        h += rd.printers.map((p, i) => {
-            const t = pick(p, rd.printers.length);
-            return `<div class="bk-mrow"><div><b>${esc(p.name)}</b>${p.model && lc(p.model) !== lc(p.name) ? ' (' + esc(p.model) + ')' : ''}</div>` +
-                `<select class="nt-input" data-mi="${i}" aria-label="Restore onto"><option value="-">Don't restore</option>` +
-                here.map(x => `<option value="${esc(x.id)}"${x.id === t ? ' selected' : ''}>Onto ${esc(full(x))}</option>`).join('') +
-                // Standalone: the printer added again, at its address
-                // (a Bambu Lab one: its access code asked for, below; a
-                // backup never holds it)
-                (BK_SA && p.address && (p.connector !== 'bambu' || p.serial) ? '<option value="+">Create new printer</option>' : '') +
-                `</select>` +
-                (p.connector === 'bambu' ? `<div class="bk-code" data-mc="${i}" hidden><label>Access code <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${esc(p.name)}: access code"></label><small>On the printer's screen, under its network settings. It isn't in a backup.</small></div>` : '') +
-                `<p class="bk-red" data-mw="${i}"></p>` +
-                `<div class="rs-list bk-parts">${p.parts.map(k => `<label><input type="checkbox" data-mp="${i}" data-part="${esc(k)}" checked> <span><b>${esc(bkPart(k))}</b></span></label>`).join('')}</div></div>`;
-        }).join('');
-        el('bk-map').innerHTML = h;
-        el('bk-in-red').textContent = '⚠️ Restoring this backup will replace existing settings. Tokens, passwords and webhook URLs stay as they are.';
-        clearTimeout(bkTimer);
-        bkTimer = null;
-        bkLeft = countdown();
-        bkMapShow();
-        el('bk-modal').classList.add('open');
-        el('bk-no').focus();
+        let addrHere = '', canAdv = false;
+        if (BK_SA && own.address) try { addrHere = (await (await fetch('/api/printers', { credentials: 'same-origin' })).json()).address || ''; } catch (e) { addrHere = ''; }
+        // Advertising the routes: only where Pushraker reaches this
+        // computer's Tailscale (as Pushraker › Tailscale works it out)
+        if (BK_SA && own.tailscale) try { const t = await (await fetch('/api/tailscale', { credentials: 'same-origin' })).json(); canAdv = !!(t.socket && !t.error); } catch (e) { canAdv = false; }
+        // The window (one copy: standalone's Restore before any printer
+        // is added opens it too), then one run in the console
+        const ch = await Restore.open(rd, f.name, { sa: BK_SA, here, addrHere, canAdv, countdown: countdown(), part: bkPart, own: BK_OWN });
+        if (ch) await bkRun(rd, here, ch);
     }
-    // Restore works after the countdown, with something chosen; a printer
-    // not restored has its parts greyed out; another model gets a warning
-    let bkLeft = 0, bkTimer = null, bkBusy = false;
-    function bkMapShow() {
-        if (!bkIn || bkBusy) return;
-        const { rd, here } = bkIn;
-        const on = id => !!(el(id) && el(id).checked);
-        let any = ['bk-dest', 'bk-own', 'bk-addr', 'bk-ts', 'bk-plug', 'bk-plug3'].some(on), noCode = false;
-        // (advertising goes with Tailscale)
-        if (el('bk-ts-adv')) { el('bk-ts-adv').disabled = !on('bk-ts'); el('bk-ts-adv').closest('label').classList.toggle('rs-off', !on('bk-ts')); if (!on('bk-ts')) el('bk-ts-adv').checked = false; }
-        document.querySelectorAll('#bk-map [data-mi]').forEach(sel => {
-            const i = +sel.dataset.mi, p = rd.printers[i], make = sel.value === '+';
-            const t = make ? { id: '+', name: p.name, model: p.model } : here.find(x => x.id === sel.value);
-            const warn = document.querySelector(`#bk-map [data-mw="${i}"]`);
-            // A Bambu Lab printer to add: its access code, before Restore works
-            const code = document.querySelector(`#bk-map [data-mc="${i}"]`);
-            if (code) {
-                code.hidden = !make;
-                if (make && !/^\S{4,16}$/.test(code.querySelector('input').value.trim())) noCode = true;
-            }
-            document.querySelectorAll(`#bk-map [data-mp="${i}"]`).forEach(b => {
-                b.disabled = !t;
-                b.closest('label').classList.toggle('rs-off', !t);
-            });
-            if (t && document.querySelector(`#bk-map [data-mp="${i}"]:checked`)) any = true;
-            const differs = x => p.model && x.model && p.model.toLowerCase() !== x.model.toLowerCase();
-            // Onto another model; or not restored, and no printer here is
-            // that model
-            warn.textContent = (t ? differs(t) : here.length > 0 && here.every(differs))
-                ? `⚠️ Different printer model (${p.model})` : '';
-        });
-        const boxes = [...document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3):not([data-apart])')];
-        const all = document.querySelector('#bk-map [data-all]');
-        if (all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
-        if (bkLeft > 0 && bkTimer === null) bkTimer = setTimeout(() => { bkTimer = null; bkLeft--; bkMapShow(); }, 1000);
-        el('bk-yes').disabled = bkBusy || bkLeft > 0 || !any || noCode;
-        el('bk-yes').textContent = bkLeft > 0 ? `Restore (${bkLeft})` : 'Restore';
-        document.querySelectorAll('#bk-map [data-code]').forEach(inp => {
-            const shown = !inp.closest('.bk-code').hidden;
-            inp.classList.toggle('nt-live-bad', shown && !/^\S{4,16}$/.test(inp.value.trim()));
-        });
-    }
-    el('bk-map').addEventListener('input', e => { if (e.target.dataset && 'code' in e.target.dataset) bkMapShow(); });
-    el('bk-map').addEventListener('change', e => {
-        if (e.target.type === 'checkbox' && 'all' in e.target.dataset)
-            document.querySelectorAll('#bk-map input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3):not([data-apart])').forEach(b => { b.checked = e.target.checked; });
-        bkMapShow();
-    });
-    el('bk-no').onclick = () => { if (bkBusy) return; clearTimeout(bkTimer); el('bk-modal').classList.remove('open'); bkIn = null; };
-    el('bk-yes').onclick = async () => {
-        if (el('bk-yes').disabled || !bkIn || bkBusy) return;
-        const { rd, here } = bkIn;
-        // One run, with what was chosen when Restore was pressed (the
-        // dialog stays up, and can't change it or start a second one)
+    // Restore: one run, in the console, with what was chosen. pre: lines
+    // said before this page (standalone: the printers added from its
+    // home page, each chosen entry then holding its id and name)
+    let bkBusy = false;
+    async function bkRun(rd, here, ch, pre) {
+        if (bkBusy) return;
         bkBusy = true;
-        el('bk-yes').disabled = true;
-        el('bk-yes').textContent = 'Restoring…';
-        const lines = [];
-        const on = id => !!(el(id) && el(id).checked);
-        const chosen = [...document.querySelectorAll('#bk-map [data-mi]')].map(sel => {
-            const codeIn = document.querySelector(`#bk-map [data-code="${sel.dataset.mi}"]`);
-            return { p: rd.printers[+sel.dataset.mi], value: sel.value, code: codeIn ? codeIn.value.trim() : '',
-                parts: [...document.querySelectorAll(`#bk-map [data-mp="${sel.dataset.mi}"]:checked`)].map(b => b.dataset.part) };
-        });
-        document.querySelectorAll('#bk-map input, #bk-map select').forEach(x => { x.disabled = true; });
+        const lines = (pre || []).slice();
+        runStart('Restore', 'Restoring…');
+        showConsole(lines);
+        const say = (...l) => { lines.push(...l); showConsole(lines); };
+        const want = ch.want;
+        const chosen = ch.chosen.map(c => Object.assign({}, c, { p: rd.printers[c.i] })).filter(c => c.p);
         // First the destinations: each of the backup's, as it is here
         // then (ids), for the notifications and channels to follow.
         // Not restored: matched to the ones here by kind and name
         let ids = null;
-        const want = { own: on('bk-own'), addr: on('bk-addr'), ts: on('bk-ts'), adv: on('bk-ts-adv'), plug: on('bk-plug'), plug3: on('bk-plug3'), dest: on('bk-dest') };
         if (want.dest) {
+            say('Destinations…');
             try {
                 const r = await bkApi(bkMe(), { how: 'apply', destinations: rd.destinations });
                 ids = r.ids || null;
-                lines.push('✓ Destinations: restored', ...(r.notes || []));
-            } catch (e) { lines.push('⚠️ Destinations: ' + e.message); }
+                say('✓ Destinations: restored', ...(r.notes || []));
+            } catch (e) { say('⚠️ Destinations: ' + e.message); }
         }
         if (!ids && rd.destinations) {
             try { ids = (await bkApi(bkMe(), { how: 'map', known: rd.destinations })).ids; } catch (e) { ids = null; }
@@ -7834,14 +7886,14 @@ window.PluginLink = function (link, was) {
                     : { name, model: p.model || '', address: p.address, harness: p.harness || '' };
             });
             let got = [];
-            try { got = await Onboard.add(bodies, pfAsk, l => bkSay(l.length ? l[l.length - 1] : 'Adding printers…')); }
-            catch (e) { lines.push(`⚠️ Not added: ${e.message}`); }
+            try { got = await Onboard.add(bodies, pfAsk, l => showConsole(lines.concat(l))); }
+            catch (e) { say(`⚠️ Not added: ${e.message}`); }
             for (const r of got) {
                 made[r.name] = r;
-                if (!r.ok) { lines.push(`⚠️ ${r.name}: not added: ${r.error}`); continue; }
-                (r.errors || []).forEach(x => lines.push(`⚠️ ${r.name}: ${x}`));
-                if (r.macros && r.macros.startsWith('failed')) lines.push(`⚠️ ${r.name}: macros not added: ${r.macros.slice(8)}`);
-                lines.push(`✓ ${r.name}: added`);
+                if (!r.ok) { say(`⚠️ ${r.name}: not added: ${r.error}`); continue; }
+                (r.errors || []).forEach(x => say(`⚠️ ${r.name}: ${x}`));
+                if (r.macros && r.macros.startsWith('failed')) say(`⚠️ ${r.name}: macros not added: ${r.macros.slice(8)}`);
+                say(`✓ ${r.name}: added`);
                 go.reload = true;
             }
         }
@@ -7849,7 +7901,10 @@ window.PluginLink = function (link, was) {
             let p = c.p;
             const parts = c.parts;
             let t = here.find(x => x.id === c.value);
-            if (c.value === '+') {
+            if (c.rename && t) {
+                // Added from standalone's home page, under this name
+                if (p.settings && p.settings.name !== undefined) p = Object.assign({}, p, { settings: Object.assign({}, p.settings, { name: c.rename }) });
+            } else if (c.value === '+') {
                 const r = made[c.name];
                 if (!r || !r.ok) continue;
                 // Its settings under the name it was added by (the
@@ -7859,38 +7914,45 @@ window.PluginLink = function (link, was) {
                 here.push(t);
             }
             if (!t || !parts.length) continue;
+            say(`${t.name}: restoring…`);
             try {
                 const r = await bkApi(t.id, { how: 'apply', printer: p, parts, ids, known: (rd.destinations || []).map(d => ({ id: d.id, name: d.name, type: d.type })) });
-                lines.push(`✓ ${t.name}: ${parts.map(bkPart).join(', ')} restored from ${p.name}`, ...(r.notes || []));
-            } catch (e) { lines.push(`⚠️ ${t.name}: ${e.message}`); }
+                say(`✓ ${t.name}: ${parts.map(bkPart).join(', ')} restored from ${p.name}`, ...(r.notes || []));
+            } catch (e) { say(`⚠️ ${t.name}: ${e.message}`); }
         }
         const own = rd.pushraker || {};
-        if (want.own) lines.push(...await bkOwnRestore(own, ids));
-        if ((want.plug || want.plug3) && own.plugins) lines.push(...await bkPlugRestore(own.plugins, here, want.plug, want.plug3));
-        if (want.ts && own.tailscale) lines.push(...await bkTsRestore(own.tailscale, here, want.adv));
+        if (want.own) say(...await bkOwnRestore(own, ids));
+        if ((want.plug || want.plug3) && own.plugins) say(...await bkPlugRestore(own.plugins, here, want.plug, want.plug3));
+        if (want.ts && own.tailscale) say(...await bkTsRestore(own.tailscale, here, want.adv));
         if (want.addr && own.address) {
-            try { await rsCall('/api/address', 'POST', { address: own.address.address || '' }); lines.push('✓ Address: restored'); }
-            catch (e) { lines.push('⚠️ Address: ' + e.message); }
+            try { await rsCall('/api/address', 'POST', { address: own.address.address || '' }); say('✓ Address: restored'); }
+            catch (e) { say('⚠️ Address: ' + e.message); }
             // Last: Pushraker moves to the backup's port (this page stops
             // answering); in Docker the port is the docker command's
             let info = {};
             try { info = await (await fetch('/api/printers', { credentials: 'same-origin' })).json(); } catch (e) { info = {}; }
             const port = Number(own.address.port) || 0;
             if (port && info.port && port !== info.port) {
-                if (info.docker) lines.push(`⚠️ Port ${port}: not restored. In Docker the port is set by the docker run command.`);
+                if (info.docker) say(`⚠️ Port ${port}: not restored. In Docker the port is set by the docker run command.`);
                 else try {
                     await rsCall('/api/port', 'POST', { port });
                     go.url = `${location.protocol}//${location.hostname}:${port}${location.pathname}`;
                     go.port = port;
-                } catch (e) { lines.push('⚠️ Port: not changed: ' + e.message); }
+                } catch (e) { say('⚠️ Port: not changed: ' + e.message); }
             }
         }
-        clearTimeout(bkTimer);
-        el('bk-modal').classList.remove('open');
-        bkIn = null;
         bkBusy = false;
-        bkDone('Restore', lines, go.url ? go : null);
-    };
+        // Done: the page again, with what was restored (or Pushraker at
+        // its new port)
+        const bad = lines.some(l => l.startsWith('⚠️'));
+        if (go.url) {
+            runEnd(`Restored. Pushraker has moved to port ${esc(String(go.port))}: <a href="${esc(go.url)}">${esc(go.url)}</a>`, !bad);
+            afterClose.push(() => { location.href = go.url; });
+        } else {
+            runEnd(bad ? 'Restored, with warnings above.' : 'Restored.', !bad);
+            afterClose.push(() => { closing = true; location.reload(); });
+        }
+    }
     // Standalone: a printer added, as Add a printer does; its job followed
     // Plugins and harnesses from a backup: Pushraker's own from the
     // catalogue, at the backup's version; someone else's from its address;

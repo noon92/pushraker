@@ -4412,6 +4412,48 @@ async def test_mmus():
     reset_world()
 
 
+async def test_restore_enables():
+    print("A restore onto a new install turns its notifications on")
+    reset_world()
+    server = Server()
+    c = pn.PushNotifications(Config(server, dict(name="U1",
+                                                 settle_time="0.1")))
+    STATE["print_stats"] = ps("standby")
+    await server.handlers["server:klippy_ready"]()
+    ep = server.endpoints["/server/pushraker/backup"]
+    nd = pn.cfgmod.new_destination
+    fresh = json.loads(json.dumps(c.settings))
+    src = dict(c.settings, enabled=True, name="Martha", destinations=[
+        dict(nd("ntfy", "push"), server="https://ntfy.example.com",
+             auth="token", topic="u1", secret="tok123",
+             secret_for="ntfy|ntfy.example.com")])
+    c.settings = src
+    bk = await ep(WebRequest("POST", {"how": "download"}))
+    c.settings = fresh
+    c.store.save(fresh)
+    rd = await ep(WebRequest("POST", {"how": "read", "backup": bk["backup"]}))
+    r1 = await ep(WebRequest("POST", {"how": "apply",
+                                      "destinations": rd["destinations"]}))
+    p = rd["printers"][0]
+    await ep(WebRequest("POST", {"how": "apply", "printer": p,
+                                      "parts": p["parts"], "ids": r1["ids"],
+                                      "known": rd["destinations"]}))
+    check("restored: Enable notifications on as in the backup",
+          c.settings.get("enabled") is True, c.settings.get("enabled"))
+    # Onto a printer of another kind (a new install before its printer
+    # is chosen: Moonraker's generic one)
+    c.printer = pn.printers.detect([], c._on_printer)
+    c.settings = fresh
+    c.store.save(fresh)
+    r1 = await ep(WebRequest("POST", {"how": "apply",
+                                      "destinations": rd["destinations"]}))
+    await ep(WebRequest("POST", {"how": "apply", "printer": p,
+                                      "parts": p["parts"], "ids": r1["ids"],
+                                      "known": rd["destinations"]}))
+    check("...onto another kind of printer too",
+          c.settings.get("enabled") is True, c.settings.get("enabled"))
+
+
 async def test_backup_from():
     print("Backups say where they come from; the Restore dialog's notes")
     reset_world()
@@ -9920,7 +9962,7 @@ async def run_component_tests():
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures, test_codemirror,
               test_data, test_old_moonraker, test_page_current_moonraker,
               test_creality_layers, test_missing_hardware_rows,
-              test_backup_from, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes, test_live_api_key,
+              test_backup_from, test_restore_enables, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes, test_live_api_key,
               test_header_thumbnail, test_file_metadata,
               test_printer_camera_route, test_camera_error_line,
               test_print_recovery, test_dave_printers,
