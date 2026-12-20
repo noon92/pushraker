@@ -177,12 +177,23 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   the action, a gap, then Cancel. **Positive actions on the left, exits
   on the right** (Cancel, Skip for now, Continue without enabling;
   decided 20 Dec).
+- **Reset** lists Pushraker's parts in the tab list's order (General,
+  Plugins and harnesses, Tailscale, Notification history, Log files,
+  Destinations), then Printers (Remove all printers, the grid). Nothing
+  ticked to start; every box always clickable; Remove all printers ticks
+  every printer's cells, and unticking any cell unticks it. About's
+  settings (debug logging, its size, update checks) are General's, in
+  Reset and in a backup (decided 20 Dec).
 - **Enable notifications off:** a printer's General tab glows it three
   times each time it opens. After Save & Apply changes a destination
   that can be sent to while no printer has notifications on:
   "Notifications disabled" (one printer: "Notifications disabled for
   <name>"), the printers ticked, **Enable now** or **Continue without
   enabling** (decided 20 Dec).
+- **Every word on screen earns its place** (confirmations, consoles,
+  reports): what happened or what to do, in as few words as carry it.
+  "HelixScreen: reinstall on each printer's screen from Plugins and
+  harnesses", not two sentences of explanation (decided 20 Dec).
 - **Consoles are terse:** what happened, one line each. Nothing a window
   already said, no explanations, no versions spelled "version" ("BMCU-
   Klipper 1.2.3 installed").

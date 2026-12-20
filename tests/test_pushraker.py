@@ -2677,8 +2677,8 @@ async def test_prep_time():
             JobEvent.STARTED, {}, STATE["print_stats"])
         await asyncio.sleep(0.3)
 
-    # prep_minutes (U1 5.5, Hi 8), rounded to the minute
-    for profile, minutes in ((_ext("snapmaker_u1").SnapmakerU1([]), 6),
+    # prep_minutes (U1 5.0, Hi 8), rounded to the minute
+    for profile, minutes in ((_ext("snapmaker_u1").SnapmakerU1([]), 5),
                              (_ext("creality").Creality([]), 8)):
         await start_preparing(profile)
         body = log[-1]["body"] if log else ""
@@ -2706,7 +2706,7 @@ async def test_prep_time():
             JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))
         await asyncio.sleep(0.2)
     # The U1 with bed levelling and flow calibration on two toolheads
-    # chosen: 5.5 + (6.5 + 2 x 4.4) x 1.1 = 22.33, rounded: 22
+    # chosen: 5.0 + (6.5 + 2 x 3.9) x 1.1 = 20.73, rounded: 21
     c._status["print_task_config"] = {
         "auto_bed_leveling": True, "flow_calibrate": True,
         "flow_calib_extruders": [True, True, True, True],
@@ -2714,22 +2714,26 @@ async def test_prep_time():
     await start_preparing(_ext("snapmaker_u1").SnapmakerU1([]))
     check("U1: each chosen calibration's minutes added (bed levelling, "
           "flow calibration once per toolhead used)",
-          float(c._job_live()["time"]["prep"]) == 22 * 60.,
+          float(c._job_live()["time"]["prep"]) == 21 * 60.,
           c._job_live()["time"]["prep"])
     check("...all of them timed: Print started says when the first layer "
-          "starts", "ETA to start of first layer ~22" in (
+          "starts", "ETA to start of first layer ~21" in (
               log[-1]["body"] if log else ""), log[-1:] )
-    # Input shaper calibration chosen too: not timed, so no first-layer
-    # ETA (the print's ETA still allows for what is known)
+    # A calibration chosen that isn't timed (a harness offering input
+    # shaping; the U1's doesn't): no first-layer ETA (the print's ETA
+    # still allows for what is known)
     await server.handlers["job_state:state_changed"](
         JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))
     await asyncio.sleep(0.2)
     c._status["print_task_config"]["shaper_calibrate"] = True
-    await start_preparing(_ext("snapmaker_u1").SnapmakerU1([]))
+    u1x = _ext("snapmaker_u1").SnapmakerU1([])
+    u1x.preprint_calibrations = dict(u1x.preprint_calibrations,
+                                     shaper_calibrate="Input shaper")
+    await start_preparing(u1x)
     check("one chosen calibration not timed: no first-layer ETA",
           "first layer" not in (log[-1]["body"] if log else "")
           and c._job_live()["time"]["first_layer"] is None
-          and float(c._job_live()["time"]["prep"]) == 22 * 60.,
+          and float(c._job_live()["time"]["prep"]) == 21 * 60.,
           (log[-1:], c._job_live()["time"]))
     await server.handlers["job_state:state_changed"](
         JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))

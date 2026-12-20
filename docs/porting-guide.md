@@ -136,6 +136,7 @@ In it (`harnesses/moonraker/diagnostics.py`):
 |---|---|---|
 | `README.txt` | what's in it, what was removed | |
 | `pushraker.json` | the harness and plugins Pushraker chose, MMUs found, notifications it can't send here | what already works |
+| `memory.json` (standalone; on a printer, `memory` in `pushraker.json`) | what the memory is used for: the process (resident, peak), Python's objects by type, each Pushraker's biggest attributes, asyncio tasks, heavy libraries loaded | a memory leak: compare two downloads hours apart |
 | `state/` | Moonraker's and Klipper's versions, **every Klipper object with its values**, webcams, job history, recent console lines, update manager, system info | `matches`, `status_fields`, layers, calibrations, chamber, drivers, model name (§4.4, 4.5, 4.7) |
 | `logs/` | the logs Moonraker lists from the last 3 days (older files left out, older lines cut) | faults, vendor events, what a print looks like |
 | `standalone-logs/` | standalone only: Pushraker's own log (`pushraker.log` and `.1`; each line names its printer). With debug logging on, also the **recording** (§3.3) | what Pushraker received and sent, and when; with the recording, every field change |
@@ -383,7 +384,7 @@ Apprise 1.2.x works, with two quirks Pushraker handles (§8). Verify with `check
 | nginx serving Fluidd/Mainsail, and you may edit its config (your own setup) | optionally `location /notifications/ { alias <…>/pushraker/web/; }` (README) |
 | vendor nginx in the firmware | don't edit it; use Moonraker's route |
 | the web UI's address is fixed for the model | harness: `web_page` + `web_page_name` (§5.6). It becomes the UI link's default and first Fill-in choice |
-| the printer spends minutes preparing before it prints (heating, homing, calibrations) | harness: `prep_minutes` (Snapmaker U1: 5.5, Creality Hi: 8), and `prep_steps` for each calibration the job can choose (§5.8.1). Added to the ETA until printing begins; *Print started* shows that ETA with "~". 0 (the default) when not known |
+| the printer spends minutes preparing before it prints (heating, homing, calibrations) | harness: `prep_minutes` (Snapmaker U1: 5.0, Creality Hi: 8), and `prep_steps` for each calibration the job can choose (§5.8.1). Added to the ETA until printing begins; *Print started* shows that ETA with "~". 0 (the default) when not known |
 | not fixed | nothing: Fill in offers the web pages found on the printer (`discover.web_pages`), never Moonraker's port |
 
 #### 4.6.1 Where the settings page is served
@@ -595,11 +596,20 @@ don't guess:
 6. Write the measurements in a comment next to the numbers (date,
    firmware, how many prints).
 
-The U1's (18 Dec 2026): nothing chosen 5 min 10 s to 5 min 34 s (three
-prints); bed levelling 6 min 26 s and 6 min 27 s; flow calibration
-4 min 20 s and 4 min 28 s per toolhead; a print with bed levelling came
-to 12 min 17 s (5.5 + 6.5 = 12, check). Input shaper calibration isn't
-timed yet: no print had it.
+The U1's (18 and 20 Dec 2026), start to first layer:
+
+| What | Measured | Used |
+| --- | --- | --- |
+| Nothing chosen | 5 min 10 s to 5 min 34 s (three prints, 18 Dec); 4 min 33 s; 4 min 23 s (worked out from a print with both, 20 Dec) | 5.0 min |
+| Bed levelling | 6 min 26 s, 6 min 27 s, 6 min 26 s | 6.5 min |
+| Flow calibration, per toolhead | 4 min 20 s, 4 min 28 s (18 Dec); 3 min 30 s, 3 min 18 s (20 Dec) | 3.9 min |
+
+A print with bed levelling and flow calibration on two of its three
+toolheads (20 Dec) took 17 min 46 s; the estimate says ~21 (5 + 1.1 ×
+(6.5 + 2 × 3.9)), on the safe side. Which toolheads calibrate is
+`print_task_config.flow_calib_extruders` (true only for the ones chosen). Input shaper calibration is in
+the U1's firmware but not offered at a print's start, so it isn't a
+pre-print calibration there.
 
 ### 5.9 Other attributes (see `printers/__init__.py` for each one's comment)
 

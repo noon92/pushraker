@@ -1494,6 +1494,18 @@ class Host:
                         w.cancel()
                     summary["printers"].append(entry)
                     prog["done"] = int((i + 1) * 100 / max(1, len(printers)))
+                # What this install's memory is used for (every printer's
+                # Pushraker in it)
+                say("memory")
+                from .. import memstat
+                try:
+                    mem = await asyncio.get_running_loop().run_in_executor(
+                        None, memstat.census,
+                        memstat.components_of(self.printers.values()))
+                except Exception as e:
+                    mem = {"error": str(e)}
+                z.writestr("memory.json", json.dumps(mem, indent=1,
+                                                      default=str))
                 z.writestr("pushraker.json", json.dumps(summary, indent=2))
                 # This install's own log, last: it holds how this download
                 # went (a printer offline, a failure)

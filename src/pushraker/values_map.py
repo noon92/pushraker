@@ -200,7 +200,6 @@ VALUES: Dict[str, Tuple[str, ...]] = {
     'job.preprint.flow_calibration.enabled': ('snapmaker_u1',),
     'job.preprint.flow_calibration.time': ('snapmaker_u1',),
     'job.preprint.flow_calibration.toolheads': ('snapmaker_u1',),
-    'job.preprint.input_shaping.enabled': ('snapmaker_u1',),
     'job.progress': ('creality', 'generic', 'snapmaker_u1'),
     'job.queue.eta': ('creality', 'generic', 'snapmaker_u1'),
     'job.queue.grams': ('creality', 'generic', 'snapmaker_u1'),
