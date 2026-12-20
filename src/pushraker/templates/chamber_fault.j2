@@ -4,7 +4,7 @@
 Chamber {{ event.chamber.temperature|round|int }} °C, target {{ event.chamber.target|round|int }} °C.
 Printing below target chamber temperature…
 {% elif event.chamber.kind == "stalled" %}
-No rise in {{ event.chamber.stalled_minutes }} min.
+No rise in {{ event.chamber.stalled }}.
 Printer still waiting for {{ event.chamber.target|round|int }} °C (currently {{ event.chamber.temperature|round|int }} °C)…
 {% else %}
 {% if event.chamber.kind == "disconnected" %}
