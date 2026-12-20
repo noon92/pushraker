@@ -1126,6 +1126,7 @@ async def run_tests():
             def tell(what, cause, dest=None, key=None):
                 told.append((what, cause))
             comp0._pushraker_error = tell
+            had_row = "pushraker_error" in comp0.rows
             comp0.rows.setdefault("pushraker_error", ("none", None))
             host._wrong_times.clear()
             host._wrong_told = 0.0
@@ -1174,6 +1175,20 @@ async def run_tests():
                   r.status == 302 and r.headers["Location"] == "/")
             check("...and that address's wrong ones are forgotten",
                   me not in host._logins and host.login_wait(me) == 0.0)
+            check("IPv6: one /64's addresses counted together (code "
+                  "review)", hostmod.login_source("2001:db8::1")
+                  == hostmod.login_source("2001:db8::ffff:2")
+                  and hostmod.login_source("10.0.0.1") == "10.0.0.1"
+                  and hostmod.login_source("::ffff:10.0.0.1") == "10.0.0.1")
+            check("wrong passwords kept for the count: bounded",
+                  host._wrong_times.maxlen == hostmod.LOGIN_WRONG_KEPT)
+            host._logins.clear()
+            was_q, hostmod.LOGIN_CHECKS_QUEUE = hostmod.LOGIN_CHECKS_QUEUE, 0
+            r = await client.post("/login", data={"password": "x"},
+                                  allow_redirects=False)
+            hostmod.LOGIN_CHECKS_QUEUE = was_q
+            check("too many passwords waiting to be checked, from every "
+                  "address: refused", r.status == 429)
             host._logins.clear()
             was_max, hostmod.LOGIN_ADDRESSES = hostmod.LOGIN_ADDRESSES, 3
             for i in range(5):
@@ -1203,6 +1218,8 @@ async def run_tests():
                   len(told) == 2 and told[1][1].startswith("9 in the past "
                                                            "hour"), told)
             comp0._pushraker_error = real_err
+            if not had_row:
+                comp0.rows.pop("pushraker_error", None)
             host._wrong_times.clear()
             host._wrong_told = 0.0
             r = await client.get("/api/printers")

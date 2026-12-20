@@ -4612,7 +4612,7 @@
         const ps = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []) : [{ id: '', name: '' }];
         return [...ps].sort((a, b) => a.name.localeCompare(b.name)).map(p => {
             const pg = pageOf(p.id);
-            return { name: p.name || printerName(p.id), used: pg ? pg.keys.some(k => pg.to(k).includes(id)) : null };
+            return { id: p.id, name: p.name || printerName(p.id), used: pg ? pg.keys.some(k => pg.to(k).includes(id)) : null };
         });
     }
     // On how many printers some notification sends to it, of how many
@@ -5333,6 +5333,11 @@
     }
     // Above the buttons, on every tab: each saved destination that isn't
     // sent to until it's fixed, with a link to its tab
+    // A problem with this printer's channel (its topic, recipients…):
+    // standalone, it's this printer's alone; the destination still sends
+    // for the others
+    const CHAN_FIELDS = ['topic', 'email_to', 'telegram_chat', 'system_channels'];
+    const chanProblem = d => !!(window.PUSHRAKER_PRINTER && d.problem && CHAN_FIELDS.includes(d.problem_field || ''));
     function destBadRender() {
         const box = el('pr-dest-bad');
         if (!box) return;
@@ -5340,7 +5345,7 @@
         box.style.display = bad.length ? '' : 'none';
         box.replaceChildren(...bad.map(d => {
             const line = document.createElement('div');
-            line.append(`Destination ${d.name || defaultDestName(d.type)} disabled, `);
+            line.append(`Destination ${d.name || defaultDestName(d.type)} disabled${chanProblem(d) ? ' for ' + ((state && state.name) || printerName(window.PUSHRAKER_PRINTER)) : ''}, `);
             const a = document.createElement('a');
             a.role = 'button';
             a.tabIndex = 0;
@@ -5522,20 +5527,23 @@
             // red; else a stretch for each printer, by name from the top:
             // green, some notification of it sends here; amber, none does
             const segs = destByPrinter(d.id);
-            const missing = destMissing(d) || d.problem || '';
-            const lineKey = d._removed ? '' : missing ? 'off' : segs.map(s => s.used === null ? '-' : s.used ? '1' : '0').join('');
+            // (a problem with this printer's channel: its stretch red only)
+            const mine = !destMissing(d) && chanProblem(d);
+            const missing = destMissing(d) || (mine ? '' : d.problem) || '';
+            segs.forEach(s => { s.bad = mine && s.id === window.PUSHRAKER_PRINTER; });
+            const lineKey = d._removed ? '' : missing ? 'off' : segs.map(s => s.bad ? 'x' : s.used === null ? '-' : s.used ? '1' : '0').join('');
             // (className was just set: the line's class again each time)
             b.classList.toggle('ds-line', !!lineKey);
             if (b.dataset.name !== name || b.dataset.line !== lineKey) {
                 b.dataset.name = name;
                 b.dataset.line = lineKey;
                 b.textContent = name;
-                const col = s => s.used === null ? '#5c6370' : s.used ? '#4caf50' : '#f2b705';
+                const col = s => s.bad ? '#e5484d' : s.used === null ? '#5c6370' : s.used ? '#4caf50' : '#f2b705';
                 const n = segs.length || 1;
                 b.style.setProperty('--ds-line', missing ? '#e5484d' : 'linear-gradient(to bottom, '
                     + segs.map((s, i) => `${col(s)} ${(i * 100 / n).toFixed(2)}% ${((i + 1) * 100 / n).toFixed(2)}%`).join(', ') + ')');
                 b.title = !lineKey ? '' : missing ? 'Not set up'
-                    : segs.map(s => (s.name ? s.name + ': ' : '') + (s.used === null ? 'loading' : s.used ? 'in use' : 'no notification goes here')).join('\n');
+                    : segs.map(s => (s.name ? s.name + ': ' : '') + (s.bad ? 'not set up' : s.used === null ? 'loading' : s.used ? 'in use' : 'no notification goes here')).join('\n');
             }
         });
         have.forEach(b => b.remove());

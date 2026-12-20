@@ -201,6 +201,10 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   saved.
 - Plugins (install, add, remove) and deleting an incoming webhook wait
   for Save & Apply.
+  (Exception, decided for beta 1: on a printer, right after the
+  no-warranty notice of a new install, a plugin for hardware found
+  there is offered, one box each, and installed at once when the user
+  says Install plugin: answering the box is the go-ahead.)
 - **Plugins are never downloaded unasked**, even official ones that match
   the printer's hardware: they're suggested above the buttons instead.
   Only the harness for the printer the user chose downloads by itself.

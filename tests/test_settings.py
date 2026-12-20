@@ -107,6 +107,69 @@ def run_partial_destination_tests():
     got = st.validate({}, off, ENV)
     check("a destination that's off: its missing channel isn't a problem "
           "(issue 26)", not D(got).get("problem"), D(got))
+    # A token typed in a save with another problem stays tied to the
+    # server it was typed for (code review, beta 2)
+    s1 = st.validate(dict(auth="token", secret="tk_abcdefghijklmnop",
+                          topic="bad topic!"), base, ENV)
+    s2 = st.validate(dict(server="https://evil.example.net", topic="u1"),
+                     s1, ENV)
+    check("a token typed with another problem: never sent to a server "
+          "set later", D(s1)["secret_for"] and not any(
+              v["secret"] for v in st.push_views(s2)), D(s2))
+    dests = [dict(x) for x in base["destinations"]]
+    mail = dict(id="em", type="email", enabled=True, name="Mail",
+                email_host="smtp.example.com",
+                email_username="me@example.com")
+    e2 = st.validate({"destinations": dests + [dict(
+        mail, email_password="pw123", email_from="bad")]}, base, ENV)
+    e3 = st.validate({"destinations": dests + [dict(
+        mail, email_host="smtp.evil.example", email_from="me@example.com",
+        email_to="me@example.com")]}, e2, ENV)
+    m2 = [x for x in e2["destinations"] if x["id"] == "em"][0]
+    m3 = [x for x in e3["destinations"] if x["id"] == "em"][0]
+    check("an email password typed with another problem: tied to its "
+          "server", m2["email_password_for"].startswith("smtp.example.com")
+          and not m3["email_password"], m3)
+    # A failed Telegram chat lookup: saved with its problem, not refused
+    find = st.telegram_find_chat
+
+    def no_chat(v):
+        if v["provider"] == "telegram":
+            raise st.ConfigError("Send the bot a message first")
+        return ""
+    st.telegram_find_chat = no_chat
+    try:
+        tg = st.validate({"destinations": [dict(x) for x in base[
+            "destinations"]] + [dict(id="tg", type="telegram",
+                                     enabled=True, name="TG",
+                                     secret="123456:abcdefghijklmnopqrstuvwxyzABCDEFGHI")]},
+            base, ENV)
+        st.dest_lookups(tg)
+        t = [x for x in tg["destinations"] if x["id"] == "tg"][0]
+        check("a failed Telegram chat lookup: kept, marked, not sent to",
+              t.get("problem_field") == "telegram_chat"
+              and all(v["provider"] != "telegram"
+                      for v in st.push_views(tg)), t)
+    finally:
+        st.telegram_find_chat = find
+    both = with_dest(dict(base, console="sometimes"), server="ftp://x")
+    m = st.mark_problems(json.loads(json.dumps(both)), ENV)
+    check("another setting refused too: the broken destination is still "
+          "marked (code review)", D(m).get("problem_field") == "server"
+          and not st.push_views(m), D(m))
+    check("...and with usable()'s fallback",
+          D(st.usable(json.loads(json.dumps(both)), ENV)[0]).get("problem"))
+    check("a backup isn't sent through a destination with a problem",
+          st.backup_targets(m)["push_dest"] == "", st.backup_targets(m))
+    hand = [dict(x) for x in base["destinations"]] + [dict(
+        id="em", type="email", enabled=True, name="Mail",
+        email_host="smtp.evil.example", email_port=587,
+        email_security="starttls", email_username="me@example.com",
+        email_password="pw123",
+        email_password_for="smtp.example.com|587|starttls|me@example.com")]
+    st._check_scopes(hand[-1])
+    check("an email server changed by hand drops its password, as a push "
+          "secret's", not hand[-1]["email_password"], hand[-1])
     stored = with_dest(base, server="ftp://x")
     marked = st.mark_problems(json.loads(json.dumps(stored)), ENV)
     check("stored settings: the problem is marked at load (not sent to)",

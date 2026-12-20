@@ -2583,7 +2583,9 @@ class PushNotifications:
                 await self._reload("file changed")
             else:
                 self.env = await self._env()
-                self.settings = self._own_camera(self._universal_in(self.store.load()))
+                # (each destination's problem marked: not sent to)
+                self.settings = cfgmod.mark_problems(self._own_camera(
+                    self._universal_in(self.store.load())), self.env)
         else:
             self.env = await self._env()
 
@@ -3666,13 +3668,26 @@ class PushNotifications:
         # not sent to until that's entered)
         restored = {str(x.get("id")) for x in data.get("destinations") or []
                     if isinstance(x, dict)} if dests is not None else set()
-        off += [str(x.get("name") or x.get("id"))
-                for x in (self.settings or {}).get("destinations") or []
-                if x.get("problem") and str(x.get("id")) in restored
-                and str(x.get("name") or x.get("id")) not in off]
         if off:
             notes.append("Restored switched off (enter its token, password "
                          "or webhook URL): " + ", ".join(off) + ".")
+        # Kept with a problem (not sent to until it's fixed): a token,
+        # password or webhook URL to enter (a backup never holds one), or
+        # any other problem, named as it is
+        probs = [x for x in (self.settings or {}).get("destinations") or []
+                 if x.get("problem") and str(x.get("id")) in restored
+                 and str(x.get("name") or x.get("id")) not in off]
+        need = [str(x.get("name") or x.get("id")) for x in probs
+                if x.get("problem_field") in cfgmod.SECRET_FIELDS]
+        bad = [f"{x.get('name') or x.get('id')} ({x['problem']})"
+               for x in probs
+               if x.get("problem_field") not in cfgmod.SECRET_FIELDS]
+        if need:
+            notes.append("Restored, not sent to until you enter its token, "
+                         "password or webhook URL: " + ", ".join(need) + ".")
+        if bad:
+            notes.append("Restored, not sent to until set up: "
+                         + "; ".join(bad) + ".")
         if all_off:
             notes.append("Notifications restored switched off: a setting "
                          "needs attention.")
@@ -3920,6 +3935,12 @@ class PushNotifications:
         try:
             s = cfgmod.validate(data, self.settings, self.env)
             await self.eventloop.run_in_thread(cfgmod.dest_lookups, s)
+            # Its tab's Send Test, on one not set up: what's wrong with it
+            # (it isn't sent to until that's fixed)
+            for d in s.get("destinations") or []:
+                if only and d.get("id") == only and d.get("problem"):
+                    raise cfgmod.ConfigError(
+                        str(d["problem"]), str(d.get("problem_field") or ""))
 
             async def quiet() -> Dict[str, Any]:
                 # (its own task: the flag goes no further than the test)
