@@ -67,6 +67,12 @@ class Printer:
     # figure: it changes with the macros and the calibrations chosen.
     # 0: not known.
     prep_minutes = 0
+    # Minutes each pre-print calibration chosen for the job adds to that
+    # (keyed as preprint_calibrations; one with a toolhead in
+    # preprint_codes counts once per toolhead it runs on), measured from
+    # the printer's console history (porting guide § Pre-print timings).
+    # The sum gets 10% more, rounded to the minute: an estimate ("~").
+    prep_steps: Dict[str, float] = {}
     # The printer's model as people know it ("Snapmaker U1"), for backups'
     # "from"; empty: the profile's name stands in
     model_name = ""
