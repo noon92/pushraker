@@ -9,8 +9,9 @@ Plugins add support for hardware (MMUs, dryers) or software
 - **Not detected:** it doesn't. You can install it anyway.
 - Nothing is installed unless you choose it.
 - The banner at the top says when a printer has hardware a plugin
-  supports, or an update is available; its link opens Plugins with the
-  button to use glowing.
+  supports and the plugin isn't installed, or (standalone) is installed
+  but not added to that printer, or an update is available; its link
+  opens Plugins with the button to use glowing.
 - A plugin is **installed** in Pushraker, and **added** to (or
   **removed** from) each printer it's for.
 - **Settings** beside an installed plugin: its printers (on a printer:

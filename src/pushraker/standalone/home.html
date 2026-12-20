@@ -812,7 +812,7 @@ function rsShow() {
     if (el('hm-rs')) el('hm-rs').hidden = !!(state && state.printers.length);
 }
 async function rsAdd(body) {
-    const d = await api('/api/printers', 'POST', body);
+    const d = await api('/api/apply', 'POST', body);
     const job = (d.result || d).job;
     for (let n = 0; ; n++) {
         if (n > 250) throw new Error('adding it took too long');   // about 3 minutes
@@ -857,17 +857,28 @@ if (el('hm-rs-go')) {
             code: (box.querySelector(`[data-code="${i}"]`) || {}).value || ''})).filter(x => x.on);
         if (!picked.length) return;
         el('hm-rs-go').disabled = true;
-        const made = [], lines = [];
+        const made = [], lines = [], todo = [];
+        // As Add printer: each one's macros asked first
         for (const {p, code} of picked) {
-            say(`Adding ${p.name}…`);
             if (p.connector === 'bambu' && !code.trim()) { lines.push(`⚠️ ${p.name}: not added (no access code)`); continue; }
-            try {
-                const m = await rsAdd(p.connector === 'bambu'
-                    ? {kind: 'bambu', name: p.name, address: p.address, serial: p.serial, access_code: code.trim(), harness: p.harness || ''}
-                    : {name: p.name, address: p.address, harness: p.harness || ''});
-                made.push(m);
-            } catch (e) { lines.push(`⚠️ ${p.name}: not added: ${e.message}`); }
+            todo.push(p.connector === 'bambu'
+                ? {kind: 'bambu', name: p.name, address: p.address, serial: p.serial, access_code: code.trim(), harness: p.harness || '', macros: false}
+                : {name: p.name, model: p.model || '', address: p.address, harness: p.harness || '',
+                    macros: await askMacros({name: p.name, model: p.model || ''})});
         }
+        let results = [];
+        if (todo.length) {
+            say(`Adding ${todo.map(q => q.name).join(', ')}…`);
+            try { results = await rsAdd({printers: todo}); }
+            catch (e) { lines.push(`⚠️ Not added: ${e.message}`); }
+        }
+        for (const r of results) {
+            if (r.ok) made.push(r);
+            else lines.push(`⚠️ ${r.name}: not added: ${r.error}`);
+            if (r.ok && r.macros.startsWith('failed')) lines.push(`⚠️ ${r.name}: macros not added: ${r.macros.slice(8)} (try again on its General tab)`);
+        }
+        // Then, as Add printer, the plugins for each one's hardware
+        await offerPlugins(made, say, (k, t) => lines.push('⚠️ ' + t.replace(/<[^>]*>/g, '')));
         el('hm-rs-go').disabled = false;
         if (!made.length) { say(lines.join(' ') || 'No printer added.'); return; }
         // The rest, on the first one's page: its restore window opens with
@@ -1764,6 +1775,30 @@ function askMacros(q) {
 function askPlugin(name, plugin) {
     return ask('Adding printer ' + name, `${esc(name)} has hardware the ${esc(plugin.name)} plugin supports. ${plugin.installed ? 'Add the plugin to this printer?' : 'Install the plugin?'} <a href="${PLUGINS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`, plugin.installed ? 'Add plugin' : 'Install plugin');
 }
+// Each printer just added: the plugins for its hardware, asked one by one
+// (Add printer, and Restore before the first printer)
+async function offerPlugins(results, say, rep) {
+    for (const r of results) {
+        for (const x of (r.ok && r.plugins) || []) {
+            if (!await askPlugin(r.name, x)) { say(x.installed ? `${x.name}: not added to ${r.name} (its Settings, any time)` : `${x.name}: not installed (Plugins tab, any time)`); continue; }
+            if (x.installed) {
+                try {
+                    const d = await api('/api/plugins', 'POST', {action: 'printers', id: x.id, install: [r.id]});
+                    if (d.error) throw new Error(d.error);
+                    say(`${x.name}: added to ${r.name}`);
+                } catch (e) { rep('err', `${esc(x.name)} plugin not added to ${esc(r.name)}: ${esc(e.message)}`); }
+                continue;
+            }
+            try {
+                say(`Downloading the ${x.name} plugin…`);
+                // Offered for this printer: on it from the start
+                const d = await api('/api/plugins', 'POST', {action: 'install', id: x.id, for: [r.name]});
+                if (d.error) throw new Error(d.error);
+                (d.lines || []).forEach(l => say(l));
+            } catch (e) { rep('err', `${esc(x.name)} plugin not installed: ${esc(e.message)}`); }
+        }
+    }
+}
 function ask(title, html, yesText) {
     return new Promise(resolve => {
         el('hm-mq-title').textContent = title;
@@ -1869,26 +1904,7 @@ async function apply(say, rep, lines) {
             });
             if (j.error) rep('err', '' + esc(j.error));
             // Hardware the new printers have: its plugin, if the user wants it
-            for (const r of (j.result || [])) {
-                for (const x of (r.ok && r.plugins) || []) {
-                    if (!await askPlugin(r.name, x)) { say(x.installed ? `${x.name}: not added to ${r.name} (its Settings, any time)` : `${x.name}: not installed (Plugins tab, any time)`); continue; }
-                    if (x.installed) {
-                        try {
-                            const d = await api('/api/plugins', 'POST', {action: 'printers', id: x.id, install: [r.id]});
-                            if (d.error) throw new Error(d.error);
-                            say(`${x.name}: added to ${r.name}`);
-                        } catch (e) { rep('err', `${esc(x.name)} plugin not added to ${esc(r.name)}: ${esc(e.message)}`); }
-                        continue;
-                    }
-                    try {
-                        say(`Downloading the ${x.name} plugin…`);
-                        // Offered for this printer: on it from the start
-                        const d = await api('/api/plugins', 'POST', {action: 'install', id: x.id, for: [r.name]});
-                        if (d.error) throw new Error(d.error);
-                        (d.lines || []).forEach(l => say(l));
-                    } catch (e) { rep('err', `${esc(x.name)} plugin not installed: ${esc(e.message)}`); }
-                }
-            }
+            await offerPlugins(j.result || [], say, rep);
         } catch (e) { say('!! ' + e.message); rep('err', '' + esc(e.message)); failed.push(...sent); }
     }
     // The ones that failed stay, with any added while this ran

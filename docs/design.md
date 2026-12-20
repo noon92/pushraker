@@ -245,7 +245,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   say plainly what goes with it (its settings, and its harness when no
   other printer uses it).
 - **Add macros / Remove macros** is on a printer's General tab wherever
-  the macros can be removed, on the printer and standalone. Where they're
+  the macros can be removed, on the printer and standalone (decided 20
+  Dec: not under Pushraker › Printer). Where they're
   part of the firmware (the U1's extended firmware) there's no section.
 - **No orphans** (decided 13 Dec): removing a printer also takes off
   what Pushraker added to it (macros, Mainsail link, HelixScreen plugin).
