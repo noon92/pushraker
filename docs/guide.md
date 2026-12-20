@@ -242,6 +242,9 @@ onto. The restore happens at once, after a 4-second countdown.
   new printer** adds it again at the backup's address (under "Name 2"
   when the name is taken), then restores onto it. For a Bambu Lab
   printer the dialog asks for its access code, which isn't in a backup.
+- Standalone, before any printer is added: **Pushraker › General ›
+  Restore…** adds the backup's printers at their addresses, then opens
+  the first printer's page with the restore window for the rest.
 - Incoming webhooks that aren't here are made again with new URLs: their
   keys aren't in a backup.
 - **Plugins and harnesses** are installed again at the backup's versions:
@@ -315,7 +318,8 @@ printer too.
 **Cancel**, by the bar, stops it.
 
 **Debug logging** (Pushraker › About): records everything the printer
-reports, for [adding support for your printer](adding-support.md).
+reports, for [adding support for your printer](adding-support.md). It
+turns on or off as soon as you tick or clear it, without Save & Apply.
 The log grows from 10 MB at most to the **Maximum log size** beside it
 (150 MB unless you change it; the free disk space is shown, and the log
 never takes more than half of it). Turn debug logging off when you're done.

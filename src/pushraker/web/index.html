@@ -141,7 +141,7 @@
     .px-row .btn { flex: 0 0 auto; }
     .px-act { flex: 0 0 auto; text-align: center; }
     .px-pair { flex: 0 0 auto; display: flex; gap: 6px; align-items: center; }
-    /* An installed plugin: green when it's installed on a printer, red
+    /* An installed plugin: green when it's added to a printer, red
        when on none */
     .px-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: var(--error); margin-right: 2px; }
     .px-dot.on { background: var(--success); }
@@ -410,6 +410,7 @@
     tr.nt-chg td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
     .nt-field .nt-hint a { color: var(--accent); }
     .pr-off-all a { color: var(--accent); margin-left: 8px; cursor: pointer; }
+    .pr-dest-bad a { margin-left: 0; }
     /* Destinations: one removed is struck out until saved */
     .tb-tab.ds-gone { text-decoration: line-through; opacity: .6; }
     .tb-tab.ds-add { color: var(--accent); }
@@ -1343,6 +1344,7 @@
 <div class="nt-public" id="nt-stored-error" style="display:none; margin: 0 0 12px"></div>
 <div class="pr-actions">
     <div class="pr-off-all" id="pr-off-all" style="display:none"><span id="pr-off-text">Notifications are disabled</span><a id="pr-enable" role="button" tabindex="0">Enable</a></div>
+    <div class="pr-off-all pr-dest-bad" id="pr-dest-bad" style="display:none"></div>
     <div class="pr-unsaved" id="pr-unsaved" style="display:none">Unsaved changes</div>
     <span class="pr-save-wrap">
         <button type="button" class="btn btn-save" id="pr-save">Save &amp; Apply</button>
@@ -2784,7 +2786,7 @@
                 // Green: on this printer (its hardware or software is
                 // seen); red: installed in Pushraker only
                 const dot = document.createElement('span');
-                const lit = on => { dot.className = 'px-dot' + (on ? ' on' : ''); dot.title = on ? 'Installed on this printer' : 'Not installed on this printer'; dot.setAttribute('aria-label', dot.title); };
+                const lit = on => { dot.className = 'px-dot' + (on ? ' on' : ''); dot.title = on ? 'Added to this printer' : 'Not added to this printer'; dot.setAttribute('aria-label', dot.title); };
                 dot.setAttribute('role', 'img');
                 // A plugin that has no way to say whether it's active here
                 // gets no dot
@@ -2885,8 +2887,8 @@
                     : st.by_hand ? 'HelixScreen detected\nPlugin put there by hand'
                     : here ? `HelixScreen detected\nPlugin ${behind ? 'update available' : 'installed'}`
                     : 'HelixScreen detected\nPlugin not installed')
-                : x.matchable && !x.needed ? (x.type === 'software' ? 'Not detected' : 'Hardware not detected') + '\nInstalled'
-                : 'Installed');
+                : x.matchable && !x.needed ? (x.type === 'software' ? 'Not detected' : 'Hardware not detected') + '\nAdded'
+                : 'Added');
             row.innerHTML = `<span>${esc((state && state.name) || 'This printer')}${!screen && x.version ? ` <small>(${esc(x.version)})</small>` : ''}</span><span class="px-st ${waiting ? '' : here ? (behind ? 'up' : 'ok') : ''}">${esc(what)}</span>`;
             const btns = document.createElement('span');
             btns.className = 'px-gear-btns';
@@ -5251,8 +5253,42 @@
     }
     // The open destination's missing field outlined (cleared when it's
     // typed in, or by the next check)
+    // A saved destination's problem (the server's): the field outlined
+    const PROBLEM_INPUT = { auth: 'nt-auth', username: 'nt-username', topic: 'nt-topic', telegram_chat: 'nt-tg-chat',
+        discord_mention: 'nt-dc-mention', discord_user: 'nt-dc-user', pushover_device: 'nt-po-device',
+        email_security: 'nt-email-security', email_port: 'nt-email-port', email_to: 'nt-email-to' };
+    function destProblemOutline(d) {
+        const f = d.problem_field || '';
+        if (f === 'system_channels') { chanBad(d.id, '*system'); return; }
+        if (f === 'topic' || f === 'email_to') { chanBad(d.id, window.PUSHRAKER_PRINTER ? (state.name || '') : ''); return; }
+        const id = f === 'secret' ? SECRET_BOX[d.type] : FIELD_INPUT[f] || PROBLEM_INPUT[f];
+        if (id) outlineInput(id);
+    }
+    // Above the buttons, on every tab: each saved destination that isn't
+    // sent to until it's fixed, with a link to its tab
+    function destBadRender() {
+        const box = el('pr-dest-bad');
+        if (!box) return;
+        const bad = dests.filter(d => !d._removed && d.problem);
+        box.style.display = bad.length ? '' : 'none';
+        box.replaceChildren(...bad.map(d => {
+            const line = document.createElement('div');
+            line.append(`Destination ${d.name || defaultDestName(d.type)} disabled, `);
+            const a = document.createElement('a');
+            a.role = 'button';
+            a.tabIndex = 0;
+            a.textContent = 'check configuration';
+            a.title = d.problem;
+            const go = () => { openDest(d.id); destProblemOutline(d); };
+            a.onclick = go;
+            a.onkeydown = e => { if (e.key === 'Enter') go(); };
+            line.append(a);
+            return line;
+        }));
+    }
     function destOutline(d) {
         document.querySelectorAll('#ds-form .nt-live-bad, #ds-type.nt-live-bad').forEach(n => n.classList.remove('nt-live-bad'));
+        if (d && !destMissing(d) && d.problem) { destProblemOutline(d); return; }
         if (!d || !destMissing(d) || !destBad) return;
         const input = el(destBad);
         if (!input) return;
@@ -5330,6 +5366,7 @@
         // refused save named for this destination shows now
         document.querySelectorAll('#ds-form .nt-live-bad').forEach(n => n.classList.remove('nt-live-bad'));
         if (d && destBadLater && destBadLater.dest === d.id) { const id = destBadLater.id; destBadLater = null; setTimeout(() => outlineInput(id), 0); }
+        if (d && d.problem) setTimeout(() => destProblemOutline(d), 0);
         el('ds-none').hidden = !!d;
         el('ds-form').hidden = !d;
         el('ds-heading').textContent = d ? (d.name || defaultDestName(d.type)) : 'Destinations';
@@ -5418,7 +5455,7 @@
             // red; else a stretch for each printer, by name from the top:
             // green, some notification of it sends here; amber, none does
             const segs = destByPrinter(d.id);
-            const missing = destMissing(d);
+            const missing = destMissing(d) || d.problem || '';
             const lineKey = d._removed ? '' : missing ? 'off' : segs.map(s => s.used === null ? '-' : s.used ? '1' : '0').join('');
             // (className was just set: the line's class again each time)
             b.classList.toggle('ds-line', !!lineKey);
@@ -5436,6 +5473,7 @@
         });
         have.forEach(b => b.remove());
         add.disabled = dests.length >= ((state.meta && state.meta.max_destinations) || 20);
+        destBadRender();
         navWhere();
     }
     function openDest(id) {
@@ -5846,10 +5884,9 @@
         storeDest();
         const live = dests.filter(d => !d._removed);
         if (enabled && !live.some(d => d.enabled)) fail(live.length ? 'No destinations enabled.' : 'No destinations set up: add one under Destinations.');
-        live.filter(d => d.enabled).forEach(d => {
-            const why = destMissing(d);
-            if (why && strict) { curId = d.id; loadDest(d); renderDestNav(); showTab('dest'); destOutline(d); fail(`${d.name}: ${why}`); }
-        });
+        // A destination not fully set up is saved as it is (not sent to
+        // until it's fixed: said above the buttons, its field outlined)
+        if (strict) live.filter(d => d.enabled).forEach(d => { if (d.id === curId) destOutline(d); });
         const rows = {};
         const kindOf = {};
         live.forEach(d => { kindOf[d.id] = destKind(d.type); });
@@ -5868,7 +5905,7 @@
         });
         // A destination a notification goes to needs each printer's topic
         // (ntfy) or recipients (email), and the System notifications' own
-        if (strict) { const cm = chanMissing(); if (cm) fail(cm); }
+        if (strict) chanMissing();      // (outlined; saved as it is)
         // Each notification's template: the whole of an edited one (what
         // equals the default is dropped on save), null for the default
         const templates = {};
@@ -6215,7 +6252,23 @@
     })();
     el('ab-debug-mb').addEventListener('input', () => markDirty());
     // The size is for debug logging: greyed while that is off
-    el('ab-debug').addEventListener('change', () => { const off = !el('ab-debug').checked; el('ab-debug-mb').disabled = off; el('ab-debug-mb').closest('.ab-mb').classList.toggle('off', off); });
+    // Debug logging turns on or off at once, without Save & Apply: its log
+    // can be gathered even while something keeps a save from going through
+    el('ab-debug').addEventListener('change', async () => {
+        const on = el('ab-debug').checked;
+        const mb = el('ab-debug-mb').value;     // (a size typed, not saved yet, stays)
+        el('ab-debug-mb').disabled = !on; el('ab-debug-mb').closest('.ab-mb').classList.toggle('off', !on);
+        try {
+            dbgShow(await api('/server/pushraker/logging', 'POST', { debug: on }));
+            el('ab-debug-mb').value = mb;
+            el('pr-status').textContent = `Debug logging ${on ? 'on' : 'off'}`;
+        } catch (e) {
+            el('ab-debug').checked = !on;
+            el('ab-debug-mb').disabled = on; el('ab-debug-mb').closest('.ab-mb').classList.toggle('off', on);
+            showError(`Debug logging: ${e.message}`);
+        }
+        markDirty();
+    });
     // Standalone: one notice for the whole install (its own, not each printer's)
     const agreeSa = body => fetch('/api/agree', body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' } : { credentials: 'same-origin' }).then(r => r.json());
     if (!window.PUSHRAKER_EMBED) agreeGate(() => window.PUSHRAKER_PRINTER ? agreeSa() : api('/server/pushraker/agree'), () => window.PUSHRAKER_PRINTER ? agreeSa(true) : api('/server/pushraker/agree', 'POST', {}));
@@ -6345,7 +6398,7 @@
         try { payload = collect(meDirty); } catch (e) { showError(e.message); return; }
         // Every printer's topics and recipients, before anything is sent
         // (this printer's page unchanged, another's or a destination's changed)
-        { const cm = chanMissing(); if (cm) { showError(cm); return; } }
+        chanMissing();      // (outlined; saved as it is, said after)
         // This printer, then every other one with changes (the same
         // destinations for all: they're shared)
         const jobs = meDirty ? [{ id: me, payload, queued }] : [];
@@ -7305,6 +7358,21 @@
             bkSay('⚠️ Can\'t open ' + f.name + ': ' + (e instanceof SyntaxError ? 'not a Pushraker backup or notification file' : e.message));
             return;
         }
+        await bkOpen(f, data);
+    };
+    // Standalone, Restore before any printer was added: the home page
+    // added the backup's printers and opened the first one's page here,
+    // the backup kept for this restore window (matched to them by name)
+    if (window.PUSHRAKER_PRINTER) {
+        let held = null;
+        try { held = JSON.parse(sessionStorage.getItem('pushraker-restore') || 'null'); } catch (e) { held = null; }
+        if (held && held.data && held.printer === window.PUSHRAKER_PRINTER) {
+            try { sessionStorage.removeItem('pushraker-restore'); } catch (e) { /* private */ }
+            const go = () => { if (state) bkOpen({ name: held.name || 'backup.json' }, held.data); else setTimeout(go, 300); };
+            setTimeout(go, 300);
+        }
+    }
+    async function bkOpen(f, data) {
         if (data && typeof data === 'object' && 'pushraker_notification' in data) {
             await nxOpen(f, data);
             return;
@@ -7399,7 +7467,7 @@
         bkMapShow();
         el('bk-modal').classList.add('open');
         el('bk-no').focus();
-    };
+    }
     // Restore works after the countdown, with something chosen; a printer
     // not restored has its parts greyed out; another model gets a warning
     let bkLeft = 0, bkTimer = null, bkBusy = false;

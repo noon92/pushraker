@@ -3662,6 +3662,14 @@ class PushNotifications:
                     except (OSError, cfgmod.SecretsNotRestored) as e:
                         notes.append("Incoming webhooks not restored: "
                                      f"{e}")
+        # (one restored without what it needs is saved with its problem:
+        # not sent to until that's entered)
+        restored = {str(x.get("id")) for x in data.get("destinations") or []
+                    if isinstance(x, dict)} if dests is not None else set()
+        off += [str(x.get("name") or x.get("id"))
+                for x in (self.settings or {}).get("destinations") or []
+                if x.get("problem") and str(x.get("id")) in restored
+                and str(x.get("name") or x.get("id")) not in off]
         if off:
             notes.append("Restored switched off (enter its token, password "
                          "or webhook URL): " + ", ".join(off) + ".")
@@ -13136,6 +13144,23 @@ def load_component(config: ConfigHelper) -> Any:
         raise
 
 
+def _live_key(cls: Any) -> Any:
+    """The connector's MoonrakerClient, its api_key read from Moonraker's
+    authorization component at each request (`_key_from`)."""
+    class LiveKeyClient(cls):     # type: ignore[misc, valid-type]
+        _key_from: Any = None
+
+        @property
+        def api_key(self) -> str:
+            auth = self._key_from
+            return str(getattr(auth, "api_key", "") or "") if auth else ""
+
+        @api_key.setter
+        def api_key(self, value: str) -> None:
+            pass        # (set by the connector's __init__; read live)
+    return LiveKeyClient
+
+
 def _load(config: ConfigHelper, server: Any, app_args: Dict[str, Any],
           data_path: str, guard: Any) -> Any:
     """load_component, once this start is counted."""
@@ -13162,10 +13187,13 @@ def _load(config: ConfigHelper, server: Any, app_args: Dict[str, Any],
     address = str(info.get("address") or "")
     if address in ("", "0.0.0.0", "::", "all"):
         address = "127.0.0.1"
-    # Moonraker's API key, for a Moonraker that doesn't trust 127.0.0.1
+    # Moonraker's API key, for a Moonraker that doesn't trust 127.0.0.1:
+    # read at each request, not now. Moonraker loads its real key after
+    # loading Pushraker (on some printers, e.g. the FLSUN T1), so a key
+    # copied now is a stand-in that's thrown away ("Invalid API Key")
     auth = server.lookup_component("authorization", None)
-    key = str(getattr(auth, "api_key", "") or "") if auth else ""
-    client = mr.MoonrakerClient(
-        f"http://{discover.netloc(address)}:{info.get('port') or 7125}", key)
+    client = _live_key(mr.MoonrakerClient)(
+        f"http://{discover.netloc(address)}:{info.get('port') or 7125}", "")
+    client._key_from = auth
     shim = mr.Shim("printer", client, data_path, {}, host=server)
     return PushNotifications(_HostedConfig(config, shim))

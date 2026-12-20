@@ -11,16 +11,20 @@ Plugins add support for hardware (MMUs, dryers) or software
 - The banner at the top says when a printer has hardware a plugin
   supports, or an update is available; its link opens Plugins with the
   button to use glowing.
+- A plugin is **installed** in Pushraker, and **added** to (or
+  **removed** from) each printer it's for.
 - **Settings** beside an installed plugin: its printers (on a printer:
-  that printer), each with **Install**, or **Uninstall** (and **Update**
-  when that printer's copy is older); it takes effect at Save & Apply.
-  A plugin Pushraker offered for hardware it found (when you added a
-  printer, or on a printer's first visit after you agree to the notice)
-  is on that printer from the start. The button
-  glows after the plugin is installed: a new plugin is on no printer
-  until you install it on one there. **Remove** is in there too. A
-  printer where the plugin's hardware (or HelixScreen) isn't detected says
-  so, and can't be installed on.
+  that printer), each with **Add** or **Remove** (HelixScreen: **Install**
+  or **Uninstall** on the printer's screen, and **Update** when that copy
+  is older); it takes effect at Save & Apply. A plugin Pushraker offered
+  for hardware it found (when you added a printer, or on a printer's
+  first visit after you agree to the notice) is on that printer from the
+  start; an installed one is offered too when you add a printer that has
+  its hardware. The button glows after the plugin is installed: a new
+  plugin is on no printer until you add it to one there. **Remove** (the
+  plugin from Pushraker) is in there too. A printer where the plugin's
+  hardware (or HelixScreen) isn't detected says so, and the plugin can't
+  be added to that printer.
 - Plugins and harnesses can't be installed, updated or removed while a
   printer that uses them is printing.
 
