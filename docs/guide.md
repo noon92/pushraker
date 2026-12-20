@@ -243,8 +243,9 @@ onto. The restore happens at once, after a 4-second countdown.
   when the name is taken), then restores onto it. For a Bambu Lab
   printer the dialog asks for its access code, which isn't in a backup.
 - Standalone, before any printer is added: **Pushraker › General ›
-  Restore…** adds the backup's printers at their addresses, then opens
-  the first printer's page with the restore window for the rest.
+  Restore…** opens the same window, each printer set to **Create new
+  printer**. Restore adds them at their addresses and restores the rest;
+  the console shows each step.
 - Incoming webhooks that aren't here are made again with new URLs: their
   keys aren't in a backup.
 - **Plugins and harnesses** are installed again at the backup's versions:
@@ -254,6 +255,9 @@ onto. The restore happens at once, after a 4-second countdown.
   printer's screen again from its Settings.
 - **Tailscale:** the site number and printers are restored; **Advertise
   the routes** is asked, since it changes what this computer advertises.
+  Where Pushraker can't reach this computer's Tailscale (Docker, say) it
+  is greyed out: route advertising is unavailable there
+  ([Tailscale](tailscale.md)).
 - **Address and port** is ticked only when the backup's address is this
   install's.
 - **Restore / Import…** also takes a single
