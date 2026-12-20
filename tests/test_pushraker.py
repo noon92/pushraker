@@ -777,6 +777,19 @@ async def test_hardware_found():
         await asyncio.sleep(0.2)
         check("...gone and back with its plugin on: nothing to say",
               not log, log)
+        # Two found together: one notification naming both
+        found[:] = [{"id": "bmcu", "name": "BMCU-Klipper",
+                     "installed": False},
+                    {"id": "afc", "name": "AFC", "installed": False}]
+        reg.suggestions = lambda objs, on=True: [] if "bmcu" not in objs \
+            else found
+        await c._hardware_check(["toolhead"])
+        await c._hardware_check(["toolhead", "bmcu"])
+        await asyncio.sleep(0.3)
+        got = [e["body"] for e in log if e["ok"]]
+        check("two found together: one notification, both named",
+              len(got) == 1 and "BMCU-Klipper and AFC plugins support"
+              in got[0], got)
     finally:
         reg.suggestions = real
         reg.install_dir = was_dir
@@ -2694,6 +2707,16 @@ async def test_prep_time():
         JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))
     await asyncio.sleep(0.2)
     c._status["print_task_config"] = {}
+    # A printer that can't tell which calibrations a job chose (the
+    # Bambu Lab A1): the ETA allows for its usual start, but no claim
+    # about the first layer
+    was_printer = c.printer
+    c.printer = _ext("bambu_a1").BambuA1([])
+    check("A1: no first-layer ETA (its calibrations aren't known), "
+          "though its usual start is", not c._prep_known()
+          and not c._prep_known(sample=True)
+          and c._prep_allowance() == 6 * 60., c._prep_allowance())
+    c.printer = was_printer
     # A printer whose preparation time isn't known: as before
     await start_preparing(pn.printers.Printer([]))
     body = log[-1]["body"] if log else ""
@@ -9847,6 +9870,7 @@ async def run_component_tests():
     for t in (test_order_and_priority, test_failing_destination_holds_nothing,
               test_expiry_and_independence,
               test_rate_limit, test_reconnected, test_pushraker_update,
+              test_hardware_found,
               test_history,
               test_send_errors,
               test_hh_changes,

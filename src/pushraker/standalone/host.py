@@ -1554,8 +1554,13 @@ class Host:
         if r.get("found") and not r.get("login") and r.get("url"):
             # Onboarding asks before the printer is added: whether its
             # screen has HelixScreen (the plugins: probe's "plugins")
+            # (only when no Pushraker's settings are there yet: the
+            # printer's own Pushraker, another install's, or by hand)
             r["helixscreen"] = await scan.has_folder(
-                self.session, r["url"], "config/helixscreen", headers)
+                self.session, r["url"], "config/helixscreen", headers) \
+                and not await scan.has_folder(
+                    self.session, r["url"],
+                    "config/helixscreen/plugins/pushraker", headers)
         return web.json_response(r)
 
     async def h_scan(self, request: web.Request) -> web.Response:
@@ -1806,6 +1811,14 @@ class Host:
             except Exception as e:
                 item["errors"].append(f"{name}: {e}")
                 say(f"!! {name}: {e}")
+        if b.get("plugins") and not p.component._busy():
+            # The plugins it has now, at once (no Klipper restart)
+            try:
+                await p.component._repick()
+            except Exception as e:
+                log.info("[pushraker] %s: plugins: %s", p.display_name(), e)
+        elif b.get("plugins"):
+            say("The plugins take effect when the print is over")
         if b.get("helixscreen"):
             try:
                 await p.component._ep_screen(Request("POST",
@@ -2063,6 +2076,10 @@ class Host:
                     each.append({"id": p.id, "name": p.display_name(),
                                  "fits": bool(sc.get("helixscreen")),
                                  "on": bool(sc.get("added")),
+                                 # Pushraker's settings there, not this
+                                 # install's (its own, another's, by hand)
+                                 "taken": bool(sc.get("other")
+                                               or sc.get("by_hand")),
                                  # What's on its screen ("": unknown),
                                  # and whether that's older than the
                                  # plugin here

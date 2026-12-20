@@ -57,6 +57,7 @@ import html
 import http
 import inspect
 import functools
+import math
 import hashlib
 import contextvars
 import json
@@ -4759,7 +4760,7 @@ class PushNotifications:
         steps = getattr(self.printer, "prep_steps", None) or {}
         extra = sum(float(steps.get(f) or 0) for f, _ in
                     self._prep_chosen(sample))
-        return round(base + extra * 1.1) * 60.
+        return math.floor(base + extra * 1.1 + .5) * 60.
 
     def _prep_chosen(self, sample: bool = False) -> List[Any]:
         """The job's chosen pre-print calibrations, (flag, toolhead)."""
@@ -4774,9 +4775,9 @@ class PushNotifications:
         own time known, and every calibration chosen timed (one not
         timed: no estimate, job.time.first_layer empty)."""
         steps = getattr(self.printer, "prep_steps", None) or {}
-        # (a printer whose start macro decides what runs: not known in
-        # advance, the Creality Hi's)
-        if getattr(self.printer, "generic_preprint", False) and not sample:
+        # (a printer that can't tell which calibrations a job chose: not
+        # known in advance, the Creality Hi's start macro, the A1's)
+        if not self.printer.preprint_calibrations:
             return False
         return bool(self.printer.prep_minutes) and all(
             steps.get(f) for f, _ in self._prep_chosen(sample))
@@ -9529,10 +9530,6 @@ class PushNotifications:
             objs = await kapis.get_object_list(default=[])
         except Exception:
             objs = []
-        try:
-            await self._hardware_check(objs)
-        except Exception as e:
-            logging.info("[pushraker] new hardware check: %s", e)
         # The harness and plugins this printer needs (downloaded once, at
         # this version: pushraker.extensions), then which printer it is
         # On a printer install, until its printer is chosen (Pushraker ›
@@ -9589,6 +9586,9 @@ class PushNotifications:
         except Exception:
             self._klipper_version = None
         self._spawn(self._discover_cameras())
+        # New supported hardware: after the plugins are sorted out (ensure),
+        # in the background (a send never holds up the start)
+        self._spawn(self._hardware_check(list(objs)))
         if first_ready:
             logging.info("[pushraker] printer: %s (drivers: %s, "
                          "extruders: %d)", self.printer.name,
@@ -11075,10 +11075,18 @@ class PushNotifications:
         if not objs:
             return          # (not read: nothing said about its hardware)
         reg = extensions.REGISTRY
-        found = reg.suggestions(list(objs), self._on_printer)
-        new = set(await self.eventloop.run_in_thread(
-            reg.hardware_new, str(getattr(self, "printer_key", "printer")),
-            [x["id"] for x in found]))
+        key = str(getattr(self, "printer_key", "printer"))
+
+        def look() -> Any:
+            # (checksums: off the event loop)
+            found = reg.suggestions(list(objs), self._on_printer)
+            return found, reg.hardware_new(key, [x["id"] for x in found])
+        try:
+            found, new_ids = await self.eventloop.run_in_thread(look)
+        except Exception as e:
+            logging.info("[pushraker] new hardware check: %s", e)
+            return
+        new = set(new_ids)
         off = set(self._plugins_off())
         todo = [x for x in found
                 if x["id"] in new and (not x["installed"] or x["id"] in off)]
