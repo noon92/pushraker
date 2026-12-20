@@ -150,6 +150,20 @@ def run_partial_destination_tests():
               t.get("problem_field") == "telegram_chat"
               and all(v["provider"] != "telegram"
                       for v in st.push_views(tg)), t)
+        check("...the failed lookup kept for after a restart, marked again "
+              "at load", t.get("lookup_failed") and st.mark_problems(
+                  {**json.loads(json.dumps(tg)), "destinations": [
+                      {k: v for k, v in x.items()
+                       if k not in ("problem", "problem_field")}
+                      for x in tg["destinations"]]}, ENV)["destinations"][-1]
+              .get("problem_field") == "telegram_chat", t)
+        st.telegram_find_chat = lambda v: v.update(telegram_chat="42") \
+            or "found" if v["provider"] == "telegram" else ""
+        st.dest_lookups(tg)
+        t = [x for x in tg["destinations"] if x["id"] == "tg"][0]
+        check("...looked up again and found: unmarked, its chat kept",
+              not t.get("lookup_failed") and not t.get("problem")
+              and t["telegram_chat"] == "42", t)
     finally:
         st.telegram_find_chat = find
     both = with_dest(dict(base, console="sometimes"), server="ftp://x")
