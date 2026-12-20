@@ -167,6 +167,10 @@
     /* Plugins / Harnesses: subheadings under the page's heading */
     .nt-section.px-sub { font-size: 14px; margin-top: 22px; }
     .px-gear-rm { margin-top: 14px; font-size: 13px; }
+    .px-link { grid-column: 1 / -1; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .px-link a { cursor: pointer; }
+    .px-link label { display: flex; flex-direction: column; gap: 4px; color: var(--text); }
+    .px-link input { font-size: 13px; }
     /* Third-party: the address, Add and Upload on one line, phones too */
     .px-add-row { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; }
     .px-add-row .nt-input { flex: 1 1 auto; min-width: 0; width: auto; }
@@ -1703,6 +1707,36 @@ window.Onboard = {
         }
     }
 };
+// A plugin's Settings, under each printer it's added to: its web page
+// there (button 3's Automatic). "Web UI: <link> (default) · Edit"; Edit
+// makes it a box (Back to default). link: {default, typed} from the
+// server; was: a change waiting for Save & Apply (undefined: none).
+// value(): the link wanted ("" the default), or undefined: unchanged.
+window.PluginLink = function (link, was) {
+    const E = Onboard.esc;
+    const row = document.createElement('div');
+    row.className = 'px-link';
+    let typed = was !== undefined ? was : (link.typed || ''), editing = false, input = null;
+    const draw = () => {
+        if (editing) {
+            row.innerHTML = `<label>Web UI link<input type="text" spellcheck="false" autocomplete="off"></label>`
+                + `<span>Default: ${E(link.default || 'none found')}. <a role="button" tabindex="0">Back to default</a></span>`;
+            input = row.querySelector('input');
+            input.value = typed || link.default || '';
+            input.oninput = () => { typed = input.value.trim() === (link.default || '') ? '' : input.value.trim(); };
+            row.querySelector('a').onclick = () => { typed = ''; input.value = link.default || ''; };
+            input.focus();
+            return;
+        }
+        row.innerHTML = `Web UI: ${E(typed || link.default || 'none found')} (${typed ? 'yours' : 'default'}) · <a role="button" tabindex="0">Edit</a>`
+            + (typed ? ' · <a role="button" tabindex="0">Default</a>' : '');
+        const a = row.querySelectorAll('a');
+        a[0].onclick = () => { editing = true; draw(); };
+        if (a[1]) a[1].onclick = () => { typed = ''; draw(); };
+    };
+    draw();
+    return { el: row, value: () => typed === (link.typed || '') ? undefined : typed };
+};
 </script>
 <!--/onboard-->
 <script>
@@ -1886,7 +1920,7 @@ window.Onboard = {
                 }
                 else if (q.kind === 'plugin') {
                     // Refused (a print is running) before anything is said to download
-                    if (!['remove', 'auto'].includes(q.action)) {
+                    if (!['remove', 'auto', 'link'].includes(q.action)) {
                         const rd = await call('/server/pushraker/extensions', { action: 'ready' });
                         if (rd && rd.error) throw new Error(rd.error);
                     }
@@ -1895,7 +1929,8 @@ window.Onboard = {
                     const body = q.action === 'repo' ? { action: 'repo', url: q.id }
                         : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data }
                         : q.action === 'version' ? { action: 'version', id: q.id, version: q.version }
-                        : q.action === 'auto' ? { action: 'auto', id: q.id, on: !!q.on } : { action: q.action, id: q.id };
+                        : q.action === 'auto' ? { action: 'auto', id: q.id, on: !!q.on }
+                        : q.action === 'link' ? { action: 'link', id: q.id, url: q.url || '' } : { action: q.action, id: q.id };
                     if (q.action === 'version') say(`Installing ${q.name} ${q.version}…`);
                     if (q.action === 'release') say(`${q.name}: back to the newest…`);
                     let d = await call('/server/pushraker/extensions', body);
@@ -2813,6 +2848,8 @@ window.Onboard = {
             const wVer = queued.find(q => q.kind === 'plugin' && q.id === x.id && ['version', 'release', 'revert'].includes(q.action));
             if (wVer) tag('Version changed when you save');
             if (wUp) tag('Updated when you save');
+            // Settings changed (update check, Web UI link), as standalone's
+            if (queued.some(q => q.kind === 'plugin' && q.id === x.id && ['auto', 'link'].includes(q.action))) tag('Changed when you save');
             if (x.replaces) { const r = document.createElement('span'); r.className = 'px-hx-models'; r.textContent = `In place of Pushraker's ${x.replaces}`; info.append(r); }
             // Its hardware isn't seen on this printer: said, never blocked
             // (it may be on its way, or not show itself to Klipper)
@@ -2988,6 +3025,10 @@ window.Onboard = {
         const box = document.createElement('div');
         const list = document.createElement('div');
         list.className = 'px-gear-list';
+        // Its web page on this printer (Web UI), when it has one
+        const ql = queued.find(q => q.kind === 'plugin' && q.id === x.id && q.action === 'link');
+        const lk = !screen && pxLast && pxLast.links && pxLast.links[x.id]
+            ? PluginLink(pxLast.links[x.id], ql ? ql.url : undefined) : null;
         const draw = () => {
             list.textContent = '';
             const row = document.createElement('div');
@@ -3015,6 +3056,7 @@ window.Onboard = {
             }
             row.append(btns);
             list.append(row);
+            if (lk) list.append(lk.el);
             if (screen && st && st.other && !st.by_hand) {
                 const n = document.createElement('small');
                 n.textContent = `HelixScreen is connected to ${st.other_is_printers ? 'the Pushraker installed on the printer' : 'a standalone Pushraker'}. Install connects it to this one instead.`;
@@ -3068,6 +3110,9 @@ window.Onboard = {
         const now = auto.querySelector('input').checked;
         const saved = !(pxLast && pxLast.auto && pxLast.auto[x.id] === false);
         if (!x.third_party && autoAll && now !== saved) queue({ kind: 'plugin', action: 'auto', id: x.id, name: x.name, on: now });
+        if (ql) unqueue(ql);
+        const url = lk ? lk.value() : undefined;
+        if (url !== undefined) queue({ kind: 'plugin', action: 'link', id: x.id, name: x.name, url });
         pxRender(pxLast);
     }
     // Someone else's version in place of ours: back to Pushraker's release
