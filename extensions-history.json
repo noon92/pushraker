@@ -1002,6 +1002,33 @@
    "type": "hardware",
    "url": "https://github.com/jarczakpawel/BMCU-Klipper",
    "version": "1.2.4"
+  },
+  {
+   "commit": "37d3108aa498f3c51878734c03aec20944f0a741",
+   "connector": "moonraker",
+   "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
+   "files": {
+    "__init__.py": "f5f058907062bc9b6da629e746122c7f343997b8489a7efe6a1e03a641f018e2",
+    "harness.json": "fbae5c8db1ce84eba4a04614afb24ff22e36dd1a5b020fec0770c931d5c389b8"
+   },
+   "id": "flsun_t1",
+   "kind": "harness",
+   "made_for": "0.5.0b1",
+   "maker": "FLSUN",
+   "match": {
+    "objects_any": [
+     "t1_power_loss",
+     "t1_box_light",
+     "deltakit_box_light"
+    ]
+   },
+   "models": [
+    "FLSUN T1"
+   ],
+   "name": "FLSUN T1",
+   "rows": [],
+   "size": 3067,
+   "version": "1.0.1"
   }
  ]
 }
