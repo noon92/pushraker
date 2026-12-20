@@ -17,7 +17,10 @@ steps below, then send us a diagnostics file.
    (about 1 metre) into one toolhead or slot, and the rest of the spool
    into a second. Make sure the printer recognises them as the same
    filament.
-5. Print an object of at least 8 layers. Enable bed levelling.
+5. Print an object of at least 8 layers. Enable every pre-print
+   calibration your printer offers (bed levelling, flow calibration,
+   input shaping, vibration compensation…): Pushraker learns how long
+   each takes.
    - More than one toolhead, or an MMU or AMS: the object should have at
      least 2 colours. Make the short length from step 4 its main
      filament.

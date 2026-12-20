@@ -2591,8 +2591,9 @@ async def test_prep_time():
             JobEvent.STARTED, {}, STATE["print_stats"])
         await asyncio.sleep(0.3)
 
-    for profile, minutes in ((_ext("snapmaker_u1").SnapmakerU1([]), 5),
-                             (_ext("creality").Creality([]), 8)):
+    # prep_minutes (U1 5.5, Hi 8), 10% more, rounded to the minute
+    for profile, minutes in ((_ext("snapmaker_u1").SnapmakerU1([]), 6),
+                             (_ext("creality").Creality([]), 9)):
         await start_preparing(profile)
         body = log[-1]["body"] if log else ""
         tilde, ahead = eta_minutes(body)
@@ -2618,6 +2619,21 @@ async def test_prep_time():
         await server.handlers["job_state:state_changed"](
             JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))
         await asyncio.sleep(0.2)
+    # The U1 with bed levelling and flow calibration on two toolheads
+    # chosen: 5.5 + 6.5 + 2 x 4.4 = 20.8 minutes, 10% more: 23
+    c._status["print_task_config"] = {
+        "auto_bed_leveling": True, "flow_calibrate": True,
+        "flow_calib_extruders": [True, True, True, True],
+        "extruders_used": [False, False, True, True]}
+    await start_preparing(_ext("snapmaker_u1").SnapmakerU1([]))
+    check("U1: each chosen calibration's minutes added (bed levelling, "
+          "flow calibration once per toolhead used)",
+          float(c._job_live()["time"]["prep"]) == 23 * 60.,
+          c._job_live()["time"]["prep"])
+    await server.handlers["job_state:state_changed"](
+        JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))
+    await asyncio.sleep(0.2)
+    c._status["print_task_config"] = {}
     # A printer whose preparation time isn't known: as before
     await start_preparing(pn.printers.Printer([]))
     body = log[-1]["body"] if log else ""

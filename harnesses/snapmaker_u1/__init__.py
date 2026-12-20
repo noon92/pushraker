@@ -29,7 +29,13 @@ class SnapmakerU1(Printer):
     # also serves this page at /notifications/); confirmed by noon on her
     # U1 (http://snapmaker-u1/), 2026-11-21
     web_page = "http://{host}/"
-    prep_minutes = 5
+    # Measured on a U1 (18 Dec 2026, console history): job start to the
+    # purge line 5 min 10 s to 5 min 34 s with nothing chosen (homing,
+    # bed detection, Z offset, heating); bed levelling 6 min 26 s and
+    # 6 min 27 s (BED_PREHEATING to IDLE); flow calibration 4 min 20 s
+    # and 4 min 28 s per toolhead it runs on
+    prep_minutes = 5.5
+    prep_steps = {"auto_bed_leveling": 6.5, "flow_calibrate": 4.4}
     error_index_url = ("https://wiki.snapmaker.com/en/snapmaker_u1/"
                        "troubleshooting/u1_error_codes")
     web_page_name = "Web UI"
