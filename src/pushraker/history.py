@@ -157,7 +157,8 @@ def set_keep_all(n: Any, mb: Any = None, clamp: bool = False) -> int:
 # The system notifications (Pushraker's errors and its updates): no
 # printer's, though one sends and keeps them (settings.UNIVERSAL_ROWS)
 # (pushraker_login: a test build's, kept apart in histories that have it)
-SYSTEM_ROWS = ("pushraker_error", "pushraker_update", "pushraker_login")
+SYSTEM_ROWS = ("pushraker_error", "pushraker_update", "pushraker_login",
+               "pushraker_hardware")
 
 
 def is_system(entry: Dict[str, Any]) -> bool:

@@ -47,6 +47,7 @@ Which notifications a printer can send, and which template values have data on i
 | Connection lost / restored (`reconnected`) | ✅ | ✅ | ✅ |
 | Pushraker errors (`pushraker_error`) | ✅ | ✅ | ✅ |
 | Pushraker updates (`pushraker_update`) | ✅ | ✅ | ✅ |
+| New supported hardware detected (`pushraker_hardware`) | ✅ | ✅ | ✅ |
 | Incoming (external) notifications (`macro`) | ✅ | ✅ | ✅ |
 
 ## Values
@@ -168,6 +169,7 @@ Which notifications a printer can send, and which template values have data on i
 | `job.state` | ✅ | ✅ | ✅ |
 | `job.time.elapsed` | ✅ | ✅ | ✅ |
 | `job.time.eta` | ✅ | ✅ | ✅ |
+| `job.time.first_layer` | ✅ | ✅ | ❌ |
 | `job.time.prep` | ✅ | ✅ | ❌ |
 | `job.time.remaining.blend` | ✅ | ✅ | ✅ |
 | `job.time.remaining.default` | ✅ | ✅ | ✅ |
