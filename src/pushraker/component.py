@@ -5927,6 +5927,13 @@ class PushNotifications:
                         raise RuntimeError(f"{ext_id} is Pushraker's own")
                     await low(reg.remove, ext_id)
                     log.append(f"{ext_id}: back to Pushraker's release")
+                elif action == "auto":
+                    # Settings › Automatically check for updates (this
+                    # plugin's own), as standalone's
+                    await low(reg.set_auto, ext_id, bool(args.get("on")))
+                    log.append(str((reg.manifest(ext_id) or {}).get("name")
+                                   or ext_id) + ": automatic update check "
+                               + ("on" if args.get("on") else "off"))
                 else:
                     raise RuntimeError("Unknown action")
             except extensions.Replaces as e:
@@ -5948,12 +5955,21 @@ class PushNotifications:
                                                "generic")},
                 "known": bool(objs),
                 "extensions": reg.overview(objs, self._on_printer),
-                # Plugin updates: what's newer, and when that was read
+                # Plugin updates: what's newer, and when that was read;
+                # each one's own automatic check, and the one for all
                 "updates": reg.updates(), "checked": reg.checked(),
+                "auto": {x["id"]: reg.auto(x["id"])
+                         for x in reg.overview(objs, self._on_printer)},
+                "auto_global": bool(getattr(selfupdate, "auto", True)),
                 # Every official harness (no connector): here or not, its
                 # version (updated from the page, never installed there)
                 "harness_list": sorted(
-                    ({"id": i, "name": m.get("name") or i,
+                    ({"id": i,
+                      # Someone else's version: its own name and version,
+                      # and ours, which it replaces (as standalone's)
+                      "name": (reg.manifest(i) or m).get("name") or i,
+                      "replaces": str(m.get("name") or i)
+                      if reg.custom(i) else "",
                       "installed": True,
                       "models": [x for x in m.get("models") or []
                                  if x not in (m.get("experimental") or [])],
@@ -5962,7 +5978,8 @@ class PushNotifications:
                       # The connector it runs on, as the page names it
                       "connector": extensions.CONNECTOR_LABELS.get(
                           str(m.get("connector") or ""), ""),
-                      "version": str(m.get("version") or "")}
+                      "version": str((reg.manifest(i) or m).get("version")
+                                     or "")}
                      for i, m in reg.catalog.items()
                      if m.get("kind") == "harness" and reg.updatable(m)
                      and reg.installed(i)),
