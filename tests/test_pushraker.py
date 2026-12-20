@@ -6328,7 +6328,7 @@ async def test_chamber():
               "⚠️ U1 chamber not heating",
               "⚠️ U1 chamber heater fault",
               "⚠️ U1 timed out waiting for chamber temperature, printing anyway"]
-          and bodies[1] == "Benchy\nNo rise in 0 min.\nPrinter still waiting "
+          and bodies[1] == "Benchy\nNo rise in 0m.\nPrinter still waiting "
           "for 45 °C (currently 34 °C)…", out(log))
     check("...with these texts",
           len(bodies) == 4
