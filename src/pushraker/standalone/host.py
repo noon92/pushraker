@@ -835,6 +835,7 @@ class Host:
         r.add_get("/api/printers", self.h_printers)
         r.add_get("/api/agree", self.h_agree)
         r.add_post("/api/agree", self.h_agree)
+        r.add_post("/api/destinations/reset", self.h_destinations_reset)
         r.add_post("/api/printers", self.h_add)
         r.add_delete("/api/printers/{pid}", self.h_remove)
         r.add_post("/api/printers/{pid}/removal", self.h_removal)
@@ -1316,6 +1317,24 @@ class Host:
                  "off": not d["enabled"] and cfgmod.dest_ready({}, d)}
                 for d in cfgmod.DestinationStore(self.data_dir).load()],
             "version": __version__})
+
+    async def h_destinations_reset(self, request: web.Request
+                                   ) -> web.Response:
+        """Reset › Destinations: every destination gone, their tokens and
+        passwords with them, as on a new install; a printer with nothing
+        left to send to has its notifications off. Works with no printer
+        (Reset everything removes them first)."""
+        try:
+            for p in list(self.printers.values()):
+                s = p.component.settings or {}
+                if s.get("destinations") or s.get("enabled"):
+                    await p.component._save(dict(s, destinations=[],
+                                                 enabled=False))
+            cfgmod.DestinationStore(self.data_dir).save([])
+        except Exception as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=500)
+        return web.json_response({"reset": True})
 
     # -- long steps, followed by the page --
 
