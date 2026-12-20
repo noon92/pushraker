@@ -1817,7 +1817,7 @@
                 }
                 else if (q.kind === 'plugin') {
                     // Refused (a print is running) before anything is said to download
-                    if (q.action !== 'remove') {
+                    if (!['remove', 'auto'].includes(q.action)) {
                         const rd = await call('/server/pushraker/extensions', { action: 'ready' });
                         if (rd && rd.error) throw new Error(rd.error);
                     }
@@ -1825,7 +1825,8 @@
                     if (q.action === 'update') say(`Updating the ${q.name} ${q.harness ? 'harness' : 'plugin'}…`);
                     const body = q.action === 'repo' ? { action: 'repo', url: q.id }
                         : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data }
-                        : q.action === 'version' ? { action: 'version', id: q.id, version: q.version } : { action: q.action, id: q.id };
+                        : q.action === 'version' ? { action: 'version', id: q.id, version: q.version }
+                        : q.action === 'auto' ? { action: 'auto', id: q.id, on: !!q.on } : { action: q.action, id: q.id };
                     if (q.action === 'version') say(`Installing ${q.name} ${q.version}…`);
                     if (q.action === 'release') say(`${q.name}: back to the newest…`);
                     let d = await call('/server/pushraker/extensions', body);
@@ -2556,8 +2557,8 @@
             navin.append(acc);
         }
         saPlace(window.PUSHRAKER_PRINTER);
-        // The lines kept up to date
-        setInterval(async () => {
+        // The lines kept up to date (and read again right after a save)
+        window.__statLines = async () => {
             try {
                 const r = await fetch('/api/printers', { credentials: 'same-origin' });
                 const d = await r.json();
@@ -2568,7 +2569,8 @@
                     pstat(dot, p);
                 }
             } catch (e) { /* the host restarting: next time */ }
-        }, 15000);
+        };
+        setInterval(window.__statLines, 15000);
     })();
     document.querySelectorAll('.tb-tab[data-tab]').forEach(b => { b.onclick = () => {
         showTab(b.dataset.tab);
@@ -2699,14 +2701,24 @@
             if (x.experimental) { const e = document.createElement('span'); e.className = 'px-exp'; e.textContent = ' [experimental]'; name.append(e); }
             info.append(name);
             const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; info.append(s); };
+            // (as standalone's rows: the same tags, in the same order)
+            if (x.type) tag(x.type === 'software' ? 'Software' : 'Hardware');
             if (x.third_party) tag('Third party');
             if (x.error) tag('Failed', 'err');
             else if (x.installed) tag('Installed' + (x.version ? ' ' + x.version : ''), 'on');
             if (x.custom) tag('Custom', 'custom');
-            else if (x.held) tag('Held');
-            // A newer version of the plugin (Check for updates)
+            // A newer version of the plugin (Check for updates); one held
+            // on an older version isn't offered it
             const up = x.installed ? (d.updates || []).find(u => u.id === x.id) : null;
-            if (up) tag(up.ok ? 'Update available: ' + up.latest : `${up.latest} needs Pushraker ${up.requires}`, 'up');
+            if (up) tag(up.held ? `Held · ${up.latest} available` : up.ok ? 'Update available: ' + up.latest : `${up.latest} needs Pushraker ${up.requires}`, 'up');
+            else if (x.held && !x.custom) tag('Held');
+            // Its update or another version, waiting for Save & Apply: the
+            // row stays as it is (Settings and its dot too)
+            const wUp = queued.find(q => q.kind === 'plugin' && q.id === x.id && q.action === 'update');
+            const wVer = queued.find(q => q.kind === 'plugin' && q.id === x.id && ['version', 'release', 'revert'].includes(q.action));
+            if (wVer) tag('Version changed when you save');
+            if (wUp) tag('Updated when you save');
+            if (x.replaces) { const r = document.createElement('span'); r.className = 'px-hx-models'; r.textContent = `In place of Pushraker's ${x.replaces}`; info.append(r); }
             // Its hardware isn't seen on this printer: said, never blocked
             // (it may be on its way, or not show itself to Klipper)
             const notHere = !x.installed && !x.third_party && x.matchable && !x.needed;
@@ -2735,7 +2747,7 @@
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'btn btn-secondary';
-            const wait = x.pendingRepo || queued.find(q => q.kind === 'plugin' && q.id === x.id);
+            const wait = x.pendingRepo || queued.find(q => q.kind === 'plugin' && q.id === x.id && ['install', 'remove', 'repo', 'upload'].includes(q.action));
             if (wait) {
                 row.classList.add('q-wait');
                 if (wait.action === 'remove') info.classList.add('q-gone');
@@ -2774,7 +2786,9 @@
                 g.onclick = () => pxGearP(x);
                 const pair = document.createElement('div');
                 pair.className = 'px-pair';
-                if (up && up.ok) {
+                if (wVer) pair.append(undoBtn(() => { unqueue(wVer); pxRender(pxLast); }));
+                else if (wUp) pair.append(undoBtn(() => { unqueue(wUp); pxRender(pxLast); }));
+                else if (up && up.ok && !up.held) {
                     const u = document.createElement('button');
                     u.type = 'button';
                     u.className = 'btn btn-primary';
@@ -2823,38 +2837,41 @@
             const models = (h.models || []).concat((h.experimental || []).map(m => m + ' [experimental]'));
             if (models.length) { const m = document.createElement('span'); m.className = 'px-hx-models'; m.textContent = models.join(' · '); info.append(m); }
             if (h.custom) tag('Custom', 'custom');
-            else if (h.held) tag('Held');
             const up = h.installed ? (d.updates || []).find(u => u.id === h.id) : null;
-            if (up) tag(up.ok ? 'Update available: ' + up.latest : `${up.latest} needs Pushraker ${up.requires}`, 'up');
-            const wait = queued.find(q => q.kind === 'plugin' && q.id === h.id);
-            if (wait) tag(wait.action === 'update' ? 'Updated when you save' : wait.action === 'revert' ? 'Reverted when you save' : 'Version changed when you save');
+            if (up) tag(up.held ? `Held · ${up.latest} available` : up.ok ? 'Update available: ' + up.latest : `${up.latest} needs Pushraker ${up.requires}`, 'up');
+            else if (h.held) tag('Held');
+            const wUp = queued.find(q => q.kind === 'plugin' && q.id === h.id && q.action === 'update');
+            const wVer = queued.find(q => q.kind === 'plugin' && q.id === h.id && ['version', 'release', 'revert'].includes(q.action));
+            if (wUp) tag('Updated when you save');
+            if (wVer) tag('Version changed when you save');
+            if (h.replaces) { const r = document.createElement('span'); r.className = 'px-hx-models'; r.textContent = `In place of Pushraker's ${h.replaces}`; info.append(r); }
             row.append(info);
-            if (wait) row.append(undoBtn(() => { unqueue(wait); pxRender(pxLast); }));
-            else if (h.custom) {
-                // Someone else's version in its place: Pushraker's own back
-                const r = document.createElement('button');
-                r.type = 'button';
-                r.className = 'btn btn-secondary';
-                r.textContent = 'Revert';
-                r.title = "Back to Pushraker's release";
-                r.onclick = () => { queue({ kind: 'plugin', action: 'revert', id: h.id, name: h.name, harness: true }); pxRender(pxLast); };
-                row.append(r);
-            } else if (h.installed && !h.custom && !(up && up.ok && !up.held)) {
-                const v = document.createElement('button');
-                v.type = 'button';
-                v.className = 'btn btn-secondary';
-                v.textContent = 'Versions';
-                v.onclick = () => pxVersionsP(h, true);
-                row.append(v);
-            } else if (up && up.ok) {
-                const u = document.createElement('button');
-                u.type = 'button';
-                u.className = 'btn btn-primary';
-                u.textContent = 'Update';
-                u.dataset.pxAct = 'update'; u.dataset.pxId = h.id;
-                u.onclick = () => { queue({ kind: 'plugin', action: 'update', id: h.id, name: h.name, harness: true }); pxRender(pxLast); };
-                row.append(u);
+            // As standalone's: Update (Undo while it waits) and Settings
+            // (its versions; someone else's: back to Pushraker's release)
+            const pair = document.createElement('div');
+            pair.className = 'px-pair';
+            if (wVer) pair.append(undoBtn(() => { unqueue(wVer); pxRender(pxLast); }));
+            else if (up && up.ok && !up.held) {
+                if (wUp) pair.append(undoBtn(() => { unqueue(wUp); pxRender(pxLast); }));
+                else {
+                    const u = document.createElement('button');
+                    u.type = 'button';
+                    u.className = 'btn btn-primary';
+                    u.textContent = 'Update';
+                    u.dataset.pxAct = 'update'; u.dataset.pxId = h.id;
+                    u.onclick = () => { queue({ kind: 'plugin', action: 'update', id: h.id, name: h.name, harness: true }); pxRender(pxLast); };
+                    pair.append(u);
+                }
             }
+            if (h.installed && !wVer) {
+                const s = document.createElement('button');
+                s.type = 'button';
+                s.className = 'btn btn-secondary';
+                s.textContent = 'Settings';
+                s.onclick = () => hxSettingsP(h);
+                pair.append(s);
+            }
+            row.append(pair);
             hx.append(row);
         }
         // Beside the heading: when updates were last looked for
@@ -2917,21 +2934,64 @@
             rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); };
         };
         rmDraw();
-        box.append(list, rm);
+        // Automatically check for updates (each plugin's own; greyed while
+        // the automatic check is off for all), as standalone's
+        const autoAll = pxLast ? pxLast.auto_global !== false : true;
+        const qa = queued.find(q => q.kind === 'plugin' && q.id === x.id && q.action === 'auto');
+        const autoOn = qa ? qa.on : !(pxLast && pxLast.auto && pxLast.auto[x.id] === false);
+        const auto = document.createElement('div');
+        auto.className = 'px-gear-auto';
+        auto.innerHTML = `<label${autoAll ? '' : ' class="px-dim"'}><input type="checkbox"${autoOn && autoAll ? ' checked' : ''}${autoAll ? '' : ' disabled'}> Automatically check for updates</label>`
+            + (autoAll ? '' : '<button type="button" class="nt-i" aria-label="Why it\'s off">?</button><div class="nt-tip">Check for updates automatically is off in <b>Pushraker › About</b>.</div>');
+        const tipBtn = auto.querySelector('.nt-i');
+        if (tipBtn) tipBtn.onclick = () => auto.querySelector('.nt-tip').classList.toggle('open');
+        box.append(list);
+        if (!x.third_party) box.append(auto);
+        box.append(rm);
+        // Far left: Install another version (ours); someone else's in
+        // place of ours: back to Pushraker's release
         let other = null, wantOther = false;
-        if (!x.third_party && !x.custom) {
+        if (!x.third_party || x.custom) {
             other = document.createElement('a');
             other.role = 'button';
-            other.textContent = 'Install another version';
+            other.textContent = x.custom ? 'Revert to Pushraker\'s release' : 'Install another version';
             other.onclick = () => { wantOther = true; document.getElementById('pr-danger-no').click(); };
         }
         const ok = await confirmDanger(`${x.name}${x.version ? ' ' + x.version : ''}`, '', 'Done', box, true, other);
-        if (wantOther) { await pxVersionsP(x, false); return; }
+        // Install another version opens over Settings; Settings comes back
+        if (wantOther) {
+            if (x.custom) { pxRevertP(x, false); return; }
+            await pxVersionsP(x, false);
+            return pxGearP(x);
+        }
         if (!ok) return;
         if (gone) { queue({ needed: !!x.needed, kind: 'plugin', action: 'remove', id: x.id, name: x.name }); pxRender(pxLast); return; }
         if (was) unqueue(was);
         if (act) queue({ kind: 'screen', action: act, name: 'HelixScreen', id: 'helixscreen@screen' });
+        if (qa) unqueue(qa);
+        const now = auto.querySelector('input').checked;
+        const saved = !(pxLast && pxLast.auto && pxLast.auto[x.id] === false);
+        if (!x.third_party && autoAll && now !== saved) queue({ kind: 'plugin', action: 'auto', id: x.id, name: x.name, on: now });
         pxRender(pxLast);
+    }
+    // Someone else's version in place of ours: back to Pushraker's release
+    // (at Save & Apply)
+    function pxRevertP(x, harness) {
+        queued.filter(q => q.kind === 'plugin' && q.id === x.id).forEach(unqueue);
+        queue({ kind: 'plugin', action: 'revert', id: x.id, name: x.name, harness });
+        pxRender(pxLast);
+    }
+    // A harness's Settings: its versions (it comes and goes with its
+    // printer); someone else's: back to Pushraker's release
+    async function hxSettingsP(h) {
+        if (!h.custom) return pxVersionsP(h, true);
+        const link = document.createElement('a');
+        link.role = 'button';
+        link.textContent = 'Revert to Pushraker\'s release';
+        let want = false;
+        link.onclick = () => { want = true; document.getElementById('pr-danger-no').click(); };
+        await confirmDanger(`${h.name}${h.version ? ' ' + h.version : ''}`, 'Someone else\'s version (Custom).', 'Done', null, true, link);
+        if (want) pxRevertP(h, true);
     }
     // Check for updates: now, every plugin (nothing to save)
     window.PushrakerBanner = pxBanner;
@@ -2942,8 +3002,8 @@
             const r = await api('/server/pushraker/extensions', 'POST', { action: 'check' });
             pxRender(r);
             pxBanner(true);
-            if (r.error) pxMsg(r.error, true);
-        } catch (e) { pxMsg(String(e.message || e), true); el('px-checked').textContent = ''; }
+            if (r.error) el('px-checked').innerHTML = `<span style="color:var(--error)">${esc(r.error)}</span>`;
+        } catch (e) { el('px-checked').innerHTML = `<span style="color:var(--error)">${esc(String(e.message || e))}</span>`; }
         el('px-check').disabled = false;
     };
     // Install another version (an earlier one of ours), held there until
@@ -2961,9 +3021,12 @@
             const why = !v.ok ? `needs Pushraker ${esc(v.requires)}` : v.current ? 'installed' : v.made_for ? `released with Pushraker ${esc(v.made_for)}` : '';
             box.innerHTML += `<label><input type="radio" name="pv" value="${esc(v.version)}"${v.current || !v.ok ? ' disabled' : ''}><span>${esc(v.version)}</span><small>${why}</small></label>`;
         }
+        box.innerHTML += '<p class="px-ver-note">An older version is kept until you choose <b>Back to the newest</b>; no update notifications for it meanwhile. Someone else\'s version: <b>Third-party plugins</b>.</p>';
         if (!await confirmDanger(`${x.name}: install another version`, '', 'Install', box, true)) return;
         const pick = box.querySelector('input[name="pv"]:checked');
         if (!pick) return;
+        // (one version change for it at a time: an earlier one goes)
+        queued.filter(q => q.kind === 'plugin' && q.id === x.id && ['version', 'release', 'update', 'revert'].includes(q.action)).forEach(unqueue);
         queue(pick.value ? { kind: 'plugin', action: 'version', id: x.id, name: x.name, version: pick.value, harness }
             : { kind: 'plugin', action: 'release', id: x.id, name: x.name, harness });
         pxRender(pxLast);
@@ -2981,7 +3044,7 @@
     }
     function pxMsg(text, err) { const m = el('px-msg'); m.textContent = text || ''; m.classList.toggle('err', !!err); }
     async function loadPlugins() {
-        try { pxRender(await api('/server/pushraker/extensions')); } catch (e) { el('px-list').innerHTML = ''; pxMsg(String(e.message || e), true); }
+        try { pxRender(await api('/server/pushraker/extensions')); } catch (e) { el('px-list').innerHTML = `<div class="hm-msg err">${esc(String(e.message || e))}</div>`; }
     }
     el('px-add').onclick = async () => {
         const url = el('px-url').value.trim();
@@ -3030,7 +3093,12 @@
     // adding a printer; installing it here is turning it on), then Add
     // destination glows
     agreed.then(async () => {
-        if (!window.__agreedNow || window.PUSHRAKER_PRINTER || window.PUSHRAKER_EMBED) return;
+        if (window.PUSHRAKER_PRINTER || window.PUSHRAKER_EMBED) return;
+        // Agreed on this load, or on the one before the Printer screen's
+        // Save & Apply (which reloads the page)
+        let fresh = !!window.__agreedNow;
+        try { if (sessionStorage.getItem('pushraker-agreed-now')) fresh = true; sessionStorage.removeItem('pushraker-agreed-now'); } catch (e) { /* private window */ }
+        if (!fresh) return;
         let found = [];
         try {
             const d = await api('/server/pushraker/extensions');
@@ -3040,12 +3108,9 @@
         const say = l => { lines.push(l); showConsole(lines); };
         let ran = false;
         for (const x of found) {
-            const more = document.createElement('a');
-            more.href = 'https://github.com/noon92/pushraker/blob/main/docs/plugins.md';
-            more.target = '_blank'; more.rel = 'noopener'; more.textContent = 'Learn more';
-            if (!await confirmDanger(`${(state && state.name) || 'This printer'}: ${x.name}`,
-                `This printer has hardware the ${x.name} plugin supports. Install the plugin?`,
-                'Install plugin', more, true, null, 'Not now')) continue;
+            // (as standalone's, when a printer is added)
+            const nm = (state && state.name) || 'This printer';
+            if (!await pfAsk('Adding printer ' + nm, `${esc(nm)} has hardware the ${esc(x.name)} plugin supports. Install the plugin? <a href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Learn more</a>`, 'Install plugin')) continue;
             if (!ran) { runStart('Installing plugins', 'Installing…'); ran = true; }
             try {
                 const rd = await api('/server/pushraker/extensions', 'POST', { action: 'ready' });
@@ -3057,13 +3122,6 @@
                 if (r.restart) say('It takes effect when Klipper starts');
             } catch (e) { say(`!! ${x.name}: ${e.message}`); }
         }
-        const glowAdd = () => {
-            const a = document.querySelector('.ds-add');
-            if (!a) return;
-            el('ds-acc').classList.add('open');
-            a.scrollIntoView({ block: 'center', behavior: 'smooth' });
-            pulse(a);
-        };
         if (ran) {
             runEnd('Done', !lines.some(l => l.startsWith('!! ')));
             if (pxLoaded) loadPlugins();
@@ -3072,6 +3130,15 @@
             afterClose.push(glowAdd);
         } else glowAdd();
     });
+    // Add destination glows (a new install, or standalone's printer's
+    // first visit with no destinations yet)
+    function glowAdd() {
+        const a = document.querySelector('.ds-add');
+        if (!a) return;
+        el('ds-acc').classList.add('open');
+        a.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        pulse(a);
+    }
     function glowEnable() {
         agreed.then(() => {
             if (el('nt-enabled').checked) return;
@@ -5623,6 +5690,9 @@
         if (flashEnable) {
             flashEnable = false;
             glowEnable();
+            // Standalone: as a new install on a printer, Add destination
+            // glows too while there's none
+            if (window.PUSHRAKER_PRINTER) agreed.then(() => setTimeout(() => { if (!dests.length) glowAdd(); }, 0));
         }
         // The destinations: each its own copy; the form shows one at a time
         // Standalone: this printer's address (the host's, saved there)
@@ -6186,9 +6256,14 @@
     }
     // Standalone's question when a printer is added, as it is
     function pfAskMacros(name) {
+        return pfAsk('Adding printer ' + name, `${esc(name)} requires added macros to take a picture of completed or cancelled prints. <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a>`, 'Add macros');
+    }
+    // The question box (yes, or Skip for now), as standalone's ask()
+    function pfAsk(title, html, yesText) {
         return new Promise(resolve => {
-            el('pf-mq-title').textContent = 'Adding printer ' + name;
-            el('pf-mq-text').innerHTML = `${esc(name)} requires added macros to take a picture of completed or cancelled prints. <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a>`;
+            el('pf-mq-title').textContent = title;
+            el('pf-mq-text').innerHTML = html;
+            el('pf-mq-yes').textContent = yesText;
             const box = el('pf-mq');
             const done = v => { box.classList.remove('open'); resolve(v); };
             el('pf-mq-yes').onclick = () => done(true);
@@ -6221,7 +6296,11 @@
             document.body.append(box);
             box.querySelector('[data-a="agree"]').focus();
             box.querySelector('[data-a="agree"]').onclick = async () => {
-                try { await post(); box.remove(); window.__agreedNow = true; done(); }
+                try {
+                    await post(); box.remove(); window.__agreedNow = true;
+                    try { sessionStorage.setItem('pushraker-agreed-now', '1'); } catch (e) { /* private window */ }
+                    done();
+                }
                 catch (e) { box.querySelector('p').textContent = 'Couldn\'t save that: ' + e.message; }
             };
             box.querySelector('[data-a="exit"]').onclick = () => {
@@ -6349,7 +6428,7 @@
         hxLoad();
         const tab = toTab || (kept ? kept.tab : (document.querySelector('.tb-tab.on[data-tab]') || { dataset: { tab: 'general' } }).dataset.tab);
         showTab(tab === 'dest' && !dests.length ? 'general' : tab);
-        if (!toTab && firstVisit()) glowEnable();
+        if ((!toTab || toTab === 'general') && firstVisit()) { glowEnable(); if (!dests.length) agreed.then(() => setTimeout(glowAdd, 0)); }
         markDirty();
         switching = false;
     }
@@ -6567,6 +6646,8 @@
         }
         showConsole(lines);
         if (H && !after) H.reload();
+        // Standalone: the menu's status lines at once, not at the next poll
+        if (!after && window.__statLines) window.__statLines();
         if (after) {
             el('pr-run-close').onclick = () => { closing = true; location.href = after; };
         }

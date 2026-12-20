@@ -3040,6 +3040,17 @@ async def test_file_mode():
                                                    "id": "nonsense"}))
     check("extensions endpoint: removing what isn't installed is refused",
           "Not installed" in r["error"] and not r["restart"], r)
+    # Settings › Automatically check for updates (a plugin's own), as
+    # standalone's
+    r = await c._ep_extensions(WebRequest("POST", {"action": "auto",
+                                                   "id": "afc", "on": False}))
+    check("extensions endpoint: a plugin's automatic update check turned "
+          "off, and listed so", not r["error"] and r["auto"].get("afc")
+          is False and "auto_global" in r, r.get("error"))
+    r = await c._ep_extensions(WebRequest("POST", {"action": "auto",
+                                                   "id": "afc", "on": True}))
+    check("extensions endpoint: and back on", r["auto"].get("afc") is True,
+          r.get("auto"))
     check("klippy ready without a settings file: defaults, nothing enabled",
           c.rows == {} and c.settings["name"] == "U1"
           and not c.settings["enabled"])
