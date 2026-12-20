@@ -3056,11 +3056,12 @@ async def test_file_mode():
     try:
         await server.endpoints["/server/pushraker/config"](
             WebRequest("POST", dict(enabled=True, provider="ntfy",
-                                    server="ftp://x", topic="u1")))
+                                    server="https://a\x01b.example",
+                                    topic="u1")))
         check("POST config: a bad setting is a 400 with the reason", False)
     except Server.error as e:
         check("POST config: a bad setting is a 400 with the reason",
-              e.status_code == 400 and "Server must look like" in str(e),
+              e.status_code == 400 and "control characters" in str(e),
               str(e))
     # A save that fails: "Nothing was saved." unless the old secrets
     # couldn't be put back
@@ -3231,16 +3232,25 @@ async def test_file_mode():
     check("...put right in the file: nothing more to say",
           not view["meta"]["stored_error"]
           and view["meta"]["sending"] == "current", view["meta"]["sending"])
-    # A hand edit that doesn't validate keeps the last applied settings
+    # A hand edit that leaves a destination not fully set up: applied,
+    # that destination marked (not sent to until fixed), the page told
     # (the destination's section is the file's last)
     with open(conf_path, "a") as f:
         f.write("server: ftp://nope\n")
     await asyncio.sleep(0.4)
     view = await server.endpoints["/server/pushraker/config"](
         WebRequest("GET"))
-    check("a bad hand edit: last settings kept, the page says why",
-          "started" in c.rows and "Server must look like"
-          in view["meta"]["stored_error"], view["meta"]["stored_error"])
+    marked = [d for d in view["destinations"] if d.get("problem")]
+    check("a destination broken by a hand edit: marked for the page, not "
+          "sent to",
+          marked and "Server must look like" in marked[0]["problem"]
+          and marked[0]["problem_field"] == "server"
+          and not any(pn.cfgmod.view(c.settings, d)["push_enabled"]
+                      for d in c.settings["destinations"]
+                      if d.get("problem")), marked)
+    with open(conf_path, "w") as f:
+        f.write(text)
+    await asyncio.sleep(0.6)
     status = await server.endpoints["/server/pushraker/status"](
         WebRequest("GET"))
     check("status endpoint", status["enabled"] and "started" in status["rows"]
@@ -3563,7 +3573,9 @@ async def test_file_mode():
         on_was = [d["enabled"] for d in c.settings["destinations"]]
         r = await ep(WebRequest("POST", {"how": "apply",
                                          "destinations": extra}))
-        got = {d["name"]: d["enabled"] for d in c.settings["destinations"]}
+        # (switched off: kept with its problem, not sent to until fixed)
+        got = {d["name"]: not d.get("problem")
+               for d in c.settings["destinations"]}
         check("apply destinations, one without its webhook URL here: "
               "that one switched off and named, the others and the "
               "notifications as they were",
@@ -3579,7 +3591,7 @@ async def test_file_mode():
                                          "destinations": gone}))
         check("apply destinations without tokens here: restored, those "
               "that need one switched off, and said so",
-              any(not d["enabled"] for d in c.settings["destinations"])
+              any(d.get("problem") for d in c.settings["destinations"])
               and any("switched off" in n for n in r["notes"]), r["notes"])
         await c._save(dict(c.settings, bed_cool_temp=51))
         await ep(WebRequest("POST", {"how": "reset_now",
@@ -4648,6 +4660,32 @@ async def test_notification_files():
         t.cancel()
 
 
+async def test_live_api_key():
+    print("Moonraker's API key, read at each request (issue 26)")
+    import importlib.util
+    # (the harness's own package, under a name of its own: the tests'
+    # stand-in Moonraker is "moonraker")
+    where = os.path.join(HERE, "..", "harnesses", "moonraker")
+    spec = importlib.util.spec_from_file_location(
+        "harness_moonraker", os.path.join(where, "__init__.py"),
+        submodule_search_locations=[where])
+    pkg = importlib.util.module_from_spec(spec)
+    sys.modules["harness_moonraker"] = pkg
+    spec.loader.exec_module(pkg)
+    client = importlib.import_module("harness_moonraker.client")
+
+    class Auth:
+        api_key = "stand-in, loaded first"
+    c = pn._live_key(client.MoonrakerClient)("http://127.0.0.1:7125", "")
+    c._key_from = Auth
+    Auth.api_key = "the real one, loaded later"
+    check("the key Moonraker has now, not the one it had at load",
+          c.headers() == {"X-Api-Key": "the real one, loaded later"},
+          c.headers())
+    c._key_from = None
+    check("...no authorization component: no key", c.headers() == {})
+
+
 async def test_review_fixes():
     print("Review findings: a template can't change what's shared; the "
           "filament rows; JPEG ends")
@@ -4720,7 +4758,8 @@ async def test_review_fixes():
     gd = got["view"]["destinations"][0]
     check("restore, another host: its server, without the token, off",
           gd["server"] == "https://evil.example.net"
-          and gd["has_secret"] is False and not gd["enabled"], gd)
+          and gd["has_secret"] is False
+          and (not gd["enabled"] or gd.get("problem")), gd)
     check("...and the token here is untouched until Save",
           c.settings["destinations"][0]["secret"] == "tk_mine")
     for t in list(c._tasks):
@@ -9733,7 +9772,7 @@ async def run_component_tests():
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures, test_codemirror,
               test_data, test_old_moonraker, test_page_current_moonraker,
               test_creality_layers, test_missing_hardware_rows,
-              test_backup_from, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes,
+              test_backup_from, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes, test_live_api_key,
               test_header_thumbnail, test_file_metadata,
               test_printer_camera_route, test_camera_error_line,
               test_print_recovery, test_dave_printers,

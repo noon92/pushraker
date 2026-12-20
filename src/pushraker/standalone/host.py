@@ -585,6 +585,17 @@ class Host:
             # The serial number and LAN access code, as the login
             conf["connector"] = "bambu"
         self.conf["printers"].append(conf)
+        # A plugin installed before this printer was added isn't added to
+        # it: it's offered for it (its hardware seen), or put on it from
+        # the plugin's Settings (HelixScreen: by its own screen)
+        here = [x["id"] for x in extensions.REGISTRY.overview(
+                    [], on_printer=False)
+                if x["kind"] == "plugin" and x["installed"]
+                and x["id"] != "helixscreen"]
+        if here:
+            off = dict(self.conf.get("plugins_off") or {})
+            off[pid] = sorted(set(off.get(pid) or []) | set(here))
+            self.conf["plugins_off"] = off
         self.save()
         return self._add(conf)
 
@@ -805,6 +816,7 @@ class Host:
         r.add_get("/api/selfupdate", self.h_selfupdate)
         r.add_post("/api/selfupdate", self.h_selfupdate)
         r.add_post("/api/test", self.h_test)
+        r.add_post("/api/backup/read", self.h_backup_read)
         r.add_post("/api/printers/{pid}/address", self.h_address)
         r.add_post("/api/printers/{pid}/harness", self.h_harness)
         r.add_post("/api/port", self.h_port)
@@ -1187,6 +1199,20 @@ class Host:
         out.update({"keep": history.KEEP, "mb": history.MB,
                     "cap": history.cap()})
         return web.json_response(out)
+
+    async def h_backup_read(self, request: web.Request) -> web.Response:
+        """A backup file read without a printer (Restore before the first
+        printer is added): its printers, to add them first."""
+        try:
+            body = await request.json()
+            rd = cfgmod.backup_read((body or {}).get("backup"))
+        except cfgmod.ConfigError as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=400)
+        except Exception:
+            return web.json_response(
+                {"error": {"message": "Not a Pushraker backup"}}, status=400)
+        return web.json_response(rd)
 
     async def h_agree(self, request: web.Request) -> web.Response:
         """The no-warranty notice (first launch): agreed to or not, kept in
@@ -1703,9 +1729,11 @@ class Host:
             return report
         return web.json_response({"job": self._job(run)})
 
-    async def _suggest(self, p: Printer) -> List[Dict[str, str]]:
+    async def _suggest(self, p: Printer) -> List[Dict[str, Any]]:
         """Plugins for hardware a newly added printer has (once its
-        objects are known: waited for a few seconds)."""
+        objects are known: waited for a few seconds). One installed
+        already ("installed": true) is offered too: installed in
+        Pushraker isn't added to this printer."""
         for _ in range(20):
             objs = list(getattr(p.component.printer, "objects", []) or [])
             if objs:
@@ -1713,8 +1741,14 @@ class Host:
             await asyncio.sleep(.5)
         else:
             return []
+        reg = extensions.REGISTRY
         try:
-            return extensions.REGISTRY.suggested(objs, False)
+            return [{"id": i, "name": str(reg.catalog[i].get("name") or i),
+                     "installed": bool(reg.installed(i))}
+                    for i in reg.wanted(objs, False)
+                    if reg.catalog[i].get("kind") == "plugin"
+                    and reg.catalog[i].get("match")
+                    and i != "helixscreen"]
         except Exception:
             return []
 
@@ -2135,11 +2169,11 @@ class Host:
                     name = str(man.get("name") or ext_id)
                     for i in body.get("install") or []:
                         if i in self.printers and i in was:
-                            lines.append(f"{name}: installed on "
+                            lines.append(f"{name}: added to "
                                          f"{self.printers[i].display_name()}")
                     for i in body.get("uninstall") or []:
                         if i in self.printers and i not in was:
-                            lines.append(f"{name}: uninstalled from "
+                            lines.append(f"{name}: removed from "
                                          f"{self.printers[i].display_name()}")
                     done = "" if lines else f"{name}: no change"
                 elif action == "repo":

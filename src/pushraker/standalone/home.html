@@ -179,6 +179,15 @@
         </div>
 
         </div>
+        <!-- With no printer yet: a backup's printers added, then the rest
+             restored on the first one's page (Backup & Reset is a printer
+             page's once there is one) -->
+        <div class="hm-sec" id="hm-rs" hidden>
+            <div class="nt-section">Backup<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#backup" target="_blank" rel="noopener">Guide</a></div>
+            <button type="button" class="btn btn-secondary" id="hm-rs-go">Restore…</button>
+            <input type="file" id="hm-rs-file" accept=".json,application/json" style="display:none">
+            <span class="bk-status" id="hm-rs-status"></span>
+        </div>
     </div>
 
     <div class="tb-panel" data-panel="hm-info" style="display:none">
@@ -795,6 +804,81 @@ function confirmBox(title, text, yesText, extra, green, leftLink, noLabel) {
     });
 }
 
+// ---- Restore, before any printer is added --------------------------------
+// The backup's printers are added first (at the addresses in it; a Bambu
+// Lab one with its access code); the first one's page then opens with the
+// same restore window as always, for everything else
+function rsShow() {
+    if (el('hm-rs')) el('hm-rs').hidden = !!(state && state.printers.length);
+}
+async function rsAdd(body) {
+    const d = await api('/api/printers', 'POST', body);
+    const job = (d.result || d).job;
+    for (let n = 0; ; n++) {
+        if (n > 250) throw new Error('adding it took too long');   // about 3 minutes
+        await new Promise(res => setTimeout(res, 700));
+        const j = await (await fetch(`/api/jobs/${job}`, {credentials: 'same-origin'})).json();
+        if (j.done) {
+            if (j.error) throw new Error(j.error);
+            return j.result || {};
+        }
+    }
+}
+if (el('hm-rs-go')) {
+    el('hm-rs-go').onclick = () => { el('hm-rs-file').value = ''; el('hm-rs-file').click(); };
+    el('hm-rs-file').onchange = async () => {
+        const f = el('hm-rs-file').files[0];
+        const say = t => { el('hm-rs-status').textContent = t; };
+        if (!f) return;
+        let data, rd;
+        try {
+            if (f.size > 2000000) throw new Error('too big for a backup');
+            data = JSON.parse(await f.text());
+            const r = await fetch('/api/backup/read', {method: 'POST', credentials: 'same-origin',
+                headers: {'Content-Type': 'application/json'}, body: JSON.stringify({backup: data})});
+            rd = await r.json();
+            if (!r.ok) throw new Error((rd.error && rd.error.message) || 'not a Pushraker backup');
+        } catch (e) {
+            say(`⚠️ Can't open ${f.name}: ${e instanceof SyntaxError ? 'not a Pushraker backup' : e.message}`);
+            return;
+        }
+        const can = (rd.printers || []).filter(p => p.address && (p.connector !== 'bambu' || p.serial));
+        if (!can.length) {
+            say(`⚠️ ${f.name} has no printer to add: add a printer first, then restore on its page (Backup & Reset).`);
+            return;
+        }
+        // One line each: added or not; a Bambu Lab printer's access code
+        const box = document.createElement('div');
+        box.className = 'rs-list';
+        box.innerHTML = can.map((p, i) => `<label><input type="checkbox" data-ri="${i}" checked> <span><b>${esc(p.name)}</b><small>${esc([p.model, p.address].filter(Boolean).join(', '))}</small></span></label>` +
+            (p.connector === 'bambu' ? `<div class="bk-code" data-rc="${i}"><label>Access code <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${esc(p.name)}: access code"></label><small>On the printer's screen, under its network settings. It isn't in a backup.</small></div>` : '')).join('');
+        if (!await confirmBox('Restore this backup?', 'The printers are added first, at the addresses in the backup. Then the first printer\'s page opens, to restore its settings, the destinations and the rest of the backup.', 'Add printers', box, true)) return;
+        const picked = can.map((p, i) => ({p, on: box.querySelector(`[data-ri="${i}"]`).checked,
+            code: (box.querySelector(`[data-code="${i}"]`) || {}).value || ''})).filter(x => x.on);
+        if (!picked.length) return;
+        el('hm-rs-go').disabled = true;
+        const made = [], lines = [];
+        for (const {p, code} of picked) {
+            say(`Adding ${p.name}…`);
+            if (p.connector === 'bambu' && !code.trim()) { lines.push(`⚠️ ${p.name}: not added (no access code)`); continue; }
+            try {
+                const m = await rsAdd(p.connector === 'bambu'
+                    ? {kind: 'bambu', name: p.name, address: p.address, serial: p.serial, access_code: code.trim(), harness: p.harness || ''}
+                    : {name: p.name, address: p.address, harness: p.harness || ''});
+                made.push(m);
+            } catch (e) { lines.push(`⚠️ ${p.name}: not added: ${e.message}`); }
+        }
+        el('hm-rs-go').disabled = false;
+        if (!made.length) { say(lines.join(' ') || 'No printer added.'); return; }
+        // The rest, on the first one's page: its restore window opens with
+        // this backup (the printers just added matched by name)
+        try { sessionStorage.setItem('pushraker-restore', JSON.stringify({name: f.name, data, printer: made[0].id})); } catch (e) { /* too big: restore it there by hand */ }
+        if (lines.length) alertLines(lines);
+        location.href = `/p/${encodeURIComponent(made[0].id)}/#backup`;
+    };
+}
+function alertLines(lines) { el('hm-rs-status').textContent = lines.join(' '); }
+
 // ---- printers -----------------------------------------------------------
 async function load() {
     state = await api('/api/printers');
@@ -803,6 +887,7 @@ async function load() {
     if (!EMBED) { el('ver').textContent = 'standalone ' + state.version; nav(); }
     resetSettings();
     render();
+    rsShow();
 }
 function resetSettings() {
     el('hm-own-addr').value = state.address || '';
@@ -1399,7 +1484,7 @@ function renderPlugins() {
             const dot = document.createElement('span');
             const lit = (x.printers || []).some(p => p.on && p.fits);
             dot.className = 'px-dot' + (lit ? ' on' : '');
-            dot.title = lit ? 'Installed on a printer' : 'Not installed on any printer';
+            dot.title = lit ? 'Added to a printer' : 'Not added to any printer';
             dot.setAttribute('role', 'img');
             dot.setAttribute('aria-label', dot.title);
             // Update: the newer plugin downloaded at Save & Apply (never
@@ -1455,8 +1540,10 @@ async function pxGear(x) {
     const box = document.createElement('div');
     const list = document.createElement('div');
     list.className = 'px-gear-list';
-    // Each printer: Install when it isn't there; when it is, Uninstall,
-    // and Update when its copy is older. Waits for Save & Apply.
+    // Each printer: Add when it isn't on it; when it is, Remove (HelixScreen:
+    // Install / Uninstall on its screen, and Update when its copy is
+    // older). Waits for Save & Apply. (A plugin is installed in Pushraker,
+    // and added to or removed from a printer)
     const draw = () => {
         list.textContent = '';
         for (const p of x.printers) {
@@ -1467,7 +1554,8 @@ async function pxGear(x) {
             row.className = 'px-gear-row';
             const label = screen ? `<span>${esc(p.name)}</span>`
                 : `<span>${esc(p.name)}${here && ver ? ` <small>(${esc(ver)})</small>` : ''}</span>`;
-            const waiting = inst.has(p.id) ? (here ? 'Updated when you save' : 'Installed when you save') : unin.has(p.id) ? 'Uninstalled when you save' : '';
+            const waiting = inst.has(p.id) ? (here ? 'Updated when you save' : screen ? 'Installed when you save' : 'Added when you save')
+                : unin.has(p.id) ? (screen ? 'Uninstalled when you save' : 'Removed when you save') : '';
             // HelixScreen: whether the printer has HelixScreen, then
             // whether Pushraker's plugin is on it
             const what = waiting || (screen
@@ -1475,8 +1563,8 @@ async function pxGear(x) {
                     : here ? `HelixScreen detected\nPlugin ${p.behind ? 'update available' : 'installed'}${ver ? ' (' + ver + ')' : ''}`
                     : 'HelixScreen detected\nPlugin not installed')
                 : !p.fits ? (x.type === 'software' ? 'Not detected' : 'Hardware not detected')
-                : here ? (p.behind ? 'Update available' : 'Installed')
-                : (x.type === 'software' ? 'Detected' : 'Hardware detected') + '\nNot installed');
+                : here ? (p.behind ? 'Update available' : 'Added')
+                : (x.type === 'software' ? 'Detected' : 'Hardware detected') + '\nNot added');
             row.innerHTML = label + `<span class="px-st ${waiting ? '' : here ? (p.behind ? 'up' : 'ok') : ''}">${esc(what)}</span>`;
             const btns = document.createElement('span');
             btns.className = 'px-gear-btns';
@@ -1484,9 +1572,9 @@ async function pxGear(x) {
             if (waiting) b('Undo', 'btn-undo', () => { inst.delete(p.id); unin.delete(p.id); });
             else if (here) {
                 if (screen && p.behind) b('Update', 'btn-primary', () => inst.add(p.id));
-                b('Uninstall', 'btn-secondary', () => unin.add(p.id));
-            } else b('Install', 'btn-primary', () => inst.add(p.id),
-                // Nothing to install it for: not offered
+                b(screen ? 'Uninstall' : 'Remove', 'btn-secondary', () => unin.add(p.id));
+            } else b(screen ? 'Install' : 'Add', 'btn-primary', () => inst.add(p.id),
+                // Nothing to add it for: not offered
                 p.fits ? '' : screen ? 'HelixScreen isn\'t on this printer' : 'This printer doesn\'t have its hardware');
             row.append(btns);
             list.append(row);
@@ -1670,9 +1758,11 @@ if (!EMBED) el('discard').onclick = async () => {
 function askMacros(q) {
     return ask('Adding printer ' + q.name, `${esc(q.model || 'This printer')} requires added macros to take a picture of completed or cancelled prints. <a href="${MACROS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`, 'Add macros');
 }
-// A plugin for hardware a printer just added has (asked, never assumed)
+// A plugin for hardware a printer just added has (asked, never assumed):
+// installed in Pushraker and added to the printer, or, already installed,
+// added to it
 function askPlugin(name, plugin) {
-    return ask('Adding printer ' + name, `${esc(name)} has hardware the ${esc(plugin.name)} plugin supports. Install the plugin? <a href="${PLUGINS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`, 'Install plugin');
+    return ask('Adding printer ' + name, `${esc(name)} has hardware the ${esc(plugin.name)} plugin supports. ${plugin.installed ? 'Add the plugin to this printer?' : 'Install the plugin?'} <a href="${PLUGINS_GUIDE}" target="_blank" rel="noopener">Learn more</a>`, plugin.installed ? 'Add plugin' : 'Install plugin');
 }
 function ask(title, html, yesText) {
     return new Promise(resolve => {
@@ -1781,7 +1871,15 @@ async function apply(say, rep, lines) {
             // Hardware the new printers have: its plugin, if the user wants it
             for (const r of (j.result || [])) {
                 for (const x of (r.ok && r.plugins) || []) {
-                    if (!await askPlugin(r.name, x)) { say(`${x.name}: not installed (Plugins tab, any time)`); continue; }
+                    if (!await askPlugin(r.name, x)) { say(x.installed ? `${x.name}: not added to ${r.name} (its Settings, any time)` : `${x.name}: not installed (Plugins tab, any time)`); continue; }
+                    if (x.installed) {
+                        try {
+                            const d = await api('/api/plugins', 'POST', {action: 'printers', id: x.id, install: [r.id]});
+                            if (d.error) throw new Error(d.error);
+                            say(`${x.name}: added to ${r.name}`);
+                        } catch (e) { rep('err', `${esc(x.name)} plugin not added to ${esc(r.name)}: ${esc(e.message)}`); }
+                        continue;
+                    }
                     try {
                         say(`Downloading the ${x.name} plugin…`);
                         // Offered for this printer: on it from the start

@@ -76,6 +76,10 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   - Toolheads are numbered from 1 in anything a user sees.
   - **Destinations**: where notifications go (a push service, an email
     account, a webhook). Not "services".
+  - A plugin is **installed** in (or **uninstalled** from) Pushraker,
+    and **added** to (or **removed** from) a printer: never "installed
+    on" a printer (decided 20 Dec). HelixScreen's own plugin is the one
+    thing installed on a printer: on its screen.
 - Notification text: "continuing", not "continues"; drop "is" ("Printer
   still waiting"); file names without the G-code extension.
 - **Name the thing; no vague "it".** A pronoun whose antecedent isn't
@@ -128,6 +132,12 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   allowed, with a red warning.
 - **Destinations:** each its own tab and settings; any number of each
   kind. Removing one waits for Save & Apply (struck out, Undo).
+- **A destination not fully set up is saved as it is** (decided 20 Dec):
+  its missing or wrong fields outlined red, red text above the buttons
+  ("Destination Email disabled, check configuration", the link opening
+  its tab), its menu line red. It isn't sent to until it's fixed. Only
+  what can't be stored (control characters, a name taken) refuses a
+  save.
 - **Status lines in the menu** (decided 15 Dec; no dots: a long name left
   no room for the chevron): a thin line on the left of the name, with the
   accordion head's rounded ends, as far from the name as a printer's (so
@@ -183,7 +193,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 
 ## Saving and destroying
 
-- **Nothing changes until Save & Apply.** Every page with settings has
+- **Nothing changes until Save & Apply.** (Exception, decided 20 Dec:
+  Debug logging turns on or off at once, so its log can be gathered
+  while a problem keeps a save from going through.) Every page with settings has
   Save & Apply and Discard changes. Adding or removing things (printers,
   plugins) is queued and shown as pending ("Added when you save") until
   saved.
@@ -197,6 +209,11 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   countdown modal.
 - **Restore and Reset** (Pushraker › Backup & Reset, decided 12 Dec)
   happen at once after their countdown, for every printer chosen.
+- **Restore before the first printer** (standalone, decided 20 Dec):
+  Pushraker › General has Restore… while no printer is added. It adds
+  the backup's printers (at their addresses; a Bambu Lab one with its
+  access code), then the first one's page opens with the usual restore
+  window for the rest.
 - While something waits: what's added is marked "Added when you save";
   what's removed stays in place, **struck out**, marked "Removed when you
   save", with a **blue Undo** button. Nothing looks gone before it is.

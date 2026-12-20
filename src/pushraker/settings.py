@@ -1918,12 +1918,16 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if ss is not s:
         # The system notifications' own channels: checked as a printer's
         for d in s["destinations"]:
-            if (s.get("system_channels") or {}).get(d["id"]):
-                _check_destination(d, d, ss)
+            if (s.get("system_channels") or {}).get(d["id"]) \
+                    and not d.get("problem"):
+                got = _check_destination(d, d, ss)
+                if got.get("problem"):
+                    _mark(d, got["problem"], "system_channels")
     for d in s["destinations"]:
         field = CHANNEL_FIELD.get(d["type"]) \
             if d["type"] in CHANNEL_REQUIRED else None
-        if not field:
+        # (one that's off, or has a problem already, isn't sent to)
+        if not field or not d["enabled"] or d.get("problem"):
             continue
         # Used by a notification of this printer's: its channel here;
         # only by the system notifications: theirs will do
@@ -1936,17 +1940,19 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                           and rid not in env.rows_missing))]
         own = [r for r in users if r not in UNIVERSAL_ROWS]
         if own and not str(view(s, d).get(field) or "").strip():
-            raise _dest_error(d, f"{CHANNEL_LABEL[d['type']]} for "
-                                 f"{s['name']} is missing", field)
+            _mark(d, f"{CHANNEL_LABEL[d['type']]} for {s['name']} is "
+                     "missing", field)
+            continue
         # By a system notification: theirs, or with none set the
         # printer's (the page is shown that one, and asks for one)
         system = [r for r in users if r in UNIVERSAL_ROWS]
         theirs = str(view(ss, d).get(field) or "").strip()
         if (system or (users and not own)) and not theirs:
-            raise _dest_error(d, f"{CHANNEL_LABEL[d['type']]} for "
-                                 "System notifications is missing",
-                              "system_channels")
-    if s["enabled"] and not configured(s):
+            _mark(d, f"{CHANNEL_LABEL[d['type']]} for System "
+                     "notifications is missing", "system_channels")
+    # (with a destination that has a problem, the page says that instead)
+    if s["enabled"] and not configured(s) \
+            and not any(d.get("problem") for d in s["destinations"]):
         raise ConfigError("No destinations enabled"
                           if s["destinations"] else
                           "No destinations set up", "destinations")
@@ -2075,6 +2081,30 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
     return out
 
 
+def _mark(d: Dict[str, Any], message: str, field: str) -> None:
+    """A destination's problem: kept, and not sent to until fixed."""
+    d["problem"], d["problem_field"] = message, field
+
+
+def mark_problems(s: Dict[str, Any], env: Optional[Env] = None
+                  ) -> Dict[str, Any]:
+    """The stored settings with each destination's problem marked (as a
+    save would mark them): one with a problem isn't sent to."""
+    try:
+        got = validate({}, s, env)
+    except ConfigError:
+        return s
+    marked = {d["id"]: d for d in got.get("destinations") or []}
+    for d in s.get("destinations") or []:
+        g = marked.get(d["id"]) or {}
+        for key in ("problem", "problem_field"):
+            if g.get(key):
+                d[key] = g[key]
+            else:
+                d.pop(key, None)
+    return s
+
+
 def _dest_error(d: Dict[str, Any], message: str, field: str = "",
                 named: bool = True) -> "ConfigError":
     """An error about one destination: its name first (named); the page
@@ -2088,8 +2118,15 @@ def _dest_error(d: Dict[str, Any], message: str, field: str = "",
 def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
                        s: Dict[str, Any]) -> Dict[str, Any]:
     """One destination's settings checked, as they would be sent (on or
-    off: an empty one that's off is fine)."""
+    off: an empty one that's off is fine). One that doesn't pass is kept
+    as it is, with its problem ("problem", "problem_field"): it isn't
+    sent to until that's fixed (the page outlines the field). Control
+    characters are refused."""
     d = json.loads(json.dumps(d))
+    d.pop("problem", None)
+    d.pop("problem_field", None)
+    prev = dict(prev)
+    prev.pop("problem", None)
     field = CHANNEL_FIELD.get(d["type"])
     own = d.get(field) if field else None
     v = view(dict(s, enabled=True), d)
@@ -2097,12 +2134,23 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
     if field and not str(v.get(field) or "").strip():
         v[field] = {"topic": "unused-channel-check",
                     "email_to": "unused@example.com"}.get(field, "")
+    kept = json.loads(json.dumps(d))
     try:
         _check_view(d, v, view(dict(s, enabled=True), prev))
     except ConfigError as e:
-        if getattr(e, "dest", None):
-            raise
-        raise _dest_error(d, str(e), getattr(e, "field", ""))
+        if getattr(e, "hard", False):
+            if getattr(e, "dest", None):
+                raise
+            raise _dest_error(d, str(e), getattr(e, "field", ""))
+        d = kept
+        # A token or password entered for another service or server is
+        # dropped, as when it's off (never kept for a host it wasn't for)
+        for key, scope in (("secret", "secret_for"),
+                           ("email_password", "email_password_for")):
+            if d.get(key) and not v.get(key):
+                d[key], d[scope] = "", ""
+        d["problem"] = str(e)
+        d["problem_field"] = getattr(e, "field", "") or ""
     if field:
         # The printer's channel stays the printer's
         d[field] = own if own is not None else DEST_DEFAULTS[field]
@@ -2115,7 +2163,9 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
     cv: as it was saved). What it fixes goes back into d."""
     for key in DEST_STRING_FIELDS + SECRET_FIELDS:
         if RX_CONTROL.search(str(v[key])):
-            raise ConfigError(f"{key}: control characters are not allowed")
+            e = ConfigError(f"{key}: control characters are not allowed")
+            e.hard = True       # type: ignore[attr-defined]
+            raise e
     v["server"] = v["server"].rstrip("/")
     v["email_password"] = v["email_password"].strip()
     # The push secret is one field for every service (ntfy token or
@@ -2134,10 +2184,10 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         if v["push_enabled"]:
             raise ConfigError(
                 "The saved token or password was entered for another "
-                "service or server. Enter the one for this one.")
+                "service or server. Enter the one for this one.", "secret")
     v["secret_for"] = scope if v["secret"] else ""
     if v["auth"] not in AUTH_MODES:
-        raise ConfigError("Invalid authentication mode")
+        raise ConfigError("Invalid authentication mode", "auth")
     validate_email(v)
     if v["webhook_enabled"]:
         try:
@@ -2148,7 +2198,7 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
             ok = False
         if not ok:
             raise ConfigError("Webhook URL must look like "
-                              "https://example.com/hook")
+                              "https://example.com/hook", "webhook_url")
     if not v["push_enabled"]:
         pass
     elif v["provider"] == "ntfy":
@@ -2156,21 +2206,21 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
             if not RX_SERVER.fullmatch(v["server"]):
                 raise ConfigError(
                     "Server must look like https://ntfy.example.com or "
-                    "http://192.168.1.10:8080 (no path)")
+                    "http://192.168.1.10:8080 (no path)", "server")
             if not RX_TOPIC.fullmatch(v["topic"]):
-                raise ConfigError("Topic: 1-64 letters, digits, - or _")
+                raise ConfigError("Topic: 1-64 letters, digits, - or _", "topic")
             if is_public(v["server"]) and len(v["topic"]) < 16:
                 raise ConfigError("On the public ntfy.sh server use a topic "
-                                  "of at least 16 characters")
+                                  "of at least 16 characters", "topic")
         if v["auth"] == "token":
             if not RX_TOKEN.fullmatch(v["secret"]):
-                raise ConfigError("Access token is missing or invalid")
+                raise ConfigError("Access token is missing or invalid", "secret")
         elif v["auth"] == "basic":
             if not RX_USER.fullmatch(v["username"]):
-                raise ConfigError("Username is missing or invalid")
+                raise ConfigError("Username is missing or invalid", "username")
             if not v["secret"] or v["secret"] != v["secret"].strip():
                 raise ConfigError("Password is missing or has leading or "
-                                  "trailing spaces")
+                                  "trailing spaces", "secret")
         if v["auth"] != "basic":
             v["username"] = ""
         if v["auth"] == "none":
@@ -2179,51 +2229,51 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         if v["enabled"] or v["gotify_server"]:
             if not RX_GOTIFY_SERVER.fullmatch(v["gotify_server"]):
                 raise ConfigError("Gotify server must look like "
-                                  "https://gotify.example.com")
+                                  "https://gotify.example.com", "gotify_server")
             try:
                 urlparse(v["gotify_server"]).port
             except ValueError:
-                raise ConfigError("Gotify server: port out of range")
+                raise ConfigError("Gotify server: port out of range", "gotify_server")
         if v["enabled"] or v["secret"]:
             if not RX_GOTIFY_TOKEN.fullmatch(v["secret"]):
                 raise ConfigError("Gotify app token is missing or invalid "
                                   "(Gotify web UI > Apps > Create "
-                                  "Application)")
+                                  "Application)", "secret")
     elif v["provider"] == "telegram":
         if v["enabled"] or v["secret"]:
             if not RX_TELEGRAM_TOKEN.fullmatch(v["secret"]):
                 raise ConfigError("Telegram bot token is missing or invalid "
-                                  "(from @BotFather, like 123456789:ABC...)")
+                                  "(from @BotFather, like 123456789:ABC...)", "secret")
         if v["telegram_chat"] and \
                 not RX_TELEGRAM_CHAT.fullmatch(v["telegram_chat"]):
             raise ConfigError("Telegram chat ID: a number like 123456789 "
-                              "(or -100... for a group), or @channelname")
+                              "(or -100... for a group), or @channelname", "telegram_chat")
     elif v["provider"] == "discord":
         if v["enabled"] or v["secret"]:
             if not RX_DISCORD_WEBHOOK.fullmatch(v["secret"]):
                 raise ConfigError("Discord webhook URL is missing or invalid "
-                                  "(https://discord.com/api/webhooks/...)")
+                                  "(https://discord.com/api/webhooks/...)", "secret")
         if not RX_DISCORD_MENTION.fullmatch(v["discord_mention"]):
             raise ConfigError("Discord mention: a user ID, role:<role ID>, "
-                              "everyone or here (or empty)")
+                              "everyone or here (or empty)", "discord_mention")
     elif v["provider"] == "discord_dm":
         if v["enabled"] or v["secret"]:
             if not RX_DISCORD_TOKEN.fullmatch(v["secret"]):
                 raise ConfigError("Discord bot token is missing or invalid "
                                   "(Developer Portal > your app > Bot > "
-                                  "Reset Token)")
+                                  "Reset Token)", "secret")
         if v["discord_user"] and not RX_DISCORD_ID.fullmatch(
                 v["discord_user"]):
-            raise ConfigError("Discord user ID: digits only")
+            raise ConfigError("Discord user ID: digits only", "discord_user")
     else:
         if v["enabled"] or v["pushover_user"]:
             if not RX_PUSHOVER_KEY.fullmatch(v["pushover_user"]):
-                raise ConfigError("Pushover user key is missing or invalid")
+                raise ConfigError("Pushover user key is missing or invalid", "pushover_user")
             if not RX_PUSHOVER_KEY.fullmatch(v["secret"]):
-                raise ConfigError("Pushover API token is missing or invalid")
+                raise ConfigError("Pushover API token is missing or invalid", "secret")
         if not RX_PUSHOVER_DEVICE.fullmatch(v["pushover_device"]):
             raise ConfigError("Pushover device: up to 25 letters, digits, "
-                              "- or _")
+                              "- or _", "pushover_device")
     for key in DEST_FIELDS:
         d[key] = v[key]
 
@@ -2359,32 +2409,32 @@ def validate_email(s: Dict[str, Any]) -> None:
     if not s["email_enabled"]:
         return
     if s["email_security"] not in EMAIL_SECURITY:
-        raise ConfigError("Invalid email security")
+        raise ConfigError("Invalid email security", "email_security")
     if not 1 <= s["email_port"] <= 65535:
-        raise ConfigError("Email port must be 1-65535")
+        raise ConfigError("Email port must be 1-65535", "email_port")
     if not RX_HOST.fullmatch(s["email_host"]):
         raise ConfigError("SMTP server must be a host name like "
-                          "smtp.example.com")
+                          "smtp.example.com", "email_host")
     if s["email_username"] and not RX_EMAIL_USER.fullmatch(
             s["email_username"]):
-        raise ConfigError("Email username must not contain spaces")
+        raise ConfigError("Email username must not contain spaces", "email_username")
     scope = email_scope(s)
     if s["email_password"] and s.get("email_password_for", "") \
             not in ("", scope):
         s["email_password"] = ""
         raise ConfigError(
             "The saved email password was entered for another server or "
-            "account. Enter it again.")
+            "account. Enter it again.", "email_password")
     s["email_password_for"] = scope if s["email_password"] else ""
     if s["email_username"] and not s["email_password"]:
-        raise ConfigError("Email password is missing")
+        raise ConfigError("Email password is missing", "email_password")
     if not RX_EMAIL.fullmatch(s["email_from"]):
-        raise ConfigError("From must be an email address")
+        raise ConfigError("From must be an email address", "email_from")
     to = recipients(s)
     if not to or len(to) > MAX_RECIPIENTS or \
             not all(RX_EMAIL.fullmatch(a) for a in to):
         raise ConfigError(f"To: 1 to {MAX_RECIPIENTS} email addresses, "
-                          "separated by commas")
+                          "separated by commas", "email_to")
     s["email_to"] = ", ".join(to)
     if not s["email_username"]:
         s["email_password"] = ""
@@ -2550,9 +2600,11 @@ def view(s: Dict[str, Any], d: Dict[str, Any]) -> Dict[str, Any]:
         v[CHANNEL_FIELD[d["type"]]] = ch
     kind = dest_kind(d["type"])
     v["provider"] = d["type"] if kind == "push" else "ntfy"
-    v["push_enabled"] = kind == "push" and bool(d["enabled"])
-    v["email_enabled"] = kind == "email" and bool(d["enabled"])
-    v["webhook_enabled"] = kind == "webhook" and bool(d["enabled"])
+    # (one with a problem isn't sent to until it's fixed)
+    on = bool(d["enabled"]) and not d.get("problem")
+    v["push_enabled"] = kind == "push" and on
+    v["email_enabled"] = kind == "email" and on
+    v["webhook_enabled"] = kind == "webhook" and on
     v["dest_id"], v["dest_name"] = d["id"], d["name"]
     return v
 
@@ -2700,7 +2752,7 @@ def usable(s: Dict[str, Any], env: Optional[Env] = None
     for _ in range(40):
         pb = stored_problem(out, env)
         if not pb["message"]:
-            return out, fixes, ""
+            return mark_problems(out, env), fixes, ""
         field = pb["field"]
         # Only a plain setting (a number, yes/no, text): a list or a
         # section is never replaced, so a save can't wipe it
