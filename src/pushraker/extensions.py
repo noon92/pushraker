@@ -429,6 +429,25 @@ class Registry:
                 self._write_json("hardware.json", seen)
         return new
 
+    def hardware_decline(self, key: str, ext_id: str, on: bool) -> None:
+        """A plugin removed from a printer on purpose (on: True), or put
+        back: its hardware isn't reported as new while it's declined."""
+        with self._lock:
+            seen = self._read_json("hardware.json", {})
+            got = seen.get("_declined")
+            declined = got if isinstance(got, dict) else {}
+            mine = set(declined.get(key) or [])
+            was = set(mine)
+            (mine.add if on else mine.discard)(str(ext_id))
+            if mine != was:
+                declined[key] = sorted(mine)
+                seen["_declined"] = declined
+                self._write_json("hardware.json", seen)
+
+    def hardware_declined(self, key: str) -> List[str]:
+        got = self._read_json("hardware.json", {}).get("_declined")
+        return list((got if isinstance(got, dict) else {}).get(key) or [])
+
     def suggestions(self, objects: Sequence[str],
                     on_printer: bool = True) -> List[Dict[str, Any]]:
         """The official plugins for hardware these objects show (not

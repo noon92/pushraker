@@ -6026,6 +6026,7 @@ class PushNotifications:
                     return {"ready": True}
                 if action == "install":
                     await low(reg.install, ext_id, log)
+                    await low(reg.hardware_decline, "printer", ext_id, False)
                 elif action == "check":
                     await low(reg.check_updates)
                 elif action == "update":
@@ -6038,6 +6039,9 @@ class PushNotifications:
                     shown = str((reg.manifest(ext_id) or {}).get("name")
                                 or ext_id)
                     await low(reg.remove, ext_id)
+                    # (removed on purpose: its hardware coming back isn't
+                    # reported as new)
+                    await low(reg.hardware_decline, "printer", ext_id, True)
                     log.append(f"Removed {shown}")
                 elif action == "repo":
                     got = await low(reg.install_repo,
@@ -11161,9 +11165,13 @@ class PushNotifications:
             logging.info("[pushraker] new hardware check: %s", e)
             return
         new = set(new_ids)
-        off = set(self._plugins_off())
+        # Never one removed from this printer on purpose: standalone, off
+        # for it (removed, or not added when asked); on a printer,
+        # removed from Plugins
+        off = set(self._plugins_off()) | set(reg.hardware_declined(key))
         todo = [x for x in found
-                if x["id"] in new and (not x["installed"] or x["id"] in off)]
+                if x["id"] in new and not x["installed"]
+                and x["id"] not in off]
         if todo:
             await self.hardware_found([x["name"] for x in todo])
 

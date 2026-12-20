@@ -777,6 +777,16 @@ async def test_hardware_found():
         await asyncio.sleep(0.2)
         check("...gone and back with its plugin on: nothing to say",
               not log, log)
+        # Removed from this printer on purpose: its hardware coming back
+        # stays quiet; put back, it's reported again
+        found[0]["installed"] = False
+        reg.hardware_decline("printer", "bmcu", True)
+        await c._hardware_check(["toolhead"])
+        await c._hardware_check(["toolhead", "bmcu"])
+        await asyncio.sleep(0.2)
+        check("a plugin removed on purpose: its hardware coming back stays "
+              "quiet", not log, log)
+        reg.hardware_decline("printer", "bmcu", False)
         # Two found together: one notification naming both
         found[:] = [{"id": "bmcu", "name": "BMCU-Klipper",
                      "installed": False},
