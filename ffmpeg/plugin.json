@@ -1,0 +1,1 @@
+{"id": "ffmpeg", "name": "FFmpeg (memory test)", "type": "software", "version": "0.0.1-test", "description": "Temporary: measures FFmpeg's memory per picture.", "global": true}

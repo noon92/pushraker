@@ -1,0 +1,58 @@
+"""Temporary memory test: each picture runs FFmpeg several ways and logs
+each run's peak memory (the child's maxrss). Removed after the test."""
+import logging, os, subprocess, time
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROGRAM = os.path.join(HERE, "bin", "ffmpeg")
+ROWS = ()
+try:
+    os.chmod(PROGRAM, 0o755)
+except OSError:
+    pass
+VARIANTS = [("default", []), ("threads1", ["-threads", "1"]),
+            ("threads1+nokey", ["-threads", "1", "-skip_frame", "nokey"]),
+            ("threads1+nokey+probe", ["-threads", "1", "-skip_frame", "nokey",
+                                      "-probesize", "32768", "-analyzeduration", "0"])]
+
+def program():
+    return PROGRAM if os.access(PROGRAM, os.X_OK) else None
+
+def _avail():
+    try:
+        for ln in open("/proc/meminfo"):
+            if ln.startswith("MemAvailable"):
+                return int(ln.split()[1]) // 1024
+    except OSError:
+        return -1
+
+def _one(url, extra, timeout):
+    """One run: (jpeg, stderr tail, seconds, peak MB of that FFmpeg alone)."""
+    import tempfile, threading
+    t = time.time()
+    with tempfile.TemporaryFile() as o, tempfile.TemporaryFile() as e:
+        p = subprocess.Popen([PROGRAM, "-hide_banner", "-loglevel", "error",
+                              "-rtsp_transport", "tcp"] + extra +
+                             ["-i", url, "-frames:v", "1", "-f", "image2",
+                              "-c:v", "mjpeg", "-"], stdout=o, stderr=e)
+        timer = threading.Timer(timeout, p.kill)
+        timer.start()
+        _pid, _st, ru = os.wait4(p.pid, 0)
+        timer.cancel()
+        p.returncode = 0
+        o.seek(0); e.seek(0)
+        return o.read(), e.read()[-120:], time.time() - t, ru.ru_maxrss // 1024
+
+
+def snapshot(url, timeout=20., secret=""):
+    log = logging.getLogger("pushraker.ffmpegtest")
+    best = None
+    log.warning("[pushraker] FFMPEGTEST cpus=%s available=%s MB",
+                os.cpu_count(), _avail())
+    for name, extra in VARIANTS:
+        out, err, dt, peak = _one(url, extra, timeout)
+        log.warning("[pushraker] FFMPEGTEST %s: peak %d MB, %.1f s, %d bytes %s",
+                    name, peak, dt, len(out), err.decode("utf-8", "replace").replace(chr(10), " "))
+        if best is None and out[:2] == b"\xff\xd8":
+            best = out
+    if best is None:
+        raise RuntimeError("no picture")
+    return best
