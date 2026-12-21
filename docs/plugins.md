@@ -3,7 +3,7 @@
 # Plugins and harnesses
 
 Plugins add support for hardware (MMUs, dryers) or software
-(HelixScreen). Install them under **Pushraker › Plugins and harnesses**.
+(HelixScreen, FFmpeg). Install them under **Pushraker › Plugins and harnesses**.
 
 - **Detected** under a plugin's button: Pushraker sees its hardware.
 - **Not detected:** it doesn't. You can install it anyway.
@@ -35,6 +35,8 @@ Plugins add support for hardware (MMUs, dryers) or software
   be added to that printer.
 - Plugins and harnesses can't be installed, updated or removed while a
   printer that uses them is printing.
+- The size of each download is shown beside the version offered:
+  "v1.2.5, 6.6 MB".
 
 ## Updates
 
@@ -135,6 +137,26 @@ the BMCU's words.
 The Flashforge VDS filament dryer through
 [ff-vds ↗](https://github.com/DIEHARDave/ff-vds): drying done, faults,
 not responding, humidity high. Both chambers, A and B.
+
+## FFmpeg
+
+Pictures from cameras that only offer RTSP: the Bambu Lab X1, H2 and P2
+families, and any printer whose only camera is an `rtsp://` stream. One
+install serves every printer.
+
+- Offered when a printer has such a camera. Without it, those pictures
+  say the plugin is missing.
+- Pushraker downloads the build for the computer it runs on: x86-64,
+  64-bit ARM, 32-bit ARM v7 or v6 (Pi Zero), RISC-V 64 or MIPS. Its size
+  is shown beside the version (about 2 MB).
+- A small FFmpeg that only reads RTSP and RTSPS (H.264, H.265, MJPEG)
+  and writes one JPEG. Built by `tools/ffmpeg/build.sh` from
+  [FFmpeg ↗](https://ffmpeg.org) (LGPL 3) and
+  [Mbed TLS ↗](https://www.trustedfirmware.org/projects/mbed-tls/)
+  (Apache 2.0); each release's SOURCES.md links the exact sources.
+- Bambu Lab printers: turn on **LAN Mode Liveview** on the printer.
+- Restoring a backup made on another kind of computer installs this
+  computer's build, and says so.
 
 ## HelixScreen
 

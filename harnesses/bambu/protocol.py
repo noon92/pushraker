@@ -325,30 +325,21 @@ def rtsp_state(r: Dict[str, Any]) -> str:
     return "on" if url.startswith("rtsp") else ""
 
 
+NO_FFMPEG = ("pictures from this camera need the FFmpeg plugin "
+             "(Pushraker › Plugins and harnesses)")
+
+
 def rtsp_snapshot(host: str, code: str, timeout: float = 20.) -> bytes:
-    """One JPEG from the X1/H2/P2 camera (RTSPS on 322), with ffmpeg.
-    Raises with the reason when there's none (no ffmpeg on this
-    computer, among them)."""
-    import shutil
-    import subprocess
-    ff = shutil.which("ffmpeg")
-    if not ff:
-        raise RuntimeError("pictures from this printer's camera need "
-                           "ffmpeg, which isn't on this computer")
+    """One JPEG from the X1/H2/P2 camera (RTSPS on 322), through the
+    FFmpeg plugin. Raises with the reason when there's none (the plugin
+    not installed, among them)."""
+    from pushraker import extensions
+    reg = extensions.REGISTRY
+    mod = reg.module("ffmpeg") if reg.installed("ffmpeg") else None
+    if mod is None or not mod.program():
+        raise RuntimeError(NO_FFMPEG)
     url = f"rtsps://{USER}:{code}@{host}:{RTSP_PORT}/streaming/live/1"
-    try:
-        done = subprocess.run(
-            [ff, "-hide_banner", "-loglevel", "error", "-rtsp_transport",
-             "tcp", "-i", url, "-frames:v", "1", "-f", "image2", "-c:v",
-             "mjpeg", "-"], capture_output=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f"the camera sent no picture in {timeout:.0f} s")
-    jpg = done.stdout
-    if done.returncode == 0 and jpg[:2] == b"\xff\xd8":
-        return jpg
-    # (ffmpeg's own words, the access code taken out)
-    why = done.stderr.decode("utf-8", "replace").replace(code, "…")
-    raise RuntimeError((why.strip().splitlines() or ["no picture"])[-1][:200])
+    return mod.snapshot(url, timeout, secret=code)
 
 
 def frames(host: str, code: str, stop: Any, timeout: float = 15.) -> Any:

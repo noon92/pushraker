@@ -3625,7 +3625,7 @@ def _backup_own(own: Any) -> Optional[Dict[str, Any]]:
             for x in v if isinstance(v, list) else []:
                 if isinstance(x, dict) and isinstance(x.get("id"), str):
                     y = {k: x[k] for k in (
-                        "id", "name", "kind", "version", "source")
+                        "id", "name", "kind", "version", "source", "build")
                         if isinstance(x.get(k), str)}
                     y.setdefault("name", y["id"])
                     for k in ("third_party", "uploaded", "custom", "held"):

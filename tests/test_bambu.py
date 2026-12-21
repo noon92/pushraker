@@ -134,20 +134,19 @@ def test_new_models(bp, bambu):
               and tried == ["rtsp"])
     finally:
         bp.snapshot, bp.rtsp_snapshot = real
-    check("RTSP without ffmpeg: says so",
-          "ffmpeg" in _rtsp_without_ffmpeg(bp))
-
-
-def _rtsp_without_ffmpeg(bp):
-    real = shutil.which
-    shutil.which = lambda *_a, **_k: None
     try:
         bp.rtsp_snapshot("127.0.0.1", "c", 1)
-        return ""
+        why = ""
     except Exception as e:
-        return str(e)
-    finally:
-        shutil.which = real
+        why = str(e)
+    check("RTSP without the FFmpeg plugin: names the plugin",
+          why == bp.NO_FFMPEG, why)
+    from pushraker import extensions as exm
+    check("an RTSP-only camera is what offers the FFmpeg plugin",
+          "rtsp_camera" in P.hidden_objects
+          and exm.matches(exm.load_catalog().get("ffmpeg")
+                          or {"match": {"objects_any": ["rtsp_camera"]}},
+                          ["bambu", "rtsp_camera"]))
 
 
 def test_protocol(bp):

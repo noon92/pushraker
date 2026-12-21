@@ -103,6 +103,43 @@ log = logging.getLogger(__name__)
 
 # A harness's connector, as its row's tag names it (Plugins and harnesses)
 CONNECTOR_LABELS = {"moonraker": "Klipper", "bambu": "Bambu"}
+# A plugin's program built for each kind of computer (a manifest's
+# "builds": the FFmpeg plugin): release assets, gzipped, checked against
+# the manifest's checksums
+RELEASE_URL = ("https://github.com/noon92/pushraker/releases/download/"
+               "{tag}/{file}")
+MAX_BUILD = 64 * 1024 * 1024
+# The kinds of computer, as the builds are named, and how they're shown
+BUILD_NAMES = {"x86_64": "x86-64", "aarch64": "64-bit ARM",
+               "armv7": "32-bit ARM v7", "armv6": "32-bit ARM v6",
+               "riscv64": "RISC-V 64", "mipsel": "MIPS"}
+
+
+def build_key() -> str:
+    """This computer's kind, as the builds are named ("" when none fits):
+    what Python itself runs as (a 32-bit system on a 64-bit ARM board
+    is armv7)."""
+    import platform
+    import struct
+    m = platform.machine().lower()
+    bits = struct.calcsize("P") * 8
+    if m in ("x86_64", "amd64"):
+        return "x86_64" if bits == 64 else ""
+    if m in ("aarch64", "arm64", "armv8l", "armv8b"):
+        return "aarch64" if bits == 64 else "armv7"
+    if m.startswith("armv7"):
+        return "armv7"
+    if m.startswith("armv6"):
+        return "armv6"
+    if m == "riscv64":
+        return "riscv64" if bits == 64 else ""
+    if m.startswith("mips") and sys.byteorder == "little" and bits == 32:
+        return "mipsel"
+    return ""
+
+
+def build_name(key: str) -> str:
+    return BUILD_NAMES.get(key, key or "this computer")
 
 
 class Replaces(RuntimeError):
@@ -460,7 +497,10 @@ class Registry:
                     for i in self.wanted(objects, on_printer)
                     if self.catalog[i].get("kind") == "plugin"
                     and self.catalog[i].get("match")
-                    and i != "helixscreen"]
+                    and i != "helixscreen"
+                    # One for every printer, already here: nothing to add
+                    and not (self.catalog[i].get("global")
+                             and self.installed(i))]
         except Exception:
             return []
 
@@ -627,10 +667,46 @@ class Registry:
                     "not have it yet: try again in a few minutes)")
             got[name] = data
         log.info("%s: checksums OK (%d files)", ext_id, len(got))
+        # A program built for this kind of computer (the FFmpeg plugin)
+        program = self._build(ext_id, entry, lines) \
+            if entry.get("builds") is not None else None
+        if program is not None:
+            got[program[0]] = program[1]
         self._write(self._official_dir(ext_id), got)
+        if program is not None:
+            os.chmod(os.path.join(self._official_dir(ext_id) or "",
+                                  program[0]), 0o755)
         self.forget(ext_id)
         self._stale.pop(ext_id, None)
         lines.append(f"Installed {entry.get('name', ext_id)}")
+
+    def _build(self, ext_id: str, entry: Dict[str, Any],
+               lines: List[str]) -> Tuple[str, bytes]:
+        """The manifest's build for this computer, downloaded from its
+        release and checked: ("bin/<program>", its bytes)."""
+        import gzip
+        key = build_key()
+        b = (entry.get("builds") or {}).get(key)
+        name = str(entry.get("name") or ext_id)
+        if not isinstance(b, dict) or not b.get("file"):
+            raise RuntimeError(f"{name}: no build for {build_name(key)} "
+                               f"({__import__('platform').machine()})")
+        url = RELEASE_URL.format(tag=entry.get("release") or "",
+                                 file=b["file"])
+        log.debug("downloading %s", url)
+        try:
+            with (self.opener or urllib.request.urlopen)(
+                    url, timeout=TIMEOUT * 4) as r:
+                body = r.read(MAX_BUILD + 1)
+        except Exception as e:
+            raise RuntimeError(f"Download failed: {e}") from None
+        if len(body) > MAX_BUILD or \
+                hashlib.sha256(body).hexdigest() != b.get("sha256"):
+            raise RuntimeError(f"{name}: the {build_name(key)} build's "
+                               "checksum doesn't match")
+        data = gzip.decompress(body)
+        lines.append(f"{name}: the {build_name(key)} build")
+        return "bin/" + str(b.get("program") or ext_id), data
 
     def install_files(self, ext_id: str, source_dir: str) -> None:
         """An official extension from a folder at hand (a firmware image
@@ -1371,6 +1447,13 @@ class Registry:
                 "docs": _docs_url(man, bool(man.get("third_party"))),
                 "error": self._failed.get(ext_id),
                 "size": man.get("size"),
+                # "2.0 MB": next to the version offered (its build for
+                # this computer included)
+                "size_text": size_text(ext_id),
+                "global": bool(man.get("global")),
+                # A plugin built for each kind of computer: this one's
+                "build": build_name(build_key())
+                if man.get("builds") is not None else "",
                 "printer_changes": list(man.get("printer_changes") or []),
             })
         return rows
@@ -1544,12 +1627,23 @@ def active(ext_id: str, objects: Sequence[str],
 def download_size(ext_id: str) -> str:
     """" (62 KB)": an official harness's or plugin's download size, for
     the console; "" when not known."""
-    size = int((REGISTRY.catalog.get(ext_id) or {}).get("size")
-               or 0)
+    text = size_text(ext_id)
+    return f" ({text})" if text else ""
+
+
+def size_text(ext_id: str) -> str:
+    """"62 KB", "2.0 MB": an official harness's or plugin's download size
+    on this computer (its build for this computer included); "" when not
+    known."""
+    entry = REGISTRY.catalog.get(ext_id) or {}
+    # (with its program's download for this computer, if it has one)
+    size = int(entry.get("size") or 0) + int(
+        ((entry.get("builds") or {}).get(build_key()) or {}).get("size")
+        or 0)
     if not size:
         return ""
-    return f" ({size / 1024:.0f} KB)" if size < 1024 * 1024 else \
-        f" ({size / 1024 / 1024:.1f} MB)"
+    return f"{size / 1024:.0f} KB" if size < 1024 * 1024 else \
+        f"{size / 1024 / 1024:.1f} MB"
 
 
 def is_connector(ext_id: str) -> bool:

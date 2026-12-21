@@ -883,7 +883,93 @@ def run_tests():
     return _failures
 
 
+def test_builds():
+    """A plugin with a program built for each kind of computer (FFmpeg):
+    this computer's build downloaded from its release, checked,
+    unpacked, made runnable; its size counted; offered only until it's
+    installed (one for every printer)."""
+    import gzip
+    import hashlib
+    print("builds for each kind of computer (FFmpeg)")
+    d = os.path.join(ROOT, "plugins", "ffmpeg")
+    files = {}
+    for n in ("__init__.py", "plugin.json"):
+        with open(os.path.join(d, n), "rb") as f:
+            files[n] = f.read()
+    program = b"#!/bin/sh\necho ffmpeg\n"
+    gz = gzip.compress(program)
+    key = ex.build_key()
+    with open(os.path.join(d, "plugin.json")) as f:
+        man = json.load(f)
+    entry = dict(man, kind="plugin", size=sum(len(v) for v in files.values()),
+                 files={n: hashlib.sha256(v).hexdigest()
+                        for n, v in files.items()},
+                 builds={key: {"file": f"ffmpeg-{key}.gz", "size": len(gz),
+                               "sha256": hashlib.sha256(gz).hexdigest()}})
+    tag = "v" + ex.__version__.split("+")[0]
+    asked = []
+
+    def opener(url, timeout=None):
+        asked.append(url)
+        if "/releases/download/" in url:
+            if url.endswith(f"/{man['release']}/ffmpeg-{key}.gz"):
+                return Resp(gz)
+        else:
+            name = url.rsplit("/", 1)[1]
+            if f"/{tag}/plugins/ffmpeg/" in url and name in files:
+                return Resp(files[name])
+        raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+    with tempfile.TemporaryDirectory() as tmp:
+        reg = ex.Registry(os.path.join(tmp, "ext"), dev=False,
+                          opener=opener, catalog={"ffmpeg": entry})
+        reg.ref = ""
+        check("offered for a printer with an RTSP-only camera",
+              [x["id"] for x in reg.suggestions(["rtsp_camera"], False)]
+              == ["ffmpeg"])
+        lines = []
+        reg.install("ffmpeg", lines)
+        exe = os.path.join(reg.location("ffmpeg"), "bin", "ffmpeg")
+        check("this computer's build: downloaded from its release, "
+              "unpacked, runnable",
+              os.path.isfile(exe) and os.access(exe, os.X_OK)
+              and open(exe, "rb").read() == program, asked)
+        check("...and said which", any(ex.build_name(key) in x
+                                        for x in lines), lines)
+        check("installed (one for every printer): not offered again",
+              reg.suggestions(["rtsp_camera"], False) == [])
+        mod = reg.module("ffmpeg")
+        check("the plugin finds its program", mod is not None
+              and mod.program() == exe)
+        real = ex.REGISTRY
+        ex.REGISTRY = reg
+        try:
+            total = entry["size"] + len(gz)
+            want = f"{total / 1024:.0f} KB" if total < 1024 * 1024 \
+                else f"{total / 1024 / 1024:.1f} MB"
+            check("its size, with this computer's build", ex.size_text(
+                "ffmpeg") == want, ex.size_text("ffmpeg"))
+        finally:
+            ex.REGISTRY = real
+        bad = dict(entry, builds={key: dict(entry["builds"][key],
+                                            sha256="0" * 64)})
+        reg2 = ex.Registry(os.path.join(tmp, "ext2"), dev=False,
+                           opener=opener, catalog={"ffmpeg": bad})
+        reg2.ref = ""
+        check("a build whose checksum doesn't match: refused, nothing "
+              "installed", _raises(lambda: reg2.install("ffmpeg"))
+              and not reg2.installed("ffmpeg"))
+        none = dict(entry, builds={})
+        reg3 = ex.Registry(os.path.join(tmp, "ext3"), dev=False,
+                           opener=opener, catalog={"ffmpeg": none})
+        reg3.ref = ""
+        check("no build for this kind of computer: says so",
+              _raises(lambda: reg3.install("ffmpeg")))
+    check("the kinds of computer, as Python runs",
+          ex.build_key() in ex.BUILD_NAMES)
+
+
 if __name__ == "__main__":
     run_tests()
+    test_builds()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
