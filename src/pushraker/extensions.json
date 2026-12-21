@@ -562,8 +562,8 @@
    "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
-    "__init__.py": "376bca46c146d819c3e19b5452b5c1cf8265d0fe1f04df55eb9d2f6239bd3c3d",
-    "plugin.json": "3b95274a704acfc099e63134419dd31ff4d459840f44d685da627acb8dd571eb"
+    "__init__.py": "9cf6bbf9b49b7eb3b3897384b766902ebb25894bb780c3f544761bf9abadd31b",
+    "plugin.json": "d319700513321acb9ab90c1fa81877c035f0186a967c39e85b6edba52da37ab9"
    },
    "global": true,
    "id": "ffmpeg",
@@ -574,12 +574,21 @@
     ]
    },
    "name": "FFmpeg",
+   "options": [
+    {
+     "default": false,
+     "id": "all_cores",
+     "info": "Faster pictures, but more memory while each one is taken: about 40 MB instead of 23 on a four-core printer. Leave it off on a printer or a small computer such as a Raspberry Pi.",
+     "label": "Use every processor core",
+     "type": "bool"
+    }
+   ],
    "release": "ffmpeg-7.1.1-1",
    "rows": [],
-   "size": 4016,
+   "size": 5351,
    "type": "software",
    "url": "https://ffmpeg.org",
-   "version": "1.0.1"
+   "version": "1.1.0"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",

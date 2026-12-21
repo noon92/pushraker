@@ -883,6 +883,32 @@ def run_tests():
     return _failures
 
 
+def test_build_keys():
+    """Which build of a program (FFmpeg) this computer gets: by system,
+    then processor; Linux by processor alone."""
+    print("builds: which one for this computer")
+    import platform
+    real = (sys.platform, platform.machine)
+    try:
+        def key(plat, mach):
+            sys.platform = plat
+            platform.machine = lambda: mach
+            return ex.build_key()
+        check("Linux: by processor", key("linux", "aarch64") in
+              ("aarch64", "armv7") and key("linux", "armv7l") == "armv7")
+        check("a Mac: its own build, never Linux's",
+              key("darwin", "arm64") == "darwin-arm64"
+              and key("darwin", "x86_64") == "darwin-x86_64")
+        check("Windows: its own build",
+              key("win32", "AMD64") == "windows-x86_64")
+        check("anything else: none (no Linux build on another system)",
+              key("freebsd14", "amd64") == "")
+        check("...named for people", ex.build_name("darwin-arm64")
+              == "macOS (Apple silicon)")
+    finally:
+        sys.platform, platform.machine = real
+
+
 def test_harnesses_other():
     """Under the harness list: the official harnesses not here (what's
     supported out of the box) and stock Klipper; never a connector, never
@@ -981,7 +1007,49 @@ def test_builds():
         row = [x for x in reg.overview([], False) if x["id"] == "ffmpeg"]
         check("its build named by its version (\"Installed 1.0.0 64-bit "
               "ARM\")", row and row[0]["build"] == ex.build_name(key), row)
+        # Its own setting, Use every processor core: off by default; a
+        # setting it doesn't declare refused
+        check("its own setting: off unless chosen",
+              reg.options("ffmpeg") == {"all_cores": False})
+        reg.set_option("ffmpeg", "all_cores", 1)
+        check("...chosen: kept as yes or no",
+              reg.options("ffmpeg") == {"all_cores": True})
+        check("...one it doesn't declare refused",
+              _raises(lambda: reg.set_option("ffmpeg", "nope", True)))
         mod = reg.module("ffmpeg")
+        # One picture at a time, one decoding thread unless every core is
+        # chosen: a stand-in FFmpeg that notes its arguments and overlaps
+        import threading as th
+        log_path = os.path.join(tmp, "calls")
+        fake = os.path.join(tmp, "fake-ffmpeg")
+        with open(fake, "w") as f:
+            f.write("#!/bin/sh\necho start \"$*\" >> " + log_path
+                    + "\nsleep 0.3\necho end >> " + log_path
+                    + "\nprintf '\\377\\330jpeg'\n")
+        os.chmod(fake, 0o755)
+        real_prog, mod.PROGRAM = mod.PROGRAM, fake
+        real_reg = ex.REGISTRY
+        ex.REGISTRY = reg
+        try:
+            reg.set_option("ffmpeg", "all_cores", False)
+            got = []
+            ts = [th.Thread(target=lambda: got.append(
+                mod.snapshot("rtsp://cam/x", 10))) for _ in range(2)]
+            [t.start() for t in ts]
+            [t.join() for t in ts]
+            calls = open(log_path).read().split("\n")
+            check("two pictures at once: one after the other",
+                  [c.split(" ")[0] for c in calls if c] ==
+                  ["start", "end", "start", "end"] and len(got) == 2, calls)
+            check("...one decoding thread", "-threads 1" in calls[0], calls)
+            reg.set_option("ffmpeg", "all_cores", True)
+            open(log_path, "w").close()
+            mod.snapshot("rtsp://cam/x", 10)
+            check("...every core when chosen",
+                  "-threads" not in open(log_path).read())
+        finally:
+            mod.PROGRAM = real_prog
+            ex.REGISTRY = real_reg
         check("the plugin finds its program", mod is not None
               and mod.program() == exe)
         real = ex.REGISTRY
@@ -1016,5 +1084,6 @@ if __name__ == "__main__":
     run_tests()
     test_builds()
     test_harnesses_other()
+    test_build_keys()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
