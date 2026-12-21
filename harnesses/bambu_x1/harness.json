@@ -1,0 +1,21 @@
+{
+  "id": "bambu_x1",
+  "name": "Bambu Lab X1 / X1 Carbon / X1E",
+  "version": "1.0.0",
+  "maker": "Bambu Lab",
+  "models": [],
+  "description": "Bambu Lab X1, X1 Carbon and X1E, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: not yet tested on one.",
+  "match": {
+    "objects_any": [
+      "bambu_model x1",
+      "bambu_model x1c",
+      "bambu_model x1e"
+    ]
+  },
+  "connector": "bambu",
+  "experimental": [
+    "Bambu Lab X1",
+    "Bambu Lab X1 Carbon",
+    "Bambu Lab X1E"
+  ]
+}

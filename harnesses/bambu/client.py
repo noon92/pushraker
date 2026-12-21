@@ -762,9 +762,9 @@ class BambuClient:
         rtsp = bp.rtsp_state(r)
         if rtsp:
             out["rtsp_camera"] = {"liveview": rtsp}
-        # The chamber's temperature: the device report's (H2D, X2D, P2S),
-        # else the older models' chamber_temper (X1, P1S)
-        chamber = bp.chamber_temp(r, self.family)
+        # The chamber temperature the printer reports (whether the model
+        # has a real chamber sensor is its harness's to say)
+        chamber = bp.chamber_temp(r)
         if chamber is not None:
             out[bp.CHAMBER_OBJECT] = {"temperature": chamber}
         # The spool on the printer's own holder, with or without an AMS
