@@ -275,11 +275,15 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   grey Keep, no countdown.
 - **Destructive changes that wait for Save & Apply are confirmed there,
   never when queued** (decided 21 Dec): Remove or Delete just queues it.
-  Save & Apply then shows one box per kind (printers removed, plugins
-  uninstalled, destinations removed, incoming webhooks deleted), names
-  comma-separated ("⚠️ Remove destinations Discord, Email, ntfy?"),
-  "This cannot be undone." where it can't, red **Save & Apply** behind
-  the countdown and **Go back**, which saves nothing.
+  Save & Apply then shows **one box**, "⚠️ Save these changes?": each
+  kind (printers removed, plugins uninstalled, destinations removed,
+  incoming webhooks deleted) under its own heading, names
+  comma-separated, a short line on what goes with it; then "This cannot
+  be undone."; red **Save & Apply** behind the countdown and **Go
+  back**, which saves nothing. Anything that happens as soon as it's
+  clicked (Remove macros, Remove from HelixScreen) keeps its own box.
+- **Every modal scrolls**, never the page behind it, down to an iPhone
+  SE's screen.
 - Removing a printer (its box at Save & Apply): offer to download a backup of its settings;
   say plainly what goes with it (its settings, and its harness when no
   other printer uses it).

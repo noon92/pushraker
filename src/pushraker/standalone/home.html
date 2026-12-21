@@ -431,8 +431,8 @@ function agreeGate(get, post) {
         const box = document.createElement('div');
         box.setAttribute('role', 'dialog');
         box.setAttribute('aria-modal', 'true');
-        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:1000;padding:20px';
-        box.innerHTML = '<div style="background:#2d2d2d;color:#e0e0e0;border-radius:8px;padding:22px;max-width:460px;width:100%;font:14px/1.5 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif">'
+        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:1000;padding:20px;overflow-y:auto';
+        box.innerHTML = '<div style="background:#2d2d2d;color:#e0e0e0;border-radius:8px;padding:22px;max-width:460px;width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;font:14px/1.5 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif">'
             + '<h3 style="margin:0 0 12px;font-size:16px;color:#fff">Before you start</h3>'
             + '<p style="margin:0 0 1.5em">Pushraker is free software, provided as is. Pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren\'t responsible for damage to your printer or anything else, including failed prints or notifications that don\'t arrive.</p>'
             + '<p style="margin:0 0 10px"><b>Don\'t rely on it for safety.</b></p>'
@@ -975,44 +975,52 @@ function render() {
         list.append(row);
     });
 }
-// Printers removed, at Save & Apply: one box for all, a backup button for
-// each, and the harnesses that go with the last printer using them
-function askRemove(ps) {
-    const extra = document.createElement('div');
-    extra.style.margin = '-8px 0 18px';
-    for (const p of ps) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'btn btn-secondary';
-        b.style.margin = '0 8px 8px 0';
-        b.textContent = ps.length > 1 ? `Download ${p.name}'s backup` : 'Download a backup';
-        const m = document.createElement('div');
-        m.className = 'hm-msg';
-        b.onclick = async () => {
-            b.disabled = true;
-            try {
-                const d = await api(`/p/${encodeURIComponent(p.id)}/server/pushraker/backup`, 'POST', {how: 'download'});
-                const blob = new Blob([JSON.stringify(d.result.backup, null, 2)], {type: 'application/json'});
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = d.result.name;
-                a.click();
-                setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-                m.className = 'hm-msg';
-                m.textContent = '✓ ' + d.result.name;
-            } catch (e) { m.className = 'hm-msg err'; m.textContent = e.message; }
-            b.disabled = false;
-        };
-        extra.append(b, m);
+// Save & Apply's one confirmation, standalone's part: printers removed
+// (a backup button for each; the harnesses that go with the last printer
+// using them) and plugins uninstalled. [] when there are none
+function warnings() {
+    const P = window.SaveWarn.plural, groups = [];
+    const ps = state.printers.filter(p => removing.has(p.id));
+    if (ps.length) {
+        const extra = document.createElement('div');
+        extra.style.marginTop = '6px';
+        for (const p of ps) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-secondary';
+            b.style.margin = '0 8px 6px 0';
+            b.textContent = ps.length > 1 ? `Download ${p.name}'s backup` : 'Download a backup';
+            const m = document.createElement('div');
+            m.className = 'hm-msg';
+            b.onclick = async () => {
+                b.disabled = true;
+                try {
+                    const d = await api(`/p/${encodeURIComponent(p.id)}/server/pushraker/backup`, 'POST', {how: 'download'});
+                    const blob = new Blob([JSON.stringify(d.result.backup, null, 2)], {type: 'application/json'});
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = d.result.name;
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+                    m.className = 'hm-msg';
+                    m.textContent = '✓ ' + d.result.name;
+                } catch (e) { m.className = 'hm-msg err'; m.textContent = e.message; }
+                b.disabled = false;
+            };
+            extra.append(b, m);
+        }
+        const ids = new Set(ps.map(p => p.id));
+        const hs = [...new Set(ps.map(p => harnessOf(p)).filter(h => h
+            && !state.printers.some(x => !ids.has(x.id) && harnessOf(x) === h)))]
+            .map(h => (ps.find(p => harnessOf(p) === h) || {}).harness_name || h);
+        groups.push({title: P(ps, 'Remove printer', 'Remove printers'), names: ps.map(p => p.name), extra,
+            note: `${P(ps, 'Its', 'Their')} notification settings, macros and Mainsail ${P(ps, 'link', 'links')} go.`
+                + (hs.length ? ` The ${hs.join(', ')} ${P(hs, 'harness goes', 'harnesses go')} too.` : '')});
     }
-    const ids = new Set(ps.map(p => p.id));
-    const harnesses = [...new Set(ps.map(p => harnessOf(p)).filter(h => h
-        && !state.printers.some(x => !ids.has(x.id) && harnessOf(x) === h)))]
-        .map(h => (ps.find(p => harnessOf(p) === h) || {}).harness_name || h);
-    const text = 'This cannot be undone. Notification settings are deleted, and what Pushraker added to '
-        + (ps.length > 1 ? 'the printers' : 'the printer') + ' (macros, Mainsail link) is removed.'
-        + (harnesses.length ? ` The ${harnesses.join(', ')} ${harnesses.length > 1 ? 'harnesses go' : 'harness goes'} too: no other printer uses ${harnesses.length > 1 ? 'them' : 'it'}.` : '');
-    return confirmBox(`⚠️ Remove ${ps.length > 1 ? 'printers' : 'printer'} ${ps.map(p => p.name).join(', ')}?`, text, 'Save & Apply', extra, false, null, 'Go back');
+    const gone = pxPending.filter(a => a.action === 'remove');
+    if (gone.length) groups.push({title: P(gone, 'Uninstall plugin', 'Uninstall plugins'), names: gone.map(a => a.name),
+        note: gone.some(a => (a.in_use || []).length) ? `Notifications from ${P(gone, 'this plugin', 'these plugins')} stop.` : ''});
+    return groups;
 }
 // IP addresses only (a port may follow)
 function ipOk(a) {
@@ -1911,24 +1919,17 @@ async function apply(say, rep, lines) {
 }
 // Before Save & Apply: a password that can't be empty, and each printer
 // being added asks about its macros. false: not ready ("why" said)
-async function ready(why) {
+async function ready(why, warned) {
     const {pwChanged} = settingsChanged();
     if (!addrCheck()) { why(el('hm-own-addr-err').textContent); return false; }
     if (pwChanged && el('hm-pwuse').checked && !state.password && !el('hm-pw').value) { why('Enter a password, or untick Use a password'); return false; }
     if (tsSiteChanged() && !tsSiteCheck()) { why('Tailscale: the site number must be 1 to 65535'); return false; }
-    // What this save does that can't be taken back: one box for each
-    // kind, Save & Apply behind the countdown, Go back to change it
-    // (decided 21 Dec: confirmed here, never when queued). Printers
-    // removed, then plugins uninstalled
-    const rm = state.printers.filter(p => removing.has(p.id));
-    if (rm.length && !await askRemove(rm)) { why('Nothing saved'); return false; }
-    const gone = pxPending.filter(a => a.action === 'remove');
-    if (gone.length) {
-        const users = [...new Set(gone.flatMap(a => a.in_use || []))];
-        if (!await confirmBox(`⚠️ Uninstall ${gone.map(a => a.name).join(', ')}?`,
-            (users.length ? `Notifications from ${gone.length > 1 ? 'these plugins' : 'this plugin'} stop. ` : '') + 'Deleted from this computer.',
-            'Save & Apply', null, false, null, 'Go back')) { why('Nothing saved'); return false; }
-    }
+    // What this save does that can't be taken back: one box, Save &
+    // Apply behind the countdown, Go back saves nothing (decided 21 Dec:
+    // confirmed here, never when queued). warned: a printer's page
+    // asked already, with its own changes
+    const groups = warned ? [] : warnings();
+    if (groups.length && !await confirmBox('⚠️ Save these changes?', '', 'Save & Apply', window.SaveWarn.box(groups), false, null, 'Go back')) { why('Nothing saved'); return false; }
     // Each printer being added: onboarding's questions, before anything
     // runs (the answers go with it to /api/apply)
     for (const q of pending)
@@ -1936,7 +1937,7 @@ async function ready(why) {
             q.kind === 'bambu' ? {macros: false} : (q.found || {})), ask));
     return true;
 }
-window.PushrakerHome = {anyChange, apply, ready, discard, loadPlugins, unhookSteps,
+window.PushrakerHome = {anyChange, apply, ready, warnings, discard, loadPlugins, unhookSteps,
     removing: () => new Set(removing), printers: () => state.printers,
     reload: () => load().then(() => { fillPick(); loadPlugins(); })};
 // The page opened on the Plugins tab: its list (the tab's click never came)

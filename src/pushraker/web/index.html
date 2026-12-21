@@ -62,8 +62,9 @@
         .pr-actions .btn { padding: 8px 6px; font-size: 11px; }
     }
     /* Save and Send Test progress: a popup like Firmware Config's */
-    .pr-run .pr-modal-box { max-width: 720px; border-radius: 12px; padding: 24px; max-height: 80vh; display: flex; flex-direction: column; }
+    .pr-run .pr-modal-box { max-width: 720px; border-radius: 12px; padding: 24px; max-height: calc(100dvh - 40px); display: flex; flex-direction: column; overflow-y: auto; }
     .pr-run h3 { font-size: 18px; margin-bottom: 16px; }
+    .pr-run .pr-console { flex-shrink: 0; }
     .pr-run-msg { color: var(--text); margin-bottom: 16px; font-size: 14px; }
     .pr-run-msg.ok { color: var(--success); }
     .pr-run-msg.err { color: var(--error); }
@@ -72,15 +73,20 @@
     .pr-console .ok { color: var(--success); }
     .pr-run .btn { padding: 10px 20px; font-size: 14px; }
     .pr-error { color: var(--error); font-size: 13px; margin: 8px 0; font-weight: 500; scroll-margin-bottom: 90px; }
-    .pr-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 10; padding: 20px; }
+    .pr-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 10; padding: 20px; overflow-y: auto; overscroll-behavior: contain; }
     .pr-modal.open { display: flex; }
     /* Every window scrolls inside itself (a long Restore on a phone);
        the page behind it stays put */
     .pr-modal-box { background: var(--card); border-radius: 8px; padding: 20px; max-width: 480px; width: 100%; max-height: calc(100dvh - 40px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-    body:has(.pr-modal.open) { overflow: hidden; }
+    /* Every modal scrolls, never the page behind it (phones: iPhone SE) */
+    html:has(.pr-modal.open), body:has(.pr-modal.open) { overflow: hidden; overscroll-behavior: none; }
     .pr-modal-box h3 { color: #fff; margin-bottom: 12px; font-size: 16px; }
     .pr-modal-box p { white-space: pre-wrap; margin-bottom: 20px; font-size: 14px; line-height: 1.5; }
     .pr-modal-box .pr-buttons { display: flex; gap: 10px; justify-content: flex-end; }
+    .sw-list { display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; margin-bottom: 20px; }
+    .sw-title { color: #fff; font-weight: 600; }
+    .sw-note { color: var(--muted); font-size: 13px; }
+    .sw-end { color: #ef9a9a; margin-top: 4px; }
     .pr-discard h3 { font-size: 18px; }
     .pr-discard p { font-size: 15px; }
     .pr-discard .btn { font-size: 14px; min-height: 38px; padding: 8px 16px; }
@@ -157,7 +163,6 @@
     .px-st { font-size: 12px; line-height: 1.25; color: var(--muted); text-align: right; white-space: pre-line; }
     /* Many printers: the list scrolls, the box stays within the screen */
     .px-gear-list { max-height: 50vh; overflow-y: auto; }
-    .pr-discard .pr-modal-box { max-height: 90vh; overflow-y: auto; }
     .px-st.ok { color: var(--success); }
     .px-st.up { color: var(--warning); }
     .px-gear-acts { display: flex; gap: 8px; margin-top: 12px; }
@@ -505,7 +510,7 @@
        tied to the name's last word so the two wrap together */
     .nt-x-m { display: none; }
     .nt-nw { white-space: nowrap; }
-    .pr-data .pr-modal-box { max-width: min(1600px, 96vw); border-radius: 12px; padding: 20px 24px; max-height: 94vh; overflow-y: auto; overscroll-behavior: contain; }
+    .pr-data .pr-modal-box { max-width: min(1600px, 96vw); border-radius: 12px; padding: 20px 24px; overflow-y: auto; overscroll-behavior: contain; }
     .pr-data, .pr-data .cm-scroller { overscroll-behavior: contain; }
     body.pr-locked { overflow: hidden; }
     .pr-data-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) !important; }
@@ -784,7 +789,7 @@
     .hi-pages { display: flex; gap: 6px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
     .hi-pages button { min-width: 34px; }
     .hi-empty { color: var(--muted); font-size: 14px; padding: 20px 0; }
-    #hi-modal .pr-modal-box { max-width: 640px; max-height: 92vh; overflow: auto; padding: 0; }
+    #hi-modal .pr-modal-box { max-width: 640px; overflow: auto; padding: 0; }
     .hi-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--item); font-size: 13px; color: var(--muted); }
     .hi-x { background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; }
     .hi-as { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 16px 0; font-size: 12px; color: var(--muted); align-items: center; }
@@ -1734,6 +1739,36 @@ window.PluginLink = function (link, was) {
 // before Restore works, part: k => a part's name, own: General's
 // line}. Every printer that can be added again starts at Create new
 // printer when none is here. Resolves {want, chosen}, or null: Cancel
+// Save & Apply's one confirmation (decided 21 Dec, mock-up A): each kind
+// of change that can't be taken back under its own heading, its names
+// comma-separated, a short line on what goes with it, then "This cannot
+// be undone." groups: [{title, names, note, extra}]; kinds with nothing
+// queued are left out by the caller
+window.SaveWarn = {
+    box(groups) {
+        const wrap = document.createElement('div');
+        wrap.className = 'sw-list';
+        for (const g of groups) {
+            const d = document.createElement('div');
+            d.className = 'sw-group';
+            const t = document.createElement('div');
+            t.className = 'sw-title';
+            t.textContent = g.title;
+            const n = document.createElement('div');
+            n.textContent = g.names.join(', ');
+            d.append(t, n);
+            if (g.note) { const x = document.createElement('div'); x.className = 'sw-note'; x.textContent = g.note; d.append(x); }
+            if (g.extra) d.append(g.extra);
+            wrap.append(d);
+        }
+        const end = document.createElement('div');
+        end.className = 'sw-end';
+        end.textContent = 'This cannot be undone.';
+        wrap.append(end);
+        return wrap;
+    },
+    plural: (xs, one, many) => xs.length > 1 ? many : one
+};
 window.Restore = {
     PARTS: { general: 'General settings', buttons: 'Buttons/links', stock: 'Stock notifications', custom: 'Custom notifications' },
     OWN: 'Notification history size, debug logging, update checks, System notifications',
@@ -6650,8 +6685,8 @@ window.Restore = {
             const box = document.createElement('div');
             box.setAttribute('role', 'dialog');
             box.setAttribute('aria-modal', 'true');
-            box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:1000;padding:20px';
-            box.innerHTML = '<div style="background:#2d2d2d;color:#e0e0e0;border-radius:8px;padding:22px;max-width:460px;width:100%;font:14px/1.5 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif">'
+            box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:1000;padding:20px;overflow-y:auto';
+            box.innerHTML = '<div style="background:#2d2d2d;color:#e0e0e0;border-radius:8px;padding:22px;max-width:460px;width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;font:14px/1.5 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif">'
                 + '<h3 style="margin:0 0 12px;font-size:16px;color:#fff">Before you start</h3>'
                 + '<p style="margin:0 0 1.5em">Pushraker is free software, provided as is. Pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren\'t responsible for damage to your printer or anything else, including failed prints or notifications that don\'t arrive.</p>'
             + '<p style="margin:0 0 10px"><b>Don\'t rely on it for safety.</b></p>'
@@ -6836,10 +6871,10 @@ window.Restore = {
             runEnd('Not saved', false);
             return;
         }
-        // What this save does that can't be taken back: one box for each
-        // kind, Save & Apply behind the countdown, Go back to change it
+        // What this save does that can't be taken back: one box,
+        // Save & Apply behind the countdown, Go back saves nothing
         // (decided 21 Dec: confirmed here, never when queued)
-        if (!await saveWarnings()) return;
+        if (!await saveWarnings(home ? H : null)) return;
         try { payload = collect(meDirty); } catch (e) { showError(e.message); return; }
         // A destination added or changed: after the save, notifications
         // off on every printer are offered on (enableAsk)
@@ -6864,7 +6899,7 @@ window.Restore = {
         if (!home && !jobs.length && !dbg && !upa && !pf && !hk && !uni) { el('pr-status').textContent = 'Nothing to save'; return; }
         // Not ready (a Pushraker setting that can't be used): why, right of
         // Save & Apply
-        if (home && !await H.ready(t => { el('pr-status').innerHTML = `<span style="color:var(--error)">⚠️ Not saved: ${esc(t)}</span>`; })) return;
+        if (home && !await H.ready(t => { el('pr-status').innerHTML = `<span style="color:var(--error)">⚠️ Not saved: ${esc(t)}</span>`; }, true)) return;
         // Setting up the printer: the macros question before anything runs
         const setup = pf && !!(pfView && pfView.needed);
         const pd = (pfView && pfView.detected) || {};
@@ -7086,22 +7121,22 @@ window.Restore = {
         });
     }
 
-    // Save & Apply's warnings, one box each (false: the user went back).
-    // Destinations removed, incoming webhooks deleted, plugins
-    // uninstalled
-    async function saveWarnings() {
-        const names = xs => xs.join(', ');
-        const ask = (title, text) => confirmDanger(title, text, 'Save & Apply', null, false, null, 'Go back');
+    // Save & Apply's one confirmation (false: the user went back): the
+    // printers removed and plugins uninstalled on standalone's tabs, then
+    // this page's destinations removed, incoming webhooks deleted and
+    // plugins uninstalled
+    async function saveWarnings(H) {
+        const P = window.SaveWarn.plural;
+        const groups = H ? await H.warnings() : [];
         const goneDests = dests.filter(d => d._removed && d._orig).map(d => d.name || defaultDestName(d.type));
-        if (goneDests.length && !await ask(`⚠️ Remove ${goneDests.length > 1 ? 'destinations' : 'destination'} ${names(goneDests)}?`,
-            'This cannot be undone.')) return false;
+        if (goneDests.length) groups.push({ title: P(goneDests, 'Remove destination', 'Remove destinations'), names: goneDests });
         const goneHooks = queued.filter(q => q.kind === 'hook-del').map(q => q.name);
-        if (goneHooks.length && !await ask(`⚠️ Delete incoming ${goneHooks.length > 1 ? 'webhooks' : 'webhook'} ${names(goneHooks)}?`,
-            'This cannot be undone. A new one gets a new URL.')) return false;
+        if (goneHooks.length) groups.push({ title: P(goneHooks, 'Delete incoming webhook', 'Delete incoming webhooks'), names: goneHooks, note: 'A new one gets a new URL.' });
         const pxGone = queued.filter(q => q.kind === 'plugin' && q.action === 'remove');
-        if (pxGone.length && !await ask(`⚠️ Uninstall ${names(pxGone.map(q => q.name))}?`,
-            pxGone.some(q => q.needed) ? `Notifications from ${pxGone.length > 1 ? 'these plugins' : 'this plugin'} stop.` : 'Deleted from the printer.')) return false;
-        return true;
+        if (pxGone.length) groups.push({ title: P(pxGone, 'Uninstall plugin', 'Uninstall plugins'), names: pxGone.map(q => q.name),
+            note: pxGone.some(q => q.needed) ? `Notifications from ${P(pxGone, 'this plugin', 'these plugins')} stop.` : '' });
+        if (!groups.length) return true;
+        return confirmDanger('⚠️ Save these changes?', '', 'Save & Apply', window.SaveWarn.box(groups), false, null, 'Go back');
     }
 
     // Every destination that's on, or one (its tab's Send Test)
