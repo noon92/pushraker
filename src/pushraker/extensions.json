@@ -3,43 +3,30 @@
  "extensions": [
   {
    "connector": "bambu",
-   "covers": {
-    "experimental": [
-     "Bambu Lab X1",
-     "Bambu Lab X1 Carbon",
-     "Bambu Lab X1E",
-     "Bambu Lab H2D",
-     "Bambu Lab H2D Pro",
-     "Bambu Lab H2S",
-     "Bambu Lab X2D",
-     "Bambu Lab P2S"
-    ],
-    "name": "Other Bambu Lab printers"
-   },
    "description": "Bambu Lab printers, over their local network API (MQTT, FTPS, camera): the connector the Bambu printer harnesses run on.",
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "bdb13f1c2e5c15ee1467ad428c64ba6396d514b40156aedfab65bf777ba36a16",
-    "client.py": "90b08a42ac2d659fe2f29d9ce205fc5bf6618a659da30341b16898c6e44b3f41",
+    "client.py": "28d181630be3b29184adc2687ad17d86b5d5d189cb6b200d0acc5dddf3e6736e",
     "diagnostics.py": "d1e93d5cfe081bf7a2a54538c2f6bee25d03826396bd9364cd9668893bb7aec0",
-    "harness.json": "2256142c98851e65e7afa33787010a30b2997d2ed5422b097be489af667943eb",
+    "harness.json": "ce451392cd163def169fb7d931d7cd4720ad90c74033ef4394c4fc2c6bf3803f",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "moonraker.py": "26ae906cf279ab575616d6f4cc256c649c4ee79a65f6fe3a727ace72b87d5ad8",
-    "printer.py": "7b62a5f678b0d77f8bf2c843f1915d2abada851017bc2c608c99a6203709cae6",
-    "protocol.py": "b80a42efa265f69c8f92be27466fafd2e5726ebde394a27703c40eea26ce81fe"
+    "printer.py": "44f96fbb604c97c08571baa833f6ab96f0677a8a2e0f7cde1ba23d65eab73e47",
+    "protocol.py": "7e65040351dded099c2409f43ca52ca0c10a64ea3225fe9c96d226b993318920"
    },
    "id": "bambu",
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 199502,
+   "size": 198728,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.5.1"
+   "version": "1.6.0"
   },
   {
    "connector": "bambu",
@@ -76,6 +63,40 @@
   },
   {
    "connector": "bambu",
+   "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an H2D's data.",
+   "experimental": [
+    "Bambu Lab H2D",
+    "Bambu Lab H2D Pro",
+    "Bambu Lab H2S",
+    "Bambu Lab H2C"
+   ],
+   "files": {
+    "__init__.py": "187e35fedb59b47c336fcfc54e0925dfceea4594e1f904757b314f8d26d9dd66",
+    "harness.json": "065e7d85be428de4cbe066a176429ea14e59f483984673b2e3c1f50be2fd9697"
+   },
+   "id": "bambu_h2",
+   "kind": "harness",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model h2d",
+     "bambu_model h2d_pro",
+     "bambu_model h2s",
+     "bambu_model h2c"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab H2D / H2S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 2993,
+   "version": "1.0.0"
+  },
+  {
+   "connector": "bambu",
    "description": "Bambu Lab P1P and P1S, with or without an AMS: status, HMS errors, the camera, the job's thumbnail. Experimental: the A1's protocol and camera, not yet tested on one.",
    "experimental": [
     "Bambu Lab P1P",
@@ -102,6 +123,94 @@
     "warning"
    ],
    "size": 1699,
+   "version": "1.0.0"
+  },
+  {
+   "connector": "bambu",
+   "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from a P2S's data.",
+   "experimental": [
+    "Bambu Lab P2S"
+   ],
+   "files": {
+    "__init__.py": "c18b3ff7412e25f1a0aab3533d8cecfd48da6fef2cb56ed6aa6c3165afe784c9",
+    "harness.json": "bf59eb4e4d2375f11b9ff0144ca0d221cc2e17af3eb07f65739ae0d30c808deb"
+   },
+   "id": "bambu_p2s",
+   "kind": "harness",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model p2s"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab P2S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 2143,
+   "version": "1.0.0"
+  },
+  {
+   "connector": "bambu",
+   "description": "Bambu Lab X1, X1 Carbon and X1E, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: not yet tested on one.",
+   "experimental": [
+    "Bambu Lab X1",
+    "Bambu Lab X1 Carbon",
+    "Bambu Lab X1E"
+   ],
+   "files": {
+    "__init__.py": "919d5fdadb2f61a5b4f560a7837cbe5228449ed89198569efa933103feba74e8",
+    "harness.json": "e29d4333f3a7e7d456eb57e6aee090e02c422e4eacdebdf549d0ff70dc57ee25"
+   },
+   "id": "bambu_x1",
+   "kind": "harness",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model x1",
+     "bambu_model x1c",
+     "bambu_model x1e"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab X1 / X1 Carbon / X1E",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 2412,
+   "version": "1.0.0"
+  },
+  {
+   "connector": "bambu",
+   "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an X2D's data.",
+   "experimental": [
+    "Bambu Lab X2D"
+   ],
+   "files": {
+    "__init__.py": "2ea3fafa17f6591930f40dd3f2091eb5444547029fa68b8a1a17bf3fd769cf55",
+    "harness.json": "c0436f40c3b7a409e65331ffdcd910504bd22846401457c67d570b33f4c546b8"
+   },
+   "id": "bambu_x2d",
+   "kind": "harness",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model x2d"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab X2D",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 2631,
    "version": "1.0.0"
   },
   {

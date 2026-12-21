@@ -79,11 +79,11 @@ def test_new_models(bp, bambu):
         "chamber_temper": 5}
     check("one nozzle (P2S): no extra extruders, no toolhead switch",
           bp.nozzles(p2s) == [] and bp.active_nozzle(p2s) == "")
-    check("chamber: the device report's (H2D, P2S)",
+    check("chamber: the device report's (H2D, P2S), before chamber_temper",
           bp.chamber_temp(h2d) == 30.0 and bp.chamber_temp(p2s) == 30.0)
-    check("...the P1S's fixed chamber_temper isn't a chamber; an X1's is",
-          bp.chamber_temp({"chamber_temper": 5}, "p1s") is None
-          and bp.chamber_temp({"chamber_temper": 31}, "x1c") == 31.0)
+    check("...else chamber_temper (whether it's real is the harness's to "
+          "say)", bp.chamber_temp({"chamber_temper": 31}) == 31.0
+          and bp.chamber_temp({}) is None)
     check("LAN Mode Liveview: off, on, or not reported (A1/P1)",
           bp.rtsp_state(h2d) == "off"
           and bp.rtsp_state({"ipcam": {"rtsp_url":
@@ -93,17 +93,49 @@ def test_new_models(bp, bambu):
           bp.model_from_modules([{"name": "ota",
                                   "product_name": "Bambu Lab X2D"}])
           == ("x2d", "Bambu Lab X2D"))
-    # The printer class: Bambu's nozzle names on the two-nozzle models
-    P = bambu.FALLBACK
-    two = P(["bambu", "bambu_model h2d", "extruder", "extruder1",
-             bp.CHAMBER_OBJECT])
-    one = P(["bambu", "bambu_model p2s", "extruder", bp.CHAMBER_OBJECT])
-    check("H2D: Right nozzle (0), Left nozzle (1); the chamber sensor",
-          tuple(two.toolhead_labels) == ("Right nozzle", "Left nozzle")
+    # Each model's harness: Bambu's nozzle names on the two-nozzle
+    # models, the chamber sensor; the connector's fallback has neither
+    from pushraker import printers
+    two = printers.detect(["bambu", "bambu_model h2d", "extruder",
+                           "extruder1", bp.CHAMBER_OBJECT], False)
+    check("H2D: its harness; Right nozzle (0), Left nozzle (1); the "
+          "chamber sensor", two.key == "bambu_h2"
+          and tuple(two.toolhead_labels) == ("Right nozzle", "Left nozzle")
           and two.chamber_sensor == bp.CHAMBER_OBJECT
-          and two.model_name == "Bambu Lab H2D")
-    check("P2S: no nozzle names (one nozzle)", not one.toolhead_labels
-          and one.model_name == "Bambu Lab P2S")
+          and two.model_name == "Bambu Lab H2D"
+          and bp.CHAMBER_OBJECT not in two.hidden_objects, two.key)
+    h2s = printers.detect(["bambu", "bambu_model h2s", "extruder"], False)
+    check("H2S: the H2 harness, one nozzle (no names)",
+          h2s.key == "bambu_h2" and not h2s.toolhead_labels
+          and h2s.model_name == "Bambu Lab H2S", h2s.key)
+    x2d = printers.detect(["bambu", "bambu_model x2d", "extruder",
+                           "extruder1"], False)
+    check("X2D: its own harness, both nozzles named",
+          x2d.key == "bambu_x2d"
+          and tuple(x2d.toolhead_labels) == ("Right nozzle", "Left nozzle"),
+          x2d.key)
+    one = printers.detect(["bambu", "bambu_model p2s", "extruder",
+                           bp.CHAMBER_OBJECT], False)
+    check("P2S: its own harness; no nozzle names (one nozzle); the "
+          "chamber sensor", one.key == "bambu_p2s"
+          and not one.toolhead_labels
+          and one.chamber_sensor == bp.CHAMBER_OBJECT
+          and one.model_name == "Bambu Lab P2S", one.key)
+    x1 = printers.detect(["bambu", "bambu_model x1c", "extruder"], False)
+    check("X1 Carbon: the X1 harness, its chamber sensor",
+          x1.key == "bambu_x1" and x1.chamber_sensor == bp.CHAMBER_OBJECT
+          and x1.model_name == "Bambu Lab X1 Carbon", x1.key)
+    P = bambu.FALLBACK
+    bare = P(["bambu", "bambu_model p3c", "extruder", "extruder1",
+              bp.CHAMBER_OBJECT])
+    p1 = printers.detect(["bambu", "bambu_model p1s",
+                          bp.CHAMBER_OBJECT], False)
+    check("the connector alone: no nozzle names, no chamber sensor (a "
+          "model's harness says); the P1S's fixed chamber reading hidden",
+          not bare.toolhead_labels and not bare.chamber_sensor
+          and bp.CHAMBER_OBJECT in P.hidden_objects
+          and not p1.chamber_sensor
+          and bp.CHAMBER_OBJECT in p1.hidden_objects)
     check("the model markers are hidden from the values, X2D's too",
           "bambu_model x2d" in P.hidden_objects)
     # The camera: 6000 refused, liveview off: said plainly, RTSP not tried
@@ -588,11 +620,11 @@ def main():
           scanmod.parse_announce(b"NOTIFY * HTTP/1.1\r\nNT: upnp:rootdevice"
                                  b"\r\n\r\n") == {})
     from pushraker import printers
-    pr = printers.detect(["bambu", "bambu_model x1c", "extruder"], False)
+    pr = printers.detect(["bambu", "bambu_model p3c", "extruder"], False)
     check("a Bambu model with no harness: what every Bambu has "
           "(no Klipper, AMS, model name)",
           pr.key == "bambu" and pr.klipper is False
-          and pr.model() == "Bambu Lab X1 Carbon" and pr.mmu_word == "AMS",
+          and pr.model() == "Bambu Lab P3C" and pr.mmu_word == "AMS",
           (pr.key, pr.model()))
     pr = printers.detect(["bambu", "bambu_model p1s"], False)
     check("the P1S: the P1 harness (experimental), its full AMS",
