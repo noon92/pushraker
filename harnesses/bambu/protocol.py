@@ -21,7 +21,7 @@ import socket
 import ssl
 import struct
 import zipfile
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 MQTT_PORT = 8883
 FTPS_PORT = 990
@@ -87,6 +87,85 @@ SEVERITY = {1: "fatal", 2: "serious", 3: "common", 4: "info"}
 # A calibration from the printer's menu, named by the stages it runs
 # (machine_state_manager.main_state, see BambuPrinter.calibrations)
 CAL_STAGES = {1: 1, 9: 1, 3: 2, 25: 3}
+
+
+# The chamber's temperature, as a Klipper object (a temperature sensor)
+CHAMBER_OBJECT = "temperature_sensor chamber"
+# Models with two nozzles on one toolhead: nozzle 0 is the right one,
+# nozzle 1 the left (checked on an H2D and an X2D, Dec 2026)
+DUAL_NOZZLE = {"h2d", "h2d_pro", "x2d"}
+NOZZLE_LABELS = ("Right nozzle", "Left nozzle")
+
+
+def _packed(v: Any) -> Tuple[Optional[float], float]:
+    """A device-report temperature: the target in the top 16 bits, the
+    temperature now in the bottom 16 (0x00DC00DC: 220, aiming for 220)."""
+    try:
+        t = int(v)
+    except (TypeError, ValueError):
+        return None, 0.
+    return float(t & 0xFFFF), float((t >> 16) & 0xFFFF)
+
+
+def nozzles(r: Dict[str, Any]) -> List[Tuple[str, float, float]]:
+    """(extruder object, temperature, target) for each nozzle in the
+    device report (device.extruder.info); [] on a model without one.
+    Only for two or more: one nozzle is the plain nozzle_temper."""
+    info = (((r.get("device") or {}).get("extruder") or {}).get("info")
+            if isinstance(r.get("device"), dict) else None)
+    if not isinstance(info, list) or len(info) < 2:
+        return []
+    out = []
+    for e in info:
+        if not isinstance(e, dict):
+            continue
+        try:
+            n = int(e.get("id"))
+        except (TypeError, ValueError):
+            continue
+        temp, target = _packed(e.get("temp"))
+        if temp is None:
+            continue
+        out.append(("extruder" if n == 0 else f"extruder{n}", temp, target))
+    return out
+
+
+def active_nozzle(r: Dict[str, Any]) -> str:
+    """The nozzle printing (device.extruder.state, bits 4-7: 0 right, 1
+    left; checked against prints on each nozzle), as its extruder object;
+    "" on a model with one nozzle."""
+    ex = (r.get("device") or {}).get("extruder") \
+        if isinstance(r.get("device"), dict) else None
+    if not isinstance(ex, dict) or len(ex.get("info") or []) < 2:
+        return ""
+    try:
+        n = (int(ex.get("state")) >> 4) & 0xF
+    except (TypeError, ValueError):
+        return ""
+    return "extruder" if n == 0 else f"extruder{n}"
+
+
+# The older models with a real chamber sensor (chamber_temper): the P1S
+# reports one too, a fixed 5
+CHAMBER_TEMPER = {"x1", "x1c", "x1e"}
+
+
+def chamber_temp(r: Dict[str, Any], family: str = ""
+                 ) -> Optional[float]:
+    """The chamber's temperature: device.ctc.info.temp on the newer
+    models, chamber_temper on the X1s; None when it has neither."""
+    ctc = (r.get("device") or {}).get("ctc") \
+        if isinstance(r.get("device"), dict) else None
+    if isinstance(ctc, dict) and isinstance(ctc.get("info"), dict) and \
+            "temp" in ctc["info"]:
+        return _packed(ctc["info"]["temp"])[0]
+    if family not in CHAMBER_TEMPER:
+        return None
+    try:
+        return float(r["chamber_temper"]) if "chamber_temper" in r \
+            else None
+    except (TypeError, ValueError):
+        return None
 
 
 # The model by the code the printer gives in get_version (its modules'
@@ -228,6 +307,48 @@ def snapshot(host: str, code: str, timeout: float = 15.) -> bytes:
                 if jpg[:2] == b"\xff\xd8" and jpg[-2:] == b"\xff\xd9":
                     return jpg
     raise ValueError("no complete picture from the camera")
+
+
+RTSP_PORT = 322
+LIVEVIEW_OFF = ("LAN Mode Liveview is off on the printer: turn it on "
+                "(the printer's Settings) for pictures")
+
+
+def rtsp_state(r: Dict[str, Any]) -> str:
+    """The X1/H2/P2 camera (RTSP on 322), as the printer reports it
+    (ipcam.rtsp_url): "off" when LAN Mode Liveview is off, "on" when it
+    gives an address, "" when it says nothing (the A1/P1)."""
+    ip = r.get("ipcam") if isinstance(r.get("ipcam"), dict) else {}
+    url = str(ip.get("rtsp_url") or "")
+    if url == "disable":
+        return "off"
+    return "on" if url.startswith("rtsp") else ""
+
+
+def rtsp_snapshot(host: str, code: str, timeout: float = 20.) -> bytes:
+    """One JPEG from the X1/H2/P2 camera (RTSPS on 322), with ffmpeg.
+    Raises with the reason when there's none (no ffmpeg on this
+    computer, among them)."""
+    import shutil
+    import subprocess
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        raise RuntimeError("pictures from this printer's camera need "
+                           "ffmpeg, which isn't on this computer")
+    url = f"rtsps://{USER}:{code}@{host}:{RTSP_PORT}/streaming/live/1"
+    try:
+        done = subprocess.run(
+            [ff, "-hide_banner", "-loglevel", "error", "-rtsp_transport",
+             "tcp", "-i", url, "-frames:v", "1", "-f", "image2", "-c:v",
+             "mjpeg", "-"], capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"the camera sent no picture in {timeout:.0f} s")
+    jpg = done.stdout
+    if done.returncode == 0 and jpg[:2] == b"\xff\xd8":
+        return jpg
+    # (ffmpeg's own words, the access code taken out)
+    why = done.stderr.decode("utf-8", "replace").replace(code, "…")
+    raise RuntimeError((why.strip().splitlines() or ["no picture"])[-1][:200])
 
 
 def frames(host: str, code: str, stop: Any, timeout: float = 15.) -> Any:

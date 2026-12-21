@@ -54,6 +54,102 @@ def free_port():
     return port
 
 
+def test_new_models(bp, bambu):
+    """The H2D, X2D and P2S: values as their reports had them (a tester's
+    diagnostics, Dec 2026)."""
+    print("H2D / X2D / P2S: nozzles, chamber, camera")
+    # An H2D printing on its right nozzle (0): 182 aiming for 245; the
+    # left one cold
+    h2d = {"device": {"extruder": {"state": 524290, "info": [
+        {"id": 0, "temp": 0x00F500B6}, {"id": 1, "temp": 27}]},
+        "ctc": {"info": {"temp": 30}, "state": 0}},
+        "ipcam": {"rtsp_url": "disable"}, "nozzle_temper": 27.0}
+    check("each nozzle: target in the top 16 bits, now in the bottom",
+          bp.nozzles(h2d) == [("extruder", 182.0, 245.0),
+                              ("extruder1", 27.0, 0.0)], bp.nozzles(h2d))
+    check("the nozzle printing: the right one (0) on this H2D print",
+          bp.active_nozzle(h2d) == "extruder")
+    # An X2D printing on its left nozzle (1): state 274
+    x2d = {"device": {"extruder": {"state": 274, "info": [
+        {"id": 0, "temp": 47}, {"id": 1, "temp": 0x01180118}]}}}
+    check("...the left one (1) on this X2D print",
+          bp.active_nozzle(x2d) == "extruder1")
+    p2s = {"device": {"extruder": {"state": 1, "info": [
+        {"id": 0, "temp": 35}]}, "ctc": {"info": {"temp": 30}}},
+        "chamber_temper": 5}
+    check("one nozzle (P2S): no extra extruders, no toolhead switch",
+          bp.nozzles(p2s) == [] and bp.active_nozzle(p2s) == "")
+    check("chamber: the device report's (H2D, P2S)",
+          bp.chamber_temp(h2d) == 30.0 and bp.chamber_temp(p2s) == 30.0)
+    check("...the P1S's fixed chamber_temper isn't a chamber; an X1's is",
+          bp.chamber_temp({"chamber_temper": 5}, "p1s") is None
+          and bp.chamber_temp({"chamber_temper": 31}, "x1c") == 31.0)
+    check("LAN Mode Liveview: off, on, or not reported (A1/P1)",
+          bp.rtsp_state(h2d) == "off"
+          and bp.rtsp_state({"ipcam": {"rtsp_url":
+                                       "rtsps://x:322/streaming/live/1"}})
+          == "on" and bp.rtsp_state({}) == "")
+    check("the X2D is known by name (no serial prefix needed)",
+          bp.model_from_modules([{"name": "ota",
+                                  "product_name": "Bambu Lab X2D"}])
+          == ("x2d", "Bambu Lab X2D"))
+    # The printer class: Bambu's nozzle names on the two-nozzle models
+    P = bambu.FALLBACK
+    two = P(["bambu", "bambu_model h2d", "extruder", "extruder1",
+             bp.CHAMBER_OBJECT])
+    one = P(["bambu", "bambu_model p2s", "extruder", bp.CHAMBER_OBJECT])
+    check("H2D: Right nozzle (0), Left nozzle (1); the chamber sensor",
+          tuple(two.toolhead_labels) == ("Right nozzle", "Left nozzle")
+          and two.chamber_sensor == bp.CHAMBER_OBJECT
+          and two.model_name == "Bambu Lab H2D")
+    check("P2S: no nozzle names (one nozzle)", not one.toolhead_labels
+          and one.model_name == "Bambu Lab P2S")
+    check("the model markers are hidden from the values, X2D's too",
+          "bambu_model x2d" in P.hidden_objects)
+    # The camera: 6000 refused, liveview off: said plainly, RTSP not tried
+    from types import SimpleNamespace
+    cl = sys.modules[bambu.__name__ + ".client"]
+    real = (bp.snapshot, bp.rtsp_snapshot)
+    tried = []
+
+    def no6000(*_a, **_k):
+        raise OSError("the camera closed the connection")
+
+    def rtsp(*_a, **_k):
+        tried.append("rtsp")
+        return b"\xff\xd8jpeg\xff\xd9"
+    bp.snapshot, bp.rtsp_snapshot = no6000, rtsp
+    try:
+        fake = SimpleNamespace(raw=h2d, host="h", code="c")
+        try:
+            cl.BambuClient.snapshot(fake)
+            why = ""
+        except Exception as e:
+            why = str(e)
+        check("6000 closed, LAN Mode Liveview off: says to turn it on",
+              why == bp.LIVEVIEW_OFF and not tried, why)
+        fake.raw = {"ipcam": {"rtsp_url": "rtsps://x/streaming/live/1"}}
+        check("6000 closed, liveview on: the RTSP picture",
+              cl.BambuClient.snapshot(fake) == b"\xff\xd8jpeg\xff\xd9"
+              and tried == ["rtsp"])
+    finally:
+        bp.snapshot, bp.rtsp_snapshot = real
+    check("RTSP without ffmpeg: says so",
+          "ffmpeg" in _rtsp_without_ffmpeg(bp))
+
+
+def _rtsp_without_ffmpeg(bp):
+    real = shutil.which
+    shutil.which = lambda *_a, **_k: None
+    try:
+        bp.rtsp_snapshot("127.0.0.1", "c", 1)
+        return ""
+    except Exception as e:
+        return str(e)
+    finally:
+        shutil.which = real
+
+
 def test_protocol(bp):
     print("protocol")
     check("model from the serial number",
@@ -467,6 +563,7 @@ def main():
     bambu = exmod.REGISTRY.module("bambu")
     bp = sys.modules[bambu.__name__ + ".protocol"]
     test_protocol(bp)
+    test_new_models(bp, bambu)
     from pushraker.standalone import scan as scanmod
     pkt = (b"NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1990\r\n"
            b"Server: UPnP/1.0\r\nLocation: 192.168.1.50\r\n"

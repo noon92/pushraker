@@ -219,13 +219,16 @@ SAMPLE_QUEUE = [("Cable_clips_x12_PETG", 0.75, 22.4, 7.32, ["PETG"]),
 # Klipper's toolheads (extruder, extruder1, ...) and the fields pushraker
 # adds to them: the filament loaded, the MMU slot feeding it
 RX_EXTRUDER = re.compile(r"extruder(\d*)")
-EXTRUDER_ADDED = ("filament", "slot")
+# ...and its label, as the printer names the toolhead (Printer.
+# toolhead_labels: "Right nozzle"; else "Toolhead 2")
+EXTRUDER_ADDED = ("filament", "slot", "label")
 # extruders.<list>: every toolhead's value, as a list. Klipper's fields...
 EXTRUDERS_KLIPPER = {"temperatures": "temperature", "targets": "target",
                      "powers": "power",
                      "nozzle_diameters": "nozzle_diameter"}
 # ...and pushraker's (the filament loaded, the slot)
-EXTRUDERS_ADDED = {"filaments": ("filament", "name"),
+EXTRUDERS_ADDED = {"labels": ("label",),
+                   "filaments": ("filament", "name"),
                    "materials": ("filament", "material"),
                    "vendors": ("filament", "vendor"),
                    "colors": ("filament", "color"),
@@ -4732,6 +4735,7 @@ class PushNotifications:
                          {"filament": resolve(tp.Token("", e, ["filament"], ""))}
                          or {})
                 d["slot"] = resolve(tp.Token("", e, ["slot"], ""))
+                d["label"] = self._toolhead(ch)
                 d["name"] = self._ext_name(ch)
                 out.append(d)
             return out
@@ -4994,7 +4998,8 @@ class PushNotifications:
             fil["grams_full"] = self._full_weight(spool)
             fil["percent_left"] = self._percent(fil["grams_left"],
                                                 fil["grams_full"])
-        out = {"filament": fil or None, "slot": vals.get("slot")}
+        out = {"filament": fil or None, "slot": vals.get("slot"),
+               "label": self._toolhead(ch)}
         if sample and not fil:
             name, mat, vendor, colour, _, _ = \
                 SAMPLE_FILAMENTS[ch % len(SAMPLE_FILAMENTS)]
@@ -5597,7 +5602,15 @@ class PushNotifications:
                     obj, bool(self.spoolman_url))
             except Exception as e:
                 logging.warning("[pushraker] harness catalogue: %s", e)
-            heads.append(tp.node(obj, hint=f"toolhead {ch + 1}",
+            # Its name as the printer gives it (toolhead_labels)
+            kids.append(tp.node("label",
+                                info="As the printer names it (Right "
+                                "nozzle on a Bambu Lab H2D), else "
+                                "Toolhead 1, 2…",
+                                token=f"{obj}.label"))
+            heads.append(tp.node(obj, hint=self._toolhead(ch).lower()
+                                 if getattr(self.printer, "toolhead_labels",
+                                            ()) else f"toolhead {ch + 1}",
                                  children=kids))
             placed.add(obj)
         if heads:
@@ -6439,6 +6452,10 @@ class PushNotifications:
                     shown = str((reg.manifest(ext_id) or {}).get("name")
                                 or ext_id)
                     await low(reg.remove, ext_id)
+                    # Its data here goes with it (its typed Web UI link)
+                    if ext_id in (self.settings or {}).get("plugin_links") \
+                            or {}:
+                        await self.set_plugin_link(ext_id, "")
                     # (removed on purpose: its hardware coming back isn't
                     # reported as new)
                     await low(reg.hardware_decline, "printer", ext_id, True)
@@ -6707,8 +6724,10 @@ class PushNotifications:
         data, why = self._picture(url)
         if data is None:
             if not quiet:
-                logging.warning("[pushraker] no snapshot from %s: %s",
-                                cam_shown(url), why)
+                # (named: on standalone this runs in a thread, where the
+                # log line has no printer of its own)
+                logging.warning("[pushraker] %s: no snapshot from %s: %s",
+                                self.name, cam_shown(url), why)
             # No stand-in picture: the notification says why in its text
             return SnapshotProblem("", why)
         tmpdir = tempfile.mkdtemp(prefix="pushraker_")
@@ -11341,13 +11360,17 @@ class PushNotifications:
 
     async def _on_reconnected(self, seconds: float = 0., *_a: Any) -> None:
         """Connection lost / restored, restored: the printer answers again
-        after this pushraker couldn't reach it for `seconds`; sent when
-        that's at least reconnect_minutes (so Connection lost went)."""
+        after this pushraker couldn't reach it for `seconds`; sent only
+        when its Connection lost was sent (not for an outage under
+        reconnect_minutes, nor one whose Connection lost the hourly limit
+        held back)."""
         lost = getattr(self, "_lost_task", None)
         if lost is not None:
             lost.cancel()
             self._lost_task = None
-        if "reconnected" not in self.rows or \
+        announced = getattr(self, "_lost_announced", False)
+        self._lost_announced = False
+        if "reconnected" not in self.rows or not announced or \
                 seconds < self.reconnect_minutes * 60:
             return
         down = format_duration(seconds)
@@ -11386,14 +11409,18 @@ class PushNotifications:
             logging.info("[pushraker] Connection lost: not sent, sent %d s "
                          "ago", int(time.time() - last))
             return
-        self._lost_sent_at = time.time()
         up = self._lost_priority()
         down = format_duration(wait)
-        await self._send("reconnected", self._title("reconnected_lost"),
-                         f"No answer for {down}.",
-                         event={"kind": "lost", "down": tp.Duration(wait),
-                                "down_minutes": int(wait // 60),
-                                "lost_priority": up})
+        sent = await self._send(
+            "reconnected", self._title("reconnected_lost"),
+            f"No answer for {down}.",
+            event={"kind": "lost", "down": tp.Duration(wait),
+                   "down_minutes": int(wait // 60), "lost_priority": up})
+        # The hour starts, and Connection restored will follow, only when
+        # it went out
+        if sent:
+            self._lost_sent_at = time.time()
+            self._lost_announced = True
 
     def _lost_priority(self) -> str:
         """Connection lost's priority (event.lost_priority, set by its
@@ -11907,8 +11934,13 @@ class PushNotifications:
                 return float(w)
         return None
 
-    @staticmethod
-    def _toolhead(channel: int) -> str:
+    def _toolhead(self, channel: int) -> str:
+        """A toolhead as the printer names it (its harness's
+        toolhead_labels: "Right nozzle"), else "Toolhead 2"."""
+        labels = tuple(getattr(getattr(self, "printer", None),
+                               "toolhead_labels", ()) or ())
+        if 0 <= channel < len(labels) and labels[channel]:
+            return str(labels[channel])
         return f"Toolhead {channel + 1}"
 
     @staticmethod
