@@ -227,6 +227,47 @@ def run_scrub_tests():
     check("logs: Unix times", diag.recent(
         "[1797000000.1, x]\n[%d.5, y]\n" % (now - 3600), now)
         .startswith("[%d.5" % (now - 3600)))
+    # Streaming (21 Dec): where a log's last days start, found a line at a
+    # time in the file, the same place recent() cuts
+    with tempfile.TemporaryDirectory() as d:
+        for label, text in (("iso", iso), ("crows", crows), ("syslog", sysl),
+                            ("klippy", klippy), ("longrun", longrun),
+                            ("undated", "a\nb\n"),
+                            ("unix", "[1797000000.1, x]\n[%d.5, y]\n"
+                             % (now - 3600))):
+            fp = os.path.join(d, label)
+            with open(fp, "w", encoding="utf-8") as f:
+                f.write(text)
+            with open(fp, "rb") as f:
+                got = f.read()[diag._recent_from(fp, 0, now):].decode()
+            check(f"logs streamed: {label} cut where recent() cuts",
+                  got == diag.recent(text, now), (got, diag.recent(text, now)))
+        # A whole diagnostics zip on disk: a log's recent part, scrubbed,
+        # a .gz one unpacked first, nothing returned but the path
+        import zipfile as zf
+        import gzip
+        lp = os.path.join(d, "log0")
+        with open(lp, "w") as f:
+            f.write(iso + "2026-12-14 10:00:00,1 to 10.0.0.7\n")
+        gzp = os.path.join(d, "log1")
+        with gzip.open(gzp, "wb") as f:
+            f.write(iso.encode())
+        out = os.path.join(d, "out.zip")
+        r = diag._zip({"/server/info": {"x": 1}},
+                      [("klippy.log", lp), ("old.log.1.gz", gzp)], [], None,
+                      "api", {}, [], "now", "test", "P", None, out, d)
+        with zf.ZipFile(out) as z:
+            k = z.read("logs/klippy.log").decode()
+            g = z.read("logs/old.log.1").decode()
+            lvl = z.getinfo("logs/klippy.log").compress_type
+        # (dated days ago, against today's clock: from its last dated line)
+        check("diagnostics on disk: the path back, the log's recent part, "
+              "scrubbed", r == out and k.startswith("2026-12-14 10:00:00")
+              and "10.0.0.7" not in k, k)
+        check("...a .gz log unpacked to disk and cut the same way",
+              g == diag.recent(iso, now) or g.startswith("2026-12-13"), g)
+        check("...and its unpacked copy removed",
+              not os.path.exists(gzp + ".txt"))
     # A compressed log never unpacks whole into memory: its last part
     import gzip
     with tempfile.TemporaryDirectory() as d:

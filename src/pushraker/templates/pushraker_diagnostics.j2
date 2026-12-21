@@ -1,0 +1,4 @@
+{# Pushraker's own: not editable. event.file: the download's name; event.size_mb: its size; event.url: its link ("" when the address isn't known); event.kept: how long it's kept (24 hours) #}
+{{ event.file }} ({{ event.size_mb }} MB) is ready.
+{% if event.url %}Download: {{ event.url }}{% else %}Download it from Pushraker › About.{% endif %}
+Kept 24 hours.

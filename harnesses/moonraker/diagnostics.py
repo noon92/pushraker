@@ -192,11 +192,93 @@ def _text_size(path: str) -> int:
         return 0
 
 
+# Streaming (21 Dec): a log is never read whole. Its text goes from the
+# file into the zip a piece of whole lines at a time, scrubbed on the way;
+# memory stays about PIECE however big the log is
+PIECE = 1 << 20
+
+
+def _plain(path: str, tmp: str) -> str:
+    """A downloaded log as plain text on disk: a .gz unpacked into a file
+    next to it, a piece at a time; anything else as it is."""
+    with open(path, "rb") as f:
+        if f.read(2) != b"\x1f\x8b":
+            return path
+    out = path + ".txt"
+    try:
+        with gzip.open(path, "rb") as g, open(out, "wb") as o:
+            shutil.copyfileobj(g, o, PIECE)
+    except (OSError, EOFError, ValueError):
+        # Not really gzip after all, or cut short: what unpacked, or the
+        # file as it is
+        if not os.path.exists(out):
+            return path
+    return out
+
+
+def _recent_from(path: str, begin: int = 0, now: Optional[float] = None,
+                 days: float = LOG_DAYS) -> int:
+    """Where, in bytes, a log's last `days` days start: recent()'s rules
+    (the first line dated since then; with none, the last dated line; with
+    no dated line, `begin`), found a line at a time, never the whole text
+    in memory."""
+    now = time.time() if now is None else now
+    cutoff = now - days * 86400
+    last = None
+    off = begin
+    with open(path, "rb") as f:
+        f.seek(begin)
+        while True:
+            lines = f.readlines(PIECE)
+            if not lines:
+                break
+            for ln in lines:
+                m = _LOG_TIME.search(ln.decode("utf-8", "replace"))
+                if m is not None:
+                    t = _line_time(m, now)
+                    if t is not None:
+                        if t >= cutoff:
+                            return off
+                        last = off
+                off += len(ln)
+    return begin if last is None else last
+
+
+def _stream_into(z: "zipfile.ZipFile", arc: str, path: str, begin: int,
+                 end: Optional[int], literals: List[str],
+                 moved: Optional[Callable[[int], None]] = None,
+                 done: Optional[List[int]] = None) -> None:
+    """Bytes begin to end (None: the end) of a text file into the zip as
+    `arc`, scrubbed a piece of whole lines at a time."""
+    info = zipfile.ZipInfo(arc, time.localtime()[:6])
+    info.compress_type = zipfile.ZIP_DEFLATED
+    with open(path, "rb") as f, z.open(info, "w", force_zip64=True) as out:
+        f.seek(begin)
+        left = None if end is None else max(0, end - begin)
+        while left is None or left > 0:
+            lines = f.readlines(PIECE if left is None else min(PIECE, left))
+            if not lines:
+                break
+            raw = b"".join(lines)
+            if left is not None:
+                raw = raw[:left]
+                left -= len(raw)
+            text = raw.decode("utf-8", "replace")
+            out.write(scrub(text, literals, moved).encode("utf-8"))
+            if done is not None:
+                done[0] += len(raw)
+            if moved:
+                moved(0)
+
+
 async def collect(client: Any, extra: Dict[str, Any], version: str,
                   printer: str, run_in_thread: Callable[..., Any],
                   progress: Optional[Callable[..., None]] = None,
-                  ) -> Tuple[str, bytes]:
-    """(file name, the .zip). `client`: the connector's MoonrakerClient;
+                  out_path: str = "") -> Tuple[str, Any]:
+    """(file name, the .zip): with `out_path`, the .zip written there, a
+    piece at a time, and that path given back (never all of it in memory);
+    without, its bytes (an older caller). `client`: the connector's
+    MoonrakerClient;
     `extra`: pushraker.json; `run_in_thread`: the work that isn't I/O
     (unzipping, scrubbing, zipping) at the lowest priority; `progress`:
     told how far along it is (0 to 100) and the stage, "gathering" then
@@ -338,11 +420,16 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
         name = re.sub(r"[^A-Za-z0-9._-]+", "-", printer).strip("-") \
             or "printer"
         at(0, "anonymizing")
-        data = await run_in_thread(_zip, state, logs, configs, gcode, api,
-                                   extra, notes, made, version, printer,
-                                   lambda pct: at(pct, "anonymizing"))
+        dest = out_path or os.path.join(tmp, "out.zip")
+        await run_in_thread(_zip, state, logs, configs, gcode, api,
+                            extra, notes, made, version, printer,
+                            lambda pct: at(pct, "anonymizing"), dest, tmp)
         at(100, "anonymizing")
-        return f"pushraker-diagnostics-{name}-{stamp}.zip", data
+        fname = f"pushraker-diagnostics-{name}-{stamp}.zip"
+        if out_path:
+            return fname, out_path
+        with open(dest, "rb") as f:
+            return fname, f.read()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -434,9 +521,14 @@ def _gcode_text(path: str) -> Tuple[str, bool]:
 def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
          configs: List[Tuple[str, str]], gcode: Any, api: str,
          extra: Dict[str, Any], notes: List[str], made: str, version: str,
-         printer: str, say: Optional[Callable[[int], None]] = None) -> bytes:
+         printer: str, say: Optional[Callable[[int], None]] = None,
+         dest: str = "", tmp: str = "") -> Any:
+    """The .zip, written to `dest` a piece at a time (bytes when there's
+    no `dest`: an older caller). Compressed at the lightest level: logs
+    shrink nearly as much, for a fraction of a small printer's CPU."""
     literals = literals_from(state)
-    buf = io.BytesIO()
+    buf: Any = dest or io.BytesIO()
+    tmp = tmp or os.path.dirname(dest) or tempfile.gettempdir()
     gcode_note = ""
     # Progress by how much text is anonymized, of about how much there is
     states = {path: json.dumps(value, indent=1, default=str)
@@ -451,7 +543,7 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
         if say:
             say(min(99, int(100 * (done[0] + n) / total)))
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED,
-                         compresslevel=6) as z:
+                         compresslevel=1) as z:
         def put(name: str, text: str) -> None:
             z.writestr(name, scrub(text, literals, moved))
             done[0] += len(text)
@@ -481,8 +573,18 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
                         done[0] += len(text)
                         moved(0)
                 continue
-            put("logs/" + re.sub(r"\.gz$", "", name),
-                recent(_read(path, name, limit)))
+            # Its last `limit` bytes, from where its last days start, a
+            # piece at a time (a .gz unpacked to disk first)
+            plain = _plain(path, tmp)
+            size = os.path.getsize(plain)
+            begin = _recent_from(plain, max(0, size - limit))
+            _stream_into(z, "logs/" + re.sub(r"\.gz$", "", name), plain,
+                         begin, None, literals, moved, done)
+            if plain != path:
+                try:
+                    os.remove(plain)
+                except OSError:
+                    pass
         for name, path in configs:
             put("config/" + name, _read(path, name))
         if gcode:
@@ -491,9 +593,13 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
             put(f"gcode/{base}.metadata.json", json.dumps(meta, indent=1,
                                                           default=str))
             if path:
-                text, whole = _gcode_text(path)
-                put(f"gcode/{base}" if whole else f"gcode/{base}.excerpt",
-                    text)
+                whole = os.path.getsize(path) <= GCODE_MAX
+                if whole:
+                    _stream_into(z, f"gcode/{base}", path, 0, None,
+                                 literals, moved, done)
+                else:
+                    _gcode_excerpt(z, f"gcode/{base}.excerpt", path,
+                                   literals)
                 gcode_note = "" if whole else \
                     " (start, filament and tool changes, and end: too big " \
                     "to include whole)"
@@ -503,4 +609,35 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
             gcode_note=gcode_note,
             notes=("\nNotes\n" + "\n".join("- " + n for n in notes) + "\n")
             if notes else ""))
-    return buf.getvalue()
+    return dest if dest else buf.getvalue()
+
+
+def _gcode_excerpt(z: "zipfile.ZipFile", arc: str, path: str,
+                   literals: List[str]) -> None:
+    """A G-code file too big to include whole: its first 2000 lines, its
+    filament and tool change lines, and its last 2 MB, written as they're
+    found (_gcode_text's content, never all of it in memory)."""
+    info = zipfile.ZipInfo(arc, time.localtime()[:6])
+    info.compress_type = zipfile.ZIP_DEFLATED
+    size = os.path.getsize(path)
+    with open(path, "rb") as f, z.open(info, "w", force_zip64=True) as out:
+        piece: List[str] = []
+        held = 0
+        for n, line in enumerate(f, 1):
+            text = line.decode("utf-8", "replace")
+            if n <= 2000 or CHANGE_LINE.match(text):
+                piece.append(f"{n}: {text}")
+                held += len(text)
+                if held >= PIECE:
+                    out.write(scrub("".join(piece), literals).encode("utf-8"))
+                    piece, held = [], 0
+        if piece:
+            out.write(scrub("".join(piece), literals).encode("utf-8"))
+        out.write(b"\n; ----- the last 2 MB -----\n")
+        f.seek(max(0, size - 2 * 1024 * 1024))
+        while True:
+            lines = f.readlines(PIECE)
+            if not lines:
+                break
+            out.write(scrub(b"".join(lines).decode("utf-8", "replace"),
+                            literals).encode("utf-8"))
