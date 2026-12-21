@@ -2198,6 +2198,9 @@ class Host:
         """A plugin just installed: on no printer yet (Settings › Install
         puts it on the ones the user picks). but: the printers (by id or
         name) Pushraker offered it for, where it's on from the start."""
+        # One for every printer (FFmpeg): never off for any
+        if (extensions.REGISTRY.manifest(ext_id) or {}).get("global"):
+            return
         on = {str(x) for x in but or ()}
         off = dict(self.conf.get("plugins_off") or {})
         for pid, p in self.printers.items():
@@ -2347,6 +2350,9 @@ class Host:
                              # Web UI): {"default", "typed"}, or none
                              "link": p.component.plugin_links().get(
                                  x["id"]) or None})
+            # One for every printer (FFmpeg): no printers to choose
+            if man.get("global"):
+                each = []
             each.sort(key=lambda e: e["name"].lower())
             users = [e["name"] for e in each if e["fits"] and e["on"]]
             out.append({"id": x["id"], "name": x["name"],
@@ -2359,6 +2365,12 @@ class Host:
                         "docs": x.get("docs") or "",
                         # " (62 KB)": for "Downloading the … plugin"
                         "size": download_size(x["id"]),
+                        # "2.0 MB": next to the version offered
+                        "size_text": extensions.size_text(x["id"]),
+                        "global": bool(man.get("global")),
+                        "build": extensions.build_name(
+                            extensions.build_key())
+                        if man.get("builds") is not None else "",
                         "type": x.get("type") or "",
                         "version": x.get("version") or "",
                         # A newer version (Check for updates): {latest,

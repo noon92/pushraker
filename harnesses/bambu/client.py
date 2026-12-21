@@ -752,6 +752,11 @@ class BambuClient:
         active = bp.active_nozzle(r)
         if active:
             out["toolhead"]["extruder"] = active
+        # A camera that's RTSP only (X1/H2/P2): what offers the FFmpeg
+        # plugin; liveview "on" or "off" as the printer reports it
+        rtsp = bp.rtsp_state(r)
+        if rtsp:
+            out["rtsp_camera"] = {"liveview": rtsp}
         # The chamber's temperature: the device report's (H2D, X2D, P2S),
         # else the older models' chamber_temper (X1, P1S)
         chamber = bp.chamber_temp(r, self.family)

@@ -222,6 +222,9 @@ RX_EXTRUDER = re.compile(r"extruder(\d*)")
 # ...and its label, as the printer names the toolhead (Printer.
 # toolhead_labels: "Right nozzle"; else "Toolhead 2")
 EXTRUDER_ADDED = ("filament", "slot", "label")
+# A camera that's RTSP only, with no FFmpeg plugin to read it
+NO_FFMPEG = ("pictures from this camera need the FFmpeg plugin "
+             "(Pushraker › Plugins and harnesses)")
 # extruders.<list>: every toolhead's value, as a list. Klipper's fields...
 EXTRUDERS_KLIPPER = {"temperatures": "temperature", "targets": "target",
                      "powers": "power",
@@ -6770,9 +6773,18 @@ class PushNotifications:
         converted. Or why there's none. http and https only."""
         parts = urllib.parse.urlsplit(url)
         scheme = parts.scheme.lower()
-        # Video streams need a decoder (ffmpeg) or a live connection
-        kind = "RTSP" if scheme in ("rtsp", "rtsps") else \
-            "WebRTC" if scheme.startswith(("webrtc", "ws")) else \
+        if scheme in ("rtsp", "rtsps"):
+            # RTSP: through the FFmpeg plugin (one for every printer)
+            reg = extensions.REGISTRY
+            mod = reg.module("ffmpeg") if reg.installed("ffmpeg") else None
+            if mod is None or not mod.program():
+                return None, NO_FFMPEG
+            try:
+                return mod.snapshot(url, secret=parts.password or ""), ""
+            except Exception as e:
+                return None, f"the camera didn't answer ({e})"
+        # Video streams need a decoder or a live connection
+        kind = "WebRTC" if scheme.startswith(("webrtc", "ws")) else \
             "HLS" if parts.path.lower().endswith(".m3u8") else ""
         if kind:
             return None, f"Error: {kind} stream snapshots unsupported."
@@ -11612,6 +11624,17 @@ class PushNotifications:
                         f"You have {event['current']}.", how),
             event=event)
 
+    async def _rtsp_only(self) -> bool:
+        """Whether a camera here has only an RTSP stream (its picture
+        needs the FFmpeg plugin)."""
+        try:
+            env = await self._env()
+        except Exception:
+            return False
+        return any(str((c or {}).get("snapshot") or "").lower()
+                   .startswith(("rtsp://", "rtsps://"))
+                   for c in (env.cameras or {}).values())
+
     async def _hardware_check(self, objs: Sequence[str]) -> None:
         """Klipper ready: hardware a plugin supports that this printer
         didn't have before (the registry keeps what it had; a printer seen
@@ -11621,6 +11644,10 @@ class PushNotifications:
             return          # (not read: nothing said about its hardware)
         reg = extensions.REGISTRY
         key = str(getattr(self, "printer_key", "printer"))
+        # A camera that's RTSP only (Moonraker's webcams): the FFmpeg
+        # plugin's "hardware" (a Bambu printer reports it itself)
+        if "rtsp_camera" not in objs and await self._rtsp_only():
+            objs = list(objs) + ["rtsp_camera"]
 
         def look() -> Any:
             # (checksums: off the event loop)

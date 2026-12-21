@@ -8,7 +8,7 @@ uses for a Bambu model that has no harness yet (FALLBACK). No Klipper
 (macros, console, Mainsail, HelixScreen), the AMS as mmu.ams ("AMS" on the
 page), why it paused, an AMS spool taken over as Switched to backup spool,
 the printer's own time left, the camera (the A1/P1's on port 6000, the
-X1/H2/P2's RTSP on 322 with ffmpeg), two nozzles named as Bambu names
+X1/H2/P2's RTSP on 322 through the FFmpeg plugin), two nozzles named as Bambu names
 them, the chamber's temperature."""
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ class BambuPrinter(Printer):
     hidden_objects = tuple(sorted({"bambu_model " + k for k, _n in
                                    list(protocol.MODELS.values())
                                    + list(protocol.PRODUCTS.values())})) \
-        + ("bambu_model unknown",)
+        + ("bambu_model unknown", "rtsp_camera")
     # What its AMS is called on this model
     ams_name = "AMS"
     time_methods = {
@@ -105,7 +105,7 @@ class BambuPrinter(Printer):
         try:
             return c.snapshot(), ""
         except Exception as e:
-            if str(e) == protocol.LIVEVIEW_OFF:
+            if str(e) in (protocol.LIVEVIEW_OFF, protocol.NO_FFMPEG):
                 return None, str(e)
             return None, f"the camera didn't answer ({e})"
 
