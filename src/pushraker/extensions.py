@@ -583,7 +583,9 @@ class Registry:
                     continue
                 url = RAW_URL.format(ref=ref, folder=folder, id=ext_id,
                                      file=name)
-                lines.append(f"Downloading {url}")
+                # (each file's address in the log, not the console: the
+                # console stays short, docs/design.md)
+                log.debug("downloading %s", url)
                 try:
                     with (self.opener or urllib.request.urlopen)(
                             url, timeout=TIMEOUT) as r:
@@ -591,7 +593,7 @@ class Registry:
                                       + 65536)
                 except urllib.error.HTTPError as e:
                     if e.code == 404:
-                        lines.append("Not there (404)")
+                        log.debug("not there (404): %s", url)
                         continue
                     raise RuntimeError(f"Download failed: {e}") from None
                 except Exception as e:
@@ -599,8 +601,8 @@ class Registry:
                 if hashlib.sha256(body).hexdigest() == digest:
                     data = body
                     break
-                lines.append("Checksum doesn't match this version; "
-                             "trying the next place")
+                log.debug("checksum doesn't match this version: %s; "
+                          "trying the next place", url)
             if data is None:
                 # Last: where the version history says this version is (a
                 # test build's own version, or one no tag has)
@@ -608,7 +610,7 @@ class Registry:
                 if commit:
                     url = RAW_URL.format(ref=commit, folder=folder,
                                          id=ext_id, file=name)
-                    lines.append(f"Downloading {url}")
+                    log.debug("downloading %s", url)
                     try:
                         with (self.opener or urllib.request.urlopen)(
                                 url, timeout=TIMEOUT) as r:
@@ -624,7 +626,7 @@ class Registry:
                     f"{entry.get('version') or ''}'s checksum (GitHub may "
                     "not have it yet: try again in a few minutes)")
             got[name] = data
-        lines.append(f"Checksums OK ({len(got)} files)")
+        log.info("%s: checksums OK (%d files)", ext_id, len(got))
         self._write(self._official_dir(ext_id), got)
         self.forget(ext_id)
         self._stale.pop(ext_id, None)

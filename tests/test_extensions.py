@@ -228,8 +228,9 @@ def run_tests():
               "version's tag", done == ["snapmaker_u1"]
               and all(f"/{tag}/harnesses/snapmaker_u1/" in u
                       for u in gh.asked), gh.asked)
-        check("...and checks it", any("Checksums OK" in x for x in lines),
-              lines)
+        check("...the console stays short: no line per file or checksum",
+              not any("Downloading http" in x or "Checksums" in x
+                      for x in lines), lines)
         mod = reg.module("snapmaker_u1")
         check("then it loads, its printer class exported",
               mod is not None and mod.PRINTER.__name__ == "SnapmakerU1")
@@ -258,8 +259,8 @@ def run_tests():
         lines = []
         reg2.install("afc", lines)
         check("no release tag: main, checksums still decide",
-              reg2.installed("afc") and any("404" in x for x in lines)
-              and "/v9.9.9/" in gh2.asked[0], lines)
+              reg2.installed("afc") and "/v9.9.9/" in gh2.asked[0]
+              and any("/main/" in u for u in gh2.asked), (lines, gh2.asked))
         # Wrong bytes everywhere: refused, nothing written
         gh3 = GitHub({("main", "plugins", "ff_vds", n): b"evil"
                       for n in cat["ff_vds"]["files"]})

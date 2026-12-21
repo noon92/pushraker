@@ -270,6 +270,34 @@ async def has_folder(session: aiohttp.ClientSession, base: str,
         return False
 
 
+async def macros_present(session: aiohttp.ClientSession, base: str,
+                         headers: Optional[Dict[str, str]] = None,
+                         timeout: float = PROBE_TIMEOUT) -> bool:
+    """Whether Klipper at base already has Pushraker's macros (paxx's U1
+    firmware brings them; or added before): then adding a printer doesn't
+    ask about them. Not when what's there is what removing them left (the
+    stub file, Klipper not restarted since). False when unsure."""
+    from .. import macros
+    try:
+        async with session.get(
+                base + "/printer/objects/list", headers=headers,
+                timeout=aiohttp.ClientTimeout(total=timeout)) as r:
+            if r.status != 200:
+                return False
+            objs = ((await r.json()).get("result") or {}).get("objects") or []
+        if macros.MACRO_OBJECT not in objs:
+            return False
+        async with session.get(
+                base + "/server/files/config/" + macros.MACRO_FILE,
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=timeout)) as r:
+            if r.status == 200 and macros.is_stub(await r.text()):
+                return False
+        return True
+    except Exception:
+        return False
+
+
 async def probe_bambu(session: Any, address: str,
                       headers: Optional[Dict[str, str]] = None,
                       timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:

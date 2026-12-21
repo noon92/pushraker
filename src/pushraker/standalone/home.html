@@ -1219,7 +1219,7 @@ el('hm-add').onclick = async () => {
     const pick = chosenHarness();
     // (what the probe found, for onboarding's questions at Save & Apply)
     pending.push(Object.assign(auth(), {name, model: r.model || '', harness: pick, macros: false,
-        found: {plugins: r.plugins || [], helixscreen: !!r.helixscreen}}));
+        found: Object.assign({plugins: r.plugins || [], helixscreen: !!r.helixscreen}, r.macros_present ? {macros: false} : {})}));
     addMsg(r.harness || pick ? '' : `No printer harness found for this model. It's added as a plain Klipper printer. <a href="${HARNESS_GUIDE}" target="_blank" rel="noopener">Make a harness</a>`, 'warn');
     showDetected(null);
     for (const id of ['hm-addr', 'hm-name', 'hm-key', 'hm-user', 'hm-pass']) el(id).value = '';
