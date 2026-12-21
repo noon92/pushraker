@@ -835,6 +835,8 @@ class Host:
         r.add_post("/logout", self.h_logout)
         r.add_get("/api/printers", self.h_printers)
         r.add_get("/api/agree", self.h_agree)
+        r.add_get("/api/logging", self.h_logging)
+        r.add_post("/api/logging", self.h_logging)
         r.add_post("/api/agree", self.h_agree)
         r.add_post("/api/destinations/reset", self.h_destinations_reset)
         r.add_post("/api/printers", self.h_add)
@@ -1268,6 +1270,30 @@ class Host:
             return web.json_response(
                 {"error": {"message": "Not a Pushraker backup"}}, status=400)
         return web.json_response(rd)
+
+    async def h_logging(self, request: web.Request) -> web.Response:
+        """Debug logging from Pushraker's own page, before any printer is
+        added (21 Dec): the same as a printer page's (one state for the
+        whole process). GET the state; POST {debug} turns it on or off at
+        once, {mb} sets its log's maximum size."""
+        if request.method == "POST":
+            try:
+                args = await request.json()
+            except Exception:
+                args = {}
+            if not isinstance(args, dict):
+                args = {}
+            if args.get("mb") is not None:
+                try:
+                    debuglog.set_mb(args.get("mb"))
+                except ValueError as e:
+                    return web.json_response(
+                        {"error": {"message": str(e)}}, status=400)
+            if "debug" in args:
+                debuglog.set_debug(cfgmod.truthy(args.get("debug")))
+        return web.json_response({"debug": debuglog.debug,
+                                  "mb": debuglog.debug_mb,
+                                  "free_mb": debuglog.free_mb()})
 
     async def h_agree(self, request: web.Request) -> web.Response:
         """The no-warranty notice (first launch): agreed to or not, kept in
