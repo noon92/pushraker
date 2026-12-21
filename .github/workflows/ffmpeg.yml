@@ -30,7 +30,7 @@ jobs:
           - {name: aarch64, image: aarch64-musl, tc: aarch64-unknown-linux-musl, arch: aarch64, cflags: ""}
           - {name: armv7, image: armv7-musleabihf, tc: armv7-unknown-linux-musleabihf, arch: arm, cflags: ""}
           - {name: armv6, image: arm-musleabihf, tc: arm-unknown-linux-musleabihf, arch: arm, cflags: ""}
-          - {name: riscv64, image: riscv64gc-musl, tc: riscv64gc-unknown-linux-musl, arch: riscv64, cflags: ""}
+          - {name: riscv64, image: riscv64gc-musl, tc: riscv64-unknown-linux-musl, arch: riscv64, cflags: ""}
           - {name: mipsel, image: mipsel-musl, tc: mipsel-unknown-linux-musl, arch: mips, cflags: ""}
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +38,8 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq curl make bzip2 xz-utils >/dev/null
-          ls "$(dirname "$(command -v ${{ matrix.tc }}-gcc)")" | head
+          command -v ${{ matrix.tc }}-gcc || {
+            ls /usr/local/musl/bin /usr/local/bin 2>/dev/null | grep gcc; exit 1; }
       - name: Sources
         run: |
           . tools/ffmpeg/VERSIONS
