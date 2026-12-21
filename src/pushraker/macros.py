@@ -133,6 +133,8 @@ async def status(client: Any, objects: Sequence[str] = (),
             "version": mine, "printer_version": there,
             "included": included, "printer_cfg": cfg is not None,
             "elsewhere": elsewhere,
+        # Klipper has them now (not only the file: a restart since)
+        "loaded": MACRO_OBJECT in set(objs),
         "console": console,
         # A pushraker installed on the printer too (it holds the remote
         # method): it shares these macros
