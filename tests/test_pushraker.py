@@ -862,6 +862,24 @@ async def test_pushraker_update():
     c._at_priority = real
 
 
+async def test_toolhead_labels():
+    print("Toolhead labels: as the printer names its toolheads")
+    reset_world()
+    server, c = make({}, {})
+    check("no labels: Toolhead 1, 2", c._toolhead(0) == "Toolhead 1"
+          and c._toolhead(1) == "Toolhead 2")
+    c.printer.toolhead_labels = ("Right nozzle", "Left nozzle")
+    check("a harness's labels: Right nozzle (0), Left nozzle (1)",
+          c._toolhead(0) == "Right nozzle" and c._toolhead(1) == "Left nozzle"
+          and c._toolhead(2) == "Toolhead 3")
+    check("...in the template values (extruders.extruder1.label)",
+          c._extruder_values(1, None, False)["label"] == "Left nozzle")
+    import pushraker.templating as tpl
+    check("...named under extruders, like filament and slot",
+          tpl.jinja_name("extruder1.label") == "extruders.extruder1.label")
+    c.printer.toolhead_labels = ()
+
+
 async def test_reconnected():
     print("Connection lost / restored")
     reset_world()
@@ -870,11 +888,19 @@ async def test_reconnected():
     server, c = make({}, {"reconnected": [("ntfy", ntfy, False)]})
     c.reconnect_minutes = 10
     await c._on_reconnected(5 * 60)
+    c._lost_announced = True                # (its Connection lost went)
     await c._on_reconnected(42 * 60)
     await asyncio.sleep(0.4)
     titles = [e["title"] for e in log if e["ok"]]
     check("unreachable 5 min (under 10): nothing; 42 min: sent once",
           len(titles) == 1 and "reachable again" in titles[0], titles)
+    # Its Connection lost held back (the hourly limit) or never sent:
+    # no Connection restored either
+    log.clear()
+    await c._on_reconnected(42 * 60)
+    await asyncio.sleep(0.3)
+    check("Connection lost not sent: no Connection restored", not log,
+          [e["title"] for e in log])
 
     # Lost: after the minutes, one step above the row's priority
     log.clear()
@@ -890,6 +916,8 @@ async def test_reconnected():
     titles = [e["title"] for e in log if e["ok"]]
     check("Connection lost: sent once after the minutes",
           titles == ["🔗 U1 unreachable"], titles)
+    check("...and Connection restored will follow it",
+          c._lost_announced is True)
     check("...one priority step above the row's (default: high)",
           prios == ["high"], prios)
     log.clear()
@@ -903,9 +931,14 @@ async def test_reconnected():
     # Lost again within the hour: not sent again
     log.clear()
     c._lost_sent_at = time.time()
+    c._lost_announced = False
     await c._on_connection_lost()
     await asyncio.sleep(0.5)
     check("lost again within the hour: not sent again", not log,
+          [e["title"] for e in log])
+    await c._on_reconnected(42 * 60)
+    await asyncio.sleep(0.3)
+    check("...nor its Connection restored", not log,
           [e["title"] for e in log])
     c._lost_sent_at = None
     # Closed (standalone: the printer removed, or Reset): its connection
@@ -9710,7 +9743,7 @@ async def test_data():
           and "extruders.current.filament.material" in exprs, exprs)
     ext1 = cats["toolheads"]["children"][3]
     check("an extruder: Klipper's fields, then the filament loaded",
-          names(ext1["children"])[-1] == "filament"
+          names(ext1["children"])[-2:] == ["filament", "label"]
           and {"temperature", "target", "power"} <= set(names(ext1["children"]))
           and ext1["children"][0]["token"] == "extruder1.temperature", ext1)
     job = {n["name"]: n for n in cats["job"]["children"]}
@@ -10142,7 +10175,8 @@ async def test_software_updates():
 async def run_component_tests():
     for t in (test_order_and_priority, test_failing_destination_holds_nothing,
               test_expiry_and_independence,
-              test_rate_limit, test_reconnected, test_pushraker_update,
+              test_rate_limit, test_toolhead_labels, test_reconnected,
+              test_pushraker_update,
               test_hardware_found,
               test_history,
               test_send_errors,

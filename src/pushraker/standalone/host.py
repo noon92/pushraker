@@ -2286,6 +2286,21 @@ class Host:
                             if p.harness() == ext_id)})
         return sorted(out, key=lambda x: x["name"].lower())
 
+    async def _forget_plugin(self, ext_id: str, pids: List[str]) -> None:
+        """A plugin uninstalled, or taken off these printers: its data on
+        each goes (the Web UI link typed in its Settings)."""
+        for pid in pids:
+            p = self.printers.get(pid)
+            if p is None:
+                continue
+            links = (p.component.settings or {}).get("plugin_links") or {}
+            if ext_id in links:
+                try:
+                    await p.component.set_plugin_link(ext_id, "")
+                except Exception:
+                    logging.exception("[pushraker] %s: %s's link not "
+                                      "cleared", pid, ext_id)
+
     def plugins(self, screens: Optional[Dict[str, Dict[str, Any]]] = None
                 ) -> List[Dict[str, Any]]:
         """The Pushraker tab's Plugins: the official plugins and every
@@ -2413,6 +2428,18 @@ class Host:
                                 or ext_id)
                     await loop.run_in_executor(lowprio.POOL, reg.remove,
                                                ext_id)
+                    # Its data goes with it: each printer's typed Web UI
+                    # link and its on/off choices
+                    await self._forget_plugin(ext_id, list(self.printers))
+                    off = dict(self.conf.get("plugins_off") or {})
+                    for pid in list(off):
+                        ids = [i for i in off[pid] or [] if i != ext_id]
+                        if ids:
+                            off[pid] = ids
+                        else:
+                            off.pop(pid)
+                    self.conf["plugins_off"] = off
+                    self.save()
                     done = f"Removed {shown}"
                 elif action == "check":
                     ups = await loop.run_in_executor(
@@ -2512,6 +2539,10 @@ class Host:
                         if i in self.printers and i not in was:
                             lines.append(f"{name}: removed from "
                                          f"{self.printers[i].display_name()}")
+                    # Off a printer: its data there goes (the typed link)
+                    await self._forget_plugin(
+                        ext_id, [str(i) for i in body.get("uninstall") or []
+                                 if i in self.printers])
                     done = "" if lines else f"{name}: no change"
                 elif action == "repo":
                     got = await loop.run_in_executor(

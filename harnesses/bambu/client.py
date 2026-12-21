@@ -313,8 +313,22 @@ class BambuClient:
     # ---- the camera (the harness's snapshot()) --------------------------
 
     def snapshot(self) -> bytes:
-        """Blocking: called in a thread."""
-        return bp.snapshot(self.host, self.code)
+        """Blocking: called in a thread. The A1/P1 camera (port 6000),
+        else the X1/H2/P2 one (RTSP on 322): whichever answers. Said
+        plainly when the printer reports LAN Mode Liveview off."""
+        rtsp = bp.rtsp_state(self.raw)
+        try:
+            return bp.snapshot(self.host, self.code)
+        except Exception as e:
+            first = e
+        if rtsp == "off":
+            raise RuntimeError(bp.LIVEVIEW_OFF)
+        try:
+            return bp.rtsp_snapshot(self.host, self.code)
+        except Exception as e:
+            # Neither: the 6000 camera's reason on a model that doesn't
+            # report RTSP at all, else the RTSP one's
+            raise RuntimeError(str(e) if rtsp else str(first)) from None
 
     async def live(self) -> Any:
         """The camera's pictures for pushraker's live view (the Live Camera
@@ -730,6 +744,19 @@ class BambuClient:
             main, self._cal_state = 0, 9
         out["machine_state_manager"] = {"main_state": main,
                                         "action_code": 1}
+        # Two nozzles (H2D, X2D): each as its own extruder, from the
+        # printer's device report; the one printing is the toolhead's
+        for name, temp, target in bp.nozzles(r):
+            out[name] = {"temperature": temp, "target": target,
+                         "power": 0., "can_extrude": True}
+        active = bp.active_nozzle(r)
+        if active:
+            out["toolhead"]["extruder"] = active
+        # The chamber's temperature: the device report's (H2D, X2D, P2S),
+        # else the older models' chamber_temper (X1, P1S)
+        chamber = bp.chamber_temp(r, self.family)
+        if chamber is not None:
+            out[bp.CHAMBER_OBJECT] = {"temperature": chamber}
         # The spool on the printer's own holder, with or without an AMS
         vt = r.get("vt_tray")
         if isinstance(vt, dict) and vt:
@@ -745,7 +772,10 @@ class BambuClient:
         diff: Dict[str, Dict[str, Any]] = {}
         for obj, fields in st.items():
             if obj == "toolhead":
-                continue            # its clock ticks; queried when needed
+                # Its clock ticks (queried when needed); which nozzle is
+                # printing is pushed
+                fields = {k: v for k, v in fields.items()
+                          if k == "extruder"}
             old = self._sent.get(obj) or {}
             ch = {k: v for k, v in fields.items() if old.get(k) != v}
             # The durations tick every second: sent with other changes

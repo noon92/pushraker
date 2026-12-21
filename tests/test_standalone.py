@@ -1872,6 +1872,13 @@ async def test_plugin_printers():
             await client.post("/api/plugins", json={
                 "action": "link", "id": "bmcu", "printer": ida, "url": ""})
             check("...back to the default", not a.settings.get("plugin_links"))
+            # Taken off that printer: its link there goes with it
+            await client.post("/api/plugins", json={
+                "action": "link", "id": "bmcu", "printer": ida,
+                "url": "http://10.0.0.40/bmcu"})
+            await host._forget_plugin("bmcu", [ida])
+            check("a plugin taken off a printer (or uninstalled): its "
+                  "typed link there goes", not a.settings.get("plugin_links"))
             # Reset › Destinations, through Pushraker itself (it works
             # after every printer is removed): gone, tokens too
             dsave = hostmod.cfgmod.DestinationStore(host.data_dir)

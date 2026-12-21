@@ -1027,7 +1027,18 @@ function warnings() {
     }
     const gone = pxPending.filter(a => a.action === 'remove');
     if (gone.length) groups.push({title: P(gone, 'Uninstall plugin', 'Uninstall plugins'), names: gone.map(a => a.name),
-        note: gone.some(a => (a.in_use || []).length) ? `Notifications from ${P(gone, 'this plugin', 'these plugins')} stop.` : ''});
+        note: 'All ' + P(gone, 'its', 'their') + ' data goes with ' + P(gone, 'it', 'them') + ' (settings, links).'
+            + (gone.some(a => (a.in_use || []).length) ? ` Notifications from ${P(gone, 'this plugin', 'these plugins')} stop.` : '')});
+    // Taken off some printers (kept on the others), and Pushraker taken
+    // off printers' HelixScreen: listed too
+    const pname = id => (state.printers.find(p => p.id === id) || {}).name || id;
+    const off = pxPending.filter(a => a.action === 'printers' && a.id !== 'helixscreen' && (a.uninstall || []).length)
+        .flatMap(a => a.uninstall.map(id => `${a.name} (${pname(id)})`));
+    if (off.length) groups.push({title: P(off, 'Remove plugin from printer', 'Remove plugin from printers'), names: off,
+        note: 'Its data on ' + P(off, 'that printer', 'those printers') + ' goes (its link).'});
+    const scr = pxPending.filter(a => a.action === 'printers' && a.id === 'helixscreen' && (a.uninstall || []).length)
+        .flatMap(a => a.uninstall.map(pname));
+    if (scr.length) groups.push({title: 'Remove Pushraker from HelixScreen', names: scr});
     return groups;
 }
 // IP addresses only (a port may follow)

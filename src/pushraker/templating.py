@@ -368,7 +368,7 @@ def jinja_name(token: str) -> str:
     if t.obj in (JOB, EXTRUDERS):
         return ".".join([t.obj] + path)
     if re.fullmatch(r"extruder\d*", t.obj) and path and \
-            path[0] in ("filament", "slot"):
+            path[0] in ("filament", "slot", "label"):
         return ".".join([EXTRUDERS, t.obj] + path)
     base = f'printer["{t.obj}"]' if not re.fullmatch(r"\w+", t.obj) \
         else f"printer.{t.obj}"

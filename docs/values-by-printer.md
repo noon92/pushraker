@@ -64,6 +64,7 @@ Which notifications a printer can send, and which template values have data on i
 | `extruders.current.filament.name` | ✅ | ❌ | ❌ |
 | `extruders.current.filament.percent_left` | ➖ Spoolman | ❌ | ❌ |
 | `extruders.current.filament.vendor` | ✅ | ❌ | ❌ |
+| `extruders.current.label` | ✅ | ✅ | ✅ |
 | `extruders.current.nozzle_diameter` | ✅ | ✅ | ✅ |
 | `extruders.current.power` | ✅ | ✅ | ✅ |
 | `extruders.current.slot` | ✅ | ❌ | ❌ |
@@ -76,6 +77,7 @@ Which notifications a printer can send, and which template values have data on i
 | `extruders.extruder.filament.name` | ✅ | ❌ | ❌ |
 | `extruders.extruder.filament.percent_left` | ➖ Spoolman | ❌ | ❌ |
 | `extruders.extruder.filament.vendor` | ✅ | ❌ | ❌ |
+| `extruders.extruder.label` | ✅ | ✅ | ✅ |
 | `extruders.extruder.slot` | ✅ | ❌ | ❌ |
 | `extruders.extruder1.filament.color` | ✅ | ❌ | ❌ |
 | `extruders.extruder1.filament.grams_full` | ➖ Spoolman | ❌ | ❌ |
@@ -84,6 +86,7 @@ Which notifications a printer can send, and which template values have data on i
 | `extruders.extruder1.filament.name` | ✅ | ❌ | ❌ |
 | `extruders.extruder1.filament.percent_left` | ➖ Spoolman | ❌ | ❌ |
 | `extruders.extruder1.filament.vendor` | ✅ | ❌ | ❌ |
+| `extruders.extruder1.label` | ✅ | ❌ | ❌ |
 | `extruders.extruder1.slot` | ✅ | ❌ | ❌ |
 | `extruders.extruder2.filament.color` | ✅ | ❌ | ❌ |
 | `extruders.extruder2.filament.grams_full` | ➖ Spoolman | ❌ | ❌ |
@@ -92,6 +95,7 @@ Which notifications a printer can send, and which template values have data on i
 | `extruders.extruder2.filament.name` | ✅ | ❌ | ❌ |
 | `extruders.extruder2.filament.percent_left` | ➖ Spoolman | ❌ | ❌ |
 | `extruders.extruder2.filament.vendor` | ✅ | ❌ | ❌ |
+| `extruders.extruder2.label` | ✅ | ❌ | ❌ |
 | `extruders.extruder2.slot` | ✅ | ❌ | ❌ |
 | `extruders.extruder3.filament.color` | ✅ | ❌ | ❌ |
 | `extruders.extruder3.filament.grams_full` | ➖ Spoolman | ❌ | ❌ |
@@ -100,10 +104,12 @@ Which notifications a printer can send, and which template values have data on i
 | `extruders.extruder3.filament.name` | ✅ | ❌ | ❌ |
 | `extruders.extruder3.filament.percent_left` | ➖ Spoolman | ❌ | ❌ |
 | `extruders.extruder3.filament.vendor` | ✅ | ❌ | ❌ |
+| `extruders.extruder3.label` | ✅ | ❌ | ❌ |
 | `extruders.extruder3.slot` | ✅ | ❌ | ❌ |
 | `extruders.filaments` | ✅ | ❌ | ❌ |
 | `extruders.grams_full` | ➖ Spoolman | ❌ | ❌ |
 | `extruders.grams_left` | ➖ Spoolman | ❌ | ❌ |
+| `extruders.labels` | ✅ | ✅ | ✅ |
 | `extruders.materials` | ✅ | ❌ | ❌ |
 | `extruders.names` | ✅ | ✅ | ✅ |
 | `extruders.percent_left` | ➖ Spoolman | ❌ | ❌ |

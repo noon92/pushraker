@@ -248,8 +248,9 @@ onto. The restore happens at once, after a 4-second countdown.
   the console shows each step.
 - Incoming webhooks that aren't here are made again with new URLs: their
   keys aren't in a backup.
-- **Plugins and harnesses** are installed again at the backup's versions:
-  Pushraker's from its catalogue, someone else's from its own address (at
+- **Plugins and harnesses** are installed again at their newest versions,
+  except one the backup has held at a version (Install another version),
+  which comes back held at it. Pushraker's from its catalogue, someone else's from its own address (at
   your own risk, as when it was added). An uploaded one has to be
   uploaded again. HelixScreen comes back as a plugin; put it on each
   printer's screen again from its Settings.

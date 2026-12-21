@@ -276,12 +276,14 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Destructive changes that wait for Save & Apply are confirmed there,
   never when queued** (decided 21 Dec): Remove or Delete just queues it.
   Save & Apply then shows **one box**, "⚠️ Save these changes?": each
-  kind (printers removed, plugins uninstalled, destinations removed,
+  kind (printers removed, plugins uninstalled, a plugin taken off some
+  printers, Pushraker taken off HelixScreen, destinations removed,
   incoming webhooks deleted) under its own heading, names
-  comma-separated, a short line on what goes with it; then "This cannot
-  be undone."; red **Save & Apply** behind the countdown and **Go
-  back**, which saves nothing. Anything that happens as soon as it's
-  clicked (Remove macros, Remove from HelixScreen) keeps its own box.
+  comma-separated, a short line on what goes with it (an uninstalled
+  plugin: all its data, settings and links); then "This cannot be
+  undone."; red **Save & Apply** behind the countdown and **Go back**,
+  which saves nothing. Anything that happens as soon as it's clicked
+  (Remove macros) keeps its own box.
 - **Every modal scrolls**, never the page behind it, down to an iPhone
   SE's screen.
 - Removing a printer (its box at Save & Apply): offer to download a backup of its settings;
@@ -291,6 +293,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   the macros can be removed, on the printer and standalone (decided 20
   Dec: not under Pushraker › Printer). Where they're
   part of the firmware (the U1's extended firmware) there's no section.
+  Add and Replace say "Printer may restart." first (decided 21 Dec):
+  adding them restarts Klipper when it isn't busy.
 - **No orphans** (decided 13 Dec): removing a printer also takes off
   what Pushraker added to it (macros, Mainsail link, HelixScreen plugin).
   Reset covers everything: an Everything box, every printer's parts,

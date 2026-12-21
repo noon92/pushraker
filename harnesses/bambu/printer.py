@@ -7,7 +7,9 @@ the Bambu harnesses (harnesses/bambu_a1/...), and the printer pushraker
 uses for a Bambu model that has no harness yet (FALLBACK). No Klipper
 (macros, console, Mainsail, HelixScreen), the AMS as mmu.ams ("AMS" on the
 page), why it paused, an AMS spool taken over as Switched to backup spool,
-the printer's own time left, the A1/P1 camera (port 6000)."""
+the printer's own time left, the camera (the A1/P1's on port 6000, the
+X1/H2/P2's RTSP on 322 with ffmpeg), two nozzles named as Bambu names
+them, the chamber's temperature."""
 
 from __future__ import annotations
 
@@ -46,8 +48,10 @@ class BambuPrinter(Printer):
                     3: "Motor noise calibration"}
     msm_idle = 0
     msm_abnormal = 7
-    hidden_objects = tuple("bambu_model " + k for k, _n in
-                           protocol.MODELS.values()) + ("bambu_model unknown",)
+    hidden_objects = tuple(sorted({"bambu_model " + k for k, _n in
+                                   list(protocol.MODELS.values())
+                                   + list(protocol.PRODUCTS.values())})) \
+        + ("bambu_model unknown",)
     # What its AMS is called on this model
     ams_name = "AMS"
     time_methods = {
@@ -70,6 +74,16 @@ class BambuPrinter(Printer):
         for key, label in protocol.MODELS.values():
             if "bambu_model " + key in self.objects:
                 self.model_name = self.name = label
+        for key, label in protocol.PRODUCTS.values():
+            if "bambu_model " + key in self.objects:
+                self.model_name = self.name = label
+                # Two nozzles: named as Bambu names them (nozzle 0 is the
+                # right one)
+                if key in protocol.DUAL_NOZZLE:
+                    self.toolhead_labels = protocol.NOZZLE_LABELS
+        # The chamber's temperature, where the printer reports one
+        if protocol.CHAMBER_OBJECT in self.objects:
+            self.chamber_sensor = protocol.CHAMBER_OBJECT
 
     @classmethod
     def matches(cls, objects: Any) -> bool:
@@ -91,6 +105,8 @@ class BambuPrinter(Printer):
         try:
             return c.snapshot(), ""
         except Exception as e:
+            if str(e) == protocol.LIVEVIEW_OFF:
+                return None, str(e)
             return None, f"the camera didn't answer ({e})"
 
     def mmu_units(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:

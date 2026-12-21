@@ -1835,7 +1835,9 @@ window.Restore = {
             const ups = (pl.plugins || []).filter(x => x.uploaded).map(x => x.name).concat((pl.harnesses || []).filter(x => x.custom).map(x => x.name));
             const third = (pl.plugins || []).filter(x => x.third_party && !x.uploaded);
             const ours = all.filter(x => !x.uploaded && !x.third_party);
-            h += `<label><input type="checkbox" id="bk-plug" checked> <span><b>Plugins and harnesses</b><small>${ours.length ? 'Installed at the backup\'s versions: ' + esc(ours.map(x => x.name + (x.version ? ' ' + x.version : '')).join(', ')) : 'None of Pushraker\'s in the backup'}</small></span></label>`
+            // Newest versions, except one the backup has held at a version
+            const heldOnes = ours.filter(x => x.held && x.version);
+            h += `<label><input type="checkbox" id="bk-plug" checked> <span><b>Plugins and harnesses</b><small>${ours.length ? esc(ours.map(x => x.name).join(', ')) + '. Newest versions are downloaded' + (heldOnes.length ? '; held at the backup\'s version: ' + esc(heldOnes.map(x => x.name + ' ' + x.version).join(', ')) : '') + '.' : 'None of Pushraker\'s in the backup'}</small></span></label>`
                 // Someone else's code, from an address the file names: its
                 // own box, unticked, the address shown
                 + (third.length ? `<label><input type="checkbox" id="bk-plug3"> <span><b>Third-party plugins and harnesses</b><small>${third.map(x => esc(x.name) + ': ' + esc(x.source)).join('<br>')}</small></span></label>`
@@ -2979,7 +2981,9 @@ window.Restore = {
             // macros (and reads version 2's console line from 0.5 on)
             const shared = m.printer_pushraker ? ' The Pushraker installed on this printer uses them too.' : '';
             if (remove && !await confirmDanger('⚠️ Remove the macros?', 'Completed and cancelled prints no longer get a picture.' + shared, 'Remove macros')) return;
-            if (replace && !await confirmModal('Replace the macros?', `The printer's ${which} are replaced with this Pushraker's (v${m.version}).` + (m.printer_pushraker ? ' The Pushraker installed on this printer needs version 0.5 or newer to use them.' : ''), 'Replace macros', 'Keep')) return;
+            if (replace && !await confirmModal('Replace the macros?', `The printer's ${which} are replaced with this Pushraker's (v${m.version}).` + (m.printer_pushraker ? ' The Pushraker installed on this printer needs version 0.5 or newer to use them.' : '') + ' Printer may restart.', 'Replace macros', 'Keep')) return;
+            // Adding restarts Klipper (when it isn't busy): said first
+            if (!remove && !replace && !await confirmModal('Add the macros?', 'Completed and cancelled prints get a picture. Printer may restart.', 'Add macros', 'Go back')) return;
             b.disabled = true;
             el('mx-status').textContent = remove ? 'Removing…' : 'Adding…';
             try {
@@ -7169,7 +7173,11 @@ window.Restore = {
         if (goneHooks.length) groups.push({ title: P(goneHooks, 'Delete incoming webhook', 'Delete incoming webhooks'), names: goneHooks, note: 'A new one gets a new URL.' });
         const pxGone = pick(q => q.kind === 'plugin' && q.action === 'remove');
         if (pxGone.length) groups.push({ title: P(pxGone, 'Uninstall plugin', 'Uninstall plugins'), names: named(pxGone),
-            note: pxGone.some(q => q.needed) ? `Notifications from ${P(pxGone, 'this plugin', 'these plugins')} stop.` : '' });
+            note: 'All ' + P(pxGone, 'its', 'their') + ' data goes with ' + P(pxGone, 'it', 'them') + ' (settings, links).'
+                + (pxGone.some(q => q.needed) ? ` Notifications from ${P(pxGone, 'this plugin', 'these plugins')} stop.` : '') });
+        // Pushraker taken off this printer's HelixScreen (its Settings)
+        const scrGone = pick(q => q.kind === 'screen' && q.action === 'remove');
+        if (scrGone.length) groups.push({ title: 'Remove Pushraker from HelixScreen', names: scrGone.map(x => x.at || printerName(me) || 'This printer') });
         if (!groups.length) return true;
         return confirmDanger('⚠️ Save these changes?', '', 'Save & Apply', window.SaveWarn.box(groups), false, null, 'Go back');
     }
@@ -7376,7 +7384,7 @@ window.Restore = {
     async function bkPlugins() {
         const { list, harnesses } = await bkPlugList();
         return {
-            plugins: list.filter(x => x.installed).map(x => ({ id: x.id, name: x.name, kind: x.kind, version: x.version || '',
+            plugins: list.filter(x => x.installed).map(x => ({ id: x.id, name: x.name, kind: x.kind, version: x.version || '', held: !!x.held,
                 third_party: !!x.third_party, source: x.third_party ? (x.source || x.url || '') : '', uploaded: bkUploaded(x),
                 auto: x.auto === undefined ? null : !!x.auto,
                 on: x.id === 'helixscreen' || !Array.isArray(x.printers) ? null : x.printers.filter(e => e.fits && e.on).map(e => e.name),
@@ -8196,8 +8204,9 @@ window.Restore = {
                 if (!(cur && cur.installed)) err = said(await bkPlugPost({ action: 'repo', url: x.source }));
             } else {
                 if (!(cur && cur.installed)) err = said(await bkPlugPost({ action: 'install', id: x.id }));
-                // The backup's version, when it isn't the one now here
-                if (!err && x.version) {
+                // The backup's version, only when the backup has it held
+                // there (otherwise the newest stays)
+                if (!err && x.version && x.held) {
                     let at = '';
                     try { at = ((await bkPlugList()).list.find(y => y.id === x.id) || {}).version || ''; } catch (e) { at = ''; }
                     if (at && at !== x.version) { err = said(await bkPlugPost({ action: 'version', id: x.id, version: x.version })); held = !err; }
@@ -8216,15 +8225,16 @@ window.Restore = {
                 const r = await bkPlugPost({ action: 'printers', id: x.id, install: onIds, uninstall: offIds });
                 if (said(r)) lines.push(`⚠️ ${x.name}: ${said(r)}`);
             }
-            lines.push(`✓ ${x.name}${x.version ? ' ' + x.version : ''} ${was && !held ? 'already installed' : 'installed'}`);
+            lines.push(`✓ ${x.name}${held ? ' ' + x.version + ' (held)' : ''} ${was && !held ? 'already installed' : 'installed'}`);
             // Its place on each printer's screen isn't in a backup
             if (x.id === 'helixscreen' && !was) lines.push('HelixScreen: reinstall on each printer\'s screen from Plugins and harnesses');
         }
         for (const x of ours ? pl.harnesses || [] : []) {
             if (x.custom) continue;
             const cur = now.harnesses.find(y => y.id === x.id);
-            // A harness comes with its printer: only its version is restored
-            if (cur && x.version && cur.version !== x.version && !cur.custom) {
+            // A harness comes with its printer: only its version is restored,
+            // and only when the backup has it held there
+            if (cur && x.held && x.version && cur.version !== x.version && !cur.custom) {
                 const r = await bkPlugPost({ action: 'version', id: x.id, version: x.version });
                 lines.push(said(r) ? `⚠️ ${x.name}: ${said(r)}` : `✓ ${x.name} ${x.version} installed`);
             }
