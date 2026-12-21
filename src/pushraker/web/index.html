@@ -5716,8 +5716,9 @@ window.Restore = {
             a.role = 'button';
             a.tabIndex = 0;
             a.textContent = 'check configuration';
-            a.title = d.problem;
-            const go = () => { openDest(d.id); destProblemOutline(d); };
+            a.title = d.problem || (who.length ? 'A channel (topic, recipients) is missing or invalid for ' + who.join(', ') : '');
+            // (another printer's channel: its row's box outlined here)
+            const go = () => { openDest(d.id); if (d.problem) destProblemOutline(d); who.forEach(n => chanBad(d.id, n)); };
             a.onclick = go;
             a.onkeydown = e => { if (e.key === 'Enter') go(); };
             line.append(a);
