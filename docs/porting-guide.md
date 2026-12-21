@@ -58,7 +58,7 @@ Tell me what you found and what you propose before writing anything, and never c
 8. [Known traps](#8-known-traps)
 9. [Done checklist](#9-done-checklist)
 10. [Worked example: the Creality Hi](#10-worked-example-the-creality-hi)
-11. [Bambu Lab](#bambu-lab)
+11. [Bambu Lab](#11-bambu-lab)
 12. [Adding your harness to Pushraker](#12-adding-your-harness-to-pushraker)
 
 ## 1. What a port is
