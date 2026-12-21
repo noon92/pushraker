@@ -1751,6 +1751,31 @@ def run_plugin_link_tests():
                                    for line in st.section_lines(v)))
 
 
+def run_buttons_roundtrip_tests():
+    """Buttons saved with no UI link and no typed plugin link load back as
+    saved (the plugin links block once sat inside the buttons' if/elif and
+    turned every such load into the old migration: all three buttons
+    gone, 21 Dec)."""
+    import tempfile
+    d = tempfile.mkdtemp()
+    store = st.Store(d, d, "Martha")
+    s = st.validate({"buttons": {"slots": [{"kind": "ui"}, {"kind": "camera"},
+                                           {"kind": "none"}],
+                                 "fault": {"kind": "error"}}},
+                    store.load(), None)
+    store.save(s)
+    got = st.Store(d, d, "Martha").load()["buttons"]
+    check("buttons: saved without a UI link, loaded as saved",
+          [x["kind"] for x in got["slots"]] == ["ui", "camera", "none"], got)
+    s = st.validate({"plugin_links": {"bmcu": "http://10.0.0.5:8291/"}},
+                    st.Store(d, d, "Martha").load(), None)
+    store.save(s)
+    back = st.Store(d, d, "Martha").load()
+    check("buttons: a typed plugin link doesn't change them either",
+          [x["kind"] for x in back["buttons"]["slots"]] == ["ui", "camera", "none"]
+          and back["plugin_links"] == {"bmcu": "http://10.0.0.5:8291/"}, back["plugin_links"])
+
+
 if __name__ == "__main__":
     run_plugin_link_tests()
     run_odd_file_tests()
@@ -1770,5 +1795,6 @@ if __name__ == "__main__":
     run_button_tests()
     run_remote_access_tests()
     run_progress_values_tests()
+    run_buttons_roundtrip_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

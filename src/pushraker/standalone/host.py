@@ -1502,7 +1502,8 @@ class Host:
                 try:
                     mem = await asyncio.get_running_loop().run_in_executor(
                         None, memstat.census,
-                        memstat.components_of(self.printers.values()))
+                        memstat.components_of(self.printers.values()), 40,
+                        asyncio.all_tasks())
                 except Exception as e:
                     mem = {"error": str(e)}
                 z.writestr("memory.json", json.dumps(mem, indent=1,

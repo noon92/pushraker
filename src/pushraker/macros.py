@@ -204,15 +204,18 @@ async def remove(client: Any, objects: Sequence[str] = (),
 
 
 async def restart_if_idle(client: Any) -> bool:
-    """Klipper restarted (FIRMWARE_RESTART) so macros just added take
-    effect, unless the printer is printing or paused (then they wait for
-    the next restart). True: restarted."""
+    """Klipper restarted (RESTART: reloads the config, enough for macros;
+    no need to reset the MCUs) so macros just added take effect, unless
+    the printer is busy: printing or paused, or doing anything at all
+    (idle_timeout "Printing": homing, a mesh, heating). Then they wait
+    for the next restart. True: restarted."""
     st = await client.call("printer.objects.query", {
-        "objects": {"print_stats": ["state"]}})
-    state = ((st or {}).get("status") or {}).get("print_stats", {}) \
-        .get("state")
-    if state in ("printing", "paused"):
+        "objects": {"print_stats": ["state"], "idle_timeout": ["state"]}})
+    status = (st or {}).get("status") or {}
+    if (status.get("print_stats") or {}).get("state") in ("printing",
+                                                          "paused") \
+            or (status.get("idle_timeout") or {}).get("state") == "Printing":
         return False
-    await client.call("printer.firmware_restart")
+    await client.call("printer.restart")
     return True
 

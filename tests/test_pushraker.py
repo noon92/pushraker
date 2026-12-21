@@ -4452,6 +4452,63 @@ async def test_mmus():
     reset_world()
 
 
+async def test_lookup_keeps_saves():
+    print("A destination looked up again keeps a save made while it waited")
+    reset_world()
+    STATE["print_stats"] = ps("standby")
+    server = Server()
+    os.makedirs(os.path.join(WORK, "data", "config"), exist_ok=True)
+    c = pn.PushNotifications(Config(server, dict(name="Martha")))
+    await server.handlers["server:klippy_ready"]()
+    st = pn.cfgmod
+    find = st.telegram_find_chat
+    loop = asyncio.get_running_loop()
+    was_thread = c.eventloop.run_in_thread
+
+    async def rit(f, *a):
+        return await loop.run_in_executor(None, f, *a)
+    c.eventloop.run_in_thread = rit
+
+    def no_chat(v):
+        if v["provider"] == "telegram" and not v["telegram_chat"]:
+            raise st.ConfigError("Send the bot a message first")
+        return ""
+
+    def slow_found(v):
+        if v["provider"] == "telegram" and not v["telegram_chat"]:
+            time.sleep(0.6)
+            v["telegram_chat"] = "42"
+            return "Chat found"
+        return ""
+    try:
+        st.telegram_find_chat = no_chat
+        await c._save({"enabled": True, "provider": "ntfy",
+                       "server": "https://ntfy.example.com", "topic": "m"})
+        base = [dict(x) for x in c.settings["destinations"]]
+        await c._save({"destinations": base + [dict(
+            id="tg", type="telegram", enabled=True, name="TG",
+            secret="123456:abcdefghijklmnopqrstuvwxyzABCDEFGHI")]})
+        st.telegram_find_chat = slow_found
+        retry = asyncio.ensure_future(c._retry_lookups())
+        await asyncio.sleep(0.15)
+        st.telegram_find_chat = no_chat
+        await c._save({"name": "Renamed", "countdown": 7})
+        await retry
+        tg = [x for x in c.settings["destinations"] if x["id"] == "tg"][0]
+        disk = c.store.load()
+        check("lookup: the chat found is saved",
+              tg.get("telegram_chat") == "42" and not tg.get("lookup_failed"),
+              tg)
+        check("lookup: the save made while it waited stays, in memory and "
+              "on disk", c.settings["name"] == "Renamed"
+              and c.settings["countdown"] == 7 and disk["name"] == "Renamed"
+              and disk["countdown"] == 7,
+              (c.settings["name"], disk["name"], disk["countdown"]))
+    finally:
+        st.telegram_find_chat = find
+        c.eventloop.run_in_thread = was_thread
+
+
 async def test_restore_enables():
     print("A restore onto a new install turns its notifications on")
     reset_world()
@@ -10002,7 +10059,7 @@ async def run_component_tests():
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures, test_codemirror,
               test_data, test_old_moonraker, test_page_current_moonraker,
               test_creality_layers, test_missing_hardware_rows,
-              test_backup_from, test_restore_enables, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes, test_live_api_key,
+              test_backup_from, test_restore_enables, test_lookup_keeps_saves, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes, test_live_api_key,
               test_header_thumbnail, test_file_metadata,
               test_printer_camera_route, test_camera_error_line,
               test_print_recovery, test_dave_printers,
