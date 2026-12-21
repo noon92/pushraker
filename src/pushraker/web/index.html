@@ -3035,7 +3035,7 @@ window.Restore = {
             // A newer version of the plugin (Check for updates); one held
             // on an older version isn't offered it
             const up = x.installed ? (d.updates || []).find(u => u.id === x.id) : null;
-            if (up) tag(up.held ? `Held · ${up.latest} available` : up.ok ? 'Update available: ' + up.latest : `${up.latest} needs Pushraker ${up.requires}`, 'up');
+            if (up) tag(up.held ? `Held · ${up.latest} available` : up.ok ? 'Update available: v' + up.latest + (x.size_text ? ', ' + x.size_text : '') : `${up.latest} needs Pushraker ${up.requires}`, 'up');
             else if (x.held && !x.custom) tag('Held');
             // Its update or another version, waiting for Save & Apply: the
             // row stays as it is (Settings and its dot too)
@@ -3052,7 +3052,7 @@ window.Restore = {
             const here = !x.installed && x.needed;
             const small = document.createElement('small');
             // Not installed: the version Add would install
-            small.textContent = [x.description, !x.installed && !x.third_party && x.version ? 'Version ' + x.version : '', x.error].filter(Boolean).join(' · ');
+            small.textContent = [x.description, !x.installed && !x.third_party && x.version ? 'v' + x.version + (x.size_text ? ', ' + x.size_text : '') : '', x.error].filter(Boolean).join(' · ');
             const url = x.url || (x.third_party && x.source) || '';
             if (url) {
                 const a = document.createElement('a');
@@ -7384,7 +7384,7 @@ window.Restore = {
     async function bkPlugins() {
         const { list, harnesses } = await bkPlugList();
         return {
-            plugins: list.filter(x => x.installed).map(x => ({ id: x.id, name: x.name, kind: x.kind, version: x.version || '', held: !!x.held,
+            plugins: list.filter(x => x.installed).map(x => ({ id: x.id, name: x.name, kind: x.kind, version: x.version || '', held: !!x.held, build: x.build || '',
                 third_party: !!x.third_party, source: x.third_party ? (x.source || x.url || '') : '', uploaded: bkUploaded(x),
                 auto: x.auto === undefined ? null : !!x.auto,
                 on: x.id === 'helixscreen' || !Array.isArray(x.printers) ? null : x.printers.filter(e => e.fits && e.on).map(e => e.name),
@@ -8213,6 +8213,8 @@ window.Restore = {
                 }
             }
             if (err) { lines.push(`⚠️ ${x.name}: ${err}`); continue; }
+            // Built for each kind of computer (FFmpeg): another kind's in the backup
+            if (x.build && cur && cur.build && x.build !== cur.build) lines.push(`${x.name}: backup is from ${x.build}, this computer is ${cur.build}. Installed the ${cur.build} build.`);
             if (x.auto !== null && x.auto !== undefined) await bkPlugPost({ action: 'auto', id: x.id, on: !!x.auto });
             // Standalone: on the printers it was on, by name
             if (BK_SA && Array.isArray(x.on) && x.kind === 'plugin') {

@@ -175,6 +175,19 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
         except Exception:
             pass
         out.update(identify(objects))
+        # A camera that's RTSP only (Moonraker's webcams): the FFmpeg
+        # plugin is offered with the rest
+        try:
+            async with session.get(base + "/server/webcams/list",
+                                   headers=headers, timeout=to) as r:
+                cams = (((await r.json(content_type=None)) or {})
+                        .get("result") or {}).get("webcams") or []
+            if any(str(c.get("stream_url") or "").lower().startswith("rtsp")
+                   and not str(c.get("snapshot_url") or "")
+                   for c in cams if isinstance(c, dict)):
+                objects = list(objects) + ["rtsp_camera"]
+        except Exception:
+            pass
         # Onboarding's question about the plugins for its hardware
         out["plugins"] = extensions.REGISTRY.suggestions(objects, False)
         man = extensions.REGISTRY.manifest(out["harness"]) \
