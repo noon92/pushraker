@@ -1,18 +1,27 @@
 # The FFmpeg plugin's programs (tools/ffmpeg/build.sh): a static build
 # for each kind of computer, gzipped, published as release assets with
-# their checksums. Runs when tools/ffmpeg changes (any branch), or by
-# hand; plugins/ffmpeg/plugin.json then lists the new assets' checksums.
+# their checksums. Runs when tools/ffmpeg changes on main or
+# architecture, or by hand; plugins/ffmpeg/plugin.json then lists the new
+# assets' checksums. A release already published is never replaced (raise
+# BUILD in tools/ffmpeg/VERSIONS): installs check its files against
+# plugin.json. By hand with publish off: builds only.
 name: FFmpeg builds
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the builds as a release
+        type: boolean
+        default: true
   push:
+    branches: [main, architecture]
     paths:
       - tools/ffmpeg/**
       - .github/workflows/ffmpeg.yml
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -37,15 +46,23 @@ jobs:
       - name: Tools
         run: |
           apt-get update -qq
-          apt-get install -y -qq curl make bzip2 xz-utils >/dev/null
+          apt-get install -y -qq curl git make bzip2 xz-utils >/dev/null
           command -v ${{ matrix.tc }}-gcc || {
             ls /usr/local/musl/bin /usr/local/bin 2>/dev/null | grep gcc; exit 1; }
       - name: Sources
         run: |
           . tools/ffmpeg/VERSIONS
           mkdir -p /tmp/src && cd /tmp/src
-          curl -fsSL "$FFMPEG_URL" | tar xz
-          curl -fsSL "$MBEDTLS_URL" | tar xj
+          # FFmpeg at the tag's commit, checked
+          git -c advice.detachedHead=false clone -q --depth 1 \
+              --branch "$FFMPEG_TAG" "$FFMPEG_GIT" "FFmpeg-n$FFMPEG"
+          got=$(git -C "FFmpeg-n$FFMPEG" rev-parse HEAD)
+          [ "$got" = "$FFMPEG_COMMIT" ] || {
+            echo "::error::$FFMPEG_TAG is $got, not $FFMPEG_COMMIT"; exit 1; }
+          # Mbed TLS's release file, checked
+          curl -fsSL -o mbedtls.tar.bz2 "$MBEDTLS_URL"
+          echo "$MBEDTLS_SHA256  mbedtls.tar.bz2" | sha256sum -c -
+          tar xjf mbedtls.tar.bz2
           ls
       - name: Build
         env:
@@ -64,7 +81,10 @@ jobs:
 
   release:
     needs: build
+    if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -81,11 +101,16 @@ jobs:
           sha256sum ffmpeg-*.gz > SHA256SUMS
           ls -l
           cat > SOURCES.md <<SRC
-          FFmpeg $FFMPEG (LGPL 3+ as built): $FFMPEG_URL
+          FFmpeg $FFMPEG (LGPL 3+ as built): $FFMPEG_GIT, tag $FFMPEG_TAG ($FFMPEG_COMMIT)
           Mbed TLS $MBEDTLS (Apache 2.0): $MBEDTLS_URL
           Build settings: tools/ffmpeg/build.sh at ${GITHUB_SHA}
           SRC
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --prerelease --title "FFmpeg $FFMPEG for Pushraker (build $BUILD)" \
-              --notes "The FFmpeg plugin's programs: RTSP and RTSPS camera pictures. Sources and settings: SOURCES.md."
-          gh release upload "$TAG" ffmpeg-*.gz SHA256SUMS SOURCES.md --clobber
+          # Never over a published release: installs check its files
+          # against plugin.json's checksums
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::$TAG is already published; raise BUILD in tools/ffmpeg/VERSIONS for new builds"
+            exit 1
+          fi
+          gh release create "$TAG" --prerelease --title "FFmpeg $FFMPEG for Pushraker (build $BUILD)" \
+            --notes "The FFmpeg plugin's programs: RTSP and RTSPS camera pictures. Sources and settings: SOURCES.md."
+          gh release upload "$TAG" ffmpeg-*.gz SHA256SUMS SOURCES.md

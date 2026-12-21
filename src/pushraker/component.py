@@ -225,6 +225,9 @@ EXTRUDER_ADDED = ("filament", "slot", "label")
 # A camera that's RTSP only, with no FFmpeg plugin to read it
 NO_FFMPEG = ("pictures from this camera need the FFmpeg plugin "
              "(Pushraker › Plugins and harnesses)")
+# The memory FFmpeg needs for one picture, above the printer's floor
+# (bootguard.MIN_FREE_MB): 55 MB measured for a 1080p H.264 frame
+FFMPEG_MB = 64
 # extruders.<list>: every toolhead's value, as a list. Klipper's fields...
 EXTRUDERS_KLIPPER = {"temperatures": "temperature", "targets": "target",
                      "powers": "power",
@@ -2063,9 +2066,13 @@ class PushNotifications:
                     # page, or a snapshot address that gave none at Klippy
                     # ready): not offered, unless already chosen (its
                     # notifications then say why there's no picture)
+                    # (an RTSP stream counts whatever its service says:
+                    # Mainsail has no RTSP service to pick)
+                    rtsp_url = str(getattr(cam, "stream_url", "") or "") \
+                        .lower().startswith(("rtsp://", "rtsps://"))
                     if str(name) not in chosen and (
-                            str(getattr(cam, "service", "") or "").lower()
-                            in NO_PICTURE_SERVICES
+                            (str(getattr(cam, "service", "") or "").lower()
+                             in NO_PICTURE_SERVICES and not rtsp_url)
                             or str(name) in getattr(self, "_bad_webcams",
                                                     ())):
                         continue
@@ -3688,7 +3695,8 @@ class PushNotifications:
         """The diagnostics .zip at `path` with this printer's notification
         history added: each notification's record (scrubbed) and its
         photos (as they are: the page says so), copied from disk into the
-        file. A failure leaves the file as it was."""
+        file. A failure stops there: what was added stays, the .zip still
+        whole."""
         import zipfile
         from . import scrub as scrubmod
         folder = self.history.folder
@@ -6785,6 +6793,14 @@ class PushNotifications:
                 return self.printer.snapshot(url[len("printer:"):], ctx)
             except Exception as e:
                 return None, f"the printer's camera failed ({e})"
+        if self._on_printer and url.lower().startswith(("rtsp://",
+                                                        "rtsps://")):
+            # FFmpeg decoding a 1080p picture takes about 55 MB more:
+            # never when the printer is short of it
+            free = bootguard.free_mb()
+            if 0 <= free < bootguard.MIN_FREE_MB + FFMPEG_MB:
+                return None, (f"not taken: the printer has only {free} MB "
+                              "of memory free")
         return self._read_picture(url)
 
     @staticmethod
@@ -6876,19 +6892,23 @@ class PushNotifications:
         return path, ""
 
     async def _fetch_snapshot(self, quiet: bool = False,
-                              key: str = "") -> Optional[str]:
+                              key: str = "", url: Optional[str] = None
+                              ) -> Optional[str]:
         """A snapshot from the notification's camera (`key`: its template)
-        or the printer's."""
+        or the printer's; `url`: another camera's (one a template chose)."""
         return await self.eventloop.run_in_thread(
-            self._fetch_snapshot_sync, quiet, self.snapshot_urls.get(key))
+            self._fetch_snapshot_sync, quiet,
+            url if url is not None else self.snapshot_urls.get(key))
 
-    async def _wait_for_snapshot(self, timeout: float,
-                                 key: str = "") -> Optional[str]:
+    async def _wait_for_snapshot(self, timeout: float, key: str = "",
+                                 url: Optional[str] = None
+                                 ) -> Optional[str]:
         """Snapshot, waiting up to `timeout` for the camera to come up."""
         deadline = time.monotonic() + timeout
         while True:
             last = time.monotonic() + PL_CAMERA_POLL >= deadline
-            path = await self._fetch_snapshot(quiet=not last, key=key)
+            path = await self._fetch_snapshot(quiet=not last, key=key,
+                                              url=url)
             if (path and not getattr(path, "why", "")) or last:
                 return path
             await asyncio.sleep(PL_CAMERA_POLL)
@@ -7088,14 +7108,21 @@ class PushNotifications:
             # notification draws one)
             if sets.get("image") and IMAGE_SET[sets["image"]] != "spool":
                 image = IMAGE_SET[sets["image"]]
-            if sets.get("camera") and image == "snapshot":
-                # The camera the template chose: its picture, now (one
-                # taken from the notification's own camera dropped)
+            chosen = str(((self.env.cameras or {}).get(sets["camera"])
+                          or {}).get("snapshot") or "") \
+                if sets.get("camera") and self.env else ""
+            if chosen and image == "snapshot" and \
+                    chosen != (self.snapshot_urls.get(key)
+                               or self.snapshot_url or ""):
+                # The camera the template chose (another than the
+                # notification's own): its picture, with the same wait for
+                # a camera coming up; one already taken dropped
                 self._drop_picture(snapshot if snapshot_ready else None)
                 snapshot, snapshot_ready = None, False
-                path = await self.eventloop.run_in_thread(
-                    self._fetch_snapshot_sync, False,
-                    self.env.cameras[sets["camera"]].get("snapshot") or "")
+                path = await self._wait_for_snapshot(camera_wait, key,
+                                                     chosen) \
+                    if camera_wait else await self._fetch_snapshot(
+                        key=key, url=chosen)
             elif camera_wait and image == "snapshot" and not snapshot_ready:
                 path = await self._wait_for_snapshot(camera_wait, key)
             else:

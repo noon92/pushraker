@@ -313,10 +313,15 @@ class BambuClient:
     # ---- the camera (the harness's snapshot()) --------------------------
 
     def snapshot(self) -> bytes:
-        """Blocking: called in a thread. The A1/P1 camera (port 6000),
-        else the X1/H2/P2 one (RTSP on 322): whichever answers. Said
-        plainly when the printer reports LAN Mode Liveview off."""
+        """Blocking: called in a thread. The X1/H2/P2 camera (RTSP on
+        322) when the printer reports one, else the A1/P1 camera (port
+        6000), then RTSP: whichever answers. Said plainly when the printer
+        reports LAN Mode Liveview off."""
         rtsp = bp.rtsp_state(self.raw)
+        if rtsp == "on":
+            # Its camera is RTSP: straight there (it has no port 6000
+            # camera, which may time out rather than refuse)
+            return bp.rtsp_snapshot(self.host, self.code)
         try:
             return bp.snapshot(self.host, self.code)
         except Exception as e:
