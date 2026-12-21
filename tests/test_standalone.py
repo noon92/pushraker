@@ -2259,6 +2259,51 @@ async def test_mmu_panel():
         await runner.cleanup()
 
 
+async def test_memory_trim():
+    """After diagnostics, freed memory goes back to the system
+    (resources.trim; standalone sat at 545 MB after two downloads), and on
+    a printer only half a minute later and never while printing."""
+    from pushraker import resources
+    from pushraker.component import PushNotifications as PN
+    from types import SimpleNamespace
+    before = resources.rss()
+    junk = [bytes(1000) for _ in range(200000)]
+    grown = resources.rss()
+    del junk
+    resources.trim()
+    after = resources.rss()
+    if before and grown and after:
+        check("trim: freed memory goes back", after < grown - 100 * 1024 * 1024,
+              (before, grown, after))
+    calls = []
+    loop = asyncio.get_running_loop()
+    real = loop.call_later
+    loop.call_later = lambda d, fn, *a: calls.append((d, fn))
+    state = {"s": "printing"}
+    try:
+        PN._trim_later(SimpleNamespace(_on_printer=False))
+        check("trim: standalone does its own (not the component)", calls == [])
+        me = SimpleNamespace(_on_printer=True, _ps_state=lambda: state["s"])
+        PN._trim_later(me)
+        check("trim: on a printer, half a minute later",
+              len(calls) == 1 and calls[0][0] == 30, calls)
+    finally:
+        loop.call_later = real
+    ran = []
+    was = resources.trim
+    resources.trim = lambda: ran.append(1)
+    try:
+        calls[0][1]()
+        await asyncio.sleep(0.2)
+        check("trim: not while printing", ran == [], ran)
+        state["s"] = "standby"
+        calls[0][1]()
+        await asyncio.sleep(0.5)
+        check("trim: idle, it runs", ran == [1], ran)
+    finally:
+        resources.trim = was
+
+
 if __name__ == "__main__":
     if web is None:
         print("aiohttp isn't installed: skipped")
@@ -2274,5 +2319,6 @@ if __name__ == "__main__":
     asyncio.run(test_universal_rows())
     asyncio.run(test_mmu_panel())
     asyncio.run(test_plugin_printers())
+    asyncio.run(test_memory_trim())
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
