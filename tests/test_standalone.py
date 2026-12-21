@@ -2398,9 +2398,12 @@ async def test_memory_log():
         def emit(self, rec):
             got.append(rec.getMessage())
     h = H(level=lg.DEBUG)
-    lg.getLogger("pushraker").addHandler(h)
-    was_lvl = lg.getLogger("pushraker").level
-    lg.getLogger("pushraker").setLevel(lg.DEBUG)
+    # (the recording's logger: on a printer it alone reaches pushraker.log;
+    # the "pushraker" logger's debug lines go to moonraker.log, dropped)
+    rec = debuglog.recording_log
+    rec.addHandler(h)
+    was_lvl = rec.level
+    rec.setLevel(lg.DEBUG)
     was_s, was_t, was_d = debuglog.MEMORY_SECONDS, debuglog._memory_task, \
         debuglog.debug
     try:
@@ -2429,8 +2432,8 @@ async def test_memory_log():
             debuglog._memory_task.cancel()
         debuglog.MEMORY_SECONDS, debuglog._memory_task, debuglog.debug = \
             was_s, was_t, was_d
-        lg.getLogger("pushraker").removeHandler(h)
-        lg.getLogger("pushraker").setLevel(was_lvl)
+        rec.removeHandler(h)
+        rec.setLevel(was_lvl)
 
 
 if __name__ == "__main__":
