@@ -2211,8 +2211,27 @@ async def test_diagnostics():
             on1 = zipfile.ZipFile(io.BytesIO(await f.read())).namelist()
             check("one printer only: the others left out",
                   "Diag.zip" not in on1 and "pushraker.json" in on1, on1)
-            check("...the job's result holds no file bytes",
-                  set(j["result"]) == {"name", "size"}, j["result"])
+            check("...the job's result holds no file bytes: the finished "
+                  "file's name, size, link and until",
+                  set(j["result"]) == {"name", "size", "path", "url",
+                                       "until"}, j["result"])
+            info = await (await client.get("/api/diagnostics/info")).json()
+            check("diagnostics on disk: kept, its info for the page",
+                  info["file"] and info["file"]["name"] == j["result"]["name"]
+                  and os.path.isfile(os.path.join(
+                      host.data_dir, "diagnostics", info["file"]["name"])),
+                  info)
+            check("...about 24 hours",
+                  abs(info["file"]["until"] - time.time() - 24 * 3600) < 120,
+                  info["file"]["until"])
+            f2 = await client.get(info["file"]["path"])
+            check("...downloaded from its own link, from disk",
+                  f2.status == 200 and zipfile.ZipFile(
+                      io.BytesIO(await f2.read())).namelist() == on1)
+            d = await (await client.delete("/api/diagnostics/info")).json()
+            check("...Delete: gone, its link too",
+                  d["file"] is None and (await client.get(
+                      info["file"]["path"])).status == 404)
             # HelixScreen's plugin, through Moonraker (pushraker is an
             # agent): server.extensions.request reaches pushraker's settings
             for ws in fake.ws:

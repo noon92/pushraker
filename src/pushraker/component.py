@@ -175,6 +175,7 @@ ROW_IDS = (
     "printer_on", "klipper_restart", "reconnected", "pushraker_error",
     "dryer_done", "dryer_fault", "dryer_lost", "dryer_humid",
     "updates", "pushraker_update", "pushraker_hardware",
+    "pushraker_diagnostics",
 )
 SPOOLMAN_ROWS = ("filament_short", "filament_low", "spool_switch")
 DATA_QUERY_TIMEOUT = 5.
@@ -277,6 +278,7 @@ TITLES = {
     "updates": "⬆️ {name} software updates",
     "pushraker_update": "⬆️ {what} {version} available",
     "pushraker_hardware": "🧩 {name} new supported hardware detected",
+    "pushraker_diagnostics": "📦 {name} diagnostics ready",
     "bed_cooled": "🛏️ {name} bed cooled to {limit} °C",
     "filament_loaded": "🧵 {name} filament loaded",
     "mmu_change_started": "🔀 {name} filament change {frm} → {to}",
@@ -488,7 +490,7 @@ CARD_ROW_STATE = {"complete": "complete", "cancelled": "cancelled",
 # (event.left), event.chamber.stalled_minutes (event.chamber.stalled)
 OLD_MINUTES = ("down_minutes", "ended_minutes", "minutes")
 NO_CARD_ROWS = frozenset({"updates", "pushraker_error", "pushraker_update",
-                          "pushraker_hardware"})
+                          "pushraker_hardware", "pushraker_diagnostics"})
 # pushraker's own errors (the pushraker errors notification): the same
 # error (where, why) is reported at most once in ERROR_EVERY, with how
 # many times it happened since. Shared by every printer of a standalone
@@ -1409,6 +1411,11 @@ class PushNotifications:
         self._diag_percent = 0
         self._diag_stage = "gathering"
         self._diag_running = False
+        # The finished download (path, name, size, made) and its timer;
+        # why the last one failed
+        self._diag_file: Optional[Dict[str, Any]] = None
+        self._diag_timer: Any = None
+        self._diag_error = ""
         # Standalone: this printer's page on the machine pushraker runs on,
         # for the sidebar link (set by the host; "" until the pushraker
         # address is set)
@@ -1585,6 +1592,9 @@ class PushNotifications:
         if self._on_printer:
             # (debug logging: the memory in use every 30 s)
             debuglog.start_memory_log("Moonraker, Pushraker in it")
+            # A diagnostics download from before a restart: kept for the
+            # rest of its 24 hours (older ones deleted)
+            self._diag_find()
         if self._guard is not None:
             self._spawn(self._steady())
         if self._on_printer:
@@ -3178,19 +3188,69 @@ class PushNotifications:
             raise self.server.error("Invalid request", 400)
         return await state()
 
+    # Download diagnostics (21 Dec): built on disk, a piece at a time, in
+    # the background; the finished file is kept DIAG_KEEP for its link
+    # (Pushraker › About, and the Diagnostics ready notification), then
+    # deleted. On a printer it's in Moonraker's logs folder (Moonraker
+    # serves it there); one at a time, a new one replacing the last
+    DIAG_KEEP = 24 * 3600
+    DIAG_PREFIX = "pushraker-diagnostics-"
+    # Free disk needed before starting, on a printer (its logs, photos
+    # and last file, with room to spare)
+    DIAG_DISK_MB = 100
+
     async def _ep_diagnostics(self, web_request: Any) -> Dict[str, Any]:
         """Pushraker › About › Download diagnostics: logs, configuration,
         Klipper's state, the last printed file and an API check, scrubbed,
-        in one .zip (the Moonraker connector's diagnostics.py), for the
-        page to download. Never sent anywhere by pushraker."""
-        if web_request.get_args().get("action") == "progress":
+        in one .zip (the Moonraker connector's diagnostics.py). Never sent
+        anywhere by pushraker.
+
+        action: progress (how far along), cancel, start (in the background:
+        the file and a Diagnostics ready notification when it's done),
+        file (the finished file: name, size, url, until), delete (it, now).
+        No action (an older page or caller): built, then given back as
+        base64 in the answer (only: pushraker; bundled: standalone's)."""
+        args = web_request.get_args()
+        action = args.get("action")
+        if action == "progress":
             # How far along a download in progress is (the page's bar)
             return {"percent": self._diag_percent,
-                    "stage": self._diag_stage}
-        if web_request.get_args().get("action") == "cancel":
+                    "stage": self._diag_stage,
+                    "running": bool(self._diag_running)}
+        if action == "cancel":
             # Cancel, by the bar: the gathering stops at its next step
             self._diag_cancel = bool(self._diag_running)
             return {"cancelled": self._diag_cancel}
+        if action == "file":
+            return {"file": self._diag_info()}
+        if action == "delete":
+            self._diag_drop()
+            return {"file": None}
+        only = "pushraker" if args.get("only") == "pushraker" else ""
+        if action == "start":
+            if not self._on_printer:
+                raise self.server.error("Standalone: Pushraker's own "
+                                        "download (/api/diagnostics)", 400)
+            self._diag_ready_check()
+            self._spawn(self._diag_background(only))
+            return {"started": True}
+        # An older caller: built on disk, then read back once
+        tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
+        try:
+            dest = os.path.join(tmp, "out.zip")
+            name = await self.diag_to_file(dest, only,
+                                           bool(args.get("bundled")))
+            data = await lowprio.run(lambda: open(dest, "rb").read())
+            encoded = await lowprio.run(
+                lambda: base64.b64encode(data).decode("ascii"))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self._trim_later()
+        return {"name": name, "size": len(data), "data": encoded}
+
+    def _diag_ready_check(self) -> None:
+        """Before a download: not while printing, not two at once, not
+        short of memory or (on a printer) of disk. Refused with why."""
         if self._on_printer and self._ps_state() in ("printing", "paused"):
             # Inside Moonraker, on the printer's own small computer: never
             # while a print could be hurt by the load
@@ -3198,20 +3258,32 @@ class PushNotifications:
                                     "diagnostics when the print is done",
                                     409)
         if self._diag_running:
-            # One at a time (a second press, the page trying again): two
-            # at once would take twice the memory
+            # One at a time (a second press, the page trying again)
             raise self.server.error("Diagnostics are already being "
                                     "gathered", 409)
-        budget = None
         if self._on_printer:
-            # Never when the printer is short of memory, and stopped if
-            # it grows too much while it runs (bootguard.py)
             free = bootguard.free_mb()
             if 0 <= free < bootguard.MIN_FREE_MB:
                 raise self.server.error(
                     f"Not now: the printer has only {free} MB of memory "
                     "free", 409)
-            budget = bootguard.Budget()
+            try:
+                disk = shutil.disk_usage(self._logs_dir).free // (1 << 20)
+            except OSError:
+                disk = -1
+            if 0 <= disk < self.DIAG_DISK_MB:
+                raise self.server.error(
+                    f"Not now: the printer has only {disk} MB of disk "
+                    f"free (diagnostics need {self.DIAG_DISK_MB})", 409)
+
+    async def diag_to_file(self, dest: str, only: str = "",
+                           bundled: bool = False) -> str:
+        """This printer's diagnostics (only="pushraker": Pushraker's alone)
+        written to `dest` a piece at a time; its file name back. bundled:
+        part of standalone's download of every printer (its own log and
+        memory report added once there, not here)."""
+        self._diag_ready_check()
+        budget = bootguard.Budget() if self._on_printer else None
         client = getattr(self.server, "client", None)
         # The connector this printer is reached through (Bambu Lab's has
         # its own diagnostics)
@@ -3237,48 +3309,6 @@ class PushNotifications:
                 sorted(self.printer.missing_rows()),
             "settings": cfgmod.backup(s, __version__, "")["settings"]
             if s else None}
-        async def memory() -> None:
-            # What the memory is used for (standalone's download of every
-            # printer has one for the whole install instead)
-            if web_request.get_args().get("bundled"):
-                return
-            from . import memstat
-            try:
-                extra["memory"] = await lowprio.run(
-                    memstat.census, {self.name: self}, 40,
-                    asyncio.all_tasks())
-            except Exception as e:
-                extra["memory"] = {"error": str(e)}
-        if web_request.get_args().get("only") == "pushraker":
-            # Pushraker only: its summary, its own log lines and the
-            # notification history; nothing of the printer's
-            self._diag_running = True
-            self._diag_cancel = False
-            try:
-                await memory()
-                name, data = await self._diag_own(client, extra)
-                if self._diag_cancel:
-                    raise RuntimeError("Cancelled")
-                self._diag_room(budget)
-                data = await lowprio.run(self._add_history, data)
-                self._diag_room(budget)
-                if not self._on_printer:
-                    from .standalone import hostlog
-                    data = await self.eventloop.run_in_thread(
-                        hostlog.add_to, data)
-                encoded = await lowprio.run(
-                    lambda: base64.b64encode(data).decode("ascii"))
-            except Exception as e:
-                # Cancel is the user's own doing: not an error to report
-                if self._diag_cancel:
-                    logging.info("[pushraker] diagnostics cancelled")
-                else:
-                    logging.exception("[pushraker] diagnostics")
-                raise self.server.error(f"Diagnostics failed: {e}", 500)
-            finally:
-                self._diag_running = False
-            self._trim_later()
-            return {"name": name, "size": len(data), "data": encoded}
         self._diag_percent = 0
         self._diag_stage = "gathering"
         self._diag_cancel = False
@@ -3296,12 +3326,51 @@ class PushNotifications:
                 raise bootguard.TooHeavy("stopped: a print started")
         self._diag_running = True
         try:
-            await memory()
-            # Its heavy work (scrubbing, zipping) at the lowest priority,
-            # never on Moonraker's own loop
-            name, data = await diag.collect(
-                client, extra, __version__, self.name, lowprio.run,
-                progress)
+            if not bundled:
+                # What the memory is used for (standalone's download of
+                # every printer has one for the whole install instead)
+                from . import memstat
+                try:
+                    extra["memory"] = await lowprio.run(
+                        memstat.census, {self.name: self}, 40,
+                        asyncio.all_tasks())
+                except Exception as e:
+                    extra["memory"] = {"error": str(e)}
+            if only == "pushraker":
+                name = await self._diag_own(client, extra, dest)
+            else:
+                # Its heavy work (scrubbing, zipping) at the lowest
+                # priority, never on Moonraker's own loop; on disk
+                import inspect
+                if "out_path" in inspect.signature(diag.collect).parameters:
+                    name, _ = await diag.collect(
+                        client, extra, __version__, self.name, lowprio.run,
+                        progress, out_path=dest)
+                else:
+                    # An older connector (its bytes): written to the file
+                    name, data = await diag.collect(
+                        client, extra, __version__, self.name, lowprio.run,
+                        progress)
+
+                    def write(data: bytes = data) -> None:
+                        with open(dest, "wb") as f:
+                            f.write(data)
+                    await lowprio.run(write)
+                    del data
+            if self._diag_cancel:
+                raise RuntimeError("Cancelled")
+            # This printer's notification history, with its photos
+            self._diag_room(budget)
+            await lowprio.run(self._add_history, dest)
+            if not self._on_printer and not bundled:
+                # Standalone, this printer alone: its own log too (in a
+                # download of several printers, it's added once, at the
+                # end; on a printer, pushraker's lines are in Moonraker's)
+                from .standalone import hostlog
+                await lowprio.run(hostlog.add_to_file, dest)
+        except bootguard.TooHeavy as e:
+            logging.error("[pushraker] diagnostics: %s", e)
+            raise self.server.error(f"Diagnostics failed: {e}", 500)
         except Exception as e:
             # Cancel is the user's own doing: not an error to report
             if self._diag_cancel:
@@ -3311,26 +3380,144 @@ class PushNotifications:
             raise self.server.error(f"Diagnostics failed: {e}", 500)
         finally:
             self._diag_running = False
-        # This printer's notification history, with its photos (up to
-        # 20 MB more, then held twice over to send: only with room)
+        return name
+
+    async def _diag_background(self, only: str = "") -> None:
+        """Download diagnostics, on a printer, in the background: the file
+        in Moonraker's logs folder (replacing the last one), its link in
+        a Diagnostics ready notification. The page needn't stay open."""
+        folder = self._logs_dir
+        part = os.path.join(folder, self.DIAG_PREFIX + "in-progress.part")
         try:
-            self._diag_room(budget)
-            data = await lowprio.run(self._add_history, data)
-            self._diag_room(budget)
-        except bootguard.TooHeavy as e:
-            logging.error("[pushraker] diagnostics: %s", e)
-            raise self.server.error(f"Diagnostics failed: {e}", 500)
-        if not self._on_printer and not web_request.get_args().get(
-                "bundled"):
-            # Standalone, this printer alone: its own log too (in a
-            # download of several printers, it's added once, at the end;
-            # on a printer, pushraker's lines are in Moonraker's log)
-            from .standalone import hostlog
-            data = await self.eventloop.run_in_thread(hostlog.add_to, data)
-        encoded = await lowprio.run(
-            lambda: base64.b64encode(data).decode("ascii"))
+            name = await self.diag_to_file(part, only)
+        except Exception as e:
+            self._diag_error = str(getattr(e, "message", "") or e)
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            return
+        self._diag_error = ""
+        self._diag_drop()
+        final = os.path.join(folder, os.path.basename(name))
+        try:
+            os.replace(part, final)
+        except OSError as e:
+            self._diag_error = f"Diagnostics failed: {e}"
+            return
+        self._diag_adopt(final)
         self._trim_later()
-        return {"name": name, "size": len(data), "data": encoded}
+        await self.diagnostics_ready(self._diag_info())
+
+    def _diag_url(self, name: str) -> str:
+        """Where the finished file downloads from, as a phone reaches it:
+        Moonraker's logs folder, at the printer's UI address (the remote
+        access address when set), else its address on the network."""
+        import urllib.parse as up
+        base = ""
+        pu = (self.settings or {}).get("printer_url") or ""
+        if pu and not cfgmod.is_app_url(pu):
+            p = up.urlsplit(pu)
+            if p.scheme and p.netloc:
+                base = f"{p.scheme}://{p.netloc}"
+        if not base:
+            host = self._probe_host()
+            port = self._web_port()
+            base = f"http://{host}" + (f":{port}" if port else "") \
+                if host else ""
+        return base + "/server/files/logs/" + up.quote(name) if base else ""
+
+    def _diag_adopt(self, path: str) -> None:
+        """This file is the finished download: kept until DIAG_KEEP after
+        it was made, then deleted."""
+        try:
+            made = os.path.getmtime(path)
+            size = os.path.getsize(path)
+        except OSError:
+            return
+        self._diag_file = {"path": path, "name": os.path.basename(path),
+                           "size": size, "made": made}
+        left = made + self.DIAG_KEEP - time.time()
+        if self._diag_timer is not None:
+            self._diag_timer.cancel()
+            self._diag_timer = None
+        if left <= 0:
+            self._diag_drop()
+            return
+        try:
+            self._diag_timer = asyncio.get_running_loop().call_later(
+                left, self._diag_drop)
+        except RuntimeError:
+            pass
+
+    def _diag_info(self) -> Optional[Dict[str, Any]]:
+        """The finished download, for the page and the notification:
+        name, size (bytes), url, until (when it's deleted, Unix time);
+        error: why the last one failed. None when there's none."""
+        f = self._diag_file
+        if f and not os.path.isfile(f["path"]):
+            self._diag_file = f = None
+        if not f:
+            return {"error": self._diag_error} if self._diag_error else None
+        return {"name": f["name"], "size": f["size"],
+                "url": self._diag_url(f["name"]),
+                "path": "/server/files/logs/" + f["name"],
+                "until": f["made"] + self.DIAG_KEEP}
+
+    def _diag_drop(self) -> None:
+        """The finished download deleted (Delete, its 24 hours up, or a
+        new one replacing it)."""
+        if self._diag_timer is not None:
+            self._diag_timer.cancel()
+            self._diag_timer = None
+        f, self._diag_file = self._diag_file, None
+        if f:
+            try:
+                os.remove(f["path"])
+            except OSError:
+                pass
+
+    def _diag_find(self) -> None:
+        """At start, on a printer: a download left from before Moonraker
+        restarted kept for the rest of its 24 hours; older ones, and one
+        cut short, deleted."""
+        if not self._on_printer:
+            return
+        try:
+            names = [n for n in os.listdir(self._logs_dir)
+                     if n.startswith(self.DIAG_PREFIX)]
+        except OSError:
+            return
+        done = sorted((n for n in names if n.endswith(".zip")),
+                      key=lambda n: os.path.getmtime(
+                          os.path.join(self._logs_dir, n)))
+        for n in names:
+            if n.endswith(".part") or (done and n != done[-1]):
+                try:
+                    os.remove(os.path.join(self._logs_dir, n))
+                except OSError:
+                    pass
+        if done:
+            self._diag_adopt(os.path.join(self._logs_dir, done[-1]))
+
+    async def diagnostics_ready(self, info: Optional[Dict[str, Any]],
+                                url: str = "") -> bool:
+        """The Diagnostics ready notification: the file's name, size and
+        link, and how long it's kept. True when it went out."""
+        if not info or not info.get("name") or \
+                "pushraker_diagnostics" not in self.rows:
+            return False
+        url = url or str(info.get("url") or "")
+        size_mb = round(int(info.get("size") or 0) / 1048576, 1)
+        event = {"file": info["name"], "size_mb": size_mb, "url": url,
+                 "kept": tp.Duration(self.DIAG_KEEP)}
+        return await self._send(
+            "pushraker_diagnostics", self._title("pushraker_diagnostics"),
+            self._lines(f"{info['name']} ({size_mb:g} MB) is ready.",
+                        f"Download: {url}" if url else
+                        "Download it from Pushraker › About.",
+                        "Kept 24 hours."),
+            event=event)
 
     def _trim_later(self) -> None:
         """On a printer, half a minute after diagnostics were sent: the
@@ -3354,66 +3541,104 @@ class PushNotifications:
     # for Pushraker's lines
     DIAG_OWN_LOG = 8 * 1024 * 1024
 
-    async def _diag_own(self, client: Any,
-                        extra: Dict[str, Any]) -> Tuple[str, bytes]:
-        """(file name, the .zip) of Pushraker alone: pushraker.json and,
-        on a printer, Pushraker's lines of Moonraker's log (standalone's
-        own log is added by the caller). Scrubbed as the rest is."""
-        import io
+    async def _diag_own(self, client: Any, extra: Dict[str, Any],
+                        dest: str) -> str:
+        """Pushraker alone, written to `dest`: pushraker.json and, on a
+        printer, Pushraker's lines of Moonraker's log (standalone's own
+        log is added by the caller). Scrubbed as the rest is; its file
+        name back."""
         import zipfile
         from . import scrub as scrubmod
         self._diag_percent, self._diag_stage = 5, "gathering"
-        lines = ""
-        if self._on_printer:
-            tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
-            try:
-                dest = os.path.join(tmp, "log")
-                if await client.download(
-                        "/server/files/logs/moonraker.log", dest,
-                        self.DIAG_OWN_LOG, tail=True):
-                    lines = await lowprio.run(self._diag_log_lines, dest)
-            except Exception as e:
-                lines = f"({type(e).__name__}: {e})\n"
-            finally:
-                shutil.rmtree(tmp, ignore_errors=True)
-        self._diag_percent, self._diag_stage = 50, "anonymizing"
+        tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
+        log = ""
+        try:
+            if self._on_printer:
+                try:
+                    log = os.path.join(tmp, "log")
+                    if not await client.download(
+                            "/server/files/logs/moonraker.log", log,
+                            self.DIAG_OWN_LOG, tail=True):
+                        log = ""
+                except Exception as e:
+                    logging.info("[pushraker] diagnostics: Moonraker's "
+                                 "log: %s", e)
+                    log = ""
+            self._diag_percent, self._diag_stage = 50, "anonymizing"
 
-        def build() -> bytes:
-            literals = scrubmod.literals_from(extra)
-            buf = io.BytesIO()
-            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-                z.writestr("pushraker.json", scrubmod.scrub_text(
-                    json.dumps(extra, indent=1, default=str), literals))
-                if lines:
-                    z.writestr("logs/moonraker-pushraker-lines.log",
-                               scrubmod.scrub_text(lines, literals))
-                # Debug logging on: the whole recording, a piece at a
-                # time (many MB: never all of it in memory)
-                h = debuglog.handler
-                for name in ((debuglog.NAME, debuglog.NAME + ".1")
-                             if debuglog.debug and h is not None
-                             and self._on_printer else ()):
-                    path = os.path.join(os.path.dirname(h.baseFilename),
-                                        name)
-                    if not os.path.isfile(path):
-                        continue
-                    info = zipfile.ZipInfo("logs/" + name,
-                                           time.localtime()[:6])
-                    info.compress_type = zipfile.ZIP_DEFLATED
-                    with open(path, encoding="utf-8",
-                              errors="replace") as f, \
-                            z.open(info, "w", force_zip64=True) as out:
-                        while True:
-                            piece = f.readlines(1 << 20)
-                            if not piece:
-                                break
-                            out.write(scrubmod.scrub_text(
-                                "".join(piece), literals).encode("utf-8"))
-            return buf.getvalue()
-        data = await lowprio.run(build)
+            def build() -> None:
+                literals = scrubmod.literals_from(extra)
+                with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED,
+                                     compresslevel=1) as z:
+                    z.writestr("pushraker.json", scrubmod.scrub_text(
+                        json.dumps(extra, indent=1, default=str), literals))
+                    if log:
+                        self._diag_log_into(z, log, literals)
+                    # Debug logging on: the whole recording, a piece at a
+                    # time (many MB: never all of it in memory)
+                    h = debuglog.handler
+                    for name in ((debuglog.NAME, debuglog.NAME + ".1")
+                                 if debuglog.debug and h is not None
+                                 and self._on_printer else ()):
+                        path = os.path.join(
+                            os.path.dirname(h.baseFilename), name)
+                        if os.path.isfile(path):
+                            self._diag_stream(z, "logs/" + name, path,
+                                              literals)
+            await lowprio.run(build)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
         self._diag_percent = 100
         stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
-        return f"pushraker-diagnostics-pushraker-only-{stamp}.zip", data
+        return f"pushraker-diagnostics-pushraker-only-{stamp}.zip"
+
+    @staticmethod
+    def _diag_stream(z: Any, arc: str, path: str,
+                     literals: List[str]) -> None:
+        """A text file into an open .zip as `arc`, scrubbed a piece of
+        whole lines at a time."""
+        import zipfile
+        from . import scrub as scrubmod
+        info = zipfile.ZipInfo(arc, time.localtime()[:6])
+        info.compress_type = zipfile.ZIP_DEFLATED
+        with open(path, encoding="utf-8", errors="replace") as f, \
+                z.open(info, "w", force_zip64=True) as out:
+            while True:
+                piece = f.readlines(1 << 20)
+                if not piece:
+                    break
+                out.write(scrubmod.scrub_text(
+                    "".join(piece), literals).encode("utf-8"))
+
+    @staticmethod
+    def _diag_log_into(z: Any, path: str, literals: List[str]) -> None:
+        """Pushraker's lines of a Moonraker log into an open .zip
+        (logs/moonraker-pushraker-lines.log): each line naming it, and the
+        lines under it that belong to it (a traceback), scrubbed and
+        written as they're found."""
+        import zipfile
+        from . import scrub as scrubmod
+        info = zipfile.ZipInfo("logs/moonraker-pushraker-lines.log",
+                               time.localtime()[:6])
+        info.compress_type = zipfile.ZIP_DEFLATED
+        held: List[str] = []
+        size = 0
+        mine = False
+        with open(path, encoding="utf-8", errors="replace") as f, \
+                z.open(info, "w", force_zip64=True) as out:
+            for line in f:
+                if re.match(r"\d{4}-\d\d-\d\d ", line):
+                    mine = "pushraker" in line.lower()
+                if mine:
+                    held.append(line)
+                    size += len(line)
+                    if size >= 1 << 20:
+                        out.write(scrubmod.scrub_text(
+                            "".join(held), literals).encode("utf-8"))
+                        held, size = [], 0
+            if held:
+                out.write(scrubmod.scrub_text(
+                    "".join(held), literals).encode("utf-8"))
 
     @staticmethod
     def _diag_log_lines(path: str) -> str:
@@ -3445,45 +3670,42 @@ class PushNotifications:
             raise bootguard.TooHeavy(
                 f"stopped: the printer has only {free} MB of memory free")
 
-    def _add_history(self, data: bytes) -> bytes:
-        """The diagnostics .zip with this printer's notification history
-        added: each notification's record (scrubbed) and its photos (as
-        they are: the page says so). A failure leaves the file as it
-        was."""
-        import io
+    def _add_history(self, path: str) -> None:
+        """The diagnostics .zip at `path` with this printer's notification
+        history added: each notification's record (scrubbed) and its
+        photos (as they are: the page says so), copied from disk into the
+        file. A failure leaves the file as it was."""
         import zipfile
         from . import scrub as scrubmod
         folder = self.history.folder
         if not os.path.isdir(folder):
-            return data
+            return
         try:
-            buf = io.BytesIO(data)
             left = self.DIAG_PHOTOS_MAX if self._on_printer else None
-            with zipfile.ZipFile(buf, "a", zipfile.ZIP_DEFLATED) as z:
+            with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED,
+                                 compresslevel=1) as z:
                 for ident in sorted(os.listdir(folder)):
                     sub = os.path.join(folder, ident)
                     if not histmod.RX_ID.match(ident) or \
                             not os.path.isdir(sub):
                         continue
                     for name in sorted(os.listdir(sub)):
-                        path = os.path.join(sub, name)
+                        p = os.path.join(sub, name)
                         arc = f"notification-history/{ident}/{name}"
                         if name == "entry.json":
-                            with open(path, encoding="utf-8") as f:
+                            with open(p, encoding="utf-8") as f:
                                 z.writestr(arc, scrubmod.scrub_text(f.read()))
                             continue
-                        size = os.path.getsize(path)
+                        size = os.path.getsize(p)
                         if size > histmod.PICTURE_MAX or (
                                 left is not None and size > left):
                             continue
                         if left is not None:
                             left -= size
-                        z.write(path, arc, compress_type=zipfile.ZIP_STORED)
-            return buf.getvalue()
+                        z.write(p, arc, compress_type=zipfile.ZIP_STORED)
         except Exception:
             logging.exception("[pushraker] diagnostics: notification "
                               "history not added")
-            return data
 
     async def _ep_notification(self, how: str, args: Dict[str, Any]
                                ) -> Dict[str, Any]:
@@ -5881,6 +6103,12 @@ class PushNotifications:
         if key == "pushraker_hardware":
             return {"plugins": ["BMCU-Klipper"],
                     "how": "Install it: Pushraker › Plugins and harnesses."}
+        if key == "pushraker_diagnostics":
+            return {"file": "pushraker-diagnostics-Voron-2026-12-21-1430.zip",
+                    "size_mb": 48.0,
+                    "url": "http://voron.local/server/files/logs/"
+                           "pushraker-diagnostics-Voron-2026-12-21-1430.zip",
+                    "kept": tp.Duration(24 * 3600)}
         if key == "pushraker_update":
             return {"what": "Pushraker", "version": "0.5.1",
                     "current": "0.5.0",
