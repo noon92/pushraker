@@ -8649,6 +8649,23 @@ async def test_templates_sending():
     t, b, sets = await c._render_pair(
         "", '{% set priority = "urgent" %}{% set image = "photo" %}x', {})
     check("...only to what exists", sets == {}, sets)
+    # {% set camera = "..." %}: one of the printer's cameras, by name
+    real_env = c.env
+    c.env = types.SimpleNamespace(cameras={
+        "Main": {"snapshot": "http://cam/main.jpg"},
+        "Nozzle": {"snapshot": "http://cam/nozzle.jpg"}})
+    t, b, sets = await c._render_pair(
+        "", '{% set camera = "Nozzle" %}x', {})
+    t2, b2, sets2 = await c._render_pair(
+        "", '{% set camera = "Garage" %}x', {})
+    check("a template picks a camera by name; one the printer doesn't "
+          "have is ignored", sets.get("camera") == "Nozzle"
+          and "camera" not in sets2, (sets, sets2))
+    m = c._machine()
+    check("machine.cameras lists them", m.get("cameras") == ["Main",
+                                                             "Nozzle"],
+          m.get("cameras"))
+    c.env = real_env
     import datetime as dt
 
     class Zone:

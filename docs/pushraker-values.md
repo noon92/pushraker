@@ -171,3 +171,6 @@ And: `pushraker.enabled`, `pushraker.version`, `pushraker.started`,
 `machine.name`, `.model`, `.hostname`, `.ip`, `.pushraker_version`,
 `.moonraker_version`, `.klipper_version`, `.links.web_ui` `.camera`
 `.errors`.
+
+`machine.cameras`: the printer's cameras by name, for
+`{% set camera = "…" %}`; `machine.camera`: the default one.
