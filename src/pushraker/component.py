@@ -79,6 +79,11 @@ from typing import (
 
 import apprise
 
+# Apprise's services loaded as they're used, not all 200 at once (about
+# 20 MB less; before ntfy.py and discord.py below, which register with it)
+from . import applite
+applite.install()
+
 from . import mmu as mmumod
 from . import resources
 
@@ -149,6 +154,10 @@ NO_PICTURE_SERVICES = ("iframe",)
 PAGE_ENDPOINT = "/server/pushraker/page"
 # The same page at a short address (http://<printer>:7125/pushraker)
 PAGE_SHORT = "/pushraker"
+# The page as read, (its file's time, its bytes): one copy for every
+# printer, kept as UTF-8. As text its few emoji make every character take
+# four bytes (600 KB of page: 2.4 MB, and standalone once per printer)
+_PAGE: Optional[Tuple[int, bytes]] = None
 # The 0.1 name, still answered (a Klipper macro file from 0.1 calls it)
 OLD_REMOTE_METHOD = "push_notification"
 MILESTONES = (25, 50, 75)
@@ -1529,14 +1538,16 @@ class PushNotifications:
         (a package upgrade without a Moonraker restart)."""
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "web", "index.html")
+        global _PAGE
         try:
             stamp = os.stat(path).st_mtime_ns
-            if self._page is None or self._page[0] != stamp:
+            if _PAGE is None or _PAGE[0] != stamp:
                 with open(path, encoding="utf-8") as f:
-                    self._page = (stamp, extensions.docs_links(f.read()))
+                    _PAGE = (stamp, extensions.docs_links(
+                        f.read()).encode("utf-8"))
         except OSError as e:
             raise self.server.error(f"settings page unavailable: {e}", 500)
-        return self._page[1]
+        return _PAGE[1].decode("utf-8")
 
     async def close(self) -> None:
         """Moonraker shutting down or restarting (it reuses the process):
@@ -1878,7 +1889,6 @@ class PushNotifications:
         self._faults_pending: Set[FaultKey] = set()
         self._last_fault_send = 0.
         self._ready_once = False
-        self._page: Optional[Tuple[int, str]] = None
         self._hostname = ""          # Klipper's (printer.info)
         # The files' own metadata (pushraker.gmeta), per file version
         self._gmeta_cache: Dict[Tuple[str, int, int], Dict[str, Any]] = {}

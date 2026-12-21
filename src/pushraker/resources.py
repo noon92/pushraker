@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import gc
 import os
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 _libc = None
 
@@ -41,23 +41,76 @@ def status() -> Dict[str, int]:
     return out
 
 
+def _c() -> Any:
+    """glibc, or False (musl, macOS: no malloc_trim or mallopt)."""
+    global _libc
+    if _libc is None:
+        try:
+            import ctypes
+            import ctypes.util
+            _libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6")
+            _libc.malloc_trim
+        except (OSError, AttributeError):
+            _libc = False
+    return _libc
+
+
 def trim() -> None:
     """Hand memory freed after a big job (diagnostics: logs read and
     scrubbed, zips built, tens of MB each) back to the system. Python
     frees it, but glibc keeps the pages: standalone sat at 545 MB after
     two downloads (21 Dec). Linux with glibc only; nothing elsewhere.
     Blocking for a moment: call it off the event loop."""
-    global _libc
     gc.collect()
+    libc = _c()
+    if libc:
+        try:
+            libc.malloc_trim(0)
+        except (OSError, AttributeError):
+            pass
+
+
+# mallopt's parameters (malloc.h)
+_M_TRIM_THRESHOLD = -1
+_M_MMAP_THRESHOLD = -3
+_M_ARENA_MAX = -8
+# A block this big or bigger is the system's own, handed back the moment
+# it's freed
+BIG_BLOCK = 256 * 1024
+
+
+def lean_malloc() -> bool:
+    """Standalone, at start, before any thread: glibc told to keep less
+    freed memory. Never on a printer: there the process is Moonraker's.
+
+    - One pool of memory instead of one per thread. Each worker thread's
+      own pool keeps what a big job freed in it (malloc_trim gets little
+      back): with two printers and 50 MB of logs each, 130 MB stayed
+      after two diagnostics downloads, 69 MB with one pool, and the peak
+      fell from 228 to about 160 MB. The same as MALLOC_ARENA_MAX=1 in
+      the environment.
+    - Big blocks (a settings page's text, a log being read) always the
+      system's own. glibc otherwise raises that size to the biggest
+      block freed so far, and from then on keeps such blocks: opening
+      two printers' settings pages left 12 MB behind, 0.6 MB with this.
+      The same as MALLOC_MMAP_THRESHOLD_=262144.
+
+    Either one set in the environment is left as set."""
+    libc = _c()
+    if not libc:
+        return False
+    done = False
     try:
-        if _libc is None:
-            import ctypes
-            import ctypes.util
-            _libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6")
-        _libc.malloc_trim(0)
+        if not os.environ.get("MALLOC_ARENA_MAX"):
+            done = bool(libc.mallopt(_M_ARENA_MAX, 1)) or done
+        if not os.environ.get("MALLOC_MMAP_THRESHOLD_"):
+            done = bool(libc.mallopt(_M_MMAP_THRESHOLD, BIG_BLOCK)) or done
+            # (and what's free at the end of the pool goes back past
+            # this much, the default, not twice the biggest block freed)
+            libc.mallopt(_M_TRIM_THRESHOLD, BIG_BLOCK // 2)
     except (OSError, AttributeError):
-        # Not glibc (musl, macOS): no malloc_trim
-        _libc = False if _libc is None else _libc
+        pass
+    return done
 
 
 def folder_size(*paths: str) -> int:
