@@ -144,8 +144,10 @@ Pictures from cameras that only offer RTSP: the Bambu Lab X1, H2 and P2
 families, and any printer whose only camera is an `rtsp://` stream. One
 install serves every printer.
 
-- Offered when a printer has such a camera. Without it, those pictures
-  say the plugin is missing.
+- Offered when a printer's only camera is RTSP. Install it by hand for
+  any other: a camera with an RTSP stream as well as another way to a
+  picture lists it as a source of its own, "Main camera (RTSP)". Without
+  the plugin, RTSP pictures say it's missing.
 - Pushraker downloads the build for the computer it runs on: x86-64,
   64-bit ARM, 32-bit ARM v7 or v6 (Pi Zero), RISC-V 64 or MIPS. Its size
   is shown beside the version (about 2 MB).

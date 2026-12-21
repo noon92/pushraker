@@ -78,6 +78,7 @@ Set in the editor, or by the template itself:
 |---|---|
 | `priority` | `min`, `low`, `default`, `high`, `max` |
 | `image` | `none`, `render`, `camera`, `graphic` |
+| `camera` | A camera by name, from `machine.cameras`: `{% if event.kind == "first_layer" %}{% set camera = "Nozzle" %}{% endif %}`. One the printer doesn't have: the notification's own |
 | `topic` | ntfy: another topic. Telegram: a topic of the chat, by its ID |
 | `timezone` | e.g. `"Europe/Warsaw"`, for that notification's ETA |
 | `card` | `false`: no [status card](destinations.md#status-card) |
@@ -97,6 +98,9 @@ sent again within that time is dropped. No limit by default; 1 minute to
 - **None**, **Render** (the model preview), **Camera** (pick one, or the
   **Default camera**), **Graphic** (the spool picture, on filament
   notifications).
+- A printer with more than one camera shows each as a picture: click
+  the one to use.
+- One picture per notification, on every destination.
 - **Show filament remaining** puts the amounts on the spool picture.
 
 <img width="760" alt="The editor for Spool in MMU ran out, with Graphic chosen as its image" src="screenshots/editor-spool-in-ace-slot-ran-out.png" /><br>

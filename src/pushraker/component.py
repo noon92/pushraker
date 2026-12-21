@@ -2084,12 +2084,20 @@ class PushNotifications:
                                 snap = f"http://{discover.netloc(self._host)}/" + snap.lstrip("/")
                         snap = await self.eventloop.run_in_thread(
                             discover.local_url, snap, self._host)
+                    rtsp = stream.lower().startswith(("rtsp://", "rtsps://"))
                     if not snap and stream:
                         # No snapshot address: a frame from the stream (an
-                        # MJPEG stream; RTSP, HLS and WebRTC say they can't)
+                        # MJPEG stream; RTSP through the FFmpeg plugin;
+                        # HLS and WebRTC say they can't)
                         snap = stream if "://" in stream else \
                             f"http://{discover.netloc(self._host)}/" + stream.lstrip("/")
                     cams[str(name)] = {"snapshot": snap, "stream": stream}
+                    if rtsp and snap != stream:
+                        # Its RTSP stream too, as a source of its own (the
+                        # FFmpeg plugin reads it): chosen where preferred
+                        cams[f"{name} (RTSP)"] = {"snapshot": stream,
+                                                  "stream": stream,
+                                                  "also": "rtsp"}
         except Exception as e:
             logging.warning("[pushraker] webcams: %s", e)
         # The printer's own, then camera servers Moonraker doesn't know
@@ -4788,6 +4796,11 @@ class PushNotifications:
                "pushraker_version": __version__,
                "moonraker_version": moonraker,
                "klipper_version": self._klipper_version,
+               # The cameras by name ({% set camera = "..." %} picks one),
+               # and the default one
+               "cameras": list((self.env.cameras if self.env else {})
+                               or {}) or None,
+               "camera": (self.settings or {}).get("camera") or None,
                "links": {"web_ui": self.web_ui_url or None,
                          "camera": self.camera_url or None,
                          "errors": self.error_index_url or None}}
@@ -4904,6 +4917,12 @@ class PushNotifications:
         topic = str(cv.get("topic", tv.get("topic", "")) or "").strip()
         if cfgmod.RX_TOPIC.fullmatch(topic):
             sets["topic"] = topic
+        # {% set camera = "Nozzle" %}: the picture from this camera (by
+        # name, as machine.cameras lists them); one the printer doesn't
+        # have: the notification's own
+        cam = str(cv.get("camera", tv.get("camera", "")) or "").strip()
+        if cam and cam in ((self.env.cameras if self.env else {}) or {}):
+            sets["camera"] = cam
         # {% set destinations = ["ntfy", "Email"] %}: only these;
         # {% set skip = ["ntfy 2"] %}: not these (by name)
         for name in ("destinations", "skip"):
@@ -7067,7 +7086,15 @@ class PushNotifications:
             # notification draws one)
             if sets.get("image") and IMAGE_SET[sets["image"]] != "spool":
                 image = IMAGE_SET[sets["image"]]
-            if camera_wait and image == "snapshot" and not snapshot_ready:
+            if sets.get("camera") and image == "snapshot":
+                # The camera the template chose: its picture, now (one
+                # taken from the notification's own camera dropped)
+                self._drop_picture(snapshot if snapshot_ready else None)
+                snapshot, snapshot_ready = None, False
+                path = await self.eventloop.run_in_thread(
+                    self._fetch_snapshot_sync, False,
+                    self.env.cameras[sets["camera"]].get("snapshot") or "")
+            elif camera_wait and image == "snapshot" and not snapshot_ready:
                 path = await self._wait_for_snapshot(camera_wait, key)
             else:
                 path = await self._image(image, filename, snapshot,
@@ -11626,13 +11653,18 @@ class PushNotifications:
 
     async def _rtsp_only(self) -> bool:
         """Whether a camera here has only an RTSP stream (its picture
-        needs the FFmpeg plugin)."""
+        needs the FFmpeg plugin): what offers the plugin. A camera with
+        another way to a picture lists its RTSP stream as a choice; the
+        plugin can always be installed by hand."""
         try:
             env = await self._env()
         except Exception:
             return False
+        # (a camera with another way to a picture isn't counted: its RTSP
+        # stream is a choice, not a need)
         return any(str((c or {}).get("snapshot") or "").lower()
                    .startswith(("rtsp://", "rtsps://"))
+                   and not (c or {}).get("also")
                    for c in (env.cameras or {}).values())
 
     async def _hardware_check(self, objs: Sequence[str]) -> None:

@@ -4095,11 +4095,28 @@ window.Restore = {
         });
         const cams = Object.keys(state.meta.cameras || {});
         const def = el('nt-camera').value;
+        // More than one camera: each as a picture to click; one: its list
+        const many = t.image === 'camera' && cams.length > 1;
         el('pr-imgopts').innerHTML =
-            (t.image === 'camera' ? `<label>Camera <select id="pr-cam">${[['', `Default camera (${esc(def || 'none')})`]].concat(cams.map(c => [c, c])).map(([v, l]) =>
+            (many ? `<div class="pr-imgs pr-cams" id="pr-cams">${[['', `Default (${esc(def || 'none')})`]].concat(cams.map(c => [c, esc(c)])).map(([v, l]) =>
+                `<button type="button" class="pr-img${v === (t.camera || '') ? ' on' : ''}" data-cam="${esc(v)}"><div class="pr-th"></div>${l}</button>`).join('')}</div>`
+                : t.image === 'camera' ? `<label>Camera <select id="pr-cam">${[['', `Default camera (${esc(def || 'none')})`]].concat(cams.map(c => [c, c])).map(([v, l]) =>
                 `<option value="${esc(v)}"${v === (t.camera || '') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : '') +
             (t.image === 'graphic' ? `<label><input type="checkbox" id="pr-remaining"${t.remaining ? ' checked' : ''}> Show filament remaining</label>` : '');
         if (el('pr-cam')) el('pr-cam').onchange = () => { editing.camera = el('pr-cam').value; renderImages(); preview(); };
+        if (many) {
+            el('pr-cams').querySelectorAll('[data-cam]').forEach(b => {
+                b.onclick = () => { editing.camera = b.dataset.cam; renderImages(); preview(); };
+            });
+            // Each camera's own picture as its thumbnail
+            for (const b of el('pr-cams').querySelectorAll('[data-cam]')) {
+                imageFor(Object.assign({}, t, { camera: b.dataset.cam }), 'camera').then(src => {
+                    const th = b.querySelector('.pr-th');
+                    if (th && src) th.style.backgroundImage = `url(${src})`;
+                    else if (th) th.innerHTML = '<small>No picture</small>';
+                });
+            }
+        }
         if (el('pr-remaining')) el('pr-remaining').onchange = () => { editing.remaining = el('pr-remaining').checked; renderImages(); preview(); };
         for (const k of meta.images) {
             if (k === 'none') continue;
@@ -8214,7 +8231,7 @@ window.Restore = {
             }
             if (err) { lines.push(`⚠️ ${x.name}: ${err}`); continue; }
             // Built for each kind of computer (FFmpeg): another kind's in the backup
-            if (x.build && cur && cur.build && x.build !== cur.build) lines.push(`${x.name}: backup is from ${x.build}, this computer is ${cur.build}. Installed the ${cur.build} build.`);
+            if (x.build && cur && cur.build && x.build !== cur.build) lines.push(`${x.name}: backup is from ${x.build}. This is ${cur.build}. Installing ${cur.build}.`);
             if (x.auto !== null && x.auto !== undefined) await bkPlugPost({ action: 'auto', id: x.id, on: !!x.auto });
             // Standalone: on the printers it was on, by name
             if (BK_SA && Array.isArray(x.on) && x.kind === 'plugin') {
