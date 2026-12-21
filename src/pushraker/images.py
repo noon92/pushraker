@@ -21,7 +21,26 @@ import math
 import os
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+import importlib.util
+
+# Pillow loaded at the first picture, not when Pushraker starts (about 4 MB
+# an install that never draws one doesn't need). Missing altogether: this
+# module fails to import, as before (the component then sends no images)
+if importlib.util.find_spec("PIL") is None:
+    raise ImportError("Pillow isn't installed")
+Image: Any = None
+ImageDraw: Any = None
+ImageFilter: Any = None
+ImageFont: Any = None
+
+
+def _pil() -> None:
+    """Pillow's modules, imported the first time a picture is made."""
+    global Image, ImageDraw, ImageFilter, ImageFont
+    if Image is None:
+        from PIL import Image as _I, ImageDraw as _D, ImageFilter as _F, \
+            ImageFont as _T
+        Image, ImageDraw, ImageFilter, ImageFont = _I, _D, _F, _T
 
 RGB = Tuple[int, int, int]
 RED: RGB = (176, 38, 38)
@@ -55,6 +74,7 @@ _fake_bold = False
 
 
 def font(bold: bool, size: int) -> Any:
+    _pil()
     key = (bold, size)
     if key in _fonts:
         return _fonts[key]
@@ -128,6 +148,7 @@ def spool(fill: float, colour: Any) -> Image.Image:
     `colour` is one RGB, or a list of them for a multi-colour filament:
     the face is split into wedges and the barrel into stripes, one per
     colour, in the order given (coextruded or sequential alike)."""
+    _pil()
     colours: List[RGB] = [tuple(c) for c in colour] \
         if colour and isinstance(colour[0], (tuple, list)) else [tuple(colour)]
     colours = colours[:8] or [(200, 200, 200)]
@@ -322,6 +343,7 @@ def render(rows: List[Dict[str, Any]], path: str) -> str:
     what it needs (the toolhead's own spool only) and the filament's name
     below. `word` is not drawn: the colour and the amounts say it.
     """
+    _pil()
     heights = [_row_height(r) for r in rows]
     height = sum(heights) + 12
     cols = max((_columns(r) for r in rows), default=1)
@@ -430,6 +452,7 @@ def problem(title: str, reason: str, path: str) -> str:
     """A 4:3 picture saying why there's no picture (like a browser's
     broken image): sent in place of a camera snapshot that couldn't be
     read, so the notification says what went wrong."""
+    _pil()
     w, h = 800, 600
     img = Image.new("RGB", (w, h), (34, 34, 34))
     d = ImageDraw.Draw(img)
