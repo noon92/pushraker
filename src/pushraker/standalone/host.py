@@ -113,7 +113,8 @@ OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/hook)$")
 HOOK = re.compile(r"^/p/[^/]+/server/pushraker/hook$")
 # Where to go after logging in: this host's own pages only
 # (and the Diagnostics ready link's file, opened from a phone)
-NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+/?|api/diagnostics/file/[\w.-]+)?$")
+NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+(/|/live)?|"
+                     r"api/diagnostics/file/[\w.-]+)?$")
 # Names this host answers to without being told (pushraker.conf's
 # "allowed_hosts" adds others, e.g. a reverse proxy's): another name is a
 # DNS rebinding page, not the user
@@ -1744,7 +1745,13 @@ class Host:
         """GET: the finished download (or null); DELETE: it, now."""
         if request.method == "DELETE":
             self._diag_drop()
-        return web.json_response({"file": self.diag_info()})
+        # (job: one being gathered now, whoever started it: any tab
+        # follows it and can cancel it)
+        running, _ = self.__dict__.get("_diag_job") or ("", "")
+        if not (running and running in self.jobs
+                and not self.jobs[running]["done"]):
+            running = ""
+        return web.json_response({"file": self.diag_info(), "job": running})
 
     async def h_diagnostics_file(self, request: web.Request
                                  ) -> web.StreamResponse:

@@ -57,6 +57,17 @@ def slot_of(st: Status, a: int, s: int) -> Dict[str, Any]:
     return {}
 
 
+def _hex(col: Any) -> Any:
+    """A colour reported as [r, g, b] as 6 hex digits (as the other MMUs'
+    colours are); anything else as it came."""
+    if isinstance(col, (list, tuple)) and len(col) == 3:
+        try:
+            return "%02X%02X%02X" % tuple(int(c) for c in col)
+        except (TypeError, ValueError):
+            return ""
+    return col
+
+
 def ident(st: Status, a: int, s: int) -> Optional[Tuple[str, str]]:
     """A slot's declared identity, (material, colour): material in lower
     case, colour as 6 hex digits or "" when not declared; None when the
@@ -179,7 +190,7 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
                 "ready" if raw else "unknown"
             slots.append(mmu.slot(name, n + 1, state,
                                   material=s.get("material"),
-                                  color=s.get("color"),
+                                  color=_hex(s.get("color")),
                                   vendor=s.get("brand"), active=on))
         out.append(mmu.unit(MMU_TYPE, str(a + 1), name, "Anycubic ACE",
                             slots))

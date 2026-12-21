@@ -641,6 +641,11 @@ class Shim:
             args = dict(params) if isinstance(params, dict) else {}
             if name == "config" and action == "POST":
                 args = await _screen_only(handler, args)
+            elif name == "test":
+                # The saved settings, nothing passed in: whoever reaches
+                # the printer's Moonraker could otherwise send through
+                # the owner's email account to an address of their own
+                args = {}
             return await handler(_Request(action, args))
         return call
 

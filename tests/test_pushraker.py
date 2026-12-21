@@ -9254,11 +9254,47 @@ async def test_template_limits():
         stopped = True
     check("a loop that runs too long stops itself",
           stopped and time.monotonic() - t0 < 1. and sys.gettrace() is None)
+    # The limit counts the processor's time, not the clock's: a template
+    # that waits (a slow, busy computer: here, a filter that sleeps past
+    # the limit) isn't stopped for it
+    def nap(v):
+        time.sleep(0.5)
+        return v
+    try:
+        waited = jj.render("{{ nap(1) }}{% for i in range(3) %}{{ i }}"
+                           "{% endfor %}", {"nap": nap}, seconds=0.3)
+    except jj.TemplateError as e:
+        waited = repr(e)
+    check("...waiting isn't work: a render that only waits past the limit "
+          "finishes", waited == "1012", waited)
+    big = {
+        "a list of lists printed": "{% set x=[1]*20000 %}"
+                                   "{% set y=[x]*3000 %}{{ y }}",
+        "...joined to a text": '{% set y = [[0]*100000]*400 %}'
+                               '{% set z = y ~ "" %}{{ z|length }}',
+        "...built by a loop": "{% set y=[] %}{% for i in range(1000) %}"
+                              "{% set _=y.append([0]*90000) %}{% endfor %}",
+        "a width after a name": '{{ ("%(a)30000000d" % {"a":1})|length }}',
+        "a width from a value": '{{ "{:>{}}".format("x", 30000000) }}',
+    }
+    for what, text in big.items():
+        t0 = time.thread_time()
+        try:
+            jj.render(text, {})
+            refused = False
+        except jj.TemplateError:
+            refused = True
+        check(f"too big, refused before it's built: {what}",
+              refused and time.thread_time() - t0 < 1.,
+              time.thread_time() - t0)
+    check("a render that never got its turn isn't a template that ran too "
+          "long", not issubclass(jj.TemplateBusy, jj.TemplateTimeout)
+          and issubclass(jj.TemplateBusy, jj.TemplateError))
     # Inside one line too: filters over a long list never reach the next
     # line of the template, where the tracer looks
     t0 = time.monotonic()
     try:
-        jj.render("{% set a = ['abc'] * 100000 %}{{ a" + "|map('upper')"
+        jj.render("{% set a = ['a'] * 50000 %}{{ a" + "|map('upper')"
                   "|map('lower')" * 40 + "|map('length')|sum }}", {},
                   seconds=0.3)
         stopped = False

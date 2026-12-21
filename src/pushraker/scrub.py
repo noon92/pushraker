@@ -73,7 +73,8 @@ NTFY_TOPIC = re.compile(r"(?i)(\bhttps?://ntfy\.sh/)(?!docs(?![\w-])|static/|"
 # A Pushover user key in a URL: "user" says nothing, the value does
 URL_USER = re.compile(r"(?i)([?&]user=)[A-Za-z0-9]{20,}")
 # With or without the host (a request line in a log has only the path)
-DISCORD_HOOK = re.compile(r"(?i)((?:discord(?:app)?\.com)?/api/webhooks/)"
+DISCORD_HOOK = re.compile(r"(?i)((?:discord(?:app)?\.com)?/api/"
+                          r"(?:v\d+/)?webhooks/)"
                           r"[^\s\"'<>]+")
 JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
                  r"\.[A-Za-z0-9_-]{8,}\b")
@@ -90,6 +91,8 @@ SERIAL_PATH = re.compile(r"(/dev/serial/by-(?:id|path)/[^\s\"']*?_)"
 # the name (parts split by _ . -), so "bypass" or "variable_user_..."
 # aren't
 _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
+                 r"accesstoken|refreshtoken|authtoken|apitoken|"
+                 r"clientsecret|"
                  r"secrets|apikey|api_key|key|access_code|accesscode|auth|"
                  r"credential|credentials|cookie|session|private|webhook|"
                  r"psk|topic|serial_number|serialnumber|email|e_mail|phone|"
@@ -125,6 +128,8 @@ _OWN_VERSION = (re.match(r"\d+(?:\.\d+)*", _version) or [""])[0]
 
 def _secret_name(name: str) -> bool:
     """A name with one of the secret words as a whole part of it."""
+    # ("accessToken", "clientSecret": as access_token, client_secret)
+    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name)
     parts = re.split(r"[_.-]", name.lower())
     if not all(parts):
         return False
@@ -309,7 +314,7 @@ def _parts(text: str) -> List[str]:
 def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
     low = text.lower()
     url = "://" in text
-    if "/api/webhooks/" in low:
+    if "/webhooks/" in low:
         text = DISCORD_HOOK.sub(r"\1" + REMOVED, text)
     if url:
         text = NOTIFY_URL.sub(lambda m: m.group(1) + "://" + REMOVED, text)
