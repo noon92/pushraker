@@ -412,6 +412,14 @@ PICTURE_PIXELS = 20 * 1000 * 1000
 LOST_EVERY_MINUTES = 60
 
 
+def _plugin_id(mod: Any) -> str:
+    """A plugin module's id ("bmcu" for pushraker_ext_bmcu)."""
+    name = str(getattr(mod, "__name__", "")).rsplit(".", 1)[-1]
+    return name[len("pushraker_ext_"):] if \
+        name.startswith("pushraker_ext_") else name
+
+
+
 class _TooLarge(Exception):
     pass
 
@@ -2086,6 +2094,7 @@ class PushNotifications:
                                                 None) or []),
                           bridge_url=self._bridge_url(),
                           mmu_ui=list(self._mmu_ui_found),
+                          printer_host=self._probe_host() or "",
                           rows_missing=self.printer.missing_rows()
                           | self._missing_services(),
                           ntfy_token=ntfy is None or ntfy.apprise_has_token(),
@@ -2262,8 +2271,7 @@ class PushNotifications:
                 if await self.eventloop.run_in_thread(
                         self._answers, url, str(place.get("name") or "")):
                     # (which plugin's: its Settings can change the link)
-                    found.append(dict(place, plugin=str(
-                        getattr(mod, "__name__", "")).rsplit(".", 1)[-1]))
+                    found.append(dict(place, plugin=_plugin_id(mod)))
                     break
         return found
 
@@ -2346,14 +2354,24 @@ class PushNotifications:
 
     def plugin_links(self) -> Dict[str, Dict[str, str]]:
         """Each plugin's web page on this printer that has one (its
-        Settings: the default, and what was typed in place of it)."""
+        Settings: the default, and what was typed in place of it). Every
+        plugin on this printer that has a web page (MMU_UI) is listed,
+        answering or not: where it answered, that place is the default;
+        else its first place."""
         out = {}
-        for ui in self._mmu_ui_found:
-            pid = str(ui.get("plugin") or "")
-            if pid and pid not in out:
-                got = cfgmod.plugin_link(self.settings or {}, self.env, pid)
-                if got:
-                    out[pid] = got
+        found = {str(ui.get("plugin") or ""): ui for ui in self._mmu_ui_found}
+        for mod in getattr(self.printer, "mmu_mods", []) or []:
+            ui = getattr(mod, "MMU_UI", None)
+            places = ui if isinstance(ui, (list, tuple)) else \
+                [ui] if isinstance(ui, dict) else []
+            pid = _plugin_id(mod)
+            if not pid or not places or pid in out:
+                continue
+            place = found.get(pid) or dict(places[0], plugin=pid)
+            got = cfgmod.plugin_link(self.settings or {}, self.env, pid,
+                                     [place])
+            if got:
+                out[pid] = got
         return out
 
     async def set_plugin_link(self, ext_id: str, url: str) -> None:

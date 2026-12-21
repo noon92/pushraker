@@ -959,7 +959,8 @@ function render() {
         if (EMBED) row.querySelector('[data-pid]').onclick = e => { e.preventDefault(); P.switchPrinter(p.id, 'general'); };
         row.querySelector('[data-rm]').onclick = async () => {
             if (gone) { removing.delete(p.id); render(); dirty(); return; }
-            if (await askRemove(p)) { removing.add(p.id); render(); dirty(); }
+            // (confirmed at Save & Apply, with any others)
+            removing.add(p.id); render(); dirty();
         };
         list.append(row);
     }
@@ -974,37 +975,44 @@ function render() {
         list.append(row);
     });
 }
-// Remove: a backup first if wanted; its harness goes with the last printer
-// that uses it
-function askRemove(p) {
+// Printers removed, at Save & Apply: one box for all, a backup button for
+// each, and the harnesses that go with the last printer using them
+function askRemove(ps) {
     const extra = document.createElement('div');
     extra.style.margin = '-8px 0 18px';
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'btn btn-secondary';
-    b.textContent = 'Download a backup';
-    const m = document.createElement('div');
-    m.className = 'hm-msg';
-    b.onclick = async () => {
-        b.disabled = true;
-        try {
-            const d = await api(`/p/${encodeURIComponent(p.id)}/server/pushraker/backup`, 'POST', {how: 'download'});
-            const blob = new Blob([JSON.stringify(d.result.backup, null, 2)], {type: 'application/json'});
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = d.result.name;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-            m.className = 'hm-msg';
-            m.textContent = '✓ ' + d.result.name;
-        } catch (e) { m.className = 'hm-msg err'; m.textContent = e.message; }
-        b.disabled = false;
-    };
-    extra.append(b, m);
-    const h = harnessOf(p);
-    const last = h && !state.printers.some(x => x.id !== p.id && !removing.has(x.id) && harnessOf(x) === h);
-    const text = 'Its notification settings are deleted, and what Pushraker added to the printer (macros, Mainsail link) is removed.' + (last ? ` The ${p.harness_name || h} harness is removed too: no other printer uses that harness.` : '');
-    return confirmBox(`⚠️ Remove ${p.name}?`, text, 'Remove', extra);
+    for (const p of ps) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-secondary';
+        b.style.margin = '0 8px 8px 0';
+        b.textContent = ps.length > 1 ? `Download ${p.name}'s backup` : 'Download a backup';
+        const m = document.createElement('div');
+        m.className = 'hm-msg';
+        b.onclick = async () => {
+            b.disabled = true;
+            try {
+                const d = await api(`/p/${encodeURIComponent(p.id)}/server/pushraker/backup`, 'POST', {how: 'download'});
+                const blob = new Blob([JSON.stringify(d.result.backup, null, 2)], {type: 'application/json'});
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = d.result.name;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+                m.className = 'hm-msg';
+                m.textContent = '✓ ' + d.result.name;
+            } catch (e) { m.className = 'hm-msg err'; m.textContent = e.message; }
+            b.disabled = false;
+        };
+        extra.append(b, m);
+    }
+    const ids = new Set(ps.map(p => p.id));
+    const harnesses = [...new Set(ps.map(p => harnessOf(p)).filter(h => h
+        && !state.printers.some(x => !ids.has(x.id) && harnessOf(x) === h)))]
+        .map(h => (ps.find(p => harnessOf(p) === h) || {}).harness_name || h);
+    const text = 'This cannot be undone. Notification settings are deleted, and what Pushraker added to '
+        + (ps.length > 1 ? 'the printers' : 'the printer') + ' (macros, Mainsail link) is removed.'
+        + (harnesses.length ? ` The ${harnesses.join(', ')} ${harnesses.length > 1 ? 'harnesses go' : 'harness goes'} too: no other printer uses ${harnesses.length > 1 ? 'them' : 'it'}.` : '');
+    return confirmBox(`⚠️ Remove ${ps.length > 1 ? 'printers' : 'printer'} ${ps.map(p => p.name).join(', ')}?`, text, 'Save & Apply', extra, false, null, 'Go back');
 }
 // IP addresses only (a port may follow)
 function ipOk(a) {
@@ -1908,12 +1916,18 @@ async function ready(why) {
     if (!addrCheck()) { why(el('hm-own-addr-err').textContent); return false; }
     if (pwChanged && el('hm-pwuse').checked && !state.password && !el('hm-pw').value) { why('Enter a password, or untick Use a password'); return false; }
     if (tsSiteChanged() && !tsSiteCheck()) { why('Tailscale: the site number must be 1 to 65535'); return false; }
-    // Plugins removed: one box for all of them
+    // What this save does that can't be taken back: one box for each
+    // kind, Save & Apply behind the countdown, Go back to change it
+    // (decided 21 Dec: confirmed here, never when queued). Printers
+    // removed, then plugins uninstalled
+    const rm = state.printers.filter(p => removing.has(p.id));
+    if (rm.length && !await askRemove(rm)) { why('Nothing saved'); return false; }
     const gone = pxPending.filter(a => a.action === 'remove');
     if (gone.length) {
         const users = [...new Set(gone.flatMap(a => a.in_use || []))];
-        if (!await confirmBox(`⚠️ Remove ${gone.map(a => a.name).join(', ')}?`,
-            users.length ? `Notifications from ${gone.length > 1 ? 'these plugins' : 'this plugin'} stop.` : 'Deleted from this computer.', 'Remove')) { why('Nothing removed'); return false; }
+        if (!await confirmBox(`⚠️ Uninstall ${gone.map(a => a.name).join(', ')}?`,
+            (users.length ? `Notifications from ${gone.length > 1 ? 'these plugins' : 'this plugin'} stop. ` : '') + 'Deleted from this computer.',
+            'Save & Apply', null, false, null, 'Go back')) { why('Nothing saved'); return false; }
     }
     // Each printer being added: onboarding's questions, before anything
     // runs (the answers go with it to /api/apply)
