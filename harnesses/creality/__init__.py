@@ -354,7 +354,8 @@ class Creality(Printer):
             return asyncio.run(asyncio.wait_for(
                 webrtc_frame(str(self.remote_host)), WEBRTC_LIMIT)), ""
         except Exception as e:
-            return None, f"live stream: {type(e).__name__}: {e}"
+            return None, ("the camera's live stream didn't start "
+                          f"({type(e).__name__}: {e})")
 
     def stream_frame(self) -> Tuple[Optional[bytes], str]:
         """One complete keyframe from cam_app's live stream (H264_UDS), as

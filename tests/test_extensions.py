@@ -1059,6 +1059,23 @@ def test_builds():
             mod._all_cores = real_cores
             check("...worked out from the computer's memory (yes or no)",
                   mod._all_cores() in (True, False))
+            # A build this processor can't run: stopped by the system
+            # (illegal instruction), or not startable at all
+            def why(body):
+                with open(fake, "wb") as f:
+                    f.write(body)
+                try:
+                    mod.snapshot("rtsp://cam/x", 10)
+                except RuntimeError as e:
+                    return str(e)
+                return ""
+            said = why(b"#!/bin/sh\nkill -ILL $$\n")
+            check("a program the system stops (illegal instruction): "
+                  "said plainly, not 'no picture'",
+                  "doesn't run on this computer" in said, said)
+            said = why(b"\x7fELF-not-a-program")
+            check("...and one that can't be started at all",
+                  "doesn't run on this computer" in said, said)
         finally:
             mod.PROGRAM = real_prog
             ex.REGISTRY = real_reg
