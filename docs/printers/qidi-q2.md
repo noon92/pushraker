@@ -2,9 +2,24 @@
 
 # Qidi Q2
 
+This page explains how to install Pushraker on a Qidi Q2 and what works
+on it.
+
+Pushraker was tested on a Q2 that runs mainline Klipper (the standard
+version of Klipper, not Qidi's own) with Happy Hare running the Qidi
+Box. Happy Hare is Klipper software that runs multi-material units,
+and the Qidi Box is Qidi's multi-spool unit. A Q2 on Qidi's own
+firmware, where Qidi's software runs the Box, hasn't been tested.
+
 ## Install
 
-**With pip**, into the Python Moonraker runs with:
+There are two ways to install Pushraker on the printer. Both need SSH
+access to the printer, which is a way to type commands on the printer
+from your computer.
+
+**With pip.** pip is the program that installs Python software. Run
+these commands with the pip and Python of the Python environment that
+Moonraker runs in:
 
 ```sh
 pip install pushraker
@@ -13,33 +28,37 @@ python -m pushraker install
 
 Then restart Moonraker and Klipper.
 
-**Without pip**, one command over SSH:
+**Without pip.** One command over SSH downloads Pushraker and sets it
+up:
 
 ```sh
 python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
 ```
 
-**On another computer:** [standalone](../install-standalone.md).
+To update or remove Pushraker, and for the installer's options, see
+[Other Klipper printers](other-klipper.md#updating-and-removing).
 
-Updating, removing and the options:
-[Other Klipper printers](other-klipper.md).
+To run Pushraker on another computer instead, with nothing installed on
+the printer, see [standalone](../install-standalone.md).
 
-Next: [set up Pushraker](../guide.md).
+Next, [set up Pushraker](../guide.md).
 
 ## What works
 
 The print job, progress, pre-print calibrations, bed cooled, errors,
-chamber temperature, drivers running hot, model preview, time left:
-[Features by printer](../printers.md).
+chamber temperature, drivers running hot, the model preview and the
+time left all work. [Features by printer](../printers.md) has the full
+list.
 
-- **Plugins:** Happy Hare (the Box's slots in templates, its dryer,
-  filament changes, loads and unloads).
+With the [Happy Hare plugin](../plugins.md#happy-hare), Pushraker also
+reports the Qidi Box: its slots (which templates can show), its dryer,
+filament changes during a print, and filament loaded and unloaded.
 
-Not on the Q2: error codes, manual calibrations, power loss recovery.
+These aren't available on the Q2: error codes, manual calibrations and
+power loss recovery.
 
 ## Good to know
 
-- Tested on a Q2 running mainline Klipper with Happy Hare driving the
-  Qidi Box. A stock Q2 (Qidi's own Box handling) is untested.
-- Layers need layer information from the slicer.
-- Camera pictures need a camera Moonraker lists.
+- Layer notifications need layer information in the file. Turn on
+  layer information in your slicer.
+- Camera pictures need a camera that is set up in Moonraker.

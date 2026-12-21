@@ -2,36 +2,55 @@
 
 # Templates and custom notifications
 
-Each notification's title and contents are
-[Jinja ↗](https://jinja.palletsprojects.com/en/stable/templates/) templates,
-the language of Klipper macros.
+The title and the text of every notification are templates: text with
+placeholders that Pushraker fills in when it sends the notification,
+such as the file's name or the time left. This page explains how to
+edit a notification's template, and how to write notifications of your
+own (custom notifications).
 
-**On this page:** [The editor](#the-editor) · [Writing one](#writing-one) ·
+Templates are written in
+[Jinja ↗](https://jinja.palletsprojects.com/en/stable/templates/), the
+same template language that Klipper macros use. You don't need to know
+Jinja to make small changes: the editor inserts the pieces for you.
+
+[The editor](#the-editor) · [Writing one](#writing-one) ·
 [Priority, topic, image](#priority-topic-image) · [Filters](#filters) ·
 [Custom notifications](#custom-notifications)
 
-**Values a template can use:** [Pushraker's values](pushraker-values.md) ·
-[full list](values.md) · [by printer](values-by-printer.md)
+The values a template can show are listed on three pages:
+[Pushraker's values](pushraker-values.md) explains them,
+[the full list](values.md) has every value, and
+[values by printer](values-by-printer.md) shows which printers have
+which values.
 
 ## The editor
 
 <img width="760" alt="The editor for Print started" src="screenshots/editor-print-started.png" /><br>
-<sub>Notification template editor</sub>
+<sub>The editor, open on the Print started notification</sub>
 
-**Edit** on a notification opens it: **Title**, **Contents**, **Image**
-and a live **Preview**.
+Press **Edit** next to a notification to open its editor. The editor
+has the notification's **Title**, **Contents** and **Image**, and a
+**Preview** that shows the notification as it would be sent, updated as
+you type.
 
-- **Objects** inserts a value at the cursor. **Simple** lists them by what
-  they are; **Advanced** by their name.
-- The buttons beside **Objects** insert `if`, `elif`, `else`,
-  `for each`, `set` and a comment.
-- A red `*` on **Edit**: changed from the default. **Reset** puts it back.
-- Only what you change is stored. The rest follows the defaults, new ones
-  in later versions too.
-- **Install CodeMirror** adds line numbers, colours and autocomplete
-  (≈330 KB).
+- **Objects** lists the values you can use. Click a value to insert it
+  where the cursor is. **Simple** groups the values by what they are
+  (temperatures, fans, toolheads). **Advanced** groups them by the names
+  a template uses for them.
+- The buttons above **Objects** insert the Jinja pieces `if`, `elif`,
+  `else`, `for each` and `set`, and a comment.
+- A red `*` on a notification's **Edit** button means that the
+  notification was changed from Pushraker's default. **Reset**, in the
+  editor, puts the default back.
+- Pushraker stores only what you change. Everything else follows
+  Pushraker's defaults, including improved defaults in later versions.
+- **Install CodeMirror** adds a better text editor to the editing
+  fields, with line numbers, colours and autocomplete. CodeMirror is a
+  free code-editing component; it is a download of about 330 KB.
 
 ## Writing one
+
+A template is the notification's text with Jinja mixed in. For example:
 
 ```jinja
 {{ job.file }}
@@ -45,12 +64,19 @@ Bed {{ printer.heater_bed.temperature|round|int }}°C
 {% endfor %}
 ```
 
-- `{{ … }}` prints a value, `{% … %}` is logic, `{# … #}` a comment.
-- A missing value reads `n/a` and counts as false.
-- A line with only tags leaves no empty line.
-- A template with a mistake can't be saved. One that fails when sent
-  sends the default, with "⚠️ Template error" under it.
-- Templates only read values. They can't change anything.
+- `{{ … }}` shows a value. `{% … %}` is logic, such as `if` and `for`.
+  `{# … #}` is a comment, which isn't sent.
+- A value that doesn't exist on your printer shows as `n/a`, and counts
+  as false in an `if`.
+- A line that holds only logic or a comment leaves no empty line in the
+  notification.
+- The editor doesn't save a template that has a mistake in it. If a
+  saved template fails when a notification is sent, Pushraker sends the
+  default text instead, with "⚠️ Template error" under it.
+- A template can only read values. It can't change anything on the
+  printer.
+
+Values are grouped under these names:
 
 | Name | What |
 |---|---|
@@ -62,11 +88,15 @@ Bed {{ printer.heater_bed.temperature|round|int }}°C
 | `mmu.*` | Each MMU and its slots |
 | `pushraker.*` | Pushraker's settings, and what was sent |
 
-Each one explained: [Pushraker's values](pushraker-values.md).
+[Pushraker's values](pushraker-values.md) explains each group.
 
 ## Priority, topic, image
 
-Set in the editor, or by the template itself:
+A notification's priority, picture and other settings are set in its
+editor. A template can also set them itself, which lets one
+notification behave differently depending on what happened. For
+example, this template raises the priority when a pause was planned in
+the file:
 
 ```jinja
 {% if event.planned %}
@@ -74,43 +104,54 @@ Set in the editor, or by the template itself:
 {% endif %}
 ```
 
-| Set | To |
+| Name | What a template can set it to |
 |---|---|
-| `priority` | `min`, `low`, `default`, `high`, `max` |
-| `image` | `none`, `render`, `camera`, `graphic` |
-| `camera` | A camera by name, from `machine.cameras`: `{% if event.kind == "first_layer" %}{% set camera = "Nozzle" %}{% endif %}`. One the printer doesn't have: the notification's own |
-| `topic` | ntfy: another topic. Telegram: a topic of the chat, by its ID |
-| `timezone` | e.g. `"Europe/Warsaw"`, for that notification's ETA |
-| `card` | `false`: no [status card](destinations.md#status-card) |
-| `destinations` | Only these, by name: `["ntfy", "Email"]` |
-| `skip` | All but these, by name: `["ntfy 2"]` |
-| `send` | `false`: not sent at all, e.g. `{% if "ASA" not in job.filaments.materials %}{% set send = false %}{% endif %}` |
+| `priority` | `min`, `low`, `default`, `high` or `max` |
+| `image` | `none`, `render` (the model preview), `camera` or `graphic` (the spool picture) |
+| `camera` | The name of a camera, from `machine.cameras`. For example: `{% if event.kind == "first_layer" %}{% set camera = "Nozzle" %}{% endif %}`. If the printer has no camera of that name, the notification's own camera is used |
+| `topic` | For ntfy, another topic. For Telegram, a topic of the chat, by the topic's ID |
+| `timezone` | A time zone for this notification's ETA, for example `"Europe/Warsaw"` |
+| `card` | `false` leaves out the [status card](destinations.md#status-card) |
+| `destinations` | The only destinations to send to, by name: `["ntfy", "Email"]` |
+| `skip` | Destinations to leave out, by name: `["ntfy 2"]` |
+| `send` | `false` stops the notification from being sent. For example: `{% if "ASA" not in job.filaments.materials %}{% set send = false %}{% endif %}` |
 
-**At most one every:** in the editor, under the topic. A notification
-sent again within that time is dropped. No limit by default; 1 minute to
-1 hour.
+**At most one every**, in the editor, limits how often a notification is
+sent. A notification that would be sent again within the time you
+choose is dropped. The time can be from 1 minute to 1 hour. There is no
+limit unless you set one.
 
 <img width="340" alt="A pause written into the print job, sent at the highest priority, in the ntfy app" src="screenshots/ntfy-paused-by-print-job.png" /><br>
-<sub>Paused by the print job, at max priority</sub>
+<sub>A pause planned in the print job, sent at max priority</sub>
 
-**Image**
+### Image
 
-- **None**, **Render** (the model preview), **Camera** (pick one, or the
-  **Default camera**), **Graphic** (the spool picture, on filament
-  notifications).
-- A printer with more than one camera shows each as a picture: click
-  the one to use.
-- One picture per notification, on every destination.
-- **Show filament remaining** puts the amounts on the spool picture.
+**Image**, in the editor, chooses the notification's picture:
+
+- **None** sends no picture.
+- **Render** sends the model preview, which is the picture of the model
+  that the slicer saves in the file.
+- **Camera** sends a picture from a camera. On a printer with more than
+  one camera, the editor shows a picture from each; click the camera to
+  use, or keep the printer's **Default camera**.
+- **Graphic** sends Pushraker's drawing of the spools. It is offered on
+  filament notifications. **Show filament remaining** adds the amount
+  of filament left to the drawing.
+
+A notification carries one picture, which is the same at every
+destination.
 
 <img width="760" alt="The editor for Spool in MMU ran out, with Graphic chosen as its image" src="screenshots/editor-spool-in-ace-slot-ran-out.png" /><br>
-<sub>The spool picture as the image</sub>
+<sub>The spool drawing chosen as a notification's image</sub>
 
 ## Filters
 
-Jinja's own (`round`, `int`, `default`, `join`, `upper`, …:
-[list ↗](https://jinja.palletsprojects.com/en/stable/templates/#list-of-builtin-filters)),
-and:
+A filter changes how a value is shown. It is written after the value,
+with a `|` between them: `{{ job.time.remaining|duration }}`. Jinja has
+many filters of its own, such as `round`, `int`, `default`, `join` and
+`upper`
+([Jinja's list ↗](https://jinja.palletsprojects.com/en/stable/templates/#list-of-builtin-filters)).
+Pushraker adds these:
 
 | Filter | Example |
 |---|---|
@@ -124,14 +165,26 @@ and:
 
 ## Custom notifications
 
-Your own, on the **Custom notifications** tab. **➕ Add custom
-notification** opens the editor with three more fields.
+A custom notification is one you write yourself, sent when a condition
+you choose becomes true: the bed has cooled, a certain layer is
+reached, a message appears in the console. Custom notifications are on
+each printer's **Custom notifications** tab. Press **➕ Add custom
+notification** to open the editor, which has three more fields for a
+custom notification.
 
-**Name:** letters, digits and `_`. G-code sends it as `pushraker.<name>`.
+**Name** is the notification's name: letters, digits and `_`. G-code
+sends the notification by this name, as `pushraker.<name>`.
 
-**When:** a condition, as in an `if`. **State** shows whether it's true
-now. Its drop-down says when it's evaluated: every 5 seconds (sent when
-it turns true), or at an event (sent each time it's true then):
+**When** is the condition, written like the condition of a Jinja `if`.
+Under the field, **State** shows whether the condition is true at the
+moment. The drop-down beside **When** chooses when Pushraker checks the
+condition:
+
+- **every 5 seconds.** The notification is sent when the condition
+  turns from false to true.
+- At an event, such as each layer change. The notification is sent each
+  time the event happens while the condition is true. Each event adds
+  values of its own, which the condition and the template can use:
 
 | Event | `event.*` |
 |---|---|
@@ -142,15 +195,24 @@ it turns true), or at an event (sent each time it's true then):
 | Each 1% of progress | `progress` |
 | Each console message | `message` |
 
-**Send:** each time, once per print job, once per print job resetting
-after a pause, or at most every so many minutes.
+**Send** chooses how often the notification may be sent: each time the
+condition turns true (at most once a minute), once per print job, once
+per print job and again after a pause, or at most once in a number of
+minutes that you choose.
+
+Two examples of conditions checked every 5 seconds: the bed has cooled
+below 40 °C with its heater off, and a print with more than one
+filament has reached 90%.
 
 ```jinja
 printer.heater_bed.temperature < 40 and not printer.heater_bed.target
 job.progress >= 90 and job.filaments.count > 1
 ```
 
-At an event:
+Three examples of conditions checked at an event: every 5th layer (at
+each layer change), a tool change to a toolhead loaded with TPU (at
+each tool change), and a console message that contains "Probe" (at each
+console message).
 
 ```jinja
 job.layer % 5 == 0
@@ -158,22 +220,34 @@ extruders.current.filament.material == "TPU"
 "Probe" in event.message
 ```
 
-**From G-code or a macro**, whatever its condition (Klipper printers; on
-a Bambu Lab printer, an [incoming webhook](incoming.md#incoming-webhooks)):
+### Sending a custom notification from G-code
+
+On a Klipper printer, G-code or a macro can send a custom notification
+by its name, whatever its condition says. For example, for a custom
+notification named `bed_cool`:
 
 ```
 RESPOND PREFIX=notify_custom MSG=pushraker.bed_cool
 ```
 
-Text after the name is added to the notification, and can use values:
+Text after the name is added to the notification. The text can use
+values, and can set the priority:
 
 ```
 RESPOND PREFIX=notify_custom MSG="pushraker.bed_cool Layer {{ job.layer }}{% set priority = 'high' %}"
 ```
 
-- Inside `MSG="…"`, use single quotes.
-- In a macro, wrap it in `{% raw %}…{% endraw %}`.
+- Inside `MSG="…"`, use single quotes, because the double quotes end
+  the message.
+- In a macro, wrap the message in `{% raw %}…{% endraw %}`, so that
+  Klipper leaves the values for Pushraker to fill in.
 
-**From another program:** [Incoming webhooks](incoming.md#incoming-webhooks).
+Bambu Lab printers can't send notifications from G-code. Use an
+[incoming webhook](incoming.md#incoming-webhooks) instead.
 
-**As a file:** [notification files](notification-files.md).
+### Other ways to use a custom notification
+
+- Another program can send a custom notification through an
+  [incoming webhook](incoming.md#incoming-webhooks).
+- A custom notification can be saved as a file, to share or to keep.
+  See [Notification files](notification-files.md).
