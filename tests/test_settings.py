@@ -1662,11 +1662,12 @@ def run_locked_rows_tests():
           "temperature, Faults, Pushraker", order == [
               "print", "filaments", "printer", "dryer", "chamber", "fault",
               "pushraker"], order)
-    check("Pushraker holds its errors, its updates, new hardware and "
-          "incoming notifications; Software updates is under Printer",
+    check("Pushraker holds its errors, its updates, new hardware, "
+          "diagnostics ready and incoming notifications; Software updates "
+          "is under Printer",
           [k for k, g in groups.items() if g == "pushraker"]
           == ["pushraker_error", "pushraker_update", "pushraker_hardware",
-              "macro"]
+              "pushraker_diagnostics", "macro"]
           and groups["updates"] == "printer", groups)
     check("Connection lost / restored is in Faults now",
           dict((r[0], r[6]) for r in st.ROWS)["reconnected"] == "fault")

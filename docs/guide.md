@@ -321,6 +321,16 @@ installed, nothing from a printer). Standalone with several printers, one
 printer too.
 **Cancel**, by the bar, stops it.
 
+It runs in the background: you can close the page. When it's done, a
+**Diagnostics ready** notification (Pushraker › General › System
+notifications) sends its link, and Pushraker › About shows it, with
+**Delete**, for 24 hours; then it's deleted. A new download replaces it.
+On a printer the file is in Moonraker's logs folder; standalone, in its
+data folder. It's built on disk a piece at a time, so it takes little
+memory however big the logs are; on a printer it's refused while
+printing, stopped if a print starts, and refused when the printer has
+less than 100 MB of disk free.
+
 **Debug logging** (Pushraker › About): records everything the printer
 reports, for [adding support for your printer](adding-support.md), and
 the memory in use every 30 seconds. It
@@ -335,7 +345,7 @@ never takes more than half of it). Turn debug logging off when you're done.
   phone and card numbers; notification and server addresses; Wi-Fi
   names, serial numbers and user names.
 - ⚠️ May still contain identifying information.
-- Pushraker never sends the .zip anywhere.
+- Pushraker never sends the .zip anywhere: the notification carries its link, not the file.
 
 ## Troubleshooting
 

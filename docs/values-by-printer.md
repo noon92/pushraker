@@ -48,6 +48,7 @@ Which notifications a printer can send, and which template values have data on i
 | Pushraker errors (`pushraker_error`) | ✅ | ✅ | ✅ |
 | Pushraker updates (`pushraker_update`) | ✅ | ✅ | ✅ |
 | New supported hardware detected (`pushraker_hardware`) | ✅ | ✅ | ✅ |
+| Diagnostics ready (`pushraker_diagnostics`) | ✅ | ✅ | ✅ |
 | Incoming (external) notifications (`macro`) | ✅ | ✅ | ✅ |
 
 ## Values

@@ -136,6 +136,15 @@ def write_to(z: zipfile.ZipFile, folder: str = "standalone-logs") -> int:
     return n
 
 
+def add_to_file(path: str) -> None:
+    """A printer's diagnostics .zip on disk with this install's logs
+    added, a piece at a time."""
+    if not files():
+        return
+    with zipfile.ZipFile(path, "a") as z:
+        write_to(z)
+
+
 def add_to(data: bytes) -> bytes:
     """A printer's diagnostics .zip with this install's logs added."""
     if not files():

@@ -37,8 +37,9 @@ import urllib.parse
 import secrets
 import shutil
 import socket
+import tempfile
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from aiohttp import web
 
@@ -868,6 +869,9 @@ class Host:
         r.add_get("/api/jobs/{jid}", self.h_job)
         r.add_delete("/api/jobs/{jid}", self.h_job_cancel)
         r.add_post("/api/diagnostics", self.h_diagnostics)
+        r.add_get("/api/diagnostics/info", self.h_diagnostics_info)
+        r.add_delete("/api/diagnostics/info", self.h_diagnostics_info)
+        r.add_get("/api/diagnostics/file/{name}", self.h_diagnostics_file)
         r.add_get("/api/diagnostics/{jid}", self.h_diagnostics_file)
         r.add_get("/p/{pid}", self.h_page_redirect)
         r.add_get("/p/{pid}/", self.h_page)
@@ -884,6 +888,9 @@ class Host:
         self.session = aiohttp.ClientSession()
         # (debug logging: the memory in use every 30 s)
         debuglog.start_memory_log("standalone")
+        # A diagnostics download from before a restart: kept for the rest
+        # of its 24 hours
+        self._diag_find()
         for cid in dict.fromkeys(str(c.get("connector") or CONNECTOR)
                                  for c in self.conf["printers"]):
             try:
@@ -1410,14 +1417,98 @@ class Host:
                     pass
         return web.json_response({"ok": True})
 
+    # Download diagnostics (21 Dec): built on disk, in the background, kept
+    # DIAG_KEEP in the data folder's diagnostics/ for its link (the page,
+    # and the Diagnostics ready notification), then deleted; one at a time
+    DIAG_KEEP = 24 * 3600
+
+    def _diag_dir(self) -> str:
+        d = os.path.join(self.data_dir, "diagnostics")
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def diag_info(self) -> Optional[Dict[str, Any]]:
+        """The finished download: name, size, url (as a phone reaches it,
+        "" until the Pushraker address is set), path (this page's own
+        link), until (Unix time); None when there's none."""
+        f = self.__dict__.get("_diag_file")
+        if f and not os.path.isfile(f["path"]):
+            self._diag_file = f = None
+        if not f:
+            return None
+        import urllib.parse as up
+        path = "/api/diagnostics/file/" + up.quote(f["name"])
+        addr = str(self.conf.get("address") or "")
+        port = int(self.conf.get("public_port") or self.conf.get("port")
+                   or PORT)
+        return {"name": f["name"], "size": f["size"], "path": path,
+                "url": f"http://{addr}:{port}{path}" if addr else "",
+                "until": f["made"] + self.DIAG_KEEP}
+
+    def _diag_adopt(self, path: str) -> None:
+        """This file is the finished download, kept until DIAG_KEEP after
+        it was made."""
+        try:
+            made, size = os.path.getmtime(path), os.path.getsize(path)
+        except OSError:
+            return
+        self._diag_file = {"path": path, "name": os.path.basename(path),
+                           "size": size, "made": made}
+        t = self.__dict__.get("_diag_timer")
+        if t is not None:
+            t.cancel()
+        left = made + self.DIAG_KEEP - time.time()
+        if left <= 0:
+            self._diag_drop()
+            return
+        try:
+            self._diag_timer = asyncio.get_running_loop().call_later(
+                left, self._diag_drop)
+        except RuntimeError:
+            self._diag_timer = None
+
+    def _diag_drop(self) -> None:
+        """The finished download deleted (Delete, its 24 hours up, a new
+        one replacing it)."""
+        t = self.__dict__.get("_diag_timer")
+        if t is not None:
+            t.cancel()
+        self._diag_timer = None
+        f, self._diag_file = self.__dict__.get("_diag_file"), None
+        if f:
+            try:
+                os.remove(f["path"])
+            except OSError:
+                pass
+
+    def _diag_find(self) -> None:
+        """At start: a download from before a restart kept for the rest of
+        its 24 hours; older ones, and one cut short, deleted."""
+        try:
+            d = self._diag_dir()
+            names = os.listdir(d)
+        except OSError:
+            return
+        done = sorted((n for n in names if n.endswith(".zip")),
+                      key=lambda n: os.path.getmtime(os.path.join(d, n)))
+        keep = done[-1] if done else ""
+        for n in names:
+            if n != keep:
+                try:
+                    os.remove(os.path.join(d, n))
+                except OSError:
+                    pass
+        if done:
+            self._diag_adopt(os.path.join(d, done[-1]))
+
     async def h_diagnostics(self, request: web.Request) -> web.Response:
         """Pushraker › About › Download diagnostics, standalone: every
         printer's diagnostics (each made by that printer's own pushraker),
         one .zip per printer inside one .zip, so a printer's can be
-        deleted before sharing; plus this install's own summary. A job:
-        the page follows its progress and fetches the file when done."""
-        import base64
-        import io
+        deleted before sharing; plus this install's own summary. A job,
+        built on disk a piece at a time: the page can follow it or be
+        closed; when it's done the file is kept 24 hours and its link
+        sent (Diagnostics ready)."""
         import zipfile
         # One printer, or all of them (pushraker's own log either way)
         try:
@@ -1434,7 +1525,11 @@ class Host:
                                 "stage": "gathering", "failed": []}
 
         async def run(say: Any) -> Any:
-            buf = io.BytesIO()
+            folder = self._diag_dir()
+            stamp = time.strftime("%Y%m%d-%H%M")
+            name = f"pushraker-diagnostics-{stamp}.zip"
+            part = os.path.join(folder, name + ".part")
+            tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
             summary: Dict[str, Any] = {
                 "pushraker": __version__, "standalone": True,
                 "docker": in_docker(),
@@ -1444,113 +1539,51 @@ class Host:
                     if extensions.REGISTRY.installed(e)),
                 "printers": []}
             used = set()
-            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-                for i, p in enumerate(printers):
-                    name = str(p.conf.get("name") or p.id)
-                    safe = re.sub(r"[^\w .-]+", "_", name).strip() or p.id
-                    while safe in used:
-                        safe += "_"
-                    used.add(safe)
-                    entry = {"name": name, "file": "", "connected":
-                             bool(getattr(p.client, "connected", None) and
-                                  p.client.connected.is_set()),
-                             "connector": p.conf.get("connector") or
-                             p.conf.get("connection") or CONNECTOR}
-                    say(f"{name}: gathering…")
-                    prog.update(printer=name, stage="gathering", percent=0)
-                    ep = p.shim.endpoints.get("/server/pushraker/diagnostics")
-                    if ep is None or not entry["connected"]:
-                        # Offline: said, logged (in pushraker.log, gathered
-                        # last), and the others still gathered
-                        entry["error"] = "offline" if ep else "not running"
-                        err = p.client.last_error if ep else ""
-                        say(f"{name}: {entry['error']}, not gathered"
-                            + (f" ({err})" if err else ""))
-                        prog["failed"].append(
-                            f"{name}: not gathered ({err or entry['error']})")
-                        log.warning("[pushraker] diagnostics: %s: %s, not "
-                                    "gathered%s", name, entry["error"],
-                                    f" ({err})" if err else "")
-                        z.writestr(safe + " - not gathered.txt",
-                                   f"{name}: {entry['error']}"
-                                   + (f" ({err})" if err else "") + "\n")
-                        summary["printers"].append(entry)
-                        prog["done"] = int((i + 1) * 100
-                                           / max(1, len(printers)))
-                        continue
-                    handler = ep[1]
-
-                    async def watch(handler: Any = handler, i: int = i) -> None:
-                        while True:
-                            await asyncio.sleep(0.7)
-                            try:
-                                r = await handler(Request(
-                                    "POST", {"action": "progress"}))
-                                pct = int(r.get("percent") or 0)
-                                stage = str(r.get("stage") or "gathering")
-                            except Exception:
-                                pct, stage = 0, "gathering"
-                            # Each printer: gathering is its first half,
-                            # anonymizing its second
-                            part = pct / 200. + (
-                                .5 if stage == "anonymizing" else 0.)
-                            prog["stage"] = stage
-                            prog["percent"] = pct
-                            prog["printer"] = name
-                            prog["done"] = int((i + part) * 100
-                                               / max(1, len(printers)))
-                    w = asyncio.ensure_future(watch())
+            loop = asyncio.get_running_loop()
+            try:
+                with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED,
+                                     compresslevel=1) as z:
+                    for i, p in enumerate(printers):
+                        await self._diag_printer(z, p, i, len(printers),
+                                                 tmp, used, summary, prog,
+                                                 say)
+                    # What this install's memory is used for (every
+                    # printer's Pushraker in it)
+                    say("memory")
+                    from .. import memstat
                     try:
-                        # bundled: pushraker's own log goes in once, below
-                        d = await handler(Request("POST", {"bundled": True}))
-                        # Already compressed: stored as it is
-                        z.writestr(safe + ".zip",
-                                   base64.b64decode(d["data"]),
-                                   compress_type=zipfile.ZIP_STORED)
-                        entry["file"] = safe + ".zip"
-                        say(f"{name}: {d['size'] / 1048576:.1f} MB")
+                        mem = await loop.run_in_executor(
+                            None, memstat.census,
+                            memstat.components_of(self.printers.values()),
+                            40, asyncio.all_tasks())
                     except Exception as e:
-                        entry["error"] = str(e) or type(e).__name__
-                        z.writestr(safe + " - failed.txt",
-                                   f"{name}: diagnostics failed: "
-                                   f"{entry['error']}\n")
-                        say(f"{name}: failed: {entry['error']}")
-                        prog["failed"].append(
-                            f"{name}: not gathered ({entry['error']})")
-                        log.warning("[pushraker] diagnostics: %s: failed: %s",
-                                    name, entry["error"])
-                    finally:
-                        w.cancel()
-                    summary["printers"].append(entry)
-                    prog["done"] = int((i + 1) * 100 / max(1, len(printers)))
-                # What this install's memory is used for (every printer's
-                # Pushraker in it)
-                say("memory")
-                from .. import memstat
+                        mem = {"error": str(e)}
+                    z.writestr("memory.json", json.dumps(mem, indent=1,
+                                                          default=str))
+                    z.writestr("pushraker.json", json.dumps(summary,
+                                                            indent=2))
+                    # This install's own log, last: it holds how this
+                    # download went (a printer offline, a failure); off
+                    # the event loop, a piece at a time
+                    say("pushraker's own log")
+                    await loop.run_in_executor(None, hostlog.write_to, z)
+            except BaseException:
                 try:
-                    mem = await asyncio.get_running_loop().run_in_executor(
-                        None, memstat.census,
-                        memstat.components_of(self.printers.values()), 40,
-                        asyncio.all_tasks())
-                except Exception as e:
-                    mem = {"error": str(e)}
-                z.writestr("memory.json", json.dumps(mem, indent=1,
-                                                      default=str))
-                z.writestr("pushraker.json", json.dumps(summary, indent=2))
-                # This install's own log, last: it holds how this download
-                # went (a printer offline, a failure)
-                say("pushraker's own log")
-                # (off the event loop: a debug log is many MB to scrub)
-                await asyncio.get_running_loop().run_in_executor(
-                    None, hostlog.write_to, z)
-            stamp = time.strftime("%Y%m%d-%H%M")
-            data = buf.getvalue()
-            del buf
-            # Every printer's zip and its scrubbed logs are garbage now
-            await asyncio.get_running_loop().run_in_executor(
-                None, resources.trim)
-            return {"name": f"pushraker-diagnostics-{stamp}.zip",
-                    "data": data}
+                    os.remove(part)
+                except OSError:
+                    pass
+                raise
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+            self._diag_drop()
+            final = os.path.join(folder, name)
+            os.replace(part, final)
+            self._diag_adopt(final)
+            # What the printers' zips used goes back to the system
+            await loop.run_in_executor(None, resources.trim)
+            info = self.diag_info()
+            await self._diag_notify(info)
+            return info
         # One at a time: a second request (another tab, a double click)
         # follows the one already running instead of gathering it all
         # again (each printer's Pushraker refuses a second meanwhile, so it
@@ -1568,22 +1601,124 @@ class Host:
         self._diag_job = (jid, only)
         return web.json_response({"job": jid})
 
-    async def h_diagnostics_file(self, request: web.Request
+    async def _diag_printer(self, z: Any, p: Any, i: int, n: int, tmp: str,
+                            used: Set[str], summary: Dict[str, Any],
+                            prog: Dict[str, Any], say: Any) -> None:
+        """One printer's diagnostics, made by its own Pushraker into a file,
+        then stored in the download as <its name>.zip (already
+        compressed); or why not, as a .txt."""
+        import zipfile
+        name = str(p.conf.get("name") or p.id)
+        safe = re.sub(r"[^\w .-]+", "_", name).strip() or p.id
+        while safe in used:
+            safe += "_"
+        used.add(safe)
+        entry = {"name": name, "file": "", "connected":
+                 bool(getattr(p.client, "connected", None) and
+                      p.client.connected.is_set()),
+                 "connector": p.conf.get("connector") or
+                 p.conf.get("connection") or CONNECTOR}
+        say(f"{name}: gathering…")
+        prog.update(printer=name, stage="gathering", percent=0)
+        comp = getattr(p, "component", None)
+        if comp is None or not entry["connected"]:
+            # Offline: said, logged (in pushraker.log, gathered last), and
+            # the others still gathered
+            entry["error"] = "offline" if comp is not None else "not running"
+            err = p.client.last_error if comp is not None else ""
+            say(f"{name}: {entry['error']}, not gathered"
+                + (f" ({err})" if err else ""))
+            prog["failed"].append(
+                f"{name}: not gathered ({err or entry['error']})")
+            log.warning("[pushraker] diagnostics: %s: %s, not gathered%s",
+                        name, entry["error"], f" ({err})" if err else "")
+            z.writestr(safe + " - not gathered.txt",
+                       f"{name}: {entry['error']}"
+                       + (f" ({err})" if err else "") + "\n")
+            summary["printers"].append(entry)
+            prog["done"] = int((i + 1) * 100 / max(1, n))
+            return
+
+        async def watch() -> None:
+            while True:
+                await asyncio.sleep(0.7)
+                pct = int(getattr(comp, "_diag_percent", 0) or 0)
+                stage = str(getattr(comp, "_diag_stage", "") or "gathering")
+                # Each printer: gathering is its first half, anonymizing
+                # its second
+                part = pct / 200. + (.5 if stage == "anonymizing" else 0.)
+                prog.update(stage=stage, percent=pct, printer=name,
+                            done=int((i + part) * 100 / max(1, n)))
+        w = asyncio.ensure_future(watch())
+        inner = os.path.join(tmp, f"printer{i}.zip")
+        try:
+            # bundled: pushraker's own log goes in once, at the end
+            await comp.diag_to_file(inner, "", True)
+            size = os.path.getsize(inner)
+            await asyncio.get_running_loop().run_in_executor(
+                None, lambda: z.write(inner, safe + ".zip",
+                                      compress_type=zipfile.ZIP_STORED))
+            entry["file"] = safe + ".zip"
+            say(f"{name}: {size / 1048576:.1f} MB")
+        except Exception as e:
+            entry["error"] = str(getattr(e, "message", "") or e) \
+                or type(e).__name__
+            z.writestr(safe + " - failed.txt",
+                       f"{name}: diagnostics failed: {entry['error']}\n")
+            say(f"{name}: failed: {entry['error']}")
+            prog["failed"].append(f"{name}: not gathered ({entry['error']})")
+            log.warning("[pushraker] diagnostics: %s: failed: %s", name,
+                        entry["error"])
+        finally:
+            w.cancel()
+            try:
+                os.remove(inner)
+            except OSError:
+                pass
+        summary["printers"].append(entry)
+        prog["done"] = int((i + 1) * 100 / max(1, n))
+
+    async def _diag_notify(self, info: Optional[Dict[str, Any]]) -> None:
+        """Diagnostics ready, sent once for the install (by the first
+        printer whose Pushraker is running: system notifications go
+        through a printer's)."""
+        for p in sorted(self.printers.values(),
+                        key=lambda x: x.display_name().lower()):
+            comp = getattr(p, "component", None)
+            if comp is None:
+                continue
+            try:
+                await comp.diagnostics_ready(info, (info or {}).get("url")
+                                             or "")
+            except Exception as e:
+                log.info("[pushraker] diagnostics ready: %s", e)
+            return
+
+    async def h_diagnostics_info(self, request: web.Request
                                  ) -> web.Response:
-        """The finished diagnostics .zip of a job, once."""
-        job = self.jobs.get(request.match_info["jid"])
-        res = job.get("result") if job else None
-        if not job or not job["done"] or not isinstance(res, dict) \
-                or "data" not in res:
+        """GET: the finished download (or null); DELETE: it, now."""
+        if request.method == "DELETE":
+            self._diag_drop()
+        return web.json_response({"file": self.diag_info()})
+
+    async def h_diagnostics_file(self, request: web.Request
+                                 ) -> web.StreamResponse:
+        """The finished download, from disk (its link, for 24 hours); or an
+        older page's job's file."""
+        f = self.__dict__.get("_diag_file")
+        want = request.match_info.get("name") or ""
+        if not want:
+            # /api/diagnostics/<job>: an older page fetching its job's file
+            job = self.jobs.get(request.match_info.get("jid", ""))
+            res = job.get("result") if job else None
+            want = str((res or {}).get("name") or "") \
+                if isinstance(res, dict) else ""
+        if not f or not want or f["name"] != want \
+                or not os.path.isfile(f["path"]):
             raise web.HTTPNotFound()
-        data = res.pop("data")
-        resp = web.Response(body=data, content_type="application/zip",
-                            headers={"Content-Disposition":
-                                     f'attachment; filename="{res["name"]}"'})
-        # Once it's sent, its bytes back to the system
-        loop = asyncio.get_running_loop()
-        loop.call_later(30, lambda: loop.run_in_executor(None, resources.trim))
-        return resp
+        return web.FileResponse(f["path"], headers={
+            "Content-Type": "application/zip",
+            "Content-Disposition": f'attachment; filename="{f["name"]}"'})
 
     async def h_job(self, request: web.Request) -> web.Response:
         job = self.jobs.get(request.match_info["jid"])

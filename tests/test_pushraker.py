@@ -737,6 +737,29 @@ async def test_history():
     hm.load_keep(tempfile.mkdtemp(dir=WORK))
 
 
+async def test_diagnostics_ready():
+    print("Diagnostics ready")
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"pushraker_diagnostics": [("ntfy", ntfy, False)]})
+    ok = await c.diagnostics_ready({
+        "name": "pushraker-diagnostics-P-2026-12-21-1500.zip",
+        "size": 48 * 1048576,
+        "url": "http://10.0.0.5/server/files/logs/pushraker-diagnostics-P-"
+               "2026-12-21-1500.zip"})
+    await asyncio.sleep(0.2)
+    got = [(e["title"], e["body"]) for e in log if e["ok"]]
+    check("Diagnostics ready: sent, with the file, its size, its link and "
+          "how long it's kept", ok and len(got) == 1
+          and "diagnostics ready" in got[0][0]
+          and "(48 MB)" in got[0][1] and "Download: http://" in got[0][1]
+          and "24 hours" in got[0][1], got)
+    log.clear()
+    ok = await c.diagnostics_ready(None)
+    check("...nothing when there's no file", not ok and not log)
+
+
 async def test_hardware_found():
     print("New supported hardware detected")
     reset_world()
@@ -3077,11 +3100,15 @@ async def test_file_mode():
         pn.CONNECTOR).__name__ + ".diagnostics")
     _collect, go = _diag.collect, asyncio.Event()
 
-    async def slow_collect(client, extra, version, printer, run, progress):
+    async def slow_collect(client, extra, version, printer, run, progress,
+                           out_path=""):
         progress(10, "gathering")
         await go.wait()
         progress(50, "gathering")
-        return "d.zip", b"zip"
+        import zipfile as _z
+        with _z.ZipFile(out_path, "w") as z:
+            z.writestr("pushraker.json", "{}")
+        return "d.zip", out_path
     _diag.collect = slow_collect
     _client = getattr(c.server, "client", None)
     if _client is None:
@@ -3144,6 +3171,75 @@ async def test_file_mode():
         check("diagnostics on a printer: stopped when a print starts "
               "meanwhile", "a print started" in stopped
               and not c._diag_running, stopped)
+        # In the background (21 Dec): the file in Moonraker's logs folder,
+        # kept 24 hours, its link sent (Diagnostics ready)
+        go.set()
+        logs = tempfile.mkdtemp()
+        was_logs = c._logs_dir
+        c._logs_dir = logs
+        sent = []
+        was_ready = c.diagnostics_ready
+
+        async def ready(info, url=""):
+            sent.append(info)
+            return True
+        c.diagnostics_ready = ready
+        try:
+            r = await c._ep_diagnostics(WebRequest("POST", {"action": "start"}))
+            for _ in range(200):
+                p = await c._ep_diagnostics(WebRequest(
+                    "POST", {"action": "progress"}))
+                if not p["running"] and sent:
+                    break
+                await asyncio.sleep(0.02)
+            info = (await c._ep_diagnostics(WebRequest(
+                "POST", {"action": "file"})))["file"]
+            check("diagnostics in the background: started at once, the "
+                  "file in Moonraker's logs folder, its link sent",
+                  r == {"started": True} and info and info["name"] == "d.zip"
+                  and os.path.isfile(os.path.join(logs, "d.zip"))
+                  and info["path"] == "/server/files/logs/d.zip"
+                  and sent and sent[0]["name"] == "d.zip", (r, info, sent))
+            check("...kept about 24 hours, no part file left",
+                  abs(info["until"] - time.time() - 24 * 3600) < 120
+                  and not any(n.endswith(".part") for n in os.listdir(logs)),
+                  os.listdir(logs))
+            # A restart: the file adopted for the rest of its 24 hours,
+            # an older one and a cut-short one deleted
+            open(os.path.join(logs, c.DIAG_PREFIX + "old.zip"), "w").close()
+            os.utime(os.path.join(logs, c.DIAG_PREFIX + "old.zip"),
+                     (time.time() - 3600, time.time() - 3600))
+            os.rename(os.path.join(logs, "d.zip"),
+                      os.path.join(logs, c.DIAG_PREFIX + "new.zip"))
+            open(os.path.join(logs, c.DIAG_PREFIX + "x.part"), "w").close()
+            c._diag_file = None
+            c._diag_find()
+            left = sorted(os.listdir(logs))
+            check("...after a restart: the newest kept, older and cut-short "
+                  "ones deleted", left == [c.DIAG_PREFIX + "new.zip"]
+                  and c._diag_info()["name"] == c.DIAG_PREFIX + "new.zip",
+                  left)
+            d = await c._ep_diagnostics(WebRequest("POST",
+                                                   {"action": "delete"}))
+            check("...Delete: the file gone", d["file"] is None
+                  and os.listdir(logs) == [], os.listdir(logs))
+            was_d = shutil.disk_usage
+            shutil.disk_usage = lambda p: types.SimpleNamespace(
+                free=10 << 20)
+            try:
+                await c._ep_diagnostics(WebRequest("POST",
+                                                   {"action": "start"}))
+                low = ""
+            except Exception as e:
+                low = str(e)
+            finally:
+                shutil.disk_usage = was_d
+            check("...refused when the printer is short of disk",
+                  "disk" in low, low)
+        finally:
+            c.diagnostics_ready = was_ready
+            c._logs_dir = was_logs
+            shutil.rmtree(logs, ignore_errors=True)
     finally:
         _diag.collect = _collect
         if _client is None:
@@ -10062,7 +10158,8 @@ async def run_component_tests():
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures, test_codemirror,
               test_data, test_old_moonraker, test_page_current_moonraker,
               test_creality_layers, test_missing_hardware_rows,
-              test_backup_from, test_restore_enables, test_lookup_keeps_saves, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes, test_live_api_key,
+              test_backup_from, test_restore_enables, test_lookup_keeps_saves,
+                 test_diagnostics_ready, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes, test_live_api_key,
               test_header_thumbnail, test_file_metadata,
               test_printer_camera_route, test_camera_error_line,
               test_print_recovery, test_dave_printers,
