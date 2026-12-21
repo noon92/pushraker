@@ -1313,6 +1313,11 @@ def run_routing_tests():
           and len(own["plugins"]["plugins"]) == 1
           and own["plugins"]["harnesses"] == []
           and st._backup_own({"tailscale": "x"}) is None, own)
+    own = st._backup_own({"plugins": {"plugins": [{
+        "id": "ffmpeg", "options": {"all_cores": True, "bad": {"x": 1}}}]}})
+    check("backup: a plugin's own settings kept (plain values only)",
+          own["plugins"]["plugins"][0]["options"] == {"all_cores": True},
+          own)
     bare = {"rows": {"complete": {"to": ["a"], "email": True,
                                   "enabled": True}},
             "custom": [{"name": "c1", "to": ["a"], "topic": "mine"}],

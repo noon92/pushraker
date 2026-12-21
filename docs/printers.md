@@ -22,7 +22,7 @@ and what to know about that printer:
 (on the Zmod or Kiln OS firmware),
 [FLSUN T1 and T1 Pro](printers/flsun-t1.md),
 [Elegoo Neptune 4](printers/elegoo-neptune-4.md),
-[Bambu Lab A1 and A1 mini](printers/bambu-lab.md) and
+[Bambu Lab printers](printers/bambu-lab.md) and
 [other Klipper printers](printers/other-klipper.md).
 
 | | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab A1/A1 mini |
