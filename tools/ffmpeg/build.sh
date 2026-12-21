@@ -90,7 +90,7 @@ cd "$WORK/build"
     --enable-muxer=image2,image2pipe,mjpeg \
     --enable-filter=scale,format,null,buffer,buffersink \
     --enable-swscale >/dev/null
-make -j"$JOBS" ffmpeg >/dev/null
+make -j"$JOBS" "$EXE" >/dev/null
 # (FFmpeg's build names the Windows program ffmpeg.exe)
 if [ "$OS" = darwin ]; then
     cp ffmpeg "$OUT/$EXE" && "$STRIP" "$OUT/$EXE"
