@@ -89,12 +89,10 @@ SEVERITY = {1: "fatal", 2: "serious", 3: "common", 4: "info"}
 CAL_STAGES = {1: 1, 9: 1, 3: 2, 25: 3}
 
 
-# The chamber's temperature, as a Klipper object (a temperature sensor)
+# The chamber temperature the printer reports, as a Klipper object (a
+# temperature sensor). Which models have a real chamber sensor is their
+# harness's to say (its chamber_sensor); the P1S reports a fixed 5
 CHAMBER_OBJECT = "temperature_sensor chamber"
-# Models with two nozzles on one toolhead: nozzle 0 is the right one,
-# nozzle 1 the left (checked on an H2D and an X2D, Dec 2026)
-DUAL_NOZZLE = {"h2d", "h2d_pro", "x2d"}
-NOZZLE_LABELS = ("Right nozzle", "Left nozzle")
 
 
 def _packed(v: Any) -> Tuple[Optional[float], float]:
@@ -145,22 +143,15 @@ def active_nozzle(r: Dict[str, Any]) -> str:
     return "extruder" if n == 0 else f"extruder{n}"
 
 
-# The older models with a real chamber sensor (chamber_temper): the P1S
-# reports one too, a fixed 5
-CHAMBER_TEMPER = {"x1", "x1c", "x1e"}
-
-
-def chamber_temp(r: Dict[str, Any], family: str = ""
-                 ) -> Optional[float]:
-    """The chamber's temperature: device.ctc.info.temp on the newer
-    models, chamber_temper on the X1s; None when it has neither."""
+def chamber_temp(r: Dict[str, Any]) -> Optional[float]:
+    """The chamber temperature the printer reports: device.ctc.info.temp
+    (the newer models), else chamber_temper (the older ones); None when
+    it reports neither."""
     ctc = (r.get("device") or {}).get("ctc") \
         if isinstance(r.get("device"), dict) else None
     if isinstance(ctc, dict) and isinstance(ctc.get("info"), dict) and \
             "temp" in ctc["info"]:
         return _packed(ctc["info"]["temp"])[0]
-    if family not in CHAMBER_TEMPER:
-        return None
     try:
         return float(r["chamber_temper"]) if "chamber_temper" in r \
             else None

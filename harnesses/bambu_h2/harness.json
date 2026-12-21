@@ -1,0 +1,23 @@
+{
+  "id": "bambu_h2",
+  "name": "Bambu Lab H2D / H2S",
+  "version": "1.0.0",
+  "maker": "Bambu Lab",
+  "models": [],
+  "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an H2D's data.",
+  "match": {
+    "objects_any": [
+      "bambu_model h2d",
+      "bambu_model h2d_pro",
+      "bambu_model h2s",
+      "bambu_model h2c"
+    ]
+  },
+  "connector": "bambu",
+  "experimental": [
+    "Bambu Lab H2D",
+    "Bambu Lab H2D Pro",
+    "Bambu Lab H2S",
+    "Bambu Lab H2C"
+  ]
+}
