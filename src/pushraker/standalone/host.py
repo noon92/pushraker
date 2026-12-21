@@ -38,6 +38,7 @@ import secrets
 import shutil
 import socket
 import tempfile
+import threading
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -167,6 +168,10 @@ def hash_password(password: str, salt: Optional[str] = None) -> Dict[str, str]:
                             PBKDF2_ROUNDS).hex()
     return {"salt": salt, "hash": h}
 
+
+
+class _Stopped(Exception):
+    """A download cancelled while its log was being written."""
 
 
 class Request:
@@ -1581,13 +1586,29 @@ class Host:
                     say("pushraker's own log")
                     base = prog["done"]
 
+                    stop = threading.Event()
+
                     def moved(done: int, total: int) -> None:
                         # (from another thread: plain numbers only)
+                        if stop.is_set():
+                            raise _Stopped()
                         prog["stage"] = "anonymizing"
                         prog["done"] = base + int(
                             (99 - base) * done / max(1, total))
-                    await loop.run_in_executor(
+                    writing = loop.run_in_executor(
                         None, lambda: hostlog.write_to(z, moved=moved))
+                    try:
+                        await asyncio.shield(writing)
+                    except asyncio.CancelledError:
+                        # Cancelled: the thread stops at its next piece,
+                        # and the .zip closes only once it has (closing
+                        # under it raised, and the job read as failed)
+                        stop.set()
+                        try:
+                            await writing
+                        except BaseException:
+                            pass
+                        raise
             except BaseException:
                 try:
                     os.remove(part)
@@ -2652,6 +2673,8 @@ class Host:
                     await loop.run_in_executor(lowprio.POOL, reg.remove,
                                                ext_id)
                     lines.append(f"{name}: back to Pushraker's release")
+                    if ext_id == "helixscreen" and reg.installed(ext_id):
+                        await self._screens_follow("update", lines)
                 elif action in ("version", "release"):
                     self._not_printing(ext_id)
                     if action == "version":

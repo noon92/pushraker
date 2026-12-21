@@ -8295,7 +8295,11 @@ window.Restore = {
             // Built for each kind of computer (FFmpeg): another kind's in the backup
             if (!was && x.build && cur && cur.build && x.build !== cur.build) lines.push(`${x.name}: backup is from ${x.build}. This is ${cur.build}. Installing ${cur.build}.`);
             if (x.auto !== null && x.auto !== undefined) await bkPlugPost({ action: 'auto', id: x.id, on: !!x.auto });
-            for (const [key, value] of Object.entries(x.options || {})) await bkPlugPost({ action: 'option', id: x.id, key, value });
+            // (a setting this version doesn't have: said, the rest goes on)
+            for (const [key, value] of Object.entries(x.options || {})) {
+                const bad = said(await bkPlugPost({ action: 'option', id: x.id, key, value }));
+                if (bad) lines.push(`⚠️ ${x.name}: setting ${key} not restored (${bad})`);
+            }
             // Standalone: on the printers it was on, by name
             if (BK_SA && Array.isArray(x.on) && x.kind === 'plugin') {
                 // (only printers whose hardware is seen can have it on)
@@ -8941,6 +8945,8 @@ window.Restore = {
         el('pr-close').disabled = !d;
         el('pr-unsaved').style.display = d ? '' : 'none';
         el('pr-unsaved').textContent = 'Unsaved changes';
+        // (the last save's "Saved and applied" goes once there's more to save)
+        if (d && el('pr-status').textContent.startsWith('Saved')) el('pr-status').textContent = '';
         markChanged(); renderTopicWarning();
     };
     document.addEventListener('input', markDirty);

@@ -3652,6 +3652,14 @@ class PushNotifications:
                     size = os.path.getsize(log) if log else 0
 
                     def moved(done: int) -> None:
+                        # (each piece of the log: Cancel and a print
+                        # starting stop this one too)
+                        if self._diag_cancel:
+                            raise RuntimeError("Cancelled")
+                        if self._on_printer and self._ps_state() in (
+                                "printing", "paused"):
+                            raise bootguard.TooHeavy(
+                                "stopped: a print started")
                         self._diag_percent = 50 + int(
                             49 * min(done, size) / max(1, size))
                     if log:
@@ -6594,6 +6602,8 @@ class PushNotifications:
                         raise RuntimeError(f"{ext_id} is Pushraker's own")
                     await low(reg.remove, ext_id)
                     log.append(f"{ext_id}: back to Pushraker's release")
+                    if ext_id == "helixscreen" and reg.installed(ext_id):
+                        await self.screen_follow("update", log)
                 elif action == "link":
                     # Settings › its web page on this printer, typed or
                     # back to the default
@@ -6904,7 +6914,11 @@ class PushNotifications:
             try:
                 return mod.snapshot(url, secret=parts.password or ""), ""
             except Exception as e:
-                return None, f"the camera didn't answer ({e})"
+                why = str(e)
+                # (FFmpeg's own trouble, not the camera's: as it says)
+                if "FFmpeg" in why:
+                    return None, why
+                return None, f"the camera didn't answer ({why})"
         # Video streams need a decoder or a live connection
         kind = "WebRTC" if scheme.startswith(("webrtc", "ws")) else \
             "HLS" if parts.path.lower().endswith(".m3u8") else ""
@@ -8015,7 +8029,7 @@ class PushNotifications:
                 self._pushraker_error(
                     f"Couldn't send {shown_title!r} to "
                     f"{dest.name or dest.channel}",
-                    result.get("cause") or "failed", dest)
+                    result.get("cause") or "failed", dest, mine=True)
         return bool(ok)
 
     async def _wait_internet(self, what: str, title: str = "") -> bool:
@@ -8245,7 +8259,8 @@ class PushNotifications:
             edited = d is None or (tpl["title"], tpl["contents"]) != d
             logging.warning("[pushraker] %s template: %s", key, e)
             if key != ERROR_ROW:
-                self._pushraker_error(f"The {key} template", str(e))
+                self._pushraker_error(f"The {key} template", str(e),
+                                      mine=True)
             if not edited:
                 return title, body, {}
             if d is None:       # a custom notification: no default
@@ -11585,11 +11600,17 @@ class PushNotifications:
 
     def _pushraker_error(self, what: str, cause: str,
                          dest: Optional["Destination"] = None,
-                         key: Optional[str] = None) -> None:
+                         key: Optional[str] = None,
+                         mine: bool = False) -> None:
         """pushraker errors: `what` failed, `cause` why. Through the
         destinations other than `dest` (the one that failed); the same
         error (`key`: where it comes from) at most once in ERROR_EVERY,
-        shared by every printer here. On the event loop."""
+        shared by every printer here. mine: this printer's own (one of
+        its notifications or templates), so the text starts with its
+        name (the title is Pushraker's, no printer's: an error that's
+        Pushraker's alone names none). On the event loop."""
+        if mine and self.name:
+            what = f"{self.name}: {what}"
         logging.error("[pushraker] pushraker error: %s: %s", what, cause,
                       extra=REPORTED)
         if ERROR_ROW not in self.rows or _NO_ERROR_REPORT.get():

@@ -231,8 +231,49 @@ def run_held_change_tests():
         debuglog.debug = was
 
 
+def run_write_progress_tests():
+    """write_to's moved(done, total): called as the log goes in, and a
+    way to stop (a cancelled download): raising from it ends the write
+    and leaves the .zip closable."""
+    print("the log into a download: progress and stopping")
+    was = hostlog.path
+    with tempfile.TemporaryDirectory() as tmp:
+        hostlog.path = os.path.join(tmp, "pushraker.log")
+        with open(hostlog.path, "w") as f:
+            f.write("a line of the log\n" * 40000)
+        try:
+            seen = []
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                n = hostlog.write_to(z, moved=lambda d, t: seen.append((d, t)))
+            check("progress reported piece by piece, up to the whole",
+                  n == 1 and len(seen) > 2 and seen[-1][0] == seen[-1][1]
+                  and seen[0][0] < seen[-1][0], seen[:2] + seen[-1:])
+
+            class Stop(Exception):
+                pass
+
+            def stop(d, t):
+                raise Stop()
+            buf = io.BytesIO()
+            stopped = False
+            try:
+                with zipfile.ZipFile(buf, "w") as z:
+                    try:
+                        hostlog.write_to(z, moved=stop)
+                    except Stop:
+                        stopped = True
+            except Exception as e:
+                stopped = repr(e)
+            check("stopped from moved(): the write ends, the .zip closes",
+                  stopped is True, stopped)
+        finally:
+            hostlog.path = was
+
+
 if __name__ == "__main__":
     run_hostlog_tests()
     run_held_change_tests()
+    run_write_progress_tests()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

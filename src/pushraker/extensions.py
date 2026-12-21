@@ -692,7 +692,9 @@ class Registry:
                                   program[0]), 0o755)
         self.forget(ext_id)
         self._stale.pop(ext_id, None)
-        lines.append(f"Installed {entry.get('name', ext_id)}")
+        # (with its version: the same line ends an update)
+        lines.append(f"Installed {entry.get('name', ext_id)} "
+                     f"{entry.get('version') or ''}".rstrip())
 
     def _build(self, ext_id: str, entry: Dict[str, Any],
                lines: List[str]) -> Tuple[str, bytes]:
