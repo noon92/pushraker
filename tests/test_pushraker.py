@@ -755,6 +755,11 @@ async def test_diagnostics_ready():
           and "diagnostics ready" in got[0][0]
           and "(48 MB)" in got[0][1] and "Download: http://" in got[0][1]
           and "24 hours" in got[0][1], got)
+    # Pushraker's own: no printer's name in the title (a download can be
+    # Pushraker's alone)
+    check("...titled \"Pushraker diagnostics ready\", no printer's name",
+          got and got[0][0] == "📦 Pushraker diagnostics ready",
+          got and got[0][0])
     log.clear()
     ok = await c.diagnostics_ready(None)
     check("...nothing when there's no file", not ok and not log)
