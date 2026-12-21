@@ -7,26 +7,26 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "bdb13f1c2e5c15ee1467ad428c64ba6396d514b40156aedfab65bf777ba36a16",
-    "client.py": "9ee0aaca2fce449c0acbab78df0ad5d61ee92e6f78cb84ab263270d53761f6eb",
+    "client.py": "23cc539c16edcb088cd5de6515630c1d094b21e6501c2d321b62cd7b81a42bcb",
     "diagnostics.py": "d1e93d5cfe081bf7a2a54538c2f6bee25d03826396bd9364cd9668893bb7aec0",
-    "harness.json": "0e38c2bb817f7e6e5cac324d41c5f4e105c7c233a24af9eedd28c29e2549ff19",
+    "harness.json": "655411b81a0bae839b45e7152d5298ee3197f3eba60bf3d8184fd14667a2a879",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "moonraker.py": "26ae906cf279ab575616d6f4cc256c649c4ee79a65f6fe3a727ace72b87d5ad8",
-    "printer.py": "40b6f5ad6c3ffba383dcfdcdd2bdbc4b57db8303e1d8d0f022f21566530c3b52",
-    "protocol.py": "e7d7f2d397f16c4c8049249be57be7a889835e2ef8c175104f8ed64e1ece0425"
+    "printer.py": "48d9a7338866ca2bce84b7410eda4c555fb0e4205af9a8ae79647d69b4b41d89",
+    "protocol.py": "43a444ef9623c76746be37979c5bf632cbe7c4f7ca2701d0aceb05c1488acca0"
    },
    "id": "bambu",
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 192062,
+   "size": 199164,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.4.1"
+   "version": "1.5.0"
   },
   {
    "connector": "bambu",
@@ -230,17 +230,17 @@
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "1e3251b62e66733bc1c857efeba6b723b0461486ee651c81c80d79b6d0b3de26",
     "diagnostics.py": "a93e16df3c118a7d34111996aa2ff03c8ddbbd70f7930e71fd8872ddffcd3f07",
-    "harness.json": "67c81168f5c1a52dfd975ee4c83724786f1fe3dc5e1282098dae07b45591ff60",
+    "harness.json": "0d8b5f86a49e684301af9475615199b8fac06f5339cefdf0042677de6959de8c",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
     "shim.py": "87cf2ceedbdcc876e99bd54ccd4d80c229a3102526a236efa85ba2c057abf9ef",
-    "tornado_http.py": "30e20ace569c3f4a7af5a397e7b6b241928619235bfdc9017f75cf1ae99db4ae"
+    "tornado_http.py": "73bc6182a93e5a68832f612fb2ac5a15fe15d3bdfafc43e4508ce8a104ddb04b"
    },
    "id": "moonraker",
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 116544,
-   "version": "1.6.7"
+   "size": 116651,
+   "version": "1.6.8"
   },
   {
    "connector": "moonraker",
