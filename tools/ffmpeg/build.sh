@@ -32,8 +32,9 @@ AR="${CROSS}ar"
 CFLAGS="-Os -ffunction-sections -fdata-sections ${EXTRA_CFLAGS:-}"
 
 # Mbed TLS: the static libraries only
-cp -r "$TLS" "$WORK/mbedtls"
-make -C "$WORK/mbedtls" -j"$JOBS" CC="$CC" AR="$AR" \
+# (its generated files as they come: GEN_FILES off, times kept)
+cp -a "$TLS" "$WORK/mbedtls"
+make -C "$WORK/mbedtls" -j"$JOBS" CC="$CC" AR="$AR" GEN_FILES= \
     CFLAGS="$CFLAGS" lib >/dev/null
 mkdir -p "$WORK/prefix/lib" "$WORK/prefix/include"
 cp "$WORK"/mbedtls/library/*.a "$WORK/prefix/lib/"
