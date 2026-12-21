@@ -3237,6 +3237,7 @@ class PushNotifications:
                 raise self.server.error(f"Diagnostics failed: {e}", 500)
             finally:
                 self._diag_running = False
+            self._trim_later()
             return {"name": name, "size": len(data), "data": encoded}
         self._diag_percent = 0
         self._diag_stage = "gathering"
@@ -3288,7 +3289,26 @@ class PushNotifications:
             data = await self.eventloop.run_in_thread(hostlog.add_to, data)
         encoded = await lowprio.run(
             lambda: base64.b64encode(data).decode("ascii"))
+        self._trim_later()
         return {"name": name, "size": len(data), "data": encoded}
+
+    def _trim_later(self) -> None:
+        """On a printer, half a minute after diagnostics were sent: the
+        memory they took back to the system (resources.trim), at the
+        lowest priority, and not while printing. Standalone trims after
+        its own download (host.h_diagnostics)."""
+        if not self._on_printer:
+            return
+
+        def go() -> None:
+            if self._ps_state() in ("printing", "paused"):
+                return
+            from . import resources
+            asyncio.ensure_future(lowprio.run(resources.trim))
+        try:
+            asyncio.get_running_loop().call_later(30, go)
+        except RuntimeError:
+            pass
 
     # Pushraker only, on a printer: this much of Moonraker's log is read
     # for Pushraker's lines

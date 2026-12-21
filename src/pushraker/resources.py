@@ -5,8 +5,11 @@ in between."""
 
 from __future__ import annotations
 
+import gc
 import os
 from typing import Optional
+
+_libc = None
 
 
 def rss() -> Optional[int]:
@@ -20,6 +23,25 @@ def rss() -> Optional[int]:
     except (OSError, ValueError, IndexError):
         pass
     return None
+
+
+def trim() -> None:
+    """Hand memory freed after a big job (diagnostics: logs read and
+    scrubbed, zips built, tens of MB each) back to the system. Python
+    frees it, but glibc keeps the pages: standalone sat at 545 MB after
+    two downloads (21 Dec). Linux with glibc only; nothing elsewhere.
+    Blocking for a moment: call it off the event loop."""
+    global _libc
+    gc.collect()
+    try:
+        if _libc is None:
+            import ctypes
+            import ctypes.util
+            _libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6")
+        _libc.malloc_trim(0)
+    except (OSError, AttributeError):
+        # Not glibc (musl, macOS): no malloc_trim
+        _libc = False if _libc is None else _libc
 
 
 def folder_size(*paths: str) -> int:
