@@ -883,6 +883,36 @@ def run_tests():
     return _failures
 
 
+def test_harnesses_other():
+    """Under the harness list: the official harnesses not here (what's
+    supported out of the box) and stock Klipper; never a connector, never
+    one that's installed."""
+    print("other harnesses")
+    cat = {"moonraker": {"kind": "harness", "id": "moonraker",
+                         "connector": "moonraker", "name": "Moonraker"},
+           "qidi": {"kind": "harness", "id": "qidi", "connector": "moonraker",
+                    "name": "Qidi", "models": ["Plus4", "Q2"],
+                    "experimental": ["Q2"]},
+           "bambu_p1": {"kind": "harness", "id": "bambu_p1",
+                        "connector": "bambu", "name": "Bambu Lab P1",
+                        "models": ["P1S"]},
+           "ffmpeg": {"kind": "plugin", "id": "ffmpeg", "name": "FFmpeg"}}
+    with tempfile.TemporaryDirectory() as tmp:
+        reg = ex.Registry(os.path.join(tmp, "ext"), dev=False, catalog=cat)
+        got = reg.harnesses_other()
+        check("stock Klipper and the harnesses, by name; no connector, no "
+              "plugin", [x["name"] for x in got]
+              == ["Bambu Lab P1", "Qidi", "Stock Klipper"], got)
+        q = got[1]
+        check("...each with its connector and printers, experimental apart",
+              q["connector"] == "Klipper" and q["models"] == ["Plus4"]
+              and q["experimental"] == ["Q2"], q)
+        reg.installed = lambda i: i == "qidi"
+        check("...not one that's installed",
+              [x["id"] for x in reg.harnesses_other()]
+              == ["bambu_p1", "stock-klipper"])
+
+
 def test_builds():
     """A plugin with a program built for each kind of computer (FFmpeg):
     this computer's build downloaded from its release, checked,
@@ -937,6 +967,9 @@ def test_builds():
                                         for x in lines), lines)
         check("installed (one for every printer): not offered again",
               reg.suggestions(["rtsp_camera"], False) == [])
+        row = [x for x in reg.overview([], False) if x["id"] == "ffmpeg"]
+        check("its build named by its version (\"Installed 1.0.0 64-bit "
+              "ARM\")", row and row[0]["build"] == ex.build_name(key), row)
         mod = reg.module("ffmpeg")
         check("the plugin finds its program", mod is not None
               and mod.program() == exe)
@@ -971,5 +1004,6 @@ def test_builds():
 if __name__ == "__main__":
     run_tests()
     test_builds()
+    test_harnesses_other()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

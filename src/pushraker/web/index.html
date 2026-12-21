@@ -159,6 +159,8 @@
     .px-gear-btns { display: flex; gap: 6px; }
     .px-gear-btns .btn { padding: 5px 10px; font-size: 13px; }
     .px-hx-models { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+    /* Under the harness list: the printers supported out of the box */
+    details.px-more { margin-top: 10px; } details.px-more > summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 6px 0; }
     .px-gear-list small { color: var(--muted); }
     .px-st { font-size: 12px; line-height: 1.25; color: var(--muted); text-align: right; white-space: pre-line; }
     /* Many printers: the list scrolls, the box stays within the screen */
@@ -1349,6 +1351,7 @@
         <div class="nt-hook-msg" id="px-msg"></div>
         <div class="nt-section px-sub">Harnesses</div>
         <div id="hx-list"></div>
+        <details class="px-more" id="hx-more"><summary></summary><div id="hx-other"></div></details>
     </div>
     </div>
 </div>
@@ -3030,12 +3033,12 @@ window.Restore = {
             if (x.type) tag(x.type === 'software' ? 'Software' : 'Hardware');
             if (x.third_party) tag('Third party');
             if (x.error) tag('Failed', 'err');
-            else if (x.installed) tag('Installed' + (x.version ? ' ' + x.version : ''), 'on');
+            else if (x.installed) tag('Installed' + (x.version ? ' ' + x.version : '') + (x.build ? ' ' + x.build : ''), 'on');
             if (x.custom) tag('Custom', 'custom');
             // A newer version of the plugin (Check for updates); one held
             // on an older version isn't offered it
             const up = x.installed ? (d.updates || []).find(u => u.id === x.id) : null;
-            if (up) tag(up.held ? `Held · ${up.latest} available` : up.ok ? 'Update available: v' + up.latest + (x.size_text ? ', ' + x.size_text : '') : `${up.latest} needs Pushraker ${up.requires}`, 'up');
+            if (up) tag(up.held ? `Held · ${up.latest} available` : up.ok ? 'Update available: v' + up.latest + (x.build ? ' ' + x.build : '') + (x.size_text ? ', ' + x.size_text : '') : `${up.latest} needs Pushraker ${up.requires}`, 'up');
             else if (x.held && !x.custom) tag('Held');
             // Its update or another version, waiting for Save & Apply: the
             // row stays as it is (Settings and its dot too)
@@ -3052,7 +3055,7 @@ window.Restore = {
             const here = !x.installed && x.needed;
             const small = document.createElement('small');
             // Not installed: the version Add would install
-            small.textContent = [x.description, !x.installed && !x.third_party && x.version ? 'v' + x.version + (x.size_text ? ', ' + x.size_text : '') : '', x.error].filter(Boolean).join(' · ');
+            small.textContent = [x.description, !x.installed && !x.third_party && x.version ? 'v' + x.version + (x.build ? ' ' + x.build : '') + (x.size_text ? ', ' + x.size_text : '') : '', x.error].filter(Boolean).join(' · ');
             const url = x.url || (x.third_party && x.source) || '';
             if (url) {
                 const a = document.createElement('a');
@@ -3202,11 +3205,35 @@ window.Restore = {
             row.append(pair);
             hx.append(row);
         }
+        hxOther(el('hx-more'), d.harness_other);
         // Beside the heading: when updates were last looked for
         const n = (d.updates || []).length, when = d.checked ? new Date(d.checked * 1000) : null;
         const today = when && when.toDateString() === new Date().toDateString();
         el('px-checked').textContent = !when ? 'Not checked yet'
             : `Checked ${today ? 'today' : when.toLocaleDateString()} ${when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${n ? n + (n === 1 ? ' update' : ' updates') + ' available' : 'no updates'}`;
+    }
+    // Under the harness list, folded: the other harnesses (and stock
+    // Klipper), so it's clear which printers work out of the box. Shown
+    // only: a harness comes with its printer.
+    function hxOther(box, others) {
+        others = others || [];
+        box.hidden = !others.length;
+        box.querySelector('summary').textContent = `Other harnesses (${others.length})`;
+        const list = box.querySelector('div');
+        list.textContent = '';
+        for (const h of others) {
+            const row = document.createElement('div');
+            row.className = 'px-row';
+            const info = document.createElement('div');
+            const name = document.createElement('b');
+            name.textContent = h.name;
+            info.append(name);
+            if (h.connector) { const t = document.createElement('span'); t.className = 'px-tags'; t.innerHTML = '<span class="px-tag"></span>'; t.firstChild.textContent = h.connector; info.append(t); }
+            const models = (h.models || []).concat((h.experimental || []).map(m => m + ' [experimental]'));
+            if (models.length) { const m = document.createElement('span'); m.className = 'px-hx-models'; m.textContent = models.join(' · '); info.append(m); }
+            row.append(info);
+            list.append(row);
+        }
     }
     // An installed plugin's Settings, on the printer: this printer's line
     // (HelixScreen: its screen, installed, updated or uninstalled when you

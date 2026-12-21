@@ -7,6 +7,8 @@
 <style>
     .hm-pending { border-style: dashed !important; }
     .px-row > div:first-child { flex: 1; min-width: 0; }
+    /* Under the harness list: the printers supported out of the box */
+    details.px-more { margin-top: 10px; } details.px-more > summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 6px 0; }
     .px-row > .hm-row { flex-wrap: nowrap; }
     .hm-ipline { display: flex; gap: 8px; }
     .hm-ipline .nt-input { flex: 1 1 auto; min-width: 0; }
@@ -237,6 +239,7 @@
         </div>
         <div class="nt-section px-sub">Harnesses</div>
         <div id="hm-hx-list"></div>
+        <details class="px-more" id="hm-hx-more"><summary></summary><div id="hm-hx-other"></div></details>
     </div>
 <!--/panels-->
 
@@ -1388,7 +1391,7 @@ el('hm-scan').onclick = async () => {
 // ---- plugins ------------------------------------------------------------
 // When the newest plugin list was read, and whether Pushraker checks by
 // itself (Pushraker › General)
-let pxChecked = 0, pxAutoGlobal = true, hxList = [];
+let pxChecked = 0, pxAutoGlobal = true, hxList = [], hxOtherList = [];
 // Harnesses: every one there is, here or not. A harness comes with its
 // printer and goes with it; from here it's only updated.
 function renderHarnesses() {
@@ -1441,10 +1444,23 @@ function renderHarnesses() {
         row.append(pair);
         list.append(row);
     }
+    hxOther(el('hm-hx-more'), hxOtherList);
+}
+// Under the harness list, folded: the other harnesses (and stock
+// Klipper), so it's clear which printers work out of the box. Shown only:
+// a harness comes with its printer.
+function hxOther(box, others) {
+    box.hidden = !others.length;
+    box.querySelector('summary').textContent = `Other harnesses (${others.length})`;
+    box.querySelector('div').innerHTML = others.map(h => {
+        const models = (h.models || []).concat((h.experimental || []).map(m => m + ' [experimental]'));
+        return `<div class="px-row"><div><b>${esc(h.name)}</b>${h.connector ? `<span class="px-tags"><span class="px-tag">${esc(h.connector)}</span></span>` : ''}${models.length ? `<span class="px-hx-models">${esc(models.join(' · '))}</span>` : ''}</div></div>`;
+    }).join('');
 }
 function pxTake(d) {
     plugins = d.plugins;
     hxList = d.harness_list || [];
+    hxOtherList = d.harness_other || [];
     pxChecked = d.checked || 0;
     pxAutoGlobal = d.auto_global !== false;
     renderPlugins();
@@ -1487,9 +1503,9 @@ function renderPlugins() {
         row.className = 'px-row' + (w ? ' hm-pending' : '') + (w && w.action === 'remove' ? ' hm-gone' : '');
         const tags = (x.type ? `<span class="px-tag">${x.type === 'software' ? 'Software' : 'Hardware'}</span>` : '') +
             (x.third_party ? '<span class="px-tag">Third party</span>' : '') +
-            (x.error ? '<span class="px-tag err">Failed</span>' : x.installed ? `<span class="px-tag on">Installed${x.version ? ' ' + esc(x.version) : ''}</span>` : '') +
+            (x.error ? '<span class="px-tag err">Failed</span>' : x.installed ? `<span class="px-tag on">Installed${x.version ? ' ' + esc(x.version) : ''}${x.build ? ' ' + esc(x.build) : ''}</span>` : '') +
             (x.custom ? '<span class="px-tag custom">Custom</span>' : '') +
-            (x.installed && x.update ? `<span class="px-tag up">${x.update.held ? 'Held · ' + esc(x.update.latest) + ' available' : x.update.ok ? 'Update available: v' + esc(x.update.latest) + (x.size_text ? ', ' + esc(x.size_text) : '') : esc(x.update.latest) + ' needs Pushraker ' + esc(x.update.requires)}</span>` : x.held ? '<span class="px-tag">Held</span>' : '') +
+            (x.installed && x.update ? `<span class="px-tag up">${x.update.held ? 'Held · ' + esc(x.update.latest) + ' available' : x.update.ok ? 'Update available: v' + esc(x.update.latest) + (x.build ? ' ' + esc(x.build) : '') + (x.size_text ? ', ' + esc(x.size_text) : '') : esc(x.update.latest) + ' needs Pushraker ' + esc(x.update.requires)}</span>` : x.held ? '<span class="px-tag">Held</span>' : '') +
             (w && w.action !== 'remove' ? '<span class="px-tag">Installed when you save</span>' : '') +
             (pxPending.find(a => a.id === x.id && ['version', 'release', 'revert'].includes(a.action)) ? '<span class="px-tag">Version changed when you save</span>' : '') +
             (wUp ? '<span class="px-tag">Updated when you save</span>' : '') +
@@ -1501,7 +1517,7 @@ function renderPlugins() {
         const notHere = !x.installed && !x.third_party && !x.repo && x.matchable && !x.in_use.length;
         const here = !x.installed && !x.repo && x.in_use.length > 0;
         // Not installed: the version Add would install
-        const sub = [x.description, x.in_use.length ? 'For ' + x.in_use.join(', ') : '', !x.installed && !x.repo && x.version ? 'v' + x.version + (x.size_text ? ', ' + x.size_text : '') : '', x.error || ''].filter(Boolean).map(esc).join(' · ');
+        const sub = [x.description, x.in_use.length ? 'For ' + x.in_use.join(', ') : '', !x.installed && !x.repo && x.version ? 'v' + x.version + (x.build ? ' ' + x.build : '') + (x.size_text ? ', ' + x.size_text : '') : '', x.error || ''].filter(Boolean).map(esc).join(' · ');
         const link = x.url && !x.repo ? `${sub ? ' · ' : ''}<a href="${esc(x.url)}" target="_blank" rel="noopener">Project page</a>` : '';
         const guide = x.docs && !x.repo ? `${sub || link ? ' · ' : ''}<a href="${esc(x.docs)}" target="_blank" rel="noopener">Guide</a>` : '';
         const note = x.installed && x.note ? `<span class="px-note">${esc(x.note)}</span>` : '';

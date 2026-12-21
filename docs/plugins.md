@@ -36,7 +36,9 @@ Plugins add support for hardware (MMUs, dryers) or software
 - Plugins and harnesses can't be installed, updated or removed while a
   printer that uses them is printing.
 - The size of each download is shown beside the version offered:
-  "v1.2.5, 6.6 MB".
+  "v1.2.5, 6.6 MB". A plugin built for each kind of computer (FFmpeg)
+  names its build too: "v1.0.0 64-bit ARM, 1.5 MB", "Installed 1.0.0
+  32-bit ARM v7".
 
 ## Updates
 
@@ -80,6 +82,11 @@ printer that uses it and removed with its last printer; from here it can
 only be updated, or set to another version, the same way as a plugin. Connectors (the
 part that talks to Klipper or to a Bambu Lab printer) change only with
 Pushraker itself.
+
+**Other harnesses**, folded under the list: every other harness and the
+printers it's for, and Stock Klipper (any printer with Klipper and
+Moonraker, no harness needed): what's supported out of the box. Shown
+only; a harness comes with its printer.
 - A printer with hardware a plugin is for, without the plugin: a banner
   at the top of the settings page says so, with a link to Plugins.
 

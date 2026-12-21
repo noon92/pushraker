@@ -2629,6 +2629,7 @@ class Host:
         return web.json_response({"plugins": self.plugins(
             await self.screens()), "done": done,
                                   "harness_list": self.harness_list(),
+                                  "harness_other": extensions.REGISTRY.harnesses_other(),
                                   # A third-party one with an official
                                   # one's id: the page asks first
                                   "replaces": replaces,
