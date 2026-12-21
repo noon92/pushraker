@@ -2189,6 +2189,9 @@ async def test_diagnostics():
             check("a second request while it runs follows the same one "
                   "(not \"already being gathered\")",
                   (await r2.json()).get("job") == jid)
+            seen = await (await client.get("/api/diagnostics/info")).json()
+            check("...and any tab can find the one running (to watch or "
+                  "cancel it)", seen.get("job") == jid, seen)
             r3 = await client.post("/api/diagnostics", json={"printer": "x"})
             check("...one for something else meanwhile: refused, saying so",
                   r3.status == 409 and "already" in
@@ -2234,6 +2237,8 @@ async def test_diagnostics():
                   set(j["result"]) == {"name", "size", "path", "url",
                                        "until"}, j["result"])
             info = await (await client.get("/api/diagnostics/info")).json()
+            check("...none named as running once it's done",
+                  info.get("job") == "", info.get("job"))
             check("diagnostics on disk: kept, its info for the page",
                   info["file"] and info["file"]["name"] == j["result"]["name"]
                   and os.path.isfile(os.path.join(

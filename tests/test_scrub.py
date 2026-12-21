@@ -97,6 +97,12 @@ def run_scrub_tests():
     gone("secret in a URL query", "GET /hook?key=AbC123xyz&x=1", "AbC123xyz")
     gone("credentials in a URL", "rtsp://admin:pa55@cam.local/stream",
          "admin:pa55")
+    gone("a Discord webhook with its API version",
+         "https://discord.com/api/v10/webhooks/123456789012345678/"
+         "AbC-dEf_GhIjKlMnOpQrStUvWxYz0123456789", "AbC-dEf_GhIjK")
+    gone("names in camelCase", '{"accessToken": "zzTopSecretValue99", '
+         '"clientSecret": "qqAnotherSecret77"}', "zzTopSecretValue99",
+         "qqAnotherSecret77")
     gone("...a password holding @ or /", "rtsp://admin:P@5s/w0rd@cam/live",
          "5s", "w0rd")
     gone("Authorization header", "Authorization: Bearer abc.def.ghi1234567",

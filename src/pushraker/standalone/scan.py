@@ -547,7 +547,15 @@ async def scan(session: aiohttp.ClientSession, network: str,
         elif ip not in by_ip and entry["serial"]:
             found.append(entry)
             say(f"Found {entry['model']} (announced) at {ip}")
-    found.sort(key=lambda r: ipaddress.ip_address(r["address"]))
+    def order(r: Dict[str, Any]) -> Tuple[int, int]:
+        # (an IPv6 address among IPv4 ones can't be compared: by kind,
+        # then address; one that isn't an address at all, last)
+        try:
+            ip = ipaddress.ip_address(r["address"])
+            return (ip.version, int(ip))
+        except ValueError:
+            return (9, 0)
+    found.sort(key=order)
     say(f"Done: {len(found)} found")
     return found
 

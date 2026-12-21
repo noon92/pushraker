@@ -572,16 +572,21 @@ class Registry:
         p = self._declined_path()
         if not p:
             return
-        now = set(self.declined())
-        if (ext_id in now) == on:
-            return
-        now = now | {ext_id} if on else now - {ext_id}
-        try:
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            with open(p, "w") as f:
-                json.dump(sorted(now), f)
-        except OSError as e:
-            log.warning("[pushraker] %s: %s", p, e)
+        # (read, changed and written as one, the new file put in place
+        # whole: two at once, or the power going, never emptied it)
+        with self._lock:
+            now = set(self.declined())
+            if (ext_id in now) == on:
+                return
+            now = now | {ext_id} if on else now - {ext_id}
+            try:
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                tmp = p + ".tmp"
+                with open(tmp, "w") as f:
+                    json.dump(sorted(now), f)
+                os.replace(tmp, p)
+            except OSError as e:
+                log.warning("[pushraker] %s: %s", p, e)
 
     def banner(self, current: Sequence[str], close: bool = False
                ) -> List[str]:
@@ -723,7 +728,10 @@ class Registry:
                                "checksum doesn't match")
         data = gzip.decompress(body)
         lines.append(f"{name}: the {build_name(key)} build")
-        return "bin/" + str(b.get("program") or ext_id), data
+        # (a plain file name: never a path out of the plugin's folder)
+        program = os.path.basename(str(b.get("program") or ext_id).replace(
+            "\\", "/")) or ext_id
+        return "bin/" + program, data
 
     def install_files(self, ext_id: str, source_dir: str) -> None:
         """An official extension from a folder at hand (a firmware image
@@ -1356,7 +1364,12 @@ class Registry:
     def forget(self, ext_id: str) -> None:
         self._modules.pop(ext_id, None)
         self._failed.pop(ext_id, None)
-        sys.modules.pop(_module_name(ext_id), None)
+        # (its own modules with it: a plugin of several files otherwise
+        # ran its new __init__ with the old ones until a restart)
+        name = _module_name(ext_id)
+        for k in [k for k in sys.modules
+                  if k == name or k.startswith(name + ".")]:
+            sys.modules.pop(k, None)
 
     def module(self, ext_id: str) -> Optional[ModuleType]:
         """An installed extension's module (imported once), or None."""

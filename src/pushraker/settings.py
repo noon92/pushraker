@@ -1416,7 +1416,8 @@ class Store:
             secrets[HOOKS_KEY] = json.dumps(s["hooks"])
         text = _secrets_text(secrets)
         try:
-            with open(self.secrets_path, encoding="utf-8") as f:
+            with open(self.secrets_path, encoding="utf-8",
+                      errors="replace") as f:
                 old_secrets = f.read()
         except FileNotFoundError:
             old_secrets = ""
@@ -1478,10 +1479,12 @@ def clean_hooks(raw: Any) -> List[Dict[str, str]]:
 def _read_ini_or_json_section(path: str, section: str) -> Dict[str, str]:
     """A section of an INI file, or a key of a JSON object (Moonraker's
     secrets file can be either)."""
+    # (a byte that isn't UTF-8, in a comment added by hand, say: read
+    # around it; refusing the file emptied every secret)
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
-    except (OSError, UnicodeDecodeError):
+    except OSError:
         return {}
     try:
         data = json.loads(text)
@@ -3522,6 +3525,18 @@ def backup_file_name(printers: List[Dict[str, Any]], day: str) -> str:
 
 
 def backup_read(data: Any) -> Dict[str, Any]:
+    """_backup_read, a file that isn't shaped like a backup said as that
+    (a number where a list belongs was a TypeError, unexplained)."""
+    try:
+        return _backup_read(data)
+    except ConfigError:
+        raise
+    except (TypeError, ValueError, OverflowError, AttributeError,
+            KeyError, IndexError):
+        raise ConfigError("The backup is damaged") from None
+
+
+def _backup_read(data: Any) -> Dict[str, Any]:
     """Any backup file as format 2: its printers (name, model, parts,
     settings) and destinations (None: not in it). A format 1 file is one
     printer with every part, its destinations alongside."""

@@ -2954,7 +2954,10 @@ window.Restore = {
         let m;
         // Not a Klipper printer (Bambu Lab): no macros to add
         if (state && state.meta && state.meta.klipper === false) { el('mx-wrap').style.display = 'none'; return; }
-        try { m = await mxCall(); } catch (e) {
+        // (a slow answer for a printer since left: not shown on this one)
+        const asked = window.PUSHRAKER_PRINTER;
+        try { m = await mxCall(); if (asked !== window.PUSHRAKER_PRINTER) return; } catch (e) {
+            if (asked !== window.PUSHRAKER_PRINTER) return;
             // Not answering (or another error): said as it is, no button
             el('mx-wrap').style.display = (pfView && pfView.needed) ? 'none' : '';
             el('mx-btn').style.display = 'none';
@@ -6862,6 +6865,10 @@ window.Restore = {
             was: savedUni, rows: uniPayload().rows, channels: Object.assign({}, state.system_channels || {}),
             tpl: Object.fromEntries(UNIVERSAL_ROWS.filter(k => tplEdits[k]).map(k => [k, tplEdits[k]]))
         } : null;
+        // Pushraker's own notifications as they are on the page now (no
+        // printer's: a kept page doesn't hold them, and opening one
+        // without them emptied them all, and the next save wiped them)
+        const uniAll = SA ? uniPayload() : null;
         // This printer's page as it is, to come back to
         storeDest();
         ctxs[from] = {
@@ -6884,10 +6891,21 @@ window.Restore = {
         saPlace(id);
         hooks = null;
         for (const k of Object.keys(imgCache)) delete imgCache[k];
+        // (the editor's values are this printer's: not the last one's)
+        for (const k of Object.keys(catalogues)) delete catalogues[k];
         if (kept) {
             delete ctxs[id];
-            render(Object.assign({}, kept.server, kept.page, { meta: kept.server.meta, destinations: live }));
+            const page = Object.assign({}, kept.page);
+            if (uniAll) {
+                page.rows = Object.assign({}, uniAll.rows, kept.page.rows);
+                page.templates = Object.assign({}, uniAll.templates, kept.page.templates);
+                page.system_channels = uniAll.channels;
+            }
+            render(Object.assign({}, kept.server, page, { meta: kept.server.meta, destinations: live }));
             saved = kept.saved; savedTpl = kept.savedTpl; savedCustoms = kept.savedCustoms; savedState = kept.server;
+            // (Add to all / Remove from all, pressed on a destination's tab
+            // meanwhile, changed the kept page's copies: theirs too)
+            (kept.page.custom || []).forEach((c, i) => { if (kept.customs[i] && c && c.to) kept.customs[i].to = c.to; });
             customs = kept.customs; renderCustomRows();
             queued = kept.queued;
             fieldSnap = new Map(kept.snap.map(([p, v]) => [nodeAt(p), v]).filter(x => x[0]));
@@ -7751,13 +7769,25 @@ window.Restore = {
             }
         } catch (e) { diagEnd('⚠️ ' + e.message); }
     };
-    // This page opened: the file there is, and a download still running
-    (async () => {
+    // This page opened, or About opened again: the file there is, and a
+    // download still running, whichever tab or device started it (so it
+    // can be watched and cancelled from here)
+    const diagResume = async () => {
+        if (diagLive) return;
         diagRefresh();
-        if (!SA) {
-            try { const r = await api('/server/pushraker/diagnostics', 'POST', { action: 'progress' }); if (r.running) diagFollow(''); } catch (e) { /* an older Pushraker */ }
-        }
-    })();
+        try {
+            if (SA) {
+                const r = await fetch('/api/diagnostics/info', { credentials: 'same-origin' });
+                const job = r.ok ? (await r.json()).job : '';
+                if (job && !diagLive) { diagShow(0); diagFollow(job); }
+            } else {
+                const r = await api('/server/pushraker/diagnostics', 'POST', { action: 'progress' });
+                if (r.running && !diagLive) diagFollow('');
+            }
+        } catch (e) { /* an older Pushraker */ }
+    };
+    diagResume();
+    document.querySelectorAll('[data-tab="about"]').forEach(t => t.addEventListener('click', diagResume));
 
     // After Restore or Reset: what happened to each printer; OK reloads
     // the page (this printer's settings may have changed under it)
@@ -8558,7 +8588,9 @@ window.Restore = {
         nxIn = null;
         // Another printer: open its page, then import there
         if (t.pid !== bkMe()) await switchPrinter(t.pid);
-        const keep = saved, was = savedState;
+        // (that printer's page didn't open: never onto the one still open)
+        if (t.pid !== bkMe()) return;
+        const keep = saved, was = savedState, wasUni = savedUni, wasTpl = savedTpl, wasCustoms = savedCustoms;
         let p;
         try {
             p = await api('/server/pushraker/backup', 'POST', { how: 'notification_import', file: data });
@@ -8601,7 +8633,9 @@ window.Restore = {
             if (typed.email_password) el('nt-email-password').value = typed.email_password;
             if (typed.webhook_url) el('nt-wh-url').value = typed.webhook_url;
         }
-        saved = keep; savedState = was;
+        // (what was saved is still what was saved: unsaved changes here,
+        // Pushraker's own notifications' too, stay unsaved)
+        saved = keep; savedState = was; savedUni = wasUni; savedTpl = wasTpl; savedCustoms = wasCustoms;
         markDirty();
         bkSay('✓ Imported on this page: check the notification, then Save & Apply');
     };

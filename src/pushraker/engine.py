@@ -38,7 +38,26 @@ MAX_RANGE = 1000            # range() in a template (Jinja's own: 100000)
 MAX_POWER = 100             # the largest exponent ** takes
 # A template can come from a G-code file someone shared: nothing it does may
 # hold up Moonraker or use up the printer's memory
-RENDER_SECONDS = 1.5        # then the render stops itself
+# Seconds of the processor's time, not of the clock: a loop that runs too
+# long uses the processor, while a template that merely waits its turn on
+# a slow or busy computer (a Raspberry Pi Zero anonymizing a download)
+# uses none, and isn't stopped for it. The longest stock template takes
+# about 6 ms on a desktop, a few hundred on a Pi Zero
+RENDER_SECONDS = 3.         # then the render stops itself
+
+
+def _cpu_now() -> float:
+    """This thread's processor time (the clock where a system has no
+    such count)."""
+    try:
+        return time.thread_time()
+    except (AttributeError, OSError):
+        return time.monotonic()
+
+
+def _too_long() -> str:
+    return (f"needed more than {RENDER_SECONDS:g} seconds of work (a loop "
+            "that runs too long?)")
 MAX_SIZE = 100000           # a string or list built: characters / items
 MAX_ARG = 100000            # a number passed to a filter or method
 MAX_BITS = 4096             # an integer computed (about 1200 digits)
@@ -294,17 +313,47 @@ def _finalize(value: Any) -> Any:
     for 220.0, lists with commas); n/a for nothing."""
     if isinstance(value, (str, jinja2.Undefined, View)):
         return value
-    return tp.fmt_value(value, "")
+    # (a list of lists is written out whole: refused before, not after)
+    return tp.fmt_value(_sized(value), "")
 
 
 def _limit(text: str) -> jinja2.exceptions.SecurityError:
     return jinja2.exceptions.SecurityError(text)
 
 
+def _deep(value: Any, left: int) -> int:
+    """What's left of a budget of `left` characters and items after
+    `value`, lists inside lists counted too (the same list a thousand
+    times over is a thousand lists once it's written out); under 0: too
+    big. Stops counting there, so it never costs more than the limit."""
+    if isinstance(value, str):
+        return left - len(value)
+    if isinstance(value, (list, tuple, set, frozenset)):
+        left -= len(value)
+        for v in value:
+            if left < 0:
+                break
+            if isinstance(v, (str, list, tuple, dict, set, frozenset)):
+                left = _deep(v, left)
+        return left
+    if isinstance(value, dict):
+        left -= len(value)
+        for k, v in value.items():
+            if left < 0:
+                break
+            if isinstance(k, str):
+                left -= len(k)
+            if isinstance(v, (str, list, tuple, dict, set, frozenset)):
+                left = _deep(v, left)
+        return left
+    return left
+
+
 def _sized(value: Any) -> Any:
-    """A string, list or dict no longer than MAX_SIZE."""
+    """A string, list or dict no bigger than MAX_SIZE, what's inside it
+    counted."""
     if isinstance(value, (str, list, tuple, dict, set)) and \
-            len(value) > MAX_SIZE:
+            _deep(value, MAX_SIZE) < 0:
         raise _limit(f"a text or list is limited to {MAX_SIZE} "
                      "characters or items")
     if isinstance(value, int) and not isinstance(value, bool) and \
@@ -368,21 +417,26 @@ def _call_ok(obj: Any, args: List[Any], kwargs: List[Any]) -> None:
 # A width or precision in "%9999d" or "{:9999}"
 # ("{" up to its first ":" only: read to any later ":", a text of "{"
 # and thousands of colons took seconds, in one search nothing can stop)
-RX_WIDTH = re.compile(r"(?:%[-+ #0]*|\{[^{}:]*:[^{}]*?)(\d+)(?:\.(\d+))?|"
-                      r"%[-+ #0]*\.(\d+)")
+RX_WIDTH = re.compile(r"(?:%(?:\([^)]*\))?[-+ #0]*|\{[^{}:]*:[^{}]*?)(\d+)"
+                      r"(?:\.(\d+))?|%(?:\([^)]*\))?[-+ #0]*\.(\d+)")
 # "%*d": the width comes from a value, as large as the template likes
-RX_STAR = re.compile(r"%[-+ #0]*(?:\*|\d*\.\*)")
+RX_STAR = re.compile(r"%(?:\([^)]*\))?[-+ #0]*(?:\*|\d*\.\*)")
 
 
 def _format_ok(text: Any) -> None:
     if not isinstance(text, str):
         return
-    if RX_STAR.search(text):
-        raise _limit("a width in a format is given as a number, not *")
+    if RX_STAR.search(text) or RX_NESTED.search(text):
+        raise _limit("a width in a format is given as a number, not * "
+                     "or {}")
     for m in RX_WIDTH.finditer(text):
         for g in m.groups():
             if g and int(g) > MAX_WIDTH:
                 raise _limit(f"a width in a format is limited to {MAX_WIDTH}")
+
+
+# "{:>{}}": the same, in the other kind of format
+RX_NESTED = re.compile(r"\{[^{}:]*:[^{}]*\{")
 
 
 class _CodeGenerator(jinja2.compiler.CodeGenerator):
@@ -405,10 +459,8 @@ def _tick() -> None:
     a long list runs for seconds without reaching the template's next
     line, where the tracer looks)."""
     deadline = getattr(_RUN, "deadline", None)
-    if deadline is not None and time.monotonic() > deadline:
-        raise TemplateTimeout(
-            f"took longer than {RENDER_SECONDS:g} seconds (a loop "
-            "that runs too long?)")
+    if deadline is not None and _cpu_now() > deadline:
+        raise TemplateTimeout(_too_long())
 
 
 class _Namespace(Namespace):
@@ -470,9 +522,13 @@ class _Sandbox(SandboxedEnvironment):
             if isinstance(a, int) and isinstance(b, int) and \
                     a.bit_length() + b.bit_length() > MAX_BITS:
                 raise _limit("a number is limited to about 1200 digits")
-            return super().call_binop(context, operator, left, right)
+            # (a list of lists times a number: what's inside counts)
+            return _sized(super().call_binop(context, operator, left,
+                                             right))
         if operator == "%" and isinstance(a, str):
             _format_ok(a)
+            return _sized(super().call_binop(context, operator, left,
+                                             right))
         return super().call_binop(context, operator, left, right)
 
     def call(__self, __context: Any, __obj: Any, *args: Any,
@@ -617,14 +673,17 @@ class TemplateTimeout(TemplateError):
     """A template that ran past its time."""
 
 
+class TemplateBusy(TemplateError):
+    """A render that didn't get its turn in time: the computer's doing,
+    not the template's (so nothing is held against the template)."""
+
+
 def _deadline_tracer(deadline: float) -> Callable[..., Any]:
     """A trace function stopping the template's own code (its lines, not
     the Python it calls) once the deadline passes."""
     def line(frame: Any, event: str, _arg: Any) -> Any:
-        if event == "line" and time.monotonic() > deadline:
-            raise TemplateTimeout(
-                f"took longer than {RENDER_SECONDS:g} seconds (a loop "
-                "that runs too long?)")
+        if event == "line" and _cpu_now() > deadline:
+            raise TemplateTimeout(_too_long())
         return line
 
     def call(frame: Any, event: str, _arg: Any) -> Any:
@@ -653,7 +712,7 @@ def render_vars(text: str, context: Dict[str, Any],
     ctx = tpl.new_context({k: _own(v) for k, v in context.items()})
     before = sys.gettrace()
     was = getattr(_RUN, "deadline", None)
-    _RUN.deadline = time.monotonic() + seconds
+    _RUN.deadline = _cpu_now() + seconds
     sys.settrace(_deadline_tracer(_RUN.deadline))
     try:
         out: List[str] = []
