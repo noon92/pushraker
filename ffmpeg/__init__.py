@@ -9,9 +9,10 @@ try:
 except OSError:
     pass
 VARIANTS = [("default", []), ("threads1", ["-threads", "1"]),
-            ("threads1+nokey", ["-threads", "1", "-skip_frame", "nokey"]),
-            ("threads1+nokey+probe", ["-threads", "1", "-skip_frame", "nokey",
-                                      "-probesize", "32768", "-analyzeduration", "0"])]
+            ("threads1+keyframes", ["-threads", "1", "-skip_frame", "nokey"])]
+OUT_EXTRA = {"threads1+keyframes+noconv": ["-threads", "1", "-strict",
+                                            "unofficial", "-pix_fmt",
+                                            "yuv420p"]}
 
 def program():
     return PROGRAM if os.access(PROGRAM, os.X_OK) else None
@@ -24,14 +25,14 @@ def _avail():
     except OSError:
         return -1
 
-def _one(url, extra, timeout):
+def _one(url, extra, timeout, out_extra=()):
     """One run: (jpeg, stderr tail, seconds, peak MB of that FFmpeg alone)."""
     import tempfile, threading
     t = time.time()
     with tempfile.TemporaryFile() as o, tempfile.TemporaryFile() as e:
         p = subprocess.Popen([PROGRAM, "-hide_banner", "-loglevel", "error",
                               "-rtsp_transport", "tcp"] + extra +
-                             ["-i", url, "-frames:v", "1", "-f", "image2",
+                             ["-i", url, "-frames:v", "1"] + list(out_extra) + ["-f", "image2",
                               "-c:v", "mjpeg", "-"], stdout=o, stderr=e)
         timer = threading.Timer(timeout, p.kill)
         timer.start()
@@ -47,8 +48,11 @@ def snapshot(url, timeout=20., secret=""):
     best = None
     log.warning("[pushraker] FFMPEGTEST cpus=%s available=%s MB",
                 os.cpu_count(), _avail())
-    for name, extra in VARIANTS:
-        out, err, dt, peak = _one(url, extra, timeout)
+    runs = [(n, e, ()) for n, e in VARIANTS] + [
+        ("threads1+keyframes+noconv", ["-threads", "1", "-skip_frame",
+                                       "nokey"], OUT_EXTRA["threads1+keyframes+noconv"])]
+    for name, extra, oe in runs:
+        out, err, dt, peak = _one(url, extra, timeout, oe)
         log.warning("[pushraker] FFMPEGTEST %s: peak %d MB, %.1f s, %d bytes %s",
                     name, peak, dt, len(out), err.decode("utf-8", "replace").replace(chr(10), " "))
         if best is None and out[:2] == b"\xff\xd8":
