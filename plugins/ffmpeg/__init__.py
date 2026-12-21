@@ -87,11 +87,22 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
                 capture_output=True, timeout=left)
         finally:
             _ONE.release()
+    except OSError:
+        # (not a program this computer can start at all)
+        raise RuntimeError("the FFmpeg plugin's program doesn't run on "
+                           "this computer: install the plugin again, and "
+                           "report it if that doesn't help")
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"the camera sent no picture in {timeout:.0f} s")
     jpg = done.stdout
     if done.returncode == 0 and jpg[:2] == b"\xff\xd8":
         return jpg
+    if done.returncode < 0 or done.returncode in (126, 127):
+        # Stopped by the system before it could say anything (an illegal
+        # instruction, not a program for this processor): the wrong build
+        raise RuntimeError("the FFmpeg plugin's program doesn't run on "
+                           "this computer: install the plugin again, and "
+                           "report it if that doesn't help")
     why = done.stderr.decode("utf-8", "replace")
     if secret:
         why = why.replace(secret, "…")
