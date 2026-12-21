@@ -581,7 +581,7 @@
    "docs": "plugins.md#ffmpeg",
    "files": {
     "__init__.py": "9cf6bbf9b49b7eb3b3897384b766902ebb25894bb780c3f544761bf9abadd31b",
-    "plugin.json": "3df3183dec6dc43e5975edaf13cd7269f02ab09c3a67b6335b4f1db0995391ca"
+    "plugin.json": "9f5ed305853f91b78c778a714654d1700675880abe8106d7fc41ea3560ef0c85"
    },
    "global": true,
    "id": "ffmpeg",
@@ -606,7 +606,7 @@
    "size": 5967,
    "type": "software",
    "url": "https://ffmpeg.org",
-   "version": "1.1.0"
+   "version": "1.1.1"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
