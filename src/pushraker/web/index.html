@@ -7217,7 +7217,7 @@ window.Restore = {
         if (goneHooks.length) groups.push({ title: P(goneHooks, 'Delete incoming webhook', 'Delete incoming webhooks'), names: goneHooks, note: 'A new one gets a new URL.' });
         const pxGone = pick(q => q.kind === 'plugin' && q.action === 'remove');
         if (pxGone.length) groups.push({ title: P(pxGone, 'Uninstall plugin', 'Uninstall plugins'), names: named(pxGone),
-            note: 'All ' + P(pxGone, 'its', 'their') + ' data goes with ' + P(pxGone, 'it', 'them') + ' (settings, links).'
+            note: 'All ' + P(pxGone, 'its', 'their') + ' data goes with ' + P(pxGone, 'it', 'them') + ' (settings, links).' + (pxGone.some(q => q.id === 'helixscreen') ? ' Pushraker is removed from HelixScreen on the printer\'s screen.' : '')
                 + (pxGone.some(q => q.needed) ? ` Notifications from ${P(pxGone, 'this plugin', 'these plugins')} stop.` : '') });
         // Pushraker taken off this printer's HelixScreen (its Settings)
         const scrGone = pick(q => q.kind === 'screen' && q.action === 'remove');
@@ -8272,8 +8272,6 @@ window.Restore = {
                 if (said(r)) lines.push(`⚠️ ${x.name}: ${said(r)}`);
             }
             lines.push(`✓ ${x.name}${held ? ' ' + x.version + ' (held)' : ''} ${was && !held ? 'already installed' : 'installed'}`);
-            // Its place on each printer's screen isn't in a backup
-            if (x.id === 'helixscreen' && !was) lines.push('HelixScreen: reinstall on each printer\'s screen from Plugins and harnesses');
         }
         for (const x of ours ? pl.harnesses || [] : []) {
             if (x.custom) continue;

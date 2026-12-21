@@ -1030,7 +1030,7 @@ function warnings() {
     }
     const gone = pxPending.filter(a => a.action === 'remove');
     if (gone.length) groups.push({title: P(gone, 'Uninstall plugin', 'Uninstall plugins'), names: gone.map(a => a.name),
-        note: 'All ' + P(gone, 'its', 'their') + ' data goes with ' + P(gone, 'it', 'them') + ' (settings, links).'
+        note: 'All ' + P(gone, 'its', 'their') + ' data goes with ' + P(gone, 'it', 'them') + ' (settings, links).' + (gone.some(a => a.id === 'helixscreen') ? ' Pushraker is removed from HelixScreen on each printer\'s screen.' : '')
             + (gone.some(a => (a.in_use || []).length) ? ` Notifications from ${P(gone, 'this plugin', 'these plugins')} stop.` : '')});
     // Taken off some printers (kept on the others), and Pushraker taken
     // off printers' HelixScreen: listed too

@@ -453,8 +453,8 @@
    "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
-    "__init__.py": "cb4eb332079eb8b577cf2b811b71873c0ed0362db30c41d1ec894fc441138e0c",
-    "plugin.json": "ff91ab76c0f988a10abb30252d9235f77e9fb8a094d523f2cd7d79b0a4007b50"
+    "__init__.py": "376bca46c146d819c3e19b5452b5c1cf8265d0fe1f04df55eb9d2f6239bd3c3d",
+    "plugin.json": "3b95274a704acfc099e63134419dd31ff4d459840f44d685da627acb8dd571eb"
    },
    "global": true,
    "id": "ffmpeg",
@@ -467,10 +467,10 @@
    "name": "FFmpeg",
    "release": "ffmpeg-7.1.1-1",
    "rows": [],
-   "size": 3680,
+   "size": 4016,
    "type": "software",
    "url": "https://ffmpeg.org",
-   "version": "1.0.0"
+   "version": "1.0.1"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",

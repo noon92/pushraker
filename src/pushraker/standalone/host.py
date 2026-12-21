@@ -2289,6 +2289,23 @@ class Host:
                             if p.harness() == ext_id)})
         return sorted(out, key=lambda x: x["name"].lower())
 
+    async def _screens_follow(self, why: str, lines: List[str],
+                              pids: Optional[List[str]] = None) -> None:
+        """The HelixScreen plugin's part on each connected printer's
+        screen follows the plugin: installed, updated or removed with it
+        (component.screen_follow). pids: only these printers."""
+        for pid, p in sorted(self.printers.items(),
+                             key=lambda x: x[1].display_name().lower()):
+            if pids is not None and pid not in pids:
+                continue
+            if not (getattr(p.client, "connected", None)
+                    and p.client.connected.is_set()):
+                if why != "install":
+                    lines.append(f"!! {p.display_name()}: offline, "
+                                 "HelixScreen not changed")
+                continue
+            await p.component.screen_follow(why, lines)
+
     async def _forget_plugin(self, ext_id: str, pids: List[str]) -> None:
         """A plugin uninstalled, or taken off these printers: its data on
         each goes (the Web UI link typed in its Settings)."""
@@ -2432,12 +2449,18 @@ class Host:
                         # On no printer until the user installs it on one
                         # (its Settings), but the ones it was offered for
                         self._plugin_off_everywhere(ext_id, offered)
+                    if ext_id == "helixscreen":
+                        # Its part on each printer's screen, with it
+                        await self._screens_follow("install", lines)
                 elif action == "remove":
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():
                         raise RuntimeError(f"Not installed: {ext_id}")
                     shown = str((reg.manifest(ext_id) or {}).get("name")
                                 or ext_id)
+                    if ext_id == "helixscreen":
+                        # Its part on each printer's screen goes with it
+                        await self._screens_follow("remove", lines)
                     await loop.run_in_executor(lowprio.POOL, reg.remove,
                                                ext_id)
                     # Its data goes with it: each printer's typed Web UI
@@ -2462,6 +2485,8 @@ class Host:
                     self._not_printing(ext_id)
                     await loop.run_in_executor(lowprio.POOL, reg.update,
                                                ext_id, lines)
+                    if ext_id == "helixscreen":
+                        await self._screens_follow("update", lines)
                 elif action == "link":
                     # Settings › Web UI: one printer's link to the plugin's
                     # page, typed or back to the default
@@ -2603,6 +2628,8 @@ class Host:
                     else:
                         await loop.run_in_executor(
                             lowprio.POOL, reg.release, ext_id, lines)
+                    if ext_id == "helixscreen":
+                        await self._screens_follow("update", lines)
                 else:
                     raise RuntimeError("Unknown action")
             except extensions.Replaces as e:
