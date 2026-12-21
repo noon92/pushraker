@@ -12,15 +12,33 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
+import time
 from typing import Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PROGRAM = os.path.join(HERE, "bin", "ffmpeg")
+# (ffmpeg.exe on Windows)
+PROGRAM = os.path.join(HERE, "bin", "ffmpeg.exe" if os.name == "nt"
+                       else "ffmpeg")
 # Nothing for the notification rows: a tool, not hardware
 ROWS = ()
 # A picture is one frame; a camera that sends none in this long is
 # reported as not answering
 TIMEOUT = 20.
+# One picture at a time, for the whole install: two notifications at once
+# (or the editor's camera thumbnails) wait their turn instead of running
+# FFmpeg side by side, each taking its memory
+_ONE = threading.Lock()
+
+
+def _all_cores() -> bool:
+    """The plugin's own setting, Use every processor core (off unless
+    chosen in its Settings)."""
+    try:
+        from pushraker import extensions
+        return bool(extensions.REGISTRY.options("ffmpeg").get("all_cores"))
+    except Exception:
+        return False
 
 
 def program() -> Optional[str]:
@@ -37,16 +55,24 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
         raise RuntimeError("the FFmpeg plugin's program is missing: "
                            "install the plugin again")
     try:
-        # One decoding thread (-threads 1 before -i): by default FFmpeg
-        # decodes with a thread per core, each holding its own frames.
-        # Measured on a Snapmaker U1 (4 cores, 1080p H.264): 39 MB at its
-        # peak by default, 23 MB with one thread, and faster (1.7 s, not
-        # 2.8 s)
-        done = subprocess.run(
-            [ff, "-hide_banner", "-loglevel", "error", "-threads", "1",
-             "-rtsp_transport", "tcp", "-i", url, "-frames:v", "1",
-             "-f", "image2", "-c:v", "mjpeg", "-"],
-            capture_output=True, timeout=timeout)
+        # One decoding thread (-threads 1 before -i) unless the plugin's
+        # setting says every core: by default FFmpeg decodes with a thread
+        # per core, each holding its own frames. Measured on a Snapmaker
+        # U1 (4 cores, 1080p H.264): 39 MB at its peak with every core,
+        # 23 MB with one thread
+        threads = [] if _all_cores() else ["-threads", "1"]
+        start = time.monotonic()
+        if not _ONE.acquire(timeout=timeout):
+            raise RuntimeError("another camera picture took too long")
+        try:
+            left = max(1., timeout - (time.monotonic() - start))
+            done = subprocess.run(
+                [ff, "-hide_banner", "-loglevel", "error"] + threads
+                + ["-rtsp_transport", "tcp", "-i", url, "-frames:v", "1",
+                   "-f", "image2", "-c:v", "mjpeg", "-"],
+                capture_output=True, timeout=left)
+        finally:
+            _ONE.release()
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"the camera sent no picture in {timeout:.0f} s")
     jpg = done.stdout

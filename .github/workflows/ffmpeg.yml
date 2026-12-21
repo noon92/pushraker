@@ -1,5 +1,5 @@
-# The FFmpeg plugin's programs (tools/ffmpeg/build.sh): a static build
-# for each kind of computer, gzipped, published as release assets with
+# The FFmpeg plugin's programs (tools/ffmpeg/build.sh): a build for each
+# kind of computer (Linux on six processors, macOS, Windows), gzipped, published as release assets with
 # their checksums. Runs when tools/ffmpeg changes on main or
 # architecture, or by hand; plugins/ffmpeg/plugin.json then lists the new
 # assets' checksums. A release already published is never replaced (raise
@@ -24,25 +24,27 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  # Actions and compiler images are pinned to exact versions (a tag can
+  # move): the commit or digest each tag had when this was written
+  linux:
     runs-on: ubuntu-24.04
     # musl cross compilers (rust-musl-cross's images: gcc and musl for
     # each target; musl.cc refuses GitHub's runners)
-    container: ghcr.io/rust-cross/rust-musl-cross:${{ matrix.image }}
+    container: ghcr.io/rust-cross/rust-musl-cross@${{ matrix.digest }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # name (the plugin's key), image, compiler prefix, FFmpeg
-          # --arch, extra compiler flags
-          - {name: x86_64, image: x86_64-musl, tc: x86_64-unknown-linux-musl, arch: x86_64, cflags: ""}
-          - {name: aarch64, image: aarch64-musl, tc: aarch64-unknown-linux-musl, arch: aarch64, cflags: ""}
-          - {name: armv7, image: armv7-musleabihf, tc: armv7-unknown-linux-musleabihf, arch: arm, cflags: ""}
-          - {name: armv6, image: arm-musleabihf, tc: arm-unknown-linux-musleabihf, arch: arm, cflags: ""}
-          - {name: riscv64, image: riscv64gc-musl, tc: riscv64-unknown-linux-musl, arch: riscv64, cflags: ""}
-          - {name: mipsel, image: mipsel-musl, tc: mipsel-unknown-linux-musl, arch: mips, cflags: ""}
+          # name (the plugin's key), image (its tag, then its digest),
+          # compiler prefix, FFmpeg --arch
+          - {name: x86_64, image: x86_64-musl, digest: "sha256:3f1010eb48311dfde5d51f011163451940af34bd317355c4a8652ce6b4b61051", tc: x86_64-unknown-linux-musl, arch: x86_64}
+          - {name: aarch64, image: aarch64-musl, digest: "sha256:02e790506c5f15a533bc05b3af8719b16a8a2314480f6f0fdc0166432035d9b4", tc: aarch64-unknown-linux-musl, arch: aarch64}
+          - {name: armv7, image: armv7-musleabihf, digest: "sha256:dd494898259cf6981f9832bfd4437ddfc8393605164b3c242e4efe8a6bc30dfb", tc: armv7-unknown-linux-musleabihf, arch: arm}
+          - {name: armv6, image: arm-musleabihf, digest: "sha256:90fc4876d17c21346e55dfd4a344924b72c3bb38380749647461cd9595174789", tc: arm-unknown-linux-musleabihf, arch: arm}
+          - {name: riscv64, image: riscv64gc-musl, digest: "sha256:4ac437f33cc7c0ad1c57a67875e027e7b2b16bce56d5b7e7aef05d652483ce46", tc: riscv64-unknown-linux-musl, arch: riscv64}
+          - {name: mipsel, image: mipsel-musl, digest: "sha256:9eb9d3e198473a405cfd287c22927bfa49d897a4e7abba9bbeb5a660b8bd3c83", tc: mipsel-unknown-linux-musl, arch: mips}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Tools
         run: |
           apt-get update -qq
@@ -50,44 +52,83 @@ jobs:
           command -v ${{ matrix.tc }}-gcc || {
             ls /usr/local/musl/bin /usr/local/bin 2>/dev/null | grep gcc; exit 1; }
       - name: Sources
-        run: |
-          . tools/ffmpeg/VERSIONS
-          mkdir -p /tmp/src && cd /tmp/src
-          # FFmpeg at the tag's commit, checked
-          git -c advice.detachedHead=false clone -q --depth 1 \
-              --branch "$FFMPEG_TAG" "$FFMPEG_GIT" "FFmpeg-n$FFMPEG"
-          got=$(git -C "FFmpeg-n$FFMPEG" rev-parse HEAD)
-          [ "$got" = "$FFMPEG_COMMIT" ] || {
-            echo "::error::$FFMPEG_TAG is $got, not $FFMPEG_COMMIT"; exit 1; }
-          # Mbed TLS's release file, checked
-          curl -fsSL -o mbedtls.tar.bz2 "$MBEDTLS_URL"
-          echo "$MBEDTLS_SHA256  mbedtls.tar.bz2" | sha256sum -c -
-          tar xjf mbedtls.tar.bz2
-          ls
+        run: sh tools/ffmpeg/sources.sh /tmp/src
       - name: Build
         env:
           FF_ARCH: ${{ matrix.arch }}
-          EXTRA_CFLAGS: ${{ matrix.cflags }}
         run: |
           . tools/ffmpeg/VERSIONS
           sh tools/ffmpeg/build.sh /tmp/src/FFmpeg-n$FFMPEG \
               /tmp/src/mbedtls-$MBEDTLS out ${{ matrix.tc }}-
           gzip -9 -n -c out/ffmpeg > ffmpeg-${{ matrix.name }}.gz
           sha256sum ffmpeg-${{ matrix.name }}.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: ffmpeg-${{ matrix.name }}
           path: ffmpeg-${{ matrix.name }}.gz
 
+  # macOS, with the Mac's own compiler: Apple silicon and Intel
+  macos:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: darwin-arm64, runner: macos-15}
+          - {name: darwin-x86_64, runner: macos-15-intel}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: Sources
+        run: sh tools/ffmpeg/sources.sh "$RUNNER_TEMP/src"
+      - name: Build
+        env:
+          FF_OS: darwin
+        run: |
+          . tools/ffmpeg/VERSIONS
+          sh tools/ffmpeg/build.sh "$RUNNER_TEMP/src/FFmpeg-n$FFMPEG" \
+              "$RUNNER_TEMP/src/mbedtls-$MBEDTLS" out
+          gzip -9 -n -c out/ffmpeg > ffmpeg-${{ matrix.name }}.gz
+          shasum -a 256 ffmpeg-${{ matrix.name }}.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: ffmpeg-${{ matrix.name }}
+          path: ffmpeg-${{ matrix.name }}.gz
+
+  # Windows (64-bit), cross-built with MinGW
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 make bzip2 >/dev/null
+      - name: Sources
+        run: sh tools/ffmpeg/sources.sh /tmp/src
+      - name: Build
+        env:
+          FF_OS: mingw32
+          FF_ARCH: x86_64
+        run: |
+          . tools/ffmpeg/VERSIONS
+          sh tools/ffmpeg/build.sh /tmp/src/FFmpeg-n$FFMPEG \
+              /tmp/src/mbedtls-$MBEDTLS out x86_64-w64-mingw32-
+          gzip -9 -n -c out/ffmpeg.exe > ffmpeg-windows-x86_64.gz
+          sha256sum ffmpeg-windows-x86_64.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: ffmpeg-windows-x86_64
+          path: ffmpeg-windows-x86_64.gz
+
   release:
-    needs: build
+    needs: [linux, macos, windows]
     if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
         with:
           path: dist
           merge-multiple: true

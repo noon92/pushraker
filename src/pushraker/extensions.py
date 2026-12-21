@@ -112,17 +112,31 @@ MAX_BUILD = 64 * 1024 * 1024
 # The kinds of computer, as the builds are named, and how they're shown
 BUILD_NAMES = {"x86_64": "x86-64", "aarch64": "64-bit ARM",
                "armv7": "32-bit ARM v7", "armv6": "32-bit ARM v6",
-               "riscv64": "RISC-V 64", "mipsel": "MIPS"}
+               "riscv64": "RISC-V 64", "mipsel": "MIPS",
+               "darwin-arm64": "macOS (Apple silicon)",
+               "darwin-x86_64": "macOS (Intel)",
+               "windows-x86_64": "Windows (64-bit)"}
 
 
 def build_key() -> str:
     """This computer's kind, as the builds are named ("" when none fits):
-    what Python itself runs as (a 32-bit system on a 64-bit ARM board
-    is armv7)."""
+    its system (Linux, macOS, Windows), then what Python itself runs as
+    (a 32-bit system on a 64-bit ARM board is armv7). Linux's are named
+    by processor alone."""
     import platform
     import struct
     m = platform.machine().lower()
     bits = struct.calcsize("P") * 8
+    if sys.platform == "darwin":
+        if bits != 64:
+            return ""
+        return "darwin-arm64" if m in ("arm64", "aarch64") \
+            else "darwin-x86_64" if m in ("x86_64", "amd64") else ""
+    if sys.platform.startswith(("win", "cygwin", "msys")):
+        return "windows-x86_64" if m in ("x86_64", "amd64") \
+            and bits == 64 else ""
+    if not sys.platform.startswith("linux"):
+        return ""
     if m in ("x86_64", "amd64"):
         return "x86_64" if bits == 64 else ""
     if m in ("aarch64", "arm64", "armv8l", "armv8b"):
@@ -690,7 +704,8 @@ class Registry:
         name = str(entry.get("name") or ext_id)
         if not isinstance(b, dict) or not b.get("file"):
             raise RuntimeError(f"{name}: no build for {build_name(key)} "
-                               f"({__import__('platform').machine()})")
+                               f"({sys.platform}, "
+                               f"{__import__('platform').machine()})")
         url = RELEASE_URL.format(tag=entry.get("release") or "",
                                  file=b["file"])
         log.debug("downloading %s", url)
@@ -1260,6 +1275,33 @@ class Registry:
             st["auto_off"] = off
             self._save_state(st)
 
+    def options(self, ext_id: str) -> Dict[str, Any]:
+        """A plugin's own settings (its manifest's "options"), as chosen,
+        else their defaults."""
+        man = self.manifest(ext_id) or self.catalog.get(ext_id) or {}
+        chosen = (self._state().get("options") or {}).get(ext_id) or {}
+        return {str(o.get("id")): chosen.get(str(o.get("id")),
+                                             o.get("default"))
+                for o in man.get("options") or [] if o.get("id")}
+
+    def set_option(self, ext_id: str, key: str, value: Any) -> None:
+        """One of a plugin's own settings chosen (its Settings). Only one
+        its manifest declares; a yes/no one stored as true or false."""
+        man = self.manifest(ext_id) or self.catalog.get(ext_id) or {}
+        decl = {str(o.get("id")): o for o in man.get("options") or []}
+        if key not in decl:
+            raise RuntimeError(f"{ext_id} has no setting {key}")
+        if decl[key].get("type", "bool") == "bool":
+            value = bool(value)
+        with self._lock:
+            st = self._state()
+            opts = dict(st.get("options") or {})
+            mine = dict(opts.get(ext_id) or {})
+            mine[key] = value
+            opts[ext_id] = mine
+            st["options"] = opts
+            self._save_state(st)
+
     def unnotified(self) -> List[Dict[str, Any]]:
         """Updates not notified yet, of plugins and harnesses whose
         automatic check is on (mark_notified once one has gone out: one
@@ -1479,6 +1521,10 @@ class Registry:
                 # this computer included)
                 "size_text": size_text(ext_id),
                 "global": bool(man.get("global")),
+                # Its own settings (its Settings): each declared one, with
+                # its value now
+                "options": [dict(o, value=self.options(ext_id).get(
+                    str(o.get("id")))) for o in man.get("options") or []],
                 # A plugin built for each kind of computer: this one's
                 "build": build_name(build_key())
                 if man.get("builds") is not None else "",
