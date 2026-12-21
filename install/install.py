@@ -481,6 +481,24 @@ def unpack(wheel, lib):
     return v.group(1) if v else "?"
 
 
+def precompile(m):
+    """Pushraker's files compiled now, here, with Moonraker's own Python:
+    otherwise Moonraker compiles them itself when it next starts, which
+    takes about 40 MB of its memory and keeps most of it. Not fatal."""
+    def low():
+        try:
+            os.nice(19)
+        except OSError:
+            pass
+    try:
+        subprocess.run([m["python"], "-m", "compileall", "-q",
+                        os.path.join(m["lib"], PACKAGE)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       cwd="/", timeout=300, preexec_fn=low)
+    except Exception as e:
+        say(f"  (not compiled ahead: {e})")
+
+
 # ---- the package's own installer ---------------------------------------------------
 
 def cli_args(m, a):
@@ -744,6 +762,7 @@ def install(a, m):
         shutil.rmtree(work, ignore_errors=True)
     write_marker(m, version)
     say(f"Pushraker {version} unpacked into {m['lib']}")
+    precompile(m)
     run_cli(m, "install", cli_args(m, a))
     if a.no_restart:
         say("Restart Moonraker to load Pushraker.")

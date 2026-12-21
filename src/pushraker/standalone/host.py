@@ -2954,6 +2954,8 @@ def in_docker() -> bool:
 
 def run(data_dir: str, port: Optional[int] = None,
         bind: str = "0.0.0.0") -> None:
+    # glibc keeping less freed memory (resources.lean_malloc)
+    resources.lean_malloc()
     hostlog.setup(data_dir)
     host = Host(data_dir, port)
     host.save()
@@ -3035,3 +3037,6 @@ INDEX_HTML = INDEX_HTML[:_s] + _ONBOARD + "\n" + INDEX_HTML[_s:]
 INDEX_HTML = INDEX_HTML.replace("<!--icon-->", ICON_LINK, 1).replace(
     "<!--styles: the printer settings page's own, put in by the host (one "
     "look everywhere, docs/design.md)-->", _STYLE, 1)
+# The printer page's text isn't needed again here (2.4 MB: each printer's
+# page is read by its component, component._ep_page)
+del _page, _STYLE, _ONBOARD

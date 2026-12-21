@@ -4142,7 +4142,10 @@ async def test_page_current_moonraker():
           server.endpoint_kw["/server/pushraker/config"]["auth_required"])
     a = await server.endpoints["/server/pushraker/page"](WebRequest("GET"))
     b = await server.endpoints["/server/pushraker/page"](WebRequest("GET"))
-    check("page read once, then from memory", a is b and "<html" in a.lower())
+    kept = pn._PAGE
+    check("page read once, then from memory (one copy for every printer, "
+          "as UTF-8)", a == b and "<html" in a.lower() and kept is not None
+          and pn._PAGE is kept and isinstance(kept[1], bytes))
     for t in list(c._tasks):
         t.cancel()
 
