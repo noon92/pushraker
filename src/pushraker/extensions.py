@@ -1408,6 +1408,30 @@ class Registry:
             out.extend(str(x) for x in e.get("events") or [])
         return list(dict.fromkeys(out))
 
+    # Under the harness list: printers on Klipper without a harness of
+    # their own (the Klipper connector alone)
+    STOCK_KLIPPER = {"id": "stock-klipper", "name": "Stock Klipper",
+                     "connector": "", "experimental": [],
+                     "models": ["Any printer with Klipper and Moonraker"]}
+
+    def harnesses_other(self) -> List[Dict[str, Any]]:
+        """Pushraker › Plugins and harnesses, under the harness list: the
+        official harnesses not here (the printers supported out of the
+        box), and stock Klipper. Shown only, not installed from there."""
+        out = [dict(self.STOCK_KLIPPER)]
+        for ext_id, man in self.catalog.items():
+            if not self.updatable(man) or man.get("kind") != "harness" \
+                    or self.installed(ext_id):
+                continue
+            exp = list(man.get("experimental") or [])
+            out.append({"id": ext_id, "name": str(man.get("name") or ext_id),
+                        "connector": CONNECTOR_LABELS.get(
+                            str(man.get("connector") or ""), ""),
+                        "models": [m for m in man.get("models") or []
+                                   if m not in exp],
+                        "experimental": exp})
+        return sorted(out, key=lambda x: x["name"].lower())
+
     def overview(self, objects: Sequence[str],
                  on_printer: bool = True) -> List[Dict[str, Any]]:
         """For the Plugins tab: every official and installed third-party
