@@ -201,6 +201,11 @@
         <p class="ab-p">Free software under the <a href="https://github.com/noon92/pushraker/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License</a>, version 3 or later.</p>
         <div class="nt-section" style="margin-top:24px">No warranty</div>
         <p class="ab-p">Pushraker is free software, provided as is. Pushraker comes with no warranty of any kind. Use it at your own risk. Its authors aren't responsible for damage to your printer or anything else, including failed prints or notifications that don't arrive. <b>Don't rely on it for safety.</b></p>
+        <!-- Before the first printer (21 Dec): on with no printer yet, it
+             records the printer from the moment it's added -->
+        <div class="nt-section" style="margin-top:24px">Logging</div>
+        <label class="ab-chk"><input type="checkbox" id="hm-debug"> Debug logging <button type="button" class="nt-i pr-info" data-info="Records everything your printer reports. Maximum size goes from 10 MB to the one set here. Turn off when you're done." data-guide="adding-support" aria-label="About">?</button></label>
+        <div class="ab-mb"><label for="hm-debug-mb">Maximum log size:</label> <input class="nt-input" id="hm-debug-mb" type="number" min="10" max="5000" step="1" inputmode="numeric"><span>MB</span><span class="nt-dim" id="hm-debug-free"></span></div>
     </div>
     <div class="tb-panel" data-panel="hm-tailscale" style="display:none">
         <div class="nt-section">Tailscale <button type="button" class="nt-i pr-info" data-info="Open each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-168-0-215-via-7." aria-label="About">?</button></div>
@@ -1779,7 +1784,40 @@ function settingsChanged() {
 }
 function anyChange() {
     const {portChanged, pwChanged, addrChanged} = settingsChanged();
-    return portChanged || pwChanged || addrChanged || pending.length > 0 || removing.size > 0 || pxPending.length > 0 || tsChanged();
+    return portChanged || pwChanged || addrChanged || pending.length > 0 || removing.size > 0 || pxPending.length > 0 || tsChanged() || dbgMbChanged();
+}
+// Debug logging on Pushraker's own page (no printer yet; a printer's page
+// has its own, the same state): on or off at once, its size with Save &
+// Apply, as on a printer's page
+// (var and a function declaration: anyChange can run before this line)
+var dbgMb = null;
+function dbgMbChanged() { return !EMBED && dbgMb !== null && !!el('hm-debug') && String(el('hm-debug-mb').value).trim() !== String(dbgMb); }
+function dbgShow(r) {
+    if (!el('hm-debug')) return;
+    const on = !!(r || {}).debug;
+    dbgMb = (r || {}).mb || 150;
+    el('hm-debug').checked = on;
+    el('hm-debug-mb').value = dbgMb;
+    el('hm-debug-mb').disabled = !on;
+    el('hm-debug-mb').closest('.ab-mb').classList.toggle('off', !on);
+    const free = (r || {}).free_mb;
+    el('hm-debug-free').textContent = free >= 0 ? `(${free >= 1024 ? (free / 1024).toFixed(1) + ' GB' : free + ' MB'} free on disk)` : '';
+}
+if (!EMBED && el('hm-debug')) {
+    api('/api/logging').then(dbgShow).catch(() => {});
+    el('hm-debug-mb').addEventListener('input', () => dirty());
+    el('hm-debug').addEventListener('change', async () => {
+        const on = el('hm-debug').checked, mb = el('hm-debug-mb').value;
+        try {
+            dbgShow(await api('/api/logging', 'POST', {debug: on}));
+            el('hm-debug-mb').value = mb;
+            el('savemsg').textContent = `Debug logging ${on ? 'on' : 'off'}`;
+        } catch (e) {
+            el('hm-debug').checked = !on;
+            el('savemsg').textContent = 'Debug logging: ' + e.message;
+        }
+        dirty();
+    });
 }
 function dirty() {
     if (EMBED) { P.markDirty(); return; }
@@ -1791,6 +1829,7 @@ for (const id of ['hm-port', 'hm-pw']) el(id).addEventListener('input', dirty);
 function discard() {
     pending = []; removing = new Set(); pxPending = [];
     tsSel = null; tsSiteEdited = false; if (tsData) { tsShow(tsData); tsSiteCheck(); }
+    if (dbgMb !== null && el('hm-debug-mb')) el('hm-debug-mb').value = dbgMb;
     addMsg(''); if (el('savemsg')) el('savemsg').textContent = '';
     resetSettings(); fillPick(); render(); renderPlugins();
 }
@@ -1820,6 +1859,12 @@ async function apply(say, rep, lines) {
     const {portChanged, pwChanged, addrChanged} = settingsChanged();
     const pw = el('hm-pw').value, pwOn = el('hm-pwuse').checked;
     let changed = false;
+    if (dbgMbChanged()) {
+        try {
+            dbgShow(await api('/api/logging', 'POST', {mb: el('hm-debug-mb').value.trim()}));
+            rep('ok', '✓ Maximum log size: ' + esc(String(dbgMb)) + ' MB');
+        } catch (e) { rep('err', 'Maximum log size: ' + esc(e.message)); }
+    }
     if (addrChanged) {
         try {
             const d = await api('/api/address', 'POST', {address: el('hm-own-addr').value.trim()});
