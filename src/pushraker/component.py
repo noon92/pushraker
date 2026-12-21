@@ -3291,6 +3291,9 @@ class PushNotifications:
                 raise self.server.error("Standalone: Pushraker's own "
                                         "download (/api/diagnostics)", 400)
             self._diag_ready_check()
+            # A new one replaces the last: its file goes as this one starts
+            self._diag_drop()
+            self._diag_error = ""
             self._spawn(self._diag_background(only))
             return {"started": True}
         # An older caller: built on disk, then read back once
@@ -3635,8 +3638,14 @@ class PushNotifications:
                                      compresslevel=1) as z:
                     z.writestr("pushraker.json", scrubmod.scrub_text(
                         json.dumps(extra, indent=1, default=str), literals))
+                    # (the bar moves through the log, 50% to 99%)
+                    size = os.path.getsize(log) if log else 0
+
+                    def moved(done: int) -> None:
+                        self._diag_percent = 50 + int(
+                            49 * min(done, size) / max(1, size))
                     if log:
-                        self._diag_log_into(z, log, literals)
+                        self._diag_log_into(z, log, literals, moved)
                     # Debug logging on: the whole recording, a piece at a
                     # time (many MB: never all of it in memory)
                     h = debuglog.handler
@@ -3674,7 +3683,9 @@ class PushNotifications:
                     "".join(piece), literals).encode("utf-8"))
 
     @staticmethod
-    def _diag_log_into(z: Any, path: str, literals: List[str]) -> None:
+    def _diag_log_into(z: Any, path: str, literals: List[str],
+                       moved: Optional[Callable[[int], None]] = None
+                       ) -> None:
         """Pushraker's lines of a Moonraker log into an open .zip
         (logs/moonraker-pushraker-lines.log): each line naming it, and the
         lines under it that belong to it (a traceback), scrubbed and
@@ -3687,9 +3698,13 @@ class PushNotifications:
         held: List[str] = []
         size = 0
         mine = False
+        read = 0
         with open(path, encoding="utf-8", errors="replace") as f, \
                 z.open(info, "w", force_zip64=True) as out:
             for line in f:
+                read += len(line)
+                if moved is not None and read % (1 << 16) < len(line):
+                    moved(read)
                 if re.match(r"\d{4}-\d\d-\d\d ", line):
                     mine = "pushraker" in line.lower()
                 if mine:
@@ -6856,9 +6871,7 @@ class PushNotifications:
             # FFmpeg decoding a 1080p picture takes about 23 MB more:
             # never when the printer is short of it
             free = bootguard.free_mb()
-            need = FFMPEG_MB * (2 if extensions.REGISTRY.options(
-                "ffmpeg").get("all_cores") else 1)
-            if 0 <= free < bootguard.MIN_FREE_MB + need:
+            if 0 <= free < bootguard.MIN_FREE_MB + FFMPEG_MB:
                 return None, (f"not taken: the printer has only {free} MB "
                               "of memory free")
         return self._read_picture(url)

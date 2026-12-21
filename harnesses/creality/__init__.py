@@ -345,9 +345,10 @@ class Creality(Printer):
         try:
             import aiortc  # noqa: F401
         except ImportError:
-            return None, ("the Hi's camera off the printer needs aiortc, "
-                          "which Pushraker is installing (or couldn't: "
-                          "see its log)")
+            return None, ("pictures from the Creality Hi's camera need "
+                          "aiortc, a program installed with the Hi's "
+                          "harness; it isn't installed (Pushraker's log "
+                          "says why)")
         import asyncio
         try:
             return asyncio.run(asyncio.wait_for(
