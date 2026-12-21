@@ -1523,8 +1523,21 @@ class Host:
                 None, resources.trim)
             return {"name": f"pushraker-diagnostics-{stamp}.zip",
                     "data": data}
+        # One at a time: a second request (another tab, a double click)
+        # follows the one already running instead of gathering it all
+        # again (each printer's Pushraker refuses a second meanwhile, so it
+        # came out as \"failed: Diagnostics are already being gathered\")
+        running, was = self.__dict__.get("_diag_job") or ("", "")
+        if running and running in self.jobs \
+                and not self.jobs[running]["done"]:
+            if was == only:
+                return web.json_response({"job": running})
+            return web.json_response({"error": {
+                "message": "Diagnostics are already being gathered: try "
+                           "again when they're done"}}, status=409)
         jid = self._job(run)
         self.jobs[jid]["progress"] = prog
+        self._diag_job = (jid, only)
         return web.json_response({"job": jid})
 
     async def h_diagnostics_file(self, request: web.Request
