@@ -1491,6 +1491,78 @@
    "rows": [],
    "size": 1504,
    "version": "1.1.1"
+  },
+  {
+   "builds": {
+    "aarch64": {
+     "file": "ffmpeg-aarch64.gz",
+     "program": "ffmpeg",
+     "sha256": "c8ca2b822232a57031818d1e0237e28bb84ee9280b5e1fb341acbf13ddad89b7",
+     "size": 1575003
+    },
+    "armv6": {
+     "file": "ffmpeg-armv6.gz",
+     "program": "ffmpeg",
+     "sha256": "0ccc78bc15143a32132e290a3517bf5797c8f77ece9b6b3746ae6be7c5b949ca",
+     "size": 1557210
+    },
+    "armv7": {
+     "file": "ffmpeg-armv7.gz",
+     "program": "ffmpeg",
+     "sha256": "dab038b3d91203c83459a83db0abcd302a82ad53e134572567baaffab4c61d44",
+     "size": 1555504
+    },
+    "mipsel": {
+     "file": "ffmpeg-mipsel.gz",
+     "program": "ffmpeg",
+     "sha256": "19cff3ffd019c795053202cd780df777a7d017f3c850a80e0477fa90f244037a",
+     "size": 1768905
+    },
+    "riscv64": {
+     "file": "ffmpeg-riscv64.gz",
+     "program": "ffmpeg",
+     "sha256": "1b8780fa371793b75634792c93f119c0bbe8262c4cf713b03ab1b62ce85a9d6c",
+     "size": 1568315
+    },
+    "x86_64": {
+     "file": "ffmpeg-x86_64.gz",
+     "program": "ffmpeg",
+     "sha256": "069553ca3fd141770a900911f88607c6e92e15aca24f696f9dc37c01bf597a06",
+     "size": 1547954
+    }
+   },
+   "commit": "7b89c17e1c0fc35d956b336db1cd42d442a7c97a",
+   "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
+   "docs": "plugins.md#ffmpeg",
+   "files": {
+    "__init__.py": "a86b63f66e333ebcd8a2aa0cc24f79a912e26d1865bb699d8733639edad7f624",
+    "plugin.json": "d319700513321acb9ab90c1fa81877c035f0186a967c39e85b6edba52da37ab9"
+   },
+   "global": true,
+   "id": "ffmpeg",
+   "kind": "plugin",
+   "made_for": "0.5.0b1",
+   "match": {
+    "objects_any": [
+     "rtsp_camera"
+    ]
+   },
+   "name": "FFmpeg",
+   "options": [
+    {
+     "default": false,
+     "id": "all_cores",
+     "info": "Faster pictures, but more memory while each one is taken: about 40 MB instead of 23 on a four-core printer. Leave it off on a printer or a small computer such as a Raspberry Pi.",
+     "label": "Use every processor core",
+     "type": "bool"
+    }
+   ],
+   "release": "ffmpeg-7.1.1-1",
+   "rows": [],
+   "size": 5265,
+   "type": "software",
+   "url": "https://ffmpeg.org",
+   "version": "1.1.0"
   }
  ]
 }
