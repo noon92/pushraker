@@ -81,7 +81,7 @@ def memory_line(where: str) -> str:
 
 def start_memory_log(where: str) -> None:
     """Every MEMORY_SECONDS while debug logging is on, memory_line in the
-    log (debug level: never in moonraker.log). Once per process; call it
+    pushraker.log (the recording's logger: never in moonraker.log). Once per process; call it
     from a running event loop. Reading /proc is all it does."""
     global _memory_task
     if _memory_task is not None:
@@ -94,7 +94,11 @@ def start_memory_log(where: str) -> None:
             if debug:
                 line = memory_line(where)
                 if line:
-                    logging.getLogger("pushraker").debug(line)
+                    # (the recording's logger: it alone reaches
+                    # pushraker.log on a printer, where the "pushraker"
+                    # logger's debug lines go to moonraker.log and are
+                    # dropped there)
+                    recording_log.debug(line)
     try:
         _memory_task = asyncio.get_running_loop().create_task(every())
     except RuntimeError:
