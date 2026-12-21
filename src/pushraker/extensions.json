@@ -229,8 +229,8 @@
     "__init__.py": "acc20f135157291c1680300b297ac10425861113b2c309c483f330e0ba249ee3",
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "1e3251b62e66733bc1c857efeba6b723b0461486ee651c81c80d79b6d0b3de26",
-    "diagnostics.py": "b6427e58aaa9d8f12011774d59bfa6ec6e2b3adcac0dd074f0b292b90d77d7fe",
-    "harness.json": "208992ff33ec5cade7ddba59caa44b2c7c901cae935e4a25ed3d5929b79b5798",
+    "diagnostics.py": "a93e16df3c118a7d34111996aa2ff03c8ddbbd70f7930e71fd8872ddffcd3f07",
+    "harness.json": "67c81168f5c1a52dfd975ee4c83724786f1fe3dc5e1282098dae07b45591ff60",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
     "shim.py": "87cf2ceedbdcc876e99bd54ccd4d80c229a3102526a236efa85ba2c057abf9ef",
     "tornado_http.py": "30e20ace569c3f4a7af5a397e7b6b241928619235bfdc9017f75cf1ae99db4ae"
@@ -239,8 +239,8 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 110767,
-   "version": "1.6.6"
+   "size": 116544,
+   "version": "1.6.7"
   },
   {
    "connector": "moonraker",
