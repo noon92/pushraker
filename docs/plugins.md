@@ -34,8 +34,9 @@ Every plugin is listed in the Plugins and harnesses section, each with an
 2. Press **Install**, then **Save & Apply** at the bottom of the page.
    Pushraker will download the plugin.
 3. If Pushraker watches more than one printer, choose which printers the
-   plugin is for: press **Settings** next to the plugin, press **Add**
-   next to each printer, then **Save & Apply**. A printer where the
+   plugin is for. After the plugin is installed, its **Settings** button
+   pulses to show where to go: press **Settings**, press **Add** next to
+   each printer, then **Save & Apply**. A printer where the
    plugin's hardware wasn't detected can't be chosen.
 
 Pushraker never installs a plugin without your consent. When a printer has
@@ -237,8 +238,9 @@ printer's touchscreen: which notifications are on, their priority, and
 which destinations get them. You can also send a test notification.
 
 1. Install the plugin.
-2. Press **Settings** next to the plugin, then **Install** next to each
-   printer you want it on, then **Save & Apply**.
+2. The plugin's **Settings** button pulses. Press **Settings**, then
+   **Install** next to each printer you want it on, then **Save &
+   Apply**.
 3. On the printer's touchscreen, open **Settings › Plugins ›
    Pushraker**.
 

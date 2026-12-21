@@ -104,6 +104,12 @@ def test_new_models(bp, bambu):
           and two.chamber_sensor == bp.CHAMBER_OBJECT
           and two.model_name == "Bambu Lab H2D"
           and bp.CHAMBER_OBJECT not in two.hidden_objects, two.key)
+    h2c = printers.detect(["bambu", "bambu_model h2c", "extruder",
+                           "extruder1"], False)
+    check("a model of the family not checked yet that reports two "
+          "nozzles: both named", h2c.key == "bambu_h2"
+          and tuple(h2c.toolhead_labels) == ("Right nozzle", "Left nozzle"),
+          h2c.key)
     h2s = printers.detect(["bambu", "bambu_model h2s", "extruder"], False)
     check("H2S: the H2 harness, one nozzle (no names)",
           h2s.key == "bambu_h2" and not h2s.toolhead_labels
