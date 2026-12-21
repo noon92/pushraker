@@ -883,6 +883,23 @@ def run_tests():
     return _failures
 
 
+def test_plugin_options():
+    """A plugin's own settings (its manifest's "options"): their
+    defaults, one chosen, one it doesn't declare refused."""
+    print("a plugin's own settings")
+    cat = {"demo": {"kind": "plugin", "id": "demo", "name": "Demo",
+                    "options": [{"id": "fast", "type": "bool",
+                                 "default": False, "label": "Fast"}]}}
+    with tempfile.TemporaryDirectory() as tmp:
+        reg = ex.Registry(os.path.join(tmp, "ext"), dev=False, catalog=cat)
+        check("off unless chosen", reg.options("demo") == {"fast": False})
+        reg.set_option("demo", "fast", 1)
+        check("...chosen: kept as yes or no",
+              reg.options("demo") == {"fast": True})
+        check("...one it doesn't declare refused",
+              _raises(lambda: reg.set_option("demo", "nope", True)))
+
+
 def test_build_keys():
     """Which build of a program (FFmpeg) this computer gets: by system,
     then processor; Linux by processor alone."""
@@ -1007,15 +1024,6 @@ def test_builds():
         row = [x for x in reg.overview([], False) if x["id"] == "ffmpeg"]
         check("its build named by its version (\"Installed 1.0.0 64-bit "
               "ARM\")", row and row[0]["build"] == ex.build_name(key), row)
-        # Its own setting, Use every processor core: off by default; a
-        # setting it doesn't declare refused
-        check("its own setting: off unless chosen",
-              reg.options("ffmpeg") == {"all_cores": False})
-        reg.set_option("ffmpeg", "all_cores", 1)
-        check("...chosen: kept as yes or no",
-              reg.options("ffmpeg") == {"all_cores": True})
-        check("...one it doesn't declare refused",
-              _raises(lambda: reg.set_option("ffmpeg", "nope", True)))
         mod = reg.module("ffmpeg")
         # One picture at a time, one decoding thread unless every core is
         # chosen: a stand-in FFmpeg that notes its arguments and overlaps
@@ -1031,7 +1039,8 @@ def test_builds():
         real_reg = ex.REGISTRY
         ex.REGISTRY = reg
         try:
-            reg.set_option("ffmpeg", "all_cores", False)
+            real_cores = mod._all_cores
+            mod._all_cores = lambda: False
             got = []
             ts = [th.Thread(target=lambda: got.append(
                 mod.snapshot("rtsp://cam/x", 10))) for _ in range(2)]
@@ -1042,11 +1051,14 @@ def test_builds():
                   [c.split(" ")[0] for c in calls if c] ==
                   ["start", "end", "start", "end"] and len(got) == 2, calls)
             check("...one decoding thread", "-threads 1" in calls[0], calls)
-            reg.set_option("ffmpeg", "all_cores", True)
+            mod._all_cores = lambda: True
             open(log_path, "w").close()
             mod.snapshot("rtsp://cam/x", 10)
-            check("...every core when chosen",
+            check("...every core on a computer with memory to spare",
                   "-threads" not in open(log_path).read())
+            mod._all_cores = real_cores
+            check("...worked out from the computer's memory (yes or no)",
+                  mod._all_cores() in (True, False))
         finally:
             mod.PROGRAM = real_prog
             ex.REGISTRY = real_reg
@@ -1085,5 +1097,6 @@ if __name__ == "__main__":
     test_builds()
     test_harnesses_other()
     test_build_keys()
+    test_plugin_options()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

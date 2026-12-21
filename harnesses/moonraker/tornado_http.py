@@ -29,6 +29,19 @@ class WSMsgType(enum.Enum):
     ERROR = 258
 
 
+def ping_timeout(heartbeat: Optional[float]) -> Optional[float]:
+    """How long a ping's answer may take, for this Tornado. Its two
+    families want opposite things: Tornado 6.5 and newer waits this long
+    after each ping, and warns when it's longer than the interval between
+    pings; older ones check at each ping how long ago the last answer
+    came, so anything up to the interval closes a healthy connection at
+    its first ping (every 30 seconds, 21 Dec: twice the interval there)."""
+    if not heartbeat:
+        return None
+    import tornado
+    return heartbeat / 2 if tornado.version_info >= (6, 5) else heartbeat * 2
+
+
 class ClientTimeout:
     def __init__(self, total: Optional[float] = None,
                  sock_read: Optional[float] = None, **_kw: Any) -> None:
@@ -299,9 +312,7 @@ class ClientSession:
                          **_kw: Any) -> ClientWebSocketResponse:
         conn = await websocket.websocket_connect(
             httpclient.HTTPRequest(url, connect_timeout=20.),
-            # (the timeout no longer than the interval: Tornado warns
-            # otherwise, and uses the interval anyway)
-            ping_interval=heartbeat, ping_timeout=heartbeat,
+            ping_interval=heartbeat, ping_timeout=ping_timeout(heartbeat),
             max_message_size=max_msg_size)
         return ClientWebSocketResponse(conn)
 

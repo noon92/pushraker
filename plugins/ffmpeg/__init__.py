@@ -31,14 +31,28 @@ TIMEOUT = 20.
 _ONE = threading.Lock()
 
 
+# Every processor core (faster, about twice the memory) only on a
+# computer with this much memory in all; one core on anything smaller (a
+# printer, a Raspberry Pi)
+ALL_CORES_MB = 2048
+
+
 def _all_cores() -> bool:
-    """The plugin's own setting, Use every processor core (off unless
-    chosen in its Settings)."""
+    """Whether this computer has memory to spare for decoding on every
+    core: worked out from its total memory, nothing to set."""
     try:
-        from pushraker import extensions
-        return bool(extensions.REGISTRY.options("ffmpeg").get("all_cores"))
-    except Exception:
-        return False
+        with open("/proc/meminfo", encoding="ascii") as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    return int(line.split()[1]) // 1024 >= ALL_CORES_MB
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        total = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        return total // (1 << 20) >= ALL_CORES_MB
+    except (ValueError, OSError, AttributeError):
+        # (Windows: a PC, with memory to spare)
+        return os.name == "nt"
 
 
 def program() -> Optional[str]:
@@ -55,8 +69,8 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
         raise RuntimeError("the FFmpeg plugin's program is missing: "
                            "install the plugin again")
     try:
-        # One decoding thread (-threads 1 before -i) unless the plugin's
-        # setting says every core: by default FFmpeg decodes with a thread
+        # One decoding thread (-threads 1 before -i) unless this computer
+        # has memory to spare (_all_cores): by default FFmpeg decodes with a thread
         # per core, each holding its own frames. Measured on a Snapmaker
         # U1 (4 cores, 1080p H.264): 39 MB at its peak with every core,
         # 23 MB with one thread

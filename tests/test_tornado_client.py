@@ -98,6 +98,32 @@ async def run():
         await c2.close()
         fake.login = False
         await c.close()
+        # The keep-alive ping never closes a healthy connection (it did,
+        # every 30 seconds, when the answer's timeout equalled the
+        # interval on Tornado before 6.5: 21 Dec)
+        import tornado
+        s2 = th.ClientSession()
+        ws = await s2.ws_connect(
+            f"ws://127.0.0.1:{srv.port}/websocket", heartbeat=0.4)
+        ended = []
+
+        async def watch():
+            async for msg in ws:
+                if msg.type != th.WSMsgType.TEXT:
+                    ended.append(msg.type)
+                    return
+            ended.append("ended")
+        w = asyncio.ensure_future(watch())
+        await asyncio.sleep(2.2)
+        check("a healthy connection stays open through its keep-alive "
+              "pings (five of them)", not ended and not ws.closed, ended)
+        w.cancel()
+        await ws.close()
+        await s2.close()
+        check("the ping's timeout suits this Tornado (over the interval "
+              "before 6.5, under it from 6.5)",
+              (th.ping_timeout(30) < 30) == (tornado.version_info >= (6, 5))
+              and th.ping_timeout(None) is None, th.ping_timeout(30))
         await streams(th)
         dead = cl.MoonrakerClient("http://127.0.0.1:9")
         dead.start()

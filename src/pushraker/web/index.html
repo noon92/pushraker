@@ -244,6 +244,9 @@
         .tb-nav.open::before { content: ''; position: fixed; inset: 0; z-index: -1; background: rgba(0,0,0,.5); }
     }
     .bk-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    /* (hidden means hidden: display:flex above would show it) */
+    .bk-row[hidden] { display: none; }
+    .ab-file { margin-top: 8px; }
     .bk-send-wrap { position: relative; }
     .nt-fill-menu.bk-menu { right: auto; min-width: 260px; top: auto; bottom: calc(100% + 4px); z-index: 20; }
     .bk-status { font-size: 13px; color: #8bc34a; }
@@ -1335,7 +1338,7 @@
         <p class="ab-p bk-red">⚠️ May still contain identifying information.</p>
         <p class="ab-p">Runs in the background. When it's ready, its link is sent and shown here, for 24 hours.</p>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress><a href="#" id="ab-cancel" style="display:none;color:#e05050;font-size:14px">Cancel</a></div>
-        <div class="bk-row ab-file" id="ab-file" hidden>📦 <a id="ab-file-link" href="#" download></a><span class="nt-dim" id="ab-file-meta"></span><button type="button" class="btn btn-secondary" id="ab-share" hidden>Share…</button><button type="button" class="btn btn-secondary" id="ab-file-del">Delete</button></div>
+        <div class="bk-row ab-file" id="ab-file" hidden><a id="ab-file-link" href="#" download>Download</a><span class="nt-dim" id="ab-file-meta"></span><button type="button" class="btn btn-secondary" id="ab-share" hidden>Share…</button><button type="button" class="btn btn-secondary" id="ab-file-del">Delete</button></div>
         <div class="ab-fail" id="ab-fail" style="display:none"></div>
         <p class="ab-p" style="margin-top:10px"><a href="https://github.com/noon92/pushraker/blob/main/docs/adding-support.md" target="_blank" rel="noopener">Adding support for your printer</a></p>
     </div>
@@ -7275,7 +7278,11 @@ window.Restore = {
                 let okAll = true;
                 for (const p of all) {
                     const mine = p.id === window.PUSHRAKER_PRINTER;
-                    const body = mine ? payload : Object.assign({}, (ctxs[p.id] && ctxs[p.id].page) || {},
+                    // (another printer's unsaved changes: kept since its
+                    // page was open, or made on this destination's
+                    // Printers table, such as its topic)
+                    const theirs = (ctxs[p.id] && ctxs[p.id].page) || (others[p.id] && others[p.id].page) || {};
+                    const body = mine ? payload : Object.assign({}, theirs,
                         { destinations: payload.destinations, dest: only });
                     lines.push(`— ${printerName(p.id)} —`);
                     try {
@@ -7647,10 +7654,12 @@ window.Restore = {
         if (f && f.error) el('ab-status').textContent = '⚠️ ' + f.error;
         if (!f || !f.name) return;
         const a = el('ab-file-link');
-        a.href = f.path; a.textContent = f.name; a.setAttribute('download', f.name);
+        a.href = f.path; a.textContent = 'Download'; a.setAttribute('download', f.name); a.title = f.name;
+        // "expires 23:10" today, "expires Tue 23:10" another day
         const until = new Date((f.until || 0) * 1000);
         const two = n => String(n).padStart(2, '0');
-        el('ab-file-meta').textContent = ` ${(f.size / 1048576).toFixed(1)} MB · until ${until.toLocaleDateString(undefined, { weekday: 'short' })} ${two(until.getHours())}:${two(until.getMinutes())} `;
+        const day = until.toDateString() === new Date().toDateString() ? '' : until.toLocaleDateString(undefined, { weekday: 'short' }) + ' ';
+        el('ab-file-meta').textContent = ` ${(f.size / 1048576).toFixed(1)} MB · expires ${day}${two(until.getHours())}:${two(until.getMinutes())} `;
         el('ab-share').hidden = !navigator.share;
     }
     async function diagRefresh() { diagShowFile(await diagInfo()); }
@@ -7679,7 +7688,7 @@ window.Restore = {
         const bar = el('ab-bar');
         bar.value = pct; bar.style.display = '';
         const what = stage === 'anonymizing' ? 'Anonymizing' : 'Gathering';
-        const n = own === undefined ? pct : own;
+        const n = own == null ? pct : own;
         el('ab-status').textContent = (printer && (window.PUSHRAKER_PRINTERS || []).length > 1 ? printer + ': ' : '') + `${what} ${n}%`;
     }
     function diagEnd(text) {
@@ -7726,6 +7735,8 @@ window.Restore = {
         const only = await choosePrinters();
         if (only === null) return;
         el('ab-fail').style.display = 'none'; el('ab-fail').textContent = '';
+        // (a new one replaces the last: its file goes as this one starts)
+        diagShowFile(null);
         diagLive = true;
         diagShow(0);
         try {

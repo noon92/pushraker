@@ -1525,8 +1525,11 @@ class Host:
                     if only != "-" and (not only or p.id == only)]
         # Overall percent across the printers, and the current printer's
         # stage ("gathering", then "anonymizing")
+        # (the printers take the first 85%, this install's own memory
+        # report and log the rest: all of it when no printer is asked for)
         prog: Dict[str, Any] = {"done": 0, "total": 100,
-                                "stage": "gathering", "failed": []}
+                                "stage": "gathering", "failed": [],
+                                "share": 85 if printers else 0}
 
         async def run(say: Any) -> Any:
             folder = self._diag_dir()
@@ -1554,6 +1557,9 @@ class Host:
                     # What this install's memory is used for (every
                     # printer's Pushraker in it)
                     say("memory")
+                    share = prog["share"]
+                    prog.update(stage="gathering", printer="",
+                                done=share + (100 - share) // 10)
                     from .. import memstat
                     try:
                         mem = await loop.run_in_executor(
@@ -1570,7 +1576,15 @@ class Host:
                     # download went (a printer offline, a failure); off
                     # the event loop, a piece at a time
                     say("pushraker's own log")
-                    await loop.run_in_executor(None, hostlog.write_to, z)
+                    base = prog["done"]
+
+                    def moved(done: int, total: int) -> None:
+                        # (from another thread: plain numbers only)
+                        prog["stage"] = "anonymizing"
+                        prog["done"] = base + int(
+                            (99 - base) * done / max(1, total))
+                    await loop.run_in_executor(
+                        None, lambda: hostlog.write_to(z, moved=moved))
             except BaseException:
                 try:
                     os.remove(part)
@@ -1600,6 +1614,8 @@ class Host:
             return web.json_response({"error": {
                 "message": "Diagnostics are already being gathered: try "
                            "again when they're done"}}, status=409)
+        # A new one replaces the last: its file goes as this one starts
+        self._diag_drop()
         jid = self._job(run)
         self.jobs[jid]["progress"] = prog
         self._diag_job = (jid, only)
@@ -1640,7 +1656,7 @@ class Host:
                        f"{name}: {entry['error']}"
                        + (f" ({err})" if err else "") + "\n")
             summary["printers"].append(entry)
-            prog["done"] = int((i + 1) * 100 / max(1, n))
+            prog["done"] = int((i + 1) * prog["share"] / max(1, n))
             return
 
         async def watch() -> None:
@@ -1652,7 +1668,8 @@ class Host:
                 # its second
                 part = pct / 200. + (.5 if stage == "anonymizing" else 0.)
                 prog.update(stage=stage, percent=pct, printer=name,
-                            done=int((i + part) * 100 / max(1, n)))
+                            done=int((i + part) * prog["share"]
+                                     / max(1, n)))
         w = asyncio.ensure_future(watch())
         inner = os.path.join(tmp, f"printer{i}.zip")
         try:
@@ -1680,7 +1697,7 @@ class Host:
             except OSError:
                 pass
         summary["printers"].append(entry)
-        prog["done"] = int((i + 1) * 100 / max(1, n))
+        prog["done"] = int((i + 1) * prog["share"] / max(1, n))
 
     async def _diag_notify(self, info: Optional[Dict[str, Any]]) -> None:
         """Diagnostics ready, sent once for the install (by the first
