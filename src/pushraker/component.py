@@ -5693,7 +5693,10 @@ class PushNotifications:
                         "until the first layer starts, when every part of "
                         "the preparation can be estimated (each pre-print "
                         "calibration chosen timed). Empty otherwise.")]
-                  if self.printer.prep_minutes else []),
+                  # (a printer that can't tell which calibrations a job
+                  # chose never has it: the Creality Hi)
+                  if self.printer.prep_minutes
+                  and self.printer.preprint_calibrations else []),
                 leaf("time.started", info="When it was sent to print; "
                      "the date when that was another day."),
                 leaf("time.sliced", info="When the slicer made the file "
