@@ -2402,9 +2402,35 @@ class PushNotifications:
             if all(d.get("lookup_failed") == was.get(d["id"])
                    for d in s.get("destinations") or []):
                 return
-            opts = cfgmod.render_options(s, self.env)
-            self.store.save(s)
-            self.settings = self._own_camera(s)
+            # Only what the lookup found, into the settings as they are
+            # NOW: a Save & Apply made while it waited (up to 15 s) stays
+            # (it was overwritten before, 21 Dec review)
+            found = {d["id"]: d for d in s.get("destinations") or []
+                     if d.get("lookup_failed") != was.get(d["id"])}
+            now = json.loads(json.dumps(self.settings))
+            if self.store.shared is not None:
+                now["destinations"] = self.store.shared.load()
+            changed = False
+            for d in now.get("destinations") or []:
+                f = found.get(d.get("id"))
+                # (the same destination, not since changed by the user)
+                if f is None or d.get("type") != f.get("type") or \
+                        d.get("lookup_failed") != was.get(d["id"]):
+                    continue
+                for k in ("lookup_failed", "telegram_chat", "discord_user"):
+                    if k in f:
+                        d[k] = f[k]
+                for k in ("problem", "problem_field"):
+                    if k in f:
+                        d[k] = f[k]
+                    else:
+                        d.pop(k, None)
+                changed = True
+            if not changed:
+                return
+            opts = cfgmod.render_options(now, self.env)
+            self.store.save(now)
+            self.settings = self._own_camera(now)
             self._apply_options(opts)
         except Exception as e:
             logging.info("[pushraker] looking up a destination again: %s",
@@ -3206,7 +3232,8 @@ class PushNotifications:
             from . import memstat
             try:
                 extra["memory"] = await lowprio.run(
-                    memstat.census, {self.name: self})
+                    memstat.census, {self.name: self}, 40,
+                    asyncio.all_tasks())
             except Exception as e:
                 extra["memory"] = {"error": str(e)}
         if web_request.get_args().get("only") == "pushraker":

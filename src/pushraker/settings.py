@@ -1182,17 +1182,20 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
             s["buttons"] = clean_buttons(json.loads(sec.get("buttons")))
         except (ValueError, ConfigError):
             pass
+    elif "printer_url" in sec and not s["printer_url"]:
+        # From before Buttons/links: an empty UI link gave no Web UI or
+        # Live Camera button (the UI link is now filled in by itself)
+        s["buttons"] = {"slots": [{"kind": "none"}] * BUTTON_SLOTS,
+                        "fault": {"kind": "error"}}
+    # (after the buttons' if/elif, never between them: there it turned
+    # every load without a typed plugin link into the old migration and
+    # wiped the buttons, 21 Dec)
     if sec.get("plugin_links"):
         try:
             s["plugin_links"] = clean_plugin_links(
                 json.loads(sec.get("plugin_links")))
         except (ValueError, ConfigError):
             pass
-    elif "printer_url" in sec and not s["printer_url"]:
-        # From before Buttons/links: an empty UI link gave no Web UI or
-        # Live Camera button (the UI link is now filled in by itself)
-        s["buttons"] = {"slots": [{"kind": "none"}] * BUTTON_SLOTS,
-                        "fault": {"kind": "error"}}
     migrate_remote(s)
     if "timezone" in sec and "browser_timezone" not in sec:
         # Before the setting: the page saved the browser's time zone
