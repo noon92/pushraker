@@ -1462,6 +1462,35 @@
    ],
    "size": 2815,
    "version": "1.0.1"
+  },
+  {
+   "commit": "54c62c33b96c99e58ed0b02557bbef9fc4d542e9",
+   "connector": "moonraker",
+   "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare). Tested on a Q2 running mainline Klipper with Happy Hare driving the Box; a Q2 on Qidi's own firmware is experimental.",
+   "experimental": [
+    "Qidi Q2 (stock firmware)"
+   ],
+   "files": {
+    "__init__.py": "a3b2ec8062e5e06a2c262a58da04a3f00310a64eb262a5cae63bcf4b633f8309",
+    "harness.json": "9406c57ea34a82e421072f338a2f11b6ec49221130c33881f034dd51bcb9272b"
+   },
+   "id": "qidi",
+   "kind": "harness",
+   "made_for": "0.5.0b1",
+   "maker": "Qidi",
+   "match": {
+    "objects_all": [
+     "multi_color_controller",
+     "load_cell_probe"
+    ]
+   },
+   "models": [
+    "Qidi Q2 (mainline Klipper, Happy Hare)"
+   ],
+   "name": "Qidi Q2",
+   "rows": [],
+   "size": 1504,
+   "version": "1.1.1"
   }
  ]
 }
