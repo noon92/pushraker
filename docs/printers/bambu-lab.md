@@ -1,6 +1,6 @@
-[Pushraker](../../README.md) › [Installation](../installation.md) › Bambu Lab A1 and A1 mini
+[Pushraker](../../README.md) › [Installation](../installation.md) › Bambu Lab printers
 
-# Bambu Lab A1 and A1 mini
+# Bambu Lab printers
 
 Pushraker sends notifications for Bambu Lab printers over your own
 network, without Bambu Lab's cloud. This page explains how to add a
@@ -79,9 +79,7 @@ don't have it.
   on a notification is **Handy app**, which opens Bambu Lab's phone
   app, Bambu Handy, on Android and iPhone. Fault notifications with an
   HMS code link to that code's page on Bambu Lab's wiki. See
-  [Buttons/links](../buttons-links.md). On an iPhone, Bambu Handy may
-  show an "unsupported link" error when the button opens it; this is a
-  limitation of Bambu Lab's app and does no harm.
+  [Buttons/links](../buttons-links.md).
 - **Live Camera:** the button can open Pushraker's
   [camera bridge](#camera-bridge), or an address of your own (**Custom
   URL**), or be left out.
@@ -134,3 +132,15 @@ diagnostics** and send it as described in
 [Adding support for your printer](../adding-support.md). (For
 developers, the [porting guide](../porting-guide.md#11-bambu-lab) has the
 details.)
+
+## Good to know
+
+- Pushraker runs standalone for Bambu Lab printers, on another computer
+  on the same network. Nothing is installed on the printer.
+- On an iPhone, Bambu Handy may show an "unsupported link" error when a
+  notification's **Handy app** button opens it. This is a limitation of
+  Bambu Lab's app and does no harm.
+- On the X1, H2, X2D and P2S, camera pictures need the
+  [FFmpeg plugin](../plugins.md#ffmpeg) and the printer's **LAN Mode
+  Liveview** setting turned on (see
+  [Other Bambu Lab printers](#other-bambu-lab-printers)).

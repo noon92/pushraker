@@ -111,7 +111,8 @@ _body = macros._body
 OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/hook)$")
 HOOK = re.compile(r"^/p/[^/]+/server/pushraker/hook$")
 # Where to go after logging in: this host's own pages only
-NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+/?)?$")
+# (and the Diagnostics ready link's file, opened from a phone)
+NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+/?|api/diagnostics/file/[\w.-]+)?$")
 # Names this host answers to without being told (pushraker.conf's
 # "allowed_hosts" adds others, e.g. a reverse proxy's): another name is a
 # DNS rebinding page, not the user
@@ -975,7 +976,10 @@ class Host:
                     "message": "Refused: from another site"}}, status=403)
         if OPEN.match(request.path) or self.authorised(request):
             return await handler(request)
-        if request.path.startswith("/api/") or (
+        # (the Diagnostics ready link: opened in a phone's browser, so
+        # the login page, then the file)
+        if (request.path.startswith("/api/") and not request.path
+                .startswith("/api/diagnostics/file/")) or (
                 request.path.startswith("/p/")
                 and "/server/" in request.path):
             return web.json_response(
@@ -2384,6 +2388,7 @@ class Host:
                         # "2.0 MB": next to the version offered
                         "size_text": extensions.size_text(x["id"]),
                         "global": bool(man.get("global")),
+                        "options": x.get("options") or [],
                         "build": extensions.build_name(
                             extensions.build_key())
                         if man.get("builds") is not None else "",
@@ -2496,6 +2501,12 @@ class Host:
                         raise RuntimeError(str(e))
                     done = f"{p.display_name()}: link " + (
                         "set" if body.get("url") else "back to the default")
+                elif action == "option":
+                    # Settings › one of the plugin's own settings
+                    reg.set_option(ext_id, str(body.get("key") or ""),
+                                   body.get("value"))
+                    done = str((reg.manifest(ext_id) or {}).get("name")
+                               or ext_id) + ": setting saved"
                 elif action == "auto":
                     reg.set_auto(ext_id, bool(body.get("on")))
                     done = str((reg.manifest(ext_id) or {}).get("name")

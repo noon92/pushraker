@@ -468,10 +468,10 @@ must make sense to them on its own.
   (and the daily check) reads the newest list from the repository. An
   update is taken only when the user presses Update, and only if its
   `requires_pushraker` (the oldest Pushraker it works with, in
-  plugin.json) is met. Updating a plugin never changes what's on a
-  printer: a printer's own copy (HelixScreen's screen plugin) is updated
-  from the plugin's Settings. One notification for each update, for Pushraker
-  and for plugins.
+  plugin.json) is met. Updating a plugin changes nothing on a printer,
+  except the HelixScreen plugin's copy on each printer it was added to,
+  which is updated with it (see Architecture). One notification for each
+  update, for Pushraker and for plugins.
 - **Another version** (decided 17 Dec): `extensions-history.json` (kept by
   tools/catalog.py, added to and never rewritten) lists every version of
   every harness and plugin with the commit its files are at and the

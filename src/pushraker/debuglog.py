@@ -81,12 +81,19 @@ def memory_line(where: str) -> str:
 
 def start_memory_log(where: str) -> None:
     """Every MEMORY_SECONDS while debug logging is on, memory_line in the
-    pushraker.log (the recording's logger: never in moonraker.log). Once per process; call it
-    from a running event loop. Reading /proc is all it does."""
+    pushraker.log (the recording's logger: never in moonraker.log). Once per
+    event loop: Moonraker restarting inside the same process starts a new
+    loop, and the old one's task with it is gone. Call it from a running
+    event loop. Reading /proc is all it does."""
     global _memory_task
-    if _memory_task is not None:
-        return
     import asyncio
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    t = _memory_task
+    if t is not None and not t.done() and t.get_loop() is loop:
+        return
 
     async def every() -> None:
         while True:
@@ -99,10 +106,7 @@ def start_memory_log(where: str) -> None:
                     # logger's debug lines go to moonraker.log and are
                     # dropped there)
                     recording_log.debug(line)
-    try:
-        _memory_task = asyncio.get_running_loop().create_task(every())
-    except RuntimeError:
-        _memory_task = None
+    _memory_task = loop.create_task(every())
 
 
 def use_handler(h: logging.handlers.RotatingFileHandler) -> None:

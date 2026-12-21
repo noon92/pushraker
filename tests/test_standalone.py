@@ -1200,6 +1200,17 @@ async def run_tests():
             client.session.cookie_jar.clear()
             r = await client.get("/api/printers")
             check("...then the API needs it", r.status == 401)
+            r = await client.get("/api/diagnostics/file/pushraker-"
+                                 "diagnostics-20261221-1200.zip",
+                                 allow_redirects=False)
+            check("...the Diagnostics ready link opened logged out: the "
+                  "login page, then the file", r.status == 302
+                  and r.headers["Location"] == "/login?next=/api/"
+                  "diagnostics/file/pushraker-diagnostics-20261221-1200.zip"
+                  and hostmod.NEXT_RE.match("/api/diagnostics/file/"
+                                            "pushraker-diagnostics-x.zip")
+                  and not hostmod.NEXT_RE.match("/api/printers"),
+                  (r.status, r.headers.get("Location")))
             r = await client.get("/", allow_redirects=False)
             check("...and the page asks for it", r.status == 302
                   and r.headers["Location"].startswith("/login"))
@@ -2424,8 +2435,24 @@ async def test_memory_log():
         debuglog.start_memory_log("standalone")
         first = debuglog._memory_task
         debuglog.start_memory_log("standalone")
-        check("memory line: one loop per process",
+        check("memory line: one loop per event loop",
               debuglog._memory_task is first and first is not None)
+        # Moonraker restarting inside the same process: a new event loop,
+        # the old one's task gone; the memory line starts again there
+        def other_loop():
+            async def go():
+                debuglog.start_memory_log("standalone")
+                t = debuglog._memory_task
+                t.cancel()
+                return t
+            return asyncio.run(go())
+        import concurrent.futures as cf
+        with cf.ThreadPoolExecutor(1) as ex:
+            second = ex.submit(other_loop).result()
+        check("memory line: started again in a new event loop (Moonraker "
+              "restarted in the same process)", second is not first)
+        debuglog._memory_task = None
+        debuglog.start_memory_log("standalone")
         await asyncio.sleep(0.2)
         check("memory line: none with debug logging off",
               not any(m.startswith("memory (") for m in got), got)

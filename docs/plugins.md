@@ -33,8 +33,9 @@ Every plugin is listed in the Plugins and harnesses section, each with an
    plugin.
 2. Press **Install**, then **Save & Apply** at the bottom of the page.
    Pushraker will download the plugin.
-3. If Pushraker watches more than one printer, choose which printers the
-   plugin is for. After the plugin is installed, its **Settings** button
+3. If Pushraker runs standalone (on its own computer, watching one or
+   more printers), choose which printers the plugin is for. After the
+   plugin is installed, its **Settings** button
    pulses to show where to go: press **Settings**, press **Add** next to
    each printer, then **Save & Apply**. A printer where the
    plugin's hardware wasn't detected can't be chosen.
@@ -212,8 +213,16 @@ from an RTSP stream whenever a notification needs one.
   sends RTSP as well as single pictures is then listed twice, once with
   "(RTSP)" after its name.
 - One install serves every printer.
-- Pushraker downloads the copy of FFmpeg made for the kind of computer
-  it runs on.
+- Pushraker downloads the copy of FFmpeg made for the computer it runs
+  on: Linux (including Docker and a Raspberry Pi), macOS or Windows.
+- Pictures are taken one at a time, so two notifications at once never
+  run FFmpeg twice side by side.
+- By default FFmpeg uses one processor core, which keeps its memory use
+  low (about 23 MB while it takes a picture). On a computer with memory
+  to spare, you can turn on **Use every processor core** in the
+  plugin's **Settings** for faster pictures. On a printer, Pushraker
+  skips a picture when the printer is short of free memory, and the
+  notification says so.
 
 **On a Bambu Lab printer, LAN Mode Liveview must be on.** Bambu Lab
 printers only send their camera's stream to other programs on your

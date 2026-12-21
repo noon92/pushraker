@@ -3632,6 +3632,13 @@ def _backup_own(own: Any) -> Optional[Dict[str, Any]]:
                         y[k] = bool(x.get(k))
                     y["auto"] = x.get("auto") if isinstance(
                         x.get("auto"), bool) else None
+                    # its own settings (FFmpeg: Use every processor
+                    # core): yes/no and plain values only
+                    if isinstance(x.get("options"), dict):
+                        y["options"] = {
+                            str(k): v for k, v in x["options"].items()
+                            if isinstance(k, str) and isinstance(
+                                v, (bool, int, float, str))}
                     for k in ("on", "known"):
                         y[k] = strs(x[k]) if isinstance(x.get(k), list) \
                             else None

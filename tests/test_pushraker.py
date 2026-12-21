@@ -3305,6 +3305,31 @@ async def test_file_mode():
                                                    {"action": "delete"}))
             check("...Delete: the file gone", d["file"] is None
                   and os.listdir(logs) == [], os.listdir(logs))
+            # A run that fails with an earlier file kept: the failure said
+            # (not "Ready" with yesterday's file); a cancelled one: nothing
+            keep = os.path.join(logs, c.DIAG_PREFIX + "earlier.zip")
+            open(keep, "w").close()
+            c._diag_adopt(keep)
+            was_to_file = c.diag_to_file
+
+            async def fails(*_a, **_k):
+                raise RuntimeError("Diagnostics failed: no room")
+            c.diag_to_file = fails
+            c._diag_cancel = False
+            await c._diag_background()
+            info = c._diag_info()
+            check("...a run that failed: said, the earlier file still "
+                  "offered", info.get("error") == "Diagnostics failed: no room"
+                  and info.get("name") == c.DIAG_PREFIX + "earlier.zip"
+                  and not sent[1:], (info, sent))
+            c._diag_cancel = True
+            await c._diag_background()
+            c._diag_cancel = False
+            info = c._diag_info()
+            check("...a cancelled run: nothing reported, no notification",
+                  "error" not in info and not sent[1:], (info, sent))
+            c.diag_to_file = was_to_file
+            c._diag_drop()
             was_d = shutil.disk_usage
             shutil.disk_usage = lambda p: types.SimpleNamespace(
                 free=10 << 20)
@@ -9504,6 +9529,10 @@ async def test_camera_pictures():
               pn.NO_FFMPEG, pn.NO_FFMPEG,
               "Error: HLS stream snapshots unsupported.",
               "Error: WebRTC stream snapshots unsupported."], got)
+    check("a camera's address in the log: no password, no token",
+          pn.cam_shown("rtsps://bblp:1234@10.0.0.5:322/streaming/live/1")
+          == "rtsps://…@10.0.0.5:322/streaming/live/1"
+          and pn.cam_shown("http://cam/snap?token=x") == "http://cam/snap?…")
     # On a printer short of memory, FFmpeg isn't started
     real_free, real_on = pn.bootguard.free_mb, c._on_printer
     pn.bootguard.free_mb = lambda: pn.bootguard.MIN_FREE_MB + 10

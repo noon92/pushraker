@@ -759,8 +759,10 @@ def uptime_text(seconds: float) -> str:
 
 
 def cam_shown(url: str) -> str:
-    """A camera's address for the log: without its query (a token)."""
+    """A camera's address for the log: without its query (a token) or
+    its user name and password (rtsp://user:pass@host)."""
     u = str(url or "")
+    u = re.sub(r"^([a-zA-Z][\w+.-]*://)[^/@?#]*@", r"\1…@", u)
     return u.split("?", 1)[0] + ("?…" if "?" in u else "")
 
 
@@ -3448,7 +3450,9 @@ class PushNotifications:
         try:
             name = await self.diag_to_file(part, only)
         except Exception as e:
-            self._diag_error = str(getattr(e, "message", "") or e)
+            # Cancelled is the user's own doing: nothing to report
+            self._diag_error = "" if self._diag_cancel else str(
+                getattr(e, "message", "") or e)
             try:
                 os.remove(part)
             except OSError:
@@ -3514,12 +3518,14 @@ class PushNotifications:
         f = self._diag_file
         if f and not os.path.isfile(f["path"]):
             self._diag_file = f = None
+        err = {"error": self._diag_error} if self._diag_error else {}
         if not f:
-            return {"error": self._diag_error} if self._diag_error else None
-        return {"name": f["name"], "size": f["size"],
-                "url": self._diag_url(f["name"]),
-                "path": "/server/files/logs/" + f["name"],
-                "until": f["made"] + self.DIAG_KEEP}
+            return err or None
+        # (a run that failed since: said, the earlier file still offered)
+        return dict({"name": f["name"], "size": f["size"],
+                     "url": self._diag_url(f["name"]),
+                     "path": "/server/files/logs/" + f["name"],
+                     "until": f["made"] + self.DIAG_KEEP}, **err)
 
     def _diag_drop(self) -> None:
         """The finished download deleted (Delete, its 24 hours up, or a
@@ -6573,6 +6579,13 @@ class PushNotifications:
                                    or ext_id) + ": link "
                                + ("set" if args.get("url") else
                                   "back to the default"))
+                elif action == "option":
+                    # Settings › one of the plugin's own settings (its
+                    # manifest's "options"), as standalone's
+                    await low(reg.set_option, ext_id,
+                              str(args.get("key") or ""), args.get("value"))
+                    log.append(str((reg.manifest(ext_id) or {}).get("name")
+                                   or ext_id) + ": setting saved")
                 elif action == "auto":
                     # Settings › Automatically check for updates (this
                     # plugin's own), as standalone's
@@ -6843,7 +6856,9 @@ class PushNotifications:
             # FFmpeg decoding a 1080p picture takes about 23 MB more:
             # never when the printer is short of it
             free = bootguard.free_mb()
-            if 0 <= free < bootguard.MIN_FREE_MB + FFMPEG_MB:
+            need = FFMPEG_MB * (2 if extensions.REGISTRY.options(
+                "ffmpeg").get("all_cores") else 1)
+            if 0 <= free < bootguard.MIN_FREE_MB + need:
                 return None, (f"not taken: the printer has only {free} MB "
                               "of memory free")
         return self._read_picture(url)

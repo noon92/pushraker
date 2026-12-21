@@ -2115,7 +2115,7 @@ window.Restore = {
                 }
                 else if (q.kind === 'plugin') {
                     // Refused (a print is running) before anything is said to download
-                    if (!['remove', 'auto', 'link'].includes(q.action)) {
+                    if (!['remove', 'auto', 'link', 'option'].includes(q.action)) {
                         const rd = await call('/server/pushraker/extensions', { action: 'ready' });
                         if (rd && rd.error) throw new Error(rd.error);
                     }
@@ -2125,6 +2125,7 @@ window.Restore = {
                         : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data }
                         : q.action === 'version' ? { action: 'version', id: q.id, version: q.version }
                         : q.action === 'auto' ? { action: 'auto', id: q.id, on: !!q.on }
+                        : q.action === 'option' ? { action: 'option', id: q.id, key: q.key, value: q.value }
                         : q.action === 'link' ? { action: 'link', id: q.id, url: q.url || '' } : { action: q.action, id: q.id };
                     if (q.action === 'version') say(`Installing ${q.name} ${q.version}…`);
                     if (q.action === 'release') say(`${q.name}: back to the newest…`);
@@ -3047,7 +3048,7 @@ window.Restore = {
             if (wVer) tag('Version changed when you save');
             if (wUp) tag('Updated when you save');
             // Settings changed (update check, Web UI link), as standalone's
-            if (queued.some(q => q.kind === 'plugin' && q.id === x.id && ['auto', 'link'].includes(q.action))) tag('Changed when you save');
+            if (queued.some(q => q.kind === 'plugin' && q.id === x.id && ['auto', 'link', 'option'].includes(q.action))) tag('Changed when you save');
             if (x.replaces) { const r = document.createElement('span'); r.className = 'px-hx-models'; r.textContent = `In place of Pushraker's ${x.replaces}`; info.append(r); }
             // Its hardware isn't seen on this printer: said, never blocked
             // (it may be on its way, or not show itself to Klipper)
@@ -3305,7 +3306,24 @@ window.Restore = {
             + (autoAll ? '' : '<button type="button" class="nt-i" aria-label="Why it\'s off">?</button><div class="nt-tip">Check for updates automatically is off in <b>Pushraker › About</b>.</div>');
         const tipBtn = auto.querySelector('.nt-i');
         if (tipBtn) tipBtn.onclick = () => auto.querySelector('.nt-tip').classList.toggle('open');
+        // The plugin's own settings (its manifest's options): a tick box
+        // each, with its ? (FFmpeg: Use every processor core)
+        const qo = queued.filter(q => q.kind === 'plugin' && q.id === x.id && q.action === 'option');
+        const opts = document.createElement('div');
+        opts.className = 'px-gear-auto';
+        for (const o of x.options || []) {
+            const q = qo.find(q => q.key === o.id);
+            const row = document.createElement('div');
+            row.innerHTML = `<label><input type="checkbox" data-key="${esc(o.id)}"${(q ? q.value : o.value) ? ' checked' : ''}> ${esc(o.label || o.id)}</label>`
+                + (o.info ? '<button type="button" class="nt-i" aria-label="About">?</button><div class="nt-tip"></div>' : '');
+            if (o.info) {
+                row.querySelector('.nt-tip').textContent = o.info;
+                row.querySelector('.nt-i').onclick = () => row.querySelector('.nt-tip').classList.toggle('open');
+            }
+            opts.append(row);
+        }
         box.append(list);
+        if ((x.options || []).length) box.append(opts);
         if (!x.third_party) box.append(auto);
         box.append(rm);
         // Far left: Install another version (ours); someone else's in
@@ -3329,6 +3347,11 @@ window.Restore = {
         if (was) unqueue(was);
         if (act) queue({ kind: 'screen', action: act, name: 'HelixScreen', id: 'helixscreen@screen' });
         if (qa) unqueue(qa);
+        qo.forEach(unqueue);
+        for (const o of x.options || []) {
+            const v = opts.querySelector(`input[data-key="${o.id}"]`).checked;
+            if (v !== !!o.value) queue({ kind: 'plugin', action: 'option', id: x.id, name: x.name, key: o.id, value: v });
+        }
         const now = auto.querySelector('input').checked;
         const saved = !(pxLast && pxLast.auto && pxLast.auto[x.id] === false);
         if (!x.third_party && autoAll && now !== saved) queue({ kind: 'plugin', action: 'auto', id: x.id, name: x.name, on: now });
@@ -7431,6 +7454,8 @@ window.Restore = {
             plugins: list.filter(x => x.installed).map(x => ({ id: x.id, name: x.name, kind: x.kind, version: x.version || '', held: !!x.held, build: x.build || '',
                 third_party: !!x.third_party, source: x.third_party ? (x.source || x.url || '') : '', uploaded: bkUploaded(x),
                 auto: x.auto === undefined ? null : !!x.auto,
+                // its own settings (FFmpeg: Use every processor core)
+                options: Object.fromEntries((x.options || []).map(o => [o.id, o.value])),
                 on: x.id === 'helixscreen' || !Array.isArray(x.printers) ? null : x.printers.filter(e => e.fits && e.on).map(e => e.name),
                 // (every printer it could be on then: a printer added since is left alone)
                 known: x.id === 'helixscreen' || !Array.isArray(x.printers) ? null : x.printers.filter(e => e.fits).map(e => e.name) })),
@@ -7618,10 +7643,9 @@ window.Restore = {
     function diagShowFile(f) {
         const box = el('ab-file');
         box.hidden = !(f && f.name);
-        if (!f || !f.name) {
-            if (f && f.error) el('ab-status').textContent = '⚠️ ' + f.error;
-            return;
-        }
+        // The last run failed: said, even with an earlier file still kept
+        if (f && f.error) el('ab-status').textContent = '⚠️ ' + f.error;
+        if (!f || !f.name) return;
         const a = el('ab-file-link');
         a.href = f.path; a.textContent = f.name; a.setAttribute('download', f.name);
         const until = new Date((f.until || 0) * 1000);
@@ -8260,6 +8284,7 @@ window.Restore = {
             // Built for each kind of computer (FFmpeg): another kind's in the backup
             if (!was && x.build && cur && cur.build && x.build !== cur.build) lines.push(`${x.name}: backup is from ${x.build}. This is ${cur.build}. Installing ${cur.build}.`);
             if (x.auto !== null && x.auto !== undefined) await bkPlugPost({ action: 'auto', id: x.id, on: !!x.auto });
+            for (const [key, value] of Object.entries(x.options || {})) await bkPlugPost({ action: 'option', id: x.id, key, value });
             // Standalone: on the printers it was on, by name
             if (BK_SA && Array.isArray(x.on) && x.kind === 'plugin') {
                 // (only printers whose hardware is seen can have it on)
@@ -8640,13 +8665,13 @@ window.Restore = {
     const hiIsSys = n => HI_SYS.includes(n.rid);
     const hiSA = () => !!window.PUSHRAKER_PRINTER;
     // Whose an entry is: 'sys', or its printer's id ('own' on a printer)
-    const hiOwner = n => hiIsSys(n) ? 'sys' : (hiSA ? n.printer : 'own');
+    const hiOwner = n => hiIsSys(n) ? 'sys' : (hiSA() ? n.printer : 'own');
     // [key, name, how many], in the filter's order
     // (the counts come from Pushraker, which reads only the page shown)
     function hiOwners() {
         const c = (hiData && hiData.counts) || {};
         const out = [['sys', 'System notifications', c.sys || 0]];
-        if (hiSA) {
+        if (hiSA()) {
             [...(hiData && hiData.owners || [])].sort((a, b) => String(a.name).localeCompare(String(b.name)))
                 .forEach(o => out.push([o.id, o.name, o.count || 0]));
         } else out.push(['own', (state && state.name) || 'This printer', c.own || 0]);
@@ -8674,7 +8699,7 @@ window.Restore = {
             // Standalone: every printer's together, from Pushraker itself
             // Only the page shown: its number, how many to a page, whose
             const q = { page: hiPage, per: hiPer(), filter: hiFilter };
-            if (hiSA) {
+            if (hiSA()) {
                 const r = await fetch('/api/history?' + new URLSearchParams(q), { credentials: 'same-origin' });
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 hiData = await r.json();
@@ -8862,7 +8887,7 @@ window.Restore = {
         const keys = boxes().filter(b => b.checked).map(b => b.dataset.hc);
         if (!ok || !keys.length) return;
         try {
-            if (hiSA) {
+            if (hiSA()) {
                 const r = await fetch('/api/history', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ clear: { system: keys.includes('sys'), printers: keys.filter(k => k !== 'sys') } }) });
                 if (!r.ok) throw new Error('HTTP ' + r.status);
