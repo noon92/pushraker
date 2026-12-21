@@ -2043,7 +2043,7 @@
    "version": "1.1.5"
   },
   {
-   "commit": "",
+   "commit": "b7b367a70aa4bb3e9c3735a233fda71660071352",
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
    "docs": "plugins.md#multiace",
    "files": {
