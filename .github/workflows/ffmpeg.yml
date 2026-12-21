@@ -17,20 +17,28 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    # musl cross compilers (rust-musl-cross's images: gcc and musl for
+    # each target; musl.cc refuses GitHub's runners)
+    container: ghcr.io/rust-cross/rust-musl-cross:${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # name (the plugin's key, Python's platform.machine() family),
-          # musl.cc toolchain, FFmpeg --arch, extra compiler flags
-          - {name: x86_64, tc: x86_64-linux-musl, arch: x86_64, cflags: ""}
-          - {name: aarch64, tc: aarch64-linux-musl, arch: aarch64, cflags: ""}
-          - {name: armv7, tc: armv7l-linux-musleabihf, arch: arm, cflags: "-march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard"}
-          - {name: armv6, tc: armv6-linux-musleabihf, arch: arm, cflags: "-march=armv6 -mfpu=vfp -mfloat-abi=hard"}
-          - {name: riscv64, tc: riscv64-linux-musl, arch: riscv64, cflags: ""}
-          - {name: mipsel, tc: mipsel-linux-muslsf, arch: mips, cflags: "-msoft-float"}
+          # name (the plugin's key), image, compiler prefix, FFmpeg
+          # --arch, extra compiler flags
+          - {name: x86_64, image: x86_64-musl, tc: x86_64-unknown-linux-musl, arch: x86_64, cflags: ""}
+          - {name: aarch64, image: aarch64-musl, tc: aarch64-unknown-linux-musl, arch: aarch64, cflags: ""}
+          - {name: armv7, image: armv7-musleabihf, tc: armv7-unknown-linux-musleabihf, arch: arm, cflags: ""}
+          - {name: armv6, image: arm-musleabihf, tc: arm-unknown-linux-musleabihf, arch: arm, cflags: ""}
+          - {name: riscv64, image: riscv64gc-musl, tc: riscv64gc-unknown-linux-musl, arch: riscv64, cflags: ""}
+          - {name: mipsel, image: mipsel-musl, tc: mipsel-unknown-linux-musl, arch: mips, cflags: ""}
     steps:
       - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq curl make bzip2 xz-utils >/dev/null
+          ls "$(dirname "$(command -v ${{ matrix.tc }}-gcc)")" | head
       - name: Sources
         run: |
           . tools/ffmpeg/VERSIONS
@@ -38,11 +46,6 @@ jobs:
           curl -fsSL "$FFMPEG_URL" | tar xz
           curl -fsSL "$MBEDTLS_URL" | tar xj
           ls
-      - name: Cross compiler
-        run: |
-          cd /tmp
-          curl -fsSL "https://musl.cc/${{ matrix.tc }}-cross.tgz" | tar xz
-          echo "/tmp/${{ matrix.tc }}-cross/bin" >> "$GITHUB_PATH"
       - name: Build
         env:
           FF_ARCH: ${{ matrix.arch }}
