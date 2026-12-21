@@ -81,11 +81,50 @@ def build(ref=""):
 HISTORY = os.path.join(ROOT, "extensions-history.json")
 
 
+def _git(*args):
+    import subprocess
+    return subprocess.run(["git"] + list(args), cwd=ROOT,
+                          capture_output=True)
+
+
+def _folder(entry):
+    return ("harnesses" if entry.get("kind") == "harness" else "plugins") \
+        + "/" + entry["id"]
+
+
+def files_at(entry, commit):
+    """Whether this version's files are what `commit` holds (each file's
+    checksum)."""
+    if not commit:
+        return False
+    for name, digest in (entry.get("files") or {}).items():
+        r = _git("show", f"{commit}:{_folder(entry)}/{name}")
+        if r.returncode or hashlib.sha256(r.stdout).hexdigest() != (
+                digest[0] if isinstance(digest, list) else digest):
+            return False
+    return True
+
+
+def commit_of(entry):
+    """The first commit that holds this version's files ("" when none
+    does yet: the files aren't committed)."""
+    r = _git("log", "--format=%H", "--", _folder(entry))
+    found = ""
+    for c in r.stdout.decode().split():
+        if files_at(entry, c):
+            found = c
+        elif found:
+            break
+    return found
+
+
 def add_history(built):
     """extensions-history.json: every version of every harness and plugin
-    there has been, each with the commit its files are at (this one, the
-    first time its version is seen), so an earlier version can be
-    installed again. Never a connector. Added to, never rewritten."""
+    there has been, each with the commit its files are at, so an earlier
+    version can be installed again. Never a connector. Added to; a
+    version's commit is filled in or put right once its files are
+    committed (this runs before the commit that holds a new version, so
+    a new one starts with no commit: "" until the next run)."""
     import subprocess
     try:
         with open(HISTORY, encoding="utf-8") as f:
@@ -106,6 +145,10 @@ def add_history(built):
             continue
         hist["versions"].append(dict(e, commit=commit, made_for=made_for))
         added += 1
+    # Each version's commit: the one that really holds its files
+    for v in hist["versions"]:
+        if not files_at(v, v.get("commit")):
+            v["commit"] = commit_of(v)
     with open(HISTORY, "w", encoding="utf-8") as f:
         f.write(json.dumps(hist, indent=1, sort_keys=True) + "\n")
     return added

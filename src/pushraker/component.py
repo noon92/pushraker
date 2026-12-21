@@ -762,7 +762,8 @@ def cam_shown(url: str) -> str:
     """A camera's address for the log: without its query (a token) or
     its user name and password (rtsp://user:pass@host)."""
     u = str(url or "")
-    u = re.sub(r"^([a-zA-Z][\w+.-]*://)[^/@?#]*@", r"\1…@", u)
+    # (up to the last @ before the query: a password may hold @, / or #)
+    u = re.sub(r"^([a-zA-Z][\w+.-]*://)[^?\s]*@", r"\1…@", u)
     return u.split("?", 1)[0] + ("?…" if "?" in u else "")
 
 
@@ -1437,6 +1438,7 @@ class PushNotifications:
         self._diag_percent = 0
         self._diag_stage = "gathering"
         self._diag_running = False
+        self._diag_cancel = False
         # The finished download (path, name, size, made) and its timer;
         # why the last one failed
         self._diag_file: Optional[Dict[str, Any]] = None
@@ -3462,6 +3464,14 @@ class PushNotifications:
                 pass
             return
         self._diag_error = ""
+        if self._diag_cancel:
+            # Cancelled in the last stretch (history, photos): no file,
+            # no notification
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            return
         self._diag_drop()
         final = os.path.join(folder, os.path.basename(name))
         try:
@@ -6508,8 +6518,10 @@ class PushNotifications:
             return loop.run_in_executor(lowprio.POOL, fn, *a)
         if action == "banner":
             cur = args.get("current")
-            return {"closed": reg.banner(
-                cur if isinstance(cur, list) else [],
+            # (off the loop: the registry's lock is held through a
+            # plugin's whole download)
+            return {"closed": await low(
+                reg.banner, cur if isinstance(cur, list) else [],
                 bool(args.get("close")))}
         if action:
             versions: List[Dict[str, Any]] = []
@@ -6519,7 +6531,7 @@ class PushNotifications:
                 # (its update check and link are settings, saved like the
                 # rest; as standalone's)
                 if self._on_printer and self._busy() and \
-                        action not in ("auto", "link"):
+                        action not in ("auto", "link", "option"):
                     raise RuntimeError("Not while printing")
                 if action == "ready":
                     # Asked before a download is announced

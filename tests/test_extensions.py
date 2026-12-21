@@ -116,6 +116,22 @@ def run_tests():
     check("extensions.json matches harnesses/ and plugins/ "
           "(tools/catalog.py --check)", r.returncode == 0,
           r.stdout + r.stderr)
+    # The version history: each version's commit really holds its files
+    # (Install another version downloads from it). Needs the whole git
+    # history: skipped in a shallow or absent clone
+    shallow = subprocess.run(["git", "rev-parse", "--is-shallow-repository"],
+                             cwd=ROOT, capture_output=True, text=True)
+    if shallow.returncode == 0 and shallow.stdout.strip() == "false":
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import catalog
+        with open(os.path.join(ROOT, "extensions-history.json")) as f:
+            versions = json.load(f)["versions"]
+        wrong = [f"{v['id']} {v['version']}" for v in versions
+                 if v.get("commit") and not catalog.files_at(v, v["commit"])]
+        check("version history: every version's commit holds its files",
+              not wrong, wrong)
+    else:
+        print("  skip  version history's commits (no full git history)")
 
     check("download places: a test build's branch, the release tag, main",
           ex.refs("1.2.3+t1", "architecture")
@@ -898,6 +914,9 @@ def test_plugin_options():
               reg.options("demo") == {"fast": True})
         check("...one it doesn't declare refused",
               _raises(lambda: reg.set_option("demo", "nope", True)))
+        reg._forget_versions("demo")
+        check("...and gone with the plugin (uninstalled: its settings go)",
+              reg.options("demo") == {"fast": False})
 
 
 def test_build_keys():
@@ -1076,6 +1095,10 @@ def test_builds():
             said = why(b"\x7fELF-not-a-program")
             check("...and one that can't be started at all",
                   "doesn't run on this computer" in said, said)
+            said = why(b"#!/bin/sh\nkill -KILL $$\n")
+            check("...one the system kills (out of memory): said as that, "
+                  "not as the wrong build",
+                  "lack of memory" in said and "install" not in said, said)
         finally:
             mod.PROGRAM = real_prog
             ex.REGISTRY = real_reg

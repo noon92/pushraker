@@ -1671,7 +1671,7 @@ async function pxGear(x) {
     };
     rmDraw();
     // The plugin's own settings (its manifest's options): a tick box each,
-    // with its ? (FFmpeg: Use every processor core)
+    // with its ?
     const qo = pxPending.filter(a => a.action === 'option' && a.id === x.id);
     const opts = document.createElement('div');
     opts.className = 'px-gear-auto';
@@ -1714,7 +1714,7 @@ async function pxGear(x) {
     }
     pxPending = pxPending.filter(a => a !== qp && a !== qa && !ql.includes(a) && !qo.includes(a));
     for (const o of x.options || []) {
-        const v = opts.querySelector(`input[data-key="${o.id}"]`).checked;
+        const v = opts.querySelector(`input[data-key="${CSS.escape(o.id)}"]`).checked;
         if (v !== !!o.value) pxPending.push({action: 'option', id: x.id, name: x.name, key: o.id, value: v});
     }
     for (const [pid, lk] of Object.entries(links)) {

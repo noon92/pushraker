@@ -149,9 +149,14 @@ jobs:
           # Never over a published release: installs check its files
           # against plugin.json's checksums
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::error::$TAG is already published; raise BUILD in tools/ffmpeg/VERSIONS for new builds"
-            exit 1
+            echo "::notice::$TAG is already published and stays as it is; raise BUILD in tools/ffmpeg/VERSIONS for new builds"
+            exit 0
           fi
-          gh release create "$TAG" --prerelease --title "FFmpeg $FFMPEG for Pushraker (build $BUILD)" \
-            --notes "The FFmpeg plugin's programs: RTSP and RTSPS camera pictures. Sources and settings: SOURCES.md."
-          gh release upload "$TAG" ffmpeg-*.gz SHA256SUMS SOURCES.md
+          # Every build there, or no release (nine programs)
+          test "$(ls ffmpeg-*.gz | wc -l)" -eq 9
+          # One step (a draft until every file is up), tagged at the
+          # commit that was built
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
+            --title "FFmpeg $FFMPEG for Pushraker (build $BUILD)" \
+            --notes "The FFmpeg plugin's programs: RTSP and RTSPS camera pictures. Sources and settings: SOURCES.md." \
+            ffmpeg-*.gz SHA256SUMS SOURCES.md

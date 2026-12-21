@@ -39,7 +39,7 @@ def ping_timeout(heartbeat: Optional[float]) -> Optional[float]:
     if not heartbeat:
         return None
     import tornado
-    return heartbeat / 2 if tornado.version_info >= (6, 5) else heartbeat * 2
+    return heartbeat if tornado.version_info >= (6, 5) else heartbeat * 2
 
 
 class ClientTimeout:

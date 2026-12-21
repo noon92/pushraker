@@ -3310,7 +3310,7 @@ window.Restore = {
         const tipBtn = auto.querySelector('.nt-i');
         if (tipBtn) tipBtn.onclick = () => auto.querySelector('.nt-tip').classList.toggle('open');
         // The plugin's own settings (its manifest's options): a tick box
-        // each, with its ? (FFmpeg: Use every processor core)
+        // each, with its ?
         const qo = queued.filter(q => q.kind === 'plugin' && q.id === x.id && q.action === 'option');
         const opts = document.createElement('div');
         opts.className = 'px-gear-auto';
@@ -3352,7 +3352,7 @@ window.Restore = {
         if (qa) unqueue(qa);
         qo.forEach(unqueue);
         for (const o of x.options || []) {
-            const v = opts.querySelector(`input[data-key="${o.id}"]`).checked;
+            const v = opts.querySelector(`input[data-key="${CSS.escape(o.id)}"]`).checked;
             if (v !== !!o.value) queue({ kind: 'plugin', action: 'option', id: x.id, name: x.name, key: o.id, value: v });
         }
         const now = auto.querySelector('input').checked;
@@ -7461,7 +7461,7 @@ window.Restore = {
             plugins: list.filter(x => x.installed).map(x => ({ id: x.id, name: x.name, kind: x.kind, version: x.version || '', held: !!x.held, build: x.build || '',
                 third_party: !!x.third_party, source: x.third_party ? (x.source || x.url || '') : '', uploaded: bkUploaded(x),
                 auto: x.auto === undefined ? null : !!x.auto,
-                // its own settings (FFmpeg: Use every processor core)
+                // its own settings
                 options: Object.fromEntries((x.options || []).map(o => [o.id, o.value])),
                 on: x.id === 'helixscreen' || !Array.isArray(x.printers) ? null : x.printers.filter(e => e.fits && e.on).map(e => e.name),
                 // (every printer it could be on then: a printer added since is left alone)
@@ -7676,7 +7676,7 @@ window.Restore = {
         const a = el('ab-file-link');
         try {
             const blob = await (await fetch(a.href, { credentials: 'same-origin' })).blob();
-            const file = new File([blob], a.textContent, { type: 'application/zip' });
+            const file = new File([blob], a.getAttribute('download') || 'pushraker-diagnostics.zip', { type: 'application/zip' });
             await navigator.share({ files: [file], title: file.name });
         } catch (e) { /* cancelled, or no sharing here */ }
     };

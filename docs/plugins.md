@@ -38,7 +38,8 @@ Every plugin is listed in the Plugins and harnesses section, each with an
    plugin is installed, its **Settings** button
    pulses to show where to go: press **Settings**, press **Add** next to
    each printer, then **Save & Apply**. A printer where the
-   plugin's hardware wasn't detected can't be chosen.
+   plugin's hardware wasn't detected can't be chosen. FFmpeg has no
+   printers to choose: one install serves every printer.
 
 Pushraker never installs a plugin without your consent. When a printer has
 hardware that a plugin supports and the plugin isn't installed, a banner
@@ -217,8 +218,8 @@ from an RTSP stream whenever a notification needs one.
   on: Linux (including Docker and a Raspberry Pi), macOS or Windows.
 - Pictures are taken one at a time, so two notifications at once never
   run FFmpeg twice side by side.
-- On a printer or a small computer (less than 2 GB of memory), FFmpeg
-  uses one processor core, which keeps its memory use low: about 23 MB
+- On a computer with less than 2 GB of memory (most printers, a small
+  Raspberry Pi), FFmpeg uses one processor core, which keeps its memory use low: about 23 MB
   while it takes a picture. On a bigger computer it uses every core,
   for faster pictures. Pushraker works this out by itself.
 - On a printer, Pushraker skips a picture when the printer is short of

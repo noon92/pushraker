@@ -120,9 +120,10 @@ async def run():
         w.cancel()
         await ws.close()
         await s2.close()
-        check("the ping's timeout suits this Tornado (over the interval "
-              "before 6.5, under it from 6.5)",
-              (th.ping_timeout(30) < 30) == (tornado.version_info >= (6, 5))
+        check("the ping's timeout suits this Tornado (twice the interval "
+              "before 6.5, the interval from 6.5)",
+              th.ping_timeout(30) == (30 if tornado.version_info >= (6, 5)
+                                      else 60)
               and th.ping_timeout(None) is None, th.ping_timeout(30))
         await streams(th)
         dead = cl.MoonrakerClient("http://127.0.0.1:9")
