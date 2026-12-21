@@ -6581,6 +6581,8 @@ class PushNotifications:
                      if m.get("kind") == "harness" and reg.updatable(m)
                      and reg.installed(i)),
                     key=lambda x: x["name"].lower()),
+                # The rest, shown under it (what's supported)
+                "harness_other": reg.harnesses_other(),
                 "log": log, "error": error,
                 # A third-party one with an official one's id: asked first
                 "replaces": replaces if action else None,
