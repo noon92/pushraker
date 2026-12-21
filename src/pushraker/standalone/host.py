@@ -2421,8 +2421,11 @@ class Host:
                                   "error": error})
 
     async def h_restart(self, request: web.Request) -> web.Response:
-        """FIRMWARE_RESTART, when the user presses it (the macros take
-        effect then); refused while printing."""
+        """Klipper restarted when the user presses it (the macros take
+        effect then); refused while printing. RESTART (the config
+        reloaded), not FIRMWARE_RESTART: that resets the MCUs too, more
+        than macros need, and on the Creality Hi it left Klipper in
+        shutdown twice (\"mcu 'mcu': Serial connection closed\", 21 Dec)."""
         p = self._printer(request)
         try:
             st = await p.client.call("printer.objects.query", {
@@ -2432,7 +2435,7 @@ class Host:
             if state in ("printing", "paused"):
                 return web.json_response({"error": {
                     "message": "Not while printing"}}, status=409)
-            await p.client.call("printer.firmware_restart")
+            await p.client.call("printer.restart")
         except Exception as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=502)

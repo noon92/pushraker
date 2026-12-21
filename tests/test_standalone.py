@@ -909,6 +909,14 @@ async def run_tests():
             r = await client.post("/api/printers/u1-martha/restart")
             check("Klipper restart refused while printing", r.status == 409)
             fake.state = "standby"
+            fake.calls.clear()
+            r = await client.post("/api/printers/u1-martha/restart")
+            check("...idle: RESTART (the config reloaded), never "
+                  "FIRMWARE_RESTART (it reset the Creality Hi's MCU into "
+                  "shutdown)", r.status == 200
+                  and "printer.restart" in fake.calls
+                  and "printer.firmware_restart" not in fake.calls,
+                  fake.calls)
 
             # The connection drops and comes back; Klipper didn't restart
             seen = []
