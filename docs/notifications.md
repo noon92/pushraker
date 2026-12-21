@@ -250,6 +250,8 @@ DragonBreath, or Snapmaker's own chamber wait.
   default), restored at it. Its template does that:
   `{% set priority = event.lost_priority %}`.
 - In a template, `event.kind` is `lost` or `restored`.
+- Lost goes out at most once an hour (its "at most one every" setting, if
+  set). Restored is sent only after a Lost that went out.
 
 ## Pushraker
 

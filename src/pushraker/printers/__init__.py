@@ -104,6 +104,12 @@ class Printer:
     # The chamber temperature sensor's object name, and whether the
     # printer's own chamber wait (purifier) exists
     chamber_sensor: str = ""
+    # The toolheads as the printer itself names them, by number from 0
+    # (extruder, extruder1...): ("Right nozzle", "Left nozzle") on a Bambu
+    # Lab H2D. Shown wherever a toolhead is named, and in templates as
+    # printer.extruder1.label, extruders.current.label, extruders.labels.
+    # () : "Toolhead 1", "Toolhead 2"...
+    toolhead_labels: Tuple[str, ...] = ()
     action_preheat_chamber: Optional[int] = None
     # Power-loss recovery: where the interrupted print's record is kept
     power_loss_env_paths: Sequence[str] = ()

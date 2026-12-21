@@ -299,7 +299,9 @@ class ClientSession:
                          **_kw: Any) -> ClientWebSocketResponse:
         conn = await websocket.websocket_connect(
             httpclient.HTTPRequest(url, connect_timeout=20.),
-            ping_interval=heartbeat, ping_timeout=heartbeat and heartbeat * 2,
+            # (the timeout no longer than the interval: Tornado warns
+            # otherwise, and uses the interval anyway)
+            ping_interval=heartbeat, ping_timeout=heartbeat,
             max_message_size=max_msg_size)
         return ClientWebSocketResponse(conn)
 
