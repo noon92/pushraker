@@ -2144,6 +2144,14 @@ async def test_diagnostics():
             # Standalone's own: every printer's, one .zip each, in one .zip
             r = await client.post("/api/diagnostics")
             jid = (await r.json())["job"]
+            r2 = await client.post("/api/diagnostics")
+            check("a second request while it runs follows the same one "
+                  "(not \"already being gathered\")",
+                  (await r2.json()).get("job") == jid)
+            r3 = await client.post("/api/diagnostics", json={"printer": "x"})
+            check("...one for something else meanwhile: refused, saying so",
+                  r3.status == 409 and "already" in
+                  (await r3.json())["error"]["message"])
             for _ in range(200):
                 j = await (await client.get("/api/jobs/" + jid)).json()
                 if j["done"]:

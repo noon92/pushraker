@@ -7562,7 +7562,7 @@ window.Restore = {
     async function diagAll(show, only) {
         const r = await fetch('/api/diagnostics', { method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(only ? { printer: only } : {}) });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) { m = ''; } throw new Error(m || `HTTP ${r.status}`); }
         const jid = (await r.json()).job;
         diagStop = () => fetch(`/api/jobs/${jid}`, { method: 'DELETE', credentials: 'same-origin' });
         for (;;) {
