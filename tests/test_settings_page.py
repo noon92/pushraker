@@ -103,11 +103,20 @@ def test_page(url, p):
         b.close()
 
 
+def must_run():
+    """In CI (Python 3.10+, where Playwright is installed) a skip is a
+    failure: the page would go untested without anyone noticing."""
+    if os.environ.get("CI") and sys.version_info >= (3, 10):
+        print("FAIL  skipped in CI")
+        sys.exit(1)
+
+
 def main():
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
         print("skipped: needs Playwright (pip install playwright)")
+        must_run()
         return
     port = free_port()
     srv = subprocess.Popen([sys.executable, os.path.join(
@@ -124,6 +133,7 @@ def main():
                 browser(p).close()
             except Exception as e:
                 print(f"skipped: no Chrome or Chromium ({e})")
+                must_run()
                 return
             test_page(url, p)
     finally:

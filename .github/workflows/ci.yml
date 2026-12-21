@@ -17,7 +17,7 @@ jobs:
       # printer) need Python 3.10+; their tests skip on 3.9. Playwright:
       # the settings page in a browser (test_settings_page.py, with the
       # runner's own Chrome)
-      - run: pip install -e ".[standalone]" paho-mqtt && (python -c "import sys; sys.exit(sys.version_info < (3, 10))" && pip install aiortc amqtt playwright || true)
+      - run: pip install -e ".[standalone]" paho-mqtt && (python -c "import sys; sys.exit(sys.version_info < (3, 10))" && pip install aiortc amqtt playwright && python -m playwright install chromium || true)
       # Every test file, and the Bespok3d package's checks
       - name: Tests
         run: |

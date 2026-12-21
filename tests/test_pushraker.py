@@ -1032,6 +1032,10 @@ async def test_send_errors():
           and "Pushraker error" in errs[0]["body"]
           and "401" in errs[0]["body"],
           [(e["channel"], e["title"]) for e in log])
+    check("...its text starts with the printer's name (one printer's own "
+          "error; the title is Pushraker's)",
+          errs and "U1: Couldn" in errs[0]["body"],
+          errs and errs[0]["body"])
 
     # The same error again within the hour: not reported again; then with
     # the count

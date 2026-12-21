@@ -42,9 +42,28 @@ _ONE = threading.Lock()
 ALL_CORES_MB = 2048
 
 
+def _limit_mb() -> Optional[int]:
+    """The memory this container may use, when it has a limit (Docker's
+    --memory): /proc/meminfo shows the whole computer's there."""
+    for path in ("/sys/fs/cgroup/memory.max",
+                 "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            with open(path, encoding="ascii") as f:
+                text = f.read().strip()
+            if text.isdigit() and int(text) < (1 << 50):
+                return int(text) >> 20
+        except OSError:
+            continue
+    return None
+
+
 def _all_cores() -> bool:
     """Whether this computer has memory to spare for decoding on every
-    core: worked out from its total memory, nothing to set."""
+    core: worked out from its total memory (a container's limit, when
+    it has one), nothing to set."""
+    limit = _limit_mb()
+    if limit is not None and limit < ALL_CORES_MB:
+        return False
     try:
         with open("/proc/meminfo", encoding="ascii") as f:
             for line in f:

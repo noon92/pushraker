@@ -1078,6 +1078,10 @@ def test_builds():
             mod._all_cores = real_cores
             check("...worked out from the computer's memory (yes or no)",
                   mod._all_cores() in (True, False))
+            real_limit, mod._limit_mb = mod._limit_mb, lambda: 256
+            check("...a container limited to 256 MB: one core, whatever "
+                  "the computer has", mod._all_cores() is False)
+            mod._limit_mb = real_limit
             # A build this processor can't run: stopped by the system
             # (illegal instruction), or not startable at all
             def why(body):

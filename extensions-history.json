@@ -1960,6 +1960,87 @@
    "type": "software",
    "url": "https://ffmpeg.org",
    "version": "1.1.4"
+  },
+  {
+   "builds": {
+    "aarch64": {
+     "file": "ffmpeg-aarch64.gz",
+     "program": "ffmpeg",
+     "sha256": "d16272a638cf67d3b4a8e1fbb9b6ba0134cc7abc37cb11ad01d2a74f21893e9b",
+     "size": 1575032
+    },
+    "armv6": {
+     "file": "ffmpeg-armv6.gz",
+     "program": "ffmpeg",
+     "sha256": "c8cb1d8b7518fb03f47bda62fe1fcadf931c44282a03da5611b15bb44c788701",
+     "size": 1557193
+    },
+    "armv7": {
+     "file": "ffmpeg-armv7.gz",
+     "program": "ffmpeg",
+     "sha256": "b69ea3a444dd77e983fc2d1a11a65f0a7c711410f9ef81aecbf65d22223e54b4",
+     "size": 1555464
+    },
+    "darwin-arm64": {
+     "file": "ffmpeg-darwin-arm64.gz",
+     "program": "ffmpeg",
+     "sha256": "3d5cd5c0e7fd4f2c81f3336409b66b39af6a9ed13b64ff4136c6fa270132d638",
+     "size": 1421262
+    },
+    "darwin-x86_64": {
+     "file": "ffmpeg-darwin-x86_64.gz",
+     "program": "ffmpeg",
+     "sha256": "d0ab5fe6d3a9f9a1019d61188fb218c7cb96bb192c15cdb6b7ac0df910612d40",
+     "size": 1478787
+    },
+    "mipsel": {
+     "file": "ffmpeg-mipsel.gz",
+     "program": "ffmpeg",
+     "sha256": "7006f107b2462da9c08f652273b6efa24b717256e3301db1c221e6380999cde0",
+     "size": 1768905
+    },
+    "riscv64": {
+     "file": "ffmpeg-riscv64.gz",
+     "program": "ffmpeg",
+     "sha256": "d39257588a01251d44668a7c9f2068adb5d229ad07628f507508bae1fb686282",
+     "size": 1568314
+    },
+    "windows-x86_64": {
+     "file": "ffmpeg-windows-x86_64.gz",
+     "program": "ffmpeg.exe",
+     "sha256": "67eacb21203979025ea53c2ca504fc4df51faa3a74416fef7b51fbf5c4100fb6",
+     "size": 1509692
+    },
+    "x86_64": {
+     "file": "ffmpeg-x86_64.gz",
+     "program": "ffmpeg",
+     "sha256": "84269c1253843d94f790a26de00e2830adefacba573d5c2ea498f3c22d51ea9b",
+     "size": 1547944
+    }
+   },
+   "commit": "",
+   "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
+   "docs": "plugins.md#ffmpeg",
+   "files": {
+    "__init__.py": "7399731eb40c09d3055d9bdbd8461d624082bacb907d40e1685b0f7f2c0ee9f8",
+    "plugin.json": "f2d0f22e7a7b4be02fe1f49accf67458f4f6bdc097d554f3dab182f7a3f1503b"
+   },
+   "global": true,
+   "id": "ffmpeg",
+   "kind": "plugin",
+   "made_for": "0.5.0b1",
+   "match": {
+    "objects_any": [
+     "rtsp_camera"
+    ]
+   },
+   "name": "FFmpeg",
+   "release": "ffmpeg-7.1.1-2",
+   "rows": [],
+   "size": 7795,
+   "type": "software",
+   "url": "https://ffmpeg.org",
+   "version": "1.1.5"
   }
  ]
 }
