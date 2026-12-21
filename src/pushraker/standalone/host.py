@@ -1608,6 +1608,9 @@ class Host:
                 and not await scan.has_folder(
                     self.session, r["url"],
                     "config/helixscreen/plugins/pushraker", headers)
+            # Its macros already there (paxx's U1 firmware): not asked
+            r["macros_present"] = await scan.macros_present(
+                self.session, r["url"], headers)
         return web.json_response(r)
 
     async def h_scan(self, request: web.Request) -> web.Response:
@@ -1728,8 +1731,10 @@ class Host:
                 lines: List[str] = []
                 await loop.run_in_executor(lowprio.POOL, reg.install,
                                            harness, lines)
+                # ("Installed <harness>": the Harness line below says it)
                 for line in lines:
-                    say(line)
+                    if not line.startswith("Installed "):
+                        say(line)
             lines = []
             await loop.run_in_executor(
                 lowprio.POOL,

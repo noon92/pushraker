@@ -1674,7 +1674,8 @@ window.Onboard = {
         if (body.kind === 'bambu') return { macros: false };
         try {
             const r = await this.post('/api/probe', { address: body.address });
-            return { plugins: r.plugins || [], helixscreen: !!r.helixscreen };
+            // (macros already on the printer: not asked)
+            return Object.assign({ plugins: r.plugins || [], helixscreen: !!r.helixscreen }, r.macros_present ? { macros: false } : {});
         } catch (e) { return {}; }
     },
     // Standalone, a list of printers to add (Restore): each one looked
