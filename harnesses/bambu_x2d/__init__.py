@@ -49,7 +49,10 @@ class BambuX2D(BambuPrinter):
         for marker, label in MODELS.items():
             if marker in self.objects:
                 self.model_name = self.name = label
-        if any(m in self.objects for m in TWO_NOZZLES):
+        # Named when the model has two nozzles, or the printer reports a
+        # second one (a model of this family not checked yet)
+        if any(m in self.objects for m in TWO_NOZZLES) \
+                or "extruder1" in self.objects:
             self.toolhead_labels = NOZZLE_LABELS
 
     @classmethod

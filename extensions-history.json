@@ -1396,6 +1396,72 @@
    ],
    "size": 2631,
    "version": "1.0.0"
+  },
+  {
+   "commit": "28259b07534662d110bd20c28fa9e4305f8e95f5",
+   "connector": "bambu",
+   "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an H2D's data.",
+   "experimental": [
+    "Bambu Lab H2D",
+    "Bambu Lab H2D Pro",
+    "Bambu Lab H2S",
+    "Bambu Lab H2C"
+   ],
+   "files": {
+    "__init__.py": "ea687c4327cb9040df8fa2d8ae4d4383e896bddf99a33e5fd75bc6dc24cc5663",
+    "harness.json": "922e8626b172341f24f0a48d548906b16e9bc3b3218f4da5226c63dcebccafef"
+   },
+   "id": "bambu_h2",
+   "kind": "harness",
+   "made_for": "0.5.0b1",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model h2d",
+     "bambu_model h2d_pro",
+     "bambu_model h2s",
+     "bambu_model h2c"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab H2D / H2S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 3177,
+   "version": "1.0.1"
+  },
+  {
+   "commit": "28259b07534662d110bd20c28fa9e4305f8e95f5",
+   "connector": "bambu",
+   "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an X2D's data.",
+   "experimental": [
+    "Bambu Lab X2D"
+   ],
+   "files": {
+    "__init__.py": "75f1aeb416b5c4a07ceb0973642bf78382ea07e2577655dfd0def1e2a7cc4e07",
+    "harness.json": "5e3ca2621519c3077a17c3bb4e093f97ae4678552f8dc67f40115dfab8aabc49"
+   },
+   "id": "bambu_x2d",
+   "kind": "harness",
+   "made_for": "0.5.0b1",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model x2d"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab X2D",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 2815,
+   "version": "1.0.1"
   }
  ]
 }

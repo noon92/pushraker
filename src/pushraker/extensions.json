@@ -71,8 +71,8 @@
     "Bambu Lab H2C"
    ],
    "files": {
-    "__init__.py": "187e35fedb59b47c336fcfc54e0925dfceea4594e1f904757b314f8d26d9dd66",
-    "harness.json": "065e7d85be428de4cbe066a176429ea14e59f483984673b2e3c1f50be2fd9697"
+    "__init__.py": "ea687c4327cb9040df8fa2d8ae4d4383e896bddf99a33e5fd75bc6dc24cc5663",
+    "harness.json": "922e8626b172341f24f0a48d548906b16e9bc3b3218f4da5226c63dcebccafef"
    },
    "id": "bambu_h2",
    "kind": "harness",
@@ -92,8 +92,8 @@
     "spool_switch",
     "warning"
    ],
-   "size": 2993,
-   "version": "1.0.0"
+   "size": 3177,
+   "version": "1.0.1"
   },
   {
    "connector": "bambu",
@@ -192,8 +192,8 @@
     "Bambu Lab X2D"
    ],
    "files": {
-    "__init__.py": "2ea3fafa17f6591930f40dd3f2091eb5444547029fa68b8a1a17bf3fd769cf55",
-    "harness.json": "c0436f40c3b7a409e65331ffdcd910504bd22846401457c67d570b33f4c546b8"
+    "__init__.py": "75f1aeb416b5c4a07ceb0973642bf78382ea07e2577655dfd0def1e2a7cc4e07",
+    "harness.json": "5e3ca2621519c3077a17c3bb4e093f97ae4678552f8dc67f40115dfab8aabc49"
    },
    "id": "bambu_x2d",
    "kind": "harness",
@@ -210,8 +210,8 @@
     "spool_switch",
     "warning"
    ],
-   "size": 2631,
-   "version": "1.0.0"
+   "size": 2815,
+   "version": "1.0.1"
   },
   {
    "connector": "moonraker",
