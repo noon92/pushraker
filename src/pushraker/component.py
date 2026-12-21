@@ -1571,6 +1571,9 @@ class PushNotifications:
         start reading the printer over its API (load_component)."""
         if self._on_printer and getattr(self.server, "host", None):
             self.server.client.start()
+        if self._on_printer:
+            # (debug logging: the memory in use every 30 s)
+            debuglog.start_memory_log("Moonraker, Pushraker in it")
         if self._guard is not None:
             self._spawn(self._steady())
         if self._on_printer:

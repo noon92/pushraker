@@ -15,7 +15,9 @@ printer: Moonraker's logs folder, so it's in every diagnostics download):
   every change of every printer object, console line and event, as the
   printer reports it (the porting guide's §3.3), so a diagnostics download
   shows what happened, field by field. Fast-changing values are kept at
-  most every few seconds, a few left out (positions).
+  most every few seconds, a few left out (positions). And every 30 s a
+  line on the memory in use (standalone's process; on a printer,
+  Moonraker's, Pushraker in it).
 
 Back to standard with the file over 5 MB: it's rotated at once, and the
 new one stops at 5 MB.
@@ -54,6 +56,49 @@ state_file = ""
 # Called with the new state when it changes (a printer's connection
 # subscribes to every object, or back to what it needs)
 listeners: List[Callable[[bool], Any]] = []
+
+
+# While debug logging is on: the process's memory in pushraker.log every
+# MEMORY_SECONDS (one loop per process, started by whoever runs first:
+# the component on a printer, the host on standalone)
+MEMORY_SECONDS = 30
+_memory_task: Any = None
+
+
+def memory_line(where: str) -> str:
+    """One line on the memory in use now, e.g. "memory (standalone): 84.2
+    MB, peak 216.0 MB, own 80.1 MB, swap 0.0 MB, 11 threads". On a
+    printer it's Moonraker's process, Pushraker in it. '' off Linux."""
+    from . import resources
+    st = resources.status()
+    if not st:
+        return ""
+    mb = lambda k: st.get(k, 0) / 1024  # noqa: E731
+    return (f"memory ({where}): {mb('VmRSS'):.1f} MB, peak "
+            f"{mb('VmHWM'):.1f} MB, own {mb('RssAnon'):.1f} MB, swap "
+            f"{mb('VmSwap'):.1f} MB, {st.get('Threads', 0)} threads")
+
+
+def start_memory_log(where: str) -> None:
+    """Every MEMORY_SECONDS while debug logging is on, memory_line in the
+    log (debug level: never in moonraker.log). Once per process; call it
+    from a running event loop. Reading /proc is all it does."""
+    global _memory_task
+    if _memory_task is not None:
+        return
+    import asyncio
+
+    async def every() -> None:
+        while True:
+            await asyncio.sleep(MEMORY_SECONDS)
+            if debug:
+                line = memory_line(where)
+                if line:
+                    logging.getLogger("pushraker").debug(line)
+    try:
+        _memory_task = asyncio.get_running_loop().create_task(every())
+    except RuntimeError:
+        _memory_task = None
 
 
 def use_handler(h: logging.handlers.RotatingFileHandler) -> None:
