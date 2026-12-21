@@ -2345,6 +2345,52 @@ async def test_memory_trim():
         resources.trim = was
 
 
+async def test_memory_log():
+    """Debug logging on: the memory in use in pushraker.log every 30 s;
+    off: nothing. One loop per process."""
+    from pushraker import debuglog
+    import logging as lg
+    got = []
+
+    class H(lg.Handler):
+        def emit(self, rec):
+            got.append(rec.getMessage())
+    h = H(level=lg.DEBUG)
+    lg.getLogger("pushraker").addHandler(h)
+    was_lvl = lg.getLogger("pushraker").level
+    lg.getLogger("pushraker").setLevel(lg.DEBUG)
+    was_s, was_t, was_d = debuglog.MEMORY_SECONDS, debuglog._memory_task, \
+        debuglog.debug
+    try:
+        line = debuglog.memory_line("standalone")
+        check("memory line: now, peak, own, swap, threads",
+              line.startswith("memory (standalone): ") and "peak" in line
+              and "threads" in line, line)
+        debuglog.MEMORY_SECONDS = 0.05
+        debuglog._memory_task = None
+        debuglog.debug = False
+        debuglog.start_memory_log("standalone")
+        first = debuglog._memory_task
+        debuglog.start_memory_log("standalone")
+        check("memory line: one loop per process",
+              debuglog._memory_task is first and first is not None)
+        await asyncio.sleep(0.2)
+        check("memory line: none with debug logging off",
+              not any(m.startswith("memory (") for m in got), got)
+        debuglog.debug = True
+        await asyncio.sleep(0.2)
+        check("memory line: with it on, every interval",
+              sum(m.startswith("memory (standalone)") for m in got) >= 2,
+              got)
+    finally:
+        if debuglog._memory_task is not None:
+            debuglog._memory_task.cancel()
+        debuglog.MEMORY_SECONDS, debuglog._memory_task, debuglog.debug = \
+            was_s, was_t, was_d
+        lg.getLogger("pushraker").removeHandler(h)
+        lg.getLogger("pushraker").setLevel(was_lvl)
+
+
 if __name__ == "__main__":
     if web is None:
         print("aiohttp isn't installed: skipped")
@@ -2361,5 +2407,6 @@ if __name__ == "__main__":
     asyncio.run(test_mmu_panel())
     asyncio.run(test_plugin_printers())
     asyncio.run(test_memory_trim())
+    asyncio.run(test_memory_log())
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
