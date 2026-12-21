@@ -563,6 +563,12 @@ class ErrorLog(logging.Handler):
         if cls.installed is None:
             cls.installed = cls()
             logging.getLogger().addHandler(cls.installed)
+        # (the loop, from the start: an error first logged from a thread
+        # had none to be reported on, and was dropped)
+        try:
+            cls.installed.loop = asyncio.get_running_loop()
+        except RuntimeError:
+            pass
         cls.installed.components.append(comp)
 
     @classmethod
@@ -913,7 +919,19 @@ def fault_key(ex: Dict[str, Any]) -> FaultKey:
     return (ex.get("id"), ex.get("index"), ex.get("code"))
 
 
-TEMPLATE_TIMEOUT = 2.       # seconds a template may take to render
+# Seconds by the clock a template's render is waited for. Long: the
+# render stops itself after engine.RENDER_SECONDS of the processor's
+# time, and this is only for one that never gets its turn (a computer
+# too busy to run it). It was 2 seconds: a Raspberry Pi Zero busy
+# anonymizing a download reported its stock templates as too slow
+TEMPLATE_TIMEOUT = 20.
+# Renders have threads of their own: in the shared pool they queued
+# behind slow work (a camera picture waited 10 seconds for, a download,
+# the internet check), each of which could take a render's whole time
+# and more. That is what a Pi Zero's "took longer than 2 seconds" was
+RENDER_POOL = concurrent.futures.ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="pushraker-render",
+    initializer=lowprio.lower_this_thread)
 
 # CodeMirror for the template editor, installed on request: the build in
 # this version's codemirror/ folder on GitHub (codemirror/build.sh),
@@ -1749,7 +1767,10 @@ class PushNotifications:
         self.tz: Optional[datetime.tzinfo] = None
         # A time zone a template set ({% set timezone = ... %}), for the
         # render running in this thread
-        self._tz_here = threading.local()
+        # (made once: a render running while the settings are applied
+        # again keeps its own)
+        if not isinstance(getattr(self, "_tz_here", None), threading.local):
+            self._tz_here = threading.local()
         tz_name = get("timezone", "")
         if tz_name:
             try:
@@ -3296,6 +3317,13 @@ class PushNotifications:
             # A new one replaces the last: its file goes as this one starts
             self._diag_drop()
             self._diag_error = ""
+            # (said now, not when the task first runs: a second press in
+            # the same moment started a second one, which failed and
+            # deleted the first one's file)
+            if getattr(self, "_diag_pending", False):
+                raise self.server.error("Diagnostics are already being "
+                                        "gathered", 409)
+            self._diag_pending = True
             self._spawn(self._diag_background(only))
             return {"started": True}
         # An older caller: built on disk, then read back once
@@ -3452,6 +3480,7 @@ class PushNotifications:
         a Diagnostics ready notification. The page needn't stay open."""
         folder = self._logs_dir
         part = os.path.join(folder, self.DIAG_PREFIX + "in-progress.part")
+        self._diag_pending = False
         try:
             name = await self.diag_to_file(part, only)
         except Exception as e:
@@ -4856,8 +4885,12 @@ class PushNotifications:
             host = urlparse(self.web_ui_url).hostname or ""
         except Exception:
             pass
+        # The printer's own name on the network (Klipper's): standalone,
+        # this computer's is the Docker host's, not the printer's
+        hostname = str(getattr(self, "_hostname", "") or "")
         try:
-            hostname = socket.gethostname()
+            hostname = hostname or (socket.gethostname()
+                                    if self._on_printer else "")
         except Exception:
             hostname = ""
         try:
@@ -4954,13 +4987,17 @@ class PushNotifications:
         template that loops for long doesn't hold up the printer. Also
         what the template set ({% set priority = ... %})."""
         try:
-            return await asyncio.wait_for(self.eventloop.run_in_thread(
-                self._render_in_zone, text, ctx, tz,
-                asyncio.get_running_loop(), threading.get_ident()),
-                TEMPLATE_TIMEOUT)
+            loop = asyncio.get_running_loop()
+            args = (self._render_in_zone, text, ctx, tz, loop,
+                    threading.get_ident())
+            # (the tests' stand-in runs work in place, in a set order)
+            work = loop.run_in_executor(RENDER_POOL, *args) \
+                if lowprio.USE_POOL else self.eventloop.run_in_thread(*args)
+            return await asyncio.wait_for(work, TEMPLATE_TIMEOUT)
         except asyncio.TimeoutError:
-            raise jj.TemplateTimeout(
-                f"took longer than {TEMPLATE_TIMEOUT:.0f} seconds") from None
+            raise jj.TemplateBusy(
+                f"wasn't done in {TEMPLATE_TIMEOUT:.0f} seconds (this "
+                "computer is very busy)") from None
 
     @staticmethod
     def _one_line(title: str) -> str:
@@ -6565,8 +6602,8 @@ class PushNotifications:
                         await self.screen_follow("remove", log)
                     await low(reg.remove, ext_id)
                     # Its data here goes with it (its typed Web UI link)
-                    if ext_id in (self.settings or {}).get("plugin_links") \
-                            or {}:
+                    if ext_id in ((self.settings or {}).get("plugin_links")
+                                  or {}):
                         await self.set_plugin_link(ext_id, "")
                     # (removed on purpose: its hardware coming back isn't
                     # reported as new)

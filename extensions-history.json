@@ -2041,6 +2041,29 @@
    "type": "software",
    "url": "https://ffmpeg.org",
    "version": "1.1.5"
+  },
+  {
+   "commit": "",
+   "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
+   "docs": "plugins.md#multiace",
+   "files": {
+    "__init__.py": "a58598387f5f4d015ed96de3fb0529c892a498f408fcc18d44a0cf9fda927a2f",
+    "plugin.json": "96676f5ece0a8cf38d6885761d391f11f09b664ddf7978792852318bd89066d6"
+   },
+   "id": "ace",
+   "kind": "plugin",
+   "made_for": "0.5.0b1",
+   "match": {
+    "objects_all": [
+     "ace"
+    ]
+   },
+   "name": "multiACE",
+   "rows": [],
+   "size": 9602,
+   "type": "hardware",
+   "url": "https://github.com/decay71/multiACE",
+   "version": "1.2.1"
   }
  ]
 }

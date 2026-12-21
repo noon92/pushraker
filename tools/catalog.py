@@ -62,6 +62,9 @@ def build(ref=""):
                 reg.catalog = {ext_id: dict(entry)}
                 os.environ["PUSHRAKER_EXTENSIONS"] = ROOT
                 mod = reg.module(ext_id)
+                if mod is None:
+                    sys.exit(f"{ext_id} doesn't load: its notifications "
+                             "can't be listed (see the error above)")
                 if kind == "harness":
                     cls = getattr(mod, "PRINTER")
                     entry["rows"] = sorted(
