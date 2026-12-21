@@ -2,18 +2,9 @@
   "id": "ffmpeg",
   "name": "FFmpeg",
   "type": "software",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
   "global": true,
-  "options": [
-    {
-      "id": "all_cores",
-      "type": "bool",
-      "default": false,
-      "label": "Use every processor core",
-      "info": "Faster pictures, but more memory while each one is taken: about 40 MB instead of 23 on a four-core printer. Leave it off on a printer or a small computer such as a Raspberry Pi."
-    }
-  ],
   "match": {
     "objects_any": [
       "rtsp_camera"

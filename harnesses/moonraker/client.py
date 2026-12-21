@@ -228,6 +228,12 @@ class MoonrakerClient:
                         if self.on_connect:
                             await self.on_connect()
                         await reader
+                        # (ended with no error: said, so a connection that
+                        # keeps closing shows in the log)
+                        if not self._closing:
+                            log.info("[pushraker] %s: Moonraker's "
+                                     "connection closed; connecting again",
+                                     self.url)
                     finally:
                         reader.cancel()
                         worker.cancel()

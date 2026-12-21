@@ -217,8 +217,8 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "994ff33ab260f380a909239d5c7da7a031777cf5c1e7e660988ecf0d92dc42b7",
-    "harness.json": "228e417329dfdba040806d6fff10c23eb35cb65c3b1f66b54e1c4ba1496ec262"
+    "__init__.py": "de9de44a1c78d87b4f9584b09c3dc53007036fe6432d1bd750b3fed87fce6e38",
+    "harness.json": "b67dda0c9c85252017e589b7598c9b09676c465371e2204413f2303c54af5699"
    },
    "id": "creality",
    "kind": "harness",
@@ -234,14 +234,14 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 30774,
+   "size": 30841,
    "standalone_requires": [
     {
      "import": "aiortc",
      "pip": "aiortc>=1.6"
     }
    ],
-   "version": "1.0.2"
+   "version": "1.0.3"
   },
   {
    "connector": "moonraker",
@@ -356,19 +356,19 @@
    "files": {
     "__init__.py": "acc20f135157291c1680300b297ac10425861113b2c309c483f330e0ba249ee3",
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
-    "client.py": "1e3251b62e66733bc1c857efeba6b723b0461486ee651c81c80d79b6d0b3de26",
+    "client.py": "859a43fcb5b1147829931aa04163ac3aadcb558a6b56bbbb900eb02e6771928a",
     "diagnostics.py": "a93e16df3c118a7d34111996aa2ff03c8ddbbd70f7930e71fd8872ddffcd3f07",
-    "harness.json": "f1e48e4ccdfff9ee529a546041ad22c347ed9cba4bf1f30169c8a4db93adaabd",
+    "harness.json": "5bd00b822318399f69139414a146bc5abf8bcae976a55b6fba66a497a4be5863",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
     "shim.py": "87cf2ceedbdcc876e99bd54ccd4d80c229a3102526a236efa85ba2c057abf9ef",
-    "tornado_http.py": "73bc6182a93e5a68832f612fb2ac5a15fe15d3bdfafc43e4508ce8a104ddb04b"
+    "tornado_http.py": "06f0f8579021ae2e577fdb019bbbceaf7819614a232ab9dcc2860433eeb844c5"
    },
    "id": "moonraker",
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 116768,
-   "version": "1.6.9"
+   "size": 117667,
+   "version": "1.6.10"
   },
   {
    "connector": "moonraker",
@@ -580,8 +580,8 @@
    "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
-    "__init__.py": "9cf6bbf9b49b7eb3b3897384b766902ebb25894bb780c3f544761bf9abadd31b",
-    "plugin.json": "9f5ed305853f91b78c778a714654d1700675880abe8106d7fc41ea3560ef0c85"
+    "__init__.py": "66ce9ed5a3ebd572ede3256b7afe2d9f5ec42e3363bea53a015b47008607ec18",
+    "plugin.json": "9de2a9900db4adbc3212149083736f82c8e278e77fa2cd2480fadd9b34d4a154"
    },
    "global": true,
    "id": "ffmpeg",
@@ -592,21 +592,12 @@
     ]
    },
    "name": "FFmpeg",
-   "options": [
-    {
-     "default": false,
-     "id": "all_cores",
-     "info": "Faster pictures, but more memory while each one is taken: about 40 MB instead of 23 on a four-core printer. Leave it off on a printer or a small computer such as a Raspberry Pi.",
-     "label": "Use every processor core",
-     "type": "bool"
-    }
-   ],
    "release": "ffmpeg-7.1.1-2",
    "rows": [],
-   "size": 5967,
+   "size": 6224,
    "type": "software",
    "url": "https://ffmpeg.org",
-   "version": "1.1.1"
+   "version": "1.1.2"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",

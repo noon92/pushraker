@@ -217,12 +217,12 @@ from an RTSP stream whenever a notification needs one.
   on: Linux (including Docker and a Raspberry Pi), macOS or Windows.
 - Pictures are taken one at a time, so two notifications at once never
   run FFmpeg twice side by side.
-- By default FFmpeg uses one processor core, which keeps its memory use
-  low (about 23 MB while it takes a picture). On a computer with memory
-  to spare, you can turn on **Use every processor core** in the
-  plugin's **Settings** for faster pictures. On a printer, Pushraker
-  skips a picture when the printer is short of free memory, and the
-  notification says so.
+- On a printer or a small computer (less than 2 GB of memory), FFmpeg
+  uses one processor core, which keeps its memory use low: about 23 MB
+  while it takes a picture. On a bigger computer it uses every core,
+  for faster pictures. Pushraker works this out by itself.
+- On a printer, Pushraker skips a picture when the printer is short of
+  free memory, and the notification says so.
 
 **On a Bambu Lab printer, LAN Mode Liveview must be on.** Bambu Lab
 printers only send their camera's stream to other programs on your

@@ -22,7 +22,7 @@ import os
 import re
 import time
 import zipfile
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from ..scrub import scrub_text
 
@@ -113,12 +113,17 @@ def scrub(text: str) -> str:
     return scrub_text(text)
 
 
-def write_to(z: zipfile.ZipFile, folder: str = "standalone-logs") -> int:
+def write_to(z: zipfile.ZipFile, folder: str = "standalone-logs",
+             moved: Optional[Callable[[int, int], None]] = None) -> int:
     """This install's log files into an open .zip, scrubbed. How many.
     A piece at a time (whole lines): a debug log is many MB, and read
-    whole it would take several times its size in memory."""
+    whole it would take several times its size in memory. moved(done,
+    total): how far along, in bytes of the logs, after each piece."""
     n = 0
-    for p in files():
+    paths = files()
+    total = sum(os.path.getsize(p) for p in paths if os.path.isfile(p))
+    done = 0
+    for p in paths:
         try:
             info = zipfile.ZipInfo(f"{folder}/{os.path.basename(p)}",
                                    time.localtime()[:6])
@@ -126,10 +131,15 @@ def write_to(z: zipfile.ZipFile, folder: str = "standalone-logs") -> int:
             with open(p, encoding="utf-8", errors="replace") as f, \
                     z.open(info, "w", force_zip64=True) as out:
                 while True:
-                    lines = f.readlines(1 << 20)
+                    # (128 KB at a time: on a slow computer each piece
+                    # takes seconds, and the progress bar moves with it)
+                    lines = f.readlines(1 << 17)
                     if not lines:
                         break
                     out.write(scrub("".join(lines)).encode("utf-8"))
+                    done += sum(len(x) for x in lines)
+                    if moved is not None:
+                        moved(min(done, total), total)
         except OSError:
             continue
         n += 1
