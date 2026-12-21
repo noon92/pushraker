@@ -345,6 +345,21 @@ async def run_tests():
                   and d.get("helixscreen") is False, d)
             check("...the home page has onboarding's one routine",
                   "window.Onboard" in text)
+            check("...its macros aren't there: asked about",
+                  d.get("macros_present") is False, d)
+            fake.objects.append("gcode_macro _NTFY_HOOKS")
+            d = await (await client.post("/api/probe",
+                                         json={"address": maddr})).json()
+            check("...already there (paxx's U1 firmware): not asked",
+                  d.get("macros_present") is True, d)
+            fake.files["config/pushraker.cfg"] = (
+                "# Pushraker's macros, removed: these do nothing\n").encode()
+            d = await (await client.post("/api/probe",
+                                         json={"address": maddr})).json()
+            check("...what removing them left (Klipper not restarted since):"
+                  " asked again", d.get("macros_present") is False, d)
+            fake.objects.remove("gcode_macro _NTFY_HOOKS")
+            del fake.files["config/pushraker.cfg"]
             fake.objects.append("print_task_config")
             r = await client.post("/api/probe", json={"address": maddr})
             d = await r.json()
