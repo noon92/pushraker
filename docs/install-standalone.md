@@ -2,24 +2,31 @@
 
 # Installing Pushraker standalone
 
-Standalone, Pushraker runs on another computer and watches your printers
-over the network, through each printer's Moonraker. One install can watch
-several printers, of any mix of models.
+Standalone means that Pushraker runs on a computer of yours instead of
+on a printer, and watches your printers over your network. One install
+can watch several printers, of any mix of models. This page explains
+how to install Pushraker this way, with Docker or with pip, and how to
+add your printers.
 
-- Nothing is installed on the printers, and no SSH access is needed.
-- The computer has to be on whenever you want notifications: a Raspberry
-  Pi, a NAS, a home server, an always-on Mac or PC.
-- It needs to reach each printer's Moonraker (its IP address, usually
-  port 7125).
-- It downloads only what your printers need: the Moonraker connector
-  with the first printer you add, and each printer's harness with it.
+- Nothing is installed on the printers, and you don't need SSH access
+  to them.
+- The computer must be on whenever you want notifications. A Raspberry
+  Pi, a NAS, a home server or a Mac or PC that is always on will do.
+- The computer must be able to reach each printer over the network. For
+  a Klipper printer, that means the printer's Moonraker (the program
+  that lets other software talk to Klipper), usually on port 7125.
+- Pushraker downloads only what your printers need. The part that talks
+  to a kind of printer, and the harness for each printer model, are
+  downloaded when you add the first printer that needs them.
 
-On the printer itself instead: [Installation](installation.md).
+To install Pushraker on the printer itself instead, see
+[Installation](installation.md).
 
 ## With Docker
 
-Docker runs on Linux, a Raspberry Pi, a NAS, or a Mac or PC (Docker
-Desktop, OrbStack).
+Docker is a program that runs software in self-contained packages. It
+runs on Linux, a Raspberry Pi, most NAS devices, and on a Mac or PC
+(with Docker Desktop or OrbStack). Run these two commands:
 
 ```sh
 docker build -t pushraker https://github.com/noon92/pushraker.git
@@ -27,46 +34,95 @@ docker run -d --name pushraker --network host -v pushraker-data:/data \
     --restart unless-stopped pushraker
 ```
 
-- Settings and the log (`pushraker.log`) live in the `pushraker-data`
-  volume: they survive updates.
-- **Docker Desktop (Mac, Windows):** use `-p 4665:4665` instead of
-  `--network host`. Bambu Lab printers are then added by IP address.
-- **Another port:** add `python -m pushraker standalone --port 8080` at
-  the end of `docker run` (with `-p`: `-p 8080:4665` instead). The page's
-  Port field is off in Docker.
-- **Update:** run the same two commands again, after
-  `docker rm -f pushraker`.
+- Your settings and Pushraker's log (`pushraker.log`) are kept in the
+  Docker volume `pushraker-data`, so they survive updates.
+- **On Docker Desktop (Mac and Windows),** replace `--network host`
+  with `-p 4665:4665`. Bambu Lab printers then have to be added by
+  their IP address.
+- **To use another port,** add
+  `python -m pushraker standalone --port 8080` at the end of the
+  `docker run` command (8080 is an example). If you use `-p`, change it
+  to `-p 8080:4665` instead. In Docker, the **Port** field on
+  Pushraker's settings page can't be changed.
+- **To update,** run `docker rm -f pushraker`, then the same two
+  commands again.
 
 ## With pip
 
-On a computer with Python 3.9 or newer:
+pip is the program that installs Python software. On a computer with
+Python 3.9 or newer, run:
 
 ```sh
 pip install "pushraker[standalone]"
 python -m pushraker standalone
 ```
 
-- `standalone` runs Pushraker's own web server, watching printers over
-  the network. On the printer itself, `python -m pushraker install` is the
-  command instead: [Installation](installation.md).
-- Settings and the log (`pushraker.log`) live in `~/pushraker-data`
-  (`--data` to change it).
-- `--port` sets the port (4665 by default).
-- To keep it running after you log out, run it as a service (systemd on
-  Linux), the way you would any other program.
-- **Update:** `pip install --upgrade "pushraker[standalone]"`, then
-  restart it.
+- The second command starts Pushraker with its own web server.
+  (`python -m pushraker install` is a different command: it installs
+  Pushraker on a printer. See [Installation](installation.md).)
+- Your settings and Pushraker's log (`pushraker.log`) are kept in the
+  folder `~/pushraker-data`. Add `--data` and a folder to keep them
+  somewhere else.
+- Pushraker uses port 4665. Add `--port` and a number to use another
+  port.
+- Pushraker stops when you log out of the computer. To keep it running,
+  run it as a service, the way you would any other program (with
+  systemd on Linux, for example).
+- **To update,** run `pip install --upgrade "pushraker[standalone]"`,
+  then restart Pushraker.
+
+## Adding your printers
+
+Open `http://<address of that computer>:4665/` in a browser. Pushraker
+opens on **Pushraker › Printers**.
+
+1. Press **Scan**. Pushraker looks for printers on your network and
+   lists them under **Found printers…**. Choose your printer. If it
+   isn't found, choose **Manually enter IP address**, type the printer's
+   IP address and press **Test**.
+2. **Printer harness** chooses the harness, which is the part of
+   Pushraker that knows one printer model. Leave it on **Detect
+   automatically** unless Pushraker picks the wrong model. The choices
+   that start with **None** use no harness: Pushraker then sends only
+   the notifications that work on any printer of that kind. A harness
+   marked [experimental] was written for that model but hasn't been
+   tested on one yet.
+3. Give Pushraker access to the printer, if the printer asks for it.
+   - **Klipper printers:** open **Authentication** only if the printer's
+     Moonraker requires a login, and enter the API key, or the user name
+     and password.
+   - **Bambu Lab printers:** enter the printer's **Access code**. See
+     [Bambu Lab](printers/bambu-lab.md) for where to find it.
+4. Press **Add printer**, then **Save & Apply**. For each new Klipper
+   printer, Pushraker asks whether to add the
+   [print-end macros](guide.md#print-end-macros), which let Pushraker
+   take the Print complete picture before the print head parks. For a
+   Bambu Lab printer, one line in the slicer does the same; see
+   [Picture before the park](printers/bambu-lab.md#picture-before-the-park).
+5. Each printer now has its own settings, under **Printers** in the
+   menu. Continue with [Setup](guide.md#setup) in the guide to add a
+   destination and choose your notifications.
+
+A printer's **Printer harness** can be changed later on the printer's
+**General** tab.
+
+The guide has more about standalone: see
+[Standalone](guide.md#standalone-off-the-printer).
 
 ## Away from home with Tailscale
 
-To open your printers from anywhere through this computer: [Tailscale](tailscale.md).
+Tailscale is a private network between your own devices. With it,
+Pushraker can make your printers' web pages and cameras reachable from
+anywhere, through the computer Pushraker runs on. See
+[Tailscale](tailscale.md).
 
 ## Settings set by hand
 
-Pushraker's own settings, for every printer, are in
-`<data>/pushraker.conf` (the same name as each printer's settings file;
-those are in `<data>/printers/<id>/config/`). Pushraker reads it when a
-setting is used: no restart.
+Two of Pushraker's settings aren't on the settings page. They are set
+in a file, `pushraker.conf`, in Pushraker's data folder (written
+`<data>` on this page; `~/pushraker-data` with pip, the
+`pushraker-data` volume with Docker). Pushraker reads the file whenever
+a setting is used, so no restart is needed.
 
 ```ini
 [pushraker]
@@ -74,37 +130,19 @@ countdown: 3          # seconds before a confirmation's red button works (Reset,
 allowed_hosts: pushraker.example.com   # names besides the local ones that may open Pushraker (a reverse proxy's), comma-separated
 ```
 
-Any name that isn't local and isn't listed gets "Unknown host name".
-(`standalone.json` is Pushraker's own record of the printers and the
-password: not for editing.)
+- `countdown` is the number of seconds you must wait before the red
+  button in a confirmation window (Reset, Remove, Restore) can be
+  pressed. It is 3 unless you change it, and can be 0 to 60. With 0
+  there is no wait.
+- `allowed_hosts` lists the names, besides local names and addresses,
+  under which Pushraker's settings page may be opened. You need it when
+  you reach Pushraker through a reverse proxy with a name of its own.
+  Opening Pushraker under a name that isn't local and isn't listed
+  gives the error "Unknown host name".
 
-## Adding your printers
+Each printer's own settings file has the same name, `pushraker.conf`,
+but is in the folder `<data>/printers/<id>/config/`. See
+[Configuration file](configuration-file.md).
 
-Open `http://<that computer>:4665/`.
-
-1. **Scan** lists the printers on your network under **Found printers…**.
-   Pick one, or choose **Manually enter IP address**, type it and press
-   **Test**.
-2. **Printer harness:** **Detect automatically**, or the one found once
-   tested. Choose another, or **None** for the generic connector.
-   [experimental]: written for that model, not yet tested on one.
-3. **Klipper:** **Authentication** only if the printer asks for it (an API
-   key, or a user name and password). **Bambu Lab:** its **access code**
-   ([Bambu Lab](printers/bambu-lab.md)).
-4. **Add printer**, then **Save & Apply**. For each new Klipper printer,
-   you're asked whether to add its [macros](guide.md#print-end-macros).
-   **Bambu Lab:** in the slicer (Bambu Studio, Orca), **Printer settings ›
-   Machine G-code › Machine end G-code**, add this as the first line:
-
-   ```
-   M1002 gcode_claim_action : 199 ; pushraker: print done
-   ```
-
-   With this line, the Print complete picture is taken before the
-   printer parks. Files sliced before the change don't have it.
-5. Each printer then has its own settings, in the list on the left. Add
-   a destination under **Destinations**, as in the
-   [guide](guide.md#setup). A printer's **General** tab can change its
-   **Printer harness** later.
-
-More: [Standalone](guide.md#standalone-off-the-printer) in the guide.
+The file `standalone.json` in the data folder is Pushraker's own record
+of the printers and the password. Don't edit it.

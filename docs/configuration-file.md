@@ -2,22 +2,40 @@
 
 # Configuration file
 
-Settings live in `printer_data/config/pushraker.conf`, a plain INI file.
-The settings page writes it; you can edit it by hand too, and Pushraker
-re-reads it when it changes. Nothing needs a restart.
+Pushraker keeps its settings in a text file named `pushraker.conf`. The
+settings page writes this file, so most people never need to open it.
+This page describes the file for those who want to edit settings by
+hand, copy them between printers, or change the few settings that
+aren't on the settings page.
 
-A number outside what a setting allows is replaced by the nearest allowed
-number: Pushraker keeps working, sends a Pushraker error that names the
-setting, and the settings page offers to save the replacement.
+- When Pushraker is installed on a printer, the file is
+  `printer_data/config/pushraker.conf`. It is a plain INI file: sections
+  in square brackets, and one `name: value` setting on each line.
+- Pushraker reads the file again whenever the file changes, so an edit
+  takes effect without restarting anything.
+- If a number in the file is outside the range its setting allows,
+  Pushraker uses the nearest allowed number and keeps working. It sends
+  a **Pushraker errors** notification that names the setting, and the
+  settings page offers to save the corrected number.
+- Tokens and passwords are never in this file. They are kept in
+  `printer_data/pushraker.secrets`.
 
-Tokens and passwords are in `printer_data/pushraker.secrets`, never here.
+When Pushraker runs standalone, the files are in Pushraker's data
+folder (written `<data>` below):
 
-Standalone only: the countdown is in `<data>/pushraker.conf`, for every
-printer ([Settings set by hand](install-standalone.md#settings-set-by-hand)).
-Each printer's file is
-`<data>/printers/<id>/config/pushraker.conf`, and the destinations every
-printer shares are in `<data>/destinations.conf` and
-`<data>/destinations.secrets`.
+- Each printer's settings are in
+  `<data>/printers/<id>/config/pushraker.conf`.
+- The destinations, which all printers share, are in
+  `<data>/destinations.conf`, and their tokens and passwords in
+  `<data>/destinations.secrets`.
+- The `countdown` setting, which applies to every printer, is in
+  `<data>/pushraker.conf`. See
+  [Settings set by hand](install-standalone.md#settings-set-by-hand).
+
+## An example
+
+The comments after `#` explain each setting. The names of the printer,
+the addresses and the destinations are examples.
 
 ```ini
 [pushraker]
@@ -87,15 +105,39 @@ email_username: me@gmail.com
 email_from: me@gmail.com
 ```
 
-- Each notification: `<name>: on|off, <priority>, email|no_email,
-  to=<ids>`. `off` is off, whatever the list says.
-- Templates and images are stored only where they differ from the
-  defaults: `<name>_title`, `_contents`, `_image`, `_camera`,
-  `_remaining`, `_card`, `_topic`, `_limit` (1, 2, 3, 5, 10, 20, 30 or
-  60 minutes; 0: no limit).
-- A notification the page leaves off for your printer can still be turned
-  on here.
-- Custom notifications are sections of their own:
+## Notifications
+
+Each stock notification has one line in the `[pushraker]` section:
+
+```
+<notification>: on|off, <priority>, email|no_email, to=<destination ids, joined by +>
+```
+
+- A notification set to `off` isn't sent, whatever its list of
+  destinations says.
+- The notifications' names are listed in
+  [Notification files](notification-files.md#a-stock-notifications-settings).
+- A notification that the settings page doesn't show for your printer
+  can still be turned on in the file.
+
+A notification's template, picture and other settings are written to
+the file only where they differ from Pushraker's defaults. Each is the
+notification's name followed by one of these endings:
+
+| Ending | Setting |
+|---|---|
+| `_title`, `_contents` | The notification's title and text, as [templates](templates.md). `\n` starts a new line |
+| `_image` | The picture: `none`, `render` (the model preview), `camera` or `graphic` (the spool picture) |
+| `_camera` | The camera to use, by its name on the settings page |
+| `_remaining` | `true` or `false`: whether the spool picture shows how much filament is left |
+| `_card` | `true` or `false`: whether Discord and email show the [status card](destinations.md#status-card) |
+| `_topic` | Another ntfy topic, or a Telegram topic, for this notification |
+| `_limit` | **At most one every**, in minutes: 1, 2, 3, 5, 10, 20, 30 or 60. 0 means no limit |
+
+## Custom notifications
+
+Each [custom notification](templates.md#custom-notifications) is a
+section of its own, named `[pushraker custom <name>]`:
 
 ```ini
 [pushraker custom bed_cool]
@@ -108,11 +150,18 @@ image: camera
 repeat: change
 ```
 
-`evaluate`: `poll` (every 5 seconds), `layer`, `tool`, `object`,
-`excluded`, `progress` or `console`. `repeat`: `change`, `job`,
-`job_pause`, or a number of minutes.
+- `evaluate` says when the condition in `when` is checked: `poll`
+  (every 5 seconds), `layer`, `tool`, `object`, `excluded`, `progress`
+  or `console`.
+- `repeat` says how often the notification may be sent: `change`,
+  `job`, `job_pause`, or a number of minutes.
 
-**Slack, Matrix and others** aren't Pushraker destinations. On the
-printer, Moonraker's own
+[A custom notification's settings](notification-files.md#a-custom-notifications-settings)
+explains each value.
+
+## Other notification services
+
+Slack, Matrix and other services aren't Pushraker destinations. When
+Pushraker is installed on a printer, Moonraker's own
 [`[notifier]` ↗](https://moonraker.readthedocs.io/en/latest/configuration/#notifier)
-section can send to them.
+section can send notifications to them. It is separate from Pushraker.

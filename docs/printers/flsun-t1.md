@@ -2,23 +2,39 @@
 
 # FLSUN T1, T1 Pro
 
+This page explains how to install Pushraker on an FLSUN T1 or T1 Pro
+and what works on it.
+
 ## Install
 
-The plugin and pip need Python 3.9 or newer, so for those the T1 needs
-deltakit-moonraker first (FLSun's own Moonraker has 3.7). The one
-command (**Without pip**) works with 3.7.
+There are three ways to install Pushraker on the printer: as a plugin,
+with pip, or with one command. All three need SSH access to the
+printer, which is a way to type commands on the printer from your
+computer.
 
-**As a plugin**, updated from Software Updates:
+The plugin and pip need Python 3.9 or newer, and the Moonraker that
+FLSUN ships runs on Python 3.7. For those two ways, install
+deltakit-moonraker (a replacement Moonraker with a newer Python) on the
+printer first. The one-command install works
+with Python 3.7.
 
-- With deltakit-updater: turn on `pushraker` in `flsun_plugins.cfg`.
-- Or by hand, as `pi`:
+**As a plugin.** Installed this way, Pushraker is updated from
+**Software Updates** in the printer's web interface.
+
+- With deltakit-updater, turn on `pushraker` in the file
+  `flsun_plugins.cfg`.
+- Without it, log in as the user `pi` and run:
   `git clone https://github.com/noon92/pushraker-install-plugins.git ~/pushraker && ~/pushraker/install.sh`
-- To test a beta: `channel: beta` in the `[update_manager pushraker]`
-  section of `pushraker-plugin.conf`.
+- To try beta versions of Pushraker, set `channel: beta` in the
+  `[update_manager pushraker]` section of the file
+  `pushraker-plugin.conf`.
 
-Then set up Pushraker on its page: `http://<printer>/server/pushraker/page`.
+Pushraker's settings page is then at
+`http://<printer>/server/pushraker/page`.
 
-**With pip**, into the Python Moonraker runs with:
+**With pip.** pip is the program that installs Python software. Run
+these commands with the pip and Python of the Python environment that
+Moonraker runs in:
 
 ```sh
 pip install pushraker
@@ -27,31 +43,36 @@ python -m pushraker install
 
 Then restart Moonraker and Klipper.
 
-**Without pip**, one command over SSH:
+**Without pip.** One command over SSH downloads Pushraker and sets it
+up:
 
 ```sh
 python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
 ```
 
-**On another computer:** [standalone](../install-standalone.md).
+To update or remove Pushraker, and for the installer's options, see
+[Other Klipper printers](other-klipper.md#updating-and-removing).
 
-Updating, removing and the options:
-[Other Klipper printers](other-klipper.md).
+To run Pushraker on another computer instead, with nothing installed on
+the printer, see [standalone](../install-standalone.md).
 
-Next: [set up Pushraker](../guide.md).
+Next, [set up Pushraker](../guide.md).
 
 ## What works
 
 The print job, progress, pre-print calibrations, bed cooled, errors,
-power loss recovery, drivers running hot, model preview, time left:
-[Features by printer](../printers.md).
+power loss recovery, drivers running hot, the model preview and the
+time left all work. [Features by printer](../printers.md) has the full
+list.
 
-Not on the T1: error codes, manual calibrations, chamber temperature,
-filament loaded and unloaded.
+These aren't available on the T1: error codes, manual calibrations,
+chamber temperature, and filament loaded and unloaded.
 
 ## Good to know
 
-- Layers need layer information from the slicer.
-- Camera pictures need a camera Moonraker lists.
-- From diehard-pushraker: its add-ons are now part of Pushraker. The
-  settings carry over (same files, same places).
+- Layer notifications need layer information in the file. Turn on
+  layer information in your slicer.
+- Camera pictures need a camera that is set up in Moonraker.
+- If you used diehard-pushraker before: its add-ons are now part of
+  Pushraker. Your settings carry over, because Pushraker uses the same
+  files in the same places.

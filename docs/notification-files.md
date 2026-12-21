@@ -2,30 +2,58 @@
 
 # Notification files
 
-One notification in a JSON file: to give it to someone, keep it, or have
-an AI assistant write one from a plain request. On the settings page:
-**Export ▴** in a notification's editor (Download, Send by push, Send by
-email), and **Restore / Import…** under Backup, which takes a
-notification file as well as a backup.
+A notification file holds one notification, with its settings and its
+text, as a small JSON file (JSON is a common text format for data). You
+can use a notification file to give a notification to someone else, to
+keep a copy, or to have an AI assistant write a notification for you
+from a plain request.
 
-- A file holds one notification's own settings: whether it's sent, how
-  (push, email, priority), its title and contents (Jinja templates), its
-  image and camera, and the settings under its row.
-  Export writes every one of them out, so a file means the same if a
-  default changes in a later version. In a file written by hand, anything
-  left out takes today's default.
-- **Never in a file**: tokens, passwords, addresses, server settings,
-  and a notification's own topic (ntfy topic or Telegram topic: private to
-  you). On import the notification keeps the topic it has here, if any; a
-  topic in a file is ignored and named under "Not used".
-- Import checks a file like Save does and says what doesn't fit this
-  printer. Nothing is saved until **Save & Apply**; **Discard changes**
-  undoes it.
-- A stock notification in a file **replaces** that notification; a custom
-  one replaces the custom notification with the same name, or is added.
-  Replacing asks first (the Import button counts down 5 seconds).
+[The format](#the-format) · [Examples](#examples) ·
+[Writing one with an AI assistant](#writing-one-with-an-ai-assistant)
+
+## Exporting and importing
+
+- **To save a notification as a file,** open the notification's editor
+  and press **Export ▴**, then **Download**, **Send by push** or **Send
+  by email**.
+- **To load a notification file,** press **Restore / Import…** under
+  **Pushraker › General**. The same button restores a backup.
+
+Importing checks the file the same way saving a notification does, and
+the import window says what in the file doesn't fit your printer.
+Nothing is saved until you press **Save & Apply**, and **Discard
+changes** undoes the import.
+
+- A file with one of Pushraker's stock notifications **replaces** that
+  notification's settings. A file with a custom notification replaces
+  the custom notification of the same name, or adds a new one if there
+  is none.
+- Before anything is replaced, the import window asks, and its
+  **Import** button can only be pressed after a 5-second countdown.
+
+## What a file holds
+
+A file holds one notification's own settings: whether it is sent, its
+priority, its title and contents (as [templates](templates.md)), its
+image and camera, and the settings shown under the notification on the
+**Stock notifications** tab.
+
+- Export writes every setting into the file, including those that are
+  at their defaults. A file therefore means the same in a later version
+  of Pushraker whose defaults have changed.
+- In a file written by hand, any setting you leave out takes the default
+  of the version that imports it.
+
+**Never in a file:** tokens, passwords, addresses, server settings, and
+the notification's own topic (an ntfy topic or a Telegram topic, which
+is private to you). When you import a file, the notification keeps the
+topic it already has in your install, if it has one. A topic in a file
+is ignored, and the import window lists it under "Not used".
 
 ## The format
+
+A notification file is one JSON object. This example is a file for the
+stock notification Print complete, with a title of its own:
 
 ```json
 {
@@ -130,21 +158,30 @@ and `event.trigger`.
 
 ### Templates
 
-Jinja, as in Klipper macros, with these roots: `printer.*` (Klipper's
-objects: `printer.heater_bed.temperature`,
-`printer["temperature_sensor cavity"].temperature`), `job.*` (the print
-job), `extruders.*` (toolheads), `event.*` (this notification),
-`machine.*` and `pushraker.*`. Every value: [values](values.md). A value
-that isn't there reads `n/a` and is false in `{% if %}`. Filters of
-Pushraker's own: `|duration` (`1h 12m`), `|clock` (`09:05`), `|toolhead`
-(`Toolhead 2`), `|pct`. A template can set the image or priority for one
-notification: `{% set image = "render" %}`, `{% set priority = "high" %}`.
-More: the guide's [Templates](templates.md).
+`title`, `contents` and `when` are written in Jinja, the template
+language of Klipper macros. [Templates](templates.md) explains it; this
+is a summary.
+
+- Values are grouped under these names: `printer.*` (Klipper's own
+  values, such as `printer.heater_bed.temperature` or
+  `printer["temperature_sensor cavity"].temperature`), `job.*` (the
+  print job), `extruders.*` (the toolheads), `event.*` (what this
+  notification is about), `machine.*` (the printer) and `pushraker.*`
+  (Pushraker's settings). [Values](values.md) lists every value.
+- A value that doesn't exist reads `n/a`, and counts as false in
+  `{% if %}`.
+- Pushraker adds filters of its own: `|duration` (shows `1h 12m`),
+  `|clock` (shows `09:05`), `|toolhead` (shows `Toolhead 2`) and `|pct`.
+- A template can set the image or the priority for one notification:
+  `{% set image = "render" %}`, `{% set priority = "high" %}`.
 
 ## Examples
 
-**1. A stock notification, reworded.** Print complete with the time it
-took and the filament used, high priority, by email too:
+Each of these files can be imported as it is.
+
+**1. A stock notification with new wording.** Print complete, with the
+time the print took and the filament it used, at high priority, and
+sent by email too:
 
 ```json
 {"pushraker_notification": 1, "kind": "stock", "id": "complete",
@@ -155,7 +192,7 @@ took and the filament used, high priority, by email too:
    "image": "camera"}}
 ```
 
-**2. Progress at 50 % only**, quietly:
+**2. Progress at 50% only,** at low priority:
 
 ```json
 {"pushraker_notification": 1, "kind": "stock", "id": "progress",
@@ -163,8 +200,9 @@ took and the filament used, high priority, by email too:
                   "progress_marks": "50"}}
 ```
 
-**3. A condition checked every 5 seconds**: the bed is cool enough
-after a print.
+**3. A condition checked every 5 seconds.** This custom notification is
+sent when the bed has cooled below 40 °C with its heater off, once per
+print job:
 
 ```json
 {"pushraker_notification": 1, "kind": "custom", "name": "bed_cool",
@@ -175,7 +213,7 @@ after a print.
    "repeat": "job"}}
 ```
 
-**4. Every 5th layer**, with a picture:
+**4. Every 5th layer,** with a picture from the camera:
 
 ```json
 {"pushraker_notification": 1, "kind": "custom", "name": "every_5th_layer",
@@ -187,7 +225,7 @@ after a print.
    "image": "camera", "priority": "low"}}
 ```
 
-**5. A tool change** to a TPU toolhead:
+**5. A tool change** to a toolhead loaded with TPU:
 
 ```json
 {"pushraker_notification": 1, "kind": "custom", "name": "tpu_now",
@@ -197,7 +235,8 @@ after a print.
    "title": "🔧 {{ machine.name }}: now on {{ event.toolhead|toolhead }} (TPU)"}}
 ```
 
-**6. A console message**, e.g. a probe warning:
+**6. A console message.** This one is sent when a console message
+contains "Probe", at most once every 30 minutes:
 
 ```json
 {"pushraker_notification": 1, "kind": "custom", "name": "probe_warning",
@@ -208,11 +247,13 @@ after a print.
    "priority": "high", "repeat": "minutes", "repeat_minutes": 30}}
 ```
 
-**7. Several conditions, once per print**: on Wednesdays, at layer 35, if
-the print uses PLA, with the render instead of a photo. `weekday_number` is
-1 (Monday) to 7, in the time zone set on the page; `job.filaments.materials`
-lists the materials the print really uses, from the file on any printer;
-`repeat: job` sends it once per print job.
+**7. Several conditions, once per print.** This one is sent on
+Wednesdays, at layer 35, if the print uses PLA, with the model preview
+instead of a camera picture. `weekday_number` runs from 1 (Monday) to
+7, in the time zone set on the printer's **General** tab.
+`job.filaments.materials` lists the materials the print uses, read from
+the file, on any printer. `"repeat": "job"` sends the notification once
+per print job.
 
 ```json
 {"pushraker_notification": 1, "kind": "custom", "name": "wednesday_layer_35",
@@ -231,7 +272,10 @@ lists the materials the print really uses, from the file on any printer;
 <em>An AI assistant writing a notification file</em>
 </p>
 
-Paste this into any AI assistant. It asks what you want next:
+An AI assistant can write a notification file for you. Paste the
+prompt below into any AI assistant, exactly as it is. The assistant
+reads Pushraker's documentation, then asks you what the notification
+should do:
 
 ```text
 Pushraker sends 3D printer notifications from Klipper and Moonraker. Help me create one importable notification JSON file.
@@ -246,7 +290,10 @@ Before writing it, ask me anything I haven't said: printer model (to use only va
 Give the result as a downloadable .json file if you can make files, otherwise as exactly one JSON code block. Omit "from" and any topic. Then explain in two lines how to import it (Restore / Import... on the settings page) and what each condition does.
 ```
 
-Rules for the assistant:
+Import the file the assistant gives you with **Restore / Import…**,
+and read the notices the import window shows before you save.
+
+The rest of this section is for the AI assistant. These are its rules:
 
 - Write exactly one JSON object in the format above. `pushraker_notification`
   is `1`. Leave out `from`.

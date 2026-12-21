@@ -64,7 +64,7 @@ the plugin, then **Edit** next to that printer's Web UI link.
 A plugin or harness can be updated without updating Pushraker.
 
 - Pushraker checks for updates once a day, when **Check for updates
-  automatically** is on in **Pushraker › General**. It doesn't check
+  automatically** is on in **Pushraker › About**. It doesn't check
   during a print. You can also press **Check for updates** at the top of
   the Plugins and harnesses section.
 - When an update is found, the plugin or harness shows **Update

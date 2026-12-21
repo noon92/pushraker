@@ -2,11 +2,22 @@
 
 # Other Klipper printers
 
-Any printer with Klipper and Moonraker.
+Pushraker works on any printer that runs Klipper (the open-source
+printer firmware) together with Moonraker (the program that lets other
+software, such as Mainsail and Fluidd, talk to Klipper). This page
+explains how to install Pushraker on such a printer, and how to update
+and remove it. The pages for the Qidi Q2, Flashforge, FLSUN and Elegoo
+printers refer to this page for those steps.
 
 ## Install
 
-**With pip**, into the Python Moonraker runs with:
+There are two ways to install Pushraker on the printer. Both need SSH
+access to the printer, which is a way to type commands on the printer
+from your computer.
+
+**With pip.** pip is the program that installs Python software. Use
+this way if you installed Moonraker yourself. Run the commands with the
+pip and Python of the Python environment that Moonraker runs in:
 
 ```sh
 pip install pushraker
@@ -15,61 +26,87 @@ python -m pushraker install      # ~/moonraker and ~/printer_data by default
 
 Then restart Moonraker and Klipper.
 
-⚠️ `python -m pushraker install` is what puts Pushraker on the printer;
-`pip install` alone sets nothing up.
+⚠️ Both commands are needed. `pip install` only downloads Pushraker;
+`python -m pushraker install` is the command that sets Pushraker up on
+the printer.
 
-**Without pip** (Moonraker came with the printer's firmware), one command
-over SSH. It downloads Pushraker, then runs the same `install`:
+**Without pip.** Use this way if Moonraker came with the printer's
+firmware. One command downloads Pushraker and then runs the same
+`install` step:
 
 ```sh
 python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
 ```
 
-**Settings page:** `/server/pushraker/page` on Moonraker's port (usually
-7125).
+After installing, Pushraker's settings page is at
+`/server/pushraker/page` on Moonraker's port, which is usually 7125:
+`http://<printer>:7125/server/pushraker/page`.
 
-**On another computer:** [standalone](../install-standalone.md).
+To run Pushraker on another computer instead, with nothing installed on
+the printer, see [standalone](../install-standalone.md).
 
-Next: [set up Pushraker](../guide.md).
+Next, [set up Pushraker](../guide.md).
 
 ### What `install` does
 
-- Puts one small file into Moonraker's `components/` folder.
-- Adds `[pushraker]` to `moonraker.conf`.
-- Includes the macro file from `printer.cfg` (`--no-klipper` skips it).
-  The one-command installer doesn't, unless given `--klipper`; or use
-  **Add macros** on the page.
+The `install` step changes these things on the printer:
+
+- It puts one small file, which loads Pushraker, into Moonraker's
+  `components/` folder.
+- It adds a `[pushraker]` section to `moonraker.conf`.
+- With pip, it also adds the
+  [print-end macros](../guide.md#print-end-macros): a macro file, and a
+  line in `printer.cfg` that includes it. Add `--no-klipper` to skip
+  this. The one-command installer doesn't add the macros unless you add
+  `--klipper` after the command. You can also add them later with **Add
+  macros** on Pushraker's settings page.
 
 ### Updating and removing
 
-| | pip | One command |
+| To | With pip | With the one command |
 |---|---|---|
-| Update | `pip install -U pushraker`, then restart Moonraker | Run it again |
-| Remove | `python -m pushraker uninstall` | Add `--uninstall` after it |
-| Remove settings too | `--purge` | `--purge` |
-| Options | `python -m pushraker install --help` | `--help` |
+| Update Pushraker | Run `pip install -U pushraker`, then restart Moonraker | Run the command again |
+| Remove Pushraker | Run `python -m pushraker uninstall` | Add `--uninstall` after the command |
+| Remove Pushraker's settings too | Add `--purge` | Add `--purge` |
+| See every option | Run `python -m pushraker install --help` | Add `--help` after the command |
+
+Updating keeps your settings.
 
 ## What works
 
-The print job, progress, errors, model preview, time left. The rest
-depends on the hardware: [Features by printer](../printers.md).
+On any Klipper printer, Pushraker sends notifications about the print
+job (started, paused, complete and so on), progress and errors, with
+the model preview and the time left. Other features depend on the
+printer's hardware and software, such as a camera, a chamber heater or
+a multi-material unit. [Features by printer](../printers.md) lists them
+under "Other Klipper".
 
 ## Good to know
 
-**Pictures before the printer parks:** call `_PRINT_END_NTFY` at the start
-of your `PRINT_END` macro and `_CANCEL_PRINT_NTFY` at the start of
-`CANCEL_PRINT`.
+### Pictures before the printer parks
 
-**The page on your web UI's address:** to open it at
-`http://<printer>/notifications/`, let `install` write the nginx
-configuration (uninstall removes it):
+To get the **Print complete** and **Print cancelled** pictures before
+the print head parks, add the
+[print-end macros](../guide.md#print-end-macros), then call them from
+your own macros: add `_PRINT_END_NTFY` as the first line of your
+`PRINT_END` macro, and `_CANCEL_PRINT_NTFY` as the first line of your
+`CANCEL_PRINT` macro.
 
-- `--page-include-dir <folder>`: into a folder your Fluidd or Mainsail
-  server includes.
-- `--page-port 81`: a server of its own, for a web UI that can't reach
+### The settings page at your web interface's address
+
+Pushraker's settings page is served by Moonraker, on Moonraker's port.
+It can also be opened at the address of Mainsail or Fluidd, as
+`http://<printer>/notifications/`. For that, the web server on the
+printer (nginx) needs a few lines of configuration, which `install` can
+write. Uninstalling removes them again.
+
+- Add `--page-include-dir <folder>` to write the lines into a folder
+  whose files your Fluidd or Mainsail server already includes.
+- Add `--page-port 81` to give the page a server of its own, on port 81
+  in this example. Use this when the web interface's server can't reach
   Moonraker.
 
-Or by hand:
+You can also add the lines to nginx's configuration by hand:
 
 ```nginx
 location /notifications/ {
@@ -78,12 +115,19 @@ location /notifications/ {
 }
 ```
 
-More: [porting guide](../porting-guide.md#461-where-the-settings-page-is-served).
+The [porting guide](../porting-guide.md#461-where-the-settings-page-is-served)
+has the details.
 
-**No internet on the printer:** install the printer's harness ahead of
-time:
+### A printer without internet access
+
+When a printer is first set up, Pushraker downloads the harness for the
+printer's model. On a printer that can't reach the internet, install
+the harness ahead of time, while the printer still has a connection.
+For example, for the Snapmaker U1:
 
 ```
 python -m pushraker extensions install snapmaker_u1
 python -m pushraker extensions list
 ```
+
+The second command lists the harnesses and plugins that are installed.

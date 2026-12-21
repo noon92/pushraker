@@ -2,52 +2,72 @@
 
 # Snapmaker U1
 
+This page explains how to get Pushraker on a Snapmaker U1 and what
+works on it. How you get it depends on the firmware your U1 runs.
+
 ## Install
 
-**Extended firmware:** Pushraker is part of the
-[Snapmaker U1 Extended Firmware ↗](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware).
-Nothing to install.
+### On the extended firmware
 
-- Open **Push Notifications** from the Links list in
-  [Firmware Config ↗](https://snapmakeru1-extended-firmware.pages.dev/firmware_config),
-  or `http://<printer>/notifications/`.
-- It updates with the firmware.
+The
+[Snapmaker U1 Extended Firmware ↗](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware)
+is a community firmware that adds features to Snapmaker's own.
+Pushraker is part of it, so there is nothing to install.
 
-**Stock firmware:** with [Bespok3d ↗](https://bespok3d.app/), which adds
-plugins to a printer on stock firmware. Nothing is flashed.
+- To open Pushraker's settings page, choose **Push Notifications** in
+  the Links list of the firmware's
+  [Firmware Config ↗](https://snapmakeru1-extended-firmware.pages.dev/firmware_config)
+  page, or go to `http://<printer>/notifications/`.
+- Pushraker is updated together with the firmware.
 
-1. Set up the Bespok3d app with your printer. Turn on **Advanced mode** on
-   the printer's screen (Settings > Maintenance > Advanced Mode).
-2. Install **Pushraker** from the app's store, with the printer idle.
-3. Open **Notifications** from the printer's links in the app, or
+### On the stock firmware
+
+On Snapmaker's own firmware, Pushraker is installed with
+[Bespok3d ↗](https://bespok3d.app/), an app that adds plugins to a
+printer on stock firmware. The firmware itself isn't replaced.
+
+1. Set up the Bespok3d app with your printer. This needs **Advanced
+   Mode** to be on, on the printer's screen: **Settings > Maintenance >
+   Advanced Mode**.
+2. With the printer idle, install **Pushraker** from the app's store.
+3. To open Pushraker's settings page, choose **Notifications** among
+   the printer's links in the app, or go to
    `http://<printer>/server/pushraker/page`.
 
-- **Uninstalling** from the app keeps your settings.
-- **After a firmware update:** press **Recover** in the app.
-- **Without the store:** drop `pushraker-bespok3d-<version>.b3` from the
+- Uninstalling Pushraker from the app keeps your settings.
+- After a firmware update, press **Recover** in the app.
+- To install without the store, download the file
+  `pushraker-bespok3d-<version>.b3` from the
   [latest release ↗](https://github.com/noon92/pushraker/releases/latest)
-  on the app window. It shows as "unknown publisher".
+  and drop it on the app's window. The app shows its publisher as
+  "unknown publisher".
 
-**On another computer:** [standalone](../install-standalone.md).
+### On another computer
 
-Next: [set up Pushraker](../guide.md).
+To run Pushraker on another computer, with nothing installed on the
+printer, see [standalone](../install-standalone.md).
+
+Next, [set up Pushraker](../guide.md).
 
 ## What works
 
-Everything in [Features by printer](../printers.md), including what only
-the U1 has:
+Every feature listed in [Features by printer](../printers.md) works on
+the U1. Some work on no other printer, or on few:
 
-- The touchscreen's error codes and warnings, with its own texts.
-- Manual calibrations.
-- Filament loaded and unloaded, per toolhead; switching to a backup spool.
+- Error codes and warnings, with the same text the touchscreen shows.
+- Manual calibrations started from the touchscreen.
+- Filament loaded and unloaded, for each toolhead, and the switch to a
+  backup spool.
 - Power loss recovery.
 - Drivers running hot.
-- Chamber temperature, with a chamber heater.
-- **Plugins:** multiACE.
+- Chamber temperature, on a U1 with a chamber heater.
+- Anycubic ACE multi-spool units, with multiACE and the
+  [multiACE plugin](../plugins.md#multiace).
 
 ## Good to know
 
-- On the extended firmware the [print-end macros](../guide.md#print-end-macros)
-  are built in.
-- Standalone, error texts come from Pushraker's copy of the
-  touchscreen's.
+- On the extended firmware, the
+  [print-end macros](../guide.md#print-end-macros) are part of the
+  firmware. There is nothing to add.
+- Standalone, the error texts come from Pushraker's own copy of the
+  touchscreen's texts.

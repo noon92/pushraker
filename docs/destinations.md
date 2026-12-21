@@ -2,73 +2,123 @@
 
 # Destinations
 
-Where notifications go: push services, email accounts and webhooks. Add as
-many as you like under **Destinations**, in any mix.
+A destination is a place Pushraker sends notifications to: a push
+service that shows them on your phone, an email account, or a webhook
+(an address of your own that receives each notification as data). This
+page explains how destinations work and how to set up each type.
 
-- Each has its own tab: **Type**, **Name**, and that destination's settings.
-- **Send Test** on a tab tests that one.
-- Every printer shares them (standalone).
-- The line on the left of each: red, not set up. Otherwise a stretch for
-  each printer, in name order from the top: green, some notification of
-  that printer goes there; amber, none does. The line's tooltip says which
-  is which.
+[Which notifications go where](#which-notifications-go-where) ·
+[Choosing a destination](#choosing-a-destination) · [ntfy](#ntfy) ·
+[Gotify](#gotify) · [Pushover](#pushover) · [Telegram](#telegram) ·
+[Discord](#discord) · [Email](#email) · [Webhook](#webhook) ·
+[Priority](#priority) · [Status card](#status-card) ·
+[Keeping it safe](#keeping-it-safe)
+
+You can add as many destinations as you like, of any mix of types, for
+example two ntfy servers and an email account. To add one, press **+ Add
+destination** under **Destinations** in the settings page's menu.
+
+- Each destination has its own tab, with its **Type**, its **Name** and
+  the settings for that type.
+- **Send Test** on a destination's tab sends a test notification to that
+  destination.
+- When Pushraker watches several printers (standalone), all printers
+  share the same destinations.
+- A destination that isn't fully set up is still saved. Its missing
+  settings are outlined in red, and nothing is sent to it until they are
+  filled in.
+
+In the menu, a coloured line beside each destination shows its state. A
+red line means the destination isn't fully set up. Otherwise the line
+has one stretch for each printer, in order of the printers' names: green
+means that at least one of that printer's notifications goes to the
+destination, and amber means that none does. Hovering over the line
+shows which printer is which.
 
 ## Which notifications go where
 
-- **Destinations ▾** on each notification: tick where it goes. With one
-  destination, it's a checkbox under its name.
-- A printer's **General › Destinations**, and a destination's
-  **Printers**, show how many notifications go there: **All**, **5 of 18**,
-  **None**. Its menu adds the destination to all of that printer's
-  notifications, or removes it from all of them.
-- A new custom notification starts with the destinations that are on all
-  of them.
-- **Channel**, per printer: the ntfy topic and the email recipients
-  (required), or another Telegram chat or Discord user (optional).
-- A template can choose too: [Priority, topic, image](templates.md#priority-topic-image).
+Every notification has its own list of destinations, so you can send
+errors everywhere and progress reports to one quiet place.
+
+- **For one notification:** on a printer's **Stock notifications** or
+  **Custom notifications** tab, open the drop-down in the **Send to**
+  column and tick the destinations. With only one destination, the
+  column has a single checkbox instead.
+- **For all of a printer's notifications at once:** the **Destinations**
+  table on a printer's **General** tab lists every destination, and the
+  table on a destination's tab lists every printer. Both show how many
+  of the printer's notifications go to the destination: **All**,
+  **None**, or a count such as **5 of 18**. Press that button to add the
+  destination to all of the printer's notifications, or to remove it
+  from all of them.
+- **A new custom notification** starts with the destinations that all of
+  the printer's other notifications go to.
+- **Channel** is where one printer's notifications arrive on a
+  destination, so that each printer can have its own. For ntfy it is the
+  topic, and for email it is the recipients; both are required. For
+  Telegram it is another chat, and for Discord direct messages another
+  user; both are optional. The channel is set in the same two tables.
+- A notification's template can also choose its destinations; see
+  [Priority, topic, image](templates.md#priority-topic-image).
 
 ## Choosing a destination
 
-| Destination | Setup | Who can read it |
+| Destination | What you need | Who can read the notifications |
 |---|---|---|
-| [ntfy](#ntfy), public server | None: pick a topic, subscribe in the app | **Anyone** who knows or guesses the topic |
-| [ntfy](#ntfy-server), your own server | Self-hosted | Only you |
-| [Gotify](#gotify) | Self-hosted. Text only | Only you |
-| [Pushover](#pushover) | An account and the app (one-time purchase after a 30-day trial) | Only you |
-| [Telegram](#telegram) | A bot of your own, made in a minute | You, or a group you choose |
-| [Discord](#discord), direct message | A bot of your own | You |
+| [ntfy](#ntfy), public server | Nothing to set up: choose a topic and subscribe to it in the ntfy app | **Anyone** who knows or guesses the topic |
+| [ntfy](#ntfy-server), self-hosted server | An ntfy server of your own | Only you |
+| [Gotify](#gotify) | A Gotify server of your own. Gotify shows text only, no pictures | Only you |
+| [Pushover](#pushover) | A Pushover account and its app (a one-time purchase after a 30-day trial) | Only you |
+| [Telegram](#telegram) | A Telegram bot of your own, which takes about a minute to make | You, or a group you choose |
+| [Discord](#discord), direct message | A Discord bot of your own | You |
 | [Discord](#discord), server channel | A webhook for the channel | Everyone in the channel |
-| [Email](#email) | Any email account (SMTP) | The addresses you enter |
-| [Webhook](#webhook) | A URL of yours | Your own software |
+| [Email](#email) | Any email account that can send through SMTP | The addresses you enter |
+| [Webhook](#webhook) | An address of your own that accepts data | Your own software |
 
 <img width="340" alt="Print complete in the ntfy app, with the snapshot taken before the printer parks" src="screenshots/ntfy-complete.png" /><br>
-<sub>Print complete, in ntfy</sub>
+<sub>The Print complete notification in the ntfy app</sub>
 
 ## ntfy
 
-1. Add a destination of type **ntfy**.
-2. **Server URL:** your server (e.g. `http://192.168.1.10:8080`), or
-   **Use public server** for ntfy.sh.
-3. **Topic:** each printer's, under its **General › Destinations**.
-4. On your own server, choose **Authentication**: none, an access token
-   (`tk_...`), or username and password.
-5. Subscribe to the topic in the
-   [ntfy app ↗](https://docs.ntfy.sh/subscribe/phone/).
+[ntfy ↗](https://ntfy.sh) is a free, open-source push notification
+service. Notifications are published to a topic, which is a name you
+choose, and the ntfy app on your phone shows every notification
+published to the topics you subscribe to. You can use the public server,
+ntfy.sh, or a self-hosted server.
 
-⚠️ **The public server is public.** Anyone with the topic name can read
-your notifications, pictures and file names included. Use it for testing,
-with a long topic (under 16 characters is refused).
-For everyday use, [a self-hosted server](#ntfy-server).
+1. Add a destination and set its **Type** to **ntfy**.
+2. In **Server URL**, enter the address of your own server (for example,
+   `http://192.168.1.10:8080`), or press **Use public server** to use
+   ntfy.sh.
+3. Enter each printer's topic in the **Channel** column of the
+   **Destinations** table on that printer's **General** tab.
+4. On a self-hosted server, choose how Pushraker logs in under
+   **Authentication**: **None**, **Access token** (a token that starts
+   with `tk_`), or **Username & password**.
+5. Install the [ntfy app ↗](https://docs.ntfy.sh/subscribe/phone/) on
+   your phone and subscribe to the same topic.
 
-**Pictures on your own server** need attachments turned on: `base-url`
-and `attachment-cache-dir` in its `server.yml` ([below](#ntfy-server)).
+⚠️ **The public server is public.** Anyone who knows or guesses your
+topic can read your notifications, including camera pictures and file
+names. The public server is fine for testing. Choose a long topic that
+can't be guessed; Pushraker refuses a topic shorter than 16 characters
+on the public server. For everyday use, set up
+[a self-hosted server](#ntfy-server).
+
+**Pictures on a self-hosted server** only work when attachments are
+turned on in the server's configuration. The `base-url` and
+`attachment-cache-dir` lines in the `server.yml` file
+[below](#ntfy-server) turn them on.
 
 ### ntfy server
 
-Runs anywhere Docker runs. The printer and your phone both need to reach
-it.
+This section sets up a self-hosted ntfy server with Docker (a program
+that runs server software in self-contained packages). The server can
+run on any computer that runs Docker. Both the printer (or the computer
+Pushraker runs on) and your phone must be able to reach the server.
 
-1. A folder (e.g. `ntfy/`) with this `docker-compose.yml`:
+1. Make a folder (for example, `ntfy/`) and save this file in it as
+   `docker-compose.yml`:
 
    ```yaml
    services:
@@ -86,7 +136,7 @@ it.
        restart: unless-stopped
    ```
 
-2. `etc/server.yml`:
+2. In the same folder, save this file as `etc/server.yml`:
 
    ```yaml
    base-url: "http://192.168.1.10:8080"   # your ntfy server's address
@@ -97,48 +147,73 @@ it.
    # upstream-base-url: "https://ntfy.sh" # iPhone: see step 7
    ```
 
-   Behind a reverse proxy: `base-url` is the public HTTPS address, plus
-   `behind-proxy: true`.
+   If the server sits behind a reverse proxy, set `base-url` to the
+   public HTTPS address and add the line `behind-proxy: true`.
 
-3. `docker compose up -d`
+3. Start the server by running `docker compose up -d` in the folder.
 
-4. A user and a token for the printer:
+4. Create a user, and a token for Pushraker to log in with:
 
    ```
    docker exec -it ntfy ntfy user add --role=admin you
    docker exec -it ntfy ntfy token add you
    ```
 
-   The second prints the token (`tk_...`). Safer: a printer account that
-   can only post, with `ntfy user add printer`,
-   `ntfy access printer u1 write-only` and `ntfy token add printer`.
+   The second command prints the token, which starts with `tk_`.
 
-5. On the settings page: on the destination's tab, Server URL
-   `http://192.168.1.10:8080`, Authentication **Access token**, paste the
-   token. On the printer's **General › Destinations**, its **Channel**
-   (the topic): `u1`. **Send Test**.
+   It is safer to give Pushraker an account that can only publish
+   notifications and can't read them. To do that, create a second user
+   with `ntfy user add printer`, allow it to write to your topic only
+   with `ntfy access printer u1 write-only` (here the topic is `u1`),
+   and create its token with `ntfy token add printer`.
 
-6. On your phone: add your server in the ntfy app (Settings > Manage
-   users) and subscribe to the topic. Android: turn on *instant delivery*
-   for it.
+5. In Pushraker, open the ntfy destination's tab. Enter the server's
+   address in **Server URL** (in this example,
+   `http://192.168.1.10:8080`), set **Authentication** to **Access
+   token**, and paste the token. Then enter the topic (in this example,
+   `u1`) in the **Channel** column of the **Destinations** table on the
+   printer's **General** tab. Press **Send Test**.
 
-7. **iPhone:** add `upstream-base-url: "https://ntfy.sh"` to `server.yml`
-   and restart the server, or notifications arrive silently. `base-url`
-   must be exactly the address you added in the app. ntfy.sh only gets the
-   message's ID, never the message.
-   ([ntfy's docs ↗](https://docs.ntfy.sh/config/#ios-instant-notifications))
+6. On your phone, add your server in the ntfy app (**Settings > Manage
+   users**) and subscribe to the topic. On Android, make sure
+   **Instant delivery** is on for the subscription, so that
+   notifications arrive without delay.
 
-**Away from home:** [Tailscale ↗](https://tailscale.com/), or a reverse
-proxy with HTTPS (Caddy, nginx, Cloudflare Tunnel).
+7. **iPhone only:** add the line `upstream-base-url: "https://ntfy.sh"`
+   to `server.yml` and restart the server. Apple only lets a
+   notification wake an iPhone through Apple's own service, which a
+   self-hosted server can't use directly, so without this line
+   notifications arrive silently or late. With the line, your server
+   asks ntfy.sh to wake the phone. ntfy.sh receives only the
+   notification's ID, never its contents. `base-url` must be exactly
+   the address you added in the app.
+   ([ntfy's documentation ↗](https://docs.ntfy.sh/config/#ios-instant-notifications)
+   explains more.)
+
+**To receive notifications away from home,** your phone must reach the
+server from outside your network. Two common ways are
+[Tailscale ↗](https://tailscale.com/), a private network between your
+own devices, or a reverse proxy with HTTPS (Caddy, nginx or Cloudflare
+Tunnel).
 
 ## Gotify
 
-1. In Gotify's web UI: **Apps > Create Application**. Copy the app token.
-2. Add a destination of type **Gotify**: the **Server URL** and the token.
+[Gotify ↗](https://gotify.net) is a free, open-source notification
+server that you host yourself. It is always self-hosted; there is no
+public server.
 
-⚠️ Gotify can't carry pictures: text only.
+1. In Gotify's web interface, choose **Apps > Create Application** and
+   copy the application's token.
+2. In Pushraker, add a destination and set its **Type** to **Gotify**.
+   Enter your server's address in **Server URL** and paste the token
+   into **App token**.
+
+⚠️ Gotify can't show pictures. Notifications arrive as text only.
 
 ### Gotify server
+
+To run a Gotify server with Docker, save this file as
+`docker-compose.yml` in a folder of its own:
 
 ```yaml
 services:
@@ -154,86 +229,141 @@ services:
     restart: unless-stopped
 ```
 
-`docker compose up -d`, then sign in at `http://<server>:8081` as `admin`
-and change the password. The Gotify app is Android only.
+Start the server by running `docker compose up -d` in the folder. Then
+open `http://<server>:8081`, sign in as `admin` with the password from
+the file, and change the password. Gotify's phone app is available for
+Android only.
 
 ## Pushover
 
-Add a destination of type **Pushover**: your **User key** and an
-**Application API token** from [pushover.net ↗](https://pushover.net),
-and optionally a device name.
+[Pushover ↗](https://pushover.net) is a commercial push notification
+service with apps for iPhone and Android. After a 30-day trial, each app
+is a one-time purchase.
+
+In Pushraker, add a destination and set its **Type** to **Pushover**.
+Enter your **User key**, which is shown on your Pushover dashboard, and
+an **Application API token**, which you get by creating an application
+on pushover.net. To send to one device only, enter its name in
+**Device (optional)**.
 
 ## Telegram
 
-1. In Telegram, open [@BotFather ↗](https://t.me/BotFather) and send
-   `/newbot`. Choose a name and a username ending in `bot`.
-2. Paste the **token** it replies with into **Bot token**.
-3. Open your new bot and press **Start**.
-4. Click **Send Test**: the chat is found from your Start message. (A
-   printer's **Channel**, under **General › Destinations**, can name
-   another chat.)
+Telegram is a messaging app. Pushraker sends notifications through a
+Telegram bot, which is an automated account that you create and that
+belongs only to you.
 
-**A group instead:** add the bot to the group, send a message there, then
-**Save & Apply** with the printer's **Channel** empty.
+1. In Telegram, open [@BotFather ↗](https://t.me/BotFather), which is
+   Telegram's own bot for creating bots, and send it `/newbot`. Choose a
+   name for the bot, and a username that ends in `bot`.
+2. BotFather replies with a token. In Pushraker, add a destination, set
+   its **Type** to **Telegram**, and paste the token into **Bot token**.
+3. In Telegram, open your new bot and press **Start**. A bot can only
+   write to someone who has started it.
+4. Press **Send Test**. Pushraker finds your chat from your Start
+   message.
+
+To send a printer's notifications to a different chat, enter that chat's
+ID in the printer's **Channel** for the destination (the
+**Destinations** table on the printer's **General** tab).
+
+**To send to a group instead,** add the bot to the group and send any
+message in the group. Then press **Save & Apply** with the printer's
+**Channel** left empty.
 
 ## Discord
 
-Both ways need a server your bot or webhook lives in. An empty one you
-create for this works.
+Discord is a chat app built around servers, which are groups with
+channels. Pushraker can send notifications to you as direct messages, or
+post them in a channel on a server. Both ways need a Discord server that
+you manage; an empty server that you create just for this is enough.
 
-**Direct message**
+### As a direct message
 
-1. In the [Discord Developer Portal ↗](https://discord.com/developers/applications):
-   **New Application**.
-2. **Bot > Reset Token > Copy**. Paste it into **Bot token**.
-3. **Save & Apply**. If the bot isn't in a server yet, the error has a
-   link: open it, pick your server, **Authorize**, and save again.
-4. Messages go to you. (A printer's **Channel**, under **General ›
-   Destinations**, can name another user.)
+Direct messages come from a Discord bot that you create.
 
-Bot can't message you? The server must allow direct messages from its
-members (server name > **Privacy Settings**).
+1. Open the
+   [Discord Developer Portal ↗](https://discord.com/developers/applications)
+   and press **New Application**.
+2. Open **Bot**, press **Reset Token**, then **Copy**. In Pushraker, add
+   a destination, set its **Type** to **Discord (direct message)**, and
+   paste the token into **Bot token**.
+3. Press **Save & Apply**. Discord only lets a bot message you when the
+   bot and you share a server. If the bot isn't in a server yet,
+   Pushraker's error message contains a link: open the link, choose your
+   server, press **Authorize**, then press **Save & Apply** again.
+4. Notifications now arrive as direct messages to the account that made
+   the bot. To send a printer's notifications to another user, enter
+   that user's ID in the printer's **Channel** for the destination.
 
-**Server channel**
+If Pushraker reports that the bot can't message you, the server must
+allow direct messages from its members. In Discord, click the server's
+name, open **Privacy Settings**, and allow direct messages.
 
-1. **Edit Channel > Integrations > Webhooks > New Webhook**.
-2. **Copy Webhook URL** and paste it into **Webhook URL**.
-3. Optional: a **Mention** for high and max priority (your user ID,
-   `role:` and a role ID, `everyone` or `here`).
+### In a server channel
 
-**Priority:** shown only as the side stripe's colour: blue for low, red
-for high, none for default.
+Posting to a channel uses a webhook, which is an address that Discord
+gives you for that channel.
+
+1. In Discord, open the channel's **Edit Channel > Integrations >
+   Webhooks** and press **New Webhook**.
+2. Press **Copy Webhook URL**. In Pushraker, add a destination, set its
+   **Type** to **Discord (server channel)**, and paste the address into
+   **Webhook URL**.
+3. Optionally, fill in **Mention (optional)** to have high and max
+   priority notifications mention someone. Enter a user ID, `role:`
+   followed by a role ID, `everyone` or `here`.
+
+Discord has no priorities of its own. Pushraker shows a notification's
+priority as the colour of the stripe beside the message: blue for low
+priority, red for high priority, and no colour for default priority.
 
 ## Email
 
-Any email account works, through its SMTP server. The recipients are each
-printer's, under its **General › Destinations**: up to 5 addresses,
-separated by commas.
+Pushraker can send notifications as emails from any email account,
+through the account's SMTP server (SMTP is the standard way programs
+send email).
 
-Emails come in two kinds of thread. A print's own: everything from
-Print started to Print complete or cancelled, and Bed cooled. And one
-general thread for each printer: everything else, the system
-notifications and filament dryers included, even during a print.
-
-<img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
-<sub>Not enough filament, by email</sub>
+The recipients are set for each printer, in the **Channel** column of
+the **Destinations** table on the printer's **General** tab. Enter up to
+5 addresses, separated by commas.
 
 | Provider | Server | Username | Password |
 |---|---|---|---|
-| **Gmail** | `smtp.gmail.com:587`, STARTTLS | Your Gmail address | An [app password ↗](https://myaccount.google.com/apppasswords), not your Google password |
-| **Brevo** (has a free plan) | `smtp-relay.brevo.com:587`, STARTTLS | Your SMTP login (`…@smtp-brevo.com`) | An [SMTP key ↗](https://app.brevo.com/settings/keys/smtp) |
-| **Other** | Your provider's; usually port 587 (STARTTLS) or 465 (SSL/TLS) | | |
+| **Gmail** | `smtp.gmail.com`, port 587, STARTTLS | Your Gmail address | An [app password ↗](https://myaccount.google.com/apppasswords), not your Google password |
+| **Brevo** (an email-sending service with a free plan) | `smtp-relay.brevo.com`, port 587, STARTTLS | Your SMTP login (it ends in `@smtp-brevo.com`) | An [SMTP key ↗](https://app.brevo.com/settings/keys/smtp) |
+| **Other** | Your provider's SMTP server; usually port 587 with STARTTLS, or port 465 with SSL/TLS | Your provider's | Your provider's |
 
-- **Brevo** rejects unknown IP addresses (`525 Unauthorized IP address`)
-  when its IP blocking is on: allow yours, or turn it off, under
-  [Authorised IPs ↗](https://app.brevo.com/security/authorised_ips).
-- Emails about one print job stay in one conversation.
+Choosing **Gmail** or **Brevo** under **Email provider** fills in the
+server settings for you.
+
+If Brevo refuses an email with `525 Unauthorized IP address`, Brevo's IP
+blocking is on and doesn't know your network's address. Add your address
+under
+[Authorised IPs ↗](https://app.brevo.com/security/authorised_ips) in
+Brevo, or turn the blocking off on the same page.
+
+<img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
+<sub>The Not enough filament notification, by email</sub>
+
+Pushraker groups emails into conversations, so that your inbox stays
+readable:
+
+- Each print job has its own conversation. It holds every email about
+  that print, from **Print started** to **Print complete** or **Print
+  cancelled**, and **Bed cooled**.
+- Each printer has one general conversation for everything else,
+  including Pushraker's own notifications and filament dryer
+  notifications, even when they are sent during a print.
 
 ## Webhook
 
-For Home Assistant, Node-RED, n8n or your own scripts. Add a destination
-of type **Webhook** and paste the URL. The webhook gets the notifications
-ticked for it, each as a POST with JSON:
+A webhook destination is for your own software: home automation such as
+Home Assistant, automation tools such as Node-RED and n8n, or a script
+you wrote. Add a destination, set its **Type** to **Webhook**, and paste
+your software's address into **Webhook URL**.
+
+Pushraker sends each notification you ticked for the destination to that
+address, as an HTTP POST request with JSON data. For example:
 
 ```json
 {
@@ -249,37 +379,56 @@ ticked for it, each as a POST with JSON:
 }
 ```
 
-- `type`: `info`, `success`, `warning` or `failure`.
-- `event`: the notification (`started`, `paused`, `complete`, `error`, ...;
-  `test` for Send Test).
+- `type` is `info`, `success`, `warning` or `failure`.
+- `event` says which notification was sent: `started`, `paused`,
+  `complete`, `error` and so on. A notification sent with **Send Test**
+  has `test`.
+- `attachments` holds the notification's picture, encoded as base64.
 
-To send notifications **into** Pushraker: [Incoming](incoming.md).
+To send notifications in the other direction, from your software
+through Pushraker, see [Incoming notifications](incoming.md).
 
 ## Priority
 
-**Min** to **Max**, set per notification.
+Each notification has a priority, from **Min** to **Max**, set in the
+notification's editor. The priority decides how insistently your phone
+alerts you. Each destination treats priorities in its own way:
 
-- **Gotify:** its priorities 0, 3, 5, 8 and 10.
-- **Pushover:** High and Max are both its high priority.
-- **Telegram, Discord:** Min and Low arrive silently.
+- **ntfy** has the same five priorities.
+- **Gotify** receives them as its own priority numbers: 0, 3, 5, 8 and
+  10.
+- **Pushover** receives both High and Max as its high priority.
+- **Telegram and Discord** deliver Min and Low silently.
 
 ## Status card
 
-Discord and email also show the printer's state under the text: status,
-temperatures (the chamber's too, when the print heats it), progress,
+On Discord and in email, a notification also shows a status card under
+its text: the printer's status, its temperatures (including the
+chamber's, when the print heats the chamber), the print's progress,
 print time, ETA, layer and file.
 
-- On for every notification. Turn it off for one under **Status card** in
-  its editor.
-- The text then leaves out what the card shows.
+- The status card is on for every notification. To turn it off for one
+  notification, clear **Status card** in that notification's editor.
+- When the status card is shown, the notification's text leaves out the
+  information that the card already shows.
 
 ## Keeping it safe
 
-- Give the printer its own ntfy user with **write-only** access.
-- For email, use an app password or SMTP key, not your account password.
-- A leaked bot token or webhook URL lets anyone post as it: reset it.
-- Tokens and passwords are kept in `pushraker.secrets`, never in
-  `pushraker.conf` or a backup, and the page never shows them again.
-- Anyone who can open the settings page can change where notifications
-  go. On an untrusted network, turn on Moonraker's authorization (U1:
-  **Web Authentication** under **Settings > Remote Access**).
+- On a self-hosted ntfy server, give Pushraker its own user with
+  **write-only** access, so that a leaked token can't be used to read
+  your notifications.
+- For email, use an app password or an SMTP key, not the password of
+  your email account.
+- Anyone who has a bot token or a webhook address can post with it. If
+  one leaks, reset it where you created it and enter the new one in
+  Pushraker.
+- Pushraker keeps tokens and passwords in a separate file,
+  `pushraker.secrets`. They are never written to the settings file
+  `pushraker.conf` or to a backup, and the settings page doesn't show
+  them again after they are saved.
+- Anyone who can open Pushraker's settings page can change where
+  notifications go. On a network you don't trust, protect the page.
+  When Pushraker is installed on a printer, turn on Moonraker's
+  authorization (on the Snapmaker U1: **Web Authentication** under
+  **Settings > Remote Access**). Standalone, set a **Password** under
+  **Pushraker › General**.

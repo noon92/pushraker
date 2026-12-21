@@ -2,19 +2,31 @@
 
 # Flashforge AD5X, Adventurer 5M, Creator 5
 
+This page explains how to install Pushraker on a Flashforge AD5X,
+Adventurer 5M or Creator 5 and what works on it. Pushraker needs
+Klipper with Moonraker, which these printers get from
+[Zmod ↗](https://github.com/ghzserg/zmod) or Kiln OS, two alternative
+firmwares for Flashforge printers. Zmod runs on all three models; Kiln
+OS runs on the AD5X.
+
 ## Install
 
-On Zmod and Kiln OS, Pushraker installs as a plugin, like their own, and
-updates from Software Updates in Mainsail or Fluidd. Then set up Pushraker on its
-page: `http://<printer>/server/pushraker/page`.
+On Zmod and Kiln OS, Pushraker is installed as a plugin of the
+firmware, in the same way as the firmware's own plugins. Pushraker is
+then updated from **Software Updates** in Mainsail or Fluidd. After
+installing, Pushraker's settings page is at
+`http://<printer>/server/pushraker/page`.
 
-**Zmod** (AD5X, Adventurer 5M, Creator 5)
+The steps use SSH, which is a way to type commands on the printer from
+your computer, and the console in Mainsail or Fluidd.
 
-1. Over SSH:
+### Zmod (AD5X, Adventurer 5M, Creator 5)
+
+1. Over SSH, run:
    `git clone https://github.com/noon92/pushraker-install-plugins.git /opt/config/mod_data/plugins/pushraker`
-2. In the console: `ENABLE_PLUGIN name=pushraker`. Zmod runs the plugin's
-   installer and reboots.
-3. For updates, add to `mod_data/user.moonraker.conf`:
+2. In the console, enter `ENABLE_PLUGIN name=pushraker`. Zmod runs the
+   plugin's installer and restarts the printer.
+3. To get updates, add this to the file `mod_data/user.moonraker.conf`:
 
    ```ini
    [update_manager pushraker]
@@ -26,22 +38,34 @@ page: `http://<printer>/server/pushraker/page`.
    is_system_service: False
    ```
 
-To test a beta: `channel: beta` instead of `channel: stable`.
+   To try beta versions of Pushraker, write `channel: beta` instead of
+   `channel: stable`.
 
-After an update: `REBOOT` (`RESTART` doesn't reload Pushraker on Zmod).
-Zmod's own notify plugin and Pushraker can't be on together.
+- After updating Pushraker, enter `REBOOT` in the console. On Zmod,
+  `RESTART` doesn't load the new version.
+- Zmod has a notification plugin of its own. Zmod's plugin and
+  Pushraker can't be turned on at the same time.
 
-**Kiln OS** (AD5X)
+### Kiln OS (AD5X)
 
-1. Over SSH, as the `klipper` user (a clone made as root shows as invalid
-   in Software Updates):
+1. Over SSH, run this command. It downloads the plugin as the user
+   `klipper`; a download made as `root` is shown as invalid in
+   **Software Updates**.
    `su -s /bin/sh klipper -c "git clone https://github.com/noon92/pushraker-install-plugins.git /data/ad5x/plugins/pushraker"`
-2. In the console: `ENABLE_PLUGIN NAME=pushraker`
-3. Restart Moonraker or reboot.
+2. In the console, enter `ENABLE_PLUGIN NAME=pushraker`.
+3. Restart Moonraker, or restart the printer.
 
-After an update: `RESTART`, then restart Moonraker or reboot.
+After updating Pushraker, enter `RESTART` in the console, then restart
+Moonraker or the printer.
 
-**With pip**, into the Python Moonraker runs with:
+### Other ways
+
+Pushraker can also be installed the way it is on other Klipper
+printers.
+
+**With pip.** pip is the program that installs Python software. Run
+these commands with the pip and Python of the Python environment that
+Moonraker runs in:
 
 ```sh
 pip install pushraker
@@ -50,39 +74,46 @@ python -m pushraker install
 
 Then restart Moonraker and Klipper.
 
-**Without pip**, one command over SSH:
+**Without pip.** One command over SSH downloads Pushraker and sets it
+up:
 
 ```sh
 python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
 ```
 
-**On another computer:** [standalone](../install-standalone.md).
+To update or remove Pushraker, and for the installer's options, see
+[Other Klipper printers](other-klipper.md#updating-and-removing).
 
-Updating, removing and the options:
-[Other Klipper printers](other-klipper.md).
+To run Pushraker on another computer instead, with nothing installed on
+the printer, see [standalone](../install-standalone.md).
 
-Next: [set up Pushraker](../guide.md).
+Next, [set up Pushraker](../guide.md).
 
 ## What works
 
-For the AD5X, the Creator 5 and the Adventurer 5M on
-[Zmod ↗](https://github.com/ghzserg/zmod) or Kiln OS.
+On the AD5X, the Creator 5 and the Adventurer 5M, the print job,
+progress, pre-print calibrations, bed cooled, errors, power loss
+recovery, the model preview and the time left all work.
+[Features by printer](../printers.md) has the full list.
 
-The print job, progress, pre-print calibrations, bed cooled, errors,
-power loss recovery, model preview, time left:
-[Features by printer](../printers.md).
+- **Chamber temperature** notifications work on the Creator 5.
+- With the [AFC plugin](../plugins.md#afc), Pushraker reports filament
+  loaded and unloaded and the switch to a backup spool, and templates
+  can show the unit's slots. AFC is Klipper software that runs
+  multi-filament units.
+- With the [Flashforge VDS plugin](../plugins.md#flashforge-vds),
+  Pushraker reports on the VDS, Flashforge's filament dryer.
+- Layer notifications need layer information in the file. Turn on
+  layer information in your slicer.
+- Camera pictures need a camera that is set up in Moonraker.
 
-- **Chamber temperature:** Creator 5.
-- **Plugins:** AFC (filament loaded and unloaded, backup spool, slots in
-  templates), VDS (dryer).
-- Layers need layer information from the slicer.
-- Camera pictures need a camera Moonraker lists.
-
-Not on these: error codes, manual calibrations, drivers running hot.
+These aren't available on these printers: error codes, manual
+calibrations and drivers running hot.
 
 ## Good to know
 
-- On Zmod, power loss recovery only works with Pushraker on the printer,
-  not standalone.
-- **From diehard-pushraker:** its add-ons are now part of Pushraker. The
-  settings carry over (same files, same places).
+- On Zmod, power loss recovery only works when Pushraker is installed
+  on the printer, not when it runs standalone.
+- If you used diehard-pushraker before: its add-ons are now part of
+  Pushraker. Your settings carry over, because Pushraker uses the same
+  files in the same places.
