@@ -862,6 +862,54 @@ async def test_pushraker_update():
     c._at_priority = real
 
 
+async def test_screen_follow():
+    """The HelixScreen plugin's part on the printer's screen follows the
+    plugin: installed with it where HelixScreen is found, updated with it
+    when it's older, removed with it; a failure is said, never raised."""
+    print("HelixScreen follows its plugin")
+    reset_world()
+    server, c = make({}, {})
+    state = {"helixscreen": True, "added": False, "by_hand": False,
+             "current": False}
+    done = []
+
+    async def screen(req):
+        if req.get_action() == "POST":
+            done.append(req.get_args()["action"])
+            if req.get_args()["action"] == "add":
+                state.update(added=True, current=True)
+            else:
+                state.update(added=False)
+        return dict(state)
+    c._ep_screen = screen
+    log = []
+    await c.screen_follow("install", log)
+    check("installed with the plugin where HelixScreen is found",
+          done == ["add"] and log == ["U1: installed on HelixScreen"], log)
+    done.clear()
+    await c.screen_follow("update", log)
+    check("...an update when it's current: nothing", done == [], done)
+    state["current"] = False
+    await c.screen_follow("update", log)
+    check("...older: updated", done == ["add"], done)
+    done.clear()
+    await c.screen_follow("remove", log)
+    check("...removed with the plugin", done == ["remove"], done)
+    done.clear()
+    state.update(helixscreen=False)
+    await c.screen_follow("install", log)
+    check("no HelixScreen on the printer: nothing installed", done == [],
+          done)
+
+    async def broken(req):
+        raise RuntimeError("the printer didn't answer")
+    c._ep_screen = broken
+    log.clear()
+    await c.screen_follow("install", log)
+    check("a failure is said, not raised",
+          log and log[0].startswith("!! U1: HelixScreen:"), log)
+
+
 async def test_toolhead_labels():
     print("Toolhead labels: as the printer names its toolheads")
     reset_world()
@@ -10231,7 +10279,7 @@ async def test_software_updates():
 async def run_component_tests():
     for t in (test_order_and_priority, test_failing_destination_holds_nothing,
               test_expiry_and_independence,
-              test_rate_limit, test_toolhead_labels, test_reconnected,
+              test_rate_limit, test_screen_follow, test_toolhead_labels, test_reconnected,
               test_pushraker_update,
               test_hardware_found,
               test_history,

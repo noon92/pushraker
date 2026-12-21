@@ -330,6 +330,17 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Harnesses** (one per printer type) are never added on their own: a
   harness comes with the printer that needs it, and goes when the last
   printer using it is removed (after telling the user).
+- **Model support lives in a harness, never in a connector** (decided 21
+  Dec). A connector talks to a kind of printer in general (Moonraker,
+  Bambu Lab's local API); its fallback printer is only the bare minimum
+  for a printer that has no harness. What's specific to models (their
+  names, nozzles, chamber sensor, camera) goes in a harness for those
+  models, even when only one printer has been seen.
+- **The HelixScreen plugin's part on the printer follows the plugin**
+  (decided 21 Dec): installing the plugin installs it on every printer
+  where HelixScreen is found, updating it updates each printer's copy
+  (versioned), removing it removes it from each printer. Removing it from
+  one printer only is in the plugin's Settings.
 - **Plugins** (extra hardware) are global: listed and managed under
   Pushraker. Never downloaded unasked: suggested, then installed by the
   user. Every plugin is always listed and can always be installed
@@ -376,6 +387,60 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   one high up). Captions of a few words.
 - Docs for AI agents (the porting guide, this file): complete and
   explicit.
+
+### Writing docs for people (decided 21 Dec)
+
+The model is docs/plugins.md. A doc is read by someone who doesn't know
+the project, often arriving at one section from a link. Every sentence
+must make sense to them on its own.
+
+- **Open with what the page is about** and what the reader can do with
+  it. Define the page's own terms (harness, plugin) before using them.
+- **Say what a thing is before what it does.** Every product, device,
+  program or protocol named for the first time gets a few words saying
+  what it is: "The Anycubic ACE is Anycubic's multi-spool unit: it feeds
+  filament from several spools to a printer." Then what Pushraker does
+  with it. Acronyms are spelled out and explained once: "RTSP (Real Time
+  Streaming Protocol, the standard way security cameras and many printer
+  cameras send live video)".
+- **A sentence says what it's about, what happens, and when or
+  where.** Good: "A plugin or harness can be updated without updating
+  Pushraker." "The Pushraker updates notification tells you once about
+  each new update." Bad: a subject-less fragment ("Update available
+  1.2.0 beside a plugin"), or a colon joining two thoughts without
+  saying how they relate ("…on the printer: Snapmaker U1 has 1.4.6").
+- **No "here", "there", "now" or "this"** pointing at something the
+  reader can't see. Name the place: the section, the page, the button.
+  "Check for updates, at the top, looks now" fails on every word.
+- **Buttons and settings by their names, in bold, as actions:** "Press
+  **Update**, then **Save & Apply**." Never a button name standing alone
+  as if it were a sentence.
+- **Instructions say whether they're needed, what they accomplish and
+  why.** Not "Bambu Lab printers: turn on LAN Mode Liveview", but "On a
+  Bambu Lab printer, LAN Mode Liveview must be on: Bambu Lab printers
+  only send their camera's stream to other programs when it's on. With
+  it off, notifications come without a picture." Then where the setting
+  is.
+- **No unexplained examples.** A number or name used as an example says
+  so ("for example"); never drop a version number or a printer name into
+  a sentence without saying why it's there.
+- **Software doesn't think, learn or speak.** No "teaches Pushraker", no
+  "an update says so": say what the program or the page shows ("the
+  listing says which version").
+- **Don't tell the reader what the screen already shows** (the download
+  size is shown; it needn't be described) or what any reader would
+  assume (a plugin offered for a printer is added to that printer).
+- **No lists of bare links.** A contents line near the top, linking the
+  page's sections, is fine; a row of links with no context is not.
+- **Name things fully:** "a newer version of Pushraker", not "a newer
+  Pushraker".
+- **Prefer the short, direct phrasing:** "You can also press **Check
+  for updates**" over "To check at any time, press **Check for
+  updates**".
+- **Nothing untrue by omission.** "Updating a plugin never changes
+  anything on a printer" is false when one plugin does: "For most
+  plugins, updating changes nothing on the printer itself. The exception
+  is the HelixScreen plugin…"
 - Release notes come from commit messages: write descriptive ones.
 
 ## Process
