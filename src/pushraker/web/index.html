@@ -8258,7 +8258,7 @@ window.Restore = {
             }
             if (err) { lines.push(`⚠️ ${x.name}: ${err}`); continue; }
             // Built for each kind of computer (FFmpeg): another kind's in the backup
-            if (x.build && cur && cur.build && x.build !== cur.build) lines.push(`${x.name}: backup is from ${x.build}. This is ${cur.build}. Installing ${cur.build}.`);
+            if (!was && x.build && cur && cur.build && x.build !== cur.build) lines.push(`${x.name}: backup is from ${x.build}. This is ${cur.build}. Installing ${cur.build}.`);
             if (x.auto !== null && x.auto !== undefined) await bkPlugPost({ action: 'auto', id: x.id, on: !!x.auto });
             // Standalone: on the printers it was on, by name
             if (BK_SA && Array.isArray(x.on) && x.kind === 'plugin') {

@@ -84,9 +84,10 @@ part that talks to Klipper or to a Bambu Lab printer) change only with
 Pushraker itself.
 
 **Other harnesses**, folded under the list: every other harness and the
-printers it's for, and Stock Klipper (any printer with Klipper and
-Moonraker, no harness needed): what's supported out of the box. Shown
-only; a harness comes with its printer.
+printers it's for, Stock Klipper (any printer with Klipper and
+Moonraker, no harness needed) and the other Bambu Lab printers (X1, H2,
+X2D, P2S: the Bambu Lab connector alone, experimental): what's supported
+out of the box. Shown only; a harness comes with its printer.
 - A printer with hardware a plugin is for, without the plugin: a banner
   at the top of the settings page says so, with a link to Plugins.
 

@@ -8759,6 +8759,35 @@ async def test_templates_sending():
     check("Jinja in a G-code notification is rendered",
           log and log[-1]["title"] == "📣 U1 Bed 60"
           and log[-1]["body"] == "Benchy at it", log and log[-1])
+    # {% set camera %} at send: that camera's picture (not the default's)
+    asked = []
+    real_env, real_url = c.env, c.snapshot_url
+
+    real_sync = c._fetch_snapshot
+
+    async def fetch(quiet=False, key="", url=None):
+        asked.append(url or c.snapshot_url)
+        return None
+    c._fetch_snapshot = fetch
+    c.snapshot_url = "http://c/snap"
+    c.env = types.SimpleNamespace(cameras={
+        "case": {"snapshot": "http://c/snap"},
+        "nozzle": {"snapshot": "http://n/snap"}})
+    log.clear()
+    c._on_gcode_response('notify Look {% set camera = "nozzle" %}'
+                         '{% set image = "snapshot" %}')
+    await asyncio.sleep(0.5)
+    first = list(asked)
+    asked.clear()
+    c._on_gcode_response('notify Look {% set camera = "case" %}'
+                         '{% set image = "snapshot" %}')
+    await asyncio.sleep(0.5)
+    check("a template's camera at send: its picture; the default camera "
+          "named: taken once, as usual",
+          "http://n/snap" in first and asked.count("http://c/snap") <= 1
+          and "http://n/snap" not in asked, (first, asked))
+    c._fetch_snapshot, c.env, c.snapshot_url = (real_sync, real_env,
+                                                 real_url)
     rows = [dict(toolhead="Toolhead 1", status="red", remaining=12.,
                  full=1000., needs="Needs ~80 g", name="PLA",
                  refills=[dict(toolhead="Toolhead 2", status="green",
@@ -9426,6 +9455,16 @@ async def test_camera_pictures():
               pn.NO_FFMPEG, pn.NO_FFMPEG,
               "Error: HLS stream snapshots unsupported.",
               "Error: WebRTC stream snapshots unsupported."], got)
+    # On a printer short of memory, FFmpeg isn't started
+    real_free, real_on = pn.bootguard.free_mb, c._on_printer
+    pn.bootguard.free_mb = lambda: pn.bootguard.MIN_FREE_MB + 10
+    c._on_printer = True
+    try:
+        data, why = c._picture("rtsp://cam/live")
+    finally:
+        pn.bootguard.free_mb, c._on_printer = real_free, real_on
+    check("RTSP on a printer short of memory: not taken, and why",
+          data is None and "MB of memory free" in why, why)
     mod = sys.modules[pn.PushNotifications.__module__]
     real, mod.SNAPSHOT_TOTAL = mod.SNAPSHOT_TOTAL, 0.5
     t0 = time.monotonic()

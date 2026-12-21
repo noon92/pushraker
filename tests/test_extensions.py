@@ -889,7 +889,13 @@ def test_harnesses_other():
     one that's installed."""
     print("other harnesses")
     cat = {"moonraker": {"kind": "harness", "id": "moonraker",
-                         "connector": "moonraker", "name": "Moonraker"},
+                         "connector": "moonraker", "name": "Moonraker",
+                         "covers": {"name": "Stock Klipper", "models": [
+                             "Any printer with Klipper and Moonraker"]}},
+           "bambu": {"kind": "harness", "id": "bambu", "connector": "bambu",
+                     "name": "Bambu Lab", "covers": {
+                         "name": "Other Bambu Lab printers",
+                         "experimental": ["Bambu Lab X2D"]}},
            "qidi": {"kind": "harness", "id": "qidi", "connector": "moonraker",
                     "name": "Qidi", "models": ["Plus4", "Q2"],
                     "experimental": ["Q2"]},
@@ -900,17 +906,22 @@ def test_harnesses_other():
     with tempfile.TemporaryDirectory() as tmp:
         reg = ex.Registry(os.path.join(tmp, "ext"), dev=False, catalog=cat)
         got = reg.harnesses_other()
-        check("stock Klipper and the harnesses, by name; no connector, no "
-              "plugin", [x["name"] for x in got]
-              == ["Bambu Lab P1", "Qidi", "Stock Klipper"], got)
-        q = got[1]
+        check("the harnesses and what each connector covers (Stock "
+              "Klipper, other Bambu Lab printers), by name; no connector, "
+              "no plugin", [x["name"] for x in got]
+              == ["Bambu Lab P1", "Other Bambu Lab printers", "Qidi",
+                  "Stock Klipper"], got)
+        check("...the connector's printers as it lists them",
+              got[1]["experimental"] == ["Bambu Lab X2D"]
+              and got[1]["connector"] == "Bambu", got[1])
+        q = got[2]
         check("...each with its connector and printers, experimental apart",
               q["connector"] == "Klipper" and q["models"] == ["Plus4"]
               and q["experimental"] == ["Q2"], q)
         reg.installed = lambda i: i == "qidi"
         check("...not one that's installed",
               [x["id"] for x in reg.harnesses_other()]
-              == ["bambu_p1", "stock-klipper"])
+              == ["bambu_p1", "bambu", "moonraker"])
 
 
 def test_builds():

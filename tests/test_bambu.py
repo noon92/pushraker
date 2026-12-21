@@ -113,6 +113,7 @@ def test_new_models(bp, bambu):
     tried = []
 
     def no6000(*_a, **_k):
+        tried.append("6000")
         raise OSError("the camera closed the connection")
 
     def rtsp(*_a, **_k):
@@ -127,11 +128,18 @@ def test_new_models(bp, bambu):
         except Exception as e:
             why = str(e)
         check("6000 closed, LAN Mode Liveview off: says to turn it on",
-              why == bp.LIVEVIEW_OFF and not tried, why)
+              why == bp.LIVEVIEW_OFF and tried == ["6000"], why)
+        tried.clear()
         fake.raw = {"ipcam": {"rtsp_url": "rtsps://x/streaming/live/1"}}
-        check("6000 closed, liveview on: the RTSP picture",
+        check("liveview on: the RTSP picture, port 6000 never tried (it "
+              "may time out)",
               cl.BambuClient.snapshot(fake) == b"\xff\xd8jpeg\xff\xd9"
-              and tried == ["rtsp"])
+              and tried == ["rtsp"], tried)
+        tried.clear()
+        fake.raw = {}
+        check("a model that says nothing: 6000, then RTSP",
+              cl.BambuClient.snapshot(fake) == b"\xff\xd8jpeg\xff\xd9"
+              and tried == ["6000", "rtsp"], tried)
     finally:
         bp.snapshot, bp.rtsp_snapshot = real
     try:
