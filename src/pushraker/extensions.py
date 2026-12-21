@@ -1408,18 +1408,22 @@ class Registry:
             out.extend(str(x) for x in e.get("events") or [])
         return list(dict.fromkeys(out))
 
-    # Under the harness list: printers on Klipper without a harness of
-    # their own (the Klipper connector alone)
-    STOCK_KLIPPER = {"id": "stock-klipper", "name": "Stock Klipper",
-                     "connector": "", "experimental": [],
-                     "models": ["Any printer with Klipper and Moonraker"]}
-
     def harnesses_other(self) -> List[Dict[str, Any]]:
         """Pushraker › Plugins and harnesses, under the harness list: the
-        official harnesses not here (the printers supported out of the
-        box), and stock Klipper. Shown only, not installed from there."""
-        out = [dict(self.STOCK_KLIPPER)]
+        official harnesses not here, and what each connector covers with
+        no harness of its own (its "covers": Stock Klipper, other Bambu
+        Lab printers): the printers supported out of the box. Shown only,
+        not installed from there."""
+        out = []
         for ext_id, man in self.catalog.items():
+            cov = man.get("covers") if man.get("kind") == "harness" \
+                and man.get("connector") == ext_id else None
+            if isinstance(cov, dict) and cov.get("name"):
+                out.append({"id": ext_id, "name": str(cov["name"]),
+                            "connector": CONNECTOR_LABELS.get(ext_id, ""),
+                            "models": list(cov.get("models") or []),
+                            "experimental": list(cov.get("experimental")
+                                                 or [])})
             if not self.updatable(man) or man.get("kind") != "harness" \
                     or self.installed(ext_id):
                 continue

@@ -1,7 +1,14 @@
 # The sources the FFmpeg plugin's builds are made from (tools/ffmpeg/build.sh)
 FFMPEG=7.1.1
-FFMPEG_URL=https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n7.1.1.tar.gz
+# FFmpeg from its own git, at the tag's commit (checked: a tag can move)
+FFMPEG_GIT=https://github.com/FFmpeg/FFmpeg.git
+FFMPEG_TAG=n7.1.1
+FFMPEG_COMMIT=db69d06eeeab4f46da15030a80d539efb4503ca8
 MBEDTLS=3.6.2
 MBEDTLS_URL=https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2
+# (as Mbed TLS's release page gives it)
+MBEDTLS_SHA256=8b54fb9bcf4d5a7078028e0520acddefb7900b3e66fec7f7175bb5b7d85ccdca
 # The plugin build's own number: a new one for each new set of builds
+# (a release already published is never replaced: its checksums are in
+# plugins/ffmpeg/plugin.json)
 BUILD=1
