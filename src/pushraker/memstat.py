@@ -11,8 +11,8 @@ a report of high memory or a leak can be tracked down from one download.
 - each component's biggest attributes, sized deeply (what it holds);
 - asyncio's tasks, by what they run;
 - the heavy libraries loaded (each adds tens of MB);
-- with tracemalloc tracing (debug logging on), the lines that allocated
-  most.
+- if tracemalloc is tracing (started by hand, PYTHONTRACEMALLOC=1;
+  nothing in Pushraker starts it), the lines that allocated most.
 
 Two downloads some hours apart show what grew. Only counts and sizes:
 no contents, nothing private."""
@@ -95,9 +95,12 @@ def attributes(obj: Any, top: int = 15) -> List[Dict[str, Any]]:
 
 
 def census(components: Optional[Dict[str, Any]] = None,
-           top: int = 40) -> Dict[str, Any]:
+           top: int = 40, tasks: Optional[Iterable[Any]] = None
+           ) -> Dict[str, Any]:
     """The whole report (memory.json). components: {name: object} whose
-    attributes are sized (each printer's Pushraker)."""
+    attributes are sized (each printer's Pushraker). tasks: asyncio's,
+    taken on the event loop (census runs in a thread, where there are
+    none to see)."""
     started = time.monotonic()
     out: Dict[str, Any] = {"process_mb": _status_mb(),
                            "python": sys.version.split()[0]}
@@ -117,10 +120,12 @@ def census(components: Optional[Dict[str, Any]] = None,
     out["by_type"] = [
         {"type": t, "count": counts[t], "kb": round(n / 1024, 1)}
         for t, n in sizes.most_common(top)]
-    try:
-        tasks = asyncio.all_tasks()
-    except RuntimeError:
-        tasks = set()
+    if tasks is None:
+        try:
+            tasks = asyncio.all_tasks()
+        except RuntimeError:
+            tasks = set()
+    tasks = list(tasks)
     names: Dict[str, int] = collections.Counter()
     for t in tasks:
         coro = t.get_coro()
