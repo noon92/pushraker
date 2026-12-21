@@ -43,7 +43,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
-from .. import resources
+from .. import debuglog, resources
 from . import tailscale
 from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
@@ -880,6 +880,8 @@ class Host:
     async def _startup(self, _app: web.Application) -> None:
         import aiohttp
         self.session = aiohttp.ClientSession()
+        # (debug logging: the memory in use every 30 s)
+        debuglog.start_memory_log("standalone")
         for cid in dict.fromkeys(str(c.get("connector") or CONNECTOR)
                                  for c in self.conf["printers"]):
             try:

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import gc
 import os
-from typing import Optional
+from typing import Dict, Optional
 
 _libc = None
 
@@ -23,6 +23,22 @@ def rss() -> Optional[int]:
     except (OSError, ValueError, IndexError):
         pass
     return None
+
+
+def status() -> Dict[str, int]:
+    """The process's memory from /proc/self/status, in kB: VmRSS (now),
+    VmHWM (its peak), RssAnon (its own, not files mapped), VmSwap, and
+    Threads. {} when it can't be read (not Linux)."""
+    out: Dict[str, int] = {}
+    try:
+        with open("/proc/self/status", encoding="ascii") as f:
+            for line in f:
+                k, _, v = line.partition(":")
+                if k in ("VmRSS", "VmHWM", "RssAnon", "VmSwap", "Threads"):
+                    out[k] = int(v.split()[0])
+    except (OSError, ValueError, IndexError):
+        return {}
+    return out
 
 
 def trim() -> None:

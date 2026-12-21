@@ -322,7 +322,8 @@ printer too.
 **Cancel**, by the bar, stops it.
 
 **Debug logging** (Pushraker › About): records everything the printer
-reports, for [adding support for your printer](adding-support.md). It
+reports, for [adding support for your printer](adding-support.md), and
+the memory in use every 30 seconds. It
 turns on or off as soon as you tick or clear it, without Save & Apply.
 The log grows from 10 MB at most to the **Maximum log size** beside it
 (150 MB unless you change it; the free disk space is shown, and the log
