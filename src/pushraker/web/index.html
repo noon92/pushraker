@@ -5685,14 +5685,33 @@ window.Restore = {
     // for the others
     const CHAN_FIELDS = ['topic', 'email_to', 'telegram_chat', 'system_channels'];
     const chanProblem = d => !!(window.PUSHRAKER_PRINTER && d.problem && CHAN_FIELDS.includes(d.problem_field || ''));
+    // Every printer whose own channel for this destination has a problem
+    // (standalone): this one's, and each other printer's as last read
+    // (kept since it was open, or loaded for the destination tab). Seen
+    // from any printer's page, not only that printer's own (21 Dec)
+    function chanBadIds(d) {
+        const me = window.PUSHRAKER_PRINTER;
+        if (!me) return [];
+        const out = chanProblem(d) ? [me] : [];
+        for (const p of window.PUSHRAKER_PRINTERS || []) {
+            if (p.id === me) continue;
+            const src = ctxs[p.id] ? ctxs[p.id].server : others[p.id] && others[p.id].data;
+            const x = ((src && src.destinations) || []).find(y => y.id === d.id);
+            if (x && x.problem && CHAN_FIELDS.includes(x.problem_field || '')) out.push(p.id);
+        }
+        return out;
+    }
     function destBadRender() {
         const box = el('pr-dest-bad');
         if (!box) return;
-        const bad = dests.filter(d => !d._removed && d.problem);
+        const bad = dests.filter(d => !d._removed && (d.problem || chanBadIds(d).length));
         box.style.display = bad.length ? '' : 'none';
         box.replaceChildren(...bad.map(d => {
             const line = document.createElement('div');
-            line.append(`Destination ${d.name || defaultDestName(d.type)} disabled${chanProblem(d) ? ' for ' + ((state && state.name) || printerName(window.PUSHRAKER_PRINTER)) : ''}, `);
+            // (its own problem: everywhere; a printer's channel: those printers)
+            const whole = d.problem && !chanProblem(d);
+            const who = whole ? [] : chanBadIds(d).map(id => id === window.PUSHRAKER_PRINTER ? ((state && state.name) || printerName(id)) : printerName(id));
+            line.append(`Destination ${d.name || defaultDestName(d.type)} disabled${who.length ? ' for ' + who.join(', ') : ''}, `);
             const a = document.createElement('a');
             a.role = 'button';
             a.tabIndex = 0;
@@ -5876,9 +5895,9 @@ window.Restore = {
             // green, some notification of it sends here; amber, none does
             const segs = destByPrinter(d.id);
             // (a problem with this printer's channel: its stretch red only)
-            const mine = !destMissing(d) && chanProblem(d);
-            const missing = destMissing(d) || (mine ? '' : d.problem) || '';
-            segs.forEach(s => { s.bad = mine && s.id === window.PUSHRAKER_PRINTER; });
+            const badIds = destMissing(d) ? [] : chanBadIds(d);
+            const missing = destMissing(d) || (chanProblem(d) ? '' : d.problem) || '';
+            segs.forEach(s => { s.bad = badIds.includes(s.id); });
             const lineKey = d._removed ? '' : missing ? 'off' : segs.map(s => s.bad ? 'x' : s.used === null ? '-' : s.used ? '1' : '0').join('');
             // (className was just set: the line's class again each time)
             b.classList.toggle('ds-line', !!lineKey);
@@ -7065,6 +7084,9 @@ window.Restore = {
         if (ok && destTouched && !after) afterClose.push(enableAsk);
         el('pr-status').textContent = ok ? 'Saved and applied' : (lines.some(l => !l.startsWith('!! ')) ? 'Saved, with errors' : '');
         runEnd(ok ? 'Done' : (lines.some(l => !l.startsWith('!! ')) ? 'Saved, with errors' : 'Not saved'), ok);
+        // Other printers saved: read again (their channels' problems show
+        // on this page's destination lines and above the buttons)
+        if (window.PUSHRAKER_PRINTER) loadOthers();
         busy(false);
     }
 
@@ -7225,6 +7247,9 @@ window.Restore = {
     async function load() {
         try {
             render(await api('/server/pushraker/config'));
+            // Standalone: the other printers' notifications and channels
+            // (their destination problems show here too), in the background
+            if (window.PUSHRAKER_PRINTER) loadOthers();
             // From the Pushraker page (standalone): a destination, or a new one
             const m = /^#dest=(.*)$/.exec(location.hash);
             if (m) {
