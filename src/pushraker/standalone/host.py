@@ -43,6 +43,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
+from .. import resources
 from . import tailscale
 from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
@@ -1514,8 +1515,13 @@ class Host:
                 await asyncio.get_running_loop().run_in_executor(
                     None, hostlog.write_to, z)
             stamp = time.strftime("%Y%m%d-%H%M")
+            data = buf.getvalue()
+            del buf
+            # Every printer's zip and its scrubbed logs are garbage now
+            await asyncio.get_running_loop().run_in_executor(
+                None, resources.trim)
             return {"name": f"pushraker-diagnostics-{stamp}.zip",
-                    "data": buf.getvalue()}
+                    "data": data}
         jid = self._job(run)
         self.jobs[jid]["progress"] = prog
         return web.json_response({"job": jid})
@@ -1529,9 +1535,13 @@ class Host:
                 or "data" not in res:
             raise web.HTTPNotFound()
         data = res.pop("data")
-        return web.Response(body=data, content_type="application/zip",
+        resp = web.Response(body=data, content_type="application/zip",
                             headers={"Content-Disposition":
                                      f'attachment; filename="{res["name"]}"'})
+        # Once it's sent, its bytes back to the system
+        loop = asyncio.get_running_loop()
+        loop.call_later(30, lambda: loop.run_in_executor(None, resources.trim))
+        return resp
 
     async def h_job(self, request: web.Request) -> web.Response:
         job = self.jobs.get(request.match_info["jid"])

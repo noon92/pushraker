@@ -7542,7 +7542,11 @@ window.Restore = {
                 ready();
                 const f = await fetch(`/api/diagnostics/${jid}`, { credentials: 'same-origin' });
                 if (!f.ok) throw new Error(`HTTP ${f.status}`);
-                return { name: j.result.name, blob: await f.blob() };
+                // Named by this computer's clock (the server's is often
+                // UTC: Docker), as the printer's own download is
+                const t = new Date(), p2 = n => String(n).padStart(2, '0');
+                const stamp = `${t.getFullYear()}${p2(t.getMonth() + 1)}${p2(t.getDate())}-${p2(t.getHours())}${p2(t.getMinutes())}`;
+                return { name: String(j.result.name).replace(/\d{8}-\d{4}/, stamp), blob: await f.blob() };
             }
         }
     }
