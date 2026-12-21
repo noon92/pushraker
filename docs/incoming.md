@@ -2,57 +2,81 @@
 
 # Incoming (external) notifications
 
-Notifications sent from outside Pushraker: by G-code and macros, or by
-another program. They go out through the **Incoming (external)
-notifications** row: its checkboxes, priority and templates.
+Pushraker sends its own notifications about your printer. It can also
+send notifications for something else: a line of G-code in a print
+file, a macro on the printer, or another program such as Home
+Assistant. That way, those notifications arrive at the same
+destinations as the rest, with a picture from the printer's camera.
 
-In a template, `event.source` says who sent it: `gcode`, or the incoming
-webhook's name.
+This page explains the two ways to send one:
+[from G-code and macros](#from-g-code-and-macros), and through an
+[incoming webhook](#incoming-webhooks), which is a secret address that
+another program sends its notification to.
 
-A webhook's notification goes out even when the printer is off or
-unreachable (standalone). `machine.connected` says whether Pushraker can
-reach it; to say so in the message:
+All of them are sent through one notification on the printer's **Stock
+notifications** tab, **Incoming (external) notifications**. Its
+destinations, its priority and its template apply to every incoming
+notification.
 
-```
-{{ event.message }}{% if not machine.connected %} (printer offline){% endif %}
-```
+In that notification's template, `event.source` says where a
+notification came from: `gcode`, or the name of the incoming webhook.
 
 ## From G-code and macros
 
-Klipper printers only. Bambu Lab printers have no console Pushraker can
-read: use an incoming webhook.
+On a Klipper printer, a notification is sent with Klipper's `RESPOND`
+command, in the printer's console, in a macro or in a print file:
 
 ```
 RESPOND PREFIX=notify MSG="Print ejection complete || Ejected {printer.print_stats.filename}"
 RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied || max"
 ```
 
-- `title || message || priority`. The priority (`min`, `low`, `default`,
-  `high`, `max`) is optional.
-- `\n` in the message is a line break.
-- No `;` anywhere: Klipper ends the line there.
-- In macros, Klipper's own values work (`{printer.print_stats.filename}`).
-- Pushraker's values work inside `{% raw %}…{% endraw %}`:
+- The message has up to three parts, separated by `||`: the title, the
+  text, and the priority. The priority is optional and is one of `min`,
+  `low`, `default`, `high` and `max`.
+- `\n` in the text starts a new line.
+- The command can't contain a `;` anywhere, because Klipper treats
+  everything after a `;` as a comment.
+- In a macro, Klipper's own values can be used, such as
+  `{printer.print_stats.filename}`.
+- [Pushraker's values](pushraker-values.md) can be used too. In a
+  macro, wrap the message in `{% raw %}…{% endraw %}`, so that Klipper
+  leaves the values for Pushraker to fill in:
 
   ```
   RESPOND PREFIX=notify MSG="{% raw %}Ejected {{ job.file }} || Next ETA {{ job.queue.next.eta }}{% endraw %}"
   ```
 
-- Inside `MSG="…"`, write strings in single quotes.
-- On the public ntfy.sh server, G-code can't set the topic.
-- **Allow from G-code and macros** (General tab) turns all of this off.
+- Inside `MSG="…"`, write any text in single quotes, because the double
+  quotes end the message.
+- On the public ntfy.sh server, G-code can't choose the topic a
+  notification is sent to.
 
-To send one of your own notifications by name: see
+To stop G-code and macros from sending notifications, clear **Allow from
+G-code and macros** on the printer's **General** tab. Incoming webhooks
+keep working.
+
+This way of sending doesn't work on Bambu Lab printers, which have no
+console that Pushraker can read. Use an incoming webhook instead.
+
+To send one of your own custom notifications by its name, see
 [Custom notifications](templates.md#custom-notifications).
 
 ## Incoming webhooks
 
-Each program gets its own secret URL. On the **General** tab, under
-**Incoming (external) notifications**: type a name (e.g. `Obico`) and press
-**Add incoming webhook**. **Copy** its URL into the program. ✕ deletes it.
+An incoming webhook is a secret address that Pushraker makes for one
+program. When the program sends data to the address, Pushraker sends a
+notification. Each program gets its own address, so you can shut one
+program out without affecting the others.
 
-The program sends a POST with JSON (standalone: to Pushraker's address
-and port, not the printer's; **Copy** gives the right URL):
+To make one, open the printer's **General** tab. Under **Incoming
+(external) notifications**, type a name for the program (for example,
+`Obico`) and press **Add incoming webhook**. Press **Copy** to copy the
+address, and paste it into the program. To delete an incoming webhook,
+press ✕ beside it, then **Save & Apply**.
+
+The program sends an HTTP POST request with JSON data to the address.
+For example, with the command-line tool curl:
 
 ```
 curl -X POST "http://<printer>/server/pushraker/hook?key=<key>" \
@@ -60,26 +84,49 @@ curl -X POST "http://<printer>/server/pushraker/hook?key=<key>" \
   -d '{"title": "Possible spaghetti", "message": "Box Riser, layer 352", "priority": "high"}'
 ```
 
-| Field | |
+When Pushraker runs standalone, the address is on the computer
+Pushraker runs on, not on the printer. **Copy** always gives the right
+address.
+
+| Field | Value |
 |---|---|
-| `title` | Required |
-| `message` | Optional |
-| `priority` | `min`, `low`, `default`, `high`, `max` |
-| `image` | `camera`, `none`, or a picture as base64 (JPEG or PNG, up to 10 MB) |
+| `title` | The notification's title. Required |
+| `message` | The notification's text. Optional |
+| `priority` | `min`, `low`, `default`, `high` or `max`. Optional |
+| `image` | `camera` for a picture from the printer's camera, `none` for no picture, or a picture of your own encoded as base64 (JPEG or PNG, 10 MB at most). Optional |
 
-- One of your custom notifications instead:
-  `{"notification": "bed_cool", "values": {"where": "Box Riser"}}`. Its
-  template gets each value as `event.<name>`.
-- `title` and `message` are plain text, never run as a template. The
-  notification's template has them as `event.title` and `event.message`.
-- At most 6 a minute from one webhook; more are refused (HTTP 429).
-- The answer says whether it was queued: `{"queued": true}`.
-- It works while Klipper is shut down or busy, unlike G-code.
+- To send one of your custom notifications instead, send its name and
+  any values for it:
+  `{"notification": "bed_cool", "values": {"where": "Box Riser"}}`. The
+  custom notification's template can use each value as `event.<name>`,
+  in this example `event.where`.
+- `title` and `message` are treated as plain text and are never run as
+  a template. The notification's template can use them as `event.title`
+  and `event.message`.
+- One incoming webhook can send at most 6 notifications a minute. More
+  are refused with the HTTP status 429.
+- Pushraker answers `{"queued": true}` when the notification was
+  accepted.
+- An incoming webhook works while Klipper is shut down or busy. G-code
+  doesn't.
+- Standalone, a notification from an incoming webhook is sent even when
+  the printer is off or can't be reached. In a template,
+  `machine.connected` says whether Pushraker can reach the printer. For
+  example, this template adds a note when it can't:
 
-⚠️ The URL is the only lock: anyone who has it can send notifications. It
-needs no Moonraker login.
+  ```
+  {{ event.message }}{% if not machine.connected %} (printer offline){% endif %}
+  ```
 
-**Home Assistant**, in `configuration.yaml`:
+⚠️ The address is the only protection. Anyone who has it can send
+notifications through Pushraker, without logging in to Moonraker. Keep
+it secret, and delete the incoming webhook if the address leaks.
+
+### Home Assistant
+
+Home Assistant is a home automation program. To let it send
+notifications through Pushraker, add this to Home Assistant's
+`configuration.yaml`, with the address of your incoming webhook:
 
 ```yaml
 rest_command:

@@ -2,62 +2,78 @@
 
 # Creality Hi
 
+This page explains how to install Pushraker on a Creality Hi and what
+works on it. Pushraker runs on the Hi's stock firmware.
+
 ## Install
 
-On the Hi's stock firmware. Turn on root access in the printer's
-settings, log in over SSH as `root`, and run:
+1. Turn on root access in the printer's settings. Root access lets you
+   log in to the printer over SSH, which is a way to type commands on
+   the printer from your computer.
+2. Log in over SSH as the user `root`, and run:
 
-```sh
-python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
-```
+   ```sh
+   python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"
+   ```
 
-It installs Pushraker, restarts Moonraker (never while printing) and
-prints the settings page's address:
+The command installs Pushraker and restarts Moonraker (the program
+Pushraker runs in). It never restarts Moonraker during a print. When it
+is done, it prints the address of Pushraker's settings page:
 `http://<printer>:7125/server/pushraker/page`.
 
-**On another computer:** [standalone](../install-standalone.md).
+To run Pushraker on another computer instead, with nothing installed on
+the printer, see [standalone](../install-standalone.md).
 
-Next: [set up Pushraker](../guide.md).
+Next, [set up Pushraker](../guide.md).
 
 ### What it changes
 
-- `/usr/share/moonraker/components/pushraker.py`: one small file that
-  loads Pushraker.
-- `/usr/share/moonraker/moonraker.conf`: a `[pushraker]` section. The
-  original is kept as `moonraker.conf.bak-pushraker`.
-- `/mnt/UDISK/pushraker-install/`: Pushraker itself.
-- `/mnt/UDISK/printer_data/config/pushraker.conf`: your settings.
+The command changes these things on the printer:
+
+- It adds `/usr/share/moonraker/components/pushraker.py`, one small
+  file that loads Pushraker.
+- It adds a `[pushraker]` section to
+  `/usr/share/moonraker/moonraker.conf`. The original file is kept as
+  `moonraker.conf.bak-pushraker`.
+- It puts Pushraker itself in `/mnt/UDISK/pushraker-install/`.
+- Your settings are kept in
+  `/mnt/UDISK/printer_data/config/pushraker.conf`.
 
 Klipper's configuration, Creality's macros and the printer's own Python
-packages are left alone.
+packages aren't changed.
 
 ### Updating and removing
 
-- **After a firmware update, or to update Pushraker:** run the same
-  command again. Settings are kept.
-- **Remove:** add `--uninstall` after the command. `--purge` also removes
-  the settings.
-- `--help` lists the other options.
+- **To update Pushraker,** run the same command again. Your settings
+  are kept.
+- **After a firmware update,** run the same command again to put
+  Pushraker back.
+- **To remove Pushraker,** add `--uninstall` after the command. Add
+  `--purge` as well to remove your settings too.
+- Add `--help` after the command to list its other options.
 
 ## What works
 
 The print job, progress, layers, pre-print calibrations, bed cooled,
-errors, camera pictures, model preview, time left:
-[Features by printer](../printers.md).
+errors, camera pictures, the model preview and the time left all work.
+[Features by printer](../printers.md) has the full list.
 
-Not on the Hi: filament loaded and unloaded, error codes, manual
-calibrations, power loss recovery, drivers running hot, chamber
-temperature.
+These aren't available on the Hi: filament loaded and unloaded, error
+codes, manual calibrations, power loss recovery, drivers running hot
+and chamber temperature.
 
 ## Good to know
 
-- **Camera:** the Hi's own, chosen by default. Notifications link to its
-  live view.
-- **Web UI button:** opens Fluidd, `http://<the Hi's IP>:4408/`.
-- **Layers** come from Creality's own count.
-- **Model preview and time left** are read from the file, for Creality
-  Print, OrcaSlicer and Snapmaker Orca.
-- If the camera fails, the Hi's last per-layer timelapse picture is sent,
-  and the text says how old it is.
-- Standalone, the camera needs a library (about 50 MB), downloaded with
-  the first Hi you add.
+- **Camera:** Pushraker uses the Hi's own camera unless you choose
+  another, and notifications link to its live view.
+- **If the camera fails,** Pushraker sends the last picture the Hi took
+  for its per-layer timelapse instead, and the notification says how
+  old the picture is.
+- **Standalone,** reading the Hi's camera needs an extra library of
+  about 50 MB. Pushraker downloads it when you add your first Hi.
+- **The Web UI button** on notifications opens Fluidd, at
+  `http://<the Hi's IP address>:4408/`.
+- **Layers** come from the Hi's own layer count.
+- **The model preview and the time left** are read from the print's
+  file. This works for files from Creality Print, OrcaSlicer and
+  Snapmaker Orca.

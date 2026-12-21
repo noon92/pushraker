@@ -2,84 +2,135 @@
 
 # Bambu Lab A1 and A1 mini
 
-*Tested on an A1 mini (firmware 01.03.30).*
+Pushraker sends notifications for Bambu Lab printers over your own
+network, without Bambu Lab's cloud. This page explains how to add a
+Bambu Lab printer and what works on it.
 
-Experimental, untested: the A2L (the A1 harness), the P1P and P1S (their
-own harness, the same protocol and camera).
+Pushraker was tested on an A1 mini (firmware 01.03.30). Support for the
+A2L, the P1P and the P1S is experimental: it was written for those
+models but hasn't been tested on one yet. For other models, see
+[Other Bambu Lab printers](#other-bambu-lab-printers).
 
 ## Install
 
-Nothing goes on the printer. Pushraker runs on another computer on the
-same network: [standalone](../install-standalone.md) (Docker or pip).
+Nothing is installed on the printer. Pushraker runs standalone, on
+another computer on the same network as the printer. First
+[install Pushraker standalone](../install-standalone.md), with Docker
+or pip.
 
-Then, on Pushraker's page, **Add a printer**:
+Then add the printer, under **Add a printer** on Pushraker's
+**Printers** tab:
 
-1. **Scan**, and pick the printer from **Found printers…**. Or type its
-   **IP address** and choose the model under **Printer harness**.
-2. **Access code:** on the printer's screen, **Settings › Network**. The
-   serial number fills in by itself.
-3. **Add printer**, then **Save & Apply**.
+1. Press **Scan** and choose the printer under **Found printers…**. If
+   it isn't found, type the printer's **IP address** and choose its
+   model under **Printer harness**.
+2. Enter the printer's **Access code**. Pushraker needs the code to
+   read the printer over your network. On the printer's screen, the
+   code is under **Settings › Network** (on the X1, under **Settings ›
+   LAN Only**). The **Serial number** is filled in by itself when the
+   printer is found.
+3. Press **Add printer**, then **Save & Apply**.
 
-LAN Only mode isn't needed: Pushraker only reads the printer.
+You don't need to turn on the printer's LAN Only mode. Pushraker only
+reads the printer's state and never sends it commands.
 
-Next: [set up Pushraker](../guide.md).
+Next, [set up Pushraker](../guide.md).
 
 ## Picture before the park
 
-For the Print complete picture while the print is still on the bed: in
-the slicer (Bambu Studio, Orca), **Printer settings › Machine G-code ›
-Machine end G-code**, add this as the first line:
+When a print finishes, the printer moves the print head away and parks
+it. Pushraker can take the **Print complete** picture just before that,
+while the camera still sees the print as it was printed, but the
+printer has to say when. One line in the slicer does that.
+
+In your slicer (Bambu Studio or OrcaSlicer), open **Printer settings ›
+Machine G-code › Machine end G-code** and add this as the first line:
 
 ```
 M1002 gcode_claim_action : 199 ; pushraker: print done
 ```
 
-Without it, the picture is taken after the printer parks.
+The line is optional. Without it, the picture is taken after the
+printer has parked. Files that were sliced before you added the line
+don't have it.
 
 ## What works
 
-- The print job: started, paused (and why), resumed, complete, cancelled,
-  progress, layers, time left (the printer's own estimate)
-- Errors and warnings, with Bambu's own text (HMS codes and print
-  errors)
-- Camera pictures
-- The model preview and the slicer's estimate, from the job's file on the
-  SD card
-- Upcoming pauses the slicer added
-- The AMS Lite (or a BMCU) in templates: `mmu.ams`, slots 1 to 4, and
-  the external spool, `mmu.ams.external`
-- AMS runout, and the automatic switch to a spool of the same filament
-  (naming both slots)
-- **Buttons:** a **Handy app** button opens Bambu Handy on Android and
-  iPhone. On an iPhone, Handy may show an "unsupported link" error: a
-  limitation of Bambu's app, and harmless. Faults with an HMS code link
-  that code's page on Bambu's wiki. See
-  [Buttons/links](../buttons-links.md).
-- **Live Camera:** the [camera bridge](#camera-bridge) (standalone), a
-  **Custom URL** button, or none.
+- **The print job:** started, paused (with the reason), resumed,
+  complete and cancelled; progress, layers, and the time left, which is
+  the printer's own estimate.
+- **Errors and warnings,** with Bambu Lab's own text for each code (HMS
+  codes, from the printer's Health Management System, and print
+  errors).
+- **Camera pictures.**
+- **The model preview and the slicer's time estimate,** read from the
+  print's file on the printer's SD card.
+- **Upcoming pauses** that the slicer added to the file.
+- **The AMS Lite,** Bambu Lab's four-spool unit, or a BMCU (an
+  open-source unit that works like one). Templates can show its four
+  slots as `mmu.ams`, and the external spool as `mmu.ams.external`.
+- **AMS runout,** and the automatic switch to another spool of the same
+  filament. The notification names both slots.
+- **Manual calibrations.** A calibration started from the printer's
+  menu (**Settings › Calibration**) isn't a print job. The **Manual
+  calibrations** notification says when each part is done: bed
+  levelling, vibration compensation and motor noise.
+- **Buttons:** Bambu Lab printers have no web page, so the first button
+  on a notification is **Handy app**, which opens Bambu Lab's phone
+  app, Bambu Handy, on Android and iPhone. Fault notifications with an
+  HMS code link to that code's page on Bambu Lab's wiki. See
+  [Buttons/links](../buttons-links.md). On an iPhone, Bambu Handy may
+  show an "unsupported link" error when the button opens it; this is a
+  limitation of Bambu Lab's app and does no harm.
+- **Live Camera:** the button can open Pushraker's
+  [camera bridge](#camera-bridge), or an address of your own (**Custom
+  URL**), or be left out.
 
-Not on Bambu printers: macros, the Klipper console, notifications from
-G-code and macros (incoming webhooks work), the Mainsail link,
-HelixScreen, power loss recovery, pre-print calibrations finished.
-
-A calibration started from the printer's menu (**Settings ›
-Calibration**) is a calibration, not a print: **Manual calibrations**
-says when each part is done (bed levelling, vibration compensation, motor
-noise).
+These don't work on Bambu Lab printers, because they depend on Klipper:
+macros, the Klipper console, notifications sent from G-code and macros
+(use an [incoming webhook](../incoming.md#incoming-webhooks) instead),
+the Mainsail sidebar link, and HelixScreen. **Power loss recovery** and
+**Pre-print calibrations finished** aren't available either.
 
 ## Camera bridge
 
-Standalone only. Bambu printers have no web page for their camera, so
-Pushraker shows it: about one picture a second, at Pushraker's own
-address. Choose **Live Camera (bridge)** for a button in **Buttons/links**
-to switch it on; with no such button it's off and its page isn't served.
-It needs Pushraker's address set under **Pushraker › General**, reachable
-from where you open it.
+Bambu Lab printers have no web page that shows their camera, so a
+**Live Camera** button would have nothing to open. The camera bridge
+fills the gap: Pushraker shows the printer's camera on a page of its
+own, at about one picture a second.
+
+- To turn the camera bridge on, choose **Live Camera (bridge)** for one
+  of the buttons on the printer's **Buttons/links** tab. While no
+  button uses it, the camera bridge is off and its page doesn't exist.
+- The camera bridge needs **Address** to be set under **Pushraker ›
+  General**, to an address that your phone can reach from where you
+  open the notification.
 
 ## Other Bambu Lab printers
 
-The X1 and H2 series talk the same way. There's no harness for them yet,
-so they get what every Bambu printer has (the print job, errors,
-the AMS, why it paused), untested. If you have one, send
-**Pushraker › About › Download diagnostics** from it (see
-[porting guide](../porting-guide.md#bambu-lab)).
+Pushraker also has harnesses for these Bambu Lab printers. Their support
+is experimental: it was written from the data these printers report, but
+hasn't been tested with notifications on one yet.
+
+- **X1, X1 Carbon and X1E.** The chamber temperature is reported.
+- **H2D, H2D Pro, H2S and H2C.** On the H2D and H2D Pro, the two
+  nozzles are named **Right nozzle** and **Left nozzle**, as Bambu Lab
+  names them. The chamber temperature is reported.
+- **X2D.** The two nozzles are named **Right nozzle** and **Left
+  nozzle**. The chamber temperature is reported.
+- **P2S.** The chamber temperature is reported.
+
+Everything under [What works](#what-works) applies to them too.
+
+The cameras on these printers send a video stream (RTSP) instead of
+single pictures. For camera pictures in notifications, install the
+[FFmpeg plugin](../plugins.md#ffmpeg) and turn on **LAN Mode Liveview**
+in the printer's settings: without it, the printer doesn't send its
+camera stream to other programs on your network.
+
+If you have one of these printers, a diagnostics file from it helps us
+complete its support. Make one with **Pushraker › About › Download
+diagnostics** and send it as described in
+[Adding support for your printer](../adding-support.md). (For
+developers, the [porting guide](../porting-guide.md#11-bambu-lab) has the
+details.)

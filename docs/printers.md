@@ -2,17 +2,28 @@
 
 # Features by printer
 
-✅ yes (a number: see its note) · ➖ no
+This page shows which of Pushraker's features work on which printer.
+The rows of the table are notifications and other features;
+[Notifications](notifications.md) describes each notification. The
+columns are the printers Pushraker has a harness for (a harness is the
+part of Pushraker that knows one printer model), and "Other Klipper"
+for every other printer that runs Klipper and Moonraker.
 
-Each printer's page:
-[Snapmaker U1](printers/snapmaker-u1.md) ·
-[Creality Hi](printers/creality-hi.md) ·
-[Qidi Q2](printers/qidi-q2.md) ·
-[Flashforge AD5X, Adventurer 5M, Creator 5](printers/flashforge.md) (on Zmod or Kiln OS) ·
-[FLSUN T1, T1 Pro](printers/flsun-t1.md) ·
-[Elegoo Neptune 4](printers/elegoo-neptune-4.md) ·
-[Bambu Lab A1, A1 mini](printers/bambu-lab.md) ·
-[other Klipper printers](printers/other-klipper.md)
+In the table, ✅ means the feature works on that printer, and ➖ means it
+doesn't. A small number after ✅ or ➖ refers to a note under the table,
+which gives a condition or an explanation.
+
+Each printer also has a page of its own, with how to install Pushraker
+and what to know about that printer:
+[Snapmaker U1](printers/snapmaker-u1.md),
+[Creality Hi](printers/creality-hi.md),
+[Qidi Q2](printers/qidi-q2.md),
+[Flashforge AD5X, Adventurer 5M and Creator 5](printers/flashforge.md)
+(on the Zmod or Kiln OS firmware),
+[FLSUN T1 and T1 Pro](printers/flsun-t1.md),
+[Elegoo Neptune 4](printers/elegoo-neptune-4.md),
+[Bambu Lab A1 and A1 mini](printers/bambu-lab.md) and
+[other Klipper printers](printers/other-klipper.md).
 
 | | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab A1/A1 mini |
 |---|---|---|---|---|---|---|---|---|
@@ -53,26 +64,26 @@ Each printer's page:
 | Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | On the printer's screen | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ➖ |
 
-¹ With layer information from the slicer (`SET_PRINT_STATS_INFO`).  
-² Not on Bambu Lab printers.  
-³ A Bambu printer has no console Pushraker can read. Incoming webhooks work.  
-⁴ With AFC.  
-⁵ With an AMS.  
-⁶ With multiACE.  
-⁷ With Happy Hare.  
-⁸ With AFC or Happy Hare.  
-⁹ With a chamber heater.  
-¹⁰ Creator 5.  
-¹¹ With VDS.  
-¹² With VDS or Happy Hare.  
-¹³ TMC2240 and TMC5160 drivers.  
-¹⁴ Zmod: with Pushraker on the printer.  
-¹⁵ With `[update_manager]` in `moonraker.conf`.  
-¹⁶ With a camera Moonraker lists, or a camera server on the printer.  
-¹⁷ With the [print-end macros](guide.md#print-end-macros).  
-¹⁸ With HelixScreen.  
-¹⁹ With [a line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).  
-²⁰ Standalone: Pushraker's own live view, or an address of your own.  
-²¹ From the printer's menu (Settings › Calibration): bed levelling, vibration compensation, motor noise.
+¹ Needs layer information in the file, which the slicer writes as `SET_PRINT_STATS_INFO` commands.  
+² Not available on Bambu Lab printers.  
+³ A Bambu Lab printer has no console that Pushraker can read. Incoming webhooks work.  
+⁴ Needs AFC (software that runs multi-filament units) and its [plugin](plugins.md#afc).  
+⁵ Needs an AMS, Bambu Lab's multi-spool unit.  
+⁶ Needs multiACE (software that connects Anycubic ACE units to the Snapmaker U1) and its [plugin](plugins.md#multiace).  
+⁷ Needs Happy Hare (software that runs multi-material units) and its [plugin](plugins.md#happy-hare).  
+⁸ Needs AFC or Happy Hare, and the matching plugin.  
+⁹ Needs a chamber heater.  
+¹⁰ On the Creator 5 only.  
+¹¹ Needs a Flashforge VDS filament dryer and its [plugin](plugins.md#flashforge-vds).  
+¹² Needs a Flashforge VDS, or a dryer run by Happy Hare, and the matching plugin.  
+¹³ Needs TMC2240 or TMC5160 stepper drivers, which report their temperature.  
+¹⁴ On the Zmod firmware, only when Pushraker is installed on the printer, not standalone.  
+¹⁵ Needs an `[update_manager]` section in the printer's `moonraker.conf`.  
+¹⁶ Needs a camera set up in Moonraker, or a camera server on the printer.  
+¹⁷ Needs the [print-end macros](guide.md#print-end-macros).  
+¹⁸ Needs HelixScreen, a touchscreen app for Klipper printers, and its [plugin](plugins.md#helixscreen).  
+¹⁹ Needs [one line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).  
+²⁰ Standalone, the button opens Pushraker's own [live view](printers/bambu-lab.md#camera-bridge), or an address of your own.  
+²¹ For calibrations started from the printer's menu (Settings › Calibration): bed levelling, vibration compensation and motor noise.
 
-[Installation](installation.md)
+To install Pushraker, see [Installation](installation.md).

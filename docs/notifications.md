@@ -2,16 +2,27 @@
 
 # Notifications
 
-Every notification Pushraker can send. Each has its own
-[destinations](destinations.md#which-notifications-go-where), priority,
-picture and [templates](templates.md).
+This page describes every notification Pushraker can send, when each
+one is sent, and what it contains. The notifications that come with
+Pushraker are called stock notifications; they are listed on each
+printer's **Stock notifications** tab. You can also
+[write your own](templates.md#custom-notifications).
 
-- A printer only lists what it can send:
-  [features by printer](printers.md).
-- **Off** in the tables: off until you turn it on.
-- Faults, power loss and *Not enough filament* are also emailed by default.
+Each notification has its own
+[destinations](destinations.md#which-notifications-go-where), its own
+priority and picture, and a title and text that you can
+[edit](templates.md).
 
-**On this page:** [Print job](#print-job) · [Filament](#filament) ·
+- A printer's **Stock notifications** tab only lists the notifications
+  that printer can send. [Features by printer](printers.md) shows which
+  those are.
+- In the tables on this page, "(off)" after a name means that the
+  notification isn't sent until you turn it on. The others are sent as
+  soon as notifications are enabled and a destination is set up.
+- Fault notifications, **Power loss recovery** and **Not enough
+  filament** are also sent by email by default.
+
+[Print job](#print-job) · [Filament](#filament) ·
 [Printer](#printer) · [Dryer](#dryer) · [Chamber](#chamber) ·
 [Faults](#faults) · [Pushraker](#pushraker) ·
 [In every notification](#in-every-notification) ·
@@ -19,316 +30,492 @@ picture and [templates](templates.md).
 
 ## Print job
 
-| Notification | Sent | Picture |
+These notifications follow a print job from start to finish. The
+Picture column shows the picture each one carries unless you choose
+another: the camera's picture, or the model preview (the picture of the
+model that the slicer saves in the file).
+
+| Notification | When it is sent | Picture |
 |---|---|---|
 | ▶️ Print started | When a print job starts | Model preview |
 | 📐 Pre-print calibrations finished | When the calibrations before a print are done | Model preview |
-| ⏸️ Print paused | On any pause | Camera |
-| 🔜 Upcoming pause | A few layers before a pause written into the file | Camera |
-| ▶️ Print resumed (off) | After a pause | Camera |
+| ⏸️ Print paused | Whenever the print pauses | Camera |
+| 🔜 Upcoming pause | A few layers before a pause that is written into the file | Camera |
+| ▶️ Print resumed (off) | When the print continues after a pause | Camera |
 | 🎬 First layer started (off) | When the first layer begins | Camera |
-| 🔍 Layer complete (off) | After the 1st, 2nd or 3rd layer | Camera |
-| ⏳ Progress (off) | At up to three percentages you choose (25, 50 and 75 by default) | Camera |
-| ⏱️ Status report (off) | Every 5 to 720 minutes of print time | Camera |
-| ✅ Print complete | When the print job ends | Camera |
-| 🚫 Print cancelled | When it's cancelled | Camera |
+| 🔍 Layer complete (off) | When the 1st, 2nd or 3rd layer is complete | Camera |
+| ⏳ Progress (off) | At up to three percentages you choose (25, 50 and 75 unless you change them) | Camera |
+| ⏱️ Status report (off) | Every so many minutes of print time; you choose between 5 and 720 | Camera |
+| ✅ Print complete | When the print job finishes | Camera |
+| 🚫 Print cancelled | When the print job is cancelled | Camera |
 | 🛏️ Bed cooled | When the bed is cool enough to take the print off | Model preview |
-| 📐 Manual calibrations | Calibrations started from the touchscreen | Camera |
+| 📐 Manual calibrations | When a calibration started from the printer's touchscreen finishes, fails or needs you | Camera |
 
-**Print started**
-- The slicer's print time and ETA. On the Snapmaker U1 and Creality Hi the
-  ETA allows for the printer's preparation, and reads "ETA ~18:20".
-- With Moonraker's job queue: "Print 1/3 remaining in queue" and their
-  total time.
-- Pauses written into the file: "⏸️ Print job contains 3 pauses (layers
-  12, 40 and 55)."
-- Snapmaker U1: the pre-print calibrations chosen.
+### Print started
 
-**Pre-print calibrations finished**
-- Snapmaker U1: when the chosen calibrations are done, before heat-up.
-- Other printers: at the first layer, listing what ran and how long ("Bed
-  mesh (3 min 20 s) done."). Nothing ran, nothing sent.
+- The notification shows the slicer's estimate of the print time, and
+  the ETA (the time the print is expected to finish). On the Snapmaker
+  U1 and the Creality Hi, the ETA allows for the time the printer takes
+  to prepare, and is marked as approximate, for example "ETA ~18:20".
+- If more prints are waiting in Moonraker's job queue, the notification
+  says how many remain and how long they take together.
+- If pauses are written into the file, the notification lists them, for
+  example "⏸️ Print job contains 3 pauses (layers 12, 40 and 55)."
+- On the Snapmaker U1, the notification lists the pre-print calibrations
+  chosen for the print.
 
-**Print paused**
-- A pause written into the file (Orca's *add pause* or *change filament*,
-  `PAUSE`, `M600`, `M601`, `M226`, `M0`, `M1`, `M25`, Bambu Lab's `M400 U1`) comes as "👋 paused by the
-  print job", at the highest priority, with its number, layer and the
-  slicer's message.
-- Any other pause says why when something tells: see
+### Pre-print calibrations finished
+
+Many printers run calibrations before a print, such as bed levelling.
+
+- On the Snapmaker U1, this notification is sent when the calibrations
+  chosen for the print are done, before the printer heats up.
+- On other printers, it is sent when the first layer starts, and lists
+  the calibrations that ran and how long each took, for example "Bed
+  mesh (3 min 20 s) done." If no calibration ran, nothing is sent.
+
+### Print paused
+
+- A pause that is written into the file is a pause you planned, such as
+  a filament change added in the slicer. The notification then reads
+  "👋 paused by the print job" and is sent at the highest priority,
+  because the printer is waiting for you. It gives the pause's number,
+  its layer and the slicer's message. Pushraker recognises the pauses
+  that OrcaSlicer's *Add pause* and *Change filament* write, the
+  commands `PAUSE`, `M600`, `M601`, `M226`, `M0`, `M1` and `M25`, and
+  Bambu Lab's `M400 U1`.
+- For any other pause, the notification says why the print paused when
+  Pushraker can find out. See
   [Why a print paused](#why-a-print-paused).
-- The picture is taken 3 seconds into the pause, with the nozzle off the
-  part.
+- The picture is taken 3 seconds after the pause begins, when the nozzle
+  has moved off the print.
 
-**Upcoming pause**
-- 1 to 10 layers ahead (default 3). Once per pause.
-- Needs layer numbers in the file (Orca and Creality Print write them).
+### Upcoming pause
 
-**Layer complete**
-- Choose the layer (default: 2nd).
-- Needs layer information from the slicer (`SET_PRINT_STATS_INFO`), or a
-  printer that counts layers itself.
-- Printing by object: once per object, or once per print job.
+- This notification warns you before a planned pause, so that you can be
+  at the printer when it pauses. You choose how many layers ahead it is
+  sent, from 1 to 10; it is 3 unless you change it. It is sent once for
+  each pause.
+- Pushraker needs layer numbers in the file to count ahead. OrcaSlicer
+  and Creality Print write them.
 
-**Status report**
-- Progress, layer, time left and ETA. A pause stops the clock.
+### Layer complete
 
-**Print complete**
-- Print time, and what's left in the job queue.
-- Printing by object: also "📦 object complete" as each object finishes
-  (or once per print job). Needs the slicer's **Exclude objects** setting.
+- You choose which layer the notification is sent after: the 1st, 2nd or
+  3rd. It is the 2nd unless you change it. A picture of an early layer
+  shows whether the print is sticking to the bed.
+- Pushraker needs layer information from the slicer (the
+  `SET_PRINT_STATS_INFO` command in the file), or a printer that counts
+  layers itself.
+- When the printer prints one object after another instead of all
+  objects together, you choose whether the notification is sent for
+  each object or once for the print job.
+
+### Status report
+
+The status report gives the progress, the layer, the time left and the
+ETA. The interval counts print time, so the clock stops during a pause.
+
+### Print complete
+
+- The notification gives the print time, and says what is left in the
+  job queue.
+- When the printer prints one object after another, Pushraker can also
+  send "📦 object complete" as each object finishes. You choose between
+  that and one notification for the print job. This needs the slicer's
+  **Exclude objects** setting to be on, because that setting labels the
+  objects in the file.
 - With the [print-end macros](guide.md#print-end-macros), the picture is
-  taken before the printer parks: the nozzle lifts 15 mm, so the part
-  shows. *Print cancelled* too.
+  taken before the print head parks: the nozzle lifts 15 mm so that the
+  camera sees the print. The same applies to **Print cancelled**.
 
-**Bed cooled**
-- Default 40 °C. Not sent when the bed was already cooler, when a new
-  print starts first, or after 3 hours.
+### Bed cooled
 
-**Manual calibrations** (Snapmaker U1)
-- Bed levelling, XYZ offset, flow, input shaper: "complete", "failed", or
-  "👋 user intervention needed" when one waits for you (brush the nozzle,
-  tap the screen).
+The notification is sent when the bed cools to the temperature you set,
+which is 40 °C unless you change it. It isn't sent if the bed was
+already cooler when the print ended, if a new print starts first, or if
+the bed hasn't cooled after 3 hours.
 
+### Manual calibrations
+
+On the Snapmaker U1, calibrations started from the touchscreen (bed
+levelling, XYZ offset, flow and input shaper) send a notification when
+they are "complete" or "failed". A calibration that waits for you to do
+something, such as brushing the nozzle or tapping the screen, sends
+"👋 user intervention needed". Bambu Lab printers send this
+notification for calibrations started from the printer's menu.
 
 ### Why a print paused
 
-A pause that isn't in the file says why, from the first of these that
-answers: "Why: Filament ran out (filament_sensor)."
+When a print pauses and the pause isn't written into the file,
+Pushraker looks for the reason and adds it to the **Print paused**
+notification, for example "Why: Filament ran out (filament_sensor)." It
+uses the first of these sources that has a reason:
 
-1. A macro, just before it paused: `_NTFY_PAUSE_REASON MSG="Lane 2 ran out"`.
-2. Happy Hare's reason.
-3. AFC's error message.
-4. A runout sensor that ran out in the 30 seconds before. The picture is
-   then the empty spool.
-5. A Klipper error in the 10 seconds before.
+1. A macro that gave a reason just before it paused, with the command
+   `_NTFY_PAUSE_REASON MSG="Lane 2 ran out"`. You can add this command
+   to your own macros.
+2. Happy Hare, the software that runs many multi-material units, when
+   it paused the print.
+3. AFC, another program that runs multi-filament units, when it reported
+   an error.
+4. A filament runout sensor that reported no filament in the 30 seconds
+   before the pause. The notification's picture then shows the empty
+   spool.
+5. An error from Klipper in the 10 seconds before the pause.
 
-Otherwise just "paused". In a template: `event.reason`,
-`event.reason_source`, `event.reason_detail`.
+If none of them has a reason, the notification says only that the print
+paused. In a template, the reason is available as `event.reason`,
+`event.reason_source` and `event.reason_detail`.
 
 ## Filament
 
-| Notification | Sent | Picture |
+These notifications are about the filament in the printer. Several of
+them need extra hardware or software; the table says which.
+
+| Notification | When it is sent | Picture |
 |---|---|---|
-| 🧵 Filament loaded / unloaded (off) | When a toolhead's extruder is loaded or unloaded, outside a print job | Spool |
-| 🔀 Filament change started / complete (off) | Happy Hare: when the MMU starts and finishes changing filament during a print | None |
-| 🧵 Not enough filament | Spoolman: a toolhead has less than the print needs | Spools |
-| 🧵 Spool running low | Spoolman: a spool is down to a set % or weight | Spool |
-| 🔄 Switched to backup spool | When the printer refills from another spool mid-print | Spools |
-| 🧵 Spool in MMU ran out | When the slot feeding a toolhead runs out | Spools |
+| 🧵 Filament loaded / unloaded (off) | When filament is loaded into or unloaded from a toolhead, outside a print job | Spool |
+| 🔀 Filament change started / complete (off) | With Happy Hare: when the multi-material unit starts and finishes changing filament during a print | None |
+| 🧵 Not enough filament | With Spoolman: when a toolhead's spool holds less than the print needs | Spools |
+| 🧵 Spool running low | With Spoolman: when a spool is down to a percentage or weight you set | Spool |
+| 🔄 Switched to backup spool | When the printer continues from another spool during a print | Spools |
+| 🧵 Spool in MMU ran out | With multiACE: when the slot feeding a toolhead runs out | Spools |
+
+The spool pictures are drawn by Pushraker: each spool in the filament's
+colour, filled to show how much is left, and marked in red, orange or
+green.
 
 <img width="340" alt="A spool whose amount Spoolman does not know, reported at print start, in the ntfy app" src="screenshots/ntfy-filament-amount-unknown.png" /><br>
-<sub>Filament amount unknown</sub>
+<sub>A spool whose remaining amount isn't known</sub>
 
-**Filament loaded / unloaded**
-- The toolhead and the filament, drawn as a spool in its colour. With
-  Spoolman: the spool's name and what's left.
-- Loaded and unloaded tick separately.
-- Feeding into or out of the feeder doesn't count.
-- Nothing known about the filament: "unknown spool loaded".
-- AFC: the lane, named as AFC names it ("lane2 (T1)").
-- Happy Hare: the slot ("QIDI-0 slot 3") and its spool.
+### Filament loaded / unloaded
 
-**Filament change started / complete**
-- Started: from which tool and slot to which ("T3 → T2"). Complete: the
-  new slot and how long it took.
-- "Change 3 of 8" when the slicer says how many the file has.
-- One that ends in an MMU pause sends no "complete": *Print paused* says
-  why.
+- The notification names the toolhead and the filament, with a picture
+  of the spool in the filament's colour. With Spoolman, it also gives
+  the spool's name and how much filament is left.
+- **Loaded** and **Unloaded** can be turned on separately.
+- Only filament reaching or leaving the toolhead counts. Feeding
+  filament into or out of a feeder doesn't send the notification.
+- When nothing is known about the filament, the notification says
+  "unknown spool loaded".
+- With AFC, the notification names the lane as AFC names it, for example
+  "lane2 (T1)".
+- With Happy Hare, it names the slot, for example "QIDI-0 slot 3", and
+  the slot's spool.
+
+### Filament change started / complete
+
+A filament change is when a multi-material unit (MMU) swaps the
+filament in a toolhead during a print. A multi-colour print can have
+hundreds of filament changes, which is why this notification is off
+until you turn it on.
+
+- "Started" says which tool and slot the printer changes from and to,
+  for example "T3 → T2". "Complete" names the new slot and says how long
+  the change took.
+- When the slicer wrote the number of changes into the file, the
+  notification counts them, for example "Change 3 of 8".
+- A filament change that ends with the MMU pausing the print sends no
+  "complete" notification. **Print paused** says why instead.
 - In a template, `event.kind` is `started` or `complete`.
 
-**Not enough filament**
-- Red: not enough. Orange: only just (within 20 g or 5%).
-- Checked at print start, and again when a toolhead gets worse.
-- With refill on: which spools the printer would refill from, in order,
-  whether they're enough together, and which it won't use and why.
-- A loaded spool at 0 g in Spoolman is reported once as "amount of
-  filament left is unknown". Turn that off if you don't track weights.
+### Not enough filament
 
-**Spool running low**
-- Default 10% or 50 g, whichever comes first.
-- Once per spool, and again at the start of every print job that uses it.
+- The notification is red when a spool doesn't hold enough filament for
+  the print, and orange when it holds only just enough (within 20 g or
+  5%).
+- Pushraker checks when the print starts, and again during the print if
+  a toolhead's shortfall grows.
+- On a printer that refills from another spool automatically, the
+  notification lists the spools the printer would continue from, in
+  order, says whether they are enough together, and names the spools the
+  printer won't use and why.
+- A loaded spool that Spoolman shows at 0 g is reported once, as "amount
+  of filament left is unknown". If you don't record spool weights in
+  Spoolman, turn this warning off with the checkbox under the **Stock
+  notifications** table.
 
-**Switched to backup spool**
-- The runout that caused it isn't sent as an error.
-- multiACE: also when Quad Replenish reloads from another slot.
-- AFC: when a backup lane takes over.
+### Spool running low
 
-**Spool in MMU ran out** (multiACE)
-- The slot is empty; the toolhead prints what's left in the tube. Says
-  which slot takes over, or that the print job will pause.
+- The notification is sent when a spool is down to 10% of a full spool
+  or to 50 g, whichever comes first. You can change both limits.
+- It is sent once for each spool, and again at the start of every print
+  job that uses that spool.
 
-**Spoolman**
-- These need Spoolman: the
-  [U1's Spoolman integration ↗](https://snapmakeru1-extended-firmware.pages.dev/spoolman)
-  or Moonraker's `[spoolman]`.
-- Each toolhead's need is the slicer's weight minus what Spoolman says was
-  used. Spoolman must be tracking usage.
-- After a power-loss recovery, only *Spool running low* is sent.
-- Pictures: each spool in its colour, filled to what's left, in red,
-  orange or green.
+### Switched to backup spool
+
+- Some printers continue a print from another spool of the same
+  filament when one runs out. This notification says that it happened.
+  The runout that caused the switch isn't also sent as an error.
+- With multiACE, the notification is also sent when multiACE's Quad
+  Replenish feature reloads from another slot.
+- With AFC, it is sent when a backup lane takes over.
+
+### Spool in MMU ran out
+
+With multiACE, this notification is sent when the slot feeding a
+toolhead is empty. The toolhead keeps printing with the filament still
+in the tube. The notification says which slot takes over, or that the
+print job will pause.
+
+### Spoolman
+
+[Spoolman ↗](https://github.com/Donkie/Spoolman) is a program that
+keeps track of your filament spools and how much is left on each.
+**Not enough filament** and **Spool running low** need it.
+
+- Spoolman must be connected to the printer: through the
+  [Snapmaker U1 extended firmware's Spoolman integration ↗](https://snapmakeru1-extended-firmware.pages.dev/spoolman),
+  or through a `[spoolman]` section in Moonraker's configuration.
+- For each toolhead, Pushraker compares the weight the slicer says the
+  print needs, minus what has been used so far, with what Spoolman says
+  is left on the spool. Spoolman must therefore be recording filament
+  use.
+- After a print is recovered from a power loss, only **Spool running
+  low** is sent.
 
 ## Printer
 
-| Notification | Sent |
+These notifications are about the printer itself, not a print job. All
+of them are off until you turn them on, and none carries a picture.
+
+| Notification | When it is sent |
 |---|---|
 | 🟢 Printer on (off) | When the printer is ready after being switched on |
-| 🔄 Firmware restarted (off) | When the printer's firmware (Klipper) is ready again after a restart. Not when only Moonraker restarts |
-| ⬆️ Software updates (off) | When Moonraker's update manager has updates |
+| 🔄 Firmware restarted (off) | When the printer's firmware (Klipper) is ready again after a restart. A restart of Moonraker alone doesn't send it |
+| ⬆️ Software updates (off) | When Moonraker's update manager has updates for the printer's software |
 
-**Software updates**
-- Checked at the times you set (default 09:00 every day). Never while
-  printing.
-- Lists each update, with a link to what changed.
-- Sent when something new turns up, or at every check.
-- **Leave out** skips entries (e.g. `system`). **Check now** checks at once.
-- Needs `[update_manager]` in `moonraker.conf`.
+### Software updates
+
+Moonraker's update manager is the part of Moonraker that updates the
+printer's software (Klipper, Mainsail and others). This notification
+tells you when it has updates.
+
+- Pushraker asks the update manager at the times you set under the
+  notification: at 09:00 every day unless you change it. It never asks
+  during a print.
+- The notification lists each update, with a link to what changed.
+- Under **Notify**, choose whether the notification is sent only when
+  something new turns up, or at every check.
+- **Leave out** skips the entries you name, for example `system`.
+- **Check now** checks at once and sends what it finds.
+- The printer's `moonraker.conf` must have an `[update_manager]`
+  section.
 
 ## Dryer
 
-For a filament dryer that reports to Klipper: the Flashforge VDS (through
-[ff-vds ↗](https://github.com/DIEHARDave/ff-vds)) or Happy Hare's. All off
-by default.
+These notifications are for a filament dryer that reports to Klipper:
+the Flashforge VDS (through
+[ff-vds ↗](https://github.com/DIEHARDave/ff-vds)), or a dryer built
+into a multi-material unit run by Happy Hare. Both need their
+[plugin](plugins.md). All four notifications are off until you turn
+them on.
 
-| Notification | Sent |
+| Notification | When it is sent |
 |---|---|
-| 💨 Drying done | When a timed dry ends by itself |
-| ⚠️ Dryer faults | Each new fault, with the dryer's code |
-| 🔌 Dryer not responding | No answer for 30 s, and when it's back |
-| 💧 Dryer humidity high | Humidity at the limit (default 40%) while not drying |
+| 💨 Drying done | When a timed drying cycle ends by itself. A cycle that is stopped early sends nothing |
+| ⚠️ Dryer faults | For each new fault, with the dryer's fault code |
+| 🔌 Dryer not responding | When the dryer hasn't answered for 30 seconds, and again when it answers |
+| 💧 Dryer humidity high | When the humidity reaches the limit you set (40% unless you change it) while the dryer isn't drying |
 
 ## Chamber
 
-For any chamber heater (`heater_generic`, set by `M141`/`M191`), a
-DragonBreath, or Snapmaker's own chamber wait.
+These notifications are for printers with a heated chamber, where a
+print waits until the chamber reaches a target temperature. They work
+with any chamber heater that Klipper controls (a `heater_generic`, set
+by the commands `M141` or `M191`), with a DragonBreath chamber heater,
+and with the Snapmaker U1's own chamber wait.
 
-| Notification | Sent | Picture |
+| Notification | When it is sent | Picture |
 |---|---|---|
-| 🌡️ Waiting for chamber temperature | A print job has waited 30 s for the chamber | Camera |
-| 🌡️ Reached chamber temperature | At the target, or within 5 °C at the first layer | Camera |
-| ⚠️ Chamber heating faults | See below | Camera |
+| 🌡️ Waiting for chamber temperature | When a print job has waited 30 seconds for the chamber to heat | Camera |
+| 🌡️ Reached chamber temperature | When the chamber reaches the target, or is within 5 °C of it when the first layer starts | Camera |
+| ⚠️ Chamber heating faults | When heating the chamber goes wrong (see below) | Camera |
 
-**Chamber heating faults**
-- **Timed out:** the first layer started more than 5 °C below target.
-- **Not heating:** no rise of 1 °C in 10 minutes.
-- **DragonBreath:** a heater fault, at any time; or not responding.
-- Each says what happens next: still waiting, continuing, or not printing.
+**Chamber heating faults** covers three problems:
+
+- **Timed out:** the first layer started with the chamber more than
+  5 °C below the target.
+- **Not heating:** the chamber's temperature didn't rise by 1 °C in 10
+  minutes.
+- **DragonBreath faults:** the DragonBreath reported a heater fault, at
+  any time, or stopped responding.
+
+Each notification says what the printer does next: it is still waiting,
+it is continuing, or it isn't printing.
 
 ## Faults
 
-| Notification | Sent | Picture |
+These notifications tell you that something went wrong. All but
+**Connection lost / restored** are sent at the highest priority unless
+you change it.
+
+| Notification | When it is sent | Picture |
 |---|---|---|
-| ⚠️ Error | Faults that pause or stop a print | Camera |
-| ⚠️ Warning | Faults that don't stop it | Camera |
-| 🛑 Klipper shutdown | Heater, thermistor and MCU faults, emergency stop | Camera |
-| 🔌 Power loss recovery | After boot, when an interrupted print can resume | Camera |
-| 🌡️ Driver running hot | A stepper driver reaches the limit (default 105 °C) | Camera |
-| 🔗 Connection lost / restored (off) | Standalone: the printer unreachable for the set time (default 10 minutes), and answering again after that | None |
+| ⚠️ Error | For a fault that pauses or stops a print | Camera |
+| ⚠️ Warning | For a fault that doesn't stop the print | Camera |
+| 🛑 Klipper shutdown | When Klipper shuts down: heater, temperature sensor and controller board faults, and the emergency stop | Camera |
+| 🔌 Power loss recovery | After the printer starts, when a print that was interrupted by a power loss can be resumed | Camera |
+| 🌡️ Driver running hot | When a stepper motor driver reaches the temperature limit (105 °C unless you change it) | Camera |
+| 🔗 Connection lost / restored (off) | Standalone only: when Pushraker hasn't been able to reach the printer for the time you set (10 minutes unless you change it), and when the printer answers again after that | None |
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" /><br>
-<sub>Error notification</sub>
+<sub>An error notification in the ntfy app</sub>
 
-**Error codes** (Snapmaker U1)
-- The printer's code, title and advice, as on its screen
-  (`0002-0532-0000-0001: detected dirty bed`).
-- An **Error page** button to the
-  [U1 error codes ↗](https://wiki.snapmaker.com/en/snapmaker_u1/troubleshooting/u1_error_codes).
+### Error codes
 
-**Power loss recovery**
-- With a photo of the part.
-- Zmod, Kiln OS, FLSUN T1: also the height and how to resume.
-- A recovered print sends "▶️ Resumed after power loss" instead of *Print
-  started*.
+The Snapmaker U1 shows a code, a title and advice for each fault on its
+touchscreen. The notification carries the same code and text, for
+example `0002-0532-0000-0001: detected dirty bed`. An **Error page**
+button opens Snapmaker's list of
+[U1 error codes ↗](https://wiki.snapmaker.com/en/snapmaker_u1/troubleshooting/u1_error_codes).
+Bambu Lab printers also send their own fault codes and text.
 
-**Driver running hot**
-- X and Y drivers, or a delta's A, B and C. TMC2240 and TMC5160 report
-  their temperature.
-- At any time, printing or not. Sent again only after the drivers cool
+### Power loss recovery
+
+- The notification carries a picture of the print as the camera sees it
+  after the printer starts.
+- On Flashforge printers with the Zmod or Kiln OS firmware and on the
+  FLSUN T1, it also gives the height the print reached and says how to
+  resume.
+- When a recovered print continues, Pushraker sends "▶️ Resumed after
+  power loss" instead of **Print started**.
+
+### Driver running hot
+
+Stepper motor drivers are the chips that power the printer's motors.
+Some of them, the TMC2240 and the TMC5160, report their temperature.
+
+- Pushraker watches the X and Y drivers, or the A, B and C drivers of a
+  delta printer.
+- The notification can be sent at any time, whether or not the printer
+  is printing. It is sent again only after the drivers have cooled by
   10 °C, after a pause, or in the next print job.
 
-**Connection lost / restored**
-- Lost goes out one priority step above the one you set (high by
-  default), restored at it. Its template does that:
+### Connection lost / restored
+
+- "Lost" is sent one priority step above the priority you set for the
+  notification, and "restored" is sent at the priority you set. The
+  notification's template does this with the line
   `{% set priority = event.lost_priority %}`.
 - In a template, `event.kind` is `lost` or `restored`.
-- Lost goes out at most once an hour (its "at most one every" setting, if
-  set). Restored is sent only after a Lost that went out.
+- "Lost" is sent at most once an hour, unless you set another time
+  under **At most one every** in the notification's editor. "Restored"
+  is sent only after a "lost" that was sent.
 
 ## Pushraker
 
-Pushraker errors, Pushraker updates and New supported hardware detected
-are set in **Pushraker › General**,
-once for every printer. Incoming (external) notifications is in each
-printer's Stock notifications.
+These notifications are about Pushraker itself. The first four are
+system notifications: they are set once for every printer, under
+**Pushraker › General › System notifications**. **Incoming (external)
+notifications** is set for each printer, on its **Stock notifications**
+tab.
 
-| Notification | Sent | Picture |
+| Notification | When it is sent | Picture |
 |---|---|---|
-| ⚠️ Pushraker errors | Pushraker's own errors: a destination that fails, a wrong password or token, more than 3 wrong passwords for Pushraker's web UI within 3 minutes (standalone; at most 3 times an hour, with how many in the past hour), a template that won't render, a harness or plugin that can't be downloaded, and any other error it logs | None |
-| ⬆️ Pushraker updates | A new Pushraker is out (checked once a day) | None |
-| 🧩 New supported hardware detected | A printer already added shows hardware a plugin supports, and that plugin isn't on for it (found together: one notification) | None |
-| 📣 Incoming (external) notifications | From G-code, macros or another program | Camera |
+| ⚠️ Pushraker errors | When Pushraker itself has a problem (see below) | None |
+| ⬆️ Pushraker updates | When a newer version of Pushraker, or an update to a plugin or harness, is available | None |
+| 🧩 New supported hardware detected | When a printer has hardware that one of Pushraker's plugins supports, and that plugin isn't added to the printer | None |
+| 📦 Diagnostics ready | When a [diagnostics file](guide.md#diagnostics) is ready, with its link | None |
+| 📣 Incoming (external) notifications | When G-code, a macro or another program sends a notification through Pushraker | Camera |
 
-**Pushraker errors**
-- Its text can't be edited: **Edit** shows it read-only. Priority and
-  destinations can be changed, and it can be turned off.
-- Not sent through the destination that failed.
-- The same error at most once an hour, with how many times it happened
-  since. Standalone: once for all printers.
+### Pushraker errors
 
-**Pushraker updates**
-- Checked when Pushraker starts and once a day after, while **Check for
-  updates automatically** is on (Pushraker › About, on by default).
-- Default priority; high for a security update.
-- Says how to update this install. Bespok3d: update in Bespok3d.
-- Not where the firmware brings Pushraker.
+This notification tells you when Pushraker can't do its job: a
+destination that fails, a wrong password or token, a template that
+can't be shown, a harness or plugin that can't be downloaded, or any
+other error Pushraker writes to its log.
 
-**New supported hardware detected**
-- Its text can't be edited. Priority, destinations and "at most one
-  every" can be changed, and it can be turned off.
-- Not while a printer is being added: adding it asks about its plugins.
-- Hardware that goes and comes back is reported again, except for a
-  plugin removed from that printer on purpose (or not added when
-  asked).
-- A Pushraker update that adds a plugin reports hardware the printer
-  already had.
+- Standalone, it is also sent after more than 3 wrong passwords for
+  Pushraker's settings page within 3 minutes. That warning is sent at
+  most 3 times an hour and says how many wrong passwords there were in
+  the past hour.
+- The notification's text can't be edited: **Edit** shows it without
+  letting you change it. You can change its priority and destinations,
+  and you can turn it off.
+- An error about a destination isn't sent through the destination that
+  failed.
+- The same error is sent at most once an hour, with the number of times
+  it happened since the last notification. Standalone, an error is sent
+  once, not once for each printer.
 
-**Incoming (external) notifications**: see [Incoming](incoming.md).
+### Pushraker updates
+
+- Pushraker checks for a newer version when it starts and once a day
+  after that, while **Check for updates automatically** is ticked under
+  **Pushraker › About**.
+- The notification has default priority. For a security update it has
+  high priority.
+- The notification says how to update your install. See
+  [Updates](guide.md#updates).
+- Where Pushraker is part of the printer's firmware (the Snapmaker U1's
+  extended firmware), this notification isn't sent, because Pushraker is
+  updated with the firmware.
+
+### New supported hardware detected
+
+- When several pieces of hardware are found at the same time, they are
+  reported in one notification.
+- The notification's text can't be edited. You can change its priority,
+  its destinations and **At most one every**, and you can turn it off.
+- It isn't sent while you are adding a printer, because adding a printer
+  already asks about its plugins.
+- Hardware that disappears and comes back is reported again. The
+  exception is hardware whose plugin you removed from that printer, or
+  declined when asked.
+- When a Pushraker update brings a new plugin, the notification reports
+  hardware the printer already had.
+
+### Incoming (external) notifications
+
+See [Incoming notifications](incoming.md).
 
 ## In every notification
 
-- **Time left and ETA:** by the method you choose:
+- **Time left and ETA** are worked out by the method you choose. See
   [Time left and ETA](guide.md#time-left-and-eta).
-- **File names** have no `.gcode`.
-- **Pictures are sent as files**, named with the time, printer,
-  notification and print job. Your phone doesn't need to reach the
-  printer.
-- **No picture?** The notification still goes out, and its last line says
-  why.
-- **Buttons:** **Web UI** and **Live Camera**, and **Error page** on
-  faults. Set them on [Buttons/links](buttons-links.md).
-- **Retries:** five attempts, the last a minute after the first:
+- **File names** are shown without the `.gcode` ending.
+- **Pictures are sent as files** with the notification, named with the
+  time, the printer, the notification and the print job. Your phone
+  therefore doesn't need to reach the printer to show a picture.
+- **When a picture can't be taken,** the notification is still sent, and
+  its last line says why there is no picture.
+- **Buttons:** notifications carry **Web UI** and **Live Camera**
+  buttons, and fault notifications also carry an **Error page** button.
+  You choose the buttons on each printer's
+  [Buttons/links](buttons-links.md) tab.
+- **Long messages** are split into several to fit the destination's
+  limit. A toolhead's lines are never split across two messages.
+- **Retries:** a notification that can't be delivered is tried five
+  times within a minute. See
   [Sending and retries](#sending-and-retries).
-- **Long messages** are split to fit the destination, never mid-toolhead.
 
 ## Sending and retries
 
-How a notification goes out, for anyone looking into a delivery problem.
+This section explains how Pushraker delivers a notification. It is
+meant for looking into a notification that arrived late or not at all.
 
-- **Each destination on its own:** a failing one never holds up another.
-  Within one destination, notifications go out in the order they
-  happened; faults go ahead of everything else.
-- **Attempts:** five, after 0, 6, 16, 30 and 60 seconds. The last one goes
-  without the picture, in case the picture is what the server rejects.
-- **Wrong password or token** (401, 403, email login rejected): one
-  attempt, no retry. It goes to **Pushraker errors** at once.
-- **No internet:** when a service on the internet can't be reached,
-  Pushraker checks whether there's internet at all (a connection to
-  1.1.1.1, 8.8.8.8 or 9.9.9.9, nothing sent). If there isn't, it waits up
-  to 10 minutes and tries the same attempt again; the wait isn't
-  counted. A self-hosted server on your own network is never held up for
-  the internet.
-- **Too late to matter:** status notifications (Progress, Layer complete
-  and the like) still unsent 5 minutes after they happened are dropped.
-  Faults and Print complete never are.
-- **Given up:** after the last attempt; the console says why, and
-  **Pushraker errors** reports it.
-
+- **Each destination is handled separately.** A destination that fails
+  never delays another. Within one destination, notifications are sent
+  in the order they happened, except that faults are sent ahead of
+  everything else.
+- **Attempts.** Pushraker tries five times: at once, then 6, 16, 30 and
+  60 seconds after the first attempt. The last attempt is sent without
+  the picture, in case the picture is what the server refuses.
+- **A wrong password or token** (the server answers 401 or 403, or an
+  email login is refused) isn't retried, because trying again can't
+  succeed. Pushraker reports it at once with **Pushraker errors**.
+- **No internet.** When a service on the internet can't be reached,
+  Pushraker checks whether there is an internet connection at all, by
+  opening a connection to 1.1.1.1, 8.8.8.8 or 9.9.9.9 without sending
+  anything. If there is none, Pushraker waits up to 10 minutes and then
+  repeats the same attempt; the wait doesn't use up an attempt. A
+  self-hosted server on your own network is never held back by a missing
+  internet connection.
+- **Notifications that are too late to matter.** Status notifications,
+  such as **Progress** and **Layer complete**, are dropped if they are
+  still unsent 5 minutes after they happened. Faults and **Print
+  complete** are never dropped.
+- **Giving up.** After the last attempt fails, the console shows the
+  reason and **Pushraker errors** reports it.

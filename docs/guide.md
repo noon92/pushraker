@@ -2,32 +2,54 @@
 
 # Beginner's guide
 
+Pushraker sends notifications about your 3D printer: when a print
+starts, pauses or finishes, when something goes wrong, and more. This
+guide explains how to set up Pushraker after
+[installing](installation.md) it, and describes the main parts of its
+settings page.
+
 ## Setup
 
-Nothing is sent until you set up Pushraker.
+Pushraker sends nothing until you have told it where notifications go
+and turned notifications on.
 
-1. Open the settings page. Its address depends on how you
-   [installed](installation.md) Pushraker.
-2. Under **Destinations**, click **+ Add destination** and choose where
-   notifications go: [Destinations](destinations.md). **Send Test** on
-   the destination's tab checks the destination.
+1. Open Pushraker's settings page. Its address depends on how you
+   installed Pushraker; the [installation](installation.md) page for
+   your printer gives it.
+2. Add a destination. A destination is a place notifications go: a push
+   service on your phone, an email account or a webhook. Under
+   **Destinations** in the menu, press **+ Add destination**, choose its
+   **Type** and fill in its settings. [Destinations](destinations.md)
+   explains each type. Press **Send Test** on the destination's tab to
+   check that a notification arrives.
 3. On the printer's **General** tab, tick **Enable notifications**.
-4. On **Stock notifications**, choose the ones you want: tick where each
-   one goes (**Destinations ▾**), with a priority and picture.
-   [What each one is](notifications.md).
-5. Click **Save & Apply**. Changes take effect at once, mid-print too.
+4. On the printer's **Stock notifications** tab, choose which
+   notifications you want. In the **Send to** column, tick the
+   destinations each notification goes to. Press **Edit** next to a
+   notification to change its priority, its picture or its text.
+   [Notifications](notifications.md) describes each notification.
+5. Press **Save & Apply**. The changes take effect at once, even during
+   a print.
 
-The tabs:
+### The settings page
 
-- **Pushraker:** General (backup, notification history, Pushraker's own
-  notifications, reset), Printers (standalone
-  only), Plugins, [Tailscale](tailscale.md) (standalone only), About.
-- **Destinations:** one tab each.
-- **Your printer:** General, [Buttons/links](buttons-links.md), Stock
-  notifications, Custom notifications,
-  [Notification history](#notification-history).
+The menu of the settings page has three parts.
 
-**Further down:** [Camera](#camera) · [Time left and ETA](#time-left-and-eta) ·
+- **Pushraker** holds the settings that apply to every printer:
+  **General** (backup, notification history, Pushraker's own
+  notifications, reset), **Plugins and harnesses**,
+  [**History**](#notification-history) and **About** (updates, logging
+  and diagnostics). When Pushraker runs standalone, this part also has
+  **Printers**, where you add printers, and
+  [**Tailscale**](tailscale.md).
+- **Destinations** has one tab for each destination.
+- **Printers** lists each printer, with the printer's own tabs:
+  **General**, [**Buttons/links**](buttons-links.md), **Stock
+  notifications** (the notifications that come with Pushraker) and
+  **Custom notifications** (the ones you write).
+
+Sections of this guide: [Camera](#camera) ·
+[Time left and ETA](#time-left-and-eta) ·
 [Mainsail sidebar link](#mainsail-sidebar-link) ·
 [Plugins](#plugins) · [Print-end macros](#print-end-macros) ·
 [Standalone](#standalone-off-the-printer) ·
@@ -39,343 +61,516 @@ The tabs:
 
 ## Other pages
 
-| | |
+| Page | What it covers |
 |---|---|
-| [Installation](installation.md) | Each printer, and [standalone](install-standalone.md) |
-| [Notifications](notifications.md) | Every notification, and when it's sent |
-| [Destinations](destinations.md) | ntfy, Gotify, Pushover, Telegram, Discord, email, webhooks |
-| [Notification buttons/links](buttons-links.md) | The buttons on each notification |
-| [Templates](templates.md) | Editing notifications, and writing your own |
-| [Pushraker's values](pushraker-values.md) | What a template can use |
-| [Incoming](incoming.md) | Notifications from G-code, macros and other programs |
+| [Installation](installation.md) | Installing Pushraker on each printer, or [standalone](install-standalone.md) on another computer |
+| [Notifications](notifications.md) | Every notification, and when it is sent |
+| [Destinations](destinations.md) | Setting up ntfy, Gotify, Pushover, Telegram, Discord, email and webhooks |
+| [Notification buttons/links](buttons-links.md) | The buttons shown on each notification |
+| [Templates](templates.md) | Editing a notification's text, and writing notifications of your own |
+| [Pushraker's values](pushraker-values.md) | The information a template can show |
+| [Incoming notifications](incoming.md) | Notifications sent by G-code, macros and other programs |
 | [Features by printer](printers.md) | What works on which printer |
-| [Configuration file](configuration-file.md) | `pushraker.conf` |
+| [Configuration file](configuration-file.md) | The file Pushraker keeps its settings in |
 
 ## Camera
 
-**Default camera** lists what can give a picture:
+Pushraker can attach a picture from the printer's camera to a
+notification. **Default camera**, on the printer's **General** tab,
+chooses the camera that notifications use unless a notification names
+another one. Choose **None (no camera images)** to send no camera
+pictures.
 
-- Moonraker's webcams.
-- The printer's own camera (Creality Hi).
-- A camera server found on the printer.
+The list holds every camera Pushraker can take a picture from:
 
-A webcam that only shows a web page isn't offered.
+- the webcams set up in Moonraker (the program that lets other software
+  talk to Klipper; Mainsail and Fluidd show the same webcams);
+- the printer's own camera, on printers where Pushraker can read it
+  directly (the Creality Hi);
+- a camera server that Pushraker found running on the printer.
+
+A webcam that only offers a web page, and no address for a single
+picture, can't be used for notifications.
 
 ## Time left and ETA
 
-**Print time remaining estimation method**, on the General tab. The
-printer picks the default.
+Notifications can show how much print time is left, and the time the
+print is expected to finish (the ETA). There are several ways to
+estimate the time left, and none is right for every print. **Print time
+remaining estimation method**, on the printer's **General** tab, chooses
+the method. The default depends on the printer.
 
-| Method | How | |
+| Method | How the time left is worked out | Notes |
 |---|---|---|
-| Blend | The slicer's estimate at first, then more and more the print's own pace | The most accurate in testing |
-| Slicer | The slicer's estimate minus the time printed | Early by the length of the start routine |
-| Slicer from first layer | The same, counted from layer 1 | |
-| File | By progress through the file | Wild early, good late |
-| Filament | By filament used | |
-| M73 | The slicer's own time-left markers | PrusaSlicer, OrcaSlicer and forks |
-| Snapmaker (U1) | What the touchscreen shows | Drifts on slow prints |
+| Blend | The slicer's estimate at first, then mixed more and more with the pace of the print so far | The most accurate on tested prints |
+| Slicer | The slicer's estimate minus the time printed | Runs early by the length of the start routine (heating, homing, calibrations) |
+| Slicer from first layer | The slicer's estimate minus the time printed since layer 1 | The start routine doesn't count |
+| File | The time printed so far, divided by how far through the file the print is | Unreliable early in a print, good late |
+| Filament | The pace so far, by filament used | |
+| M73 | The time-left markers the slicer writes into the file (`M73` commands) | Written by PrusaSlicer, OrcaSlicer and slicers based on them. A file without markers uses Blend |
+| Snapmaker (Snapmaker U1 only) | The time the touchscreen shows | Drifts on slow prints |
 
-- The ETA uses the **Time zone** setting.
-- Templates can use any method: `job.time.remaining.blend`.
+- The ETA is given in the time zone chosen under **Time zone** on the
+  same tab.
+- A [template](templates.md) can use any method, whichever is chosen:
+  for example, `job.time.remaining.blend`.
 
 ## Mainsail sidebar link
 
-**Mainsail sidebar link** (General tab) set to **Shown** adds **Push
-notifications** to Mainsail's sidebar.
+Mainsail is one of the web interfaces for Klipper printers. Pushraker
+can add a **Push notifications** link to Mainsail's sidebar, which opens
+Pushraker's settings page. Set **Mainsail sidebar link**, on the
+printer's **General** tab, to **Shown**.
 
-- Set **Address** under Pushraker › General first (standalone only).
-- Fluidd has no custom sidebar links.
+- When Pushraker runs standalone, the link needs to know where Pushraker
+  is. Set **Address** under **Pushraker › General** first.
+- Fluidd, the other common web interface, has no custom sidebar links.
 
 ## Plugins
 
-Plugins add extra hardware: MMUs (multiACE, AFC, Happy Hare), dryers,
-HelixScreen. See [Plugins](plugins.md).
+A plugin lets Pushraker work with extra hardware or software on a
+printer: a multi-material unit (a unit that feeds several filaments to
+a printer), a filament dryer, or a touchscreen app. A harness is the
+part of Pushraker that knows one printer model; the harness for your
+printer is installed with the printer.
 
-Your printer's own support (its *harness*) comes with the printer and
-isn't listed.
+[Plugins and harnesses](plugins.md) explains how to install, update and
+remove plugins, and describes each one.
 
 ## Print-end macros
 
-For a picture of completed or cancelled prints, taken before the print
-head parks over the part. **Add macros** changes two things on the
-printer:
+When a print finishes or is cancelled, most printers move the print head
+away and park it. A camera mounted on the print head then no longer sees
+the print, so the picture in the **Print complete** or **Print
+cancelled** notification shows an empty corner of the printer.
 
-- a file, `pushraker.cfg`, in its config folder;
-- one line, `[include pushraker.cf[g]]`, in `printer.cfg`. Written this
-  way, Klipper still starts if the file is ever missing.
+Pushraker's print-end macros fix this. A macro is a named set of
+commands in Klipper. With the macros, the printer tells Pushraker that
+the print is ending, the nozzle lifts, and Pushraker takes the picture
+before the print head parks.
 
-Pushraker then restarts Klipper so they take effect, unless the printer
-is printing. Then:
+The macros are optional. To add them, press **Add macros** on the
+printer's **General** tab. This changes two things on the printer:
 
-- Call `_PRINT_END_NTFY` at the start of your `PRINT_END` macro and
-  `_CANCEL_PRINT_NTFY` at the start of `CANCEL_PRINT`. Pushraker never
-  edits your macros.
+- It adds a file named `pushraker.cfg` to the printer's configuration
+  folder.
+- It adds one line, `[include pushraker.cf[g]]`, to `printer.cfg`. The
+  line is written this way so that Klipper still starts if
+  `pushraker.cfg` is ever missing.
 
-**Remove macros** takes both out again. On the Snapmaker U1's extended
-firmware they're built in.
+Klipper then restarts so that the macros take effect, unless the printer
+is printing or paused. In that case the macros take effect the next time
+Klipper restarts.
 
-If the printer already has older or newer macros, the General tab says
-so and offers **Replace macros**.
+After adding the macros, make the printer call them:
+
+- Add `_PRINT_END_NTFY` as the first line of your `PRINT_END` macro.
+- Add `_CANCEL_PRINT_NTFY` as the first line of your `CANCEL_PRINT`
+  macro.
+
+Pushraker never edits your own macros, so this step is yours to do.
+
+**Remove macros**, on the same tab, takes the file and the line out
+again. If the printer already has an older or newer version of the
+macros, the tab shows which version the printer has and offers
+**Replace macros**.
+
+On the Snapmaker U1's extended firmware the macros are part of the
+firmware, so there is nothing to add.
 
 ### Removing by hand
 
-Removing a printer from Pushraker (standalone) takes off what Pushraker
-added to it. When the printer can't be reached, they stay. To remove them
-yourself, in Mainsail or Fluidd's config files:
+When you remove a printer from Pushraker (standalone), Pushraker also
+removes what it added to that printer. If the printer can't be reached
+at that moment, those things stay on the printer. You can remove them
+yourself, in the configuration files shown by Mainsail or Fluidd:
 
-- **Macros:** first take the `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`
-  lines out of your own macros. Then delete `pushraker.cfg`, and the line
-  `[include pushraker.cf[g]]` (or `[include pushraker.cfg]`) from
-  `printer.cfg`. Then restart Klipper.
-- **Mainsail sidebar link:** in `.theme/navi.json`, delete the entry
-  titled "Push notifications".
-- **HelixScreen plugin:** delete the folder `helixscreen/plugins/pushraker`.
+- **Macros.** First take the `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`
+  lines out of your own macros. Then delete the file `pushraker.cfg`,
+  and delete the line `[include pushraker.cf[g]]` (or
+  `[include pushraker.cfg]`) from `printer.cfg`. Then restart Klipper.
+- **Mainsail sidebar link.** In the file `.theme/navi.json`, delete the
+  entry titled "Push notifications".
+- **HelixScreen plugin.** Delete the folder
+  `helixscreen/plugins/pushraker`.
 
 ## Standalone (off the printer)
 
-Pushraker on another computer, watching one printer or several. Nothing
-is installed on the printers.
-[Installing standalone](install-standalone.md).
+Standalone means that Pushraker runs on another computer and watches
+one printer or several over your network. Nothing is installed on the
+printers. [Installing Pushraker standalone](install-standalone.md) has
+the steps.
 
-**Adding printers** (Pushraker › Printers, standalone only)
+### Adding printers
 
-1. **Scan**, and pick one under **Found printers…**. Or choose **Manually
-   enter IP address**.
-2. **Add printer**. Add as many as you like.
-3. **Save & Apply**. For each new printer you're asked whether to add its
-   [macros](#print-end-macros).
+Printers are added under **Pushraker › Printers** (standalone only).
 
-Each printer gets its own tabs. Destinations are shared.
+1. Press **Scan**. Pushraker looks for printers on your network and
+   lists them under **Found printers…**. Choose your printer from the
+   list. If the printer isn't found, choose **Manually enter IP
+   address** and type the printer's address.
+2. Press **Add printer**. You can add as many printers as you like.
+3. Press **Save & Apply**. For each new Klipper printer, Pushraker asks
+   whether to add the [print-end macros](#print-end-macros).
 
-**Pushraker › General** (Address, Port and Password: standalone only)
+Each printer gets its own tabs in the menu. Destinations are shared by
+all printers.
 
-- **Address:** the address you open Pushraker with. Mainsail's sidebar
-  link uses it.
-- **Port:** 4665. In Docker, set by the `docker run` command (see
-  [Docker](install-standalone.md#with-docker)).
-- **Password:** to open Pushraker's web UI. Off by default. Logging out
-  signs out every browser. After 5 wrong passwords in a row from one address, each login from it
-  waits a little longer (up to 5 seconds) until the right password is
-  entered from it.
+### Address, port and password
+
+These three settings are under **Pushraker › General** (standalone
+only).
+
+- **Address** is the address you open Pushraker with, without the port.
+  Pushraker uses it for links that lead back to Pushraker, such as the
+  Mainsail sidebar link.
+- **Port** is the port of Pushraker's settings page, 4665 unless you
+  change it. When Pushraker runs in Docker, the port is set by the
+  `docker run` command instead
+  (see [With Docker](install-standalone.md#with-docker)).
+- **Password** protects Pushraker's settings page. No password is asked
+  for until you tick **Use a password** and enter one. **Log out** signs
+  out every browser. After 5 wrong passwords in a row from one network
+  address, each further login from that address is held back a little
+  longer (5 seconds at most), until the right password is entered.
 
 ## On the printer screen (HelixScreen)
 
-See [Plugins › HelixScreen](plugins.md#helixscreen).
+HelixScreen is a touchscreen app for Klipper printers. With Pushraker's
+HelixScreen plugin, Pushraker's main settings can be changed on the
+printer's touchscreen. See
+[Plugins and harnesses › HelixScreen](plugins.md#helixscreen).
 
 ## Notification history
 
-**Pushraker › History**: every notification sent, the system
-notifications and every printer's together, newest first, 9 to a page (6
-on a phone), Send Test included. Each says whose it is. **Filter** shows
-All, System notifications, or one printer. **Pushraker › General** sets
-how many each printer keeps and how many MB at most, whichever is less;
-the oldest go first.
+Pushraker keeps a record of the notifications it sent, so you can check
+what was sent, what it looked like, and whether it arrived. The history
+is kept on the printer (standalone: on the computer Pushraker runs on)
+and is never sent anywhere.
 
-- Click one: the notification as each destination got it, and **Sent
-  to**: each destination's result, attempts and time, and every attempt.
-- From G-code or an incoming webhook: it says so at the top ("Notification
-  sent by G-code command", or by incoming external webhook and the
-  webhook's name), with what Pushraker received.
-- ⚠️ on a notification: a destination didn't get it.
-- **Clear history** asks whose: All, System notifications, or the
-  printers you tick. Deleted at once, after a 4-second countdown.
-  **Refresh** reads it again.
+### The History tab
 
-**Pushraker › General › Notification history:**
+**Pushraker › History** lists the notifications sent, newest first:
+every printer's notifications, Pushraker's own (the system
+notifications), and test notifications. Each entry names the printer it
+belongs to. **Filter** narrows the list to **System notifications** or
+to one printer.
 
-- **Keep:** how many notifications per printer, or how many MB, whichever
-  is less, with the space every printer's together takes beside it. 0
-  turns history off. On a printer: up to 500 notifications (27 by
-  default) and 200 MB (5 by default). Standalone: any number (50 and 5
-  MB by default). Saved with **Save & Apply**. A smaller Keep than
-  what's there says, in red, how many notifications it will delete.
-- **A printer's General › Enable notification history:** off, that
-  printer's notifications are deleted on **Save & Apply** and no more
-  are kept (the red text beside the box says so). System notifications
-  are kept whatever it says.
-- **Clear history**: as on the History tab.
-- Kept on the printer (standalone: on Pushraker's computer). Never sent
-  anywhere. With history off, Pushraker's log still records when each
-  notification was sent and to where, not what it said.
+- Click a notification to see it as each destination received it. **Sent
+  to** lists, for each destination, whether the notification arrived,
+  how many attempts it took, and when.
+- A notification that came from G-code or from an incoming webhook says
+  so at the top, and shows what Pushraker received.
+  ([Incoming notifications](incoming.md) explains both.)
+- ⚠️ on a notification means that at least one destination didn't
+  receive it.
+- **Clear history** deletes notifications from the history. It asks
+  whose to delete: all of them, the system notifications, or the
+  printers you tick. The notifications are deleted at once, after a
+  short countdown.
+- **Refresh** loads the list again.
+
+### How much is kept
+
+**Pushraker › General › Notification history** sets how much history
+Pushraker keeps.
+
+- **Keep** sets how many notifications are kept for each printer, and
+  how many megabytes they may take. Whichever limit is reached first
+  applies, and the oldest notifications are deleted first. The space the
+  history takes at the moment is shown beside the fields.
+- Setting **Keep** to 0 turns the history off.
+- When Pushraker is installed on a printer, it keeps 27 notifications
+  and 5 MB unless you change that, and at most 500 notifications and
+  200 MB. Standalone, it keeps 50 notifications and 5 MB for each
+  printer unless you change that, with no upper limit.
+- The new numbers are saved with **Save & Apply**. If a smaller number
+  would delete notifications already kept, red text says how many.
+- With the history off, Pushraker's log still records when each
+  notification was sent and to which destination, but not what it said.
+
+To keep no history for one printer, clear **Enable notification
+history** on that printer's **General** tab. That printer's
+notifications are deleted when you press **Save & Apply**, and no more
+are kept. System notifications are kept whatever this setting says.
 
 ## Backup
 
-**Pushraker › General › Backup ▾**. Choose what goes in:
+A backup is a file that holds Pushraker's settings, so you can restore
+them later or move them to another install. To make one, press **Backup
+▾** under **Pushraker › General**, then tick what the backup should
+hold:
 
-- **Pushraker › General:** notification history size, debug logging,
-  update checks, System notifications
-- **Address and port** and **Tailscale** (standalone): where Pushraker is
-  reached; the site number and the printers chosen for remote access
-- **Destinations**
-- **Plugins and harnesses:** which are installed, their versions, and the
-  printers each plugin is on. An uploaded one's file isn't in the backup;
-  the dialog names it
-- Each printer's **General settings** (its incoming webhooks by name),
-  **Buttons/links**, **Stock notifications** and **Custom notifications**,
-  and where the printer is (its address and harness)
+- **General:** the notification history size, debug logging, update
+  checks, and the system notifications.
+- **Address and port** and **Tailscale** (standalone only): where
+  Pushraker is reached, the Tailscale site number, and the printers
+  chosen for remote access.
+- **Destinations:** every destination, without tokens and passwords.
+- **Plugins and harnesses:** which are installed, their versions, and
+  the printers each plugin was added to. A plugin that was uploaded as a
+  file isn't in the backup; the backup window names it.
+- For each printer: **General settings** (including the names of its
+  incoming webhooks), **Buttons/links**, **Stock notifications**,
+  **Custom notifications**, and where the printer is (its address and
+  harness).
 
-Without **Destinations**, nothing about them is in the file: not which
-destinations a notification goes to, nor topics and recipients.
+Then choose **Download**, **Send by push** or **Send by email**.
 
-Not in a backup: the notification history itself, the macros on a
-printer, and anything secret (below).
+Three things are never in a backup: the notification history itself, the
+macros on a printer, and secrets.
 
-Then **Download**, **Send by push** or **Send by email**.
+⚠️ Tokens, passwords and webhook addresses are never written to a
+backup. A topic on the public ntfy.sh server is written to it, and on
+that server the topic is all anyone needs to read your notifications, so
+treat a backup that holds one with care.
 
-⚠️ Never in a backup: tokens, passwords and webhook URLs. A topic on the
-public ntfy.sh server is in it.
+If you leave **Destinations** out, the backup holds nothing about
+destinations at all: not which destinations each notification goes to,
+and not the topics or recipients.
 
-**Restore / Import…** opens a backup and asks which printer each one goes
-onto. The restore happens at once, after a 4-second countdown.
+### Restoring a backup
 
-- Tokens and passwords stay as they are.
-- A backup's destinations are matched to the ones here by kind and name,
-  so a backup from another install lands on the right ones: each
-  notification still goes where it went, and topics and recipients follow.
-- A destination with no match here is added switched off, until its token
-  or password is entered.
-- A backup without destinations leaves each notification going where it
-  goes here.
-- A backup from another printer model gets a warning.
-- A printer set to **Don't restore** is left alone. Standalone, **Create
-  new printer** adds it again at the backup's address (under "Name 2"
-  when the name is taken), then restores onto it. For a Bambu Lab
-  printer the dialog asks for its access code, which isn't in a backup.
-- Standalone, before any printer is added: **Pushraker › General ›
-  Restore…** opens the same window, each printer set to **Create new
-  printer**. Restore adds them at their addresses and restores the rest;
-  the console shows each step.
-- Incoming webhooks that aren't here are made again with new URLs: their
-  keys aren't in a backup.
-- **Plugins and harnesses** are installed again at their newest versions,
-  except one the backup has held at a version (Install another version),
-  which comes back held at it. Pushraker's from its catalogue, someone else's from its own address (at
-  your own risk, as when it was added). An uploaded one has to be
-  uploaded again. HelixScreen comes back as a plugin; put it on each
-  printer's screen again from its Settings.
-- **Tailscale:** the site number and printers are restored; **Advertise
-  the routes** is asked, since it changes what this computer advertises.
-  Where Pushraker can't reach this computer's Tailscale (Docker, say) it
-  is greyed out: route advertising is unavailable there
-  ([Tailscale](tailscale.md)).
-- **Address and port** is ticked only when the backup's address is this
-  install's.
-- **Restore / Import…** also takes a single
-  [notification file](notification-files.md).
+Press **Restore / Import…** under **Pushraker › General** and choose a
+backup file. The restore window asks which printer each printer in the
+backup should be restored onto. The restore happens at once, after a
+short countdown.
+
+- **Tokens and passwords** stay as they are in this install.
+- **Destinations** in the backup are matched to the destinations in this
+  install by type and name. A backup from another install is therefore
+  restored onto the right destinations: each notification goes where it
+  went before, with its topics and recipients.
+- **A destination with no match** is added, but isn't sent to until you
+  enter its token or password.
+- **A backup without destinations** leaves each notification going where
+  it goes now.
+- **A backup from another printer model** can be restored. The window
+  shows a warning first.
+- **Don't restore** leaves a printer as it is.
+- **Create new printer** (standalone only) adds the printer again at the
+  address in the backup, then restores onto it. If a printer with the
+  same name exists, the new printer gets a number after its name. For a
+  Bambu Lab printer, the window asks for the printer's access code,
+  which isn't in a backup.
+- **Incoming webhooks** that don't exist in this install are created
+  again with new addresses, because their keys aren't in a backup. Give
+  the new addresses to the programs that use them.
+- **Plugins and harnesses** are installed again at their newest
+  versions. One that the backup holds at an earlier version
+  ([Going back to an earlier version](plugins.md#going-back-to-an-earlier-version))
+  is restored at that version. Third-party plugins are downloaded from
+  their own addresses again, at your own risk as when you first added
+  them. A plugin that was uploaded as a file has to be uploaded again.
+  The HelixScreen plugin is installed in Pushraker again; add it to each
+  printer's screen from the plugin's **Settings**.
+- **Tailscale:** the site number and the chosen printers are restored.
+  The window asks separately whether to **Advertise the routes**,
+  because that changes what this computer advertises to your Tailscale
+  network. Where Pushraker can't reach this computer's Tailscale (in
+  Docker on a Mac, for example), the option is greyed out. See
+  [Tailscale](tailscale.md).
+- **Address and port** is ticked only when the address in the backup is
+  this install's address.
+
+Standalone, a backup can be restored before any printer is added. Press
+**Restore…** under **Pushraker › General**. The same window opens, with
+every printer set to **Create new printer**. Pushraker adds the printers
+at their addresses and restores the rest, and a console window shows
+each step.
+
+**Restore / Import…** also opens a single
+[notification file](notification-files.md).
 
 ## Reset
 
-**Reset…** puts back what you tick to how Pushraker came. **Everything**
-ticks every part. The reset happens at once, after a 4-second countdown.
+**Reset…**, under **Pushraker › General**, puts the parts you tick back
+to the way they were when Pushraker was first installed. **Everything**
+ticks every part. The reset happens at once, after a short countdown,
+and can't be undone, so consider making a [backup](#backup) first.
 
-- **Pushraker**: General (notification history size, debug logging, update
-  checks, system notifications, the no-warranty notice, which is asked
-  again; standalone: its address, port and password too), Tailscale, every destination, plugins and harnesses
-  (every plugin uninstalled, harnesses back to Pushraker's releases),
-  and **Notification history** (all of it, every printer's).
-  Pushraker's own notifications come back on, to every destination,
-  with the topics and recipients of the first printer added.
-  Standalone: **Remove all printers**, with the macros Pushraker added
-  to them.
-- **Printers**: each printer's General (its incoming webhooks and
-  remote access IP or hostname with it; each destination's topic or
-  recipients for the printer stay, with the destinations), Buttons/links, Stock
-  notifications, Custom notifications, and the macros Pushraker added.
-  With more than one printer that's a grid: tick a cell, a printer's
-  whole row, or a column for every printer.
+The parts under **Pushraker**:
 
-Standalone, when General moves Pushraker back to port 4665: the box says
-so in red first, and **Reset complete** gives the new address.
-**Reset complete** lists what was done, and with ⚠️ what couldn't be
-(a printer that isn't connected keeps its macros).
+- **General:** the notification history size, debug logging, update
+  checks and Pushraker's own notifications. The no-warranty notice is
+  shown again. Standalone, the address, port and password are reset too.
+  Pushraker's own notifications are turned back on, for every
+  destination, with the topics and recipients of the first printer
+  added.
+- **Plugins and harnesses:** every plugin is uninstalled, and harnesses
+  go back to the versions released with Pushraker.
+- **Tailscale** (standalone only): the site number and the remote access
+  addresses.
+- **Notification history:** all of it, for every printer, with its
+  pictures.
+- **Log files:** Pushraker's log files are deleted.
+- **Destinations:** every destination, with its tokens and passwords.
+
+The parts under **Printers**:
+
+- **Remove all printers** (standalone only) removes every printer from
+  Pushraker, together with the macros Pushraker added to them.
+- Each printer's **General** settings, **Buttons/links**, **Stock
+  notifications**, **Custom notifications**, and the macros Pushraker
+  added. Resetting a printer's General settings also removes its
+  incoming webhooks and its remote access address. Each destination's
+  topic or recipients for the printer are kept as long as the
+  destinations are.
+- With more than one printer, the parts are shown as a grid. Tick one
+  cell, a whole row for one printer, or a whole column for every
+  printer.
+
+When the reset is done, **Reset complete** lists what was reset. Anything
+that couldn't be reset is marked ⚠️; for example, a printer that isn't
+connected keeps its macros. Standalone, if resetting **General** moves
+Pushraker back to port 4665, red text in the window says so before you
+confirm, and **Reset complete** gives the new address.
 
 ## Updates
 
-**Pushraker › About › Updates**. **Check for updates automatically** (on
-by default) checks once a day. A new version shows a banner at the top of
-the page (closed, that version is skipped: the banner is back with the
-next version, or when you press Check for updates) and sends
-[Pushraker updates](notifications.md#pushraker). Or press **Check for
-updates**.
+**Pushraker › About › Updates** shows whether a newer version of
+Pushraker is available.
 
-| Installed with | Update |
+- With **Check for updates automatically** ticked (it is ticked unless
+  you clear it), Pushraker checks once a day. You can also press **Check
+  for updates**.
+- When a newer version is found, a banner appears at the top of the
+  settings page and the
+  [Pushraker updates](notifications.md#pushraker) notification is sent.
+- Closing the banner skips that version. The banner returns for the next
+  version, or when you press **Check for updates**.
+
+How you update depends on how Pushraker was installed:
+
+| Installed with | How to update |
 |---|---|
-| pip, or the one-command installer | **Update to …** on the page. Not while printing. |
-| Bespok3d | In the Bespok3d app. |
-| Docker | The commands shown on the page (the same as [installing](install-standalone.md#with-docker)). |
-| The Snapmaker U1's extended firmware | Comes with the firmware (no check). |
+| pip, or the one-command installer | Press **Update to** followed by the version number, under **Pushraker › About**. Updating isn't possible while the printer is printing. |
+| Bespok3d | Update Pushraker in the Bespok3d app. |
+| Docker | Run the commands shown under **Pushraker › About**. They are the same commands as for [installing](install-standalone.md#with-docker). |
+| The Snapmaker U1's extended firmware | Pushraker is updated with the firmware. Pushraker doesn't check for updates. |
 
-Updating restarts Pushraker. On the printer, its web interface
-reconnects in about a minute. Settings are kept.
+Updating restarts Pushraker. When Pushraker is installed on a printer,
+the printer's web interface reconnects after about a minute. Your
+settings are kept.
+
+Plugins and harnesses are updated separately; see
+[Updating plugins and harnesses](plugins.md#updating-plugins-and-harnesses).
 
 ## Diagnostics
 
-**Pushraker › About › Download diagnostics**: one .zip with the logs,
-configuration files, the last file printed, the printer's state and
-Pushraker's settings. Standalone, it also holds Pushraker's own log.
-On a printer with debug logging on, Pushraker's whole debug log is in it (other logs: their newest part).
-It asks what to include: **All diagnostics**, or **Pushraker only** (its
-settings summary, its own log lines and the notification history, nothing
-else of the printer's; standalone: Pushraker's own log and what is
-installed, nothing from a printer). Standalone with several printers, one
-printer too.
-**Cancel**, by the bar, stops it.
+A diagnostics file is one .zip file that holds what is needed to look
+into a problem or to
+[add support for a printer](adding-support.md). To make one, press
+**Download diagnostics** under **Pushraker › About**.
 
-It runs in the background: you can close the page. When it's done, a
-**Diagnostics ready** notification (Pushraker › General › System
-notifications) sends its link, and Pushraker › About shows it, with
-**Delete**, for 24 hours; then it's deleted. A new download replaces it.
-On a printer the file is in Moonraker's logs folder; standalone, in its
-data folder. It's built on disk a piece at a time, so it takes little
-memory however big the logs are; on a printer it's refused while
-printing, stopped if a print starts, and refused when the printer has
-less than 100 MB of disk free.
+The file holds the printer's logs from the last 3 days, its
+configuration files, the last file printed, the printer's state,
+Pushraker's settings, the notification history with its pictures, and
+Pushraker's memory use.
 
-**Debug logging** (Pushraker › About): records everything the printer
-reports, for [adding support for your printer](adding-support.md), and
-the memory in use every 30 seconds. It
-turns on or off as soon as you tick or clear it, without Save & Apply.
-Standalone, it's in Pushraker › About before you add any printer too, so
-the first printer is recorded from the moment it's added.
-The log grows from 10 MB at most to the **Maximum log size** beside it
-(150 MB unless you change it; the free disk space is shown, and the log
-never takes more than half of it). Turn debug logging off when you're done.
+Pushraker first asks what to include:
 
-- Removed: passwords, keys and tokens; IP, MAC and e-mail addresses;
-  phone and card numbers; notification and server addresses; Wi-Fi
-  names, serial numbers and user names.
-- ⚠️ May still contain identifying information.
-- Pushraker never sends the .zip anywhere: the notification carries its link, not the file.
+- **All diagnostics** includes everything listed above.
+- **Pushraker only** includes a summary of Pushraker's settings,
+  Pushraker's own lines from the log, and the notification history, and
+  nothing else from the printer. Standalone, it includes Pushraker's own
+  log and the list of what is installed, and nothing from any printer.
+- Standalone with several printers, you can also choose one printer.
+
+Gathering runs in the background, so you can close the page. Press
+**Cancel**, next to the progress bar, to stop it.
+
+- When the file is ready, the **Diagnostics ready** notification sends
+  its link. (The notification is set under **Pushraker › General ›
+  System notifications**.) **Pushraker › About** shows the same link.
+- The file is kept for 24 hours and then deleted. Press **Delete** to
+  delete it sooner. Making a new diagnostics file replaces the old one.
+- Pushraker never sends the file anywhere. The notification carries only
+  the link to it.
+- On a printer, the file is saved in Moonraker's logs folder.
+  Standalone, it is saved in Pushraker's data folder.
+- On a printer, diagnostics can't be made while the printer is printing
+  or when the printer has less than 100 MB of free disk space, and
+  gathering stops if a print starts. This keeps Pushraker from slowing
+  the printer during a print.
+
+### What is removed
+
+Before anything is written to the file, Pushraker removes passwords,
+keys and tokens; IP, MAC and email addresses; phone and card numbers;
+notification and server addresses; and Wi-Fi names, serial numbers and
+user names.
+
+⚠️ The file may still contain identifying information. Use caution when
+sharing.
+
+### Debug logging
+
+**Debug logging**, under **Pushraker › About**, records everything the
+printer reports, and Pushraker's memory use every 30 seconds. It is
+meant for [adding support for your printer](adding-support.md) and for
+looking into a problem.
+
+- Debug logging turns on or off as soon as you tick or clear the box,
+  without **Save & Apply**.
+- **Maximum log size** sets how large the debug log may grow: 150 MB
+  unless you change it, and never less than 10 MB. The free disk space
+  is shown beside the field,
+  and the log never takes more than half of the free space.
+- With debug logging on, a diagnostics file made on a printer holds the
+  whole debug log.
+- Standalone, debug logging can be turned on before any printer is
+  added, so that the first printer is recorded from the moment it is
+  added.
+
+Turn debug logging off when you are done.
 
 ## Troubleshooting
 
-- **Nothing arrives:** use **Send Test** on the destination's tab. Then look in
-  `printer_data/logs/moonraker.log` for lines starting `[pushraker]`
-  (standalone: `pushraker.log` in its data folder).
-- **What was sent:** Fluidd's and Mainsail's console shows each
-  notification, and each failure with why. **Reports to Klipper console**
-  turns that down.
-- **No pictures:** the notification's last line says why. On your own
-  ntfy server, [turn on attachments](destinations.md#ntfy-server).
-- **iPhone, own ntfy server, no alert:** see
-  [step 7](destinations.md#ntfy-server).
-- **No emails:** check spam. `535`: wrong username or password (Gmail
-  needs an app password, Brevo an SMTP key). `525` on Brevo: see
-  [Email](destinations.md#email).
-- **Telegram: "press Start":** send your bot any message and try again.
-- **Discord: "the bot can't message you":** see
-  [Discord](destinations.md#discord).
-- **No layer notifications:** turn on layer information in the slicer.
-- **"Pushraker paused itself"** (installed on a printer): Pushraker
-  protects your printer. If Moonraker goes down within 5 minutes of
-  starting, 3 times in a row (a power cut counts), Pushraker stops
-  loading so the printer starts as if Pushraker weren't there. Pushraker's
-  page says so, with **Turn Pushraker back on**. Then
-  [download diagnostics](#diagnostics) and
-  [tell us](https://github.com/noon92/pushraker/issues).
+**No notifications arrive.** Press **Send Test** on the destination's
+tab. If the test doesn't arrive either, look for lines that start with
+`[pushraker]` in the file `printer_data/logs/moonraker.log`
+(standalone: in `pushraker.log`, in Pushraker's data folder).
 
-Questions: the
+**You want to see what was sent.** Open
+[**Pushraker › History**](#notification-history). The console in Fluidd
+and Mainsail also shows each notification as it is sent, and each
+failure with its reason. **Reports to Klipper console**, on the
+printer's **General** tab, sets how much is written to the console.
+
+**Notifications arrive without a picture.** The last line of the
+notification says why. On a self-hosted ntfy server, attachments must be
+turned on; see [ntfy server](destinations.md#ntfy-server).
+
+**A self-hosted ntfy server sends no alert to an iPhone.** See step 7 of
+[ntfy server](destinations.md#ntfy-server).
+
+**No emails arrive.** Check the spam folder. The error `535` means a
+wrong user name or password: Gmail needs an app password, and Brevo
+needs an SMTP key. For the error `525` from Brevo, see
+[Email](destinations.md#email).
+
+**Telegram answers "press Start".** Open your bot in Telegram, send it
+any message, and try again.
+
+**Discord answers "the bot can't message you".** See
+[Discord](destinations.md#discord).
+
+**No layer notifications arrive.** Pushraker needs layer information
+from the slicer. Turn on layer information in your slicer's settings.
+
+**The page says "Pushraker paused itself"** (Pushraker installed on a
+printer). Pushraker protects your printer from itself. If Moonraker
+stops within 5 minutes of starting, 3 times in a row, Pushraker stops
+loading, so that the printer starts as it would without Pushraker. A
+power cut within those 5 minutes counts too. While Pushraker is paused,
+no notifications are sent. To start it again, press **Turn Pushraker
+back on** on Pushraker's page. Then please
+[download diagnostics](#diagnostics) and
+[report the problem](https://github.com/noon92/pushraker/issues).
+
+For other questions, ask in the
 [pushraker channel ↗](https://discord.com/channels/1086575708903571536/1561488591228510308)
-on the Snapmaker Discord
-([join first ↗](https://discord.com/invite/snapmaker-official-1086575708903571536)).
+on the Snapmaker Discord server. You need to
+[join the server ↗](https://discord.com/invite/snapmaker-official-1086575708903571536)
+before the channel opens.
