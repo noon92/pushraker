@@ -1,0 +1,87 @@
+# The FFmpeg plugin's programs (tools/ffmpeg/build.sh): a static build
+# for each kind of computer, gzipped, published as release assets with
+# their checksums. Runs when tools/ffmpeg changes (any branch), or by
+# hand; plugins/ffmpeg/plugin.json then lists the new assets' checksums.
+name: FFmpeg builds
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - tools/ffmpeg/**
+      - .github/workflows/ffmpeg.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # name (the plugin's key, Python's platform.machine() family),
+          # musl.cc toolchain, FFmpeg --arch, extra compiler flags
+          - {name: x86_64, tc: x86_64-linux-musl, arch: x86_64, cflags: ""}
+          - {name: aarch64, tc: aarch64-linux-musl, arch: aarch64, cflags: ""}
+          - {name: armv7, tc: armv7l-linux-musleabihf, arch: arm, cflags: "-march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard"}
+          - {name: armv6, tc: armv6-linux-musleabihf, arch: arm, cflags: "-march=armv6 -mfpu=vfp -mfloat-abi=hard"}
+          - {name: riscv64, tc: riscv64-linux-musl, arch: riscv64, cflags: ""}
+          - {name: mipsel, tc: mipsel-linux-muslsf, arch: mips, cflags: "-msoft-float"}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sources
+        run: |
+          . tools/ffmpeg/VERSIONS
+          mkdir -p /tmp/src && cd /tmp/src
+          curl -fsSL "$FFMPEG_URL" | tar xz
+          curl -fsSL "$MBEDTLS_URL" | tar xj
+          ls
+      - name: Cross compiler
+        run: |
+          cd /tmp
+          curl -fsSL "https://musl.cc/${{ matrix.tc }}-cross.tgz" | tar xz
+          echo "/tmp/${{ matrix.tc }}-cross/bin" >> "$GITHUB_PATH"
+      - name: Build
+        env:
+          FF_ARCH: ${{ matrix.arch }}
+          EXTRA_CFLAGS: ${{ matrix.cflags }}
+        run: |
+          . tools/ffmpeg/VERSIONS
+          sh tools/ffmpeg/build.sh /tmp/src/FFmpeg-n$FFMPEG \
+              /tmp/src/mbedtls-$MBEDTLS out ${{ matrix.tc }}-
+          gzip -9 -n -c out/ffmpeg > ffmpeg-${{ matrix.name }}.gz
+          sha256sum ffmpeg-${{ matrix.name }}.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-${{ matrix.name }}
+          path: ffmpeg-${{ matrix.name }}.gz
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . tools/ffmpeg/VERSIONS
+          TAG="ffmpeg-$FFMPEG-$BUILD"
+          cd dist
+          sha256sum ffmpeg-*.gz > SHA256SUMS
+          ls -l
+          cat > SOURCES.md <<SRC
+          FFmpeg $FFMPEG (LGPL 3+ as built): $FFMPEG_URL
+          Mbed TLS $MBEDTLS (Apache 2.0): $MBEDTLS_URL
+          Build settings: tools/ffmpeg/build.sh at ${GITHUB_SHA}
+          SRC
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --prerelease --title "FFmpeg $FFMPEG for Pushraker (build $BUILD)" \
+              --notes "The FFmpeg plugin's programs: RTSP and RTSPS camera pictures. Sources and settings: SOURCES.md."
+          gh release upload "$TAG" ffmpeg-*.gz SHA256SUMS SOURCES.md --clobber

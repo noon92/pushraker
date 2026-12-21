@@ -1,0 +1,7 @@
+# The sources the FFmpeg plugin's builds are made from (tools/ffmpeg/build.sh)
+FFMPEG=7.1.1
+FFMPEG_URL=https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n7.1.1.tar.gz
+MBEDTLS=3.6.2
+MBEDTLS_URL=https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2
+# The plugin build's own number: a new one for each new set of builds
+BUILD=1
