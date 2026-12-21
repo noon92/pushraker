@@ -863,9 +863,10 @@ async def test_pushraker_update():
 
 
 async def test_screen_follow():
-    """The HelixScreen plugin's part on the printer's screen follows the
-    plugin: installed with it where HelixScreen is found, updated with it
-    when it's older, removed with it; a failure is said, never raised."""
+    """The HelixScreen plugin's part on the printer's screen, once added
+    there, follows the plugin: updated with it when it's older, removed
+    with it; never added by an install; a failure is said, never
+    raised."""
     print("HelixScreen follows its plugin")
     reset_world()
     server, c = make({}, {})
@@ -884,22 +885,22 @@ async def test_screen_follow():
     c._ep_screen = screen
     log = []
     await c.screen_follow("install", log)
-    check("installed with the plugin where HelixScreen is found",
-          done == ["add"] and log == ["U1: installed on HelixScreen"], log)
-    done.clear()
+    check("installing the plugin doesn't add it to the printer (that's "
+          "the plugin's Settings, printer by printer)", done == [], done)
+    state.update(added=True, current=True)
     await c.screen_follow("update", log)
     check("...an update when it's current: nothing", done == [], done)
     state["current"] = False
     await c.screen_follow("update", log)
-    check("...older: updated", done == ["add"], done)
+    check("...older: updated", done == ["add"]
+          and log[-1] == "U1: HelixScreen plugin updated", log)
     done.clear()
     await c.screen_follow("remove", log)
     check("...removed with the plugin", done == ["remove"], done)
     done.clear()
-    state.update(helixscreen=False)
-    await c.screen_follow("install", log)
-    check("no HelixScreen on the printer: nothing installed", done == [],
-          done)
+    await c.screen_follow("update", log)
+    check("...not added to this printer: an update leaves it alone",
+          done == [], done)
 
     async def broken(req):
         raise RuntimeError("the printer didn't answer")

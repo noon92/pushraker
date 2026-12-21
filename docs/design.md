@@ -336,11 +336,13 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   for a printer that has no harness. What's specific to models (their
   names, nozzles, chamber sensor, camera) goes in a harness for those
   models, even when only one printer has been seen.
-- **The HelixScreen plugin's part on the printer follows the plugin**
-  (decided 21 Dec): installing the plugin installs it on every printer
-  where HelixScreen is found, updating it updates each printer's copy
-  (versioned), removing it removes it from each printer. Removing it from
-  one printer only is in the plugin's Settings.
+- **The HelixScreen plugin's part on the printer follows the plugin
+  once it's there** (decided 21 Dec): installing the plugin doesn't put
+  it on any printer; the user adds it to each printer in the plugin's
+  Settings. From then on, updating the plugin (or choosing another
+  version) updates each printer's copy (versioned), and uninstalling
+  the plugin removes it from each printer. Removing it from one printer
+  only is in the plugin's Settings.
 - **Plugins** (extra hardware) are global: listed and managed under
   Pushraker. Never downloaded unasked: suggested, then installed by the
   user. Every plugin is always listed and can always be installed

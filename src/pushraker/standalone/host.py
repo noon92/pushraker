@@ -2292,17 +2292,16 @@ class Host:
     async def _screens_follow(self, why: str, lines: List[str],
                               pids: Optional[List[str]] = None) -> None:
         """The HelixScreen plugin's part on each connected printer's
-        screen follows the plugin: installed, updated or removed with it
-        (component.screen_follow). pids: only these printers."""
+        screen, where it was added, follows the plugin: updated or removed
+        with it (component.screen_follow). pids: only these printers."""
         for pid, p in sorted(self.printers.items(),
                              key=lambda x: x[1].display_name().lower()):
             if pids is not None and pid not in pids:
                 continue
             if not (getattr(p.client, "connected", None)
                     and p.client.connected.is_set()):
-                if why != "install":
-                    lines.append(f"!! {p.display_name()}: offline, "
-                                 "HelixScreen not changed")
+                lines.append(f"!! {p.display_name()}: offline, "
+                             "HelixScreen not changed")
                 continue
             await p.component.screen_follow(why, lines)
 
@@ -2449,9 +2448,6 @@ class Host:
                         # On no printer until the user installs it on one
                         # (its Settings), but the ones it was offered for
                         self._plugin_off_everywhere(ext_id, offered)
-                    if ext_id == "helixscreen":
-                        # Its part on each printer's screen, with it
-                        await self._screens_follow("install", lines)
                 elif action == "remove":
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():

@@ -3225,18 +3225,15 @@ class PushNotifications:
         return await state()
 
     async def screen_follow(self, why: str, log: List[str]) -> None:
-        """The HelixScreen plugin's part on this printer's touchscreen
-        follows the plugin (its only purpose): installed with it (why
-        "install", where HelixScreen is found), updated with it ("update":
-        a new version, or another version chosen), removed with it
-        ("remove"). Said in `log`; a failure is said, never raised."""
+        """The HelixScreen plugin's part on this printer's touchscreen,
+        once added there (the plugin's Settings), follows the plugin:
+        updated with it ("update": a new version, or another version
+        chosen), removed with it ("remove"). Said in `log`; a failure is
+        said, never raised."""
         try:
             st = await self._ep_screen(_Request("GET", {}))
             act = ""
-            if why == "install" and st.get("helixscreen") \
-                    and not st.get("added") and not st.get("by_hand"):
-                act, said = "add", "installed on HelixScreen"
-            elif why == "update" and st.get("added") \
+            if why == "update" and st.get("added") \
                     and not st.get("current"):
                 act, said = "add", "HelixScreen plugin updated"
             elif why == "remove" and st.get("added"):
@@ -6509,9 +6506,6 @@ class PushNotifications:
                 if action == "install":
                     await low(reg.install, ext_id, log)
                     await low(reg.hardware_decline, "printer", ext_id, False)
-                    if ext_id == "helixscreen":
-                        # Its part on the printer's screen, with it
-                        await self.screen_follow("install", log)
                 elif action == "check":
                     await low(reg.check_updates)
                 elif action == "update":

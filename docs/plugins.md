@@ -76,8 +76,8 @@ A plugin or harness can be updated without updating Pushraker.
 
 For most plugins, updating changes nothing on the printer itself. The
 exception is the HelixScreen plugin, which adds Pushraker's settings to
-HelixScreen's touchscreen interface: updating it also updates that part
-on each printer.
+HelixScreen's touchscreen interface: updating it also updates it on
+each printer it was installed on.
 
 ## Going back to an earlier version
 
@@ -236,14 +236,15 @@ touchscreen app for Klipper printers. With this plugin (and HelixScreen
 printer's touchscreen: which notifications are on, their priority, and
 which destinations get them. You can also send a test notification.
 
-1. Install the plugin. Pushraker installs it on every printer where it
-   finds HelixScreen.
-2. On the printer's touchscreen, open **Settings › Plugins ›
+1. Install the plugin.
+2. Press **Settings** next to the plugin, then **Install** next to each
+   printer you want it on, then **Save & Apply**.
+3. On the printer's touchscreen, open **Settings › Plugins ›
    Pushraker**.
 
-Updating the plugin updates it on each printer, and uninstalling the
-plugin removes it from each printer. To remove it from one printer
-only, press **Settings** next to the plugin, then **Uninstall** next to
-that printer.
+Once it's on a printer, updating the plugin updates it on that printer
+too, and uninstalling the plugin removes it. To remove it from one
+printer only, press **Settings** next to the plugin, then **Uninstall**
+next to that printer.
 
 First written by [DIEHARDave ↗](https://projects.die-hard.net).
