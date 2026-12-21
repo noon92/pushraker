@@ -225,9 +225,24 @@ EXTRUDER_ADDED = ("filament", "slot", "label")
 # A camera that's RTSP only, with no FFmpeg plugin to read it
 NO_FFMPEG = ("pictures from this camera need the FFmpeg plugin "
              "(Pushraker › Plugins and harnesses)")
+class _Request:
+    """A request to one of this component's own endpoints, made by
+    Pushraker itself (Moonraker's WebRequest: its action and args)."""
+
+    def __init__(self, action: str, args: Dict[str, Any]) -> None:
+        self.action, self.args = action, args
+
+    def get_action(self) -> str:
+        return self.action
+
+    def get_args(self) -> Dict[str, Any]:
+        return self.args
+
+
 # The memory FFmpeg needs for one picture, above the printer's floor
-# (bootguard.MIN_FREE_MB): 55 MB measured for a 1080p H.264 frame
-FFMPEG_MB = 64
+# (bootguard.MIN_FREE_MB): 23 MB measured on a Snapmaker U1 for a 1080p
+# H.264 frame (plugins/ffmpeg), with room to spare
+FFMPEG_MB = 32
 # extruders.<list>: every toolhead's value, as a list. Klipper's fields...
 EXTRUDERS_KLIPPER = {"temperatures": "temperature", "targets": "target",
                      "powers": "power",
@@ -3208,6 +3223,30 @@ class PushNotifications:
         else:
             raise self.server.error("Invalid request", 400)
         return await state()
+
+    async def screen_follow(self, why: str, log: List[str]) -> None:
+        """The HelixScreen plugin's part on this printer's touchscreen
+        follows the plugin (its only purpose): installed with it (why
+        "install", where HelixScreen is found), updated with it ("update":
+        a new version, or another version chosen), removed with it
+        ("remove"). Said in `log`; a failure is said, never raised."""
+        try:
+            st = await self._ep_screen(_Request("GET", {}))
+            act = ""
+            if why == "install" and st.get("helixscreen") \
+                    and not st.get("added") and not st.get("by_hand"):
+                act, said = "add", "installed on HelixScreen"
+            elif why == "update" and st.get("added") \
+                    and not st.get("current"):
+                act, said = "add", "HelixScreen plugin updated"
+            elif why == "remove" and st.get("added"):
+                act, said = "remove", "removed from HelixScreen"
+            if act:
+                await self._ep_screen(_Request("POST", {"action": act}))
+                log.append(f"{self.name}: {said}")
+        except Exception as e:
+            log.append(f"!! {self.name}: HelixScreen: "
+                       f"{getattr(e, 'message', None) or e}")
 
     # Download diagnostics (21 Dec): built on disk, a piece at a time, in
     # the background; the finished file is kept DIAG_KEEP for its link
@@ -6470,10 +6509,15 @@ class PushNotifications:
                 if action == "install":
                     await low(reg.install, ext_id, log)
                     await low(reg.hardware_decline, "printer", ext_id, False)
+                    if ext_id == "helixscreen":
+                        # Its part on the printer's screen, with it
+                        await self.screen_follow("install", log)
                 elif action == "check":
                     await low(reg.check_updates)
                 elif action == "update":
                     await low(reg.update, ext_id, log)
+                    if ext_id == "helixscreen":
+                        await self.screen_follow("update", log)
                 elif action == "remove":
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():
@@ -6481,6 +6525,9 @@ class PushNotifications:
                     # (named as the page names it, before it's gone)
                     shown = str((reg.manifest(ext_id) or {}).get("name")
                                 or ext_id)
+                    if ext_id == "helixscreen":
+                        # Its part on the printer's screen goes with it
+                        await self.screen_follow("remove", log)
                     await low(reg.remove, ext_id)
                     # Its data here goes with it (its typed Web UI link)
                     if ext_id in (self.settings or {}).get("plugin_links") \
@@ -6508,8 +6555,12 @@ class PushNotifications:
                 elif action == "version":
                     await low(reg.install_version, ext_id,
                               str(args.get("version") or ""), log)
+                    if ext_id == "helixscreen":
+                        await self.screen_follow("update", log)
                 elif action == "release":
                     await low(reg.release, ext_id, log)
+                    if ext_id == "helixscreen":
+                        await self.screen_follow("update", log)
                 elif action == "revert":
                     # Someone else's version gone, Pushraker's own back
                     if not reg.custom(ext_id):
@@ -6795,7 +6846,7 @@ class PushNotifications:
                 return None, f"the printer's camera failed ({e})"
         if self._on_printer and url.lower().startswith(("rtsp://",
                                                         "rtsps://")):
-            # FFmpeg decoding a 1080p picture takes about 55 MB more:
+            # FFmpeg decoding a 1080p picture takes about 23 MB more:
             # never when the printer is short of it
             free = bootguard.free_mb()
             if 0 <= free < bootguard.MIN_FREE_MB + FFMPEG_MB:
