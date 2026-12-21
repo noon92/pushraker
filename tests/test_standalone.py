@@ -11,6 +11,7 @@ files), the Klipper macros installed only on request, the password.
 """
 
 import asyncio
+import types
 import json
 import logging
 import os
@@ -1793,9 +1794,10 @@ async def test_plugin_printers():
                 "action": "auto", "id": "bmcu", "on": True})
             check("...a setting with no code change: no printer reloaded",
                   not calls)
-            a._mmu_ui_found = [{"name": "BMCU", "port": 8291, "path": "/",
-                                "plugin": "bmcu"}]
-            a.env.mmu_ui = list(a._mmu_ui_found)
+            was_mods = getattr(a.printer, "mmu_mods", None)
+            a.printer.mmu_mods = [types.SimpleNamespace(
+                __name__="pushraker_ext_bmcu",
+                MMU_UI=[{"name": "BMCU", "port": 8291, "path": "/"}])]
             r = await client.post("/api/plugins", json={
                 "action": "link", "id": "bmcu", "printer": ida,
                 "url": "http://10.0.0.40/bmcu"})
@@ -1826,8 +1828,7 @@ async def test_plugin_printers():
                   r.status == 200 and not dsave.load()
                   and not os.path.exists(dsave.secrets_path),
                   await r.text())
-            a._mmu_ui_found = []
-            a.env.mmu_ui = []
+            a.printer.mmu_mods = was_mods
             a._busy = lambda: False
             del a._repick
             r = await client.post("/api/plugins", json={

@@ -2138,7 +2138,7 @@ window.Restore = {
         });
         box.querySelectorAll('[data-hook-del]').forEach(b => b.onclick = async () => {
             const h = hooks[+b.dataset.hookDel];
-            if (!await confirmDanger(`⚠️ Delete ${h.name}'s incoming webhook?`, `${h.name} can't send notifications any more once you save. A new one gets a new URL.`, 'Delete')) return;
+            // (confirmed at Save & Apply, with any others)
             queue({ kind: 'hook-del', name: h.name });
             drawHooks();
         });
@@ -4879,6 +4879,7 @@ window.Restore = {
             const used = pg.keys.some(k => pg.to(k).includes(d.id));
             tr.innerHTML = `<td><span class="dp-dot ${used ? 'on' : 'off'}" title="${used ? 'Some notifications go here' : 'No notifications go here'}"></span>${esc(pg.name)}</td><td class="c"></td><td></td>`;
             countMenu(tr.children[1], pg, d);
+            tr.children[1].dataset.dpPrinter = pg.keys.some(k => pg.to(k).includes(d.id)) ? 'some' : 'none';
             chanCell(tr.children[2], pg, d, label);
             t.tBodies[0].append(tr);
         });
@@ -4899,6 +4900,18 @@ window.Restore = {
             t.tBodies[0].append(gap, tr);
         }
         wireTips(t);
+        dpNudge();
+    }
+    // A destination just set up (its kind chosen, its server and the rest
+    // filled in) that no printer's notifications go to yet: each
+    // printer's Notifications menu (not System notifications') glows,
+    // once when it gets there (easy to miss that it's needed; 20 Dec)
+    function dpNudge() {
+        const d = curDest(), t = el('dp-table');
+        if (!d || !t) return;
+        const ready = !!d.type && !destMissing(d);
+        if (ready && !d._ready) t.querySelectorAll('td[data-dp-printer="none"] .st-btn').forEach(b => pulse(b));
+        d._ready = ready;
     }
     // Used by some notification on some printer
     function destUsed(id) { return destUse(id).on > 0; }
@@ -5786,6 +5799,7 @@ window.Restore = {
             webhook_url: k === 'webhook' ? v('nt-wh-url') : ''
         };
         el('ds-heading').textContent = d.name || defaultDestName(d.type);
+        dpNudge();
     }
     // The Destinations tabs: one each (a green dot when set up and on),
     // then Add destination
@@ -5918,9 +5932,7 @@ window.Restore = {
     el('ds-remove').onclick = async () => {
         const d = curDest();
         if (!d) return;
-        if (!await confirmDanger(`⚠️ Remove ${d.name || 'this destination'}?`,
-            '', 'Remove')) return;
-        if (curDest() !== d) return;
+        // (confirmed at Save & Apply, with any others)
         if (!d._orig) {
             // Never saved: nothing to wait for
             dests = dests.filter(x => x !== d);
@@ -6824,10 +6836,10 @@ window.Restore = {
             runEnd('Not saved', false);
             return;
         }
-        // Plugins removed from this printer: one box for all of them
-        const pxGone = queued.filter(q => q.kind === 'plugin' && q.action === 'remove');
-        if (pxGone.length && !await confirmDanger(`⚠️ Remove ${pxGone.map(q => q.name).join(', ')}?`,
-            pxGone.some(q => q.needed) ? `Notifications from ${pxGone.length > 1 ? 'these plugins' : 'this plugin'} stop.` : 'Deleted from the printer.', 'Remove')) return;
+        // What this save does that can't be taken back: one box for each
+        // kind, Save & Apply behind the countdown, Go back to change it
+        // (decided 21 Dec: confirmed here, never when queued)
+        if (!await saveWarnings()) return;
         try { payload = collect(meDirty); } catch (e) { showError(e.message); return; }
         // A destination added or changed: after the save, notifications
         // off on every printer are offered on (enableAsk)
@@ -7072,6 +7084,24 @@ window.Restore = {
             m.classList.add('open');
             el('en-yes').focus();
         });
+    }
+
+    // Save & Apply's warnings, one box each (false: the user went back).
+    // Destinations removed, incoming webhooks deleted, plugins
+    // uninstalled
+    async function saveWarnings() {
+        const names = xs => xs.join(', ');
+        const ask = (title, text) => confirmDanger(title, text, 'Save & Apply', null, false, null, 'Go back');
+        const goneDests = dests.filter(d => d._removed && d._orig).map(d => d.name || defaultDestName(d.type));
+        if (goneDests.length && !await ask(`⚠️ Remove ${goneDests.length > 1 ? 'destinations' : 'destination'} ${names(goneDests)}?`,
+            'This cannot be undone.')) return false;
+        const goneHooks = queued.filter(q => q.kind === 'hook-del').map(q => q.name);
+        if (goneHooks.length && !await ask(`⚠️ Delete incoming ${goneHooks.length > 1 ? 'webhooks' : 'webhook'} ${names(goneHooks)}?`,
+            'This cannot be undone. A new one gets a new URL.')) return false;
+        const pxGone = queued.filter(q => q.kind === 'plugin' && q.action === 'remove');
+        if (pxGone.length && !await ask(`⚠️ Uninstall ${names(pxGone.map(q => q.name))}?`,
+            pxGone.some(q => q.needed) ? `Notifications from ${pxGone.length > 1 ? 'these plugins' : 'this plugin'} stop.` : 'Deleted from the printer.')) return false;
+        return true;
     }
 
     // Every destination that's on, or one (its tab's Send Test)

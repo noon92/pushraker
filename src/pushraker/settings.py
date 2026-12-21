@@ -538,8 +538,12 @@ class Env:
                  time_default: str = "blend",
                  app_urls: Optional[List[Dict[str, str]]] = None,
                  bridge_url: str = "",
-                 mmu_ui: Optional[List[Dict[str, Any]]] = None) -> None:
+                 mmu_ui: Optional[List[Dict[str, Any]]] = None,
+                 printer_host: str = "") -> None:
         self.cameras = cameras or {}
+        # The printer's own network address (where Pushraker reaches it):
+        # an MMU panel's link when General has no address
+        self.printer_host = printer_host
         # This printer's MMUs' web panels (their plugins' MMU_UI): [{"name",
         # "port", "path"}]
         self.mmu_ui = list(mmu_ui or [])
@@ -2979,14 +2983,15 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
     return None
 
 
-def plugin_link(s: Dict[str, Any], env: Optional[Env],
-                plugin: str) -> Dict[str, str]:
+def plugin_link(s: Dict[str, Any], env: Optional[Env], plugin: str,
+                places: Optional[List[Dict[str, Any]]] = None
+                ) -> Dict[str, str]:
     """A plugin's web page on this printer, for its Settings:
     {"default": its own place at this printer's address (the remote
     access IP or hostname from General, where one is set), "typed":
     what was typed in place of it ("" none)}. Empty: no web page."""
-    places = [ui for ui in getattr(env, "mmu_ui", None) or []
-              if str(ui.get("plugin") or "") == plugin]
+    places = places or [ui for ui in getattr(env, "mmu_ui", None) or []
+                        if str(ui.get("plugin") or "") == plugin]
     if not places:
         return {}
     bare = dict(s, plugin_links={})
@@ -3016,10 +3021,13 @@ def mmu_link(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
             if pu and not is_app_url(pu):
                 u = urlparse(pu)
                 return (f"{u.scheme}://{u.netloc}{path}", name)
+            own = str(getattr(env, "printer_host", "") or "")
+            if own:
+                return (f"http://{_host_in_url(own)}{path}", name)
             continue
         host = (s.get("remote_host") or "").strip() or (
             urlparse(pu).hostname if pu and not is_app_url(pu) else "") \
-            or ""
+            or str(getattr(env, "printer_host", "") or "")
         try:
             port = int(ui.get("port") or 0)
         except (TypeError, ValueError):
