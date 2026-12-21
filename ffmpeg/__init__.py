@@ -36,11 +36,20 @@ def _one(url, extra, timeout, out_extra=()):
                               "-c:v", "mjpeg", "-"], stdout=o, stderr=e)
         timer = threading.Timer(timeout, p.kill)
         timer.start()
-        _pid, _st, ru = os.wait4(p.pid, 0)
+        # FFmpeg's own high-water mark (VmHWM starts again at exec)
+        hwm = 0
+        while p.poll() is None:
+            try:
+                with open(f"/proc/{p.pid}/status") as f:
+                    for ln in f:
+                        if ln.startswith("VmHWM"):
+                            hwm = max(hwm, int(ln.split()[1]))
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.005)
         timer.cancel()
-        p.returncode = 0
         o.seek(0); e.seek(0)
-        return o.read(), e.read()[-120:], time.time() - t, ru.ru_maxrss // 1024
+        return o.read(), e.read()[-120:], time.time() - t, hwm // 1024
 
 
 def snapshot(url, timeout=20., secret=""):
