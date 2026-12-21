@@ -1014,10 +1014,10 @@ function warnings() {
             && !state.printers.some(x => !ids.has(x.id) && harnessOf(x) === h)))]
             .map(h => (ps.find(p => harnessOf(p) === h) || {}).harness_name || h);
         groups.push({title: P(ps, 'Remove printer', 'Remove printers'), names: ps.map(p => p.name), extra,
-            // (a Bambu Lab printer has no macros or Mainsail link)
-            note: (ps.some(p => !/^bambu:/.test(p.url || ''))
-                ? `${P(ps, 'Its', 'Their')} notification settings, macros and Mainsail ${P(ps, 'link', 'links')} go.`
-                : `${P(ps, 'Its', 'Their')} notification settings go.`)
+            // (only what Pushraker added: a U1's firmware macros stay; a
+            // Bambu Lab printer has no macros or Mainsail link)
+            note: `${P(ps, 'Its', 'Their')} notification settings go`
+                + (ps.some(p => !/^bambu:/.test(p.url || '')) ? ', and what Pushraker added to ' + P(ps, 'it', 'them') + ' (macros, Mainsail link).' : '.')
                 + (hs.length ? ` The ${hs.join(', ')} ${P(hs, 'harness goes', 'harnesses go')} too.` : '')});
     }
     const gone = pxPending.filter(a => a.action === 'remove');
@@ -1846,7 +1846,8 @@ async function apply(say, rep, lines) {
         }
         try {
             const d = await api('/api/printers/' + encodeURIComponent(id) + '?unhooked=1', 'DELETE');
-            say('Removed ' + p.name + (d.harness_removed ? ` and the ${d.harness_removed} harness` : ''));
+            // (the harness: in the report line below, not twice)
+            say('Removed ' + p.name);
             rep('ok', `✓ ${esc(p.name)} removed` + (d.harness_removed ? ' · harness removed' : ''));
             if (left.length) rep('warn', `⚠️ Still on ${esc(p.name)}: ${esc(left.join(', '))}. [Removing by hand](${REMOVE_GUIDE})`);
             changed = true;
