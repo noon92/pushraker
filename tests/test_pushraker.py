@@ -9537,7 +9537,10 @@ async def test_camera_pictures():
     check("a camera's address in the log: no password, no token",
           pn.cam_shown("rtsps://bblp:1234@10.0.0.5:322/streaming/live/1")
           == "rtsps://…@10.0.0.5:322/streaming/live/1"
-          and pn.cam_shown("http://cam/snap?token=x") == "http://cam/snap?…")
+          and pn.cam_shown("http://cam/snap?token=x") == "http://cam/snap?…"
+          and pn.cam_shown("rtsp://a:P@ss@10.0.0.5/live")
+          == "rtsp://…@10.0.0.5/live"
+          and pn.cam_shown("rtsp://a:pa/s#s@host/live") == "rtsp://…@host/live")
     # On a printer short of memory, FFmpeg isn't started
     real_free, real_on = pn.bootguard.free_mb, c._on_printer
     pn.bootguard.free_mb = lambda: pn.bootguard.MIN_FREE_MB + 10

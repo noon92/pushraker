@@ -1180,7 +1180,7 @@
      "size": 1547954
     }
    },
-   "commit": "ab99adb506855c669e2dc8488778c2cad65c8289",
+   "commit": "2fc3f053610ce57ff1867ee3ec2bf78e11b62974",
    "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
@@ -1243,7 +1243,7 @@
      "size": 1547954
     }
    },
-   "commit": "756937e2c491957bd96845ab27b0a6210124e860",
+   "commit": "a8a04d508b4a576568fa37cb02ca010c9c8f6eb7",
    "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
@@ -1268,7 +1268,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "1ffe825c8973a1b70c9f6aba758233044d87c9c1",
+   "commit": "e8b047b0cb496e861b1289646bbd8a4b6e0efb87",
    "connector": "bambu",
    "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an H2D's data.",
    "experimental": [
@@ -1304,7 +1304,7 @@
    "version": "1.0.0"
   },
   {
-   "commit": "1ffe825c8973a1b70c9f6aba758233044d87c9c1",
+   "commit": "e8b047b0cb496e861b1289646bbd8a4b6e0efb87",
    "connector": "bambu",
    "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from a P2S's data.",
    "experimental": [
@@ -1334,7 +1334,7 @@
    "version": "1.0.0"
   },
   {
-   "commit": "1ffe825c8973a1b70c9f6aba758233044d87c9c1",
+   "commit": "e8b047b0cb496e861b1289646bbd8a4b6e0efb87",
    "connector": "bambu",
    "description": "Bambu Lab X1, X1 Carbon and X1E, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: not yet tested on one.",
    "experimental": [
@@ -1368,7 +1368,7 @@
    "version": "1.0.0"
   },
   {
-   "commit": "1ffe825c8973a1b70c9f6aba758233044d87c9c1",
+   "commit": "e8b047b0cb496e861b1289646bbd8a4b6e0efb87",
    "connector": "bambu",
    "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an X2D's data.",
    "experimental": [
@@ -1398,7 +1398,7 @@
    "version": "1.0.0"
   },
   {
-   "commit": "28259b07534662d110bd20c28fa9e4305f8e95f5",
+   "commit": "ee2dd1a838cfeb43233e80c71fbfc0523db28ba3",
    "connector": "bambu",
    "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an H2D's data.",
    "experimental": [
@@ -1434,7 +1434,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "28259b07534662d110bd20c28fa9e4305f8e95f5",
+   "commit": "ee2dd1a838cfeb43233e80c71fbfc0523db28ba3",
    "connector": "bambu",
    "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an X2D's data.",
    "experimental": [
@@ -1464,7 +1464,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "54c62c33b96c99e58ed0b02557bbef9fc4d542e9",
+   "commit": "7b89c17e1c0fc35d956b336db1cd42d442a7c97a",
    "connector": "moonraker",
    "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare). Tested on a Q2 running mainline Klipper with Happy Hare driving the Box; a Q2 on Qidi's own firmware is experimental.",
    "experimental": [
@@ -1531,7 +1531,7 @@
      "size": 1547954
     }
    },
-   "commit": "7b89c17e1c0fc35d956b336db1cd42d442a7c97a",
+   "commit": "",
    "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
@@ -1621,7 +1621,7 @@
      "size": 1547944
     }
    },
-   "commit": "aa15992e48afb1b8054916cf0775156e9fc3898a",
+   "commit": "aeeee75039ad2fbfceebc82a3718b9afe7750e1a",
    "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
@@ -1655,7 +1655,7 @@
    "version": "1.1.1"
   },
   {
-   "commit": "aeeee75039ad2fbfceebc82a3718b9afe7750e1a",
+   "commit": "99ac72d86673ae0b44a1c33aff63884156660dc3",
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
@@ -1743,7 +1743,7 @@
      "size": 1547944
     }
    },
-   "commit": "aeeee75039ad2fbfceebc82a3718b9afe7750e1a",
+   "commit": "99ac72d86673ae0b44a1c33aff63884156660dc3",
    "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
@@ -1768,7 +1768,7 @@
    "version": "1.1.2"
   },
   {
-   "commit": "98d5412cbd85a4ab15b504a846c9161e6dc647b3",
+   "commit": "13f2901258ce112fc37236b8e623e78168ad7396",
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
@@ -1856,7 +1856,7 @@
      "size": 1547944
     }
    },
-   "commit": "98d5412cbd85a4ab15b504a846c9161e6dc647b3",
+   "commit": "13f2901258ce112fc37236b8e623e78168ad7396",
    "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
@@ -1879,6 +1879,87 @@
    "type": "software",
    "url": "https://ffmpeg.org",
    "version": "1.1.3"
+  },
+  {
+   "builds": {
+    "aarch64": {
+     "file": "ffmpeg-aarch64.gz",
+     "program": "ffmpeg",
+     "sha256": "d16272a638cf67d3b4a8e1fbb9b6ba0134cc7abc37cb11ad01d2a74f21893e9b",
+     "size": 1575032
+    },
+    "armv6": {
+     "file": "ffmpeg-armv6.gz",
+     "program": "ffmpeg",
+     "sha256": "c8cb1d8b7518fb03f47bda62fe1fcadf931c44282a03da5611b15bb44c788701",
+     "size": 1557193
+    },
+    "armv7": {
+     "file": "ffmpeg-armv7.gz",
+     "program": "ffmpeg",
+     "sha256": "b69ea3a444dd77e983fc2d1a11a65f0a7c711410f9ef81aecbf65d22223e54b4",
+     "size": 1555464
+    },
+    "darwin-arm64": {
+     "file": "ffmpeg-darwin-arm64.gz",
+     "program": "ffmpeg",
+     "sha256": "3d5cd5c0e7fd4f2c81f3336409b66b39af6a9ed13b64ff4136c6fa270132d638",
+     "size": 1421262
+    },
+    "darwin-x86_64": {
+     "file": "ffmpeg-darwin-x86_64.gz",
+     "program": "ffmpeg",
+     "sha256": "d0ab5fe6d3a9f9a1019d61188fb218c7cb96bb192c15cdb6b7ac0df910612d40",
+     "size": 1478787
+    },
+    "mipsel": {
+     "file": "ffmpeg-mipsel.gz",
+     "program": "ffmpeg",
+     "sha256": "7006f107b2462da9c08f652273b6efa24b717256e3301db1c221e6380999cde0",
+     "size": 1768905
+    },
+    "riscv64": {
+     "file": "ffmpeg-riscv64.gz",
+     "program": "ffmpeg",
+     "sha256": "d39257588a01251d44668a7c9f2068adb5d229ad07628f507508bae1fb686282",
+     "size": 1568314
+    },
+    "windows-x86_64": {
+     "file": "ffmpeg-windows-x86_64.gz",
+     "program": "ffmpeg.exe",
+     "sha256": "67eacb21203979025ea53c2ca504fc4df51faa3a74416fef7b51fbf5c4100fb6",
+     "size": 1509692
+    },
+    "x86_64": {
+     "file": "ffmpeg-x86_64.gz",
+     "program": "ffmpeg",
+     "sha256": "84269c1253843d94f790a26de00e2830adefacba573d5c2ea498f3c22d51ea9b",
+     "size": 1547944
+    }
+   },
+   "commit": "",
+   "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
+   "docs": "plugins.md#ffmpeg",
+   "files": {
+    "__init__.py": "0c4c4776ae5365142d399543cc1e9458a04957cc0529f1c9530043a45649c21a",
+    "plugin.json": "6bab9b87367482e30ec6b704367094acfa48efa064298517bdf09fedbcfdbdb7"
+   },
+   "global": true,
+   "id": "ffmpeg",
+   "kind": "plugin",
+   "made_for": "0.5.0b1",
+   "match": {
+    "objects_any": [
+     "rtsp_camera"
+    ]
+   },
+   "name": "FFmpeg",
+   "release": "ffmpeg-7.1.1-2",
+   "rows": [],
+   "size": 7109,
+   "type": "software",
+   "url": "https://ffmpeg.org",
+   "version": "1.1.4"
   }
  ]
 }

@@ -1558,6 +1558,9 @@ class Host:
                     # printer's Pushraker in it)
                     say("memory")
                     share = prog["share"]
+                    # (the last printer's own percentage goes: the
+                    # page shows it in place of the whole)
+                    prog.pop("percent", None)
                     prog.update(stage="gathering", printer="",
                                 done=share + (100 - share) // 10)
                     from .. import memstat
@@ -2439,9 +2442,13 @@ class Host:
             loop = asyncio.get_event_loop()
             if action == "banner":
                 cur = body.get("current")
-                return web.json_response({"closed": reg.banner(
-                    cur if isinstance(cur, list) else [],
-                    bool(body.get("close")))})
+                # (off the loop: the registry's lock is held through a
+                # plugin's whole download)
+                return web.json_response({
+                    "closed": await loop.run_in_executor(
+                        lowprio.POOL, reg.banner,
+                        cur if isinstance(cur, list) else [],
+                        bool(body.get("close")))})
             try:
                 ext_id = str(body.get("id") or "")
                 if action in ("install", "remove", "printers", "repo",
@@ -2520,12 +2527,15 @@ class Host:
                         "set" if body.get("url") else "back to the default")
                 elif action == "option":
                     # Settings › one of the plugin's own settings
-                    reg.set_option(ext_id, str(body.get("key") or ""),
-                                   body.get("value"))
+                    await loop.run_in_executor(
+                        lowprio.POOL, reg.set_option, ext_id,
+                        str(body.get("key") or ""), body.get("value"))
                     done = str((reg.manifest(ext_id) or {}).get("name")
                                or ext_id) + ": setting saved"
                 elif action == "auto":
-                    reg.set_auto(ext_id, bool(body.get("on")))
+                    await loop.run_in_executor(
+                        lowprio.POOL, reg.set_auto, ext_id,
+                        bool(body.get("on")))
                     done = str((reg.manifest(ext_id) or {}).get("name")
                                or ext_id) + ": automatic update check " \
                         + ("on" if body.get("on") else "off")
@@ -2669,7 +2679,7 @@ class Host:
                     return web.json_response({"versions": [],
                                               "error": str(e)})
                 error = str(e) or type(e).__name__
-            if not error and action not in ("check", "auto", "link"):
+            if not error and action not in ("check", "auto", "link", "option"):
                 # At once, on every printer that's connected
                 for p in list(self.printers.values()):
                     try:

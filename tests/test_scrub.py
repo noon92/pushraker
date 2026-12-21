@@ -97,6 +97,8 @@ def run_scrub_tests():
     gone("secret in a URL query", "GET /hook?key=AbC123xyz&x=1", "AbC123xyz")
     gone("credentials in a URL", "rtsp://admin:pa55@cam.local/stream",
          "admin:pa55")
+    gone("...a password holding @ or /", "rtsp://admin:P@5s/w0rd@cam/live",
+         "5s", "w0rd")
     gone("Authorization header", "Authorization: Bearer abc.def.ghi1234567",
          "abc.def.ghi1234567")
     gone("Telegram bot token",

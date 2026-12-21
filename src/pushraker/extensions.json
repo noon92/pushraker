@@ -358,17 +358,17 @@
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "859a43fcb5b1147829931aa04163ac3aadcb558a6b56bbbb900eb02e6771928a",
     "diagnostics.py": "a93e16df3c118a7d34111996aa2ff03c8ddbbd70f7930e71fd8872ddffcd3f07",
-    "harness.json": "5bd00b822318399f69139414a146bc5abf8bcae976a55b6fba66a497a4be5863",
+    "harness.json": "a1384c4dc87b4b85c192b6052a8f05c9d9ef64ae7c0ae93426d50df72ba36677",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
     "shim.py": "87cf2ceedbdcc876e99bd54ccd4d80c229a3102526a236efa85ba2c057abf9ef",
-    "tornado_http.py": "06f0f8579021ae2e577fdb019bbbceaf7819614a232ab9dcc2860433eeb844c5"
+    "tornado_http.py": "4dd9042872813b20ec0d9d5222f178e9065aabebc503c584b85c6f71c46d54c1"
    },
    "id": "moonraker",
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 117667,
-   "version": "1.6.10"
+   "size": 117663,
+   "version": "1.6.11"
   },
   {
    "connector": "moonraker",
@@ -580,8 +580,8 @@
    "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
-    "__init__.py": "48438b43e984eef8163f8d904ab05e6511ea94ac2837a1e4f2b6346804e0f13b",
-    "plugin.json": "90b09d6389e9bec67cd0f178a3cfc1a4adf963716b265af7539ea011a2665fe4"
+    "__init__.py": "0c4c4776ae5365142d399543cc1e9458a04957cc0529f1c9530043a45649c21a",
+    "plugin.json": "6bab9b87367482e30ec6b704367094acfa48efa064298517bdf09fedbcfdbdb7"
    },
    "global": true,
    "id": "ffmpeg",
@@ -594,10 +594,10 @@
    "name": "FFmpeg",
    "release": "ffmpeg-7.1.1-2",
    "rows": [],
-   "size": 6927,
+   "size": 7109,
    "type": "software",
    "url": "https://ffmpeg.org",
-   "version": "1.1.3"
+   "version": "1.1.4"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",

@@ -61,8 +61,10 @@ EMAIL = re.compile(r"(?i)(?<![\w.+-])[\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*"
 UUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}"
                   r"-[0-9a-f]{12}\b")
 # Credentials inside a URL: scheme://user:pass@ and scheme://token@
+# (a password may itself hold @, / or #: with a user:password, up to the
+# address's last @)
 URL_CRED = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/@\s:\"']+"
-                      r"(?::[^/@\s\"']*)?@")
+                      r"(?::[^\s\"'?]*)?@")
 # Also as Telegram's own API has it: ".../bot123456:AA.../sendMessage"
 TELEGRAM_TOKEN = re.compile(r"(?:\b|(?<=bot))\d{6,12}:[A-Za-z0-9_-]{30,}\b")
 # An ntfy.sh topic is the only lock on it: https://ntfy.sh/<topic>

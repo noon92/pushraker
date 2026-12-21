@@ -10,7 +10,9 @@ for the whole install: any printer's camera can use it."""
 
 from __future__ import annotations
 
+import errno
 import os
+import signal
 import subprocess
 import threading
 import time
@@ -25,6 +27,9 @@ ROWS = ()
 # A picture is one frame; a camera that sends none in this long is
 # reported as not answering
 TIMEOUT = 20.
+WRONG_BUILD = ("the FFmpeg plugin's program doesn't run on this computer: "
+               "install the plugin again, and report it if that doesn't "
+               "help")
 # One picture at a time, for the whole install: two notifications at once
 # (or the editor's camera thumbnails) wait their turn instead of running
 # FFmpeg side by side, each taking its memory
@@ -87,22 +92,24 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
                 capture_output=True, timeout=left)
         finally:
             _ONE.release()
-    except OSError:
-        # (not a program this computer can start at all)
-        raise RuntimeError("the FFmpeg plugin's program doesn't run on "
-                           "this computer: install the plugin again, and "
-                           "report it if that doesn't help")
+    except OSError as e:
+        if e.errno in (errno.ENOEXEC, errno.EACCES, errno.ENOENT):
+            # (not a program this computer can start at all)
+            raise RuntimeError(WRONG_BUILD)
+        raise RuntimeError(f"FFmpeg couldn't start ({e.strerror or e})")
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"the camera sent no picture in {timeout:.0f} s")
     jpg = done.stdout
     if done.returncode == 0 and jpg[:2] == b"\xff\xd8":
         return jpg
-    if done.returncode < 0 or done.returncode in (126, 127):
-        # Stopped by the system before it could say anything (an illegal
-        # instruction, not a program for this processor): the wrong build
-        raise RuntimeError("the FFmpeg plugin's program doesn't run on "
-                           "this computer: install the plugin again, and "
-                           "report it if that doesn't help")
+    if done.returncode in (-signal.SIGILL, 126, 127):
+        # An illegal instruction, or not a program for this processor:
+        # the wrong build
+        raise RuntimeError(WRONG_BUILD)
+    if done.returncode == -signal.SIGKILL:
+        # (Linux ends a program this way when memory runs out)
+        raise RuntimeError("the system stopped FFmpeg, most likely for "
+                           "lack of memory")
     why = done.stderr.decode("utf-8", "replace")
     if secret:
         why = why.replace(secret, "…")

@@ -1318,12 +1318,13 @@ class Registry:
             self._save_state(st)
 
     def _forget_versions(self, ext_id: str) -> None:
-        """Removed: its held, taken and notified versions forgotten, so an
-        install later starts from Pushraker's own."""
+        """Removed: its held, taken and notified versions and its own
+        settings forgotten, so an install later starts from Pushraker's
+        own."""
         with self._lock:
             st = self._state()
             hit = False
-            for k in ("held", "adopted", "notified"):
+            for k in ("held", "adopted", "notified", "options"):
                 if ext_id in (st.get(k) or {}):
                     st[k].pop(ext_id)
                     hit = True
