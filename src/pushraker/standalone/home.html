@@ -1498,7 +1498,7 @@ function renderPlugins() {
         const w = x.repo ? pxPending.find(a => (a.action === 'repo' && a.url === x.id) || (a.action === 'upload' && a.name === x.id)) : pxPending.find(a => a.id === x.id && ['install', 'remove'].includes(a.action));
         // Also waiting for Save & Apply: its update, its printers
         const wUp = pxPending.find(a => a.id === x.id && a.action === 'update');
-        const wPr = pxPending.find(a => a.id === x.id && ['printers', 'auto', 'link'].includes(a.action));
+        const wPr = pxPending.find(a => a.id === x.id && ['printers', 'auto', 'link', 'option'].includes(a.action));
         const row = document.createElement('div');
         row.className = 'px-row' + (w ? ' hm-pending' : '') + (w && w.action === 'remove' ? ' hm-gone' : '');
         const tags = (x.type ? `<span class="px-tag">${x.type === 'software' ? 'Software' : 'Hardware'}</span>` : '') +
@@ -1658,7 +1658,7 @@ async function pxGear(x) {
     auto.className = 'px-gear-auto';
     const on = qa ? qa.on : x.auto;
     auto.innerHTML = `<label${pxAutoGlobal ? '' : ' class="px-dim"'}><input type="checkbox"${on && pxAutoGlobal ? ' checked' : ''}${pxAutoGlobal ? '' : ' disabled'}> Automatically check for updates</label>`
-        + (pxAutoGlobal ? '' : '<button type="button" class="nt-i" aria-label="Why it\'s off">?</button><div class="nt-tip">Check for updates automatically is off in <b>Pushraker › General</b>.</div>');
+        + (pxAutoGlobal ? '' : '<button type="button" class="nt-i" aria-label="Why it\'s off">?</button><div class="nt-tip">Check for updates automatically is off in <b>Pushraker › About</b>.</div>');
     const tipBtn = auto.querySelector('.nt-i');
     if (tipBtn) tipBtn.onclick = () => auto.querySelector('.nt-tip').classList.toggle('open');
     // Remove plugin: asked about at Save & Apply, like every removal
@@ -1670,7 +1670,24 @@ async function pxGear(x) {
         rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); };
     };
     rmDraw();
+    // The plugin's own settings (its manifest's options): a tick box each,
+    // with its ? (FFmpeg: Use every processor core)
+    const qo = pxPending.filter(a => a.action === 'option' && a.id === x.id);
+    const opts = document.createElement('div');
+    opts.className = 'px-gear-auto';
+    for (const o of x.options || []) {
+        const q = qo.find(a => a.key === o.id);
+        const row = document.createElement('div');
+        row.innerHTML = `<label><input type="checkbox" data-key="${esc(o.id)}"${(q ? q.value : o.value) ? ' checked' : ''}> ${esc(o.label || o.id)}</label>`
+            + (o.info ? '<button type="button" class="nt-i" aria-label="About">?</button><div class="nt-tip"></div>' : '');
+        if (o.info) {
+            row.querySelector('.nt-tip').textContent = o.info;
+            row.querySelector('.nt-i').onclick = () => row.querySelector('.nt-tip').classList.toggle('open');
+        }
+        opts.append(row);
+    }
     if ((x.printers || []).length) box.append(list);
+    if ((x.options || []).length) box.append(opts);
     if (!x.third_party) box.append(auto);
     box.append(rm);
     // Install another version: far left of the buttons (ours only)
@@ -1695,7 +1712,11 @@ async function pxGear(x) {
         renderPlugins(); dirty();
         return;
     }
-    pxPending = pxPending.filter(a => a !== qp && a !== qa && !ql.includes(a));
+    pxPending = pxPending.filter(a => a !== qp && a !== qa && !ql.includes(a) && !qo.includes(a));
+    for (const o of x.options || []) {
+        const v = opts.querySelector(`input[data-key="${o.id}"]`).checked;
+        if (v !== !!o.value) pxPending.push({action: 'option', id: x.id, name: x.name, key: o.id, value: v});
+    }
     for (const [pid, lk] of Object.entries(links)) {
         const url = lk.value();
         if (url !== undefined) pxPending.push({action: 'link', id: x.id, name: x.name, printer: pid, url});
