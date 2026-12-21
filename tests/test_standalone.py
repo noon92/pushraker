@@ -345,6 +345,29 @@ async def run_tests():
                   and d.get("helixscreen") is False, d)
             check("...the home page has onboarding's one routine",
                   "window.Onboard" in text)
+            check("...and debug logging in its About (before any printer)",
+                  'id="hm-debug"' in text and 'id="hm-debug-mb"' in text)
+            from pushraker import debuglog
+            was_dbg, was_mb = debuglog.debug, debuglog.debug_mb
+            try:
+                g = await (await client.get("/api/logging")).json()
+                check("...its state: on or off, the size, the free space",
+                      set(g) >= {"debug", "mb", "free_mb"}, g)
+                p1 = await (await client.post("/api/logging",
+                                              json={"debug": True})).json()
+                check("...turned on at once, for the whole process",
+                      p1["debug"] is True and debuglog.debug is True, p1)
+                p2 = await client.post("/api/logging", json={"mb": 3})
+                check("...a size out of range refused",
+                      p2.status == 400, p2.status)
+                p3 = await (await client.post("/api/logging",
+                                              json={"mb": 40, "debug": False}
+                                              )).json()
+                check("...a size in range set; off again",
+                      p3["mb"] == 40 and p3["debug"] is False, p3)
+            finally:
+                debuglog.set_debug(was_dbg)
+                debuglog.set_mb(was_mb)
             check("...its macros aren't there: asked about",
                   d.get("macros_present") is False, d)
             fake.objects.append("gcode_macro _NTFY_HOOKS")

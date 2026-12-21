@@ -325,6 +325,8 @@ printer too.
 reports, for [adding support for your printer](adding-support.md), and
 the memory in use every 30 seconds. It
 turns on or off as soon as you tick or clear it, without Save & Apply.
+Standalone, it's in Pushraker › About before you add any printer too, so
+the first printer is recorded from the moment it's added.
 The log grows from 10 MB at most to the **Maximum log size** beside it
 (150 MB unless you change it; the free disk space is shown, and the log
 never takes more than half of it). Turn debug logging off when you're done.
