@@ -99,6 +99,37 @@ def test_page(url, p):
               .startswith("Other harnesses ("))
         check("...FFmpeg among the plugins",
               "FFmpeg" in pg.inner_text("body"))
+        # One height throughout: every button, every text box and
+        # drop-down, on every tab, on a desktop and on a phone (Add custom
+        # notification and Import were shorter than every other button).
+        # Not the marks inside a line of text: ? and ✕, a link-sized Edit
+        for width in (1280, 390):
+            pg.set_viewport_size({"width": width, "height": 900})
+            odd = []
+            for tab in tabs + ["editor"]:
+                if tab == "editor":
+                    # (a notification's editor, with its own buttons)
+                    pg.evaluate("document.querySelector(\"button[data-tab="
+                                "'custom']\").click()")
+                    pg.wait_for_timeout(500)
+                    pg.evaluate("document.getElementById('nt-add-custom')"
+                                ".click()")
+                    pg.wait_for_timeout(1500)
+                else:
+                    pg.evaluate("document.querySelector(\"button[data-tab="
+                                f"'{tab}']\").click()")
+                    pg.wait_for_timeout(700)
+                odd += pg.evaluate("""tab => [...document.querySelectorAll(
+                    '.btn:not(.nt-mini), .st-btn, input.nt-input, select.nt-input')]
+                    .filter(e => e.offsetParent !== null && !['checkbox',
+                        'radio', 'file', 'hidden'].includes(e.type))
+                    .map(e => [tab, e.id || e.textContent.trim().slice(0, 24),
+                        Math.round(e.getBoundingClientRect().height)])
+                    .filter(x => x[2] !== 36)""", tab)
+            check(f"every button, text box and drop-down is 36 px high, on "
+                  f"every tab and in the editor ({width} px wide)", not odd,
+                  odd[:12])
+        pg.set_viewport_size({"width": 1280, "height": 900})
     finally:
         b.close()
 
