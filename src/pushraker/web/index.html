@@ -832,6 +832,17 @@
     .hi-recv td:last-child { white-space: pre-line; }   /* a message's own lines */
     .hi-log { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); background: #222; border-radius: 6px; padding: 8px 10px; margin-top: 8px; line-height: 1.5; white-space: pre-wrap; }
     @media (max-width: 700px) { .hi-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
+    /* One height throughout: every button, and every text box and
+       drop-down (tests/test_settings_page.py measures them on each tab).
+       Not the small marks inside a line of text: the ? of a tip, the ✕ of
+       a row, a link-sized Edit (.nt-mini). Last in the sheet and
+       !important, so a rule further up for one place can't make that
+       place's buttons shorter again (Add custom notification and Import
+       were 25 px, the Plugins page's Add and Upload 26, drop-downs inside
+       a notification's row 23 and 28) */
+    .btn:not(.nt-mini), .st-btn { min-height: 36px !important; height: auto !important; box-sizing: border-box; }
+    input.nt-input:not([type=checkbox]):not([type=radio]):not([type=file]), select.nt-input { height: 36px !important; box-sizing: border-box !important; }
+    .btn:not(.nt-mini) { white-space: nowrap; }   /* (two lines would be a taller button) */
 </style>
 </head>
 <body>
