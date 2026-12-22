@@ -36,7 +36,8 @@ RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied || max"
   `low`, `default`, `high` and `max`.
 - `\n` in the text starts a new line.
 - The command can't contain a `;` anywhere, because Klipper treats
-  everything after a `;` as a comment.
+  everything after a `;` as a comment. A `*` cuts the message off the
+  same way (to Klipper, what follows it is the line's checksum).
 - In a macro, Klipper's own values can be used, such as
   `{printer.print_stats.filename}`.
 - [Pushraker's values](pushraker-values.md) can be named too, and
@@ -108,8 +109,9 @@ address.
   and `event.message`.
 - One incoming webhook can send at most 6 notifications a minute. More
   are refused with the HTTP status 429.
-- Pushraker answers `{"queued": true}` when the notification was
-  accepted.
+- Pushraker answers `{"result": {"queued": true, "notification":
+  "…"}}` when the notification was accepted (`notification` is the
+  row it went to).
 - An incoming webhook works while Klipper is shut down or busy. G-code
   doesn't.
 - Standalone, a notification from an incoming webhook is sent even when

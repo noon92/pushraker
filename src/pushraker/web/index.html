@@ -828,6 +828,7 @@
     .hi-sec td { padding: 6px; border-bottom: 1px solid #353535; vertical-align: top; overflow-wrap: anywhere; }
     .hi-ok { color: var(--success); } .hi-er { color: var(--error); }
     .hi-recv td:first-child { color: var(--muted); width: 1%; white-space: nowrap; }
+    .hi-recv td:last-child { white-space: pre-line; }   /* a message's own lines */
     .hi-log { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); background: #222; border-radius: 6px; padding: 8px 10px; margin-top: 8px; line-height: 1.5; white-space: pre-wrap; }
     @media (max-width: 700px) { .hi-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
 </style>
@@ -2207,6 +2208,8 @@ window.Restore = {
         }
     }
     function wireHooks() {
+        // (what was said about the name before this one)
+        el('nt-hook-name').addEventListener('input', () => { el('nt-hook-msg').textContent = ''; });
         el('nt-hook-addbtn').onclick = async () => {
             const name = el('nt-hook-name').value.trim();
             if (!name) { el('nt-hook-msg').textContent = 'Name the webhook first, e.g. Obico.'; return; }
@@ -9014,7 +9017,7 @@ window.Restore = {
         el('pr-unsaved').style.display = d ? '' : 'none';
         el('pr-unsaved').textContent = 'Unsaved changes';
         // (the last save's "Saved and applied" goes once there's more to save)
-        if (d && el('pr-status').textContent.startsWith('Saved')) el('pr-status').textContent = '';
+        if (d && /^(Saved|Changes discarded)/.test(el('pr-status').textContent)) el('pr-status').textContent = '';
         markChanged(); renderTopicWarning();
     };
     document.addEventListener('input', markDirty);
@@ -9061,6 +9064,7 @@ window.Restore = {
         render(savedState || state);
         if (pfView && pfView.needed) el('pf-name').value = el('nt-name').value;
         drawHooks(); if (pxLoaded) pxRender(pxLast);
+        el('nt-hook-msg').textContent = '';     // (what was said about a name typed before)
         markDirty();
         el('pr-status').textContent = 'Changes discarded';
     };
