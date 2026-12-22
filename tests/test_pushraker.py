@@ -6569,7 +6569,10 @@ async def test_send_reasons_apart():
           got_a == ["Connection timed out"] and got_b == ["401 Unauthorized"],
           (got_a, got_b))
     gate = threading.Barrier(1)
+    wrapped = a.send
     again = pn.AppriseLog.tag([a])
+    check("tagged again: its send() isn't wrapped a second time",
+          a.send is wrapped)
     a.send()
     check("the next send of the same destination: its own list, wrapped "
           "once", log.take("ntfy", again) == ["Connection timed out"]
@@ -8898,6 +8901,16 @@ async def test_templates_sending():
           and log[-1]["body"] == "Benchy {{job.file|upper}} "
           "{{ 'x' * 99999 }} {% if job.file %}it{% endif %} "
           "{{ job.file.upper() }}", log and log[-1])
+    log.clear()
+    c._on_gcode_response(
+        "notify Names || {{ range }} {{ self }} {{ job }} "
+        "{{ printer.configfile }} {{ job.file.upper }} {{ job.file }}")
+    await asyncio.sleep(0.5)
+    check("...only pushraker's own values by name: not Jinja's names, a "
+          "whole object or a method (left as written)",
+          log and log[-1]["body"] == "{{ range }} {{ self }} {{ job }} "
+          "{{ printer.configfile }} {{ job.file.upper }} Benchy",
+          log and log[-1])
     # {% set camera %} at send: that camera's picture (not the default's)
     asked = []
     real_env, real_url = c.env, c.snapshot_url
@@ -9463,6 +9476,10 @@ async def test_template_limits():
         + " }}",
         "101 ifs inside each other": "{% if 1 %}" * 101 + "x"
         + "{% endif %}" * 101,
+        "big texts kept at every depth of a macro": '{% macro m(n) %}'
+        '{% set x = "😀"*99990 %}' + "".join(
+            '{%% set y%d = x ~ "%d" %%}' % (i, i) for i in range(12))
+        + '{% if n %}{{ m(n-1) }}{% endif %}{% endmacro %}{{ m(150) }}',
         "short texts by the million": '{% set l=[] %}'
         '{% for i in range(1000) %}{% set m=[] %}{% set _=l.append(m) %}'
         '{% for j in range(1000) %}{% set _=m.append("😀"*199) %}'
@@ -9529,6 +9546,16 @@ async def test_template_limits():
         '{% for h in job.history %}{% set ns.l = ns.l + [h] %}{% endfor %}'
         '{% endfor %}{{ ns.l|length }}': "1000",
         '{% set l=[1] %}{% set _=l.extend(l|select) %}{{ l|length }}': "2",
+        # A long text given to a filter isn't a name (only a.b.c is)
+        '{% set long = "x" * 250 %}{{ ["a","x"]|select("in", long)|list }} '
+        '{{ ["a","b"]|join(long)|length }} '
+        '{{ job.history|selectattr("filename", "equalto", long)|list|length }}':
+        "x 252 0",
+        '{{ [[1,2],[3]]|sum(start=[]) }} '
+        '{{ [{"w":[1]},{"w":[2,3]}]|map(attribute="w")|sum(start=[])|length }}':
+        "1, 2, 3 3",
+        '{% set m = "word " * 1000 %}{% for i in range(200) %}'
+        '{{ m.split(" ")[i]|length }}{% endfor %}': "4" * 200,
         '{% set l=[] %}{% set _=l.append(l) %}hi': "hi",
         '{{ [1,2,3]|sum }} {{ [1.5,2]|sum(start=1) }} '
         '{{ "a,b".split(",")|length }} {{ {"a":1}.copy().a }} '
@@ -10682,7 +10709,7 @@ async def run_component_tests():
               test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_bmcu_errors, test_file_pauses, test_hook_mid_print, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_fault_texts_per_printer, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_bmcu_errors, test_file_pauses, test_hook_mid_print, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_fault_texts_per_printer, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_send_reasons_apart, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
               test_driver_hot, test_dryer, test_printer_on, test_bed_cooled, test_pushraker_values, test_incoming_webhooks,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,

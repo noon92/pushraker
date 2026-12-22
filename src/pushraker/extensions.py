@@ -319,14 +319,23 @@ class Registry:
     def configure(self, install_dir: str) -> None:
         if install_dir != self.install_dir:
             self.install_dir = install_dir
-        # (before anything reads what's installed)
-        for base in (install_dir, self._third_dir()):
-            try:
-                for name in os.listdir(base or ""):
-                    if name.endswith(".old"):
-                        self._put_back(os.path.join(base or "", name[:-4]))
-            except OSError:
-                pass
+        # (before anything reads what's installed; not while an install
+        # is between its two renames)
+        with self._lock:
+            for base in (install_dir, self._third_dir()):
+                try:
+                    for name in os.listdir(base or ""):
+                        if not name.endswith(".old"):
+                            continue
+                        dest = os.path.join(base or "", name[:-4])
+                        if os.path.exists(dest):
+                            # A leftover beside the one in place: gone (a
+                            # plugin removed later came back from it)
+                            shutil.rmtree(dest + ".old", ignore_errors=True)
+                        else:
+                            self._put_back(dest)
+                except OSError:
+                    pass
         self._adopt()
         lib = self.pylib()
         if lib and lib not in sys.path:
@@ -1412,6 +1421,8 @@ class Registry:
             return
         if self.custom(ext_id):
             # Someone else's version: gone, Pushraker's own back
+            shutil.rmtree((self._third_dir(ext_id) or "") + ".old",
+                          ignore_errors=True)
             shutil.rmtree(self._third_dir(ext_id) or "")
             self.forget(ext_id)
             return
@@ -1419,8 +1430,10 @@ class Registry:
             self._set_declined(ext_id, True)
         self._forget_versions(ext_id)
         for d in (self._official_dir(ext_id), self._third_dir(ext_id)):
-            if d and ext_id and ID_RE.match(ext_id) and os.path.isdir(d):
-                shutil.rmtree(d)
+            if d and ext_id and ID_RE.match(ext_id):
+                shutil.rmtree(d + ".old", ignore_errors=True)
+                if os.path.isdir(d):
+                    shutil.rmtree(d)
         self.forget(ext_id)
 
     # -- loading --

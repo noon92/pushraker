@@ -124,6 +124,15 @@ class View:
                  branch: Callable[[List[str]], bool],
                  items: Callable[[List[str]], Optional[list]],
                  path: List[str], name: str) -> None:
+        if items is not None and not getattr(items, "counted", False):
+            # (a list of pushraker's values read whole, extruders[0] or a
+            # loop over it, is a read like any other: MAX_LOOKS)
+            inner = items
+
+            def items(*a: Any, **k: Any) -> Any:
+                _looked()
+                return inner(*a, **k)
+            items.counted = True    # type: ignore[attr-defined]
         self._look, self._branch, self._items = look, branch, items
         self._path, self._name = path, name
 
@@ -740,9 +749,15 @@ class _Sandbox(SandboxedEnvironment):
                 _sized_deep(raw(p))
                 p = str(p)
             out.append(p)
-        if sum(len(p) for p in out) > MAX_SIZE:
+        n = sum(len(p) for p in out)
+        if n > MAX_SIZE:
             raise _limit(f"a text or list is limited to {MAX_SIZE} "
                          "characters or items")
+        if n > MAX_OUTPUT:
+            # Longer than any message: a new text each time (kept by a
+            # macro at every depth, they were 770 MB). A message built
+            # line by line stays under this and isn't counted
+            _charge(n)
         return "".join(out)
 
     buffer = _Buffer
@@ -793,8 +808,12 @@ class _Sandbox(SandboxedEnvironment):
                     a.bit_length() + b.bit_length() > MAX_BITS:
                 raise _limit("a number is limited to about 1200 digits")
             # (a list of lists times a number: what's inside counts)
-            return _sized_deep(_sized(super().call_binop(
+            out = _sized_deep(_sized(super().call_binop(
                 context, operator, left, right)))
+            if isinstance(out, (str, list, tuple)) and \
+                    len(out) >= BUILD_FREE:
+                _charge(len(out))   # (a new text or list each time)
+            return out
         if operator == "%" and isinstance(a, str):
             _format_ok(a, values=b)
             # (a list of lists written into the text: counted first)
@@ -846,8 +865,10 @@ class _Sandbox(SandboxedEnvironment):
         if isinstance(out, (list, tuple, dict)) and (
                 isinstance(owner, str) or name in NEW_METHODS):
             # (a list made: copy, fromkeys; split, of new texts too)
+            # (of a long text, its pieces are new texts too: split
+            # kept at every depth of a macro was hundreds of MB)
             _charge(len(out) + (len(owner) if isinstance(owner, str)
-                                else 0))
+                                and len(owner) > MAX_OUTPUT else 0))
         if isinstance(out, str) and len(out) >= BUILD_FREE:
             _built(out)         # big texts made one after another
         return _sized(out)
@@ -926,8 +947,13 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
             for v in rest + [raw(v) for v in kwargs.values()]:
                 _arg(v)
         value = raw(args[skip - 1]) if len(args) >= skip else None
-        for v in rest + list(kwargs.values()):
-            if name in PATH_FILTERS and isinstance(v, str) and len(v) > 200:
+        if name in PATH_FILTERS:
+            # (the value's name only: a.b.c. Not a text the filter is
+            # given to look for or join with, which is as long as it is)
+            names = [kwargs.get("attribute")]
+            if name in ("selectattr", "rejectattr", "groupby", "attr"):
+                names.append(rest[0] if rest else None)
+            if any(isinstance(v, str) and len(v) > 200 for v in names):
                 raise _limit("a name given to a filter is up to 200 "
                              "characters")
         if isinstance(value, _LAZY) and name not in LAZY_FILTERS:
@@ -943,9 +969,24 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
             except Exception:
                 value = None
         elif name == "sum":
-            start = rest[1] if len(rest) > 1 else kwargs.get("start", 0)
-            if not isinstance(start, (int, float)):
-                raise _limit("sum adds numbers")
+            # Numbers; or lists put end to end (sum(start=[])), which
+            # is one long list: within MAX_SIZE, counted before it's made
+            start = raw(rest[1] if len(rest) > 1 else kwargs.get("start", 0))
+            if isinstance(start, (list, tuple)):
+                attr = kwargs.get("attribute") or (rest[0] if rest else None)
+                try:
+                    parts = [raw(ENV.getitem(v, attr)) if attr else raw(v)
+                             for v in (value or [])]
+                except Exception:
+                    parts = []
+                n = len(start) + sum(len(v) for v in parts
+                                     if isinstance(v, (list, tuple)))
+                if n > MAX_SIZE:
+                    raise _limit(f"a text or list is limited to {MAX_SIZE} "
+                                 "characters or items")
+                _charge(n)
+            elif not isinstance(start, (int, float)):
+                raise _limit("sum adds numbers or lists")
         elif name == "round":
             places = rest[0] if rest else kwargs.get("precision", 0)
             if isinstance(places, (int, float)) and abs(places) > 20:
