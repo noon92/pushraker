@@ -76,7 +76,7 @@ steps below.
    each printer's Tailscale name as its **Remote access IP or
    hostname**, so that the buttons on your notifications open the
    printers from anywhere. See
-   [Buttons/links](buttons-links.md#away-from-home).
+   [Buttons/links](buttons-links.md#away-from-the-printers-network).
 
 Repeat steps 2 and 3 whenever you tick or untick a printer, or a
 printer's address on your network changes. When you untick a printer,

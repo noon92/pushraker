@@ -741,26 +741,54 @@
        shift the page sideways (0.4.7) */
     html { scrollbar-gutter: stable; }
     .bt-set { margin-top: 6px; }
-    /* The buttons' settings: one under another, a line between button 3
-       and Fault (the sample notification above stays a row) */
-    #bt-set { grid-template-columns: 1fr; max-width: 560px; }
-    /* Dashed between the buttons; solid before Fault */
-    #bt-set .bt-vr { height: 0; background: none; border-top: 1px solid #666; align-self: auto; margin: 4px 0; }
-    #bt-set .bt-col:not(.bt-f) + .bt-col { border-top: 1px dashed #555; padding-top: 10px; }
-    /* The rest of the address: set in under the address it continues */
-    .bt-ctl .bt-pre + .nt-input { margin-left: 18px; width: calc(100% - 18px); }
-    #bt-set .bt-col { padding-bottom: 6px; }
-    #bt-set .bt-col { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: start; gap: 8px; }
-    #bt-set .bt-col > .bt-lab { justify-content: flex-start; margin-top: 0; height: auto; padding-top: 9px; }
+    /* The buttons' drop-downs: a row under the sample notification's
+       buttons, each under its own (the sample's padding and border), a
+       line between button 3 and Fault */
+    @media (min-width: 601px) {
+        #bt-set { margin-top: 2px; padding: 0 15px; box-sizing: border-box; }
+    }
     .bt-warn { color: #e57373; font-size: 13px; margin-top: 8px; }
     .bt-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .bt-col > .bt-lab { font-size: 12px; color: #888; margin-top: 8px; height: 18px; display: flex; align-items: center; justify-content: center; gap: 4px; }
     .bt-col.bt-f > .bt-lab { color: #e57373; }
     .bt-ctl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .bt-ctl .nt-input { width: 100%; min-width: 0; }
-    .bt-pre, .bt-fixed { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-    .bt-fixed.bt-warn { color: var(--error); margin: 0; }
-    a.bt-fixed { color: var(--accent); }
+    /* Button/link URLs: each kind of button's name (drawn as the sample
+       notification's buttons are), its address, and Reset (a custom
+       button: Delete) */
+    .bu-head { margin-top: 26px; }
+    .bu-list { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px; }
+    .bu-row { display: grid; grid-template-columns: 132px minmax(0, 1fr) 36px; gap: 8px; align-items: center; }
+    .bu-name { border: 1px solid #5a5a5a; border-radius: 6px; background: #1b1b1b; padding: 0 6px; font-size: 12px; white-space: nowrap; overflow: hidden; height: 36px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 0; }
+    .bu-box { display: flex; align-items: center; height: 36px; box-sizing: border-box; background: var(--item); border: 1px solid #555; border-radius: 6px; overflow: hidden; min-width: 0; }
+    .bu-box:has(input.nt-live-bad) { outline: 2px solid var(--error); }
+    .bu-box input.nt-live-bad { outline: none; }
+    .bu-box .bu-fix { padding: 0 0 0 10px; color: var(--muted); font: 13px monospace; white-space: nowrap; user-select: none; }
+    .bu-box input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: 13px monospace; padding: 0 10px 0 0; height: 100%; outline: none; }
+    .bu-box input.bu-all { padding-left: 10px; }
+    /* No camera: just "The printer has no camera", the address before it
+       back as soon as something is typed */
+    .bu-fix.bu-opt:has(+ input:placeholder-shown) { display: none; }
+    .bu-box:has(.bu-opt + input:placeholder-shown) input { padding-left: 10px; }
+    .bu-box input:disabled { color: var(--muted); }
+    /* Back to the drop-down from a Custom URL: the drop-down itself,
+       unseen, over its arrow */
+    .bu-box .bu-chev { position: relative; flex: none; border-left: 1px solid #555; width: 34px; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+    .bu-box .bu-chev select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .bu-row select.nt-input { width: 100%; min-width: 0; }
+    .bu-note { grid-column: 2 / -1; font-size: 12px; color: var(--warning, #e0a030); margin-top: -4px; }
+    .bu-note.bu-err { color: var(--error); }
+    .bu-row > .nt-live-msg { grid-column: 2 / -1; margin: -4px 0 0; }
+    .bu-row .bu-reset { padding: 0; width: 36px; display: inline-flex; align-items: center; justify-content: center; }
+    .bu-row .bu-reset svg { width: 17px; height: 17px; display: block; }
+    .bu-row .bu-reset:disabled { opacity: .35; }
+    .bu-x { width: 36px; height: 36px; border: 0; background: none; color: #e57373; font-size: 17px; font-weight: 700; cursor: pointer; padding: 0; justify-self: start; }
+    /* A custom button's name: typed on the button, a dotted line under it */
+    .bu-cname input { border: 0; border-bottom: 1px dotted #aaa; background: none; color: var(--text); font: inherit; text-align: center; padding: 0 0 1px; outline: none; min-width: 0; max-width: 100%; }
+    .bu-cname input::placeholder { color: #888; }
+    .bu-cname:has(input.nt-live-bad) { outline: 2px solid var(--error); }
+    .bu-sep { border-top: 1px dashed #666; margin: 4px 0; }
+    .bu-change { cursor: pointer; color: var(--accent); }
     @media (max-width: 600px) {
         .bt-img { height: 120px; }
         #bt-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -770,6 +798,23 @@
         .bt-set .bt-vr { height: 1px; align-self: auto; margin: 4px 0; }
         .bt-col { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: start; gap: 8px; }
         .bt-col > .bt-lab { justify-content: flex-start; margin-top: 0; height: auto; padding-top: 9px; }
+        /* Dashed between the buttons; solid before Fault */
+        #bt-set .bt-vr { height: 0; background: none; border-top: 1px solid #666; }
+        #bt-set .bt-col:not(.bt-f) + .bt-col { border-top: 1px dashed #555; padding-top: 10px; }
+        #bt-set .bt-col { padding-bottom: 6px; }
+        /* The sample's three buttons: room for "Camera bridge" */
+        #bt-chips .bt-chip { padding-left: 2px; padding-right: 2px; }
+        /* Button/link URLs: a button's name, address and Reset on one line */
+        .bu-row { grid-template-columns: 92px minmax(0, 1fr) 32px; gap: 5px; }
+        .bu-name { font-size: 11px; padding: 0 3px; }
+        .bu-row select.nt-input { font-size: 12px; padding-left: 7px; }
+        .bu-row .bu-reset, .bu-x { width: 32px; }
+        .bu-box .bu-fix, .bu-box input { font-size: 12px; }
+        .bu-box .bu-fix { padding-left: 7px; }
+        .bu-box input { padding-right: 6px; }
+        .bu-box input.bu-all { padding-left: 7px; }
+        .bu-note, .bu-row > .nt-live-msg { grid-column: 1 / -1; }
+        .bu-head .bu-change { display: block; margin: 4px 0 0; }
     }
     /* Notification history: a grid of what was sent, newest first */
     .hi-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; font-size: 14px; }
@@ -988,6 +1033,9 @@
         </div>
         <div class="bt-warn" id="bt-warn" style="display:none">Pushover supports only one button.</div>
         <div class="bt-grid bt-set" id="bt-set"></div>
+        <div class="nt-section bu-head">Button/link URLs <button type="button" class="nt-i pr-info" data-info="The address each button opens." aria-label="About">?</button><a class="nt-guide bu-change" id="bu-change" role="button" tabindex="0">Change printer remote access IP/hostname</a></div>
+        <div class="bu-list" id="bu-list"></div>
+        <button type="button" class="btn btn-secondary" id="bu-add">Add custom button</button>
     </div>
     <div class="tb-panel" data-panel="dest" role="tabpanel">
         <div class="nt-section"><span id="ds-heading">Destinations</span><a class="nt-guide" id="ds-guide-link" href="https://github.com/noon92/pushraker/blob/main/docs/destinations.md" target="_blank" rel="noopener">Guide</a></div>
@@ -1749,34 +1797,17 @@ window.Onboard = {
     }
 };
 // A plugin's Settings, under each printer it's added to: its web page
-// there (button 3's Automatic). "Web UI: <link> (default) · Edit"; Edit
-// makes it a box (Back to default). link: {default, typed} from the
-// server; was: a change waiting for Save & Apply (undefined: none).
-// value(): the link wanted ("" the default), or undefined: unchanged.
-window.PluginLink = function (link, was) {
+// there, "BMCU UI: <link> · Change". Change (go) opens that printer's
+// Buttons/links, where the address is set (Button/link URLs). link:
+// {name, default, typed} from the server.
+window.PluginLink = function (link, go) {
     const E = Onboard.esc;
     const row = document.createElement('div');
     row.className = 'px-link';
-    let typed = was !== undefined ? was : (link.typed || ''), editing = false, input = null;
-    const draw = () => {
-        if (editing) {
-            row.innerHTML = `<label>Web UI link<input type="text" spellcheck="false" autocomplete="off"></label>`
-                + `<span>Default: ${E(link.default || 'none found')}. <a role="button" tabindex="0">Back to default</a></span>`;
-            input = row.querySelector('input');
-            input.value = typed || link.default || '';
-            input.oninput = () => { typed = input.value.trim() === (link.default || '') ? '' : input.value.trim(); };
-            row.querySelector('a').onclick = () => { typed = ''; input.value = link.default || ''; };
-            input.focus();
-            return;
-        }
-        row.innerHTML = `Web UI: ${E(typed || link.default || 'none found')} (${typed ? 'yours' : 'default'}) · <a role="button" tabindex="0">Edit</a>`
-            + (typed ? ' · <a role="button" tabindex="0">Default</a>' : '');
-        const a = row.querySelectorAll('a');
-        a[0].onclick = () => { editing = true; draw(); };
-        if (a[1]) a[1].onclick = () => { typed = ''; draw(); };
-    };
-    draw();
-    return { el: row, value: () => typed === (link.typed || '') ? undefined : typed };
+    row.innerHTML = `${E(link.name || 'Web UI')}: ${E(link.typed || link.default || 'none found')}` + (go ? ' · <a role="button" tabindex="0">Change</a>' : '');
+    const a = row.querySelector('a');
+    if (a) { a.onclick = go; a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; }
+    return { el: row, value: () => undefined };
 };
 // "Restore this backup?" (one copy: the host puts it into standalone's
 // home page too, for a Restore before any printer is added). rd: the
@@ -3301,8 +3332,11 @@ window.Restore = {
         list.className = 'px-gear-list';
         // Its web page on this printer (Web UI), when it has one
         const ql = queued.find(q => q.kind === 'plugin' && q.id === x.id && q.action === 'link');
+        // (changed in Buttons/links: Change goes there, what was chosen
+        // in this box kept)
+        let toLink = false;
         const lk = !screen && pxLast && pxLast.links && pxLast.links[x.id]
-            ? PluginLink(pxLast.links[x.id], ql ? ql.url : undefined) : null;
+            ? PluginLink(pxLast.links[x.id], () => { toLink = true; document.getElementById('pr-danger-yes').click(); }) : null;
         const draw = () => {
             list.textContent = '';
             const row = document.createElement('div');
@@ -3410,6 +3444,7 @@ window.Restore = {
         const url = lk ? lk.value() : undefined;
         if (url !== undefined) queue({ kind: 'plugin', action: 'link', id: x.id, name: x.name, url });
         pxRender(pxLast);
+        if (toLink) goToSetting('buttons', '#bu-row-mmu');
     }
     // Someone else's version in place of ours: back to Pushraker's release
     // (at Save & Apply)
@@ -5218,7 +5253,12 @@ window.Restore = {
     // aside and saved
     // Buttons/links: three slots and the fault button (settings.py
     // BUTTON_KINDS); the sample notification above shows what they make
-    let bt = { slots: [{ kind: 'auto' }, { kind: 'auto' }, { kind: 'auto' }], fault: { kind: 'auto' } }, btMeta = {};
+    let bt = { slots: [{ kind: 'auto' }, { kind: 'auto' }, { kind: 'auto' }], fault: { kind: 'auto' }, urls: {}, custom: [] }, btMeta = {};
+    // Button/link URLs as shown: each kind of button's address (the Web
+    // UI's and the Live Camera's port and path, the Live Camera as the
+    // camera bridge or a Custom URL, the MMU's panel, Spoolman)
+    let bu = { ui: '', camMode: 'bridge', camPath: '', camUrl: '', mmu: '', spoolman: '' };
+    const CUSTOM_MAX = 4;
     // A button's kind as it acts: Automatic is what it stands for in its
     // place (settings.button_kind)
     const BT_AUTO = { 0: 'ui', 1: 'camera', fault: 'error' };
@@ -5233,30 +5273,38 @@ window.Restore = {
         const app = (btMeta.app_urls || []).find(a => a.url === url);
         return app ? (app.button || 'App') : 'Web UI';
     }
-    function btOptions(cur, slot) {
+    // The Live Camera button as a notification names it: "Camera bridge"
+    // when it opens Pushraker's own page
+    const btCamName = () => btMeta.bridge && bu.camMode === 'bridge' ? 'Camera bridge' : 'Live Camera';
+    const btMmuName = () => btMeta.mmu_ui || 'MMU UI';
+    const btHasSpoolman = () => !!(btMeta.spoolman || bt.urls.spoolman);
+    const btCustom = id => bt.custom.find(c => c.id === id);
+    function btOptions(b, slot) {
+        const cur = b.kind === 'custom' ? 'custom:' + b.id : b.kind;
         const app = (btMeta.app_urls || []).find(a => a.default);
-        const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', btMeta.klipper === false ? 'Live Camera (bridge)' : 'Live Camera']];
+        const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', 'Live Camera']];
         if (btMeta.error_page || cur === 'error') o.push(['error', 'MFG error page']);
-        if (btMeta.spoolman || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
-        if (btMeta.mmu_ui || cur === 'mmu') o.push(['mmu', btMeta.mmu_ui ? `MMU (${btMeta.mmu_ui})` : 'MMU']);
+        if (btHasSpoolman() || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
+        if (btMeta.mmu_ui || cur === 'mmu') o.push(['mmu', btMmuName()]);
+        // The user's own buttons (Button/link URLs), once named
+        bt.custom.forEach(c => { if (c.name || cur === 'custom:' + c.id) o.push(['custom:' + c.id, c.name || 'Custom button']); });
         // (just "Automatic": what it picks depends on the notification)
         o.push(['auto', 'Automatic']);
-        o.push(['custom', 'Custom URL']);
-        return o.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
+        return o.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     }
-    // Automatic: this printer's MMU's panel, else Spoolman, else nothing
     // Automatic, by the button's place: the first the Web UI (or the
     // maker's app), the second the Live Camera, the third this printer's
     // MMU's panel, else Spoolman; the fault button the MFG error page
     function btAutoName(slot) {
         if (slot === 0) return btUiName();
-        if (slot === 1) return 'Live Camera';
+        if (slot === 1) return btCamName();
         if (slot === 'fault') return btMeta.error_page ? 'Error page' : '';
-        return btMeta.mmu_ui || (btMeta.spoolman ? 'Spoolman' : '');
+        return btMeta.mmu_ui || (btHasSpoolman() ? 'Spoolman' : '');
     }
     function btTitle(b, slot) {
         if (b.kind === 'auto') return btAutoName(slot);
-        return { none: '', ui: btUiName(), camera: 'Live Camera', error: 'Error page', spoolman: 'Spoolman', mmu: btMeta.mmu_ui || 'MMU' }[b.kind] ?? (b.name || 'Custom');
+        if (b.kind === 'custom') return (btCustom(b.id) || {}).name || 'Custom button';
+        return { none: '', ui: btUiName(), camera: btCamName(), error: 'Error page', spoolman: 'Spoolman', mmu: btMmuName() }[b.kind] || '';
     }
     function btChips() {
         const chip = (b, cls, slot) => `<div class="bt-chip${b.kind === 'none' ? ' bt-none' : ''}${cls || ''}">${esc(btTitle(b, slot)) || '&nbsp;'}</div>`;
@@ -5272,6 +5320,8 @@ window.Restore = {
         const m = /^https?:\/\/(\[[^\]]*\]|[^\/:?#]*)(.*)$/.exec(url || '');
         return m ? m[2] : '';
     }
+    // An address up to and with its host ("http://u1:4408/x" → "http://u1")
+    const uptoHost = url => { const m = /^(https?:\/\/(?:\[[^\]]*\]|[^\/:?#]*))/.exec(url || ''); return m ? m[1] : ''; };
     function remoteRoot() {
         const h = (el('nt-remote-host') && el('nt-remote-host').value.trim()) || '';
         const https = typeof uiLink === 'function' && /^https:/.test(uiLink());
@@ -5280,28 +5330,11 @@ window.Restore = {
     function remoteChanged() {
         const h = el('nt-remote-host').value.trim();
         el('nt-remote-warn').style.display = h && isLanOnly('http://' + (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h)) ? '' : 'none';
-        document.querySelectorAll('.bt-pre').forEach(x => { x.textContent = remoteRoot() + '…'; });
+        // (Button/link URLs' addresses start with it)
+        if (el('bu-list').innerHTML) buRender();
     }
     function btControls(b, id, fault, slot) {
-        const custom = b.kind === 'custom';
-        // Web UI and Live Camera: the remote access IP or hostname, then
-        // the button's own port and path. Fixed where they aren't the
-        // printer's own pages (the maker's app, Pushraker's live view)
-        const eff = btEff(b, slot);
-        const appUi = eff === 'ui' && (btMeta.app_urls || []).some(a => a.default);
-        const bridgeCam = eff === 'camera' && btMeta.klipper === false;
-        let addr = '';
-        if (appUi) addr = '<div class="bt-fixed">Opens the app</div>';
-        else if (bridgeCam) addr = `<a class="bt-fixed" href="https://github.com/noon92/pushraker/blob/main/docs/printers/bambu-lab.md#camera-bridge" target="_blank" rel="noopener">Pushraker camera bridge</a>${btMeta.bridge && !btMeta.bridge_url ? '<div class="bt-fixed bt-warn">Needs Pushraker\'s address (Pushraker › General)</div>' : ''}`;
-        else if (eff === 'ui' || eff === 'camera') addr = `<div class="bt-pre">${esc(remoteRoot())}…</div><input class="nt-input" id="${id}-path" placeholder="${eff === 'camera' ? 'The printer has no camera' : '/'}" aria-label="Rest of the address" value="${esc(b.path || '')}" spellcheck="false" autocomplete="off">`;
-        // Spoolman at a local address: said, as under Remote access IP or hostname
-        else if ((eff === 'spoolman' || (b.kind === 'auto' && slot === 2 && !btMeta.mmu_ui && btMeta.spoolman)) && btMeta.spoolman_link && isLanOnly(btMeta.spoolman_link)) addr = '<div class="nt-public">This is a local address: the button works only on the printer\'s network.</div>';
-        return `<div class="bt-ctl">
-            <select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b.kind, slot)}</select>
-            ${addr}
-            ${custom ? `<input class="nt-input" id="${id}-name" maxlength="24" placeholder="Button text" aria-label="Button text" value="${esc(b.name || '')}" spellcheck="false">
-            <input class="nt-input" id="${id}-url" placeholder="http://192.168.1.20:7912/" aria-label="Address" value="${esc(b.url || '')}" spellcheck="false" autocomplete="off">` : ''}
-        </div>`;
+        return `<div class="bt-ctl"><select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b, slot)}</select></div>`;
     }
     function btRender() {
         el('bt-set').innerHTML = bt.slots.map((b, i) => `<div class="bt-col"><div class="bt-lab">Button ${i + 1}</div>${btControls(b, 'bt-s' + i, false, i)}</div>`).join('')
@@ -5310,52 +5343,217 @@ window.Restore = {
         btChips();
     }
     function btRead() {
-        bt.slots.forEach((b, i) => {
-            const k = el(`bt-s${i}-kind`);
+        const one = (b, k) => {
             if (!k) return;
-            b.kind = k.value;
-            if (el(`bt-s${i}-name`)) { b.name = el(`bt-s${i}-name`).value.trim(); b.url = el(`bt-s${i}-url`).value.trim(); }
-            if (el(`bt-s${i}-path`)) b.path = el(`bt-s${i}-path`).value.trim();
-        });
-        const fk = el('bt-f-kind');
-        if (fk) {
-            bt.fault.kind = fk.value;
-            if (el('bt-f-name')) { bt.fault.name = el('bt-f-name').value.trim(); bt.fault.url = el('bt-f-url').value.trim(); }
-            if (el('bt-f-path')) bt.fault.path = el('bt-f-path').value.trim();
+            delete b.id; delete b.name; delete b.url; delete b.path;
+            if (k.value.startsWith('custom:')) { b.kind = 'custom'; b.id = k.value.slice(7); } else b.kind = k.value;
+        };
+        bt.slots.forEach((b, i) => one(b, el(`bt-s${i}-kind`)));
+        one(bt.fault, el('bt-f-kind'));
+    }
+    // ---- Button/link URLs ----
+    // Each kind's default: the Web UI's and the Live Camera's port and
+    // path on this printer, the MMU's panel and Spoolman as found
+    const buUiDef = () => afterHost(ownAddress()) || '/';
+    const buCamDef = () => afterHost(btMeta.camera_auto || '');
+    const buMmuDef = () => (btMeta.mmu_link || {}).default || '';
+    const buSpoolDef = () => btMeta.spoolman_default || '';
+    const buSame = (a, b) => (a || '').replace(/\/$/, '') === (b || '').replace(/\/$/, '');
+    const buAppUi = () => (btMeta.app_urls || []).some(a => a.default);
+    // The MMU's panel at this printer's own address (the remote access IP
+    // or hostname, shown fixed), or typed at another
+    const buMmuHere = () => !!buMmuDef() && uptoHost(bu.mmu).toLowerCase() === uptoHost(buMmuDef()).toLowerCase();
+    // The Live Camera's row: the bridge's drop-down, a Custom URL in
+    // place of it, the camera's own port and path, or an address
+    const buCamKind = () => btMeta.bridge ? bu.camMode : btMeta.klipper === false ? 'custom' : 'path';
+    const RESET_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.64 18.36A9 9 0 1 0 12 3a9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
+    const LOCAL_NOTE = '<div class="bu-note">Local address: may not work away from printer\'s network.</div>';
+    // Whether each row is at its default (Reset greyed)
+    function buAtDefault(kind) {
+        if (kind === 'ui') return buAppUi() || bu.ui === buUiDef();
+        if (kind === 'camera') return buCamKind() === 'bridge' || (buCamKind() === 'path' && bu.camPath === buCamDef()) || (buCamKind() === 'custom' && !btMeta.bridge && !bu.camUrl);
+        if (kind === 'mmu') return buSame(bu.mmu, buMmuDef());
+        return buSame(bu.spoolman, buSpoolDef());
+    }
+    function buRender() {
+        const root = remoteRoot();
+        const reset = kind => `<button type="button" class="btn btn-secondary bu-reset" data-reset="${kind}" aria-label="Reset" title="Reset"${buAtDefault(kind) ? ' disabled' : ''}>${RESET_ICON}</button>`;
+        const pre = (id, v, ph, fix, opt) => `<div class="bu-box"><span class="bu-fix${opt ? ' bu-opt' : ''}">${esc(fix || root)}</span><input id="${id}" value="${esc(v)}" placeholder="${esc(ph || '')}" aria-label="Rest of the address" spellcheck="false" autocomplete="off"></div>`;
+        const all = (id, v, ph, extra) => `<div class="bu-box"><input class="bu-all" id="${id}" value="${esc(v)}" placeholder="${esc(ph || '')}" aria-label="Address" spellcheck="false" autocomplete="off">${extra || ''}</div>`;
+        const row = (kind, name, body, note) => `<div class="bu-row" id="bu-row-${kind}"><div class="bu-name">${esc(name)}</div>${body}${reset(kind)}${note || ''}</div>`;
+        const camPick = sel => `<option value="bridge"${sel === 'bridge' ? ' selected' : ''}>Pushraker camera bridge</option><option value="custom"${sel === 'custom' ? ' selected' : ''}>Custom URL</option>`;
+        const rows = [];
+        rows.push(row('ui', btUiName(), buAppUi()
+            ? '<div class="bu-box"><input class="bu-all" value="Opens the app" aria-label="Address" disabled></div>'
+            : pre('bu-ui', bu.ui, '/')));
+        const ck = buCamKind();
+        rows.push(row('camera', 'Live Camera',
+            ck === 'bridge' ? `<select class="nt-input" id="bu-cam-mode" aria-label="Live Camera">${camPick('bridge')}</select>`
+            : ck === 'custom' ? all('bu-cam-url', bu.camUrl, root + '/example', btMeta.bridge ? `<span class="bu-chev">▾<select id="bu-cam-back" aria-label="Live Camera">${camPick('custom')}</select></span>` : '')
+            : pre('bu-cam', bu.camPath, 'The printer has no camera', '', true),
+            ck === 'bridge' && !btMeta.bridge_url ? '<div class="bu-note bu-err">Needs Pushraker\'s address (Pushraker › General)</div>'
+            : ck === 'custom' && isLanOnly(bu.camUrl) ? LOCAL_NOTE : ''));
+        if (btMeta.mmu_link) {
+            rows.push(row('mmu', btMmuName(), buMmuHere()
+                ? pre('bu-mmu', afterHost(bu.mmu), afterHost(buMmuDef()), (/^https:/.test(bu.mmu) ? 'https://' : 'http://') + root.replace(/^https?:\/\//, ''))
+                : all('bu-mmu-url', bu.mmu, buMmuDef() || root + ':8291/')));
         }
+        if (btHasSpoolman()) {
+            rows.push(row('spoolman', 'Spoolman', all('bu-spoolman', bu.spoolman, buSpoolDef() || root + ':7912/'), isLanOnly(bu.spoolman) ? LOCAL_NOTE : ''));
+        }
+        // The user's own buttons, under a dashed line
+        if (bt.custom.length) rows.push('<div class="bu-sep"></div>');
+        bt.custom.forEach(c => rows.push(`<div class="bu-row" id="bu-row-${esc(c.id)}"><div class="bu-name bu-cname"><input id="bu-${esc(c.id)}-name" maxlength="24" placeholder="Button name" aria-label="Button name" value="${esc(c.name || '')}" spellcheck="false" autocomplete="off"></div>${all(`bu-${c.id}-url`, c.url || '', root + '/example')}<button type="button" class="bu-x" data-del="${esc(c.id)}" aria-label="Delete" title="Delete">✕</button></div>`));
+        el('bu-list').innerHTML = rows.join('');
+        el('bu-list').querySelectorAll('.bu-cname input').forEach(buFit);
+        el('bu-add').disabled = bt.custom.length >= CUSTOM_MAX;
+        el('bu-change').style.display = btMeta.klipper === false ? 'none' : '';
+    }
+    // A custom button's name is as wide as its text (the dotted line under it)
+    function buFit(inp) {
+        const cs = getComputedStyle(inp);
+        const cv = buFit.cv || (buFit.cv = document.createElement('canvas').getContext('2d'));
+        cv.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        inp.style.width = Math.ceil(cv.measureText(inp.value || inp.placeholder).width) + 4 + 'px';
+    }
+    function buRead() {
+        const v = id => el(id) ? el(id).value.trim() : null;
+        if (v('bu-ui') !== null) bu.ui = v('bu-ui');
+        if (v('bu-cam') !== null) bu.camPath = v('bu-cam');
+        if (v('bu-cam-url') !== null) bu.camUrl = v('bu-cam-url');
+        if (v('bu-mmu') !== null) bu.mmu = uptoHost(buMmuDef()) + v('bu-mmu');
+        if (v('bu-mmu-url') !== null) bu.mmu = v('bu-mmu-url');
+        if (v('bu-spoolman') !== null) bu.spoolman = v('bu-spoolman');
+        bt.custom.forEach(c => {
+            if (v(`bu-${c.id}-name`) !== null) { c.name = v(`bu-${c.id}-name`); c.url = v(`bu-${c.id}-url`); }
+        });
+    }
+    // After typing: what depends on the addresses and names, without
+    // redrawing the row being typed in
+    function buTouched() {
+        buRead();
+        el('bu-list').querySelectorAll('.bu-reset').forEach(b => { b.disabled = buAtDefault(b.dataset.reset); });
+        const note = (rowId, on) => {
+            const r = el(rowId);
+            if (!r) return;
+            const n = r.querySelector('.bu-note:not(.bu-err)');
+            if (on && !n) r.insertAdjacentHTML('beforeend', LOCAL_NOTE); else if (!on && n) n.remove();
+        };
+        note('bu-row-spoolman', isLanOnly(bu.spoolman));
+        if (buCamKind() === 'custom') note('bu-row-camera', isLanOnly(bu.camUrl));
+        btRead(); btRender();
+    }
+    // The addresses as they open: set here from what was saved
+    function buInit(data) {
+        const u = bt.urls || {};
+        bu.ui = u.ui || afterHost(uiLink()) || buUiDef();
+        if (/^:\d+$/.test(bu.ui)) bu.ui += '/';
+        const cam = u.camera || '';
+        const whole = cam.includes('://');
+        bu.camMode = whole ? 'custom' : 'bridge';
+        bu.camUrl = whole ? cam : '';
+        bu.camPath = whole ? buCamDef() : (cam || buCamDef());
+        if (/^:\d+$/.test(bu.camPath)) bu.camPath += '/';
+        const pid = (btMeta.mmu_link || {}).plugin;
+        bu.mmu = (pid && (data.plugin_links || {})[pid]) || buMmuDef();
+        bu.spoolman = u.spoolman || buSpoolDef();
     }
     function btLoad(b, meta) {
         btMeta = meta || {};
         if (b && Array.isArray(b.slots) && b.slots.length === 3) bt = JSON.parse(JSON.stringify(b));
         if (!bt.fault) bt.fault = { kind: 'none' };
-        // A port alone (":4408"): its slash after it
-        bt.slots.concat([bt.fault]).forEach(x => { if (x.path && /^:\d+$/.test(x.path)) x.path += '/'; });
+        bt.urls = bt.urls || {};
+        bt.custom = Array.isArray(bt.custom) ? bt.custom : [];
         btRender();
     }
     function btHasCamera() { btRead(); return btAll().some(([b, slot]) => btEff(b, slot) === 'camera'); }
     function btCollect() {
-        btRead();
-        const one = (b, slot) => {
-            // A Custom URL left empty is no button
-            if (b.kind === 'custom' && !b.name && !b.url) return { kind: 'none' };
-            const o = { kind: b.kind };
-            if (b.kind === 'custom') { o.name = b.name || ''; o.url = b.url || ''; }
-            if (['ui', 'camera'].includes(btEff(b, slot)) && b.path) o.path = b.path;
-            return o;
-        };
-        return { slots: bt.slots.map((b, i) => one(b, i)), fault: one(bt.fault, 'fault') };
+        btRead(); buRead();
+        // A custom button left empty is no button
+        const custom = bt.custom.filter(c => c.name || c.url).map(c => ({ id: c.id, name: c.name || '', url: c.url || '' }));
+        const one = b => b.kind === 'custom' ? (custom.some(c => c.id === b.id) ? { kind: 'custom', id: b.id } : { kind: 'none' }) : { kind: b.kind };
+        const urls = {};
+        if (buAppUi()) { if (bt.urls.ui) urls.ui = bt.urls.ui; } else if (bu.ui) urls.ui = bu.ui;
+        const ck = buCamKind();
+        // (the camera's own address, or the bridge: nothing kept)
+        if (ck === 'custom' && bu.camUrl) urls.camera = bu.camUrl;
+        else if (ck === 'path' && bu.camPath && bu.camPath !== buCamDef()) urls.camera = bu.camPath;
+        if (bu.spoolman && !buSame(bu.spoolman, buSpoolDef())) urls.spoolman = bu.spoolman;
+        const out = { slots: bt.slots.map(one), fault: one(bt.fault) };
+        if (Object.keys(urls).length) out.urls = urls;
+        if (custom.length) out.custom = custom;
+        return out;
     }
-    el('bt-set').addEventListener('change', e => {
-        if (e.target.id && e.target.id.endsWith('-kind')) { btRead(); btRender(); } else { btRead(); btChips(); }
-    });
-    el('bt-set').addEventListener('input', e => {
-        btRead(); btChips();
-        // The other half of a Custom URL button may now be needed or not
+    // The Live Camera link as saved: a Custom URL, the bridge (a Bambu
+    // Lab printer: while a button is the Live Camera), or the printer's own
+    function btLiveCamera() {
+        buRead();
+        if (buCamKind() === 'custom') return bu.camUrl || '';
+        if (btMeta.klipper === false) return btMeta.bridge && btHasCamera() ? 'bridge' : '';
+        return btMeta.bridge ? '' : liveLink();
+    }
+    // The MMU's panel as typed in place of its default ("" its default),
+    // with the other plugins' links as they are
+    function btPluginLinks() {
+        const pid = (btMeta.mmu_link || {}).plugin;
+        if (!pid) return null;
+        buRead();
+        const links = Object.assign({}, (state && state.plugin_links) || {});
+        let typed = bu.mmu;
+        if (buMmuHere()) typed = (/^https:/.test(bu.mmu) ? 'https://' : 'http://') + remoteRoot().replace(/^https?:\/\//, '') + afterHost(bu.mmu);
+        if (!typed || buSame(bu.mmu, buMmuDef())) delete links[pid]; else links[pid] = typed;
+        return links;
+    }
+    el('bt-set').addEventListener('change', () => { btRead(); btRender(); });
+    el('bu-list').addEventListener('input', e => {
+        if (e.target.closest('.bu-cname')) buFit(e.target);
+        buTouched();
+        // The other half of a custom button may now be needed or not
         const base = (e.target.id || '').replace(/-(name|url)$/, '');
         if (base !== e.target.id) [el(base + '-name'), el(base + '-url')].forEach(i => i && i !== e.target && liveCheck(i));
     });
+    el('bu-list').addEventListener('change', e => {
+        if (e.target.id !== 'bu-cam-mode' && e.target.id !== 'bu-cam-back') return;
+        buRead();
+        bu.camMode = e.target.value;
+        buRender(); btRead(); btRender(); markDirty();
+        if (bu.camMode === 'custom' && el('bu-cam-url')) el('bu-cam-url').focus();
+    });
+    el('bu-list').addEventListener('click', e => {
+        const r = e.target.closest('[data-reset]'), d = e.target.closest('[data-del]');
+        if (!r && !d) return;
+        buRead();
+        if (r) {
+            const k = r.dataset.reset;
+            if (k === 'ui') bu.ui = buUiDef();
+            else if (k === 'camera') { if (btMeta.bridge) bu.camMode = 'bridge'; else if (buCamKind() === 'path') bu.camPath = buCamDef(); else bu.camUrl = ''; }
+            else if (k === 'mmu') bu.mmu = buMmuDef();
+            else bu.spoolman = buSpoolDef();
+        } else {
+            // Deleted at once (Save & Apply saves it): a place that showed
+            // it shows nothing
+            btRead();
+            bt.custom = bt.custom.filter(c => c.id !== d.dataset.del);
+            btAll().forEach(([b]) => { if (b.kind === 'custom' && b.id === d.dataset.del) { b.kind = 'none'; delete b.id; } });
+        }
+        buRender(); btRender(); markDirty();
+    });
+    el('bu-add').onclick = () => {
+        buRead();
+        if (bt.custom.length >= CUSTOM_MAX) return;
+        let n = 1;
+        while (bt.custom.some(c => c.id === 'c' + n)) n++;
+        bt.custom.push({ id: 'c' + n, name: '', url: '' });
+        buRender();
+        el(`bu-c${n}-name`).focus();
+    };
+    // The printer's General tab, its remote access IP or hostname and Fill
+    // in glowing
+    const buChange = e => { e.preventDefault(); goToSetting('general', '#nt-remote-host'); pulse(el('rh-fill')); };
+    el('bu-change').onclick = buChange;
+    el('bu-change').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') buChange(e); };
     // The UI link's name (Web UI, or the maker's app) follows the General tab
-    document.addEventListener('change', e => { if (!e.target.closest('#bt-set') && el('bt-chips').innerHTML) btChips(); });
+    document.addEventListener('change', e => { if (!e.target.closest('#bt-set') && !e.target.closest('#bu-list') && el('bt-chips').innerHTML) btChips(); });
     document.addEventListener('click', () => setTimeout(() => { if (el('bt-chips').innerHTML) btChips(); }, 0));
     function setUiLink(url) {
         const f = el('nt-printer-url');
@@ -6344,15 +6542,11 @@ window.Restore = {
         const ownIp = (data.meta && data.meta.own_ip) || '';
         const opened = hostOf(/^https?:/.test(uiLink()) ? uiLink() : '') || hostOf(ownAddress());
         el('nt-remote-host').value = data.remote_host || (ownIp && !/^\d+\.\d+\.\d+\.\d+$/.test(opened) ? ownIp : opened);
-        // A new printer's Web UI button: its web page's port and path
-        btAll().forEach(([b, slot]) => {
-            const eff = btEff(b, slot);
-            if (eff === 'ui' && !b.path) b.path = afterHost(uiLink()) || afterHost(ownAddress()) || '/';
-            // The Live Camera button: the printer's camera's own address
-            if (eff === 'camera' && !b.path && data.meta && data.meta.camera_auto) b.path = afterHost(data.meta.camera_auto);
-            if (b.path && /^:\d+$/.test(b.path)) b.path += '/';
-        });
+        // Button/link URLs: each button's address as saved, else this
+        // printer's own (its web page's and its camera's port and path)
+        buInit(data);
         btRender();
+        buRender();
         remoteChanged();
         el('nt-server').oninput = updatePublicWarning;
         el('nt-topic').oninput = () => {
@@ -6497,9 +6691,11 @@ window.Restore = {
             camera: el('nt-camera').value,
             printer_url: uiLink(),
             // Bambu Lab: the Live Camera button is Pushraker's live view
-            live_camera: state.meta && state.meta.klipper === false ? (state.meta.bridge && btHasCamera() ? 'bridge' : '') : liveLink(),
+            live_camera: btLiveCamera(),
             remote_host: el('nt-remote-host').value.trim(),
             buttons: btCollect(),
+            // (an MMU's panel, typed in Button/link URLs)
+            ...(btPluginLinks() ? { plugin_links: btPluginLinks() } : {}),
             // A row this printer doesn't show has no inputs: its settings
             // stay as they are (e.g. filament change on a printer without
             // the U1's feeders)
@@ -6613,40 +6809,47 @@ window.Restore = {
             const v = input.value.trim();
             if (!v) bad = 'Enter the printer\'s IP or hostname.';
             else if (!remoteHostOk(v)) bad = 'A name or address only, like 192.168.1.20 or u1.home: no http://, slashes or port (a port goes on the button, in Buttons/links).';
-        } else if (/^bt-.*-path$/.test(input.id)) {
+        } else if (['bu-ui', 'bu-cam', 'bu-mmu'].includes(input.id)) {
             const v = input.value.trim();
             const pm = /^:(\d+)/.exec(v);
             if (v && (!/^(:\d{1,5})?(\/[^\s"<>]{0,500})?$/.test(v) || (pm && (+pm[1] < 1 || +pm[1] > 65535)))) bad = 'A port (1 to 65535) and/or path, like :4408/ or /webcam/?action=stream';
-        } else if (/^bt-.*-(name|url)$/.test(input.id)) {
-            // A Custom URL button: both or neither (empty: no button)
+        } else if (['bu-cam-url', 'bu-spoolman', 'bu-mmu-url'].includes(input.id)) {
+            // (empty: its default; a Custom URL in place of the bridge needs one)
+            const v = input.value.trim();
+            if (!v && input.id === 'bu-cam-url' && input.parentElement.querySelector('.bu-chev')) bad = 'Enter the address.';
+            else if (v && !/^https?:\/\/[A-Za-z0-9.\-\[\]:]+(\/\S*)?$/.test(v)) bad = 'Must look like http://192.168.1.20:7912/';
+        } else if (/^bu-c[0-9a-z]+-(name|url)$/.test(input.id)) {
+            // A custom button: both or neither (empty: no button)
             const base = input.id.replace(/-(name|url)$/, '');
             const name = el(base + '-name').value.trim(), url = el(base + '-url').value.trim();
             if (name || url) {
                 if (input.id.endsWith('-name')) {
-                    if (!name) bad = 'Enter the button text.';
-                    else if (!/^[\p{L}\p{N}_ .()\-&'!/+#]{1,24}$/u.test(name)) bad = "Up to 24 letters, digits, spaces and . ( ) - & ' ! / + # (no commas)";
+                    if (!name) bad = 'Enter the button name.';
+                    else if (!/^[\p{L}\p{N}_ .()\-&'!/+#]{1,24}$/u.test(name)) bad = "Button name: up to 24 letters, digits, spaces and . ( ) - & ' ! / + # (no commas)";
                 } else if (!url) bad = 'Enter the address.';
                 else if (!/^https?:\/\/[A-Za-z0-9.\-\[\]:]+(\/\S*)?$/.test(url) && !/^[a-z][a-z0-9.+-]{1,30}:\/\/[A-Za-z0-9._~-]*(\/[A-Za-z0-9._~\/-]*)?$/.test(url)) bad = 'Must look like http://192.168.1.20:7912/';
             }
         }
         input.classList.toggle('nt-live-bad', !!bad);
-        let msg = input.parentElement.querySelector(':scope > .nt-live-msg');
+        // (Button/link URLs: under the row, not inside its address box)
+        const buRow = input.closest('.bu-row');
+        let msg = buRow ? [...buRow.querySelectorAll(':scope > .nt-live-msg')].find(m => m.dataset.of === input.id) : input.parentElement.querySelector(':scope > .nt-live-msg');
         if (bad && !msg) {
             msg = document.createElement('span');
             msg.className = 'nt-live-msg';
-            input.after(msg);
+            if (buRow) { msg.dataset.of = input.id; buRow.append(msg); } else input.after(msg);
         }
         if (msg) { msg.textContent = bad ? '⚠️ ' + bad : ''; msg.style.display = bad ? '' : 'none'; }
         return !bad;
     }
     // (Not the Pushraker panels' own fields: they check their own)
-    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #nt-remote-host, #bt-set input';
+    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #nt-remote-host, #bu-list input';
     document.addEventListener('input', e => {
         if (e.target.matches && e.target.matches(LIVE) && !e.target.closest('.pr-modal')) liveCheck(e.target);
     });
     function liveCheckAll() {
         // (Buttons/links' fields are checked from any tab)
-        return [...document.querySelectorAll(LIVE)].filter(i => !i.closest('.pr-modal') && (i.offsetParent !== null || i.closest('#bt-set')) && !i.disabled)
+        return [...document.querySelectorAll(LIVE)].filter(i => !i.closest('.pr-modal') && (i.offsetParent !== null || i.closest('#bu-list')) && !i.disabled)
             .map(liveCheck).every(Boolean);
     }
 

@@ -57,9 +57,10 @@ Some plugins have a web page of their own on the printer (BMCU-Klipper
 and multiACE do). Notifications' third button opens that page, unless
 you set the button to something else (see
 [Buttons and links](buttons-links.md)). Pushraker finds the page's
-address by itself. To use another address
-(your printer's Tailscale name, for example), press **Settings** next to
-the plugin, then **Edit** next to that printer's Web UI link.
+address by itself. The plugin's **Settings** shows the address for each
+printer. To use another address, press **Change** next to it: the
+printer's **Buttons/links** tab opens, where the address is set under
+[Button/link URLs](buttons-links.md#buttonlink-urls).
 
 ## Updating plugins and harnesses
 

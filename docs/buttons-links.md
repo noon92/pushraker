@@ -4,11 +4,17 @@
 
 A notification can carry buttons that open something when you tap them:
 the printer's web page, its live camera, or an address of your own. This
-page explains how to choose the buttons, on each printer's
-**Buttons/links** tab.
+page explains how to choose the buttons and set the address that each
+button opens, on each printer's **Buttons/links** tab.
 
-<img width="640" alt="The Buttons/links tab: a sample notification with a Benchy and its buttons, each button's drop-down under it" src="screenshots/buttons-links.png" /><br>
+<img width="640" alt="The Buttons/links tab: a sample notification with a Benchy and its buttons, each button's drop-down under it, and under them Button/link URLs with each button's address" src="screenshots/buttons-links.png" /><br>
 <sub>The Buttons/links tab, with a sample notification</sub>
+
+The tab has two sections. **Notification buttons/links** is where you
+choose which button goes in which place. **Button/link URLs** is where
+you set the address that each button opens.
+
+## Choosing the buttons
 
 Every notification has up to three buttons. Fault notifications
 (errors, warnings and shutdowns) can have one more, the **Fault**
@@ -19,34 +25,70 @@ choose them, and each button has a drop-down with these choices:
 | --- | --- |
 | None | The button is left out |
 | Web UI | The printer's web interface (Mainsail or Fluidd, for example). Bambu Lab printers have no web interface, so this choice is **Handy app**, which opens Bambu Lab's phone app, Bambu Handy |
-| Live Camera | The printer's live camera view. On a Bambu Lab printer this choice is **Live Camera (bridge)**, which opens Pushraker's [camera bridge](printers/bambu-lab.md#camera-bridge) |
+| Live Camera | The printer's live camera view. On a printer whose camera a browser can't open by itself (a Bambu Lab printer, for example), the button opens Pushraker's [camera bridge](printers/bambu-lab.md#camera-bridge) and is named **Camera bridge** on the notification |
 | MFG error page | The printer maker's web page about the fault's code, or the maker's list of codes. This choice is offered only for printers whose maker has such pages (the Snapmaker U1 and Bambu Lab printers) |
 | Spoolman | Your Spoolman, the program that keeps track of filament spools. This choice is offered only when Spoolman is set up in the printer's Moonraker |
-| MMU | The web page of the printer's multi-material unit, for units that have one (a BMCU with BMCU-Klipper, or multiACE). This choice is offered only when the unit's [plugin](plugins.md#a-plugin-with-its-own-web-page) is installed and added to the printer |
+| The unit's name, then UI (**BMCU UI**, for example) | The web page of the printer's multi-material unit, for units that have one (a BMCU with BMCU-Klipper, or multiACE). This choice is offered only when the unit's [plugin](plugins.md#a-plugin-with-its-own-web-page) is installed and added to the printer |
+| A custom button's name | A button of your own, added under [Button/link URLs](#custom-buttons) |
 | Automatic | What suits the button's place: for button 1 the Web UI (or the maker's app), for button 2 the Live Camera, for button 3 the multi-material unit's web page, or Spoolman if there is none, or nothing if there is neither. For the Fault button, the MFG error page. Every button is set to Automatic until you change it |
-| Custom URL | Any address you enter, with the button text you choose |
 
 The **Fault** button is shown only on errors, warnings and shutdowns. It
 comes after your other buttons. When all three buttons are in use, it
 takes the place of button 3.
 
-## Where Web UI and Live Camera lead
+## Button/link URLs
 
-The **Web UI** and **Live Camera** buttons open an address made of two
-parts. The first part is `http://` followed by **Remote access IP or
-hostname**, which is set on the printer's **General** tab. The second
-part is the button's own port and path, shown under the button on the
-**Buttons/links** tab (for example, `:4408/` or
-`/webcam/?action=stream`). If you leave the Live Camera's path empty,
-the button opens the live view of the printer's camera.
+**Button/link URLs** lists the buttons this printer can have, with the
+address each one opens. A button opens the same address in whichever
+place you choose it.
 
-On a Bambu Lab printer, neither button can be changed this way: the
-first opens Bambu Handy and the second opens Pushraker's camera bridge.
+- **Web UI.** The address starts with `http://` and **Remote access IP
+  or hostname**, which is shown in grey and can't be typed over. After
+  it comes the web interface's port and path (`:4408/`, for example),
+  which you can change. On a Bambu Lab printer the button opens Bambu
+  Handy, so there is nothing to change.
+- **Live Camera.** The address is made the same way, from **Remote
+  access IP or hostname** and the camera's port and path (for example,
+  `/webcam/?action=stream`). On a printer that uses the camera bridge,
+  the line is a drop-down with two choices: **Pushraker camera bridge**,
+  and **Custom URL**, which lets you enter the whole address of another
+  camera page. The arrow at the right of the address goes back to the
+  camera bridge.
+- **The multi-material unit's web page** (**BMCU UI**, for example).
+  The line is shown when the unit's plugin is added to the printer.
+- **Spoolman.** The line is shown when Spoolman is set up in the
+  printer's Moonraker, and starts with the address Moonraker has for
+  it. You can enter another address, for example one that works away
+  from the printer's network.
 
-## Away from home
+The round arrow at the end of a line is **Reset**: it puts the line
+back to the address Pushraker found. It is grey while the line is
+already at that address.
+
+When an address only works on the printer's own network, the line
+**Local address: may not work away from printer's network.** is shown
+under it.
+
+To change **Remote access IP or hostname**, press **Change printer
+remote access IP/hostname** next to the section's title. It opens the
+printer's **General** tab at that setting.
+
+### Custom buttons
+
+Press **Add custom button** to add a button of your own. Type its name
+on the button at the left and its address in the box beside it. The
+button is then offered in every drop-down of **Notification
+buttons/links**, by its name. A printer can have up to four custom
+buttons.
+
+The red **✕** deletes a custom button. A place that showed the button
+is then set to None.
+
+## Away from the printer's network
 
 A button only works where your phone can reach the address the button
-opens. The printer's address on your home network works only at home.
+opens. The printer's address on its own network works only on that
+network.
 
 To make the buttons work anywhere, set **Remote access IP or hostname**,
 on the printer's **General** tab, to a name that works from anywhere,
@@ -56,8 +98,8 @@ between your own devices; see [Tailscale](tailscale.md). Standalone,
 
 When you change **Remote access IP or hostname** and press **Save &
 Apply**, the buttons keep their ports and paths, the Spoolman button
-follows, and a Custom URL that used the old address is changed to the
-new one.
+follows unless you entered an address for it, and a custom button that
+used the old address is changed to the new one.
 
 ## What each destination shows
 

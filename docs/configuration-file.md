@@ -71,7 +71,8 @@ error: on, max, email, to=push+d2
 # recipients, another Telegram chat or Discord user
 dest_channels: {"push": "u1-printer", "d2": "me@gmail.com"}
 # The buttons on each notification (Buttons/links)
-buttons: {"slots": [{"kind": "ui"}, {"kind": "camera"}, {"kind": "none"}], "fault": {"kind": "error"}}
+# "urls": each button's address (the Web UI's and Live Camera's port and path, Spoolman's whole address); "custom": your own buttons, chosen in a place by their id
+buttons: {"slots": [{"kind": "ui"}, {"kind": "camera"}, {"kind": "custom", "id": "c1"}], "fault": {"kind": "error"}, "urls": {"ui": ":4408/"}, "custom": [{"id": "c1", "name": "Bed camera", "url": "http://100.64.0.10:8081/"}]}
 # Templates and images, where they differ from the defaults (\n for a line break):
 # <notification>_title, _contents, _image (none|render|camera|graphic),
 # _camera (a camera name from the page), _remaining (true|false: filament

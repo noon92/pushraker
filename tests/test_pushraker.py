@@ -3413,8 +3413,9 @@ async def test_file_mode():
     c.env.mmu_ui = []
     r = await c._ep_extensions(WebRequest("GET", {}))
     check("extensions endpoint: each plugin's web page listed (default)",
-          set(r["links"].get("bmcu") or {}) == {"default", "typed"}
+          set(r["links"].get("bmcu") or {}) == {"default", "name", "typed"}
           and r["links"]["bmcu"]["typed"] == ""
+          and r["links"]["bmcu"]["name"] == "BMCU UI"
           and ":8291/" in r["links"]["bmcu"]["default"], r.get("links"))
     r = await c._ep_extensions(WebRequest("POST", {
         "action": "link", "id": "bmcu", "url": "http://10.0.0.40/bmcu"}))
