@@ -22,6 +22,9 @@ Klipper), and with Bambu Lab printers.
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="docs/screenshots/ntfy-error-foreign-object.png" /><br>
 <sub>An error notification in the ntfy app</sub>
 
+<img width="300" alt="A Garmin watch showing a notification from a Snapmaker U1 with the camera picture of the print" src="docs/screenshots/garmin-watch-picture.jpg" /><br>
+<sub>A notification's camera picture, passed on from the phone to a Garmin watch</sub>
+
 **Every notification can be edited.** The title, the text and the picture
 of each notification are templates that you edit on Pushraker's settings
 page, with a live preview. You can also write notifications of your own.
