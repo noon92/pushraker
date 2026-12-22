@@ -13887,10 +13887,13 @@ class PushNotifications:
                 return False
             self._last_sent[rid] = time.time()
         sent = False
+        self._parts_none = False
         try:
             sent = await self._send_parts_now(rid, *args, **kw)
         finally:
-            if limit and not sent:
+            # (given back only when nothing was to be sent; one
+            # destination of two failing still counts as sent)
+            if limit and not sent and self._parts_none:
                 if last is None:
                     self._last_sent.pop(rid, None)
                 else:
@@ -14021,6 +14024,8 @@ class PushNotifications:
                 tickets = [r[2] for r in rows_kept]
                 per_dest = [r[3] for r in rows_kept]
                 if not dests:
+                    # (nothing was to be sent: the limit isn't used up)
+                    self._parts_none = True
                     return False
             report: List[Dict[str, Any]] = []
             first = next((m[0] for m in per_dest if m), None)
