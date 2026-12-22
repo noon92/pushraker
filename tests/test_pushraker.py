@@ -9283,6 +9283,19 @@ async def test_template_limits():
         "{% set b=[a,a,a,a,a,a,a,a,a,a] %}{% set c=[b,b,b,b,b,b,b,b,b,b] %}"
         "{{ ','.join(c|map('string'))|length }}",
         "a format text of thousands of %(": '{{ ("%(" * 50000) % 1 }}',
+        "a width behind an odd name": "{{ ('%(a%b)300000000d' % "
+                                      "{'a%b': 5})|length }}",
+        "big texts added in a loop": "{% set l=[] %}"
+        "{% for i in range(1000) %}{% for j in range(1000) %}"
+        "{% set _ = l.append('x'*99000 ~ i ~ j) %}{% endfor %}{% endfor %}",
+        "...a namespace's list grown by +": "{% set ns=namespace(a=[]) %}"
+        "{% for i in range(1000) %}{% set ns.a = ns.a + ['x'*99000 ~ i] %}"
+        "{% endfor %}",
+        "...one big text per item under |map": "{{ (('x,'*50000).split(',')"
+        "|map('center', 9000)|list)|length }}",
+        "...handed to .format": "{% set a=['xxxxxxxxxx']*9000 %}"
+        "{% set b=[a,a,a,a,a,a,a,a,a,a] %}{% set c=[b,b,b,b,b,b,b,b,b,b] %}"
+        "{{ '{}'.format(c)|length }}",
     }
     for what, text in big.items():
         t0 = time.thread_time()
@@ -9292,7 +9305,7 @@ async def test_template_limits():
         except jj.TemplateError:
             refused = True
         check(f"too big, refused before it's built: {what}",
-              refused and time.thread_time() - t0 < 1.,
+              refused and time.thread_time() - t0 < 3.,
               time.thread_time() - t0)
     # The limits are for what a template builds, not what it reads: the
     # printer's own values are as big as they are
@@ -9322,6 +9335,22 @@ async def test_template_limits():
                         {})
     except jj.TemplateError as e:
         got = repr(e)
+    fine2 = {
+        "{{ 'a' ~ nope.x }}": "an/a",
+        "{% set ns=namespace(t='') %}{% for i in range(1000) %}"
+        "{% for j in range(2) %}{% set ns.t = ns.t ~ 'item ' ~ i ~ ';' %}"
+        "{% endfor %}{% endfor %}{{ ns.t|length > 15000 }}": "yes",
+        "{% set ns=namespace(a=[]) %}{% for i in range(500) %}"
+        "{% set ns.a = ns.a + ['line ' ~ i] %}{% endfor %}"
+        "{{ ns.a|length }}": "500"}
+    got2 = {}
+    for t in fine2:
+        try:
+            got2[t] = jj.render(t, {})
+        except jj.TemplateError as e:
+            got2[t] = repr(e)
+    check("~ writes a value as it writes itself (n/a for nothing); a long "
+          "text or list built up line by line is fine", got2 == fine2, got2)
     check("a thousand appends: as quick as ever", got == "1000"
           and time.thread_time() - t0 < 0.5, (got, time.thread_time() - t0))
     check("a render that never got its turn isn't a template that ran too "

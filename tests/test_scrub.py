@@ -140,6 +140,10 @@ def run_scrub_tests():
     gone("a Discord webhook with its API version",
          "https://discord.com/api/v10/webhooks/123456789012345678/"
          "AbC-dEf_GhIjKlMnOpQrStUvWxYz0123456789", "AbC-dEf_GhIjK")
+    gone("...the other private words too, and their plurals",
+         '{"mqttUsername": "paulaUser77", "userTokens": "zzPluralTok88", '
+         '"accessCode": "12ab34cd"}', "paulaUser77", "zzPluralTok88",
+         "12ab34cd")
     gone("...a camelCase name with no other private word near it",
          '{"userToken": "zzAloneSecret55", "wifiPassword": "hunter2wifi"}',
          "zzAloneSecret55", "hunter2wifi")
