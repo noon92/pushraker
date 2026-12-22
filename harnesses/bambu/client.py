@@ -619,6 +619,9 @@ class BambuClient:
             job = Job(self._job_n, name, now)
             self.jobs = self.jobs[-49:] + [job]
             if name:
+                # (a new job: its file read again. The same name may be
+                # another slice, with another thumbnail and time)
+                self.files.pop(name, None)
                 self._prefetch(name)
         if job is None:
             return

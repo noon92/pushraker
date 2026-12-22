@@ -230,13 +230,19 @@ notification named `bed_cool`:
 RESPOND PREFIX=notify_custom MSG=pushraker.bed_cool
 ```
 
-Text after the name is added to the notification. The text can use
-values, and can set the priority:
+Text after the name is added at the end of the notification. The text
+can name values, which Pushraker fills in:
 
 ```
-RESPOND PREFIX=notify_custom MSG="pushraker.bed_cool Layer {{ job.layer }}{% set priority = 'high' %}"
+RESPOND PREFIX=notify_custom MSG="pushraker.bed_cool Layer {{ job.layer }}"
 ```
 
+- Only a value by its name is filled in: `{{ job.layer }}`,
+  `{{ extruders[0].material }}`. The text is never run as a template.
+  Filters, sums, `{% if %}`, `{% for %}` and `{% set %}` are sent as
+  written. Put those in the custom notification itself, on Pushraker's
+  page. G-code can come from a file someone else made, so it gets no
+  more than this.
 - Inside `MSG="…"`, use single quotes, because the double quotes end
   the message.
 - In a macro, wrap the message in `{% raw %}…{% endraw %}`, so that

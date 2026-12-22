@@ -1126,6 +1126,35 @@ def test_builds():
         check("a build whose checksum doesn't match: refused, nothing "
               "installed", _raises(lambda: reg2.install("ffmpeg"))
               and not reg2.installed("ffmpeg"))
+        # From a folder at hand (an image built offline): its program
+        # from the release's file beside the plugin's own
+        src = os.path.join(tmp, "src")
+        os.makedirs(src)
+        for n, v in files.items():
+            with open(os.path.join(src, n), "wb") as f:
+                f.write(v)
+        reg4 = ex.Registry(os.path.join(tmp, "ext4"), dev=False,
+                           catalog={"ffmpeg": entry})
+        check("from a folder without the program's file: says so, "
+              "nothing installed",
+              _raises(lambda: reg4.install_files("ffmpeg", src))
+              and not reg4.installed("ffmpeg"))
+        with open(os.path.join(src, f"ffmpeg-{key}.gz"), "wb") as f:
+            f.write(gz)
+        reg4.install_files("ffmpeg", src)
+        prog = os.path.join(tmp, "ext4", "ffmpeg", "bin", "ffmpeg")
+        check("...with it: installed, the program unpacked and runnable",
+              reg4.installed("ffmpeg") and os.access(prog, os.X_OK))
+        # An install stopped between its two renames: the old one back
+        home = os.path.join(tmp, "ext4", "ffmpeg")
+        os.replace(home, home + ".old")
+        reg5 = ex.Registry(os.path.join(tmp, "ext4"), dev=False,
+                           catalog={"ffmpeg": entry})
+        reg5.configure(os.path.join(tmp, "ext4"))
+        check("an install a power cut stopped halfway (only <id>.old "
+              "left): put back at the next start",
+              os.path.isdir(home) and not os.path.exists(home + ".old")
+              and reg5.installed("ffmpeg"))
         none = dict(entry, builds={})
         reg3 = ex.Registry(os.path.join(tmp, "ext3"), dev=False,
                            opener=opener, catalog={"ffmpeg": none})

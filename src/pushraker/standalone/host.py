@@ -941,12 +941,41 @@ class Host:
                 await self.ensure_connector(name=cid)
             except Exception:
                 log.exception("[pushraker] the %s connector", cid)
+        later = []
         for conf in self.conf["printers"]:
             try:
                 self._add(conf)
             except Exception:
                 log.exception("[pushraker] printer %s", conf.get("id"))
+                later.append(conf)
+        if later:
+            # (started without internet: its connector couldn't be
+            # downloaded. It stayed off the page until the next restart)
+            self._later_task = asyncio.ensure_future(self._add_later(later))
         self._update_task = asyncio.ensure_future(self._update_loop())
+
+    async def _add_later(self, confs: List[Dict[str, Any]]) -> None:
+        """The printers that couldn't be started: tried again (after 30
+        seconds, then less and less often, every 10 minutes at most)."""
+        wait = 30.
+        while confs:
+            await asyncio.sleep(wait)
+            wait = min(wait * 2, 600.)
+            for conf in list(confs):
+                if conf not in self.conf["printers"] or \
+                        conf.get("id") in self.printers:
+                    confs.remove(conf)      # removed, or added again
+                    continue
+                try:
+                    await self.ensure_connector(
+                        name=str(conf.get("connector") or CONNECTOR))
+                    self._add(conf)
+                    confs.remove(conf)
+                    log.info("[pushraker] printer %s started",
+                             conf.get("name") or conf.get("id"))
+                except Exception as e:
+                    log.info("[pushraker] printer %s: still can't start "
+                             "(%s)", conf.get("name") or conf.get("id"), e)
 
     async def _update_loop(self) -> None:
         """Check for updates automatically: a while after start, then once
@@ -996,6 +1025,8 @@ class Host:
     async def _cleanup(self, _app: web.Application) -> None:
         if self._update_task is not None:
             self._update_task.cancel()
+        if self.__dict__.get("_later_task") is not None:
+            self._later_task.cancel()
         for p in list(self.printers.values()):
             await p.close()
         if self.session is not None:
@@ -1177,6 +1208,13 @@ class Host:
                if m.get("kind") == "harness" and not is_connector(i)]
         return sorted(out, key=lambda h: h["name"].lower())
 
+    def _printer_lock(self, pid: str) -> asyncio.Lock:
+        """One reconnect of a printer at a time."""
+        locks = self.__dict__.setdefault("_printer_locks", {})
+        if pid not in locks:
+            locks[pid] = asyncio.Lock()
+        return locks[pid]  # type: ignore[no-any-return]
+
     async def h_harness(self, request: web.Request) -> web.Response:
         """A printer's harness changed after it was added (its General tab,
         on Save & Apply): "" detects it again; its connector stays. The
@@ -1197,14 +1235,19 @@ class Host:
                 lines: List[str] = []
                 await asyncio.get_event_loop().run_in_executor(
                     lowprio.POOL, reg.install, harness, lines)
-        if harness:
-            p.conf["harness"] = harness
-        else:
-            p.conf.pop("harness", None)
-        self.save()
-        await p.close()
-        self.printers.pop(p.id, None)
-        self._add(p.conf)
+        async with self._printer_lock(p.id):
+            # (two saves at once: the second waits, and reconnects the
+            # printer the first one left, not one already closed. Two
+            # connections to one printer sent everything twice)
+            p = self.printers.get(p.id) or p
+            if harness:
+                p.conf["harness"] = harness
+            else:
+                p.conf.pop("harness", None)
+            self.save()
+            await p.close()
+            self.printers.pop(p.id, None)
+            self._add(p.conf)
         return web.json_response({"harness": harness,
                                   "line": harness_line(harness, conn)})
 
@@ -1225,12 +1268,21 @@ class Host:
             return web.json_response({"error": {"message": r.get("error") or
                                       f"No printer answers at {address}"}},
                                      status=400)
-        if r["url"] != p.conf["url"]:
-            p.conf["url"] = r["url"]
-            self.save()
-            await p.close()
-            self.printers.pop(p.id, None)
-            self._add(p.conf)
+        other = next((o for o in self.printers.values()
+                      if o.id != p.id and o.conf.get("url") == r["url"]),
+                     None)
+        if other is not None:
+            return web.json_response({"error": {"message": (
+                f"{other.conf.get('name') or other.id} is already at "
+                f"{address}")}}, status=400)
+        async with self._printer_lock(p.id):
+            p = self.printers.get(p.id) or p
+            if r["url"] != p.conf["url"]:
+                p.conf["url"] = r["url"]
+                self.save()
+                await p.close()
+                self.printers.pop(p.id, None)
+                self._add(p.conf)
         return web.json_response({"address": scan.host_of(r["url"]),
                                   "url": r["url"]})
 
