@@ -87,7 +87,8 @@ cd "$WORK/build"
     --enable-parser=h264,hevc,mjpeg \
     --enable-decoder=h264,hevc,mjpeg \
     --enable-encoder=mjpeg \
-    --enable-muxer=image2,image2pipe,mjpeg \
+    --enable-muxer=image2,image2pipe,mjpeg,mp4 \
+    --enable-bsf=extract_extradata \
     --enable-filter=scale,format,null,buffer,buffersink \
     --enable-swscale >/dev/null
 make -j"$JOBS" "$EXE" >/dev/null
