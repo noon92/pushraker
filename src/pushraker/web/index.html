@@ -1713,7 +1713,7 @@ window.Onboard = {
             // (not read before it's added: the plugins for what its
             // model always has, its RTSP camera's FFmpeg)
             try {
-                const r = await this.post('/api/probe', { kind: 'bambu', serial: body.serial || '', harness: body.harness || '' });
+                const r = await this.post('/api/probe', { kind: 'bambu', serial: body.serial || '', harness: body.found_harness || body.harness || '' });
                 return { macros: false, plugins: r.plugins || [] };
             } catch (e) { return { macros: false }; }
         }
