@@ -2066,7 +2066,7 @@
    "version": "1.2.1"
   },
   {
-   "commit": "aa2be3008b0a6daf4442d67022a5f5c91ef41879",
+   "commit": "df98a00a61c06f638f2d3757d7258aa561383696",
    "connector": "bambu",
    "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an H2D's data.",
    "experimental": [
@@ -2105,7 +2105,7 @@
    "version": "1.0.2"
   },
   {
-   "commit": "aa2be3008b0a6daf4442d67022a5f5c91ef41879",
+   "commit": "df98a00a61c06f638f2d3757d7258aa561383696",
    "connector": "bambu",
    "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from a P2S's data.",
    "experimental": [
@@ -2138,7 +2138,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "aa2be3008b0a6daf4442d67022a5f5c91ef41879",
+   "commit": "df98a00a61c06f638f2d3757d7258aa561383696",
    "connector": "bambu",
    "description": "Bambu Lab X1, X1 Carbon and X1E, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: not yet tested on one.",
    "experimental": [
@@ -2175,7 +2175,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "aa2be3008b0a6daf4442d67022a5f5c91ef41879",
+   "commit": "df98a00a61c06f638f2d3757d7258aa561383696",
    "connector": "bambu",
    "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an X2D's data.",
    "experimental": [
@@ -2264,7 +2264,7 @@
      "size": 1547944
     }
    },
-   "commit": "aa2be3008b0a6daf4442d67022a5f5c91ef41879",
+   "commit": "df98a00a61c06f638f2d3757d7258aa561383696",
    "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
