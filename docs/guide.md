@@ -561,9 +561,9 @@ from the slicer. Turn on layer information in your slicer's settings.
 
 **The page says "Pushraker paused itself"** (Pushraker installed on a
 printer). Pushraker protects your printer from itself. If Moonraker
-stops within 5 minutes of starting, 3 times in a row, Pushraker stops
+stops within 75 seconds of starting, 3 times in a row, Pushraker stops
 loading, so that the printer starts as it would without Pushraker. A
-power cut within those 5 minutes counts too. While Pushraker is paused,
+power cut within those 75 seconds counts too. While Pushraker is paused,
 no notifications are sent. To start it again, press **Turn Pushraker
 back on** on Pushraker's page. Then please
 [download diagnostics](#diagnostics) and

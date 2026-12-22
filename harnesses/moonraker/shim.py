@@ -757,12 +757,14 @@ class Shim:
 
     async def _on_connect(self) -> None:
         self._connected_at = time.monotonic()
-        # Back after a time unreachable: Connection lost / restored decides
-        if self._lost_at is not None:
-            down, self._lost_at = time.time() - self._lost_at, None
-            await self.emit("pushraker:reconnected", down)
+        # (answered: the printer said something back, if only "no such
+        # method". A connection that opens and drops before any answer
+        # isn't the printer being back: the time unreachable runs on, so a
+        # printer that keeps doing that is still reported lost)
+        answered = False
         try:
             cfg = await self.client.call("server.config")
+            answered = True
             names = ((cfg or {}).get("config") or {}).keys()
             self.update_manager.present = any(
                 n == "update_manager" or n.startswith("update_manager ")
@@ -771,12 +773,21 @@ class Shim:
                       or {}).get("server") or ""
             self.spoolman.spoolman_url = self.absolute(str(server)) \
                 if server else ""
+        except RpcError:
+            answered = True
+            self.spoolman.spoolman_url = ""
         except Exception:
             self.spoolman.spoolman_url = ""
         try:
             info = await self.client.call("printer.info")
+            answered = True
         except RpcError:
             info = {}
+            answered = True
+        # Back after a time unreachable: Connection lost / restored decides
+        if self._lost_at is not None and answered:
+            down, self._lost_at = time.time() - self._lost_at, None
+            await self.emit("pushraker:reconnected", down)
         if info.get("state") == "ready":
             await self._on_ready(reconnect=True)
         else:

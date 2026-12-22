@@ -2108,6 +2108,9 @@ window.Restore = {
         if (!list) queued = [];
         const call = (path, body) => apiAt(at || '', path, 'POST', body);
         let ok = true;
+        // What failed (a print running, no network): still queued for this
+        // printer after the save, so the next Save & Apply tries it again
+        runQueued.failed = [];
         for (const q of todo) {
             try {
                 if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say(`Incoming webhook deleted: ${q.name}`); }
@@ -2154,7 +2157,7 @@ window.Restore = {
                     // Installed: its Settings glows once the console is closed
                     if (q.action === 'install') afterClose.push(() => loadPlugins().then(() => pxGlowWhenShown([`[data-px-set="${CSS.escape(q.id)}"]`])));
                 }
-            } catch (e) { ok = false; say(`!! ${q.name}: ${e.message}`); }
+            } catch (e) { ok = false; runQueued.failed.push(q); say(`!! ${q.name}: ${e.message}`); }
         }
         hooks = null;
         if (hooksWired) hookCall();
@@ -3927,7 +3930,17 @@ window.Restore = {
         return {
             isContents: isContents !== false,
             get: () => view.state.doc.toString(),
-            set: v => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: v } }),
+            // Another notification's text: a new state, so Undo can't bring
+            // back the one edited before it
+            set: v => {
+                const C = window.PushrakerCM;
+                if (view.pushrakerExt && C && C.EditorState) {
+                    view.setState(C.EditorState.create({ doc: v, extensions: view.pushrakerExt }));
+                    editorChanged();
+                } else {
+                    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: v } });
+                }
+            },
             sel: () => [view.state.selection.main.from, view.state.selection.main.to],
             replace: (a, z, text, s0, s1) => {
                 view.dispatch({ changes: { from: a, to: z, insert: text }, selection: { anchor: s0, head: s1 } });
@@ -4340,6 +4353,7 @@ window.Restore = {
         // the window appearing in parts
         el('pr-data').classList.add('open', 'pr-ed-loading');
         document.body.classList.add('pr-locked');
+        previewError = null;    // (the notification edited before this one's)
         try {
             await mountEditor();
             fillEditor();
@@ -4574,11 +4588,7 @@ window.Restore = {
             return;
         }
         const C = window.PushrakerCM;
-        cmView = new C.EditorView({
-            parent: host,
-            state: C.EditorState.create({
-                doc: ta.value,
-                extensions: [
+        const cmExt = [
                     C.lineNumbers(), C.history(), C.drawSelection(), C.EditorView.lineWrapping,
                     C.keymap.of([...C.completionKeymap, ...C.defaultKeymap, ...C.historyKeymap]),
                     C.StreamLanguage.define(C.jinja2), C.oneDark, C.bracketMatching(),
@@ -4589,17 +4599,13 @@ window.Restore = {
                         else if (u.selectionSet) updateJinjaPane();
                         if (u.focusChanged && u.view.hasFocus) { activeField = 'contents'; updateJinjaPane(); }
                     })
-                ]
-            })
-        });
+        ];
+        cmView = new C.EditorView({ parent: host, state: C.EditorState.create({ doc: ta.value, extensions: cmExt }) });
+        cmView.pushrakerExt = cmExt;
         ta.style.display = 'none';
         // When: an expression on its own (no {{ }}), with the same colours
         // and completion
-        whenView = new C.EditorView({
-            parent: el('pr-cm-when'),
-            state: C.EditorState.create({
-                doc: el('pr-when').value,
-                extensions: [
+        const whenExt = [
                     C.lineNumbers(), C.history(), C.drawSelection(), C.EditorView.lineWrapping,
                     C.keymap.of([...C.completionKeymap, ...C.defaultKeymap, ...C.historyKeymap]),
                     C.StreamLanguage.define(C.jinja2), C.oneDark, C.bracketMatching(),
@@ -4610,9 +4616,9 @@ window.Restore = {
                         else if (u.selectionSet) updateJinjaPane();
                         if (u.focusChanged && u.view.hasFocus) { activeField = 'when'; updateJinjaPane(); el('pr-blocks').style.display = 'none'; }
                     })
-                ]
-            })
-        });
+        ];
+        whenView = new C.EditorView({ parent: el('pr-cm-when'), state: C.EditorState.create({ doc: el('pr-when').value, extensions: whenExt }) });
+        whenView.pushrakerExt = whenExt;
         el('pr-when').style.display = 'none';
     }
     function unmountEditor() {
@@ -7134,7 +7140,7 @@ window.Restore = {
                     ok = ok && left;
                 }
                 say(left ? 'Settings saved and applied.' : 'Settings saved and applied, except the above.');
-                if (job.id === me) queued = [];
+                if (job.id === me) queued = left ? [] : (runQueued.failed || []).slice();
             } catch (e) {
                 ok = false;
                 say(`!! ${many ? name + ': ' : ''}${e.message}`);
@@ -8112,7 +8118,11 @@ window.Restore = {
         el('rs-modal').classList.remove('open');
         bkDone('Reset complete', lines, go);
     };
-    el('bk-restore').onclick = () => { if (state) { el('bk-file').value = ''; el('bk-file').click(); } };
+    el('bk-restore').onclick = () => {
+        // (said before a file is picked and its choices made, not after)
+        if (dirtyPrinters().length) { bkSay('⚠️ Save or discard your changes first'); return; }
+        if (state) { el('bk-file').value = ''; el('bk-file').click(); }
+    };
     el('bk-file').onchange = async () => {
         const f = el('bk-file').files[0];
         if (!f) return;
