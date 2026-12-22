@@ -31,7 +31,7 @@ from typing import Any, Dict
 # boots in under 20, so a start that Pushraker breaks dies well inside
 # this; 5 minutes also counted a printer switched off at the wall after
 # a quick job (three of those in a row paused Pushraker)
-STABLE = 75.
+STABLE = 90.
 TRIPS = 3           # starts in a row that didn't get there: the next is paused
 
 
