@@ -9581,6 +9581,11 @@ async def test_camera_pictures():
           and pn.cam_shown("rtsp://a:P@ss@10.0.0.5/live")
           == "rtsp://…@10.0.0.5/live"
           and pn.cam_shown("rtsp://a:pa/s#s@host/live") == "rtsp://…@host/live")
+    got, why = pn.PushNotifications._read_picture(
+        "http://admin:s3cretPW@127.0.0.1:1/snap.jpg")
+    check("an http camera with a login in its address: asked with it (not "
+          "read as a port), the password never in what went wrong",
+          got is None and "s3cretPW" not in why and "port" not in why, why)
     # On a printer short of memory, FFmpeg isn't started
     real_free, real_on = pn.bootguard.free_mb, c._on_printer
     pn.bootguard.free_mb = lambda: pn.bootguard.MIN_FREE_MB + 10

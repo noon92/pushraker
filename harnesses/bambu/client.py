@@ -34,6 +34,7 @@ import asyncio
 import json
 import logging
 import os
+import threading
 import time
 import urllib.parse
 from typing import Any, Awaitable, Callable, Dict, List, Optional
@@ -516,11 +517,18 @@ class BambuClient:
     def _stop_mqtt(self) -> None:
         c, self._mqtt = self._mqtt, None
         if c is not None:
-            try:
-                c.loop_stop()
-                c.disconnect()
-            except Exception:
-                pass
+            # In a thread of its own: loop_stop waits for the client's
+            # thread to end (up to a second, more mid-connect), and on
+            # the event loop that held up every other printer each time
+            # one dropped or was tried again
+            def stop() -> None:
+                try:
+                    c.loop_stop()
+                    c.disconnect()
+                except Exception:
+                    pass
+            threading.Thread(target=stop, daemon=True,
+                             name="pushraker-bambu-stop").start()
 
     async def _lost(self) -> None:
         was = self.connected.is_set()
