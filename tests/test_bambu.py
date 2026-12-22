@@ -825,6 +825,23 @@ def main():
           e["serial"] == "030900TEST00001" and e["model"] ==
           "Bambu Lab A1 mini" and e["hostname"] == "Workshop A1"
           and e["firmware"] == "01.03.30.01" and e["mode"] == "lan", e)
+    x2 = scanmod.announce_entry("192.168.1.51", scanmod.parse_announce(
+        pkt.replace(b"030900TEST00001", b"ZZZ900TEST00002")
+        .replace(b"DevModel.bambu.com: N1", b"DevModel.bambu.com: N6")))
+    check("a model its serial number doesn't name, by the code it "
+          "announces: the X2D (N6), with its harness",
+          x2["model"] == "Bambu Lab X2D" and x2["harness"] == "bambu_x2d"
+          and scanmod.bambu_identify("ZZZ900TEST00002")["model"]
+          == "Bambu Lab printer", x2)
+    check("the X2D by its serial number (20P), with its harness",
+          scanmod.bambu_identify("20P900TEST00003")["model"]
+          == "Bambu Lab X2D"
+          and scanmod.bambu_identify("20P900TEST00003")["harness"]
+          == "bambu_x2d" and bp.model("20P900TEST00003")
+          == ("x2d", "Bambu Lab X2D"))
+    check("...and by the code it gives once connected",
+          bp.model_from_modules([{"name": "ota", "project_name": "N6"}])
+          == ("x2d", "Bambu Lab X2D"))
     check("other SSDP traffic is ignored",
           scanmod.parse_announce(b"NOTIFY * HTTP/1.1\r\nNT: upnp:rootdevice"
                                  b"\r\n\r\n") == {})
