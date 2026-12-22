@@ -27,7 +27,7 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   when memory is short, and stop if Moonraker's memory grows past a
   budget (bootguard.py).
 - **Starting and running are protected** (bootguard.py): if Moonraker
-  goes down within 5 minutes of Pushraker starting, 3 times in a row,
+  goes down within 75 seconds of Pushraker starting, 3 times in a row,
   Pushraker loads paused: the printer starts as if it weren't there, and
   its page offers to turn it back on. A Moonraker that crashes later in a
   run isn't counted: that corrects itself. No SSH. Nothing

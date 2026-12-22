@@ -1217,12 +1217,58 @@ def with_camera_error(body: str, path: Any) -> str:
     return f"{body}\n\n{line}"
 
 
+# A value by its name in text from G-code: {{ job.layer }},
+# {{ extruders[0].material }}, {{ printer["heater_bed"].temperature }}
+RX_GCODE_VALUE = re.compile(
+    r"\{\{\s*([A-Za-z_]\w{0,63}(?:\.[A-Za-z_]\w{0,63}|\[\d{1,4}\]"
+    r"|\[\"[\w .:-]{1,64}\"\]|\['[\w .:-]{1,64}'\]){0,8})\s*\}\}")
+GCODE_VALUES = 20       # in one text
+
+
 class AppriseLog(logging.Handler):
     """Apprise's messages per service (debug ones too), to say why a send
     failed. Moonraker's log gets what it got before: Apprise's own logger
     no longer passes records up, and this passes on those at the level it
     logged at (debug lines can hold URLs with tokens)."""
     installed: Optional["AppriseLog"] = None
+    # The send a thread is in the middle of: its own list of messages
+    local = threading.local()
+
+    @classmethod
+    def tag(cls, ap: Any) -> List[str]:
+        """The messages of this Apprise object's next sends, apart from
+        every other destination's. Two destinations of one kind (two
+        ntfy servers) sending at once used to read each other's: one
+        timed out, read the other's "401", and wasn't tried again.
+        Each service's send() is wrapped once, so whichever thread
+        Apprise runs it in knows whose it is. What Apprise logs outside
+        send() is still filed by kind, as before."""
+        msgs: List[str] = []
+        try:
+            services = list(ap)
+        except Exception:
+            return msgs
+        for srv in services:
+            try:
+                srv._pushraker_msgs = msgs
+                if getattr(srv, "_pushraker_tagged", False):
+                    continue
+                srv.send = cls._tagged(srv, srv.send)
+                srv._pushraker_tagged = True
+            except Exception:
+                pass
+        return msgs
+
+    @classmethod
+    def _tagged(cls, srv: Any, send: Callable[..., Any]
+                ) -> Callable[..., Any]:
+        def run(*args: Any, **kwargs: Any) -> Any:
+            cls.local.msgs = getattr(srv, "_pushraker_msgs", None)
+            try:
+                return send(*args, **kwargs)
+            finally:
+                cls.local.msgs = None
+        return run
 
     def __init__(self, level: int) -> None:
         super().__init__(logging.DEBUG)
@@ -1245,6 +1291,14 @@ class AppriseLog(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         if record.levelno >= self.forward_level:
             logging.getLogger().handle(record)
+        mine = getattr(self.local, "msgs", None)
+        if mine is not None:
+            try:
+                mine.append(record.getMessage()[:500])
+                del mine[:-20]
+            except Exception:
+                pass
+            return
         path = (record.pathname or "").replace("\\", "/")
         # Lowercase: Apprise before 1.7 names its plugins NotifyNtfy.py,
         # NotifyEmail.py...; newer ones ntfy.py, email/...
@@ -1260,8 +1314,15 @@ class AppriseLog(logging.Handler):
                     pass
                 return
 
-    def take(self, channel: str) -> List[str]:
-        return self.messages.pop(channel, [])
+    def take(self, channel: str, mine: Optional[List[str]] = None
+             ) -> List[str]:
+        """The messages since the last take: this send's own (see tag)
+        when it has any, else the kind's."""
+        rest = self.messages.pop(channel, [])
+        if mine:
+            rest = list(mine)
+            del mine[:]
+        return rest
 
 
 PRIORITY_NAMES = ("min", "low", "default", "high", "max")
@@ -3945,12 +4006,13 @@ class PushNotifications:
             path = os.path.join(tmp, name)
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
-            self.apprise_log.take(channel)
+            mine = AppriseLog.tag(ap)
+            self.apprise_log.take(channel, mine)
             ok = await ap.async_notify(title=title, body=body, attach=path)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         if not ok:
-            why = short_cause(self.apprise_log.take(channel))
+            why = short_cause(self.apprise_log.take(channel, mine))
             raise self.server.error(f"Not sent to {what}"
                                     + (f" ({why})" if why else ""), 502)
         return {"name": name, "sent": what}
@@ -4588,7 +4650,8 @@ class PushNotifications:
                     "webhook" if url.startswith("json") else
                     {"pntfy": "ntfy", "ntfys": "ntfy"}.get(
                         url.split(":", 1)[0], url.split(":", 1)[0]))
-                self.apprise_log.take(channel)
+                mine = AppriseLog.tag(ap)
+                self.apprise_log.take(channel, mine)
                 lines.append(f"Sending to {target}...")
                 pictured = bool(path) and not url.startswith("gotify")
                 ok = await ap.async_notify(
@@ -4596,7 +4659,7 @@ class PushNotifications:
                     attach=None if url.startswith("gotify") else path)
                 tries, why = 1, ""
                 if not ok and path:
-                    why = short_cause(self.apprise_log.take(channel))
+                    why = short_cause(self.apprise_log.take(channel, mine))
                     tlog.append([time.time(), "Attempt 1: "
                                  + (why or "failed")])
                     lines.append("Sending failed; retrying without the image")
@@ -4612,7 +4675,8 @@ class PushNotifications:
                     tlog.append([time.time(), f"Attempt {tries}: sent"])
                 else:
                     failed += 1
-                    why = short_cause(self.apprise_log.take(channel)) or why
+                    why = short_cause(
+                        self.apprise_log.take(channel, mine)) or why
                     tlog.append([time.time(), f"Attempt {tries}: "
                                  + (why or "failed")])
                     lines.append(f"!! Not delivered to {target}"
@@ -7512,7 +7576,7 @@ class PushNotifications:
         elif dest.channel == "gotify":
             body = self._gotify_markdown(body.strip() or title)
             body, rest = self._update_changes(
-                body, self._md_escape,
+                rid, body, self._md_escape,
                 lambda t, u: f"[{self._md_escape(t)}]({u})")
             links = " · ".join(f"[{self._md_escape(t)}]({u})"
                                for t, u in self._links(rid, False) + rest)
@@ -7520,7 +7584,7 @@ class PushNotifications:
                 body += "\n\n" + links
         elif dest.channel == "discord" and discord is not None:
             body = discord.escape(body.strip() or title)
-            body, rest = self._update_changes(body, discord.escape,
+            body, rest = self._update_changes(rid, body, discord.escape,
                                               discord.link)
             links = " · ".join(discord.link(t, u)
                                for t, u in self._links(rid, False) + rest)
@@ -7562,11 +7626,15 @@ class PushNotifications:
         with the image inline. The headers are set right before each attempt
         (the channel sends one at a time)."""
         thread = self._thread_for(rid)
+        errors = thread is None and rid == "pushraker_error"
         if thread is None:
-            # Not about a print: the printer's one general thread
-            thread = {"id": "general." + hashlib.sha1(
-                self.name.encode("utf-8", "replace")).hexdigest()[:12],
-                "file": ""}
+            # Not about a print: the printer's one general thread.
+            # Pushraker's errors: a thread of their own, under their
+            # own subject (not every one is a printer's)
+            thread = {"id": ("errors." if errors else "general.")
+                      + hashlib.sha1(self.name.encode(
+                          "utf-8", "replace")).hexdigest()[:12],
+                      "file": ""}
         headers: Dict[str, str] = {}
         # Gmail hides text a thread already showed ("•••"), so a repeated
         # notification (same fault twice) would look empty: the time at the
@@ -7578,6 +7646,8 @@ class PushNotifications:
         if thread is not None:
             subject = f"{self.name}: {shown(thread['file'])}" \
                 if thread["file"] else str(self.name)
+            if errors:
+                subject = "Pushraker error"
             ref = f"<{thread['id']}@push-notifications.u1>"
             headers = {"In-Reply-To": ref, "References": ref}
         text = body.strip() or title
@@ -7642,7 +7712,7 @@ class PushNotifications:
         def a(t: str, u: str) -> str:
             return f'<a href="{html.escape(u)}">{esc(t)}</a>'
         text = esc(body.strip() or title)
-        text, rest = self._update_changes(text, esc, a)
+        text, rest = self._update_changes(rid, text, esc, a)
         links = " · ".join(a(t, u) for t, u in self._links(rid, False)
                            + rest)
         if links:
@@ -7650,7 +7720,7 @@ class PushNotifications:
         return esc(title), text.replace("\n\n", "\n \n")
 
     def _update_changes(
-        self, text: str, esc: Callable[[str], str],
+        self, rid: str, text: str, esc: Callable[[str], str],
         link: Callable[[str, str], str]
     ) -> Tuple[str, List[Tuple[str, str]]]:
         """Software updates, where the text has links: each entry's
@@ -7660,6 +7730,10 @@ class PushNotifications:
         (name, url) of the entries whose line wasn't found (a custom
         template), for the links at the end."""
         rest: List[Tuple[str, str]] = []
+        if rid != "updates":
+            # (another notification sent while Software updates is on
+            # its way: not its links)
+            return text, rest
         for u in self._update_links:
             url = str(u.get("url") or "")
             if not url:
@@ -8031,7 +8105,8 @@ class PushNotifications:
                 # Each attempt waits for the server's answer before the next
                 # is scheduled. The last one is text only, in case the image
                 # is what the server rejects (e.g. no attachments allowed).
-                self.apprise_log.take(dest.channel)
+                mine = AppriseLog.tag(ap)
+                self.apprise_log.take(dest.channel, mine)
                 if attempt < attempts - 1 or path is None:
                     pictured = path is not None
                     ok = await ap.async_notify(
@@ -8053,7 +8128,7 @@ class PushNotifications:
                                else " (without the picture)")])
                 result.update(attempts=attempt + 1)
                 break
-            cause = short_cause(self.apprise_log.take(dest.channel))
+            cause = short_cause(self.apprise_log.take(dest.channel, mine))
             log.append([time.time(), f"Attempt {attempt + 1}: "
                         f"{cause or 'failed'}"])
             result.update(cause=cause, attempts=attempts)
@@ -9150,9 +9225,8 @@ class PushNotifications:
                            extra: str = "",
                            values: Optional[Dict[str, Any]] = None) -> None:
         """Send a custom notification (its condition turned true, or
-        G-code asked for it). `extra`: Jinja the G-code added, rendered on
-        its own and put at the end; what it sets wins over the
-        template's."""
+        G-code asked for it). `extra`: text the G-code added, put at the
+        end (see _gcode_values)."""
         rid = cfgmod.custom_rid(c["name"])
         if rid not in self.rows:
             self._skip(rid, "off")
@@ -9160,15 +9234,14 @@ class PushNotifications:
         self._custom_sent[c["name"]] = time.monotonic()
         self._custom_job[c["name"]] = (self._job_number, self._resumes)
         event = {"name": c["name"], "trigger": trigger, **(values or {})}
-        added, sets = "", {}
+        added: str = ""
+        sets: Dict[str, str] = {}
         if extra:
-            extra = extra.replace("\\n", "\n")
-            try:
-                ctx = await self._template_context([extra], event=event)
-                _t, added, sets = await self._render_pair("", extra, ctx)
-            except jj.TemplateError as e:
-                added = f"⚠️ Template error in the G-code: {e}"
-            sets = self._gcode_sets(sets, f"custom {c['name']}")
+            # Plain text put at the end, the values it names filled in.
+            # The notification's own template (written on the page) is
+            # the only template here
+            added = await self._gcode_values(
+                extra.replace("\\n", "\n"), event)
         await self._send(
             rid, f"🔔 {self.name} {c['name']}", "",
             filename=self._job_filename if self._job_active else "",
@@ -9505,49 +9578,51 @@ class PushNotifications:
             except Exception as e:
                 logging.warning("[pushraker] custom notifications: %s", e)
 
-    def _gcode_sets(self, sets: Dict[str, str], what: str
-                    ) -> Dict[str, str]:
-        """What Jinja from G-code set (which may come from a file someone
-        shared): a topic not on the public ntfy server, where anyone can
-        read any topic, so it can't send the printer's details elsewhere."""
-        sets = dict(sets)
-        st = self.settings or {}
-        if sets.get("topic") and any(
-                d["type"] == "ntfy" and cfgmod.is_public(str(d["server"]))
-                for d in st.get("destinations") or []):
-            logging.warning("[pushraker] ⚠️ %s: topic %r not used: on the "
-                            "public ntfy server G-code can't choose the "
-                            "topic", what, sets.pop("topic"))
-        return sets
+    async def _gcode_values(self, text: str,
+                            event: Optional[Dict[str, Any]] = None) -> str:
+        """Text from G-code (which may come from a file someone shared),
+        with the values it names filled in: {{ job.layer }},
+        {{ printer.extruder.temperature }}, {{ extruders[0].material }}.
+        Only a value by its name. Nothing that works anything out (no
+        filter, sum, call, {% if %}, {% for %} or {% set %}): that stays in
+        the text as written. So G-code can't make a template that takes
+        the printer's memory or time, whatever the template limits miss."""
+        found = [m for m in RX_GCODE_VALUE.finditer(text)][:GCODE_VALUES]
+        if not found:
+            return text
+        asks = ["{{ " + m.group(1) + " }}" for m in found]
+        try:
+            ctx = await self._template_context(asks, event=event)
+        except Exception:
+            return text
+        out, at = [], 0
+        for m, ask in zip(found, asks):
+            out.append(text[at:m.start()])
+            try:
+                out.append(await self._render(ask, ctx))
+            except jj.TemplateError:
+                out.append(m.group(0))
+            at = m.end()
+        out.append(text[at:])
+        return "".join(out)
 
     async def _macro(self, rid: str, title: str, message: str,
                      priority: str, image: Optional[str] = None,
                      picture: Optional[str] = None,
                      source: str = "") -> None:
-        """A notification from G-code. Its title and message may hold Jinja
-        of their own (in a Klipper macro written inside {% raw %} ...
-        {% endraw %}, so Klipper passes it on): rendered here, with the same
-        values as any template. One that fails is sent as written, with
-        why. From an incoming webhook (source): plain text, never run as a
-        template (the notification's own template has them as
-        event.title and event.message)."""
+        """A notification from G-code: plain text, with the values it
+        names filled in ({{ job.layer }}; see _gcode_values). Never run
+        as a template: no {% %}, no filters, nothing set from it. From an
+        incoming webhook (source): plain text as it came (the
+        notification's own template has it as event.title and
+        event.message)."""
         # \n in a G-code message: a line break
         title, message = title.replace("\\n", " "), \
             message.replace("\\n", "\n")
-        texts = [] if source else \
-            [t for t in (title, message) if "{{" in t or "{%" in t]
+        if not source:
+            title = await self._gcode_values(title)
+            message = await self._gcode_values(message)
         sets: Dict[str, str] = {}
-        if texts:
-            try:
-                ctx = await self._template_context(texts)
-                # priority, image, topic, timezone set in it: as in any
-                # template
-                title, message, sets = await self._render_pair(
-                    title, message, ctx)
-            except jj.TemplateError as e:
-                message = self._lines(message,
-                                      f"⚠️ Template error in the G-code (sent as written): {e}")
-        sets = self._gcode_sets(sets, "macro")
         # From the API: its image choice wins; a picture it sent is the
         # camera picture
         if image:

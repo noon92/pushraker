@@ -319,6 +319,14 @@ class Registry:
     def configure(self, install_dir: str) -> None:
         if install_dir != self.install_dir:
             self.install_dir = install_dir
+        # (before anything reads what's installed)
+        for base in (install_dir, self._third_dir()):
+            try:
+                for name in os.listdir(base or ""):
+                    if name.endswith(".old"):
+                        self._put_back(os.path.join(base or "", name[:-4]))
+            except OSError:
+                pass
         self._adopt()
         lib = self.pylib()
         if lib and lib not in sys.path:
@@ -620,10 +628,14 @@ class Registry:
         with self._lock:
             self._install(ext_id, log_lines)
 
-    def _install(self, ext_id: str, log_lines: Optional[List[str]] = None
-                 ) -> None:
+    def _install(self, ext_id: str, log_lines: Optional[List[str]] = None,
+                 entry: Optional[Dict[str, Any]] = None) -> None:
+        """entry: the catalogue entry to install when it isn't the
+        catalogue's yet (an update: the catalogue changes once the files
+        are in place, so the installed version reads as installed while
+        the new one downloads)."""
         lines = log_lines if log_lines is not None else []
-        entry = self.catalog.get(ext_id)
+        entry = entry or self.catalog.get(ext_id)
         if not entry:
             raise RuntimeError(f"No official harness or plugin {ext_id!r}")
         if not self.install_dir:
@@ -729,12 +741,21 @@ class Registry:
                 body = r.read(MAX_BUILD + 1)
         except Exception as e:
             raise RuntimeError(f"Download failed: {e}") from None
+        out = self._unpacked(ext_id, entry, b, body)
+        lines.append(f"{name}: the {build_name(key)} build")
+        return out
+
+    @staticmethod
+    def _unpacked(ext_id: str, entry: Dict[str, Any], b: Dict[str, Any],
+                  body: bytes) -> Tuple[str, bytes]:
+        """A build's release file, checked and unpacked."""
+        import gzip
+        name = str(entry.get("name") or ext_id)
         if len(body) > MAX_BUILD or \
                 hashlib.sha256(body).hexdigest() != b.get("sha256"):
-            raise RuntimeError(f"{name}: the {build_name(key)} build's "
-                               "checksum doesn't match")
+            raise RuntimeError(f"{name}: the {build_name(build_key())} "
+                               "build's checksum doesn't match")
         data = gzip.decompress(body)
-        lines.append(f"{name}: the {build_name(key)} build")
         # (a plain file name: never a path out of the plugin's folder)
         program = os.path.basename(str(b.get("program") or ext_id).replace(
             "\\", "/")) or ext_id
@@ -755,7 +776,26 @@ class Registry:
                 raise RuntimeError(f"{name}: checksum doesn't match "
                                    f"Pushraker {self.version}")
             got[name] = data
+        program = None
+        if entry.get("builds") is not None:
+            # Its program for this computer: the release's file, put in
+            # the same folder (checked like a downloaded one)
+            b = (entry.get("builds") or {}).get(build_key()) or {}
+            try:
+                with open(os.path.join(source_dir, os.path.basename(
+                        str(b.get("file") or "-"))), "rb") as f:
+                    body = f.read(MAX_BUILD + 1)
+            except OSError:
+                raise RuntimeError(
+                    f"{entry.get('name', ext_id)}: its program for "
+                    f"{build_name(build_key())} ({b.get('file') or 'none'}"
+                    f") isn't in {source_dir}") from None
+            program = self._unpacked(ext_id, entry, b, body)
+            got[program[0]] = program[1]
         self._write(self._official_dir(ext_id), got)
+        if program is not None:
+            os.chmod(os.path.join(self._official_dir(ext_id) or "",
+                                  program[0]), 0o755)
         self.forget(ext_id)
 
     def _write(self, dest: Optional[str], files: Dict[str, bytes]) -> None:
@@ -775,14 +815,31 @@ class Registry:
                 with open(path, "wb") as f:
                     f.write(data)
             old = dest + ".old"
+            self._put_back(dest)
             shutil.rmtree(old, ignore_errors=True)
             if os.path.exists(dest):
                 os.replace(dest, old)
-            os.replace(tmp, dest)
+            try:
+                os.replace(tmp, dest)
+            except Exception:
+                self._put_back(dest)
+                raise
             shutil.rmtree(old, ignore_errors=True)
         except Exception:
             shutil.rmtree(tmp, ignore_errors=True)
             raise
+
+    @staticmethod
+    def _put_back(dest: str) -> None:
+        """An install stopped between its two renames (a power cut, a full
+        disk) left the version that was there as <id>.old and nothing in
+        its place: back where it was."""
+        old = dest + ".old"
+        try:
+            if os.path.isdir(old) and not os.path.exists(dest):
+                os.replace(old, dest)
+        except OSError:
+            pass
 
     def ensure(self, objects: Sequence[str], on_printer: bool = True,
                log_lines: Optional[List[str]] = None,
@@ -1129,12 +1186,9 @@ class Registry:
                 f"{new.get('name', ext_id)} {new.get('version')} needs "
                 f"Pushraker {new.get('requires_pushraker')} or newer")
         with self._lock:
-            self.catalog[ext_id] = dict(new, adopted=True)
-            try:
-                self._install(ext_id, log_lines)
-            except Exception:
-                self.catalog[ext_id] = old
-                raise
+            entry = dict(new, adopted=True)
+            self._install(ext_id, log_lines, entry)
+            self.catalog[ext_id] = entry
             st = self._state()
             st.setdefault("adopted", {})[ext_id] = new
             (st.get("held") or {}).pop(ext_id, None)

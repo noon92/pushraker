@@ -1026,9 +1026,9 @@ async def test_send_errors():
     errs = [e for e in log if e["channel"] == "email"]
     check("...reported at once as a pushraker error, not through the "
           "destination that failed",
-          # By email: the printer's general thread (its name the subject,
-          # the notification's title in the email)
-          len(errs) == 1 and errs[0]["title"] == "U1"
+          # By email: "Pushraker error" the subject (never the printer's
+          # name: not every error is a printer's), the title in the email
+          len(errs) == 1 and errs[0]["title"] == "Pushraker error"
           and "Pushraker error" in errs[0]["body"]
           and "401" in errs[0]["body"],
           [(e["channel"], e["title"]) for e in log])
@@ -1567,6 +1567,13 @@ async def test_email_threads():
     await c._send_unchecked("pushraker_update", "⬆️ Pushraker 9 available", "")
     c._job_active = False
     more = [email.message_from_string(m) for m in sent]
+    e1 = c._email_prepare("pushraker_error", "⚠️ Pushraker error", "x")
+    g1 = c._email_prepare("pushraker_update", "⬆️ Pushraker 9", "y")
+    check("a Pushraker error by email: \"Pushraker error\" the subject "
+          "(never the printer's name), in a thread of its own",
+          e1[0] == "Pushraker error" and g1[0] == "U1"
+          and e1[2]["References"] != g1[2]["References"]
+          and "errors." in e1[2]["References"], (e1[0], g1[0], e1[2]))
     if len(more) == 4 and len(msgs) == 3:
         r2 = [m["References"] for m in more]
         check("outside a print: one general thread for the printer, its "
@@ -6254,16 +6261,20 @@ async def test_macro_notify():
                   ("high", "📣 U1 Print ejection failed", "Plate occupied"),
                   ("default", "📣 U1 Only a title", "📣 U1 Only a title")],
           got)
-    # Jinja in a console message: rendered, its sets applied, \\n a line
+    # A console message is plain text, never a template (it may come from
+    # a file someone shared): \\n a line, {% %} sent as written
     log.clear()
     h('notify Lines || one\\ntwo{% set priority = "high" %}')
     h('notify T\\nU || {% if 1 > 2 %}no{% else %}yes{% endif %}')
     await asyncio.sleep(0.4)
     got = [(e["channel"], e["title"], e["body"]) for e in log]
-    check("console Jinja: {% set priority %} applies, \\n breaks the "
-          "message (a space in the title), {% if %} renders",
-          got == [("high", "📣 U1 Lines", "one\ntwo"),
-                  ("default", "📣 U1 T U", "yes")], got)
+    check("a console message is never run as a template: {% set %} and "
+          "{% if %} are sent as written; \\n breaks the message (a space "
+          "in the title)",
+          got == [("default", "📣 U1 Lines",
+                   'one\ntwo{% set priority = "high" %}'),
+                  ("default", "📣 U1 T U",
+                   "{% if 1 > 2 %}no{% else %}yes{% endif %}")], got)
 
 
 async def test_incoming_webhooks():
@@ -6527,24 +6538,62 @@ async def test_two_destinations():
         t.cancel()
 
 
+async def test_send_reasons_apart():
+    """Two destinations of one kind sending at once each read their own
+    failure, not the other's."""
+    print("Send failures: each destination's own reason")
+    import threading
+    log = pn.AppriseLog.install()
+    gate = threading.Barrier(2, timeout=5)
+
+    class Srv:
+        def __init__(self, say):
+            self.say = say
+
+        def send(self, **_kw):
+            gate.wait()
+            logging.getLogger("apprise").warning(self.say)
+            time.sleep(0.05)
+            return False
+
+    a, b = Srv("Connection timed out"), Srv("401 Unauthorized")
+    mine_a, mine_b = pn.AppriseLog.tag([a]), pn.AppriseLog.tag([b])
+    ts = [threading.Thread(target=s.send) for s in (a, b)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    got_a, got_b = log.take("ntfy", mine_a), log.take("ntfy", mine_b)
+    check("two sends at once in two threads: each has its own messages",
+          got_a == ["Connection timed out"] and got_b == ["401 Unauthorized"],
+          (got_a, got_b))
+    gate = threading.Barrier(1)
+    again = pn.AppriseLog.tag([a])
+    a.send()
+    check("the next send of the same destination: its own list, wrapped "
+          "once", log.take("ntfy", again) == ["Connection timed out"]
+          and not mine_a, (again, mine_a))
+    logging.getLogger("apprise").warning("outside any send")
+    check("a message outside any send is nobody's",
+          not again and not mine_b, (again, mine_b))
+
+
 async def test_macro_topic():
-    """A topic set in a G-code message: not on the public ntfy server."""
-    print("G-code messages: topic")
+    """Nothing set from a G-code message (no topic, priority or camera):
+    it's never run as a template."""
+    print("G-code messages: nothing set from them")
     reset_world()
     server, c = make({}, {"macro_default": [("ntfy", FakeService([], "ntfy"),
                                              False)]})
     sent = []
 
     async def capture(*a, **k):
-        sent.append(k.get("sets"))
+        sent.append((a[2], k.get("sets")))
     c._send = capture
-    for srv in ("https://ntfy.sh", "https://ntfy.example.com"):
-        c.settings = dict(c.settings or {}, destinations=[dict(
-            pn.cfgmod.new_destination("ntfy", "push"), server=srv)])
-        await c._macro("macro_default", "T",
-                       "{% set topic = 'elsewhere' %}x", "default")
-    check("public ntfy.sh: dropped; a private server: kept",
-          [x.get("topic") for x in sent] == [None, "elsewhere"], sent)
+    await c._macro("macro_default", "T",
+                   "{% set topic = 'elsewhere' %}x", "default")
+    check("a topic set in G-code: not set, the text sent as written",
+          sent == [("{% set topic = 'elsewhere' %}x", {})], sent)
 
 
 async def test_queue_line():
@@ -8833,15 +8882,21 @@ async def test_templates_sending():
     check("a notification's own camera", opts.get("snapshot_url_paused")
           == "http://n/snap" and opts.get("snapshot_url") == "http://c/snap",
           opts)
-    # G-code: RESPOND PREFIX=notify with Jinja in it (Klipper passed it on)
+    # G-code: RESPOND PREFIX=notify naming values (Klipper passed the
+    # braces on): filled in. Anything worked out: left as written
     log.clear()
     c.rows["macro_default"] = c.rows["paused"]
-    c._on_gcode_response("notify Bed {{ printer.heater_bed.target|round|int }}"
-                         " || {{ job.file }} at {% if job.file %}it{% endif %}")
+    c._on_gcode_response(
+        "notify Bed {{ printer.heater_bed.target }} {{ 9 * 9 }}"
+        " || {{ job.file }} {{job.file|upper}} {{ 'x' * 99999 }}"
+        " {% if job.file %}it{% endif %} {{ job.file.upper() }}")
     await asyncio.sleep(0.5)
-    check("Jinja in a G-code notification is rendered",
-          log and log[-1]["title"] == "📣 U1 Bed 60"
-          and log[-1]["body"] == "Benchy at it", log and log[-1])
+    check("values named in a G-code notification are filled in; a "
+          "filter, a sum, a call or {% if %} is left as written",
+          log and log[-1]["title"] == "📣 U1 Bed 60 {{ 9 * 9 }}"
+          and log[-1]["body"] == "Benchy {{job.file|upper}} "
+          "{{ 'x' * 99999 }} {% if job.file %}it{% endif %} "
+          "{{ job.file.upper() }}", log and log[-1])
     # {% set camera %} at send: that camera's picture (not the default's)
     asked = []
     real_env, real_url = c.env, c.snapshot_url
@@ -8860,15 +8915,8 @@ async def test_templates_sending():
     c._on_gcode_response('notify Look {% set camera = "nozzle" %}'
                          '{% set image = "snapshot" %}')
     await asyncio.sleep(0.5)
-    first = list(asked)
-    asked.clear()
-    c._on_gcode_response('notify Look {% set camera = "case" %}'
-                         '{% set image = "snapshot" %}')
-    await asyncio.sleep(0.5)
-    check("a template's camera at send: its picture; the default camera "
-          "named: taken once, as usual",
-          "http://n/snap" in first and asked.count("http://c/snap") <= 1
-          and "http://n/snap" not in asked, (first, asked))
+    check("a camera chosen in G-code isn't: nothing is set from it",
+          "http://n/snap" not in asked, asked)
     c._fetch_snapshot, c.env, c.snapshot_url = (real_sync, real_env,
                                                  real_url)
     rows = [dict(toolhead="Toolhead 1", status="red", remaining=12.,
@@ -8961,9 +9009,18 @@ async def test_custom_notifications():
     c._on_gcode_response("notify_custom pushraker.bed_cool Layer "
                          "{{ 3 * 4 }}\\nnext{% set priority = 'high' %}")
     await asyncio.sleep(0.3)
-    check("...with Jinja added at the end: rendered, \\n a line break",
-          [e["body"] for e in log] == ["Bed 35°C (asked)\nLayer 12\nnext"],
-          log)
+    check("...with text added at the end: put there as written (never "
+          "run as a template), \\n a line break",
+          [e["body"] for e in log] == [
+              "Bed 35°C (asked)\nLayer {{ 3 * 4 }}\nnext"
+              "{% set priority = 'high' %}"], log)
+    log.clear()
+    c._custom_sent.clear()
+    c._on_gcode_response("notify_custom pushraker.bed_cool Bed at "
+                         "{{ printer.heater_bed.temperature }}")
+    await asyncio.sleep(0.3)
+    check("...a value named in it is filled in",
+          [e["body"] for e in log] == ["Bed 35°C (asked)\nBed at 35"], log)
     sent = []
     real_send = c._send
 
@@ -8975,8 +9032,9 @@ async def test_custom_notifications():
     await c._send_custom(cust[0], "gcode",
                          "{% set topic = 'elsewhere' %}{% set priority = "
                          "'high' %}x")
-    check("...what it sets wins; never a topic on the public ntfy server",
-          sent == [({"priority": "high"}, "x")], sent)
+    check("...and nothing is set from it (no topic, no priority)",
+          sent == [({}, "{% set topic = 'elsewhere' %}{% set priority = "
+                    "'high' %}x")], sent)
     c._send = real_send
     log.clear()
     cust[0]["when"] = "printer.heater_bed.temperature <"

@@ -39,9 +39,12 @@ RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied || max"
   everything after a `;` as a comment.
 - In a macro, Klipper's own values can be used, such as
   `{printer.print_stats.filename}`.
-- [Pushraker's values](pushraker-values.md) can be used too. In a
-  macro, wrap the message in `{% raw %}…{% endraw %}`, so that Klipper
-  leaves the values for Pushraker to fill in:
+- [Pushraker's values](pushraker-values.md) can be named too, and
+  Pushraker fills them in. Only a value by its name: the text is never
+  run as a template, so filters, sums, `{% if %}` and `{% set %}` are
+  sent as written. In a macro, wrap the message in
+  `{% raw %}…{% endraw %}`, so that Klipper leaves the values for
+  Pushraker to fill in:
 
   ```
   RESPOND PREFIX=notify MSG="{% raw %}Ejected {{ job.file }} || Next ETA {{ job.queue.next.eta }}{% endraw %}"
@@ -49,8 +52,8 @@ RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied || max"
 
 - Inside `MSG="…"`, write any text in single quotes, because the double
   quotes end the message.
-- On the public ntfy.sh server, G-code can't choose the topic a
-  notification is sent to.
+- G-code can't choose a notification's topic, camera or picture. Its
+  priority only as the last part of the message, as above.
 
 To stop G-code and macros from sending notifications, clear **Allow from
 G-code and macros** on the printer's **General** tab. Incoming webhooks

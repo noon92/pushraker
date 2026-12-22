@@ -7,9 +7,9 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "bdb13f1c2e5c15ee1467ad428c64ba6396d514b40156aedfab65bf777ba36a16",
-    "client.py": "f40e7116511336f3d4fcf6b56239d44b0177aca4de971f9cc1aaec18d7b7341e",
+    "client.py": "11c4ab8a3cdda170a08b90c9d1addfb7c8e4c9b06e63baee9dd217050058012b",
     "diagnostics.py": "d1e93d5cfe081bf7a2a54538c2f6bee25d03826396bd9364cd9668893bb7aec0",
-    "harness.json": "560b4e1171f86ee9b7f3e991806d358385bb48ebb86cbdf9b98a759c2c7b1f1f",
+    "harness.json": "331c37ea00b6e14ce93b81acaca29ba6e30681674d490b3a799b6ad9070dee43",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "moonraker.py": "26ae906cf279ab575616d6f4cc256c649c4ee79a65f6fe3a727ace72b87d5ad8",
     "printer.py": "44f96fbb604c97c08571baa833f6ab96f0677a8a2e0f7cde1ba23d65eab73e47",
@@ -19,14 +19,14 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 199324,
+   "size": 199505,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.6.2"
+   "version": "1.6.3"
   },
   {
    "connector": "bambu",
@@ -358,17 +358,17 @@
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "486d4f4565e7ec23dba41e0aabb9e727684bceacb461c056684df81e5c3660c7",
     "diagnostics.py": "a93e16df3c118a7d34111996aa2ff03c8ddbbd70f7930e71fd8872ddffcd3f07",
-    "harness.json": "e3d3e232af2c06abc6fa5e9009b8ecf00e5cae7777842f81dfc2510c7dce50d8",
+    "harness.json": "739cf543e6459c80f8facaa386a7cfdd9675fd7e264d68c1f6f0c58bbd69268c",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
-    "shim.py": "03f4f0b96b37c2e5c5132d3b5a66f705f19996bb719b01cc58aa0976f41e6aca",
+    "shim.py": "8b432f2c4ce5425492d9895d4f784595fe9bc495d7e3510136eba98d5c7e13be",
     "tornado_http.py": "4dd9042872813b20ec0d9d5222f178e9065aabebc503c584b85c6f71c46d54c1"
    },
    "id": "moonraker",
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 119196,
-   "version": "1.6.13"
+   "size": 119696,
+   "version": "1.6.14"
   },
   {
    "connector": "moonraker",
