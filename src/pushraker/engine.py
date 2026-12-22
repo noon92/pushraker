@@ -96,6 +96,23 @@ def raw(value: Any) -> Any:
     return value
 
 
+# How many of pushraker's values one render may read. Each is worked out
+# on Moonraker's own thread when a notification renders, and that work
+# isn't the template's processor time: a loop reading one value a
+# million times kept Moonraker busy long after the template's 3 seconds
+MAX_LOOKS = 20000
+
+
+def _looked() -> None:
+    if getattr(_RUN, "deadline", None) is None:
+        return
+    n = getattr(_RUN, "looks", 0) + 1
+    _RUN.looks = n
+    if n > MAX_LOOKS:
+        raise _limit(f"a template may read up to {MAX_LOOKS} of "
+                     "pushraker's values (a loop reading the same one?)")
+
+
 class View:
     """pushraker's values under a name (job, extruders): looked up when a
     template reads them, so a notification computes only what its template
@@ -111,9 +128,13 @@ class View:
         self._path, self._name = path, name
 
     def _value(self) -> Any:
-        return self._look(self._path) if self._path else None
+        if not self._path:
+            return None
+        _looked()
+        return self._look(self._path)
 
     def _child(self, key: str) -> Any:
+        _looked()
         path = self._path + [key]
         name = f"{self._name}.{key}"
         if self._branch(path):
@@ -323,11 +344,18 @@ def _limit(text: str) -> jinja2.exceptions.SecurityError:
     return jinja2.exceptions.SecurityError(text)
 
 
-def _deep(value: Any, left: int) -> int:
+def _deep(value: Any, left: int, skip: Any = (), depth: int = 0) -> int:
     """What's left of a budget of `left` characters and items after
     `value`, lists inside lists counted too (the same list a thousand
     times over is a thousand lists once it's written out); under 0: too
-    big. Stops counting there, so it never costs more than the limit."""
+    big. Stops counting there, so it never costs more than the limit.
+    skip: the ids of values counted as one item each (what the render was
+    given: a template that keeps a printer's value keeps a reference).
+    Lists a hundred deep (or holding themselves) are too big."""
+    if skip and id(value) in skip:
+        return left - 1
+    if depth > 100:
+        return -1
     if isinstance(value, (str, bytes, bytearray)):
         return left - len(value)
     if isinstance(value, Namespace):
@@ -341,7 +369,7 @@ def _deep(value: Any, left: int) -> int:
             if left < 0:
                 break
             if isinstance(v, _COUNTED):
-                left = _deep(v, left)
+                left = _deep(v, left, skip, depth + 1)
         return left
     if isinstance(value, dict):
         left -= len(value)
@@ -351,7 +379,7 @@ def _deep(value: Any, left: int) -> int:
             if isinstance(k, str):
                 left -= len(k)
             if isinstance(v, _COUNTED):
-                left = _deep(v, left)
+                left = _deep(v, left, skip, depth + 1)
         return left
     return left
 
@@ -371,12 +399,15 @@ BUILD_MAX = 2000000
 BUILD_FREE = 200
 
 
-def _built(value: Any) -> None:
-    """`value` goes into something the template keeps: counted."""
+def _built(value: Any, free: int = BUILD_FREE) -> None:
+    """`value` goes into something the template keeps: counted (what
+    the render was given, as one item: it's there already)."""
     if isinstance(value, str):
         n = len(value)
-        if n < BUILD_FREE:
+        if n < free:
             return
+        if n >= BUILD_FREE and id(value) in getattr(_RUN, "given", ()):
+            n = 1
     elif isinstance(value, _BOXES):
         n = _count(value)
     else:
@@ -386,7 +417,8 @@ def _built(value: Any) -> None:
 
 def _count(value: Any) -> int:
     """The characters and items in `value`, counted up to BUILD_MAX."""
-    return BUILD_MAX + 1 - max(0, _deep(value, BUILD_MAX + 1))
+    return BUILD_MAX + 1 - max(0, _deep(
+        value, BUILD_MAX + 1, getattr(_RUN, "given", ())))
 
 
 def _charge(n: int) -> None:
@@ -438,6 +470,8 @@ SIZE_FILTERS = ("center", "indent", "tojson", "slice", "batch")
 REFUSED_METHODS = ("encode", "to_bytes", "translate", "maketrans")
 # What puts its arguments into the list, dict or set it's called on
 KEEP_METHODS = ("append", "insert", "extend", "update", "setdefault", "add")
+# What makes a new list or dict of the one it's called on
+NEW_METHODS = ("copy", "fromkeys", "keys", "values", "items")
 # What makes a text of everything inside the list or dict it's given
 TEXT_FILTERS = ("join", "string", "tojson", "pprint", "format", "replace",
                 "urlencode", "indent", "wordwrap", "center", "trim",
@@ -655,11 +689,11 @@ class _Namespace(Namespace):
         if isinstance(new, str) and isinstance(old, str):
             if len(new) - len(old) >= BUILD_FREE:
                 _built(new[len(old):])
-        elif isinstance(new, _BOXES) and new is not raw(old):
-            # (what it holds more than the one it replaces: a list of
-            # itself twice, forty times over, is counted as it doubles)
-            had = _count(raw(old)) if isinstance(raw(old), _BOXES) else 0
-            _charge(max(0, _count(new) - had))
+        elif isinstance(new, (list, tuple, dict, set)) and \
+                type(raw(old)) is type(new):
+            # (what's inside was counted where it was made or added: a
+            # list written out, +, append. Here only how much longer)
+            _charge(max(0, len(new) - len(raw(old))))
         elif old is None or type(old) is not type(new):
             _built(new)
         super().__setitem__(name, _sized(value))
@@ -780,6 +814,12 @@ class _Sandbox(SandboxedEnvironment):
         keeps = isinstance(owner, (list, dict, set)) and \
             name in KEEP_METHODS
         makes = any(__obj is t for t in (dict, list, tuple, set))
+        if makes or keeps or isinstance(owner, str):
+            # (what |select or |map hands on, taken in here: counted
+            # as it comes, and stopped in time. A list extended by a
+            # filter of itself never ended)
+            args = tuple(_taken(v) if isinstance(v, _LAZY) else v
+                         for v in args)
         if makes:
             # A copy holds what the first one held, not more of it:
             # its items counted, what's inside them not again
@@ -799,10 +839,15 @@ class _Sandbox(SandboxedEnvironment):
                 # What's put into a list or dict (append, update,
                 # dict(a=...)): counted towards all the render builds
                 if keeps:
-                    _built(v)
+                    _built(v, 0)
         out = super().call(__context, __obj, *args, **kwargs)
         if isinstance(owner, (list, dict, set)):
             _sized(owner)       # what a loop adds to it
+        if isinstance(out, (list, tuple, dict)) and (
+                isinstance(owner, str) or name in NEW_METHODS):
+            # (a list made: copy, fromkeys; split, of new texts too)
+            _charge(len(out) + (len(owner) if isinstance(owner, str)
+                                else 0))
         if isinstance(out, str) and len(out) >= BUILD_FREE:
             _built(out)         # big texts made one after another
         return _sized(out)
@@ -844,6 +889,10 @@ ENV.globals["namespace"] = _Namespace
 ENV.globals.pop("lipsum", None)
 
 
+# The filters given a value's name, or a path of names (a.b.c)
+PATH_FILTERS = ("map", "selectattr", "rejectattr", "sort", "unique",
+                "groupby", "sum", "min", "max", "join", "attr", "select",
+                "reject")
 # What |map, |select, |batch and their like hand on
 _LAZY = (types.GeneratorType, map, filter, zip)
 # The filters that pass such a thing on without taking it all in
@@ -854,6 +903,7 @@ LAZY_FILTERS = ("map", "select", "reject", "selectattr", "rejectattr",
 def _taken(items: Any) -> List[Any]:
     out = []
     for v in items:
+        _tick()
         _built(raw(v))
         out.append(v)
         if len(out) > MAX_SIZE:
@@ -876,6 +926,10 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
             for v in rest + [raw(v) for v in kwargs.values()]:
                 _arg(v)
         value = raw(args[skip - 1]) if len(args) >= skip else None
+        for v in rest + list(kwargs.values()):
+            if name in PATH_FILTERS and isinstance(v, str) and len(v) > 200:
+                raise _limit("a name given to a filter is up to 200 "
+                             "characters")
         if isinstance(value, _LAZY) and name not in LAZY_FILTERS:
             # What a chain of |map and |batch hands on is made one item
             # at a time: counted as this filter takes it all in
@@ -888,6 +942,10 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
                 value = [ENV.getitem(v, attr) for v in value]
             except Exception:
                 value = None
+        elif name == "sum":
+            start = rest[1] if len(rest) > 1 else kwargs.get("start", 0)
+            if not isinstance(start, (int, float)):
+                raise _limit("sum adds numbers")
         elif name == "round":
             places = rest[0] if rest else kwargs.get("precision", 0)
             if isinstance(places, (int, float)) and abs(places) > 20:
@@ -977,6 +1035,18 @@ def _tag_lines(text: str) -> str:
         else:
             out.append(line + ("" if last else "\n"))
     return "".join(out)
+def _ticked(f: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(f)
+    def run(*args: Any, **kwargs: Any) -> Any:
+        _tick()
+        return f(*args, **kwargs)
+    return run
+
+
+# (a test runs once per item under |select and |reject: each a look at
+# the time, or a hundred thousand slow ones ran on unseen)
+for _name in list(ENV.tests):
+    ENV.tests[_name] = _ticked(ENV.tests[_name])
 ENV.filters.update(FILTERS)
 for _name in list(ENV.filters):
     ENV.filters[_name] = _guarded(_name, ENV.filters[_name])
@@ -991,7 +1061,8 @@ def compile_template(text: str) -> jinja2.Template:
         tpl = ENV.from_string(_tag_lines(text))
     except jinja2.TemplateSyntaxError as e:
         raise TemplateError(f"line {e.lineno}: {e.message}") from None
-    except (RecursionError, MemoryError):
+    except (RecursionError, MemoryError, SyntaxError):
+        # (Python's own limits, reading what Jinja made of it)
         raise TemplateError("nested too deep to read") from None
     return tpl
 
@@ -1049,11 +1120,16 @@ def _deadline_tracer(deadline: float) -> Callable[..., Any]:
     return call
 
 
-def _own(value: Any) -> Any:
+def _own(value: Any, given: Optional[Set[int]] = None) -> Any:
+    """given: the ids of the copy's lists, dicts and longer texts."""
     if isinstance(value, dict):
-        return {k: _own(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_own(v) for v in value]
+        value = {k: _own(v, given) for k, v in value.items()}
+    elif isinstance(value, list):
+        value = [_own(v, given) for v in value]
+    elif not (isinstance(value, (str, tuple)) and len(value) >= BUILD_FREE):
+        return value
+    if given is not None:
+        given.add(id(value))
     return value
 
 
@@ -1065,12 +1141,17 @@ def render_vars(text: str, context: Dict[str, Any],
     on a mistake; TemplateTimeout when it runs past `seconds`."""
     tpl = compile_template(text)
     # A template can change lists and dicts: its own copy of the values
-    ctx = tpl.new_context({k: _own(v) for k, v in context.items()})
+    given: Set[int] = set()
+    ctx = tpl.new_context({k: _own(v, given) for k, v in context.items()})
+    was_given = getattr(_RUN, "given", ())
+    _RUN.given = given
     before = sys.gettrace()
     was = getattr(_RUN, "deadline", None)
     was_built = getattr(_RUN, "built", 0)
     _RUN.deadline = _cpu_now() + seconds
     _RUN.built = 0
+    was_looks = getattr(_RUN, "looks", 0)
+    _RUN.looks = 0
     sys.settrace(_deadline_tracer(_RUN.deadline))
     try:
         out: List[str] = []
@@ -1100,6 +1181,8 @@ def render_vars(text: str, context: Dict[str, Any],
         sys.settrace(before)
         _RUN.deadline = was
         _RUN.built = was_built
+        _RUN.looks = was_looks
+        _RUN.given = was_given
     # (read as settings of the notification afterwards: priority,
     # topic... Short things: a list of lists of lists the template kept
     # for itself isn't one, and making a text of it could take minutes)
