@@ -3305,27 +3305,32 @@ def plugin_link(s: Dict[str, Any], env: Optional[Env], plugin: str,
     one = Env.__new__(Env)
     one.__dict__.update(getattr(env, "__dict__", {}))
     one.mmu_ui = places
-    url, name = mmu_link(bare, one)
-    return {"default": url, "name": name or mmu_ui_name(
-                str(places[0].get("name") or "MMU")),
+    return {"default": mmu_place(bare, one)[0], "name": MMU_TITLE,
             "typed": str((s.get("plugin_links") or {}).get(plugin) or "")}
 
 
-def mmu_ui_name(name: str) -> str:
-    """An MMU's web panel as its button is named: "BMCU UI"."""
-    return name if name.lower().endswith(" ui") else name + " UI"
+# An MMU's web panel as its button is named, whichever unit it is (a
+# printer may have several kinds)
+MMU_TITLE = "MMU"
 
 
 def mmu_link(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
-    """(url, button name) of this printer's MMU's web panel: on a port of
-    its own (BMCU's 8291), or a path on the printer's web page (multiACE's
-    /multiace/), at the remote access IP or hostname; ("", "") without
-    one."""
+    """(url, button name) of this printer's MMU's web panel; ("", "")
+    without one. The button is named MMU whichever unit it is."""
+    url = mmu_place(s, env)[0]
+    return (url, MMU_TITLE) if url else ("", "")
+
+
+def mmu_place(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
+    """(url, the unit's own name) of this printer's MMU's web panel: on a
+    port of its own (BMCU's 8291), or a path on the printer's web page
+    (multiACE's /multiace/), at the remote access IP or hostname; ("", "")
+    without one."""
     pu = s.get("printer_url") or ""
     for ui in getattr(env, "mmu_ui", None) or []:
         path = str(ui.get("path") or "/")
         path = path if path.startswith("/") else "/" + path
-        name = mmu_ui_name(str(ui.get("name") or "MMU"))
+        name = str(ui.get("name") or "MMU")
         # Typed for this printer (Button/link URLs): as typed
         mine = (s.get("plugin_links") or {}).get(str(ui.get("plugin") or ""))
         if mine:
@@ -3497,13 +3502,13 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
               f":printer={quote(s['name'], safe='')}"]
     # The links, as fields (a webhook has no buttons)
     # (named as they always were: the Live Camera when it is the camera
-    # bridge, an MMU's panel without the "UI" its button has)
+    # bridge, an MMU's panel by the unit's own name)
     names = {"Web UI": "web_ui", "Live Camera": "live_camera",
              "Camera bridge": "live_camera", "Error page": "error_index"}
 
     def field(kind: str, t: str) -> str:
-        if kind == "mmu" and t.lower().endswith(" ui"):
-            t = t[:-3]
+        if kind == "mmu":
+            t = mmu_place(s, env)[1] or t
         return names.get(t) or re.sub(r"[^a-z0-9]+", "_", t.lower())
     params += [f":{field(k, t)}={quote(url, safe='')}"
                for k, t, url in button_items(s, rid, env)]

@@ -16,10 +16,12 @@ you set the address that each button opens.
 
 ## Choosing the buttons
 
-Every notification has up to three buttons. Fault notifications
-(errors, warnings and shutdowns) can have one more, the **Fault**
-button. On the tab, a sample notification shows the buttons as you
-choose them, and each button has a drop-down with these choices:
+Every notification has up to three buttons, and the sample notification
+on the tab shows them as you choose them. Under each button is its
+drop-down. Fault notifications (errors, warnings and shutdowns) can have
+one more, the **Fault** button, which has a line of its own under the
+three: a sample of the button, then its drop-down. Every drop-down has
+these choices:
 
 | Choice | What the button opens |
 | --- | --- |
@@ -28,7 +30,7 @@ choose them, and each button has a drop-down with these choices:
 | Live Camera | The printer's live camera view. On a printer whose camera a browser can't open by itself (a Bambu Lab printer, for example), the button opens Pushraker's [camera bridge](printers/bambu-lab.md#camera-bridge) and is named **Camera bridge** on the notification |
 | MFG error page | The printer maker's web page about the fault's code, or the maker's list of codes. This choice is offered only for printers whose maker has such pages (the Snapmaker U1 and Bambu Lab printers) |
 | Spoolman | Your Spoolman, the program that keeps track of filament spools. This choice is offered only when Spoolman is set up in the printer's Moonraker |
-| The unit's name, then UI (**BMCU UI**, for example) | The web page of the printer's multi-material unit, for units that have one (a BMCU with BMCU-Klipper, or multiACE). This choice is offered only when the unit's [plugin](plugins.md#a-plugin-with-its-own-web-page) is installed and added to the printer |
+| MMU | The web page of the printer's multi-material unit, for units that have one (a BMCU with BMCU-Klipper, or multiACE). This choice is offered only when the unit's [plugin](plugins.md#a-plugin-with-its-own-web-page) is installed and added to the printer |
 | A custom button's name | A button of your own, added under [Button/link URLs](#custom-buttons) |
 | Automatic | What suits the button's place: for button 1 the Web UI (or the maker's app), for button 2 the Live Camera, for button 3 the multi-material unit's web page, or Spoolman if there is none, or nothing if there is neither. For the Fault button, the MFG error page. Every button is set to Automatic until you change it |
 
@@ -54,8 +56,8 @@ place you choose it.
   and **Custom URL**, which lets you enter the whole address of another
   camera page. The arrow at the right of the address goes back to the
   camera bridge.
-- **The multi-material unit's web page** (**BMCU UI**, for example).
-  The line is shown when the unit's plugin is added to the printer.
+- **MMU.** The web page of the printer's multi-material unit. The line
+  is shown when the unit's plugin is added to the printer.
 - **Spoolman.** The line is shown when Spoolman is set up in the
   printer's Moonraker, and starts with the address Moonraker has for
   it. You can enter another address, for example one that works away
