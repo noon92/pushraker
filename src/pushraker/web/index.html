@@ -7855,12 +7855,12 @@ window.Restore = {
     // One printer: a list, the macros last
     const RS_LIST = ['general', 'buttons', 'stock', 'custom', 'macros'].map(k => RS_COLS.find(c => c[0] === k));
     const rsList = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join('');
-    const rsPortMoves = () => BK_SA && !rsInfo.docker && !!rsInfo.port && rsInfo.port !== RS_PORT;
+    const rsPortMoves = () => BK_SA && !rsInfo.docker && !rsInfo.port_fixed && !!rsInfo.port && rsInfo.port !== RS_PORT;
     const rsUrl = () => `${location.protocol}//${location.hostname}:${RS_PORT}`;
     function rsHtml() {
         const ps = bkPrinters();
         const item = (k, t, sub) => `<label><input type="checkbox" data-pk="${k}"> <span><b>${t}</b><small>${sub}</small></span></label>`;
-        const gen = [BK_SA ? 'address' : '', BK_SA && !rsInfo.docker ? 'port' : '', BK_SA ? 'password' : '',
+        const gen = [BK_SA ? 'address' : '', BK_SA && !rsInfo.docker && !rsInfo.port_fixed ? 'port' : '', BK_SA ? 'password' : '',
             'notification history size', 'debug logging', 'update checks', 'Pushraker\'s own notifications'].filter(Boolean).join(', ');
         // In the tab list's order (decided 20 Dec); nothing ticked to start
         let h = '<label class="rs-every"><input type="checkbox" data-all> <span><b>Everything</b></span></label>'
@@ -8304,6 +8304,7 @@ window.Restore = {
             const port = Number(own.address.port) || 0;
             if (port && info.port && port !== info.port) {
                 if (info.docker) say(`⚠️ Port ${port}: not restored. In Docker the port is set by the docker run command.`);
+                else if (info.port_fixed) say(`⚠️ Port ${port}: not restored. The port is set by --port in the command that starts Pushraker.`);
                 else try {
                     await rsCall('/api/port', 'POST', { port });
                     go.url = `${location.protocol}//${location.hostname}:${port}${location.pathname}`;
