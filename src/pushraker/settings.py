@@ -787,11 +787,13 @@ def when_template(when: str) -> str:
     return "{% if (" + (when or "false") + ") %}1{% endif %}"
 
 
-def when_error(message: str) -> str:
+def when_error(message: str, when: str = "") -> str:
     """A mistake in a condition, in the user's terms: the condition is
     checked inside brackets of pushraker's own (when_template), and one
     that ends too soon ("temperature >") was reported as an unexpected
     ")" or "}" the user never typed."""
+    if when.count(")") > when.count("(") or "}" in when:
+        return message      # (a bracket of the user's own is the mistake)
     if re.search(r"unexpected '[)}]'|unexpected end of template|"
                  r"got 'end of statement block'", message):
         head = re.match(r"(line \d+: )", message)
@@ -890,7 +892,7 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
                 bad = engine.check(text)
                 if bad:
                     if field == "When":
-                        bad = when_error(bad)
+                        bad = when_error(bad, c["when"])
                     raise ConfigError(f"{name}, {field}: {bad}")
         except ConfigError:
             if strict:
@@ -2264,7 +2266,14 @@ def address_without_login(address: str) -> str:
     of its own)."""
     out = re.sub(r"^(\s*[A-Za-z][A-Za-z0-9+.-]*://)[^/\s]*@", r"\1",
                  address)
-    return "" if "@" in out else out
+    # Still an @: after a host[:port], it's in the path or the query (kept).
+    # After anything else ("me:pa" of "me:pa/ss@host"), it ends a login
+    # whose password holds a /
+    m = re.match(r"\s*(?:[A-Za-z][A-Za-z0-9+.-]*://)?([^/\s]*)", out)
+    host = m.group(1) if m else ""
+    plain = re.fullmatch(r"(\[[0-9A-Fa-f:.]+\]|[^:@\[\]]+)(:\d{1,5})?",
+                         host) is not None
+    return "" if "@" in out and not plain else out
 
 
 def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],

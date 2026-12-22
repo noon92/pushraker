@@ -622,6 +622,11 @@ class BambuClient:
                 # (a new job: its file read again. The same name may be
                 # another slice, with another thumbnail and time)
                 self.files.pop(name, None)
+                # (and a read of the job before it still going: that's
+                # the file as it was)
+                old = self._file_tasks.pop(name, None)
+                if old is not None:
+                    old.cancel()
                 self._prefetch(name)
         if job is None:
             return

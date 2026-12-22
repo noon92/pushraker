@@ -2111,8 +2111,9 @@ window.Restore = {
         if (!list) queued = [];
         const call = (path, body) => apiAt(at || '', path, 'POST', body);
         let ok = true;
-        // What failed (a print running, no network): still queued for this
-        // printer after the save, so the next Save & Apply tries it again
+        // What failed (a print running, no network): still queued for the
+        // printer whose page this is after the save, so the next Save &
+        // Apply tries it again (another printer's: said, see save)
         runQueued.failed = [];
         for (const q of todo) {
             try {
@@ -7146,6 +7147,8 @@ window.Restore = {
                 }
                 say(left ? 'Settings saved and applied.' : 'Settings saved and applied, except the above.');
                 if (job.id === me) queued = left ? [] : (runQueued.failed || []).slice();
+                // (another printer's page isn't kept once it's saved: said, so it's done again there)
+                else if (!left) say(`!! ${name}: what failed above isn't waiting any more. Do it again on ${name}'s page.`);
             } catch (e) {
                 ok = false;
                 say(`!! ${many ? name + ': ' : ''}${e.message}`);

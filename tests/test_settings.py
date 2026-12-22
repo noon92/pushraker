@@ -1767,6 +1767,14 @@ def run_address_login_tests():
           f("https://me:se@cret@ntfy.example.com") == "https://ntfy.example.com")
     check("a password with / in it can't be told from a path: nothing "
           "kept", f("https://me:pa/ss@ntfy.example.com") == "")
+    check("an @ in the address's own path or query stays",
+          f("https://ntfy.example.com:8080/a@b") == "https://ntfy.example.com:8080/a@b"
+          and f("https://host/?a=b@c") == "https://host/?a=b@c")
+    w = st.when_error
+    check("a condition that ends too soon: said so; one with a bracket "
+          "too many keeps the engine's own words",
+          "isn't finished" in w("line 1: unexpected ')'", "a >")
+          and w("line 1: unexpected ')'", "a) > 3") == "line 1: unexpected ')'")
     check("an address without a login: as typed",
           f("https://ntfy.example.com:8080/a") == "https://ntfy.example.com:8080/a")
 

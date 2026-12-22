@@ -6266,7 +6266,7 @@ class PushNotifications:
                     cfgmod.when_template(when), ctx)) == "1"
             except jj.TemplateError as e:
                 out["error"] = {"field": "when",
-                                "message": cfgmod.when_error(str(e))}
+                                "message": cfgmod.when_error(str(e), when)}
             left = jj.RX_PLACEHOLDER.search(when)
             if left:
                 out["placeholders"].append(left.group(0))
@@ -9589,7 +9589,14 @@ class PushNotifications:
         filter, sum, call, {% if %}, {% for %} or {% set %}): that stays in
         the text as written. So G-code can't make a template that takes
         the printer's memory or time, whatever the template limits miss."""
-        found = [m for m in RX_GCODE_VALUE.finditer(text)][:GCODE_VALUES]
+        # (pushraker's values only: printer.*, job.*... Not Jinja's own
+        # names, range or self, which would be written out as Python
+        # writes them; nor the whole of printer or printer.configfile)
+        found = [m for m in RX_GCODE_VALUE.finditer(text)
+                 if m.group(1).split(".")[0].split("[")[0] in jj.ROOTS
+                 and re.search(r"[.\[]", m.group(1))
+                 and not re.fullmatch(r"printer[.\[][\w\"' ]+\]?",
+                                      m.group(1))][:GCODE_VALUES]
         if not found:
             return text
         asks = ["{{ " + m.group(1) + " }}" for m in found]
@@ -9601,7 +9608,11 @@ class PushNotifications:
         for m, ask in zip(found, asks):
             out.append(text[at:m.start()])
             try:
-                out.append(await self._render(ask, ctx))
+                got = await self._render(ask, ctx)
+                # (a method's name, job.file.upper: how Python writes a
+                # function, never a value)
+                out.append(m.group(0) if got.startswith("<") and
+                           got.endswith(">") and " at 0x" in got else got)
             except jj.TemplateError:
                 out.append(m.group(0))
             at = m.end()

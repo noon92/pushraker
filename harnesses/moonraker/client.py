@@ -38,6 +38,11 @@ class RpcError(Exception):
         self.code = code
 
 
+class NotConnected(RpcError):
+    """No answer of Moonraker's: the connection wasn't there, or went
+    while the call waited."""
+
+
 AGENT = "pushraker"
 
 
@@ -250,7 +255,7 @@ class MoonrakerClient:
                 self.connected.clear()
                 for fut in self._pending.values():
                     if not fut.done():
-                        fut.set_exception(RpcError("disconnected"))
+                        fut.set_exception(NotConnected("disconnected"))
                 self._pending.clear()
                 if was and self.on_disconnect:
                     try:
@@ -341,7 +346,7 @@ class MoonrakerClient:
                    timeout: float = REQUEST_TIMEOUT) -> Any:
         ws = self._ws
         if ws is None or ws.closed:
-            raise RpcError("not connected to Moonraker")
+            raise NotConnected("not connected to Moonraker")
         rid = next(self._ids)
         fut = asyncio.get_event_loop().create_future()
         self._pending[rid] = fut
