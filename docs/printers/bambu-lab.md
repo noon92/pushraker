@@ -132,7 +132,8 @@ single pictures. For camera pictures in notifications and for the
 [FFmpeg plugin](../plugins.md#ffmpeg) and turn on **LAN Mode Liveview**
 in the printer's settings: without it, the printer doesn't send its
 camera stream to other programs on your network. Pushraker asks about
-the FFmpeg plugin when you add one of these printers.
+the FFmpeg plugin when you add one of these printers, or restore one
+from a backup.
 
 If you have one of these printers, a diagnostics file from it helps us
 complete its support. Make one with **Pushraker › About › Download

@@ -1681,7 +1681,7 @@ window.Onboard = {
     // true for yes. Answers: {macros, plugins: [ids], helixscreen}
     async ask(info, ask) {
         const e = s => this.esc(s), title = 'Adding printer ' + info.name;
-        const out = { macros: false, plugins: [], helixscreen: false };
+        const out = { macros: false, plugins: (info.also || []).slice(), helixscreen: false };
         if (info.macros !== false)
             out.macros = await ask(title, `${e(info.model || 'This printer')} requires added macros to take a picture of completed or cancelled prints. Printer may restart. <a href="${this.DOCS}guide.md#print-end-macros" target="_blank" rel="noopener">Learn more</a>`, 'Add macros');
         for (const x of info.plugins || [])
@@ -1689,6 +1689,15 @@ window.Onboard = {
                 out.plugins.push(x.id);
         if (info.helixscreen)
             out.helixscreen = await ask(title, `${e(info.name)} has HelixScreen. Add Pushraker's settings to its screen (a Notifications page and a home tile)? <a href="${this.DOCS}plugins.md#helixscreen" target="_blank" rel="noopener">Learn more</a>`, 'Add to screen');
+        return out;
+    },
+    // Several printers added together: a plugin not installed yet that
+    // was said yes to for one isn't asked about again for the next (it
+    // goes with that one too). said: the ids said yes to so far
+    unsaid(info, said) {
+        const again = (info.plugins || []).filter(x => x.installed === false && said.has(x.id));
+        const out = Object.assign({}, info, { plugins: (info.plugins || []).filter(x => !again.includes(x)) });
+        out.also = again.map(x => x.id);
         return out;
     },
     async post(url, body) {
@@ -1700,7 +1709,14 @@ window.Onboard = {
     // Standalone: what's at a printer's address, for the questions (a
     // printer that can't be reached yet: only the macros are asked)
     async look(body) {
-        if (body.kind === 'bambu') return { macros: false };
+        if (body.kind === 'bambu') {
+            // (not read before it's added: the plugins for what its
+            // model always has, its RTSP camera's FFmpeg)
+            try {
+                const r = await this.post('/api/probe', { kind: 'bambu', serial: body.serial || '', harness: body.harness || '' });
+                return { macros: false, plugins: r.plugins || [] };
+            } catch (e) { return { macros: false }; }
+        }
         try {
             const r = await this.post('/api/probe', { address: body.address });
             // (macros already on the printer: not asked)
@@ -1712,9 +1728,10 @@ window.Onboard = {
     // console as it goes. The job's report: [{name, ok, id, error,
     // macros, errors}]
     async add(bodies, ask, lines) {
-        const todo = [];
+        const todo = [], said = new Set();
         for (const b of bodies) {
-            const a = await this.ask(Object.assign({ name: b.name, model: b.model }, await this.look(b)), ask);
+            const a = await this.ask(this.unsaid(Object.assign({ name: b.name, model: b.model }, await this.look(b)), said), ask);
+            a.plugins.forEach(id => said.add(id));
             todo.push(Object.assign({}, b, a));
         }
         if (!todo.length) return [];

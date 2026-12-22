@@ -1955,10 +1955,30 @@ class Host:
             return {}
         return {"X-Api-Key": key} if key else {}
 
+    @staticmethod
+    def bambu_plugins(serial: str, harness: str = "") -> List[Dict[str, Any]]:
+        """The plugins adding a Bambu Lab printer asks about: those for
+        the hardware its model's harness says every one has."""
+        reg = extensions.REGISTRY
+        hid = str(scan.bambu_identify(serial.strip().upper())
+                  .get("harness") or "") or harness
+        man = (reg.manifest(hid) or {}) if hid else {}
+        return reg.suggestions(
+            [str(x) for x in man.get("hardware") or []], False)
+
     async def h_probe(self, request: web.Request) -> web.Response:
         """The add-printer form's Test: what answers at that address, its
         model and the harness that fits, or what's wrong."""
         body = await request.json()
+        if body.get("kind") == "bambu":
+            # A Bambu Lab printer isn't read before it's added: what its
+            # model always has (an RTSP camera: the FFmpeg plugin), from
+            # its own harness, whichever harness was chosen for it
+            return web.json_response({
+                "found": True, "kind": "bambu",
+                "plugins": self.bambu_plugins(
+                    str(body.get("serial") or ""),
+                    str(body.get("harness") or ""))})
         address = str(body.get("address") or "").strip()
         if not scan.is_ip_address(address):
             return web.json_response({"found": False, "error_kind": "not_ip",

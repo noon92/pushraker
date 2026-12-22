@@ -1067,13 +1067,6 @@ function bambuBySerial(serial) {
     const h = model && (state.harnesses || []).find(x => (x.models || []).concat(x.experimental || []).includes(model));
     return { found: true, kind: 'bambu', model, harness: h ? h.id : '' };
 }
-// The plugins a Bambu Lab printer's model always needs asking about:
-// its own harness's, whichever harness was chosen for it
-function bambuPlugins(q) {
-    const id = bambuBySerial(q.serial || '').harness || q.harness || '';
-    const h = (state.harnesses || []).find(x => x.id === id);
-    return h ? (h.plugins || []) : [];
-}
 function setKind(kind) {
     el('hm-kind').value = kind;
     const b = kind === 'bambu';
@@ -2039,16 +2032,15 @@ async function ready(why, warned) {
     if (groups.length && !await confirmBox('⚠️ Save these changes?', '', 'Save & Apply', window.SaveWarn.box(groups), false, null, 'Go back')) { why('Nothing saved'); return false; }
     // Each printer being added: onboarding's questions, before anything
     // runs (the answers go with it to /api/apply)
-    // (a Bambu Lab printer isn't read before it's added: the plugins
-    // for what its model always has, its RTSP camera's FFmpeg, come
-    // from its harness; one said yes to here isn't asked about again
-    // for the next printer)
+    // (a Bambu Lab printer isn't read before it's added: Onboard.look
+    // asks for the plugins its model's harness brings, its RTSP
+    // camera's FFmpeg; one said yes to isn't asked about again for the
+    // next printer)
     const said = new Set();
     for (const q of pending) {
-        const found = q.kind === 'bambu' ? {macros: false, plugins: bambuPlugins(q)} : Object.assign({}, q.found || {});
-        found.plugins = (found.plugins || []).filter(x => !(x.installed === false && said.has(x.id)));
-        const a = await Onboard.ask(Object.assign({name: q.name, model: q.model}, found), ask);
-        (a.plugins || []).forEach(id => said.add(id));
+        const found = q.kind === 'bambu' ? await Onboard.look(q) : (q.found || {});
+        const a = await Onboard.ask(Onboard.unsaid(Object.assign({name: q.name, model: q.model}, found), said), ask);
+        a.plugins.forEach(id => said.add(id));
         Object.assign(q, a);
     }
     return true;

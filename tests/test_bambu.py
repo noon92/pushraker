@@ -385,8 +385,22 @@ async def test_host(bp, tmp):
         reg0.installed = lambda i: i != "ffmpeg" and real_inst(i)
         try:
             hs = {h["id"]: h for h in host.harnesses()}
+            # (adding and restoring both ask the server, by the serial
+            # number: 00M an X1 Carbon, 030 an A1 mini)
+            asked = [(await (await client.post("/api/probe", json={
+                "kind": "bambu", "serial": sn, "harness": hn})).json())
+                for sn, hn in (("00M00A000000001", ""),
+                               ("00M00A000000001", "bambu"),
+                               ("03000A000000001", ""),
+                               ("ZZZ00A000000001", "bambu_h2"))]
         finally:
             reg0.installed = real_inst
+        check("adding or restoring a Bambu Lab printer asks about FFmpeg "
+              "by its model: an X1 Carbon (also with the generic connector "
+              "chosen), not an A1 mini; an unknown serial by the harness "
+              "chosen for it",
+              [[x["id"] for x in r["plugins"]] for r in asked]
+              == [["ffmpeg"], ["ffmpeg"], [], ["ffmpeg"]], asked)
         check("the X1, H2, X2D and P2S harnesses bring the FFmpeg plugin "
               "to the add-printer questions; the A1's doesn't",
               all([x["id"] for x in hs[i]["plugins"]] == ["ffmpeg"]
