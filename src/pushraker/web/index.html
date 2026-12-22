@@ -570,6 +570,7 @@
     .nt-x:hover { border-color: var(--error); background: rgba(229,115,115,.12); }
     .nt-crow code { font-size: 11px; }
     .nt-add td { padding-top: 10px; }
+    .nt-add .nt-data-btn { margin: 0 6px 6px 0; }   /* apart, also when they wrap */
     tr.nt-topic-bad, tr.nt-bad { outline: 2px solid var(--error); outline-offset: -2px; }
     input.nt-bad, select.nt-bad, input.nt-live-bad, select.nt-live-bad { outline: 2px solid var(--error); }
     .nt-live-msg { color: var(--error); font-size: 12px; margin-left: 8px; }
@@ -2066,7 +2067,8 @@ window.Restore = {
             };
             const done = v => { clearTimeout(timer); document.removeEventListener('keydown', escKey); box.classList.remove('open'); resolve(v); };
             const escKey = e => { if (e.key === 'Escape') done(false); };
-            yes.onclick = () => { if (!yes.disabled) done(true); };
+            // (data-none: nothing chosen in the box yet, as in Clear history)
+            yes.onclick = () => { if (!yes.disabled && !yes.dataset.none) done(true); };
             no.onclick = () => done(false);
             box.onclick = e => { if (e.target === box) done(false); };
             document.addEventListener('keydown', escKey);
@@ -2255,7 +2257,7 @@ window.Restore = {
                 ? `<span class="nt-sub">X or Y driver over <input class="nt-input nt-layer nt-deg" id="nt-driver-hot" type="number" min="40" max="150" inputmode="numeric" value="${esc(state.driver_temp)}"> °C</span>`
                 : '';
             const bed = meta.id === 'bed_cooled'
-                ? `<span class="nt-sub">After a print ends, bed below <input class="nt-input nt-layer nt-deg" id="nt-bed-cool" type="number" min="20" max="100" inputmode="numeric" value="${esc(state.bed_cool_temp)}"> °C</span>`
+                ? `<span class="nt-sub">After a print ends, bed below <span style="white-space:nowrap"><input class="nt-input nt-layer nt-deg" id="nt-bed-cool" type="number" min="20" max="100" inputmode="numeric" value="${esc(state.bed_cool_temp)}"> °C</span></span>`
                 : '';
             const recon = meta.id === 'reconnected'
                 ? `<span class="nt-sub">After <input class="nt-input nt-layer nt-deg" id="nt-reconnect" type="number" min="1" max="1440" inputmode="numeric" value="${esc(state.reconnect_minutes)}"> min unreachable, and when it answers again</span>`
@@ -4425,7 +4427,7 @@ window.Restore = {
         }
         if (c._saved && c._saved !== editing.name) {
             const ok = await confirmReset(
-                `G-code and macros that send this notification by its name (RESPOND PREFIX=notify_custom MSG=pushraker.${c._saved}) stop working once you save: Pushraker can't change them. Change them to MSG=pushraker.${editing.name}.`,
+                `G-code and macros that send this notification by its name (RESPOND PREFIX=notify_custom MSG=pushraker.${c._saved}) no longer send it once you save (they send a plain notification titled ${c._saved} instead): Pushraker can't change them. Change them to MSG=pushraker.${editing.name}.`,
                 `⚠️ Rename ${c._saved} to ${editing.name}?`, 'Rename');
             if (!ok) return false;
         }
@@ -8947,7 +8949,10 @@ window.Restore = {
     // Clear history: a box to choose whose (All, System notifications, each
     // printer). At once, after the countdown: there's no undoing it
     async function hiClear() {
-        if (!hiData) await hiLoad();
+        // (the counts as they are now, not as the page had them when it
+        // loaded: with notifications arrived since, a printer read "0",
+        // couldn't be ticked, and nothing was cleared)
+        try { await hiLoad(); } catch (e) { if (!hiData) throw e; }
         const owners = hiOwners();
         const box = document.createElement('div');
         box.className = 'hi-clr';
@@ -9018,6 +9023,7 @@ window.Restore = {
         el('pr-unsaved').textContent = 'Unsaved changes';
         // (the last save's "Saved and applied" goes once there's more to save)
         if (d && /^(Saved|Changes discarded)/.test(el('pr-status').textContent)) el('pr-status').textContent = '';
+        for (const id of ['bk-status', 'rs-status']) if (!d && el(id) && /Save or discard/.test(el(id).textContent)) el(id).textContent = '';
         markChanged(); renderTopicWarning();
     };
     document.addEventListener('input', markDirty);
