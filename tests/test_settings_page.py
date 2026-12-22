@@ -105,7 +105,7 @@ def test_page(url, p):
         # Not the marks inside a line of text: ? and ✕, a link-sized Edit
         for width in (1280, 390):
             pg.set_viewport_size({"width": width, "height": 900})
-            odd = []
+            odd, uneven = [], []
             for tab in tabs + ["editor"]:
                 if tab == "editor":
                     # (a notification's editor, with its own buttons)
@@ -126,9 +126,39 @@ def test_page(url, p):
                     .map(e => [tab, e.id || e.textContent.trim().slice(0, 24),
                         Math.round(e.getBoundingClientRect().height)])
                     .filter(x => x[2] !== 36)""", tab)
+                # ...and those on one line sit level (Import sat 1 px
+                # below Add custom notification: text baselines, which an
+                # emoji moves, and only with the reader's own emoji font,
+                # so the rule itself is checked too)
+                uneven += pg.evaluate("""tab => {
+                    const c = [...document.querySelectorAll(
+                        '.btn:not(.nt-mini), .st-btn, input.nt-input, select.nt-input')]
+                        .filter(e => e.offsetParent !== null && !['checkbox',
+                            'radio', 'file', 'hidden'].includes(e.type));
+                    const r = c.map(e => e.getBoundingClientRect()), out = [];
+                    const name = e => e.id || e.textContent.trim().slice(0, 24);
+                    const up = (e, n) => { const l = [];
+                        for (let p = e.parentElement; p && l.length < n;
+                             p = p.parentElement) l.push(p); return l; };
+                    c.forEach(e => { if (getComputedStyle(e).verticalAlign
+                        !== 'middle') out.push([tab, name(e), 'not by its middle']); });
+                    for (let i = 0; i < c.length; i++)
+                        for (let j = i + 1; j < c.length; j++) {
+                            const shared = up(c[i], 2).find(p => up(c[j], 2).includes(p));
+                            if (!shared || ['TR', 'TBODY', 'TABLE'].includes(shared.tagName))
+                                continue;
+                            const over = Math.min(r[i].bottom, r[j].bottom)
+                                - Math.max(r[i].top, r[j].top);
+                            if (over > 18 && Math.abs(r[i].top - r[j].top) > 0.5)
+                                out.push([tab, name(c[i]), name(c[j]),
+                                          +(r[j].top - r[i].top).toFixed(1)]);
+                        }
+                    return out; }""", tab)
             check(f"every button, text box and drop-down is 36 px high, on "
                   f"every tab and in the editor ({width} px wide)", not odd,
                   odd[:12])
+            check(f"...and those on one line sit level ({width} px wide)",
+                  not uneven, uneven[:12])
         pg.set_viewport_size({"width": 1280, "height": 900})
     finally:
         b.close()
