@@ -182,8 +182,9 @@ def test_buttons_tab(pg, errors):
             const r = e.getBoundingClientRect();
             return [Math.round(r.left), Math.round(r.right), Math.round(r.top)]; });
         return [x('#bt-chips .bt-chip'), x('#bt-set select')]; }""")
-    check("Buttons/links: each drop-down under its own button, in one row",
-          len(edges[1]) == 4 and len({t for _, _, t in edges[1]}) == 1
+    check("Buttons/links: the sample notification has three buttons, each "
+          "drop-down under its own, in one row",
+          len(edges[1]) == 3 and len({t for _, _, t in edges[1]}) == 1
           and [e[:2] for e in edges[0]] == [e[:2] for e in edges[1]], edges)
     text = pg.inner_text(".tb-panel[data-panel='buttons']")
     check("...Button/link URLs under them, with the link to the printer's "
@@ -231,8 +232,10 @@ def test_buttons_tab(pg, errors):
     pg.select_option("#bt-f-kind", "custom:c3")
     chips = pg.eval_on_selector_all("#bt-chips .bt-chip",
                                     "els => els.map(e => e.textContent)")
-    check("...chosen: the sample notification's button has its name",
-          chips[2] == "Bed camera" and chips[3] == "C", chips)
+    check("...chosen: the sample notification's button has its name, and "
+          "the fault button's own sample beside its drop-down",
+          chips[2] == "Bed camera" and len(chips) == 3
+          and pg.inner_text("#bt-fchip") == "C", chips)
     pg.fill("#bu-c1-name", "Bed cam")
     check("...renamed: the sample and the drop-down follow",
           pg.eval_on_selector_all("#bt-chips .bt-chip", "els => els.map("
@@ -273,7 +276,22 @@ def test_buttons_tab(pg, errors):
     stacked = pg.evaluate("""() => [...document.querySelectorAll(
         '#bt-set select')].map(e => Math.round(e.getBoundingClientRect().top))""")
     check("...and the drop-downs one under another on a phone",
-          len(set(stacked)) == 4, stacked)
+          len(set(stacked)) == 3, stacked)
+    for width in (390, 1280):
+        pg.set_viewport_size({"width": width, "height": 900})
+        pg.wait_for_timeout(300)
+        f = pg.evaluate("""() => ['#bt-fchip', '#bt-f-kind'].map(q => {
+            const r = document.querySelector(q).getBoundingClientRect();
+            return [Math.round(r.top + r.height / 2), Math.round(r.height),
+                    Math.round(r.left), Math.round(r.right)]; }).concat([[
+            document.querySelectorAll('#bt-chips .bt-chip').length,
+            Math.round(document.getElementById('bt-set')
+                .getBoundingClientRect().bottom)]])""")
+        check(f"the fault button on a line of its own under the three: its "
+              f"sample, then its drop-down, level and 36 px high ({width} "
+              f"px wide)", f[0][0] == f[1][0] and f[0][1] == f[1][1] == 36
+              and f[0][3] < f[1][2] and f[2][0] == 3
+              and f[0][0] > f[2][1], f)
     pg.set_viewport_size({"width": 1280, "height": 900})
     # What Save & Apply sends
     sent = []
@@ -310,8 +328,8 @@ def test_buttons_hardware(pg, errors):
         res = d.get("result", d)
         res["meta"].update(
             bridge=True, bridge_url="http://192.168.1.20:4665/p/u1/live",
-            mmu_ui="BMCU UI", mmu_link={
-                "plugin": "bmcu", "name": "BMCU UI", "typed": "",
+            mmu_ui="MMU", mmu_link={
+                "plugin": "bmcu", "name": "MMU", "typed": "",
                 "default": "http://" + (res.get("remote_host")
                                         or "127.0.0.1") + ":8291/"},
             spoolman=True, spoolman_default="http://192.168.0.199:7912/",
@@ -331,10 +349,9 @@ def test_buttons_hardware(pg, errors):
                                     "els => els.map(e => e.textContent)")
     chips = lambda: pg.eval_on_selector_all(  # noqa: E731
         "#bt-chips .bt-chip", "els => els.map(e => e.textContent)")
-    check("a camera bridge, an MMU's panel and Spoolman: a line each, the "
-          "MMU's named with UI",
+    check("a camera bridge, an MMU's panel and Spoolman: a line each",
           # (then the two custom buttons saved by the checks before)
-          names[:4] == ["Web UI", "Live Camera", "BMCU UI", "Spoolman"]
+          names[:4] == ["Web UI", "Live Camera", "MMU", "Spoolman"]
           and len(names) == 6, names)
     check("...the Live Camera: a drop-down, Pushraker camera bridge first, "
           "then Custom URL; Reset greyed; the sample's button says Camera "
@@ -344,7 +361,7 @@ def test_buttons_hardware(pg, errors):
           == ["Pushraker camera bridge", "Custom URL"]
           and pg.locator("#bu-row-camera .bu-reset").is_disabled()
           and chips()[:2] == ["Web UI", "Camera bridge"]
-          and "BMCU UI" in pg.eval_on_selector_all(
+          and "MMU" in pg.eval_on_selector_all(
               "#bt-s0-kind option", "els => els.map(e => e.textContent)"),
           chips())
     pg.select_option("#bu-cam-mode", "custom")

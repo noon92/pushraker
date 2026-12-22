@@ -1728,16 +1728,16 @@ def run_plugin_link_tests():
     v = st.validate(dict(enabled=False, remote_host="u1.home"), fresh(), env)
     got = st.plugin_link(v, env, "bmcu")
     check("default: its own port at General's address",
-          got == {"default": "http://u1.home:8291/", "name": "BMCU UI",
+          got == {"default": "http://u1.home:8291/", "name": "MMU",
                   "typed": ""}, got)
     check("...and button 3's MMU link is it",
-          st.mmu_link(v, env) == ("http://u1.home:8291/", "BMCU UI"))
+          st.mmu_link(v, env) == ("http://u1.home:8291/", "MMU"))
     check("a plugin without a web page: none",
           st.plugin_link(v, env, "spoolman") == {})
     w = st.validate({"plugin_links": {"bmcu": "http://10.0.0.40/bmcu"}},
                     v, env)
     check("typed: used as typed", st.mmu_link(w, env)
-          == ("http://10.0.0.40/bmcu", "BMCU UI")
+          == ("http://10.0.0.40/bmcu", "MMU")
           and st.plugin_link(w, env, "bmcu")["typed"]
           == "http://10.0.0.40/bmcu")
     check("...the default still given",
@@ -1814,9 +1814,15 @@ def run_button_url_tests():
           == ("Camera bridge", "http://192.168.1.20:4665/p/u1/live"),
           st.links(b, "complete", env))
     items = st.button_items(b, "complete", env)
-    check("...the third button the MMU's panel, named with UI",
+    check("...the third button the MMU's panel, named MMU",
           [k for k, _, _ in items] == ["ui", "camera", "mmu"]
-          and items[2][1] == "BMCU UI", items)
+          and items[2][1] == "MMU", items)
+    hook = st.webhook_url(dict(b, webhook_url="https://example.com/h"),
+                          "complete", env)
+    check("...a webhook's fields named as before: live_camera, and the "
+          "MMU's panel by the unit's own name",
+          ":live_camera=" in hook and ":bmcu=" in hook
+          and ":mmu=" not in hook, hook)
     # Spoolman's address typed
     check("Spoolman: Moonraker's, at the printer's address",
           st.spoolman_link(b, env) == "http://u1.home:7912/",

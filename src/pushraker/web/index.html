@@ -732,8 +732,14 @@
     .bt-ln { height: 9px; border-radius: 5px; background: #4a4a4a; }
     .bt-ln.bt-dim { background: #3a3a3a; }
     .bt-img { display: block; width: 100%; height: 190px; object-fit: contain; background: linear-gradient(#2a3442, #1e252f); border-radius: 8px; margin: 10px 0 12px; }
-    .bt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 1px minmax(0, 1fr); gap: 8px; align-items: start; }
-    .bt-vr { background: #444; align-self: stretch; }
+    /* Three buttons, as a notification has; the fault button, which
+       comes after them or takes the third's place, on a line of its own */
+    .bt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: start; }
+    .bt-frow { margin-top: 10px; }
+    .bt-flab { font-size: 12px; color: #e57373; display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+    .bt-fline { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 8px; align-items: center; }
+    .bt-fline .bt-chip { height: 36px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: #1b1b1b; padding: 0 6px; }
+    .bt-fline select.nt-input { width: 100%; min-width: 0; }
     .bt-chip { border: 1px solid #5a5a5a; border-radius: 6px; padding: 7px 6px; font-size: 12px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 31px; }
     .bt-chip.bt-none { border-style: dotted; border-color: #444; }
     .bt-chip.bt-fault { border-style: dashed; border-color: #e57373; color: #ef9a9a; }
@@ -742,8 +748,7 @@
     html { scrollbar-gutter: stable; }
     .bt-set { margin-top: 6px; }
     /* The buttons' drop-downs: a row under the sample notification's
-       buttons, each under its own (the sample's padding and border), a
-       line between button 3 and Fault */
+       buttons, each under its own (the sample's padding and border) */
     @media (min-width: 601px) {
         #bt-set { margin-top: 2px; padding: 0 15px; box-sizing: border-box; }
     }
@@ -791,16 +796,15 @@
     .bu-change { cursor: pointer; color: var(--accent); }
     @media (max-width: 600px) {
         .bt-img { height: 120px; }
-        #bt-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        #bt-chips .bt-vr, #bt-chips .bt-fault { display: none; }
         .bt-set { grid-template-columns: 1fr; }
-        /* Stacked: a line across between button 3 and Fault */
-        .bt-set .bt-vr { height: 1px; align-self: auto; margin: 4px 0; }
         .bt-col { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: start; gap: 8px; }
         .bt-col > .bt-lab { justify-content: flex-start; margin-top: 0; height: auto; padding-top: 9px; }
-        /* Dashed between the buttons; solid before Fault */
-        #bt-set .bt-vr { height: 0; background: none; border-top: 1px solid #666; }
-        #bt-set .bt-col:not(.bt-f) + .bt-col { border-top: 1px dashed #555; padding-top: 10px; }
+        /* Dashed between the buttons */
+        #bt-set .bt-col + .bt-col { border-top: 1px dashed #555; padding-top: 10px; }
+        /* A line above Fault, on a phone only */
+        .bt-frow { margin-top: 14px; padding-top: 12px; border-top: 1px solid #555; }
+        .bt-fline { grid-template-columns: 92px minmax(0, 1fr); gap: 5px; }
+        .bt-fline .bt-chip { font-size: 11px; padding: 0 3px; }
         #bt-set .bt-col { padding-bottom: 6px; }
         /* The sample's three buttons: room for "Camera bridge" */
         #bt-chips .bt-chip { padding-left: 2px; padding-right: 2px; }
@@ -1033,6 +1037,7 @@
         </div>
         <div class="bt-warn" id="bt-warn" style="display:none">Pushover supports only one button.</div>
         <div class="bt-grid bt-set" id="bt-set"></div>
+        <div class="bt-frow" id="bt-frow"></div>
         <div class="nt-section bu-head">Button/link URLs <button type="button" class="nt-i pr-info" data-info="The address each button opens." aria-label="About">?</button><a class="nt-guide bu-change" id="bu-change" role="button" tabindex="0">Change printer remote access IP/hostname</a></div>
         <div class="bu-list" id="bu-list"></div>
         <button type="button" class="btn btn-secondary" id="bu-add">Add custom button</button>
@@ -1797,7 +1802,7 @@ window.Onboard = {
     }
 };
 // A plugin's Settings, under each printer it's added to: its web page
-// there, "BMCU UI: <link> · Change". Change (go) opens that printer's
+// there, "MMU: <link> · Change". Change (go) opens that printer's
 // Buttons/links, where the address is set (Button/link URLs). link:
 // {name, default, typed} from the server.
 window.PluginLink = function (link, go) {
@@ -5276,7 +5281,7 @@ window.Restore = {
     // The Live Camera button as a notification names it: "Camera bridge"
     // when it opens Pushraker's own page
     const btCamName = () => btMeta.bridge && bu.camMode === 'bridge' ? 'Camera bridge' : 'Live Camera';
-    const btMmuName = () => btMeta.mmu_ui || 'MMU UI';
+    const btMmuName = () => btMeta.mmu_ui || 'MMU';
     const btHasSpoolman = () => !!(btMeta.spoolman || bt.urls.spoolman);
     const btCustom = id => bt.custom.find(c => c.id === id);
     function btOptions(b, slot) {
@@ -5308,8 +5313,10 @@ window.Restore = {
     }
     function btChips() {
         const chip = (b, cls, slot) => `<div class="bt-chip${b.kind === 'none' ? ' bt-none' : ''}${cls || ''}">${esc(btTitle(b, slot)) || '&nbsp;'}</div>`;
-        el('bt-chips').innerHTML = bt.slots.map((b, i) => chip(b, '', i)).join('') + '<div class="bt-vr"></div>'
-            + (bt.fault.kind === 'none' ? '<div></div>' : chip(bt.fault, ' bt-fault', 'fault'));
+        el('bt-chips').innerHTML = bt.slots.map((b, i) => chip(b, '', i)).join('');
+        // (the fault button's own, beside its drop-down)
+        const f = el('bt-fchip');
+        if (f) f.outerHTML = chip(bt.fault, ' bt-fault', 'fault').replace('<div ', '<div id="bt-fchip" ');
         // A destination that sends only the first button
         let push1 = false;
         try { push1 = onTypes().has('pushover'); } catch (e) { /* not loaded yet */ }
@@ -5337,9 +5344,11 @@ window.Restore = {
         return `<div class="bt-ctl"><select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b, slot)}</select></div>`;
     }
     function btRender() {
-        el('bt-set').innerHTML = bt.slots.map((b, i) => `<div class="bt-col"><div class="bt-lab">Button ${i + 1}</div>${btControls(b, 'bt-s' + i, false, i)}</div>`).join('')
-            + '<div class="bt-vr"></div>'
-            + `<div class="bt-col bt-f"><div class="bt-lab">Fault <button type="button" class="nt-i pr-info" data-info="Only on errors, warnings and shutdowns: the next button after yours, or in place of button 3 when all three are in use." aria-label="About">?</button></div>${btControls(bt.fault, 'bt-f', true, 'fault')}</div>`;
+        el('bt-set').innerHTML = bt.slots.map((b, i) => `<div class="bt-col"><div class="bt-lab">Button ${i + 1}</div>${btControls(b, 'bt-s' + i, false, i)}</div>`).join('');
+        // The fault button: its sample and its drop-down on a line of
+        // their own (a notification never has a fourth button)
+        el('bt-frow').innerHTML = `<div class="bt-flab">Fault <button type="button" class="nt-i pr-info" data-info="Only on errors, warnings and shutdowns: the next button after yours, or in place of button 3 when all three are in use." aria-label="About">?</button></div>`
+            + `<div class="bt-fline"><div id="bt-fchip"></div><select class="nt-input" id="bt-f-kind" aria-label="Fault button">${btOptions(bt.fault, 'fault')}</select></div>`;
         btChips();
     }
     function btRead() {
@@ -5505,6 +5514,7 @@ window.Restore = {
         return links;
     }
     el('bt-set').addEventListener('change', () => { btRead(); btRender(); });
+    el('bt-frow').addEventListener('change', e => { if (e.target.id === 'bt-f-kind') { btRead(); btRender(); } });
     el('bu-list').addEventListener('input', e => {
         if (e.target.closest('.bu-cname')) buFit(e.target);
         buTouched();
@@ -5553,7 +5563,7 @@ window.Restore = {
     el('bu-change').onclick = buChange;
     el('bu-change').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') buChange(e); };
     // The UI link's name (Web UI, or the maker's app) follows the General tab
-    document.addEventListener('change', e => { if (!e.target.closest('#bt-set') && !e.target.closest('#bu-list') && el('bt-chips').innerHTML) btChips(); });
+    document.addEventListener('change', e => { if (!e.target.closest('#bt-set') && !e.target.closest('#bt-frow') && !e.target.closest('#bu-list') && el('bt-chips').innerHTML) btChips(); });
     document.addEventListener('click', () => setTimeout(() => { if (el('bt-chips').innerHTML) btChips(); }, 0));
     function setUiLink(url) {
         const f = el('nt-printer-url');
