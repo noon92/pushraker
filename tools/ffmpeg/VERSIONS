@@ -11,4 +11,4 @@ MBEDTLS_SHA256=8b54fb9bcf4d5a7078028e0520acddefb7900b3e66fec7f7175bb5b7d85ccdca
 # The plugin build's own number: a new one for each new set of builds
 # (a release already published is never replaced: its checksums are in
 # plugins/ffmpeg/plugin.json)
-BUILD=2
+BUILD=3
