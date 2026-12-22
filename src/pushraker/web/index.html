@@ -7921,6 +7921,9 @@ window.Restore = {
     }
     el('rs-open').onclick = async () => {
         if (!state) return;
+        // (a reset reloads the page: what's unsaved would go with it, unasked)
+        if (dirtyPrinters().length) { el('rs-status').textContent = '⚠️ Save or discard your changes first'; return; }
+        el('rs-status').textContent = '';
         rsMacros = {};
         rsInfo = {};
         if (BK_SA) {
@@ -8178,6 +8181,8 @@ window.Restore = {
     // home page, each chosen entry then holding its id and name)
     let bkBusy = false;
     async function bkRun(rd, here, ch, pre) {
+        // (a restore reloads the page: what's unsaved would go with it, unasked)
+        if (dirtyPrinters().length) { bkSay('⚠️ Save or discard your changes first'); return; }
         if (bkBusy) return;
         bkBusy = true;
         const lines = (pre || []).slice();

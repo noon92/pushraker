@@ -528,7 +528,9 @@ class Registry:
         no = self.declined()
         out = []
         for i in self.wanted(objects, on_printer):
-            if self.installed(i) or i in no:
+            # (an earlier version's copy, used because this version's
+            # couldn't be downloaded, is still to get: tried again)
+            if (self.installed(i) and not self._stale.get(i)) or i in no:
                 continue
             if self.catalog[i].get("kind") == "plugin" and not self._had(i):
                 continue
@@ -1577,8 +1579,33 @@ def _read_manifest(folder: str) -> Optional[Dict[str, Any]]:
                     not ID_RE.match(str(man.get("id"))):
                 return None
             man["kind"] = kind
-            return man
+            return _shaped(man)
     return None
+
+
+def _shaped(man: Dict[str, Any]) -> Dict[str, Any]:
+    """A manifest with each field the kind of thing it's read as: someone
+    else's plugin with a list where a table belongs made the Plugins page
+    fail to load, with no way left to remove the plugin."""
+    for key in ("match", "builds", "files"):
+        if key in man and not isinstance(man[key], dict):
+            man.pop(key)
+    for key in ("rows", "models", "experimental"):
+        # (experimental: a plugin's is yes or no, a harness's the models)
+        if key in man and not (key == "experimental"
+                               and isinstance(man[key], bool)):
+            man[key] = [str(x) for x in man[key]] \
+                if isinstance(man[key], (list, tuple)) else []
+    if "options" in man:
+        man["options"] = [o for o in man["options"]
+                          if isinstance(o, dict) and o.get("id")] \
+            if isinstance(man["options"], list) else []
+    for key in ("name", "description", "version", "url", "docs", "type",
+                "maker", "connector", "requires", "release"):
+        if key in man and not isinstance(man[key], str):
+            man[key] = str(man[key]) if isinstance(
+                man[key], (int, float)) else ""
+    return man
 
 
 def _find_manifests(root: str) -> List[Tuple[str, Dict[str, Any]]]:

@@ -421,7 +421,17 @@ class Host:
         except FileNotFoundError:
             conf = {}
         except ValueError as e:
-            raise SystemExit(f"{self.path}: {e}")
+            # Damaged (a power cut mid-write): the copy from before the
+            # last save, rather than not starting at all
+            try:
+                with open(self.path + ".bak", encoding="utf-8") as f:
+                    conf = json.load(f)
+                log.error("[pushraker] %s is damaged (%s): started from "
+                          "the copy before the last save", self.path, e)
+            except (OSError, ValueError):
+                raise SystemExit(f"{self.path}: {e}")
+        if not isinstance(conf, dict):
+            raise SystemExit(f"{self.path}: not Pushraker's settings")
         conf.setdefault("port", PORT)
         conf.setdefault("printers", [])
         conf.setdefault("password", None)
@@ -473,6 +483,20 @@ class Host:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(self.conf, f, indent=1)
+            # On the disk before it takes the old file's place: a power
+            # cut otherwise left an empty file on some file systems, and
+            # Pushraker didn't start again
+            f.flush()
+            try:
+                os.fsync(f.fileno())
+            except OSError:
+                pass
+        # The last one that worked, to fall back on (_load)
+        try:
+            if os.path.getsize(self.path) > 2:
+                shutil.copyfile(self.path, self.path + ".bak")
+        except OSError:
+            pass
         os.replace(tmp, self.path)
 
     # -- the password --
@@ -720,7 +744,12 @@ class Host:
         self.conf["printers"] = [c for c in self.conf["printers"]
                                  if c["id"] != pid]
         (self.conf.get("plugins_off") or {}).pop(pid, None)
-        extensions.REGISTRY.hardware_new(pid, None)
+        # Saved now, before its folder goes: a failure further down (a
+        # harness that can't be removed) used to leave the printer listed
+        # with its settings gone, back at the next start with defaults
+        self.save()
+        await asyncio.get_event_loop().run_in_executor(
+            lowprio.POOL, extensions.REGISTRY.hardware_new, pid, None)
         folder = os.path.join(self.data_dir, "printers", pid)
         if os.path.isdir(folder):
             shutil.rmtree(folder, ignore_errors=True)
@@ -951,7 +980,9 @@ class Host:
                             key=lambda x: x.display_name().lower()):
                 comp = getattr(p, "component", None)
                 if comp is not None and await comp.plugin_update(u):
-                    reg.mark_notified(u["id"], u["latest"])
+                    await asyncio.get_event_loop().run_in_executor(
+                        lowprio.POOL, reg.mark_notified, u["id"],
+                        u["latest"])
                     break
 
     async def _cleanup(self, _app: web.Application) -> None:
@@ -1701,9 +1732,19 @@ class Host:
             # bundled: pushraker's own log goes in once, at the end
             await comp.diag_to_file(inner, "", True)
             size = os.path.getsize(inner)
-            await asyncio.get_running_loop().run_in_executor(
+            # (waited for even when cancelled: the .zip can't be closed
+            # under a write, and the job then read as failed)
+            storing = asyncio.get_running_loop().run_in_executor(
                 None, lambda: z.write(inner, safe + ".zip",
                                       compress_type=zipfile.ZIP_STORED))
+            try:
+                await asyncio.shield(storing)
+            except asyncio.CancelledError:
+                try:
+                    await storing
+                except BaseException:
+                    pass
+                raise
             entry["file"] = safe + ".zip"
             say(f"{name}: {size / 1048576:.1f} MB")
         except Exception as e:

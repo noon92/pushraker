@@ -6181,9 +6181,8 @@ class PushNotifications:
                                      cfgmod.CONTENTS_MAX)
         out: Dict[str, Any] = {"title": "", "text": "", "error": None,
                                "live_job": self._job_active or self._busy(),
-                               "placeholders": [m.group(0) for m in
-                                                jj.RX_PLACEHOLDER.finditer(
-                                                    title + contents)]}
+                               "placeholders": jj.placeholders(title)
+                               + jj.placeholders(contents)}
         when = cfgmod.clean_text(args.get("when", ""), cfgmod.WHEN_MAX)
         texts = [title, contents] + ([cfgmod.when_template(when)]
                                      if when.strip() else [])
@@ -6965,8 +6964,29 @@ class PushNotifications:
         if scheme not in ("http", "https"):
             return None, "only http and https camera addresses are read"
         deadline = time.monotonic() + SNAPSHOT_TOTAL
+        # A user name and password in the address (http://user:pw@cam/…):
+        # sent as the login they are (urllib takes them for a port, and
+        # its error then spelled the password out, into the notification,
+        # the log and the history)
+        req: Any = url
+        secret = parts.password or ""
+        if parts.username or parts.password:
+            import base64
+            host = parts.hostname or ""
+            if ":" in host:
+                host = f"[{host}]"
+            try:
+                port = f":{parts.port}" if parts.port else ""
+            except ValueError:
+                port = ""
+            req = urllib.request.Request(
+                urllib.parse.urlunsplit((parts.scheme, host + port,
+                                         parts.path, parts.query, "")),
+                headers={"Authorization": "Basic " + base64.b64encode(
+                    f"{urllib.parse.unquote(parts.username or '')}:"
+                    f"{urllib.parse.unquote(secret)}".encode()).decode()})
         try:
-            with urllib.request.urlopen(url, timeout=SNAPSHOT_TIMEOUT) as resp:
+            with urllib.request.urlopen(req, timeout=SNAPSHOT_TIMEOUT) as resp:
                 buf = b""
                 while len(buf) <= SNAPSHOT_MAX:
                     if time.monotonic() > deadline:
@@ -6984,7 +7004,10 @@ class PushNotifications:
                         if end:
                             return buf[start:end], ""
         except Exception as e:
-            return None, f"the camera didn't answer ({e})"
+            why = str(e)
+            if secret:
+                why = why.replace(secret, "…")
+            return None, f"the camera didn't answer ({why})"
         if len(buf) > SNAPSHOT_MAX:
             return None, "no picture in the first 5 MB the camera sent"
         start = buf.find(b"\xff\xd8")
@@ -11949,7 +11972,10 @@ class PushNotifications:
         await self.eventloop.run_in_thread(reg.check_updates)
         for u in reg.unnotified():
             if await self.plugin_update(u):
-                reg.mark_notified(u["id"], u["latest"])
+                # (off the loop: the registry's lock is held through a
+                # plugin's whole download)
+                await self.eventloop.run_in_thread(
+                    reg.mark_notified, u["id"], u["latest"])
 
     async def _ep_updates_check(self, web_request: Any) -> Dict[str, Any]:
         """Check now (the Software updates row on the page): look for
