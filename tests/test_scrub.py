@@ -97,6 +97,43 @@ def run_scrub_tests():
     gone("secret in a URL query", "GET /hook?key=AbC123xyz&x=1", "AbC123xyz")
     gone("credentials in a URL", "rtsp://admin:pa55@cam.local/stream",
          "admin:pa55")
+    # The debug recording's lines are read as what they are (values, not
+    # one long text): the same things go, the line stays JSON, numbers
+    # stay numbers
+    import json as _json
+    state = {"webhooks": {"state": "ready"}, "print_stats": {
+        "filename": "benchy.gcode", "print_duration": 1797894061.603},
+        "configfile": {"settings": {"mcu": {"serial":
+            "/dev/serial/by-id/usb-Klipper_stm32_3A0041000B504B4633373520"}},
+            "note": "ask paula@example.org, server 192.168.7.31"},
+        "ntfy": {"token": "tk_AbCdEf0123456789xyzQ", "topic": "u1-martha",
+                 "api_key": 123456789},
+        "host": "http://user:pw@printer.lan:7125/x", "pad": [0.5] * 200}
+    rec = ("2026-12-21 23:00:04,602 DEBUG [Hi] pushraker.recording: REC "
+           "[creality-hi] " + _json.dumps([1797886804.574, "status_all",
+                                           state]))
+    out = S.scrub_text("first line 192.168.7.30\n" + rec + "\nlast")
+    line = out.split("\n")[1]
+    back = _json.loads(line[line.index("] [") + 2:])
+    check("a recording line: everything private gone",
+          not any(p in out for p in (
+              "192.168.7.3", "paula@", "3A0041000B504B4633373520",
+              "tk_AbCdEf", "u1-martha", "123456789", "user:pw")),
+          line[:400])
+    check("...still JSON, its numbers and plain values as they were",
+          back[0] == 1797886804.574 and back[1] == "status_all"
+          and back[2]["print_stats"]["print_duration"] == 1797894061.603
+          and back[2]["print_stats"]["filename"] == "benchy.gcode"
+          and back[2]["webhooks"] == {"state": "ready"}
+          and back[2]["pad"] == [0.5] * 200, line[:300])
+    check("...the lines around it scrubbed as ever",
+          out.startswith("first line <ip>\n") and out.endswith("\nlast"),
+          out[:40])
+    cut = rec[:rec.index('"pad"') + 30]
+    done = S.scrub_text(cut)
+    check("...a recording line cut short: scrubbed as plain text",
+          not any(p in done for p in ("192.168.7.3", "paula@", "tk_AbCdEf",
+                                      "u1-martha", "user:pw")), done[-300:])
     gone("a Discord webhook with its API version",
          "https://discord.com/api/v10/webhooks/123456789012345678/"
          "AbC-dEf_GhIjKlMnOpQrStUvWxYz0123456789", "AbC-dEf_GhIjK")
