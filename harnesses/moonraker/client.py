@@ -374,8 +374,20 @@ class MoonrakerClient:
                 raise RpcError(msg or f"HTTP {r.status}", r.status)
             return data.get("result") if isinstance(data, dict) else data
 
+    async def _renew(self, status: int) -> bool:
+        """A 401 with a user name and password: the login's token ran
+        out (about an hour); a new one, True when there is."""
+        if status != 401 or not self.username:
+            return False
+        try:
+            await self.login()
+            return True
+        except Exception:
+            return False
+
     async def download(self, path: str, dest: str,
-                       max_bytes: int, tail: bool = False) -> bool:
+                       max_bytes: int, tail: bool = False,
+                       _again: bool = True) -> bool:
         """A file from Moonraker (/server/files/...) to `dest`, streamed;
         False when it's missing or bigger than max_bytes (nothing kept).
         tail: a bigger file's last max_bytes instead (a long log's newest
@@ -390,6 +402,9 @@ class MoonrakerClient:
                     self.url + path, headers=headers,
                     timeout=web_client.ClientTimeout(total=None,
                                                   sock_read=60)) as r:
+                if _again and await self._renew(r.status):
+                    return await self.download(path, dest, max_bytes, tail,
+                                               _again=False)
                 if r.status not in ((200, 206) if tail else (200,)):
                     return False
                 if int(r.headers.get("Content-Length") or 0) > max_bytes:
@@ -422,24 +437,29 @@ class MoonrakerClient:
         return await self.http_json("POST", "/server/files/upload",
                                     data=form)
 
-    async def fetch(self, path: str) -> Tuple[int, str]:
+    async def fetch(self, path: str, _again: bool = True) -> Tuple[int, str]:
         """(HTTP status, text) of a GET on Moonraker; raises when it
         can't be reached (so a missing file, 404, is told apart)."""
         async with self.session.get(
                 self.url + path, headers=self.headers(),
                 timeout=web_client.ClientTimeout(total=REQUEST_TIMEOUT)) as r:
+            if _again and await self._renew(r.status):
+                return await self.fetch(path, _again=False)
             return r.status, (await r.text() if r.status == 200 else "")
 
     async def delete_file(self, path: str) -> Any:
         """DELETE /server/files/<root>/<path>."""
         return await self.http_json("DELETE", "/server/files/" + path)
 
-    async def fetch_text(self, path: str) -> Optional[str]:
+    async def fetch_text(self, path: str,
+                         _again: bool = True) -> Optional[str]:
         try:
             async with self.session.get(
                     self.url + path, headers=self.headers(),
                     timeout=web_client.ClientTimeout(total=REQUEST_TIMEOUT)
                     ) as r:
+                if _again and await self._renew(r.status):
+                    return await self.fetch_text(path, _again=False)
                 if r.status != 200:
                     return None
                 return await r.text()

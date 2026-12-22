@@ -2023,6 +2023,7 @@ class PushNotifications:
         self._exist_seen: Optional[List[bool]] = None
         self._exist_names: Dict[int, str] = {}
         self._exist_gen = 0
+        self._exist_gens: Dict[int, int] = {}
         # The Snapmaker U1's feeders (filament_feed left/right): each
         # toolhead's channel_state; loading and unloading from the screen
         # end in load_finish / unload_finish while filament_exist stays
@@ -8618,11 +8619,16 @@ class PushNotifications:
             logging.debug("[pushraker] job history: %s", e)
         logging.info("[pushraker] %s ended (%s) while the printer couldn't "
                      "be reached", ps.get("filename"), ps.get("state"))
+        gen = self._job_gen
         try:
             await self._report_unseen(ps, ago)
         finally:
-            self._job_active = False
-            self._pause_now = None
+            # (only while it's still that job: a send can take minutes
+            # (retries, no internet), and the next print job, started
+            # meanwhile, was switched off when this one's send finished)
+            if self._job_gen == gen:
+                self._job_active = False
+                self._pause_now = None
 
     # An MMU plugin's last error, by plugin (mmu_error(status)): the one
     # already there when Pushraker started isn't news
@@ -8760,7 +8766,10 @@ class PushNotifications:
         # error on the screen): one notification, in the MMU's words.
         # Wait for that one first.
         await asyncio.sleep(self.settle_time + 2.)
-        if key in self._mmu_covered:
+        # (covered by a fault sent just now: the same error days later,
+        # with no fault beside it, is its own notification again)
+        at = self._mmu_covered.pop(key, None)
+        if at is not None and time.monotonic() - at < self.settle_time + 30.:
             self._skip("error", f"{event['mmu']} error sent with the fault")
             return
         await self._send("error", self._title("error", kind=event["kind"]),
@@ -8877,14 +8886,19 @@ class PushNotifications:
         the bed is below the set temperature. Not when it already was (an
         unheated bed), when a new print job starts, or after
         BED_COOL_MAX. `ended_ago`: seconds since the end, for a watch
-        resumed after a restart (_resume_bed_watch). One watch at a time."""
-        if "bed_cooled" not in self.rows or self._bed_watching:
+        resumed after a restart (_resume_bed_watch). One watch at a time:
+        a newer print job's takes over from the last one's (refused, as it
+        was, a job that started and ended inside the older watch's wait
+        got no Bed cooled at all)."""
+        if "bed_cooled" not in self.rows:
             return
+        self._bed_gen = gen = getattr(self, "_bed_gen", 0) + 1
         self._bed_watching = True
         try:
-            await self._watch_bed_run(ended, filename, ended_ago)
+            await self._watch_bed_run(ended, filename, ended_ago, gen)
         finally:
-            self._bed_watching = False
+            if self._bed_gen == gen:
+                self._bed_watching = False
 
     async def _resume_bed_watch(self) -> None:
         """After Moonraker restarted (an update, a crash) the bed watch of a
@@ -8919,11 +8933,13 @@ class PushNotifications:
         await self._watch_bed(ended, filename, ended_ago=ago)
 
     async def _watch_bed_run(self, ended: str, filename: str,
-                             ended_ago: float) -> None:
+                             ended_ago: float, gen: int = 0) -> None:
         job, start = self._job_number, time.monotonic() - ended_ago
         limit = self.bed_cool
         first = True
         while time.monotonic() - start < BED_COOL_MAX:
+            if gen and getattr(self, "_bed_gen", gen) != gen:
+                return          # a newer watch has taken over
             if self._job_number != job:
                 self._skip("bed_cooled", "a new print job started")
                 return
@@ -9920,9 +9936,14 @@ class PushNotifications:
     async def _chamber_announce(self, gen: int, filename: str) -> None:
         """"Waiting for chamber temperature", once the wait has lasted
         CHAMBER_WAIT_MIN (a wait that ended sooner sends nothing)."""
+        # (this job's wait: a job cancelled in its wait and started
+        # again counts from 0 again, and the old one's announcement came
+        # early, then the new one's too)
+        mine, job = self._ch, self._job_gen
         await asyncio.sleep(CHAMBER_WAIT_MIN)
         ch = self._ch
-        if not self._job_active or ch.get("gen") != gen or \
+        if not self._job_active or ch is not mine or \
+                self._job_gen != job or ch.get("gen") != gen or \
                 ch["phase"] != "waiting":
             return
         ch["announced"] = True
@@ -9996,12 +10017,15 @@ class PushNotifications:
             return
         for ch, (was, now) in enumerate(zip(self._exist_seen, exist)):
             if was != now:
+                # (a count per toolhead: one shared, a second toolhead
+                # changing within the wait cancelled the first's report)
                 self._exist_gen += 1
+                self._exist_gens[ch] = self._exist_gen
                 self._spawn(self._filament_change(ch, now, self._exist_gen))
 
     async def _filament_change(self, ch: int, now: bool, gen: int) -> None:
         await asyncio.sleep(FILAMENT_CHANGE_SETTLE)
-        if gen != self._exist_gen:
+        if gen != self._exist_gens.get(ch, gen):
             return      # changed again meanwhile: the newer wait reports
         ptc = self._status["print_task_config"]
         exist = [bool(x) for x in (ptc.get("filament_exist") or [])]
@@ -10446,6 +10470,13 @@ class PushNotifications:
         self._ace_src = self._ace_sources()
         if self.printer.afc:
             self.printer.afc.seed(self._status)
+        # Each MMU's error as it stands now: what later updates are
+        # compared with (left to the first update, that update's own
+        # error was taken as the starting point and never sent)
+        self._mmu_err = {}
+        for mod in getattr(self.printer, "mmu_mods", None) or []:
+            if callable(getattr(mod, "mmu_error", None)):
+                self._track_mmu_error(mod)
         if self._hh_mod() is not None:
             # Happy Hare as it is now: what later updates are compared with
             m = self._status.get("mmu") or {}
@@ -10458,6 +10489,7 @@ class PushNotifications:
             self._hh_gate = g if g >= 0 else None
         self._exist_seen = None
         self._exist_gen += 1
+        self._exist_gens = {}
         self._track_filament_change()
         # What the dryers say now isn't news (their first reading)
         for w in self._dryers:
@@ -11616,6 +11648,9 @@ class PushNotifications:
             return
         up = self._lost_priority()
         down = format_duration(wait)
+        # (said before the send, which can take a while: a printer that
+        # answers meanwhile gets its Connection restored)
+        self._lost_announced = True
         sent = await self._send(
             "reconnected", self._title("reconnected_lost"),
             f"No answer for {down}.",
@@ -11625,7 +11660,8 @@ class PushNotifications:
         # it went out
         if sent:
             self._lost_sent_at = time.time()
-            self._lost_announced = True
+        else:
+            self._lost_announced = False
 
     def _lost_priority(self) -> str:
         """Connection lost's priority (event.lost_priority, set by its
@@ -13814,6 +13850,20 @@ class PushNotifications:
         row = self.rows.get(rid)
         if row is None:
             return False
+        # "At most one every N minutes", as _send has it (these rows
+        # accepted the limit and never applied it)
+        try:
+            limit = int(self._template(rid).get("limit") or 0)
+        except (TypeError, ValueError):
+            limit = 0
+        if limit:
+            last = self._last_sent.get(rid)
+            if last is not None and time.time() - last < limit * 60:
+                logging.info("[pushraker] %s: not sent, sent %d s ago "
+                             "(at most one every %d min)", rid,
+                             int(time.time() - last), limit)
+                return False
+            self._last_sent[rid] = time.time()
         kind, dests = row
         tickets = [self._reserve(f"{d.channel}:{d.name}", rid) for d in dests]
         paths: Dict[Tuple[int, ...], Optional[str]] = {}

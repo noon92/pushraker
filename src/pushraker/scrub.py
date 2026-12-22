@@ -37,8 +37,10 @@ names, macro comments). The download says so."""
 
 from __future__ import annotations
 
+import functools
+import json
 import re
-from typing import Callable, Iterable, List, Optional
+from typing import Any, Callable, Iterable, List, Optional
 
 REMOVED = "<removed>"
 
@@ -96,7 +98,7 @@ _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
                  r"secrets|apikey|api_key|key|access_code|accesscode|auth|"
                  r"credential|credentials|cookie|session|private|webhook|"
                  r"psk|topic|serial_number|serialnumber|email|e_mail|phone|"
-                 r"username|login|dest_channels|webhook_url|chat_id|chatid|"
+                 r"username|login|dest_channels|system_channels|webhook_url|chat_id|chatid|"
                  r"user_key|userkey|user_id|channel_id|recipient|recipients|"
                  r"sender|sn|usn|ssid|essid)")
 _SECRET_NAME = (r"(?:[A-Za-z0-9]+[_.-])*" + _SECRET_WORDS +
@@ -126,8 +128,10 @@ from . import __version__ as _version
 # Not an address: this Pushraker's version, where it has four numbers
 _OWN_VERSION = (re.match(r"\d+(?:\.\d+)*", _version) or [""])[0]
 
+@functools.lru_cache(maxsize=4096)
 def _secret_name(name: str) -> bool:
-    """A name with one of the secret words as a whole part of it."""
+    """A name with one of the secret words as a whole part of it. (The
+    same few hundred names come by millions of times: remembered.)"""
     # ("accessToken", "clientSecret": as access_token, client_secret)
     name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name)
     parts = re.split(r"[_.-]", name.lower())
@@ -311,7 +315,24 @@ def _parts(text: str) -> List[str]:
     return out
 
 
+# A stretch that is numbers and their punctuation only (a CSV of
+# readings): nothing but the patterns made of digits can match it
+_NUMBERS = re.compile(r"[\d.,;:|%+\-eE \t\r\n]*")
+
+
+def _scrub_numbers(text: str) -> str:
+    if "." in text:
+        text = IPV4.sub(lambda m: m.group(0) if m.group(0) in (
+            "127.0.0.1", "0.0.0.0", _OWN_VERSION) else "<ip>", text)
+    text = CARD.sub(lambda m: "<card>" if looks_like_card(m.group(1))
+                    else m.group(0), text)
+    return PHONE.sub(lambda m: "<phone>" if looks_like_phone(m.group(1))
+                     else m.group(0), text)
+
+
 def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
+    if _NUMBERS.fullmatch(text):
+        return _scrub_numbers(text)
     low = text.lower()
     url = "://" in text
     if "/webhooks/" in low:
@@ -380,6 +401,71 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
     return text
 
 
+# A value with nothing in it that any pattern looks for: letters, spaces,
+# _ and - only, and short (no address, number, path or token fits)
+_PLAIN = re.compile(r"[A-Za-z _-]{0,24}|[A-Za-z0-9 _-]{0,7}")
+_NAME = re.compile(r"[A-Za-z0-9_.-]+")
+REC_MARK = " REC "
+REC_MIN = 400
+
+
+@functools.lru_cache(maxsize=16384)
+def _scrub_short(text: str, keep: Any) -> str:
+    """A short text from the recording, scrubbed once: the same names
+    and values come by in every line."""
+    return _scrub_part(text, keep)
+
+
+def _scrub_value(v: Any, keep: Iterable[str]) -> Any:
+    """A value read from JSON, scrubbed: texts as any text is, a value
+    under a private name removed (as _JSON_PAIR does), numbers left (no
+    pattern is meant for them; read as text, a long count could look
+    like a phone number)."""
+    if isinstance(v, str):
+        return v if _PLAIN.fullmatch(v) else _scrub_short(v, keep) \
+            if len(v) <= 200 else _scrub_part(v, keep)
+    if isinstance(v, dict):
+        out = {}
+        for k, x in v.items():
+            k = str(k)
+            if not _PLAIN.fullmatch(k):
+                k = _scrub_short(k, keep)
+            if isinstance(x, (str, int, float)) and not isinstance(x, bool) \
+                    and _NAME.fullmatch(k) and _secret_name(k):
+                out[k] = REMOVED
+            else:
+                out[k] = _scrub_value(x, keep)
+        return out
+    if isinstance(v, list):
+        return [_scrub_value(x, keep) for x in v]
+    return v
+
+
+def _scrub_rec(line: str, keep: Iterable[str]) -> Optional[str]:
+    """A line of the debug recording ("... REC [printer] [time, kind,
+    {values}]", debuglog.py), scrubbed by reading its values instead of
+    searching the whole line with every pattern: a snapshot of a
+    printer's state is hundreds of KB, nearly all of it numbers. None
+    when it isn't one after all (scrubbed as any line then)."""
+    i = line.find(REC_MARK)
+    if i < 0:
+        return None
+    j = i + len(REC_MARK)
+    if line[j:j + 1] == "[" and not line[j + 1:j + 2].isdigit():
+        k = line.find("] [", j)
+        if k < 0:
+            return None
+        j = k + 2
+    try:
+        data = json.loads(line[j:])
+    except ValueError:
+        return None
+    if not isinstance(data, list):
+        return None
+    return _scrub_part(line[:j], keep) + json.dumps(
+        _scrub_value(data, keep))
+
+
 def scrub_text(text: str, literals: Iterable[str] = (),
                progress: Optional[Callable[[int], None]] = None) -> str:
     """Everything that looks private out of a piece of text. `progress`:
@@ -391,6 +477,32 @@ def scrub_text(text: str, literals: Iterable[str] = (),
         text = text.replace(lit, REMOVED)
     keep = frozenset(x.lower() for x in UPSTREAM.findall(text)) \
         if "upstream" in text else frozenset()
+    if REC_MARK in text:
+        # The debug recording's long lines, each read as what it is
+        out, done, plain = [], 0, []
+
+        def flush() -> None:
+            if plain:
+                out.append(_scrub_plain("\n".join(plain), keep))
+                plain.clear()
+        lines = text.split("\n")
+        for n, line in enumerate(lines):
+            got = _scrub_rec(line, keep) if len(line) >= REC_MIN else None
+            if got is None:
+                plain.append(line)
+            else:
+                flush()
+                out.append(got)
+            done += len(line) + 1
+            if progress and (got is not None or n % 200 == 0):
+                progress(min(done, len(text)))
+        flush()
+        return "\n".join(out)
+    return _scrub_plain(text, keep, progress)
+
+
+def _scrub_plain(text: str, keep: Iterable[str] = (),
+                 progress: Optional[Callable[[int], None]] = None) -> str:
     out, done = [], 0
     for part in _parts(text):
         out.append(_scrub_part(part, keep))
