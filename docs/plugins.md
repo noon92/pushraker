@@ -214,9 +214,18 @@ from an RTSP stream whenever a notification needs one.
   sends RTSP as well as single pictures is then listed twice, once with
   "(RTSP)" after its name.
 - One install serves every printer.
-- The [camera bridge](printers/bambu-lab.md#camera-bridge) of a Bambu
-  Lab printer with an RTSP camera uses the plugin too, for about one
-  picture a second while someone is watching.
+- With standalone Pushraker, a camera that only sends RTSP gets a
+  camera bridge: a page of Pushraker's own that plays the camera's
+  video, because no browser can open RTSP. The **Live Camera** button
+  of the printer's notifications opens that page. This applies to the
+  Bambu Lab X1, H2, X2D and P2S (see the
+  [camera bridge](printers/bambu-lab.md#camera-bridge)) and to a Klipper
+  printer whose chosen camera only sends RTSP.
+- The camera bridge passes the camera's video on without decoding it, so
+  it takes almost no processor time. FFmpeg runs only while someone is
+  watching, and always at the lowest processor priority. A browser that
+  can't play the camera's video (for example H.265 on a device without
+  a decoder for it) gets about one picture a second instead.
 - Pushraker downloads the copy of FFmpeg made for the computer it runs
   on: Linux (including Docker and a Raspberry Pi), macOS or Windows.
 - Pictures are taken one at a time, so two notifications at once never

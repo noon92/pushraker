@@ -117,6 +117,7 @@ except Exception as e:
 from . import compat
 from . import debuglog
 from . import discover
+from . import rtsplive
 from . import dryers
 from . import webpage
 from . import thumbs
@@ -2820,7 +2821,7 @@ class PushNotifications:
         # pushraker's live view: whether there is one here, and its address
         # ("" when the pushraker address isn't set yet)
         client = getattr(self.server, "client", None)
-        out["meta"]["bridge"] = not self._on_printer and hasattr(client, "live")
+        out["meta"]["bridge"] = self.bridge() is not None
         out["meta"]["bridge_url"] = self._bridge_url()
         # Off the printer: the printer's own address, for Fill in (this
         # page's address is the machine pushraker runs on, not the printer)
@@ -11718,13 +11719,39 @@ class PushNotifications:
             out.add("reconnected")
         return out
 
-    def _bridge_url(self) -> str:
-        """pushraker's live view of this printer's camera (standalone, a
-        connector with one: Bambu Lab's), "" when the pushraker address
-        isn't set."""
+    def _camera_rtsp(self) -> str:
+        """The chosen camera's address when it only sends RTSP ("" for
+        any other camera)."""
+        try:
+            cam = cfgmod.camera(self.settings, self.env) \
+                if self.settings and self.env is not None else None
+        except Exception:
+            cam = None
+        url = str((cam or {}).get("snapshot") or "")
+        return url if url.lower().startswith(("rtsp://", "rtsps://")) \
+            else ""
+
+    def bridge(self) -> Any:
+        """What pushraker's live view of this printer's camera (the
+        camera bridge) reads from, None when it has none: standalone, a
+        connector with a live view of its own (Bambu Lab's), or a camera
+        that only sends RTSP, which no browser opens (rtsplive.py)."""
+        if self._on_printer:
+            return None
         client = getattr(self.server, "client", None)
+        if hasattr(client, "live"):
+            return client
+        if not self._camera_rtsp():
+            return None
+        if getattr(self, "_rtsp_live", None) is None:
+            self._rtsp_live = rtsplive.RtspLive(self._camera_rtsp)
+        return self._rtsp_live
+
+    def _bridge_url(self) -> str:
+        """pushraker's live view of this printer's camera (bridge()), ""
+        when it has none or the pushraker address isn't set."""
         base = self.page_url() if not self._on_printer else ""
-        return base + "live" if base and hasattr(client, "live") else ""
+        return base + "live" if base and self.bridge() is not None else ""
 
     async def _on_reconnected(self, seconds: float = 0., *_a: Any) -> None:
         """Connection lost / restored, restored: the printer answers again

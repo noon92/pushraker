@@ -361,6 +361,87 @@ class Printer:
                    or model)
 
 
+# The camera bridge's page. The camera's own video where there is one
+# and this browser can play it (live.mp4: fragmented MP4 fed to the
+# browser's Media Source, the iPhone's Managed Media Source); otherwise,
+# and whenever the video fails, the pictures (live.mjpeg), about one a
+# second. When no picture comes either, the reason (live.why).
+LIVE_JS = r"""
+(function () {
+  var img = document.querySelector('img'), video = null, stopped = false, timer = 0, ac = null;
+  img.onerror = function () {
+    fetch('live.why').then(function (r) { return r.text(); }).then(function (t) {
+      var p = document.createElement('p');
+      p.textContent = t || 'No picture from the camera';
+      img.replaceWith(p);
+    });
+  };
+  function pictures() {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(timer);
+    try { if (ac) ac.abort(); } catch (e) {}
+    if (video) video.remove();
+    img.hidden = false;
+    img.src = 'live.mjpeg';
+  }
+  var MS = window.ManagedMediaSource || window.MediaSource;
+  if (!MS || !window.fetch || !window.AbortController || !window.ReadableStream) return pictures();
+  ac = new AbortController();
+  fetch('live.mp4', { signal: ac.signal, credentials: 'same-origin' }).then(function (r) {
+    var mime = r.headers.get('Content-Type') || '';
+    if (!r.ok || !r.body || !MS.isTypeSupported(mime)) return pictures();
+    var ms = new MS(), queue = [], sb = null, got = 0;
+    video = document.createElement('video');
+    video.muted = true; video.autoplay = true; video.playsInline = true;
+    video.setAttribute('playsinline', ''); video.setAttribute('muted', '');
+    video.disableRemotePlayback = true;
+    video.onerror = pictures;
+    img.hidden = true;
+    document.body.appendChild(video);
+    video.src = URL.createObjectURL(ms);
+    function feed() {
+      if (stopped || !sb || sb.updating || !queue.length) return;
+      try { sb.appendBuffer(queue.shift()); }
+      catch (e) { if (e && e.name === 'QuotaExceededError') trim(true); else pictures(); }
+    }
+    // Only the last half minute is kept
+    function trim(all) {
+      if (!sb || sb.updating || !sb.buffered.length) return;
+      var from = sb.buffered.start(0), to = video.currentTime - (all ? 2 : 30);
+      if (to > from) { try { sb.remove(from, to); } catch (e) {} }
+    }
+    ms.addEventListener('sourceopen', function () {
+      if (sb) return;
+      try { sb = ms.addSourceBuffer(mime); } catch (e) { return pictures(); }
+      sb.addEventListener('updateend', function () { if (queue.length) feed(); else trim(false); });
+      sb.addEventListener('error', pictures);
+      feed();
+    });
+    // Kept at the newest video: a start behind, or a stall, jumps ahead
+    timer = setInterval(function () {
+      var b = video.buffered;
+      if (!b.length) return;
+      var s = b.start(b.length - 1), e = b.end(b.length - 1);
+      if (video.currentTime < s || e - video.currentTime > 8) video.currentTime = Math.max(s, e - 2);
+      if (video.paused) { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
+    }, 1000);
+    // No video in 20 seconds: the pictures
+    setTimeout(function () { if (!stopped && !video.videoWidth) pictures(); }, 20000);
+    var rd = r.body.getReader();
+    (function read() {
+      rd.read().then(function (x) {
+        if (stopped) return;
+        if (x.done) return pictures();
+        queue.push(x.value); got += x.value.length;
+        feed(); read();
+      }).catch(pictures);
+    })();
+  }).catch(pictures);
+})();
+"""
+
+
 class Host:
     def __init__(self, data_dir: str, port: Optional[int] = None) -> None:
         self.data_dir = os.path.abspath(data_dir)
@@ -938,6 +1019,7 @@ class Host:
         r.add_get("/p/{pid}/live", self.h_live_page)
         r.add_get("/p/{pid}/live.mjpeg", self.h_live)
         r.add_get("/p/{pid}/live.why", self.h_live_why)
+        r.add_get("/p/{pid}/live.mp4", self.h_live_video)
         app.on_startup.append(self._startup)
         app.on_cleanup.append(self._cleanup)
         return app
@@ -3302,39 +3384,76 @@ class Host:
                                      status=502)
         return web.json_response({"result": res})
 
+    @staticmethod
+    def _bridge(p: Printer) -> Any:
+        """What a printer's camera bridge reads from (its connector's
+        own live view, or its RTSP camera's). 404 when the printer has
+        none, or no Live Camera button uses it."""
+        cam = p.component.bridge()
+        if cam is None:
+            raise web.HTTPNotFound(text="No live view for this printer")
+        lc = (getattr(p.component, "settings", None) or {}).get(
+            "live_camera") or ""
+        # Only while the Live Camera link is it: chosen (a Bambu Lab
+        # printer: while a button is the Live Camera), or, for a camera
+        # that only sends RTSP, while no other address is set
+        if lc != "bridge" and (lc or cam is p.client):
+            raise web.HTTPNotFound(text="The camera bridge is off")
+        return cam
+
     async def h_live_page(self, request: web.Request) -> web.Response:
         """The Live Camera link's bridge: the printer's camera, live, on a
         page of its own (a Bambu Lab printer's, which has no web UI)."""
         p = self._printer(request)
-        if not hasattr(p.client, "live"):
-            raise web.HTTPNotFound(text="No live view for this printer")
-        if (getattr(p.component, "settings", None) or {}).get(
-                "live_camera") != "bridge":
-            # Only while a Live Camera button uses it
-            raise web.HTTPNotFound(text="The camera bridge is off")
+        cam = self._bridge(p)
         name = html_escape(p.display_name())
         return web.Response(content_type="text/html", text=(
             "<!doctype html><html><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, "
             "initial-scale=1\"><title>" + name + "</title><style>"
             "html,body{margin:0;height:100%;background:#000}"
-            "img{width:100%;height:100%;object-fit:contain}"
+            "img,video{width:100%;height:100%;object-fit:contain;"
+            "display:block}"
             "p{color:#ddd;font:16px sans-serif;padding:24px;margin:0}"
-            "</style></head><body><img src=\"live.mjpeg\" alt=\"" + name +
-            ", live\"><script>"
-            # No picture came: why, in place of an empty page
-            "document.querySelector('img').onerror=function(){var i=this;"
-            "fetch('live.why').then(function(r){return r.text()})"
-            ".then(function(t){var p=document.createElement('p');"
-            "p.textContent=t||'No picture from the camera';"
-            "i.replaceWith(p)})}</script></body></html>"))
+            "</style></head><body><img alt=\"" + name +
+            ", live\"><script>" + LIVE_JS + "</script></body></html>"))
+
+    async def h_live_video(self, request: web.Request) -> web.StreamResponse:
+        """The camera's own video, where it has one to pass on (an RTSP
+        camera: fragmented MP4, its type in Content-Type for the page to
+        ask the browser about). 404 where there's none: the page shows
+        the pictures (live.mjpeg) instead."""
+        p = self._printer(request)
+        cam = self._bridge(p)
+        if not hasattr(cam, "live_video"):
+            raise web.HTTPNotFound(text="No video for this printer")
+        gen = cam.live_video()
+        try:
+            try:
+                mime, header = await gen.__anext__()
+            except StopAsyncIteration:
+                raise web.HTTPNotFound(text=str(getattr(
+                    cam, "video_error", "") or "No video"))
+            resp = web.StreamResponse(headers={
+                "Content-Type": mime, "Cache-Control": "no-store"})
+            await resp.prepare(request)
+            try:
+                await resp.write(header)
+                async for part in gen:
+                    await resp.write(part)
+            except (ConnectionResetError, asyncio.CancelledError):
+                pass
+            return resp
+        finally:
+            await gen.aclose()
 
     async def h_live_why(self, request: web.Request) -> web.Response:
         """Why the camera bridge last showed nothing (for its page)."""
         p = self._printer(request)
-        if not hasattr(p.client, "live"):
+        cam = p.component.bridge()
+        if cam is None:
             raise web.HTTPNotFound(text="No live view for this printer")
-        why = str(getattr(p.client, "live_error", "") or "")
+        why = str(getattr(cam, "live_error", "") or "")
         return web.Response(text=("No picture from the camera: " + why)
                             if why else "", headers={
                                 "Cache-Control": "no-store"})
@@ -3342,18 +3461,13 @@ class Host:
     async def h_live(self, request: web.Request) -> web.StreamResponse:
         """The camera as MJPEG: each picture as the printer sends it."""
         p = self._printer(request)
-        if not hasattr(p.client, "live"):
-            raise web.HTTPNotFound(text="No live view for this printer")
-        if (getattr(p.component, "settings", None) or {}).get(
-                "live_camera") != "bridge":
-            # Only while a Live Camera button uses it
-            raise web.HTTPNotFound(text="The camera bridge is off")
+        cam = self._bridge(p)
         resp = web.StreamResponse(headers={
             "Content-Type": "multipart/x-mixed-replace; boundary=frame",
             "Cache-Control": "no-store"})
         await resp.prepare(request)
         try:
-            async for jpg in p.client.live():
+            async for jpg in cam.live():
                 await resp.write(b"--frame\r\nContent-Type: image/jpeg\r\n"
                                  b"Content-Length: " + str(len(jpg)).encode()
                                  + b"\r\n\r\n" + jpg + b"\r\n")
