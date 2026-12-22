@@ -789,7 +789,8 @@
     .bu-row .bu-reset:disabled { opacity: .35; }
     .bu-x { width: 36px; height: 36px; border: 0; background: none; color: #e57373; font-size: 17px; font-weight: 700; cursor: pointer; padding: 0; justify-self: start; }
     /* A custom button's name: typed on the button, a dotted line under it */
-    .bu-cname input { border: 0; border-bottom: 1px dotted #aaa; background: none; color: var(--text); font: inherit; text-align: center; padding: 0 0 1px; outline: none; min-width: 0; max-width: 100%; }
+    /* (dots 4 px apart: a border's own dotted line can't be spaced) */
+    .bu-cname input { border: 0; background: linear-gradient(to right, #aaa 1px, transparent 1px) repeat-x left bottom / 4px 1px; color: var(--text); font: inherit; text-align: center; padding: 0 0 1px; outline: none; min-width: 0; max-width: 100%; }
     .bu-cname input::placeholder { color: #888; }
     .bu-cname:has(input.nt-live-bad) { outline: 2px solid var(--error); }
     .bu-sep { border-top: 1px dashed #666; margin: 4px 0; }
