@@ -186,6 +186,25 @@ def test_buttons_tab(pg, errors):
           "drop-down under its own, in one row",
           len(edges[1]) == 3 and len({t for _, _, t in edges[1]}) == 1
           and [e[:2] for e in edges[0]] == [e[:2] for e in edges[1]], edges)
+    opt = lambda q: pg.eval_on_selector_all(  # noqa: E731
+        q + " option", "els => els.map(e => e.textContent)")
+    tips = pg.evaluate("""() => ['#bt-set .bt-col:nth-child(1)',
+        '#bt-set .bt-col:nth-child(2)', '#bt-set .bt-col:nth-child(3)',
+        '#bt-frow'].map(q => { const b = document.querySelector(
+            q + ' .pr-info'); return b ? b.dataset.info : ''; })""")
+    check("...buttons 1 and 2 are the Web UI and the Live Camera, with no "
+          "Automatic and no ?; button 3 has Automatic; the fault button "
+          "the MFG error page, no Automatic",
+          pg.input_value("#bt-s0-kind") == "ui"
+          and pg.input_value("#bt-s1-kind") == "camera"
+          and pg.input_value("#bt-s2-kind") == "auto"
+          and pg.input_value("#bt-f-kind") == "error"
+          and "Automatic" not in opt("#bt-s0-kind") + opt("#bt-s1-kind")
+          + opt("#bt-f-kind") and "Automatic" in opt("#bt-s2-kind"),
+          [opt("#bt-s0-kind"), opt("#bt-f-kind")])
+    check("...the tooltips: button 3's and Fault's, a few words each",
+          tips == ["", "", "Automatic: changes by notification.",
+                   "Replaces button 3."], tips)
     text = pg.inner_text(".tb-panel[data-panel='buttons']")
     check("...Button/link URLs under them, with the link to the printer's "
           "remote access IP or hostname; no MFG error page line",
@@ -277,6 +296,17 @@ def test_buttons_tab(pg, errors):
         '#bt-set select')].map(e => Math.round(e.getBoundingClientRect().top))""")
     check("...and the drop-downs one under another on a phone",
           len(set(stacked)) == 3, stacked)
+    over = pg.evaluate("""() => [...document.querySelectorAll('#bt-set .bt-col')]
+        .map(c => { const l = c.querySelector('.bt-lab').getBoundingClientRect(),
+            s = c.querySelector('select').getBoundingClientRect(),
+            cs = getComputedStyle(c); return [l.bottom <= s.top,
+            Math.round(l.left) === Math.round(s.left), cs.borderTopWidth]; })
+        .concat([[getComputedStyle(document.getElementById('bt-frow'))
+            .borderTopStyle]])""")
+    check("...each button's name over its drop-down, no lines between "
+          "them, a dashed line above Fault",
+          all(a and b2 and w == "0px" for a, b2, w in over[:3])
+          and over[3] == ["dashed"], over)
     for width in (390, 1280):
         pg.set_viewport_size({"width": width, "height": 900})
         pg.wait_for_timeout(300)
@@ -302,7 +332,7 @@ def test_buttons_tab(pg, errors):
     bt = (json.loads(sent[0]) if sent else {}).get("buttons") or {}
     check("Save & Apply sends them: the places, each kind's address, the "
           "user's own buttons",
-          bt.get("slots") == [{"kind": "auto"}, {"kind": "auto"},
+          bt.get("slots") == [{"kind": "ui"}, {"kind": "camera"},
                               {"kind": "custom", "id": "c1"}]
           and bt.get("fault") == {"kind": "none"}
           and bt.get("urls") == {"ui": ":4408/"}
@@ -353,14 +383,18 @@ def test_buttons_hardware(pg, errors):
           # (then the two custom buttons saved by the checks before)
           names[:4] == ["Web UI", "Live Camera", "MMU", "Spoolman"]
           and len(names) == 6, names)
+    cam_choice = lambda: pg.eval_on_selector(  # noqa: E731
+        "#bt-s1-kind option[value=camera]", "e => e.textContent")
     check("...the Live Camera: a drop-down, Pushraker camera bridge first, "
-          "then Custom URL; Reset greyed; the sample's button says Camera "
-          "bridge; the MMU's panel offered by its name",
+          "then Custom URL; Reset greyed; the sample's button says Live "
+          "Camera, its choice in the drop-downs that it goes through the "
+          "bridge; the MMU's panel offered",
           pg.eval_on_selector_all("#bu-cam-mode option",
                                   "els => els.map(e => e.textContent)")
           == ["Pushraker camera bridge", "Custom URL"]
           and pg.locator("#bu-row-camera .bu-reset").is_disabled()
-          and chips()[:2] == ["Web UI", "Camera bridge"]
+          and chips()[:2] == ["Web UI", "Live Camera"]
+          and cam_choice() == "Live Camera (via Pushraker bridge)"
           and "MMU" in pg.eval_on_selector_all(
               "#bt-s0-kind option", "els => els.map(e => e.textContent)"),
           chips())
@@ -371,7 +405,8 @@ def test_buttons_hardware(pg, errors):
           pg.locator("#bu-cam-url").count() == 1
           and pg.locator("#bu-cam-mode").count() == 0
           and pg.locator("#bu-row-camera .bu-chev select").count() == 1
-          and chips()[1] == "Live Camera")
+          and chips()[1] == "Live Camera"
+          and cam_choice() == "Live Camera")
     check("...left empty: said", pg.evaluate(
         "(() => { const i = document.getElementById('bu-cam-url');"
         " i.dispatchEvent(new Event('input', {bubbles: true}));"
@@ -386,7 +421,7 @@ def test_buttons_hardware(pg, errors):
     pg.wait_for_timeout(200)
     check("...the arrow: back to the bridge",
           pg.locator("#bu-cam-mode").count() == 1
-          and chips()[1] == "Camera bridge")
+          and cam_choice() == "Live Camera (via Pushraker bridge)")
     pg.select_option("#bu-cam-mode", "custom")
     pg.fill("#bu-cam-url", "http://192.168.0.60:8080/stream")
     check("the MMU's panel: the printer's address fixed, its port typed; "

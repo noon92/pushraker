@@ -101,7 +101,7 @@ X1, H2, X2D and P2S, the page plays the camera's own video, and falls
 back to about one picture a second in a browser that can't play it.
 
 - The camera bridge is on when you add the printer: the second button
-  of its notifications is **Camera bridge**. To turn the camera bridge
+  of its notifications is **Live Camera**. To turn the camera bridge
   off, choose something else for that button on the printer's
   **Buttons/links** tab, or set **Live Camera** to **Custom URL** under
   [Button/link URLs](../buttons-links.md#buttonlink-urls) and enter

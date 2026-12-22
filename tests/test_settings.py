@@ -884,7 +884,7 @@ def run_installer_tests():
     check("Live Camera: pushraker's live view next to the Handy app button",
           st.links(v, "complete", env_b) == [
               ("Handy app", handy),
-              ("Camera bridge", "http://192.168.1.20:4665/p/a1/live")],
+              ("Live Camera", "http://192.168.1.20:4665/p/a1/live")],
           st.links(v, "complete", env_b))
     check("...none while pushraker's address isn't set",
           st.links(v, "complete", app_env) == [("Handy app", handy)],
@@ -1394,11 +1394,10 @@ def run_remote_access_tests():
     st.migrate_remote(old)
     check("old settings: the IP from the UI link, the ports and paths on "
           "the buttons", old["remote_host"] == "192.168.0.215"
-          # (Automatic, every button's default: the first stands for the
-          # Web UI, the second for the Live Camera)
-          # (kept once for each kind: Button/link URLs)
-          and old["buttons"]["slots"][0] == {"kind": "auto"}
-          and old["buttons"]["slots"][1] == {"kind": "auto"}
+          # (the first the Web UI, the second the Live Camera; their
+          # ports and paths kept once for each kind: Button/link URLs)
+          and old["buttons"]["slots"][0] == {"kind": "ui"}
+          and old["buttons"]["slots"][1] == {"kind": "camera"}
           and old["buttons"]["urls"] == {"ui": ":4408/",
                                          "camera": ":8080/stream"}
           and st.button_kind(old["buttons"]["slots"][0], 0) == "ui"
@@ -1796,6 +1795,14 @@ def run_button_url_tests():
           st.links(v, "complete", env))
     check("...saving again changes nothing",
           st.clean_buttons(bt) == bt)
+    au = st.clean_buttons({"slots": [{"kind": "auto"}] * 3,
+                           "fault": {"kind": "auto"}})
+    check("Automatic is the third button's: saved in another place from "
+          "before, it is what it stood for there (Web UI, Live Camera, "
+          "the error page)",
+          au == {"slots": [{"kind": "ui"}, {"kind": "camera"},
+                           {"kind": "auto"}], "fault": {"kind": "error"}}
+          and st.DEFAULT_BUTTONS == au, au)
     # The Live Camera as a Custom URL in place of the camera bridge
     w = st.validate(dict(base, live_camera="bridge", buttons={
         "slots": [{"kind": "auto"}] * 3,
@@ -1808,10 +1815,10 @@ def run_button_url_tests():
           == "http://10.0.0.60:8080/stream", st.links(w, "complete", env))
     b = st.validate(dict(base, live_camera="bridge", buttons={
         "slots": [{"kind": "auto"}] * 3}), w, env)
-    check("back to the bridge: its button says Camera bridge",
+    check("back to the bridge: its button is still named Live Camera",
           b["live_camera"] == "bridge"
           and st.links(b, "complete", env)[1]
-          == ("Camera bridge", "http://192.168.1.20:4665/p/u1/live"),
+          == ("Live Camera", "http://192.168.1.20:4665/p/u1/live"),
           st.links(b, "complete", env))
     items = st.button_items(b, "complete", env)
     check("...the third button the MMU's panel, named MMU",

@@ -797,15 +797,13 @@
     @media (max-width: 600px) {
         .bt-img { height: 120px; }
         .bt-set { grid-template-columns: 1fr; }
-        .bt-col { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: start; gap: 8px; }
-        .bt-col > .bt-lab { justify-content: flex-start; margin-top: 0; height: auto; padding-top: 9px; }
-        /* Dashed between the buttons */
-        #bt-set .bt-col + .bt-col { border-top: 1px dashed #555; padding-top: 10px; }
-        /* A line above Fault, on a phone only */
-        .bt-frow { margin-top: 14px; padding-top: 12px; border-top: 1px solid #555; }
+        /* Each button's name small over its drop-down, as Fault's is */
+        #bt-set { gap: 10px; }
+        .bt-col > .bt-lab { justify-content: flex-start; margin-top: 0; height: auto; }
+        /* A dashed line above Fault, on a phone only */
+        .bt-frow { margin-top: 14px; padding-top: 12px; border-top: 1px dashed #555; }
         .bt-fline { grid-template-columns: 92px minmax(0, 1fr); gap: 5px; }
         .bt-fline .bt-chip { font-size: 11px; padding: 0 3px; }
-        #bt-set .bt-col { padding-bottom: 6px; }
         /* The sample's three buttons: room for "Camera bridge" */
         #bt-chips .bt-chip { padding-left: 2px; padding-right: 2px; }
         /* Button/link URLs: a button's name, address and Reset on one line */
@@ -5258,7 +5256,7 @@ window.Restore = {
     // aside and saved
     // Buttons/links: three slots and the fault button (settings.py
     // BUTTON_KINDS); the sample notification above shows what they make
-    let bt = { slots: [{ kind: 'auto' }, { kind: 'auto' }, { kind: 'auto' }], fault: { kind: 'auto' }, urls: {}, custom: [] }, btMeta = {};
+    let bt = { slots: [{ kind: 'ui' }, { kind: 'camera' }, { kind: 'auto' }], fault: { kind: 'error' }, urls: {}, custom: [] }, btMeta = {};
     // Button/link URLs as shown: each kind of button's address (the Web
     // UI's and the Live Camera's port and path, the Live Camera as the
     // camera bridge or a Custom URL, the MMU's panel, Spoolman)
@@ -5278,28 +5276,29 @@ window.Restore = {
         const app = (btMeta.app_urls || []).find(a => a.url === url);
         return app ? (app.button || 'App') : 'Web UI';
     }
-    // The Live Camera button as a notification names it: "Camera bridge"
-    // when it opens Pushraker's own page
-    const btCamName = () => btMeta.bridge && bu.camMode === 'bridge' ? 'Camera bridge' : 'Live Camera';
+    // The Live Camera button, as every notification names it; its choice
+    // in a drop-down says when it opens Pushraker's own page
+    const btCamName = () => 'Live Camera';
+    const btCamChoice = () => btMeta.bridge && bu.camMode === 'bridge' ? 'Live Camera (via Pushraker bridge)' : 'Live Camera';
     const btMmuName = () => btMeta.mmu_ui || 'MMU';
     const btHasSpoolman = () => !!(btMeta.spoolman || bt.urls.spoolman);
     const btCustom = id => bt.custom.find(c => c.id === id);
     function btOptions(b, slot) {
         const cur = b.kind === 'custom' ? 'custom:' + b.id : b.kind;
         const app = (btMeta.app_urls || []).find(a => a.default);
-        const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', 'Live Camera']];
+        const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', btCamChoice()]];
         if (btMeta.error_page || cur === 'error') o.push(['error', 'MFG error page']);
         if (btHasSpoolman() || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
         if (btMeta.mmu_ui || cur === 'mmu') o.push(['mmu', btMmuName()]);
         // The user's own buttons (Button/link URLs), once named
         bt.custom.forEach(c => { if (c.name || cur === 'custom:' + c.id) o.push(['custom:' + c.id, c.name || 'Custom button']); });
-        // (just "Automatic": what it picks depends on the notification)
-        o.push(['auto', 'Automatic']);
+        // Automatic: the third button's only (what it picks depends on
+        // the notification; the others have one thing each)
+        if (slot === 2 || cur === 'auto') o.push(['auto', 'Automatic']);
         return o.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     }
-    // Automatic, by the button's place: the first the Web UI (or the
-    // maker's app), the second the Live Camera, the third this printer's
-    // MMU's panel, else Spoolman; the fault button the MFG error page
+    // Automatic: the third button's, this printer's MMU's panel, else
+    // Spoolman (saved in another place from before: what it stood for there)
     function btAutoName(slot) {
         if (slot === 0) return btUiName();
         if (slot === 1) return btCamName();
@@ -5309,7 +5308,7 @@ window.Restore = {
     function btTitle(b, slot) {
         if (b.kind === 'auto') return btAutoName(slot);
         if (b.kind === 'custom') return (btCustom(b.id) || {}).name || 'Custom button';
-        return { none: '', ui: btUiName(), camera: btCamName(), error: 'Error page', spoolman: 'Spoolman', mmu: btMmuName() }[b.kind] || '';
+        return { none: '', ui: btUiName(), camera: btCamName(), error: btMeta.error_page ? 'Error page' : '', spoolman: 'Spoolman', mmu: btMmuName() }[b.kind] || '';
     }
     function btChips() {
         const chip = (b, cls, slot) => `<div class="bt-chip${b.kind === 'none' ? ' bt-none' : ''}${cls || ''}">${esc(btTitle(b, slot)) || '&nbsp;'}</div>`;
@@ -5344,10 +5343,11 @@ window.Restore = {
         return `<div class="bt-ctl"><select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b, slot)}</select></div>`;
     }
     function btRender() {
-        el('bt-set').innerHTML = bt.slots.map((b, i) => `<div class="bt-col"><div class="bt-lab">Button ${i + 1}</div>${btControls(b, 'bt-s' + i, false, i)}</div>`).join('');
+        const tip3 = ' <button type="button" class="nt-i pr-info" data-info="Automatic: changes by notification." aria-label="About">?</button>';
+        el('bt-set').innerHTML = bt.slots.map((b, i) => `<div class="bt-col"><div class="bt-lab">Button ${i + 1}${i === 2 ? tip3 : ''}</div>${btControls(b, 'bt-s' + i, false, i)}</div>`).join('');
         // The fault button: its sample and its drop-down on a line of
         // their own (a notification never has a fourth button)
-        el('bt-frow').innerHTML = `<div class="bt-flab">Fault <button type="button" class="nt-i pr-info" data-info="Only on errors, warnings and shutdowns: the next button after yours, or in place of button 3 when all three are in use." aria-label="About">?</button></div>`
+        el('bt-frow').innerHTML = `<div class="bt-flab">Fault <button type="button" class="nt-i pr-info" data-info="Replaces button 3." aria-label="About">?</button></div>`
             + `<div class="bt-fline"><div id="bt-fchip"></div><select class="nt-input" id="bt-f-kind" aria-label="Fault button">${btOptions(bt.fault, 'fault')}</select></div>`;
         btChips();
     }
@@ -5473,6 +5473,11 @@ window.Restore = {
         if (!bt.fault) bt.fault = { kind: 'none' };
         bt.urls = bt.urls || {};
         bt.custom = Array.isArray(bt.custom) ? bt.custom : [];
+        // Automatic is the third button's: in another place (saved from
+        // before) it is what it stood for there
+        btAll().forEach(([b, slot]) => { if (b.kind === 'auto' && BT_AUTO[slot]) b.kind = BT_AUTO[slot]; });
+        // A printer whose maker has no error pages: no fault button
+        if (bt.fault.kind === 'error' && !btMeta.error_page) bt.fault.kind = 'none';
         btRender();
     }
     function btHasCamera() { btRead(); return btAll().some(([b, slot]) => btEff(b, slot) === 'camera'); }

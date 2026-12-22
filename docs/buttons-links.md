@@ -20,19 +20,21 @@ Every notification has up to three buttons, and the sample notification
 on the tab shows them as you choose them. Under each button is its
 drop-down. Fault notifications (errors, warnings and shutdowns) can have
 one more, the **Fault** button, which has a line of its own under the
-three: a sample of the button, then its drop-down. Every drop-down has
-these choices:
+three: a sample of the button, then its drop-down. To start with,
+button 1 is the Web UI, button 2 is the Live Camera, button 3 is
+Automatic, and the Fault button is the MFG error page on printers that
+have one. The drop-downs have these choices:
 
 | Choice | What the button opens |
 | --- | --- |
 | None | The button is left out |
 | Web UI | The printer's web interface (Mainsail or Fluidd, for example). Bambu Lab printers have no web interface, so this choice is **Handy app**, which opens Bambu Lab's phone app, Bambu Handy |
-| Live Camera | The printer's live camera view. On a printer whose camera a browser can't open by itself (a Bambu Lab printer, for example), the button opens Pushraker's [camera bridge](printers/bambu-lab.md#camera-bridge) and is named **Camera bridge** on the notification |
+| Live Camera | The printer's live camera view. On a printer whose camera a browser can't open by itself (a Bambu Lab printer, for example), the choice reads **Live Camera (via Pushraker bridge)**: the button opens Pushraker's [camera bridge](printers/bambu-lab.md#camera-bridge). The button on the notification is named **Live Camera** either way |
 | MFG error page | The printer maker's web page about the fault's code, or the maker's list of codes. This choice is offered only for printers whose maker has such pages (the Snapmaker U1 and Bambu Lab printers) |
 | Spoolman | Your Spoolman, the program that keeps track of filament spools. This choice is offered only when Spoolman is set up in the printer's Moonraker |
 | MMU | The web page of the printer's multi-material unit, for units that have one (a BMCU with BMCU-Klipper, or multiACE). This choice is offered only when the unit's [plugin](plugins.md#a-plugin-with-its-own-web-page) is installed and added to the printer |
 | A custom button's name | A button of your own, added under [Button/link URLs](#custom-buttons) |
-| Automatic | What suits the button's place: for button 1 the Web UI (or the maker's app), for button 2 the Live Camera, for button 3 the multi-material unit's web page, or Spoolman if there is none, or nothing if there is neither. For the Fault button, the MFG error page. Every button is set to Automatic until you change it |
+| Automatic | Offered for button 3 only. The button changes by notification: it opens the multi-material unit's web page, or Spoolman if the printer has no such page, and is left out if the printer has neither |
 
 The **Fault** button is shown only on errors, warnings and shutdowns. It
 comes after your other buttons. When all three buttons are in use, it
