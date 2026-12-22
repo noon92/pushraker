@@ -3457,6 +3457,13 @@ class Host:
         cam = p.component.bridge()
         if cam is None:
             raise web.HTTPNotFound(text="No live view for this printer")
+        if request.query.get("video") is not None:
+            # (for looking into a bad picture: why the video last
+            # stopped, and what FFmpeg warned of while passing it on)
+            return web.json_response({
+                "error": str(getattr(cam, "video_error", "") or ""),
+                "notes": list(getattr(cam, "video_notes", None) or [])},
+                headers={"Cache-Control": "no-store"})
         why = str(getattr(cam, "live_error", "") or "")
         return web.Response(text=("No picture from the camera: " + why)
                             if why else "", headers={

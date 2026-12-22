@@ -163,7 +163,8 @@ def _why(stderr: bytes, secret: str) -> str:
 
 
 def _stream(args: List[str], stop: Any, timeout: float,
-            secret: str, alive: List[float]) -> Iterator[bytes]:
+            secret: str, alive: List[float],
+            notes: Optional[List[str]] = None) -> Iterator[bytes]:
     """What an FFmpeg started with `args` writes, as it comes, until
     stop() is true. Blocking: in a thread. `alive`: one number the
     caller sets to the time whenever something whole arrived; nothing
@@ -175,7 +176,8 @@ def _stream(args: List[str], stop: Any, timeout: float,
                            "install the plugin again")
     try:
         proc = subprocess.Popen(
-            [ff, "-hide_banner", "-loglevel", "error"] + args,
+            [ff, "-hide_banner", "-loglevel",
+             "error" if notes is None else "warning"] + args,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             stdin=subprocess.DEVNULL, **_low())
     except OSError as e:
@@ -190,6 +192,17 @@ def _stream(args: List[str], stop: Any, timeout: float,
             for line in proc.stderr or ():
                 said.append(line)
                 del said[:-20]
+                if notes is not None:
+                    # What FFmpeg warns of while it runs (packets the
+                    # camera's stream lost, among them): the last few,
+                    # for whoever looks into a bad picture
+                    text = line.decode("utf-8", "replace").strip()
+                    if secret:
+                        text = text.replace(secret, "…")
+                    if text:
+                        notes.append(time.strftime("%H:%M:%S ")
+                                     + text[:200])
+                        del notes[:-40]
         except (OSError, ValueError):
             pass
     threading.Thread(target=listen, daemon=True).start()
@@ -301,7 +314,8 @@ def _codec(moov: bytes) -> str:
 
 
 def video(url: str, stop: Any, timeout: float = TIMEOUT,
-          secret: str = "") -> Iterator[Any]:
+          secret: str = "", notes: Optional[List[str]] = None
+          ) -> Iterator[Any]:
     """An RTSP or RTSPS camera's video as the camera sends it: nothing
     decoded or encoded here (next to no processor time), only repacked
     as fragmented MP4 for a browser to play. First ("start", mime,
@@ -311,7 +325,8 @@ def video(url: str, stop: Any, timeout: float = TIMEOUT,
     picture (a viewer can start at any of them), until stop() is true.
     Blocking: in a thread. Raises with the reason when the camera sends
     nothing for `timeout` seconds, the video is of a kind MP4 can't
-    carry, or FFmpeg ends."""
+    carry, or FFmpeg ends. notes: a list that's given what FFmpeg warns
+    of as it runs (its last 40 lines)."""
     tag: List[str] = []
     while True:
         again = False
@@ -322,7 +337,7 @@ def video(url: str, stop: Any, timeout: float = TIMEOUT,
                  "-c:v", "copy"] + tag
                 + ["-f", "mp4", "-movflags",
                    "frag_keyframe+empty_moov+default_base_moof", "-"],
-                lambda: again or stop(), timeout, secret, alive):
+                lambda: again or stop(), timeout, secret, alive, notes):
             buf += chunk
             while len(buf) >= 8:
                 # An MP4 is boxes: 4 bytes of length, 4 of name

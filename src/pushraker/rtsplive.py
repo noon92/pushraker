@@ -13,6 +13,7 @@ priority (the plugin starts it so)."""
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import urllib.parse
 from typing import Any, Callable, List, Optional
@@ -59,6 +60,9 @@ class RtspLive:
         # Why each last stopped ("": it didn't, or was closed)
         self.live_error = ""
         self.video_error = ""
+        # What FFmpeg warned of while passing the video on (its last
+        # lines): for looking into a bad picture
+        self.video_notes: List[str] = []
 
     def _c(self) -> asyncio.Condition:
         if self._cond is None:
@@ -143,7 +147,12 @@ class RtspLive:
                     raise RuntimeError("the camera chosen doesn't send "
                                        "RTSP")
                 source = getattr(plugin(what), what)
-                for item in source(url, stop, secret=self._secret(url)):
+                more = {}
+                if what == "video" and "notes" in inspect.signature(
+                        source).parameters:
+                    more["notes"] = self.video_notes
+                for item in source(url, stop, secret=self._secret(url),
+                                   **more):
                     loop.call_soon_threadsafe(q.put_nowait, item)
             except Exception as e:
                 why = str(e)
@@ -151,6 +160,9 @@ class RtspLive:
                              why)
             if what == "video":
                 self.video_error = why
+                if self.video_notes:
+                    logging.info("[pushraker] camera bridge: FFmpeg said: "
+                                 "%s", " | ".join(self.video_notes[-8:]))
             else:
                 self.live_error = why
             loop.call_soon_threadsafe(q.put_nowait, None)
