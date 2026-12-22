@@ -214,6 +214,9 @@ from an RTSP stream whenever a notification needs one.
   sends RTSP as well as single pictures is then listed twice, once with
   "(RTSP)" after its name.
 - One install serves every printer.
+- The [camera bridge](printers/bambu-lab.md#camera-bridge) of a Bambu
+  Lab printer with an RTSP camera uses the plugin too, for about one
+  picture a second while someone is watching.
 - Pushraker downloads the copy of FFmpeg made for the computer it runs
   on: Linux (including Docker and a Raspberry Pi), macOS or Windows.
 - Pictures are taken one at a time, so two notifications at once never

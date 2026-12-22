@@ -97,9 +97,15 @@ Bambu Lab printers have no web page that shows their camera, so a
 fills the gap: Pushraker shows the printer's camera on a page of its
 own, at about one picture a second.
 
-- To turn the camera bridge on, choose **Live Camera (bridge)** for one
-  of the buttons on the printer's **Buttons/links** tab. While no
-  button uses it, the camera bridge is off and its page doesn't exist.
+- The camera bridge is on when you add the printer: the second button
+  of its notifications is **Live Camera (bridge)**. To turn the camera
+  bridge off, choose something else for that button on the printer's
+  **Buttons/links** tab. While no button uses the camera bridge, its
+  page doesn't exist.
+- On the X1, H2, X2D and P2S, the camera bridge needs the
+  [FFmpeg plugin](../plugins.md#ffmpeg) and the printer's **LAN Mode
+  Liveview** setting turned on, as camera pictures do. When no picture
+  comes, the camera bridge's page says why.
 - The camera bridge needs **Address** to be set under **Pushraker ›
   General**, to an address that your phone can reach from where you
   open the notification.
@@ -121,10 +127,12 @@ hasn't been tested with notifications on one yet.
 Everything under [What works](#what-works) applies to them too.
 
 The cameras on these printers send a video stream (RTSP) instead of
-single pictures. For camera pictures in notifications, install the
+single pictures. For camera pictures in notifications and for the
+[camera bridge](#camera-bridge), install the
 [FFmpeg plugin](../plugins.md#ffmpeg) and turn on **LAN Mode Liveview**
 in the printer's settings: without it, the printer doesn't send its
-camera stream to other programs on your network.
+camera stream to other programs on your network. Pushraker asks about
+the FFmpeg plugin when you add one of these printers.
 
 If you have one of these printers, a diagnostics file from it helps us
 complete its support. Make one with **Pushraker › About › Download
