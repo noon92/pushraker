@@ -182,6 +182,9 @@ class Creality(Printer):
     web_page = "http://{host}:4408/"
     prep_minutes = 8
     web_page_name = "Fluidd"
+    # Creality's wiki for the Hi: its error codes' own pages are linked
+    # from it (the fault button; Creality has no one list for the Hi)
+    error_index_url = "https://wiki.creality.com/en/cr-series/creality-hi"
     timelapse = TIMELAPSE
     print_refer = PRINT_REFER
     proc = "/proc"

@@ -68,11 +68,17 @@ class Flashforge(Printer):
     def __init__(self, objects: Sequence[str]) -> None:
         super().__init__(objects)
         o = set(self.objects)
+        # (the fault button: Flashforge's list of each model's error codes)
         if CREATOR_5 in o:
             self.model_name = "Flashforge Creator 5"
+            self.error_index_url = (
+                "https://wiki.flashforge.com/en/creator-series/"
+                "creator-5-series/error_code_creator_5")
         elif "zmod_ifs" in o or any(x in o for x in KILN_AD5X):
             # The AD5X's IFS (four-spool changer); Kiln OS is AD5X-only
             self.model_name = "Flashforge AD5X"
+            self.error_index_url = (
+                "https://wiki.flashforge.com/en/ad5x/error_code_list_ad5x")
         else:
             self.model_name = "Flashforge Adventurer 5M"
 

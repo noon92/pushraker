@@ -2570,6 +2570,125 @@
    ],
    "size": 2769,
    "version": "1.0.3"
+  },
+  {
+   "commit": "b1841ec9341e03245351aa8fdb962da63a746970",
+   "connector": "moonraker",
+   "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
+   "files": {
+    "__init__.py": "fa0a9cea58749d54e9c382e481237dce0b3b659f325f20e3b38aea8ad517efd5",
+    "harness.json": "7a972253d62cf93a7d8e9a3c71f2438cbd2a8b3b8706f528a21cc11dc8bc0490"
+   },
+   "id": "creality",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Creality",
+   "match": {
+    "objects_any": [
+     "box",
+     "filament_rack"
+    ]
+   },
+   "models": [
+    "Creality Hi"
+   ],
+   "name": "Creality Hi",
+   "rows": [],
+   "size": 31116,
+   "standalone_requires": [
+    {
+     "import": "aiortc",
+     "pip": "aiortc>=1.6"
+    }
+   ],
+   "version": "1.0.5"
+  },
+  {
+   "commit": "b1841ec9341e03245351aa8fdb962da63a746970",
+   "connector": "moonraker",
+   "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
+   "files": {
+    "__init__.py": "92283f2e80eda901dcf36c95c5534521df8bce54867ef235ca28a9ac448ab052",
+    "harness.json": "6bf033695c10c70f95d3ba328bd9b7985ec0a30b24b764a6840fb223d39ff04d"
+   },
+   "id": "flashforge",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Flashforge",
+   "match": {
+    "objects_any": [
+     "zmod_color",
+     "zmod_ifs",
+     "ad5x_config",
+     "ad5x_setup",
+     "mcu eheaterboard"
+    ]
+   },
+   "models": [
+    "Flashforge AD5X (Zmod, Kiln OS)",
+    "Flashforge Adventurer 5M (Zmod)",
+    "Flashforge Creator 5 (Zmod)"
+   ],
+   "name": "Flashforge AD5X / Creator 5",
+   "rows": [],
+   "size": 5549,
+   "version": "1.0.1"
+  },
+  {
+   "commit": "b1841ec9341e03245351aa8fdb962da63a746970",
+   "connector": "moonraker",
+   "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
+   "files": {
+    "__init__.py": "2d5669276a41e62aa8c8675451f1e2615d12f4c13e57293c752389d3ef7e2410",
+    "harness.json": "6c1f1b39ac00710143b3d076277bfce3d63e9489d6ad56818f84eaa9e8480834"
+   },
+   "id": "flsun_t1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "FLSUN",
+   "match": {
+    "objects_any": [
+     "t1_power_loss",
+     "t1_box_light",
+     "deltakit_box_light"
+    ]
+   },
+   "models": [
+    "FLSUN T1"
+   ],
+   "name": "FLSUN T1",
+   "rows": [],
+   "size": 3273,
+   "version": "1.0.2"
+  },
+  {
+   "commit": "b1841ec9341e03245351aa8fdb962da63a746970",
+   "connector": "moonraker",
+   "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare). Tested on a Q2 running mainline Klipper with Happy Hare driving the Box; a Q2 on Qidi's own firmware is experimental.",
+   "experimental": [
+    "Qidi Q2 (stock firmware)"
+   ],
+   "files": {
+    "__init__.py": "9ba96830bca6f84155dfc0f53be5cdb43ff3976f43a3165c6152ea1e1a724fab",
+    "harness.json": "1ee2f28e16ca2b3a23fb4f810f89bada44f2b79dfc897b01c72766fcbd455cd5"
+   },
+   "id": "qidi",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Qidi",
+   "match": {
+    "objects_all": [
+     "multi_color_controller",
+     "load_cell_probe"
+    ]
+   },
+   "models": [
+    "Qidi Q2 (mainline Klipper, Happy Hare)"
+   ],
+   "name": "Qidi Q2",
+   "rows": [],
+   "size": 1676,
+   "version": "1.1.2"
   }
  ]
 }

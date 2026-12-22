@@ -213,8 +213,8 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "0034e518ce21540085e17cbf4aa4e8d501e6974d0351e093ea11f012a4ae4636",
-    "harness.json": "303cdfa556f74d7d541e5a8e431520615f2648c25be69b1e77323bc59fbc36b7"
+    "__init__.py": "fa0a9cea58749d54e9c382e481237dce0b3b659f325f20e3b38aea8ad517efd5",
+    "harness.json": "7a972253d62cf93a7d8e9a3c71f2438cbd2a8b3b8706f528a21cc11dc8bc0490"
    },
    "id": "creality",
    "kind": "harness",
@@ -230,14 +230,14 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 30899,
+   "size": 31116,
    "standalone_requires": [
     {
      "import": "aiortc",
      "pip": "aiortc>=1.6"
     }
    ],
-   "version": "1.0.4"
+   "version": "1.0.5"
   },
   {
    "connector": "moonraker",
@@ -290,8 +290,8 @@
    "connector": "moonraker",
    "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
    "files": {
-    "__init__.py": "c5d187235e4f38eba82b0e68b5579b7d1a423c4a5050059c0ee508be26ecee35",
-    "harness.json": "da24b8cfe6a8c7a7c00b112c2a99f8ca033aa45f4ceeb9138c61626d4107bc27"
+    "__init__.py": "92283f2e80eda901dcf36c95c5534521df8bce54867ef235ca28a9ac448ab052",
+    "harness.json": "6bf033695c10c70f95d3ba328bd9b7985ec0a30b24b764a6840fb223d39ff04d"
    },
    "id": "flashforge",
    "kind": "harness",
@@ -312,15 +312,15 @@
    ],
    "name": "Flashforge AD5X / Creator 5",
    "rows": [],
-   "size": 5201,
-   "version": "1.0.0"
+   "size": 5549,
+   "version": "1.0.1"
   },
   {
    "connector": "moonraker",
    "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
    "files": {
-    "__init__.py": "f5f058907062bc9b6da629e746122c7f343997b8489a7efe6a1e03a641f018e2",
-    "harness.json": "fbae5c8db1ce84eba4a04614afb24ff22e36dd1a5b020fec0770c931d5c389b8"
+    "__init__.py": "2d5669276a41e62aa8c8675451f1e2615d12f4c13e57293c752389d3ef7e2410",
+    "harness.json": "6c1f1b39ac00710143b3d076277bfce3d63e9489d6ad56818f84eaa9e8480834"
    },
    "id": "flsun_t1",
    "kind": "harness",
@@ -337,8 +337,8 @@
    ],
    "name": "FLSUN T1",
    "rows": [],
-   "size": 3067,
-   "version": "1.0.1"
+   "size": 3273,
+   "version": "1.0.2"
   },
   {
    "connector": "moonraker",
@@ -373,8 +373,8 @@
     "Qidi Q2 (stock firmware)"
    ],
    "files": {
-    "__init__.py": "a3b2ec8062e5e06a2c262a58da04a3f00310a64eb262a5cae63bcf4b633f8309",
-    "harness.json": "9406c57ea34a82e421072f338a2f11b6ec49221130c33881f034dd51bcb9272b"
+    "__init__.py": "9ba96830bca6f84155dfc0f53be5cdb43ff3976f43a3165c6152ea1e1a724fab",
+    "harness.json": "1ee2f28e16ca2b3a23fb4f810f89bada44f2b79dfc897b01c72766fcbd455cd5"
    },
    "id": "qidi",
    "kind": "harness",
@@ -390,8 +390,8 @@
    ],
    "name": "Qidi Q2",
    "rows": [],
-   "size": 1504,
-   "version": "1.1.1"
+   "size": 1676,
+   "version": "1.1.2"
   },
   {
    "connector": "moonraker",
