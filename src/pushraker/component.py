@@ -6265,7 +6265,8 @@ class PushNotifications:
                 out["when_now"] = (await self._render(
                     cfgmod.when_template(when), ctx)) == "1"
             except jj.TemplateError as e:
-                out["error"] = {"field": "when", "message": str(e)}
+                out["error"] = {"field": "when",
+                                "message": cfgmod.when_error(str(e))}
             left = jj.RX_PLACEHOLDER.search(when)
             if left:
                 out["placeholders"].append(left.group(0))

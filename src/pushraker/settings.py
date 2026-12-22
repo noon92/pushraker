@@ -787,6 +787,19 @@ def when_template(when: str) -> str:
     return "{% if (" + (when or "false") + ") %}1{% endif %}"
 
 
+def when_error(message: str) -> str:
+    """A mistake in a condition, in the user's terms: the condition is
+    checked inside brackets of pushraker's own (when_template), and one
+    that ends too soon ("temperature >") was reported as an unexpected
+    ")" or "}" the user never typed."""
+    if re.search(r"unexpected '[)}]'|unexpected end of template|"
+                 r"got 'end of statement block'", message):
+        head = re.match(r"(line \d+: )", message)
+        return (head.group(1) if head else "") + \
+            "the condition isn't finished (something is missing at its end)"
+    return message
+
+
 def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
     """The custom notifications, checked. strict (saving from the page):
     a mistake is refused with what and where; otherwise the bad one is
@@ -876,6 +889,8 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
                                       f"{left} with a number")
                 bad = engine.check(text)
                 if bad:
+                    if field == "When":
+                        bad = when_error(bad)
                     raise ConfigError(f"{name}, {field}: {bad}")
         except ConfigError:
             if strict:

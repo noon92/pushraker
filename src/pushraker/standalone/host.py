@@ -1750,8 +1750,8 @@ class Host:
             return web.json_response({"error": {
                 "message": "Diagnostics are already being gathered: try "
                            "again when they're done"}}, status=409)
-        # A new one replaces the last: its file goes as this one starts
-        self._diag_drop()
+        # (a new one replaces the last when it's ready, not as it starts:
+        # cancelled, the one that was there stays for its 24 hours)
         jid = self._job(run)
         self.jobs[jid]["progress"] = prog
         self._diag_job = (jid, only)
