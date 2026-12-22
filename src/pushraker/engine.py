@@ -17,9 +17,11 @@ lines written in the template stay.
 
 import functools
 import re
+import string
 import sys
 import threading
 import time
+import types
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, \
     Set, Tuple
 
@@ -326,14 +328,19 @@ def _deep(value: Any, left: int) -> int:
     `value`, lists inside lists counted too (the same list a thousand
     times over is a thousand lists once it's written out); under 0: too
     big. Stops counting there, so it never costs more than the limit."""
-    if isinstance(value, str):
+    if isinstance(value, (str, bytes, bytearray)):
         return left - len(value)
+    if isinstance(value, Namespace):
+        # (what a namespace holds: written out with it)
+        value = getattr(value, "_Namespace__attrs", {})
+    elif isinstance(value, _VIEWS):
+        value = list(value)
     if isinstance(value, (list, tuple, set, frozenset)):
         left -= len(value)
         for v in value:
             if left < 0:
                 break
-            if isinstance(v, (str, list, tuple, dict, set, frozenset)):
+            if isinstance(v, _COUNTED):
                 left = _deep(v, left)
         return left
     if isinstance(value, dict):
@@ -343,10 +350,15 @@ def _deep(value: Any, left: int) -> int:
                 break
             if isinstance(k, str):
                 left -= len(k)
-            if isinstance(v, (str, list, tuple, dict, set, frozenset)):
+            if isinstance(v, _COUNTED):
                 left = _deep(v, left)
         return left
     return left
+
+
+_VIEWS = (type({}.keys()), type({}.values()), type({}.items()))
+_BOXES = (list, tuple, dict, set, frozenset, Namespace) + _VIEWS
+_COUNTED = (str, bytes, bytearray) + _BOXES
 
 
 # What one render may build up in all, in characters and items: every
@@ -354,9 +366,9 @@ def _deep(value: Any, left: int) -> int:
 # it goes in (each one small, a loop adding them had no limit but its
 # time: gigabytes in three seconds). Far above anything a notification
 # needs; counting costs what's added, never what was already there
-BUILD_MAX = 5000000
+BUILD_MAX = 2000000
 # Texts shorter than this aren't counted (names, numbers, short lines)
-BUILD_FREE = 1000
+BUILD_FREE = 200
 
 
 def _built(value: Any) -> None:
@@ -365,10 +377,19 @@ def _built(value: Any) -> None:
         n = len(value)
         if n < BUILD_FREE:
             return
-    elif isinstance(value, (list, tuple, dict, set, frozenset)):
-        n = BUILD_MAX + 1 - max(0, _deep(value, BUILD_MAX + 1))
+    elif isinstance(value, _BOXES):
+        n = _count(value)
     else:
         return
+    _charge(n)
+
+
+def _count(value: Any) -> int:
+    """The characters and items in `value`, counted up to BUILD_MAX."""
+    return BUILD_MAX + 1 - max(0, _deep(value, BUILD_MAX + 1))
+
+
+def _charge(n: int) -> None:
     total = getattr(_RUN, "built", 0) + n
     _RUN.built = total
     if total > BUILD_MAX:
@@ -383,8 +404,7 @@ def _sized_deep(value: Any) -> Any:
     out (printed, joined, made a text). Not for every value it touches:
     the printer's own values (printer.configfile.settings, read with
     .get()) are as big as they are."""
-    if isinstance(value, (list, tuple, dict, set, frozenset)) and \
-            _deep(value, MAX_SIZE) < 0:
+    if isinstance(value, _BOXES) and _deep(value, MAX_SIZE) < 0:
         raise _limit(f"a text or list is limited to {MAX_SIZE} "
                      "characters or items")
     return value
@@ -392,6 +412,8 @@ def _sized_deep(value: Any) -> Any:
 
 def _sized(value: Any) -> Any:
     """A string, list or dict no longer than MAX_SIZE."""
+    if isinstance(value, (bytes, bytearray)):
+        raise _limit("bytes aren't for templates")
     if isinstance(value, (str, list, tuple, dict, set)) and \
             len(value) > MAX_SIZE:
         raise _limit(f"a text or list is limited to {MAX_SIZE} "
@@ -412,6 +434,10 @@ def _arg(value: Any) -> None:
 # What makes its result as big as a number it's given
 SIZE_METHODS = ("ljust", "rjust", "center", "zfill", "expandtabs")
 SIZE_FILTERS = ("center", "indent", "tojson", "slice", "batch")
+# What makes bytes, or a text by a table of the template's own
+REFUSED_METHODS = ("encode", "to_bytes", "translate", "maketrans")
+# What puts its arguments into the list, dict or set it's called on
+KEEP_METHODS = ("append", "insert", "extend", "update", "setdefault", "add")
 # What makes a text of everything inside the list or dict it's given
 TEXT_FILTERS = ("join", "string", "tojson", "pprint", "format", "replace",
                 "urlencode", "indent", "wordwrap", "center", "trim",
@@ -421,6 +447,10 @@ TEXT_FILTERS = ("join", "string", "tojson", "pprint", "format", "replace",
 
 
 def _replace_ok(text: Any, old: Any, new: Any) -> None:
+    if not isinstance(old, (str, type(None))):
+        old = str(old)      # (as the filter does)
+    if not isinstance(new, (str, type(None))):
+        new = str(new)
     if isinstance(text, str) and isinstance(old, str) and \
             isinstance(new, str):
         n = text.count(old) if old else len(text) + 1
@@ -430,7 +460,12 @@ def _replace_ok(text: Any, old: Any, new: Any) -> None:
 
 
 def _join_ok(sep: Any, items: Any) -> None:
-    if isinstance(items, (list, tuple)) and sum(
+    if isinstance(items, str):
+        # (a text is joined letter by letter)
+        if len(items) * (1 + len(str(sep))) > MAX_SIZE:
+            raise _limit(f"a text or list is limited to {MAX_SIZE} "
+                         "characters or items")
+    elif isinstance(items, (list, tuple)) and sum(
             len(i) if isinstance(i, str) else 1 for i in items) + \
             len(str(sep)) * len(items) > MAX_SIZE:
         raise _limit(f"a text or list is limited to {MAX_SIZE} "
@@ -441,10 +476,17 @@ def _call_ok(obj: Any, args: List[Any], kwargs: List[Any]) -> None:
     """Only what can blow up is bounded: not every number passed."""
     name = getattr(obj, "__name__", "")
     owner = getattr(obj, "__self__", None)
+    if isinstance(owner, (bytes, bytearray)) or name in REFUSED_METHODS:
+        raise _limit(f"{name or 'this'} isn't for templates")
     if isinstance(owner, str):
         if name in SIZE_METHODS:
             for v in args + kwargs:
                 _arg(v)
+            if name == "expandtabs" and args and \
+                    isinstance(args[0], int) and \
+                    owner.count("\t") * args[0] > MAX_SIZE:
+                raise _limit(f"a text or list is limited to {MAX_SIZE} "
+                             "characters or items")
         elif name == "replace" and len(args) >= 2:
             _replace_ok(owner, args[0], args[1])
         elif name == "join" and args:
@@ -460,41 +502,103 @@ def _call_ok(obj: Any, args: List[Any], kwargs: List[Any]) -> None:
                          "characters or items")
 
 
-# A width or precision in "%9999d" or "{:9999}"
-# ("{" up to its first ":" only: read to any later ":", a text of "{"
-# and thousands of colons took seconds, in one search nothing can stop)
-RX_WIDTH = re.compile(r"(?:%(?:\([^()%]{0,64}\))?[-+ #0]*|\{[^{}:]*:[^{}]*?)(\d+)"
-                      r"(?:\.(\d+))?|%(?:\([^()%]{0,64}\))?[-+ #0]*\.(\d+)")
-# "%*d": the width comes from a value, as large as the template likes
-RX_STAR = re.compile(r"%(?:\([^()%]{0,64}\))?[-+ #0]*(?:\*|\d*\.\*)")
+_PCT_FLAGS = "-+ #0"
+_DIGITS = "0123456789"
 
 
-def _format_ok(text: Any, braces: bool = False) -> None:
+def _percent_specs(text: str) -> int:
+    """How many values a % format writes; its widths checked on the way
+    (read left to right, once: "%%" is a percent sign, braces are only
+    text, as in a JSON body)."""
+    n = 0
+    i = text.find("%")
+    end = len(text)
+    while i >= 0:
+        j = i + 1
+        if j < end and text[j] == "%":
+            i = text.find("%", j + 1)
+            continue
+        if j < end and text[j] == "(":
+            close = text.find(")", j)
+            name = text[j + 1:close] if close >= 0 else None
+            if name is None or len(name) > 64 or "(" in name or \
+                    "%" in name:
+                raise _limit("a name in a % format is up to 64 "
+                             "characters, without % or brackets")
+            j = close + 1
+        while j < end and text[j] in _PCT_FLAGS:
+            j += 1
+        for _part in (0, 1):
+            if j < end and text[j] == "*":
+                raise _limit("a width in a format is given as a number, "
+                             "not * or {}")
+            k = j
+            while k < end and text[k] in _DIGITS:
+                k += 1
+            if k - j > 4 or (k > j and int(text[j:k]) > MAX_WIDTH):
+                raise _limit("a width in a format is limited to "
+                             f"{MAX_WIDTH}")
+            j = k
+            if _part or j >= end or text[j] != ".":
+                break
+            j += 1
+        n += 1
+        i = text.find("%", j)
+    return n
+
+
+RX_NUMBER = re.compile(r"\d+")
+
+
+def _brace_specs(text: str) -> int:
+    """The same for a .format() text ("%" is only text there)."""
+    n = 0
+    try:
+        for _lit, field, spec, _conv in string.Formatter().parse(text):
+            if field is None:
+                continue
+            n += 1
+            if spec and "{" in spec:
+                raise _limit("a width in a format is given as a number, "
+                             "not * or {}")
+            for digits in RX_NUMBER.findall(spec or ""):
+                if len(digits) > 4 or int(digits) > MAX_WIDTH:
+                    raise _limit("a width in a format is limited to "
+                                 f"{MAX_WIDTH}")
+    except ValueError:
+        pass            # (not a format .format() will take: its error)
+    return n
+
+
+def _longest(values: Any) -> int:
+    """The longest text among the values a format is given."""
+    if isinstance(values, dict):
+        values = list(values.values())
+    elif not isinstance(values, (list, tuple)):
+        values = [values]
+    return max([len(v) for v in values if isinstance(v, str)] or [0])
+
+
+def _format_ok(text: Any, braces: bool = False,
+               values: Any = ()) -> None:
     """braces: a text for .format() ("{:>{}}" takes its width from a
-    value there; in a % format, braces are only text: a JSON body)."""
+    value there; in a % format, braces are only text: a JSON body).
+    values: what it's given to write, each as many times as the text
+    names it."""
     if not isinstance(text, str):
         return
-    if RX_BADKEY.search(text):
-        raise _limit("a name in a % format is up to 64 characters, "
-                     "without % or brackets")
-    if RX_STAR.search(text) or (braces and RX_NESTED.search(text)):
-        raise _limit("a width in a format is given as a number, not * "
-                     "or {}")
-    for m in RX_WIDTH.finditer(text):
-        for g in m.groups():
-            if g and int(g) > MAX_WIDTH:
-                raise _limit(f"a width in a format is limited to {MAX_WIDTH}")
-
-
-# "%(" not followed by a short plain name and ")": its width couldn't be
-# read by the patterns above
-RX_BADKEY = re.compile(r"%\((?![^()%]{0,64}\))")
-# "{:>{}}": the same, in the other kind of format
-RX_NESTED = re.compile(r"\{[^{}:]*:[^{}]*\{")
+    n = _brace_specs(text) if braces else _percent_specs(text)
+    if len(text) + n * _longest(values) > MAX_SIZE:
+        raise _limit(f"a text or list is limited to {MAX_SIZE} "
+                     "characters or items")
 
 
 class _CodeGenerator(jinja2.compiler.CodeGenerator):
     """Jinja's, with ~ going through the sandbox's concat."""
+
+    def buffer(self, frame: Any) -> None:
+        frame.buffer = self.temporary_identifier()
+        self.writeline(f"{frame.buffer} = environment.buffer()")
 
     def visit_Concat(self, node: Any, frame: Any) -> None:
         self.write("environment.concat((")
@@ -502,6 +606,25 @@ class _CodeGenerator(jinja2.compiler.CodeGenerator):
             self.visit(arg, frame)
             self.write(", ")
         self.write("))")
+
+    # [a, a], {"k": a}, (a, a): what a template nests is counted (forty
+    # lines of {% set a = [a, a] %} are a list of a trillion)
+    def visit_List(self, node: Any, frame: Any) -> None:
+        self.write("environment.literal(")
+        super().visit_List(node, frame)
+        self.write(")")
+
+    def visit_Dict(self, node: Any, frame: Any) -> None:
+        self.write("environment.literal(")
+        super().visit_Dict(node, frame)
+        self.write(")")
+
+    def visit_Tuple(self, node: Any, frame: Any) -> None:
+        if getattr(node, "ctx", "load") != "load":
+            return super().visit_Tuple(node, frame)
+        self.write("environment.literal(")
+        super().visit_Tuple(node, frame)
+        self.write(")")
 
 
 # The render under way in this thread: when it must be done by
@@ -532,9 +655,32 @@ class _Namespace(Namespace):
         if isinstance(new, str) and isinstance(old, str):
             if len(new) - len(old) >= BUILD_FREE:
                 _built(new[len(old):])
+        elif isinstance(new, _BOXES) and new is not raw(old):
+            # (what it holds more than the one it replaces: a list of
+            # itself twice, forty times over, is counted as it doubles)
+            had = _count(raw(old)) if isinstance(raw(old), _BOXES) else 0
+            _charge(max(0, _count(new) - had))
         elif old is None or type(old) is not type(new):
             _built(new)
         super().__setitem__(name, _sized(value))
+
+
+class _Buffer(list):     # type: ignore[type-arg]
+    """What a {% set %} block, a macro or a {% call %} writes before
+    it's made one text: within MAX_SIZE as it's written, like every
+    other text a template makes."""
+    size = 0
+
+    def append(self, piece: Any) -> None:
+        self.size += len(piece) if isinstance(piece, str) else 1
+        if self.size > MAX_SIZE:
+            raise _limit(f"a text or list is limited to {MAX_SIZE} "
+                         "characters or items")
+        super().append(piece)
+
+    def extend(self, pieces: Any) -> None:
+        for piece in pieces:
+            self.append(piece)
 
 
 class _Sandbox(SandboxedEnvironment):
@@ -565,10 +711,24 @@ class _Sandbox(SandboxedEnvironment):
                          "characters or items")
         return "".join(out)
 
+    buffer = _Buffer
+
+    @staticmethod
+    def literal(value: Any) -> Any:
+        """A list, dict or tuple written in the template: the lists and
+        dicts put inside it counted towards all the render builds."""
+        for v in (value.values() if isinstance(value, dict) else value):
+            if isinstance(v, _BOXES):
+                _built(v)
+        return value
+
     def call_binop(self, context: Any, operator: str, left: Any,
                    right: Any) -> Any:
         _tick()
         a, b = raw(left), raw(right)
+        if isinstance(a, (bytes, bytearray)) or \
+                isinstance(b, (bytes, bytearray)):
+            raise _limit("bytes aren't for templates")
         if operator == "+":
             if isinstance(a, (str, list, tuple)) and \
                     isinstance(b, (str, list, tuple)) and \
@@ -602,7 +762,7 @@ class _Sandbox(SandboxedEnvironment):
             return _sized_deep(_sized(super().call_binop(
                 context, operator, left, right)))
         if operator == "%" and isinstance(a, str):
-            _format_ok(a)
+            _format_ok(a, values=b)
             # (a list of lists written into the text: counted first)
             _sized_deep(b)
             return _sized(super().call_binop(context, operator, left,
@@ -617,8 +777,18 @@ class _Sandbox(SandboxedEnvironment):
         owner = getattr(__obj, "__self__", None)
         name = getattr(__obj, "__name__", "")
         writes = isinstance(owner, str) or name in ("format", "format_map")
-        keeps = isinstance(owner, (list, dict, set)) or \
-            __obj in (dict, list, tuple, set)
+        keeps = isinstance(owner, (list, dict, set)) and \
+            name in KEEP_METHODS
+        makes = any(__obj is t for t in (dict, list, tuple, set))
+        if makes:
+            # A copy holds what the first one held, not more of it:
+            # its items counted, what's inside them not again
+            for v in args:
+                v = raw(v)
+                if isinstance(v, _BOXES):
+                    _charge(len(v))
+            for v in kwargs.values():
+                _built(raw(v))
         if writes or keeps:
             for v in list(args) + list(kwargs.values()):
                 v = raw(v)
@@ -639,9 +809,22 @@ class _Sandbox(SandboxedEnvironment):
 
     def wrap_str_format(self, value: Any) -> Any:
         """"{:9999}".format(): its widths checked when it's read."""
-        if getattr(value, "__name__", "") in ("format", "format_map"):
-            _format_ok(getattr(value, "__self__", None), braces=True)
-        return super().wrap_str_format(value)
+        if getattr(value, "__name__", "") not in ("format", "format_map"):
+            return super().wrap_str_format(value)
+        text = getattr(value, "__self__", None)
+        _format_ok(text, braces=True)
+        inner = super().wrap_str_format(value)
+        if inner is None:
+            return inner
+
+        def checked(*args: Any, **kwargs: Any) -> Any:
+            given = [raw(v) for v in args] + \
+                [raw(v) for v in kwargs.values()]
+            if len(given) == 1 and isinstance(given[0], dict):
+                given = list(given[0].values())     # (format_map)
+            _format_ok(text, braces=True, values=given)
+            return inner(*args, **kwargs)
+        return checked
 
 
 def _range(*args: int) -> range:
@@ -652,11 +835,31 @@ def _range(*args: int) -> range:
     return r
 
 
+# (optimized off: Jinja would work out {{ "x"|center(99999)|list }} as
+# it reads the template, before any limit is set)
 ENV = _Sandbox(undefined=NA, keep_trailing_newline=False,
-               autoescape=False, finalize=_finalize)
+               autoescape=False, finalize=_finalize, optimized=False)
 ENV.globals["range"] = _range
 ENV.globals["namespace"] = _Namespace
 ENV.globals.pop("lipsum", None)
+
+
+# What |map, |select, |batch and their like hand on
+_LAZY = (types.GeneratorType, map, filter, zip)
+# The filters that pass such a thing on without taking it all in
+LAZY_FILTERS = ("map", "select", "reject", "selectattr", "rejectattr",
+                "batch", "unique", "first")
+
+
+def _taken(items: Any) -> List[Any]:
+    out = []
+    for v in items:
+        _built(raw(v))
+        out.append(v)
+        if len(out) > MAX_SIZE:
+            raise _limit(f"a text or list is limited to {MAX_SIZE} "
+                         "characters or items")
+    return out
 
 
 def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
@@ -673,15 +876,50 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
             for v in rest + [raw(v) for v in kwargs.values()]:
                 _arg(v)
         value = raw(args[skip - 1]) if len(args) >= skip else None
+        if isinstance(value, _LAZY) and name not in LAZY_FILTERS:
+            # What a chain of |map and |batch hands on is made one item
+            # at a time: counted as this filter takes it all in
+            value = _taken(value)
+            args = args[:skip - 1] + (value,) + args[skip:]
+        if name == "join" and (len(rest) > 1 or "attribute" in kwargs):
+            # (only one value of each item is written: those counted)
+            attr = rest[1] if len(rest) > 1 else kwargs["attribute"]
+            try:
+                value = [ENV.getitem(v, attr) for v in value]
+            except Exception:
+                value = None
+        elif name == "round":
+            places = rest[0] if rest else kwargs.get("precision", 0)
+            if isinstance(places, (int, float)) and abs(places) > 20:
+                raise _limit("round takes up to 20 decimal places")
+        elif name == "indent" and isinstance(value, str):
+            width = rest[0] if rest else kwargs.get("width", 4)
+            n = len(width) if isinstance(width, str) else width
+            if isinstance(n, int) and \
+                    n * (value.count("\n") + 1) > MAX_SIZE:
+                raise _limit(f"a text or list is limited to {MAX_SIZE} "
+                             "characters or items")
+        elif name == "tojson":
+            n = rest[0] if rest else kwargs.get("indent")
+            if isinstance(n, int) and n > 16:
+                raise _limit("tojson indents by up to 16")
+        elif name == "wordwrap" and isinstance(value, str):
+            wrap = rest[3] if len(rest) > 3 else kwargs.get("wrapstring")
+            if isinstance(wrap, str) and len(value) * len(wrap) > MAX_SIZE:
+                raise _limit(f"a text or list is limited to {MAX_SIZE} "
+                             "characters or items")
         if name in TEXT_FILTERS:
             # (what the filter writes out, counted before it's written)
             _sized_deep(value)
             for v in rest:
                 _sized_deep(v)
         if name == "format":
-            _format_ok(value)
-        elif name == "replace" and len(rest) >= 2:
-            _replace_ok(str(value), rest[0], rest[1])
+            _format_ok(value, values=rest or list(
+                raw(v) for v in kwargs.values()))
+        elif name == "replace":
+            old = rest[0] if rest else kwargs.get("old")
+            new = rest[1] if len(rest) > 1 else kwargs.get("new")
+            _replace_ok(str(value), raw(old), raw(new))
         elif name == "join":
             _join_ok(rest[0] if rest else kwargs.get("d", ""), value)
         elif name == "pct":
@@ -695,6 +933,8 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
             if len(out) >= BUILD_FREE:
                 _built(out)     # (one per item under |map: all kept)
             return _sized(out)
+        if isinstance(out, (list, tuple, dict)):
+            _charge(len(out))   # (a list made: |list, |sort, |slice)
         return out
     return run
 
@@ -748,9 +988,12 @@ class TemplateError(Exception):
 
 def compile_template(text: str) -> jinja2.Template:
     try:
-        return ENV.from_string(_tag_lines(text))
+        tpl = ENV.from_string(_tag_lines(text))
     except jinja2.TemplateSyntaxError as e:
         raise TemplateError(f"line {e.lineno}: {e.message}") from None
+    except (RecursionError, MemoryError):
+        raise TemplateError("nested too deep to read") from None
+    return tpl
 
 
 # A value still holding the # placeholder (job.filament#.name): the
@@ -857,8 +1100,12 @@ def render_vars(text: str, context: Dict[str, Any],
         sys.settrace(before)
         _RUN.deadline = was
         _RUN.built = was_built
-    return text.strip("\n"), {k: ctx.vars[k] for k in ctx.exported_vars
-                               if k in ctx.vars}
+    # (read as settings of the notification afterwards: priority,
+    # topic... Short things: a list of lists of lists the template kept
+    # for itself isn't one, and making a text of it could take minutes)
+    return text.strip("\n"), {
+        k: ctx.vars[k] for k in ctx.exported_vars
+        if k in ctx.vars and _deep(raw(ctx.vars[k]), MAX_OUTPUT) >= 0}
 
 
 def _error_line(e: BaseException) -> str:
