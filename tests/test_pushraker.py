@@ -9328,6 +9328,129 @@ async def test_template_limits():
         got = repr(e)
     check("a JSON body through |format: its braces are only text",
           got == '{"a": "x", "b": {"c": 3}}', got)
+    # The fourth review round: one call the render can't interrupt, lists
+    # nested by doubling, results as big as count times size, bytes, what
+    # a block or a chain of filters builds, what Jinja works out as it
+    # reads the template
+    S = '{% set s = "x"*90000 %}'
+    NEST = ('{% set ns=namespace(a=[1],b=[1]) %}{% for i in range(N) %}'
+            '{% set ns.a=[ns.a,ns.a] %}{% set ns.b=[ns.b,ns.b] %}'
+            '{% endfor %}')
+    more = {
+        "round's places": '{{ 1|round(30000000,"ceil") }}',
+        "...negative": '{{ 5|round(-100000000) }}',
+        "...by name": '{{ 5|round(precision=-100000000) }}',
+        "lists doubled, compared": NEST.replace("N", "40")
+        + '{{ ns.a==ns.b }}',
+        "...printed in their namespace": NEST.replace("N", "26")
+        + '{{ ns }}',
+        "...written in the template": "{% set a=[1] %}"
+        + "{% set a=[a,a] %}" * 40 + "{% set b=[1] %}"
+        + "{% set b=[b,b] %}" * 40 + "{{ a==b }}",
+        "...as tuples": "{% set a=(1,) %}" + "{% set a=(a,a) %}" * 40
+        + "{% set b=(1,) %}" + "{% set b=(b,b) %}" * 40 + "{{ a==b }}",
+        "a % format naming one text 9000 times":
+        S + '{{ (("%(a)s"*9000) % {"a": s})|length }}',
+        "...and .format": S + '{{ ("{0}"*9000).format(s)|length }}',
+        "a text joined letter by letter":
+        '{{ ("x"*5000).join("y"*99000)|length }}',
+        "...by the filter": '{{ ("y"*99000)|join("x"*5000)|length }}',
+        "replace by name":
+        '{{ ("x"*99000)|replace(old="x",new="y"*5000)|length }}',
+        "replace of a number": '{{ ("1"*99000)|replace(1,"y"*5000)|length }}',
+        "translate": '{{ ("x"*99000).translate({120:"y"*5000})|length }}',
+        "expandtabs": '{{ ("\\t"*5000).expandtabs(99999)|length }}',
+        "indent of many lines":
+        '{{ ("\\n"*5000)|indent(99999,blank=true)|length }}',
+        "tojson's indent": '{{ ([1]*5000)|tojson(indent=99999)|length }}',
+        "wordwrap's own text":
+        '{{ ("x "*40000)|wordwrap(1,wrapstring="y"*5000)|length }}',
+        "a padded text per item": '{{ ([1]*99000)|map("center",999)'
+                                  '|join|length }}',
+        "bytes": '{{ ("x".encode()*500000000)|length }}',
+        "...from a number": '{{ (1).to_bytes(500000000,"big")|length }}',
+        "a {% set %} block of big texts": S + '{% set x %}'
+        '{% for i in range(1000) %}{% for j in range(1000) %}{{ s ~ j }}'
+        '{% endfor %}{% endfor %}{% endset %}{{ x|length }}',
+        "lists made by a chain of filters":
+        '{{ ([range(1000)]*50000)|map("list")|list|length }}',
+        "...by |batch": '{{ range(1000)|batch(1)|map("batch",99999,0)'
+                        '|map("list")|list|length }}',
+        "...taken in by |sort": '{{ range(1000)|batch(1)'
+        '|map("batch",99999,0)|map("list")|sort|length }}',
+        "texts just under a thousand characters": "{% set l=[] %}"
+        "{% for i in range(1000) %}{% for j in range(90) %}"
+        '{% set _=l.append("😀"*999 ~ i ~ j) %}{% endfor %}{% endfor %}',
+        "worked out as the template is read":
+        '{% set a="x"|center(99999)|list %}' * 40,
+        "brackets 300 deep": "{{ " + "(" * 300 + "1" + ")" * 300 + " }}",
+        "a format of a hundred thousand zeros":
+        '{% set f = "%" ~ "0"*99998 %}{{ f % 1 }}',
+    }
+    for what, text in more.items():
+        t0 = time.thread_time()
+        try:
+            jj.render(text, {})
+            refused = False
+        except jj.TemplateError:
+            refused = True
+        check(f"refused, quickly: {what}",
+              refused and time.thread_time() - t0 < 3.5,
+              time.thread_time() - t0)
+    ctx = {"job": {"file": "a.gcode", "progress": 42, "history": [
+        {"filename": "f%d.gcode" % i, "blob": "z" * 3000}
+        for i in range(50)]},
+        "settings": {"k%d" % i: {"g": "x" * 1000} for i in range(100)}}
+    body = '{"chat_id": 123456789, "text": "a.gcode"}'
+    fine = {
+        '{{ \'{"chat_id": 123456789, "text": "%s"}\' % job.file }}': body,
+        '{{ \'{"chat_id": 123456789, "text": "%s"}\'|format(job.file) }}':
+        body,
+        '{{ "**%d%%** done" % job.progress }}': "**42%** done",
+        '{{ "{}% *left*".format(3) }}': "3% *left*",
+        '{{ "%d%% 2026-12-22" % 5 }} {{ "%d%% 1200 g" % 5 }}':
+        "5% 2026-12-22 5% 1200 g",
+        '{{ "%d%%(50%% off)" % 5 }}': "5%(50% off)",
+        '{{ job.history|join(", ", attribute="filename")|length }}': "538",
+        '{% for i in range(64) %}{% set v = settings.get("k1", settings) %}'
+        '{% set d = dict(settings) %}{% endfor %}ok': "ok",
+        '{% set ns = namespace(t="", l=[]) %}{% for i in range(300) %}'
+        '{% set ns.t = ns.t ~ "line %d of the message, eighty characters '
+        'long or so ..............................\\n" % i %}'
+        '{% set ns.l = ns.l + [i] %}{% endfor %}{{ ns.l|length }}': "300",
+        '{{ 3.14159|round(2) }} {{ 1234.5|round(-2) }} {{ 7|round }}':
+        "3.14 1200 7",
+        '{{ job.history|map(attribute="filename")|list|length }} '
+        '{{ job.history|map(attribute="filename")|sort|first }} '
+        '{{ range(5)|map("string")|join("-") }}': "50 f0.gcode 0-1-2-3-4",
+        '{% set x %}{% for i in range(3) %}{{ i }},{% endfor %}{% endset %}'
+        '{{ x }}': "0,1,2,",
+        '{% macro m(a) %}[{{ a }}]{% endmacro %}{{ m(1) }}{{ m("b") }}':
+        "[1][b]",
+        '{{ [[1,2],[3,4]]|map("sum")|list }} {{ {"a":[1,2]}.a|last }} '
+        '{{ (1,2)|sum }}': "3, 7 2 3",
+        '{{ "%(n)s is %(p)d%%" % {"n": "x", "p": 5} }} '
+        '{{ "{a:>5}|{:03d}".format(7, a="q") }}': "x is 5%     q|007",
+        '{% for k, v in {"a":1}.items() %}{{ k }}{{ v }}{% endfor %}'
+        '{% set a, b = 1, 2 %}{{ a + b }}': "a13",
+    }
+    got = {}
+    for t in fine:
+        try:
+            got[t] = jj.render(t, ctx)
+        except jj.TemplateError as e:
+            got[t] = repr(e)
+    wrong = {t: got[t] for t in fine if got[t] != fine[t]}
+    check("...and ordinary templates on big values still work (JSON "
+          "bodies, %% beside other signs, join by attribute, .get and "
+          "dict() in a loop, a message built in a namespace, blocks, "
+          "macros)", not wrong, wrong)
+    out, kept = jj.render_vars(
+        NEST.replace("N", "16") + '{% set priority = ns.a %}'
+        '{% set topic = "t" %}hi', {})
+    check("a variable set to a list of lists isn't handed on as a setting "
+          "(the others are)", out == "hi" and kept.get("topic") == "t"
+          and "priority" not in kept, list(kept))
     t0 = time.thread_time()
     try:
         got = jj.render("{% set o=[] %}{% for i in range(1000) %}"
