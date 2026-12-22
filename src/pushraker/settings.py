@@ -859,11 +859,16 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
             for field, text in (("When", when_template(c["when"])),
                                 ("title", c["title"]),
                                 ("contents", c["contents"])):
-                left = engine.RX_PLACEHOLDER.search(
-                    c["when"] if field == "When" else text)
+                # (a When is all expression; a title or a message only
+                # inside its {{ }} and {% %})
+                m = engine.RX_PLACEHOLDER.search(c["when"]) \
+                    if field == "When" else None
+                left = m.group(0) if m else next(iter(
+                    engine.placeholders(text) if field != "When" else []),
+                    None)
                 if left:
                     raise ConfigError(f"{name}: replace # in "
-                                      f"{left.group(0)} with a number")
+                                      f"{left} with a number")
                 bad = engine.check(text)
                 if bad:
                     raise ConfigError(f"{name}, {field}: {bad}")
@@ -1447,6 +1452,13 @@ class Store:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+            # (on the disk before it replaces the old file: a power cut
+            # otherwise could leave an empty settings file)
+            f.flush()
+            try:
+                os.fsync(f.fileno())
+            except OSError:
+                pass
         os.chmod(tmp, mode)
         try:
             st = os.stat(path)
@@ -2210,6 +2222,18 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
                 raise
             raise _dest_error(d, str(e), getattr(e, "field", ""))
         d = kept
+        # Kept as typed, but never a password in a field that isn't a
+        # secret's (these go to pushraker.conf and into backups): a
+        # login inside a server's address, a webhook's address pasted
+        # into a field for a name
+        for key in ("server", "gotify_server"):
+            if isinstance(d.get(key), str) and "@" in d[key]:
+                d[key] = re.sub(r"^(\s*[A-Za-z][A-Za-z0-9+.-]*://)[^/\s]*@",
+                                r"\1", d[key])
+        for key in ("discord_mention", "discord_user", "telegram_chat",
+                    "username", "pushover_device"):
+            if isinstance(d.get(key), str) and "/webhooks/" in d[key]:
+                d[key] = ""
         # A token or password entered for another service or server is
         # dropped, as when it's off (never kept for a host it wasn't for)
         for key, scope in (("secret", "secret_for"),
@@ -2431,10 +2455,10 @@ def clean_templates(tpls: Dict[str, Any],
             else:
                 v = bool(v)
             if field in ("title", "contents") and strict:
-                left = engine.RX_PLACEHOLDER.search(v)
+                left = engine.placeholders(v)
                 if left:
                     raise ConfigError(f"{TEMPLATE[key][2]}: replace # in "
-                                      f"{left.group(0)} with a number")
+                                      f"{left[0]} with a number")
                 bad = engine.check(v)
                 if bad:
                     raise ConfigError(f"{TEMPLATE[key][2]}, "

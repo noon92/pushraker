@@ -158,11 +158,25 @@ def write(path: str, text: str, mode: int = 0o644,
         pass
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
+    # A file that's there keeps its own permissions (a printer.cfg made
+    # private stays private)
+    # (only where the caller asked for nothing special)
+    try:
+        if mode == 0o644:
+            mode = os.stat(path).st_mode & 0o777
+    except OSError:
+        pass
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
     # Bytes that aren't UTF-8 (read_lines) go back as they were
     with os.fdopen(fd, "w", encoding="utf-8",
                    errors="surrogateescape") as f:
         f.write(text)
+        # (on the disk before it replaces printer.cfg or moonraker.conf)
+        f.flush()
+        try:
+            os.fsync(f.fileno())
+        except OSError:
+            pass
     os.chmod(tmp, mode)
     chown(tmp, owner, os.path.dirname(path))
     os.replace(tmp, path)

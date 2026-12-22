@@ -652,6 +652,15 @@ def compile_template(text: str) -> jinja2.Template:
 # A value still holding the # placeholder (job.filament#.name): the
 # number is to be typed in. Not a # inside a filter's text (|toolhead('T#')).
 RX_PLACEHOLDER = re.compile(r"(?<![\w'\"#])[a-z_]+\d*(?:\.\w+)*#[\w.]*")
+_RX_TAGS = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.S)
+
+
+def placeholders(text: str) -> List[str]:
+    """The # placeholders left in a title's or a message's text: only
+    inside {{ }} and {% %} (plain words like "job#12", or a link ending
+    in #top, are the user's own text)."""
+    return [m.group(0) for tag in _RX_TAGS.findall(text or "")
+            for m in RX_PLACEHOLDER.finditer(tag)]
 
 
 def check(text: str) -> Optional[str]:
