@@ -3703,8 +3703,10 @@ class PushNotifications:
                         path = os.path.join(
                             os.path.dirname(h.baseFilename), name)
                         if os.path.isfile(path):
+                            # (the long part: Cancel and a print starting
+                            # stop it here too)
                             self._diag_stream(z, "logs/" + name, path,
-                                              literals)
+                                              literals, lambda: moved(size))
             await lowprio.run(build)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -3714,9 +3716,11 @@ class PushNotifications:
 
     @staticmethod
     def _diag_stream(z: Any, arc: str, path: str,
-                     literals: List[str]) -> None:
+                     literals: List[str],
+                     check: Optional[Callable[[], None]] = None) -> None:
         """A text file into an open .zip as `arc`, scrubbed a piece of
-        whole lines at a time."""
+        whole lines at a time. check(): called before each piece (it
+        raises to stop: Cancel, a print starting)."""
         import zipfile
         from . import scrub as scrubmod
         info = zipfile.ZipInfo(arc, time.localtime()[:6])
@@ -3727,6 +3731,8 @@ class PushNotifications:
                 piece = f.readlines(1 << 20)
                 if not piece:
                     break
+                if check is not None:
+                    check()
                 out.write(scrubmod.scrub_text(
                     "".join(piece), literals).encode("utf-8"))
 
@@ -10632,7 +10638,10 @@ class PushNotifications:
                 done = await self.eventloop.run_in_thread(functools.partial(
                     extensions.REGISTRY.ensure, objs, self._on_printer,
                     harnesses=self._ext_harnesses()))
-                left = self._ext_missing(objs)
+                # (one running on its earlier copy works: tried again,
+                # nothing to report)
+                left = [i for i in self._ext_missing(objs)
+                        if not extensions.REGISTRY.stale(i)]
                 if n == 0 and left:
                     # Still not here a minute on (not just a slow boot)
                     self._pushraker_error(
@@ -13859,7 +13868,36 @@ class PushNotifications:
             logging.warning("[pushraker] spool image failed: %s", e)
             return None
 
-    async def _send_parts(
+    async def _send_parts(self, rid: str, *args: Any, **kw: Any) -> bool:
+        """_send_parts_now, within the notification's "at most one every
+        N minutes" as _send has it (these rows accepted the limit and
+        never applied it). One that sends nothing (its template said not
+        to, no destination left) doesn't use the limit up."""
+        try:
+            limit = int(self._template(rid).get("limit") or 0) \
+                if rid in self.rows else 0
+        except (TypeError, ValueError):
+            limit = 0
+        last = self._last_sent.get(rid)
+        if limit:
+            if last is not None and time.time() - last < limit * 60:
+                logging.info("[pushraker] %s: not sent, sent %d s ago "
+                             "(at most one every %d min)", rid,
+                             int(time.time() - last), limit)
+                return False
+            self._last_sent[rid] = time.time()
+        sent = False
+        try:
+            sent = await self._send_parts_now(rid, *args, **kw)
+        finally:
+            if limit and not sent:
+                if last is None:
+                    self._last_sent.pop(rid, None)
+                else:
+                    self._last_sent[rid] = last
+        return sent
+
+    async def _send_parts_now(
         self, rid: str,
         messages: Optional[List[Tuple[str, str, List[Dict[str, Any]]]]],
         packer: Optional[Tuple[Any, ...]] = None,
@@ -13876,20 +13914,6 @@ class PushNotifications:
         row = self.rows.get(rid)
         if row is None:
             return False
-        # "At most one every N minutes", as _send has it (these rows
-        # accepted the limit and never applied it)
-        try:
-            limit = int(self._template(rid).get("limit") or 0)
-        except (TypeError, ValueError):
-            limit = 0
-        if limit:
-            last = self._last_sent.get(rid)
-            if last is not None and time.time() - last < limit * 60:
-                logging.info("[pushraker] %s: not sent, sent %d s ago "
-                             "(at most one every %d min)", rid,
-                             int(time.time() - last), limit)
-                return False
-            self._last_sent[rid] = time.time()
         kind, dests = row
         tickets = [self._reserve(f"{d.channel}:{d.name}", rid) for d in dests]
         paths: Dict[Tuple[int, ...], Optional[str]] = {}

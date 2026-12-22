@@ -9276,6 +9276,13 @@ async def test_template_limits():
                               "{% set _=y.append([0]*90000) %}{% endfor %}",
         "a width after a name": '{{ ("%(a)30000000d" % {"a":1})|length }}',
         "a width from a value": '{{ "{:>{}}".format("x", 30000000) }}',
+        "...lists written inside lists": "{% set a=['xxxxxxxxxx']*9000 %}"
+        "{% set b=[a,a,a,a,a,a,a,a,a,a] %}{% set c=[b,b,b,b,b,b,b,b,b,b] %}"
+        "{% set d=[c,c,c,c,c,c,c,c,c,c] %}{{ (d|string)|length }}",
+        "...joined by a text's method": "{% set a=['xxxxxxxxxx']*9000 %}"
+        "{% set b=[a,a,a,a,a,a,a,a,a,a] %}{% set c=[b,b,b,b,b,b,b,b,b,b] %}"
+        "{{ ','.join(c|map('string'))|length }}",
+        "a format text of thousands of %(": '{{ ("%(" * 50000) % 1 }}',
     }
     for what, text in big.items():
         t0 = time.thread_time()
@@ -9287,6 +9294,36 @@ async def test_template_limits():
         check(f"too big, refused before it's built: {what}",
               refused and time.thread_time() - t0 < 1.,
               time.thread_time() - t0)
+    # The limits are for what a template builds, not what it reads: the
+    # printer's own values are as big as they are
+    conf = {f"s{i}": {"gcode": "x" * 1000, "n": i} for i in range(150)}
+    ctx = {"printer": {"configfile": {"settings": conf}}}
+    try:
+        got = jj.render(
+            "{{ printer.configfile.settings.get('s3').n }} "
+            "{{ printer.configfile.settings.keys()|list|length }} "
+            "{% set ns = namespace(c=printer.configfile.settings) %}"
+            "{{ ns.c.s5.n }} {{ printer.configfile.settings|length }}", ctx)
+    except jj.TemplateError as e:
+        got = repr(e)
+    check("a big value of the printer's is read as ever (.get, .keys, "
+          "kept in a namespace)", got == "3 150 5 150", got)
+    try:
+        got = jj.render('{{ \'{"a": "%s", "b": {"c": %d}}\'|format("x", 3) }}',
+                        {})
+    except jj.TemplateError as e:
+        got = repr(e)
+    check("a JSON body through |format: its braces are only text",
+          got == '{"a": "x", "b": {"c": 3}}', got)
+    t0 = time.thread_time()
+    try:
+        got = jj.render("{% set o=[] %}{% for i in range(1000) %}"
+                        "{% set _=o.append(i) %}{% endfor %}{{ o|length }}",
+                        {})
+    except jj.TemplateError as e:
+        got = repr(e)
+    check("a thousand appends: as quick as ever", got == "1000"
+          and time.thread_time() - t0 < 0.5, (got, time.thread_time() - t0))
     check("a render that never got its turn isn't a template that ran too "
           "long", not issubclass(jj.TemplateBusy, jj.TemplateTimeout)
           and issubclass(jj.TemplateBusy, jj.TemplateError))
