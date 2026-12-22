@@ -349,6 +349,34 @@ def _deep(value: Any, left: int) -> int:
     return left
 
 
+# What one render may build up in all, in characters and items: every
+# text or list it puts into a list, a dict or a namespace is counted as
+# it goes in (each one small, a loop adding them had no limit but its
+# time: gigabytes in three seconds). Far above anything a notification
+# needs; counting costs what's added, never what was already there
+BUILD_MAX = 5000000
+# Texts shorter than this aren't counted (names, numbers, short lines)
+BUILD_FREE = 1000
+
+
+def _built(value: Any) -> None:
+    """`value` goes into something the template keeps: counted."""
+    if isinstance(value, str):
+        n = len(value)
+        if n < BUILD_FREE:
+            return
+    elif isinstance(value, (list, tuple, dict, set, frozenset)):
+        n = BUILD_MAX + 1 - max(0, _deep(value, BUILD_MAX + 1))
+    else:
+        return
+    total = getattr(_RUN, "built", 0) + n
+    _RUN.built = total
+    if total > BUILD_MAX:
+        raise _limit("a template may build up to "
+                     f"{BUILD_MAX // 1000000} million characters and "
+                     "items in all (a loop that adds too much?)")
+
+
 def _sized_deep(value: Any) -> Any:
     """A list or dict no bigger than MAX_SIZE with what's inside it
     counted: for what a template builds (list * n) and what it writes
@@ -388,7 +416,8 @@ SIZE_FILTERS = ("center", "indent", "tojson", "slice", "batch")
 TEXT_FILTERS = ("join", "string", "tojson", "pprint", "format", "replace",
                 "urlencode", "indent", "wordwrap", "center", "trim",
                 "upper", "lower", "title", "capitalize", "e", "escape",
-                "striptags", "truncate")
+                "striptags", "truncate", "lines", "duration", "clock",
+                "toolhead", "safe", "forceescape", "urlize", "wordcount")
 
 
 def _replace_ok(text: Any, old: Any, new: Any) -> None:
@@ -445,6 +474,9 @@ def _format_ok(text: Any, braces: bool = False) -> None:
     value there; in a % format, braces are only text: a JSON body)."""
     if not isinstance(text, str):
         return
+    if RX_BADKEY.search(text):
+        raise _limit("a name in a % format is up to 64 characters, "
+                     "without % or brackets")
     if RX_STAR.search(text) or (braces and RX_NESTED.search(text)):
         raise _limit("a width in a format is given as a number, not * "
                      "or {}")
@@ -454,6 +486,9 @@ def _format_ok(text: Any, braces: bool = False) -> None:
                 raise _limit(f"a width in a format is limited to {MAX_WIDTH}")
 
 
+# "%(" not followed by a short plain name and ")": its width couldn't be
+# read by the patterns above
+RX_BADKEY = re.compile(r"%\((?![^()%]{0,64}\))")
 # "{:>{}}": the same, in the other kind of format
 RX_NESTED = re.compile(r"\{[^{}:]*:[^{}]*\{")
 
@@ -486,6 +521,19 @@ class _Namespace(Namespace):
     """namespace(): what a loop builds up in it stays within MAX_SIZE."""
 
     def __setitem__(self, name: str, value: Any) -> None:
+        # Counted as it grows: a text built up line by line (ns.t = ns.t
+        # ~ line) by what each step adds, a list or dict where it was
+        # added to (+, append); anything new, whole
+        new = raw(value)
+        try:
+            old = getattr(self, name, None)
+        except Exception:
+            old = None
+        if isinstance(new, str) and isinstance(old, str):
+            if len(new) - len(old) >= BUILD_FREE:
+                _built(new[len(old):])
+        elif old is None or type(old) is not type(new):
+            _built(new)
         super().__setitem__(name, _sized(value))
 
 
@@ -505,8 +553,13 @@ class _Sandbox(SandboxedEnvironment):
         (a text joined to itself a few times over was 100 MB)."""
         _tick()
         # (a list of lists is counted before it's made a text, not after)
-        out = [p if isinstance(p, str) else str(_sized_deep(raw(p)))
-               for p in parts]
+        # (written as the value itself writes: pushraker's own formats)
+        out = []
+        for p in parts:
+            if not isinstance(p, str):
+                _sized_deep(raw(p))
+                p = str(p)
+            out.append(p)
         if sum(len(p) for p in out) > MAX_SIZE:
             raise _limit(f"a text or list is limited to {MAX_SIZE} "
                          "characters or items")
@@ -522,6 +575,8 @@ class _Sandbox(SandboxedEnvironment):
                     len(a) + len(b) > MAX_SIZE:
                 raise _limit(f"a text or list is limited to {MAX_SIZE} "
                              "characters or items")
+            if isinstance(a, (list, tuple)):
+                _built(b)       # (a list grown by + in a loop)
             return super().call_binop(context, operator, left, right)
         if operator == "**":
             try:
@@ -560,23 +615,26 @@ class _Sandbox(SandboxedEnvironment):
         _call_ok(__obj, [raw(v) for v in args],
                  [raw(v) for v in kwargs.values()])
         owner = getattr(__obj, "__self__", None)
-        big = False
-        if isinstance(owner, (str, list, dict, set)):
-            # A list or dict handed to a text's method (", ".join(x)) is
-            # written out whole: counted first. One put into a list or
-            # dict (append, update) makes that one as big as both
+        name = getattr(__obj, "__name__", "")
+        writes = isinstance(owner, str) or name in ("format", "format_map")
+        keeps = isinstance(owner, (list, dict, set)) or \
+            __obj in (dict, list, tuple, set)
+        if writes or keeps:
             for v in list(args) + list(kwargs.values()):
                 v = raw(v)
-                if isinstance(v, (list, tuple, dict, set, frozenset)):
-                    if isinstance(owner, str):
-                        _sized_deep(v)
-                    elif _deep(v, MAX_SIZE // 100) < 0:
-                        big = True
+                # A list or dict handed to a text's method (", ".join(x),
+                # "{}".format(x)) is written out whole: counted first
+                if writes:
+                    _sized_deep(v)
+                # What's put into a list or dict (append, update,
+                # dict(a=...)): counted towards all the render builds
+                if keeps:
+                    _built(v)
         out = super().call(__context, __obj, *args, **kwargs)
         if isinstance(owner, (list, dict, set)):
             _sized(owner)       # what a loop adds to it
-            if big:
-                _sized_deep(owner)
+        if isinstance(out, str) and len(out) >= BUILD_FREE:
+            _built(out)         # big texts made one after another
         return _sized(out)
 
     def wrap_str_format(self, value: Any) -> Any:
@@ -633,7 +691,11 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
                                  f"{MAX_WIDTH}")
         out = f(*args, **kwargs)
         # What one filter made, before the next makes more of it
-        return _sized(out) if isinstance(out, str) else out
+        if isinstance(out, str):
+            if len(out) >= BUILD_FREE:
+                _built(out)     # (one per item under |map: all kept)
+            return _sized(out)
+        return out
     return run
 
 # A line holding only {% %} tags and {# #} comments (and spaces)
@@ -763,7 +825,9 @@ def render_vars(text: str, context: Dict[str, Any],
     ctx = tpl.new_context({k: _own(v) for k, v in context.items()})
     before = sys.gettrace()
     was = getattr(_RUN, "deadline", None)
+    was_built = getattr(_RUN, "built", 0)
     _RUN.deadline = _cpu_now() + seconds
+    _RUN.built = 0
     sys.settrace(_deadline_tracer(_RUN.deadline))
     try:
         out: List[str] = []
@@ -792,6 +856,7 @@ def render_vars(text: str, context: Dict[str, Any],
     finally:
         sys.settrace(before)
         _RUN.deadline = was
+        _RUN.built = was_built
     return text.strip("\n"), {k: ctx.vars[k] for k in ctx.exported_vars
                                if k in ctx.vars}
 

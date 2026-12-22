@@ -290,8 +290,10 @@ _PART = 64 * 1024
 _SECRET_WORD = re.compile(r"(?<![a-z0-9])" + _SECRET_WORDS + r"(?![a-z0-9])")
 # A secret word starting a camelCase name's later part ("userToken")
 _CAMEL_SECRET = re.compile(
-    r"[a-z0-9](?:Pass|Password|Token|Secret|Key|Auth|Cookie|Session|"
-    r"Credential|Topic|Email|Phone|Login|Webhook)(?![a-z])")
+    r"[a-z0-9](?:" + "|".join(sorted(
+        {w.capitalize() for w in _SECRET_WORDS[3:-1].split("|")
+         if "_" not in w} | {"Id", "Code", "Number", "Name"},
+        key=len, reverse=True)) + r")s?(?![a-z])")
 # Four hex pairs in a row (a MAC has six): not a time ("12:34:56")
 _HEXPAIR = re.compile(r"[0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}[:-]"
                       r"[0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}")

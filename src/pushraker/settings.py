@@ -1930,6 +1930,10 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         s["templates"] = clean_templates(s["templates"], strict=True)
     if "custom" in data:
         s["custom"] = clean_custom(data["custom"], strict=True)
+    if data.get("custom_kept") == [] and "custom_kept" in data:
+        # (a reset of the custom notifications: the ones kept in the file
+        # because they couldn't be loaded go too; never set from a page)
+        s["custom_kept"] = []
     bad = topics_not_for(s)
     if bad:
         raise ConfigError("Telegram topics are IDs (numbers): change or "

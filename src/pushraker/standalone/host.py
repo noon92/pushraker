@@ -1678,9 +1678,14 @@ class Host:
         if running and running in self.__dict__.get("_jobs_stopping", ()):
             # Cancelled, still stopping (a piece of the log, a printer's
             # file being stored): waited for, then a new one starts
-            t = self.__dict__.get("_job_tasks", {}).get(running)
-            if t is not None and not t.done():
-                await asyncio.wait([t], timeout=120)
+            # (until the job says it's done: its task lives on, to keep
+            # the result for a while)
+            for _ in range(240):
+                if running not in self.jobs or self.jobs[running]["done"]:
+                    break
+                await asyncio.sleep(0.5)
+            # (another request may have started one meanwhile)
+            running, was = self.__dict__.get("_diag_job") or ("", "")
         if running and running in self.jobs \
                 and not self.jobs[running]["done"]:
             if was == only:
@@ -3113,10 +3118,10 @@ class Host:
         try:
             await selfupdate.pip_install(new)
         except Exception as e:
+            self._updating = False
             return web.json_response({"error": {"message": str(e)}},
                                      status=502)
-        finally:
-            self._updating = False
+        # (left set: Pushraker restarts in a second)
         asyncio.get_event_loop().call_later(1., selfupdate.restart_self)
         return web.json_response({"version": new, "restarting": True})
 
