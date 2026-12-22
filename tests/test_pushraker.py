@@ -9387,6 +9387,28 @@ async def test_template_limits():
         "a format of a hundred thousand zeros":
         '{% set f = "%" ~ "0"*99998 %}{{ f % 1 }}',
     }
+    more.update({
+        "a sum of lists": '{% set l=[] %}{% set o=[l]*50000 %}'
+        '{% set _=l.extend([1]*90000) %}{{ o|sum(start=[])|length }}',
+        "a slow test per item, a hundred thousand times":
+        '{{ ([1]*99999)|reject("in",[2]*99999)|list|length }}',
+        "a name of a hundred thousand parts":
+        '{{ ([1]*2000)|map(attribute="a."*49999)|list|length }}',
+        "a list extended by |batch's fill": '{% set l=[] %}'
+        '{% for i in range(1000) %}'
+        '{% set _=l.extend([1]|batch(99999,0)) %}{% endfor %}',
+        "a split kept at every depth of a macro": '{% set s="😀,"*49999 %}'
+        '{% macro m(n) %}{% set x=s.split(",") %}{% if n %}{{ m(n-1) }}'
+        '{% endif %}{% endmacro %}{{ m(150) }}',
+        "220 numbers added in one line": "{{ " + "+".join(["1"] * 220)
+        + " }}",
+        "101 ifs inside each other": "{% if 1 %}" * 101 + "x"
+        + "{% endif %}" * 101,
+        "short texts by the million": '{% set l=[] %}'
+        '{% for i in range(1000) %}{% set m=[] %}{% set _=l.append(m) %}'
+        '{% for j in range(1000) %}{% set _=m.append("😀"*199) %}'
+        '{% endfor %}{% endfor %}',
+    })
     for what, text in more.items():
         t0 = time.thread_time()
         try:
@@ -9434,6 +9456,27 @@ async def test_template_limits():
         '{% for k, v in {"a":1}.items() %}{{ k }}{{ v }}{% endfor %}'
         '{% set a, b = 1, 2 %}{{ a + b }}': "a13",
     }
+    fine.update({
+        # What the render was given is kept by reference: counted as one
+        '{% set ns=namespace(l=[]) %}{% for i in range(1000) %}'
+        '{% set ns.l=ns.l+[{"i":i,"n":"name %d"%i,"t":"a","m":"PLA",'
+        '"c":[1,2]}] %}{% endfor %}{{ ns.l|length }}': "1000",
+        '{% for i in range(40) %}{% for name, d in [("a", settings), '
+        '("b", {})] %}{% endfor %}{% endfor %}ok': "ok",
+        '{% for i in range(40) %}{% set x = settings.values()'
+        '|selectattr("g")|list %}{% set y = settings.values()'
+        '|map(attribute="g")|list %}{% endfor %}ok': "ok",
+        '{% set ns=namespace(l=[]) %}{% for i in range(20) %}'
+        '{% for h in job.history %}{% set ns.l = ns.l + [h] %}{% endfor %}'
+        '{% endfor %}{{ ns.l|length }}': "1000",
+        '{% set l=[1] %}{% set _=l.extend(l|select) %}{{ l|length }}': "2",
+        '{% set l=[] %}{% set _=l.append(l) %}hi': "hi",
+        '{{ [1,2,3]|sum }} {{ [1.5,2]|sum(start=1) }} '
+        '{{ "a,b".split(",")|length }} {{ {"a":1}.copy().a }} '
+        '{{ [3,1,2]|select("odd")|list }} {{ [1,2]|reject("in",[2])|first }}':
+        "6 4.5 2 1 3, 1 1",
+    })
+    t0 = time.thread_time()
     got = {}
     for t in fine:
         try:
@@ -9441,10 +9484,29 @@ async def test_template_limits():
         except jj.TemplateError as e:
             got[t] = repr(e)
     wrong = {t: got[t] for t in fine if got[t] != fine[t]}
+    check("...in no time (a namespace's list grown a thousand times "
+          "isn't counted over from the start each time)",
+          time.thread_time() - t0 < 1.5, time.thread_time() - t0)
     check("...and ordinary templates on big values still work (JSON "
           "bodies, %% beside other signs, join by attribute, .get and "
           "dict() in a loop, a message built in a namespace, blocks, "
           "macros)", not wrong, wrong)
+    seen = []
+    view = jj.View(lambda p: seen.append(1) or 5, lambda p: False,
+                   lambda p: None, [], "job")
+    try:
+        jj.render("{% for a in range(1000) %}{% for b in range(1000) %}"
+                  "{% if job.layer %}{% endif %}{% endfor %}{% endfor %}",
+                  {"job": view})
+        stopped = False
+    except jj.TemplateError:
+        stopped = True
+    got = jj.render("{% for a in range(500) %}{{ job.layer }}{% endfor %}",
+                    {"job": view})
+    check("a loop reading one of pushraker's values without end stops at "
+          f"{jj.MAX_LOOKS} (each is worked out on Moonraker's thread); "
+          "500 reads are fine", stopped and len(seen) <= jj.MAX_LOOKS + 600
+          and got == "5" * 500, (stopped, len(seen)))
     out, kept = jj.render_vars(
         NEST.replace("N", "16") + '{% set priority = ns.a %}'
         '{% set topic = "t" %}hi', {})
