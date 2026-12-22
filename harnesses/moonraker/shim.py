@@ -47,7 +47,7 @@ from typing import Any, Callable, Dict, List, Optional
 from . import tornado_http as web_client
 
 from pushraker import compat, debuglog, discover
-from .client import MoonrakerClient, RpcError
+from .client import MoonrakerClient, NotConnected, RpcError
 
 # The macros' remote method (pushraker.cfg here, _NTFY_SEND)
 REMOTE_METHOD = "pushraker"
@@ -773,21 +773,30 @@ class Shim:
                       or {}).get("server") or ""
             self.spoolman.spoolman_url = self.absolute(str(server)) \
                 if server else ""
-        except RpcError:
-            answered = True
+        except RpcError as e:
+            # (an error Moonraker sent is an answer; the connection gone
+            # while waiting isn't)
+            answered = not isinstance(e, NotConnected)
             self.spoolman.spoolman_url = ""
         except Exception:
             self.spoolman.spoolman_url = ""
+        failed: Optional[BaseException] = None
+        info: Dict[str, Any] = {}
         try:
             info = await self.client.call("printer.info")
             answered = True
-        except RpcError:
-            info = {}
-            answered = True
+        except RpcError as e:
+            answered = answered or not isinstance(e, NotConnected)
+        except Exception as e:
+            # (Klipper not answering: Moonraker did, above. Said back
+            # before this goes on as it did)
+            failed = e
         # Back after a time unreachable: Connection lost / restored decides
         if self._lost_at is not None and answered:
             down, self._lost_at = time.time() - self._lost_at, None
             await self.emit("pushraker:reconnected", down)
+        if failed is not None:
+            raise failed
         if info.get("state") == "ready":
             await self._on_ready(reconnect=True)
         else:

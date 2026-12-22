@@ -636,16 +636,21 @@ class Host:
         # by port)
         def where(u: str) -> str:
             return urllib.parse.urlsplit(u).netloc.lower()
-        same = next((x for x in self.printers.values()
-                     if where(x.conf["url"]) == where(url)), None)
+        # (the saved ones: one that couldn't start yet is saved, not
+        # running, and is started later)
+        same = next((c for c in self.conf["printers"]
+                     if where(str(c.get("url") or "")) == where(url)), None)
         if same is not None:
-            raise ValueError(f"Already added, as {same.display_name()}")
+            raise ValueError("Already added, as "
+                             f"{same.get('name') or same.get('id')}")
         if harness and not extensions.REGISTRY.manifest(harness):
             raise ValueError(f"No harness {harness!r}")
         await self.ensure_connector(name=kind or CONNECTOR)
         base = slug(name)
         pid, n = base, 2
-        while pid in self.printers:
+        taken = set(self.printers) | {c.get("id")
+                                      for c in self.conf["printers"]}
+        while pid in taken:
             pid, n = f"{base}-{n}", n + 1
         conf = {"id": pid, "name": name, "url": url,
                 "api_key": api_key.strip()}
@@ -741,6 +746,11 @@ class Host:
         return left
 
     async def remove_printer(self, pid: str, unhook: bool = True) -> str:
+        # (not while a save is reconnecting it: that brought it back)
+        async with self._printer_lock(pid):
+            return await self._remove_printer(pid, unhook)
+
+    async def _remove_printer(self, pid: str, unhook: bool = True) -> str:
         """A printer and its settings removed, with everything pushraker
         put on it (unhook); its harness too when no other printer uses it
         (the page said so first). Returns the harness removed, or ""."""
@@ -973,6 +983,10 @@ class Host:
                 try:
                     await self.ensure_connector(
                         name=str(conf.get("connector") or CONNECTOR))
+                    if conf not in self.conf["printers"] or \
+                            conf.get("id") in self.printers:
+                        confs.remove(conf)  # (removed while that downloaded)
+                        continue
                     self._add(conf)
                     confs.remove(conf)
                     log.info("[pushraker] printer %s started",
@@ -1243,7 +1257,9 @@ class Host:
             # (two saves at once: the second waits, and reconnects the
             # printer the first one left, not one already closed. Two
             # connections to one printer sent everything twice)
-            p = self.printers.get(p.id) or p
+            if self.printers.get(p.id) is None:
+                raise web.HTTPNotFound(text="No such printer")  # (removed)
+            p = self.printers[p.id]
             if harness:
                 p.conf["harness"] = harness
             else:
@@ -1272,15 +1288,19 @@ class Host:
             return web.json_response({"error": {"message": r.get("error") or
                                       f"No printer answers at {address}"}},
                                      status=400)
+        # (another printer answering at that address now. One that's off,
+        # its old address given to this one by the router, doesn't hold it)
         other = next((o for o in self.printers.values()
-                      if o.id != p.id and o.conf.get("url") == r["url"]),
-                     None)
+                      if o.id != p.id and o.conf.get("url") == r["url"]
+                      and o.summary().get("connected")), None)
         if other is not None:
             return web.json_response({"error": {"message": (
                 f"{other.conf.get('name') or other.id} is already at "
                 f"{address}")}}, status=400)
         async with self._printer_lock(p.id):
-            p = self.printers.get(p.id) or p
+            if self.printers.get(p.id) is None:
+                raise web.HTTPNotFound(text="No such printer")  # (removed)
+            p = self.printers[p.id]
             if r["url"] != p.conf["url"]:
                 p.conf["url"] = r["url"]
                 self.save()

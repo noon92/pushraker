@@ -43,7 +43,9 @@ RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied || max"
 - [Pushraker's values](pushraker-values.md) can be named too, and
   Pushraker fills them in. Only a value by its name: the text is never
   run as a template, so filters, sums, `{% if %}` and `{% set %}` are
-  sent as written. In a macro, wrap the message in
+  sent as written. Up to 20 values in one text; a value's name has up
+  to 8 parts after the first (`printer.a.b`). In a macro, wrap the
+  message in
   `{% raw %}…{% endraw %}`, so that Klipper leaves the values for
   Pushraker to fill in:
 
