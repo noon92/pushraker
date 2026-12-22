@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0b2
+
+The second beta of 0.5.0.
+
+⚠️ **Breaking:** a notification sent from G-code or a macro is plain text.
+A value named in it is still filled in (`{{ job.layer }}`); filters, sums,
+`{% if %}` and `{% set %}` are sent as written, and G-code no longer sets
+a notification's priority, topic or camera from inside the message (the
+priority stays the message's last part: `|| high`). Put anything more in
+a custom notification on Pushraker's page and send it by its name.
+
+Also: the FFmpeg plugin (pictures from RTSP cameras), Bambu Lab X1, H2,
+X2D and P2S harnesses (experimental), a New supported hardware detected
+notification, diagnostics made in the background and kept 24 hours, less
+memory used, restore before the first printer is added, and many fixes
+from testing and code review.
+
 ## 0.5.0b1
 
 The beta of 0.5.0.

@@ -1,1 +1,1 @@
-pushraker==0.5.0b1
+pushraker==0.5.0b2
