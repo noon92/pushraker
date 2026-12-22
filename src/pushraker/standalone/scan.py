@@ -232,21 +232,40 @@ BAMBU_MODELS = {"030": "Bambu Lab A1 mini", "039": "Bambu Lab A1",
                 "01S": "Bambu Lab P1P", "01P": "Bambu Lab P1S",
                 "00M": "Bambu Lab X1 Carbon", "00W": "Bambu Lab X1",
                 "03W": "Bambu Lab X1E", "094": "Bambu Lab H2D",
-                "093": "Bambu Lab H2S", "22E": "Bambu Lab P2S"}
+                "093": "Bambu Lab H2S", "22E": "Bambu Lab P2S",
+                "20P": "Bambu Lab X2D"}
 # The Bambu client's model object for each (bambu_model <key>), which the
 # harnesses match (harnesses/bambu/protocol.py MODELS)
 BAMBU_KEYS = {"030": "a1_mini", "039": "a1", "01S": "p1p", "01P": "p1s",
               "00M": "x1c", "00W": "x1", "03W": "x1e", "094": "h2d",
-              "093": "h2s", "22E": "p2s"}
+              "093": "h2s", "22E": "p2s", "20P": "x2d"}
 
 
-def bambu_identify(serial: str) -> Dict[str, Any]:
+# ...and by the model code a printer announces itself with (DevModel:
+# the scan hears it), for a model whose serial numbers aren't in the
+# table above. N6, N7 and O1D as a tester's X2D, P2S and H2D announced
+# them; the others are the codes the same printers give in get_version
+# (harnesses/bambu/protocol.py PROJECTS)
+BAMBU_CODES = {"N1": ("a1_mini", "Bambu Lab A1 mini"),
+               "N2S": ("a1", "Bambu Lab A1"),
+               "C11": ("p1p", "Bambu Lab P1P"),
+               "C12": ("p1s", "Bambu Lab P1S"),
+               "N6": ("x2d", "Bambu Lab X2D"),
+               "N7": ("p2s", "Bambu Lab P2S"),
+               "O1D": ("h2d", "Bambu Lab H2D")}
+
+
+def bambu_identify(serial: str, code: str = "") -> Dict[str, Any]:
     """A Bambu printer's model and the harness that fits it, by its serial
-    number (as identify does for Klipper's objects)."""
+    number, else by the model code it announced (as identify does for
+    Klipper's objects)."""
     key = BAMBU_KEYS.get(serial[:3], "")
+    model = BAMBU_MODELS.get(serial[:3], "")
+    if not key and code.strip().upper() in BAMBU_CODES:
+        key, model = BAMBU_CODES[code.strip().upper()]
     out = identify(["bambu_model " + key] if key else [])
     out.pop("objects", None)
-    out["model"] = BAMBU_MODELS.get(serial[:3], "Bambu Lab printer")
+    out["model"] = model or "Bambu Lab printer"
     return out
 
 
@@ -374,7 +393,8 @@ def announce_entry(ip: str, head: Dict[str, str]) -> Dict[str, Any]:
                  "hostname": head.get("devname.bambu.com", ""),
                  "firmware": head.get("devversion.bambu.com", ""),
                  "mode": head.get("devconnect.bambu.com", "")},
-                **bambu_identify(serial))
+                **bambu_identify(serial,
+                                 head.get("devmodel.bambu.com", "")))
 
 
 class _Announcements(asyncio.DatagramProtocol):

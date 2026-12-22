@@ -9,24 +9,24 @@
     "__init__.py": "bdb13f1c2e5c15ee1467ad428c64ba6396d514b40156aedfab65bf777ba36a16",
     "client.py": "b94e07c2a668d91aeafe5587d7e6ea9797b7f87aa33549fbf1238c23ae36f613",
     "diagnostics.py": "d1e93d5cfe081bf7a2a54538c2f6bee25d03826396bd9364cd9668893bb7aec0",
-    "harness.json": "4ee8960e66d86c6d288f73dcc8ea755a2e5a12798ed030e1e5b08257e997770e",
+    "harness.json": "e68c54569f71352031d02a6228f597491d16d053031d2ae529f924d88b3f5798",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "moonraker.py": "26ae906cf279ab575616d6f4cc256c649c4ee79a65f6fe3a727ace72b87d5ad8",
     "printer.py": "44f96fbb604c97c08571baa833f6ab96f0677a8a2e0f7cde1ba23d65eab73e47",
-    "protocol.py": "31560a04644334a4266a895cbdd314f59cc0b15e42026ef68fc57336c381a94a"
+    "protocol.py": "c35986c92e78aa7c49061af31054f737e00a2c912cab56d5ab2b66f6f997b851"
    },
    "id": "bambu",
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 202444,
+   "size": 202659,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.6.5"
+   "version": "1.6.6"
   },
   {
    "connector": "bambu",

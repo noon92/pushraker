@@ -1060,7 +1060,7 @@ const auth = () => ({address: el('hm-addr').value.trim(), api_key: el('hm-key').
 function addMsg(html, cls) { el('hm-addout').innerHTML = html ? `<div class="hm-msg ${cls === undefined ? 'err' : cls}">${html}</div>` : ''; }
 // Bambu Lab: address, serial number and access code (no probe: the
 // connection is the test, on Save & Apply)
-const BAMBU_MODELS = {'030': 'Bambu Lab A1 mini', '039': 'Bambu Lab A1', '01S': 'Bambu Lab P1P', '01P': 'Bambu Lab P1S', '00M': 'Bambu Lab X1 Carbon', '00W': 'Bambu Lab X1', '03W': 'Bambu Lab X1E', '094': 'Bambu Lab H2D', '093': 'Bambu Lab H2S', '22E': 'Bambu Lab P2S'};
+const BAMBU_MODELS = {'030': 'Bambu Lab A1 mini', '039': 'Bambu Lab A1', '01S': 'Bambu Lab P1P', '01P': 'Bambu Lab P1S', '00M': 'Bambu Lab X1 Carbon', '00W': 'Bambu Lab X1', '03W': 'Bambu Lab X1E', '094': 'Bambu Lab H2D', '093': 'Bambu Lab H2S', '22E': 'Bambu Lab P2S', '20P': 'Bambu Lab X2D'};
 // A serial number typed by hand: its model, and the harness listing it
 function bambuBySerial(serial) {
     const model = BAMBU_MODELS[serial.slice(0, 3)] || '';
@@ -1077,11 +1077,14 @@ function addBambu(address, typed) {
     const serial = el('hm-serial').value.trim().toUpperCase(), code = el('hm-code').value.trim();
     if (!/^[0-9A-Z]{8,20}$/.test(serial)) return addMsg('Enter the printer\'s serial number');
     if (!/^\S{4,16}$/.test(code)) return addMsg('Enter the printer\'s access code');
-    const model = BAMBU_MODELS[serial.slice(0, 3)] || 'Bambu Lab printer';
+    // (a model the serial number doesn't name: as the scan found it,
+    // by what the printer announced, when this is that printer)
+    const found = detected && detected.kind === 'bambu' && (detected.serial || '').toUpperCase() === serial ? detected : null;
+    const model = BAMBU_MODELS[serial.slice(0, 3)] || (found && found.model) || 'Bambu Lab printer';
     const name = typed || model;
     if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
         return addMsg('There\'s already a printer called ' + esc(name) + ': give this one another name');
-    pending.push({kind: 'bambu', address, serial, access_code: code, name, model, harness: chosenHarness(), macros: false});
+    pending.push({kind: 'bambu', address, serial, access_code: code, name, model, harness: chosenHarness(), found_harness: (found && found.harness) || '', macros: false});
     addMsg('');
     for (const id of ['hm-addr', 'hm-name', 'hm-serial', 'hm-code']) el(id).value = '';
     fillPick();

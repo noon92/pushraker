@@ -2065,13 +2065,12 @@ class Host:
         # would find it too, but here it shows in the console)
         reg = extensions.REGISTRY
         chosen = str(body.get("harness") or "")
-        family = {"030": "a1_mini", "039": "a1"}.get(serial[:3], "")
-        harness = chosen or (next((
-            i for i, e in reg.catalog.items()
-            if e.get("kind") == "harness" and
-            f"bambu_model {family}" in ((e.get("match") or {})
-                                        .get("objects_any") or [])),
-            "") if family else "")
+        # (every model the serial number names, not the A1 alone: an X1
+        # was told it had no harness yet. A model known only by what it
+        # announced comes with its harness already chosen)
+        harness = chosen or str(scan.bambu_identify(serial)
+                                .get("harness") or "") \
+            or str(body.get("found_harness") or "")
         if harness == "bambu":
             say("The generic Bambu Lab connector, no harness: chosen")
         elif harness and harness in reg.catalog and \

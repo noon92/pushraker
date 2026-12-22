@@ -41,6 +41,7 @@ MODELS: Dict[str, Tuple[str, str]] = {
     "094": ("h2d", "Bambu Lab H2D"),
     "093": ("h2s", "Bambu Lab H2S"),
     "22E": ("p2s", "Bambu Lab P2S"),
+    "20P": ("x2d", "Bambu Lab X2D"),
 }
 
 # print.stg_cur: what the printer is doing (ha-bambulab's
@@ -170,6 +171,10 @@ PROJECTS: Dict[str, Tuple[str, str]] = {
     "C12": ("p1s", "Bambu Lab P1S"),
     "N10": ("h3c", "Bambu Lab H3C"),
     "N11": ("p3c", "Bambu Lab P3C"),
+    # (as a tester's X2D, P2S and H2D announce themselves: DevModel)
+    "N6": ("x2d", "Bambu Lab X2D"),
+    "N7": ("p2s", "Bambu Lab P2S"),
+    "O1D": ("h2d", "Bambu Lab H2D"),
 }
 # Or the name some firmware gives (product_name of the ota module)
 PRODUCTS: Dict[str, Tuple[str, str]] = {
