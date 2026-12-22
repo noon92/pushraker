@@ -53,6 +53,9 @@ QUIET_PUSHALL = 60.         # ask again after this long with nothing heard
 CONNECT_TIMEOUT = 20.
 RECONNECT_MAX = 30.
 # The job file copied for metadata, at most this big
+# A picture from the live view stands in for a new one while it's this
+# recent (seconds)
+LIVE_FRESH = 5.
 FILE_MAX = 300 * 1024 * 1024
 
 # Every live client, by printer address: the harness's snapshot() finds
@@ -152,6 +155,9 @@ class BambuClient:
         self._live_task: Optional[asyncio.Task] = None
         self._frame = b""
         self._frame_n = 0
+        self._frame_at = 0.
+        # Why the live view last stopped ("": it didn't, or was closed)
+        self.live_error = ""
         self._frame_cond = asyncio.Condition()
         # The last stage seen (stg_cur), for the end-of-print marker
         self._stage = -1
@@ -318,6 +324,12 @@ class BambuClient:
         322) when the printer reports one, else the A1/P1 camera (port
         6000), then RTSP: whichever answers. Said plainly when the printer
         reports LAN Mode Liveview off."""
+        if self._frame and self._live_task is not None \
+                and not self._live_task.done() \
+                and time.monotonic() - self._frame_at < LIVE_FRESH:
+            # Someone is watching the live view: its newest picture (no
+            # second connection to the camera)
+            return self._frame
         rtsp = bp.rtsp_state(self.raw)
         if rtsp == "on":
             # Its camera is RTSP: straight there (it has no port 6000
@@ -361,13 +373,44 @@ class BambuClient:
         loop = asyncio.get_event_loop()
         q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=2)
 
-        def pump() -> None:
+        def stop() -> bool:
+            return self._viewers <= 0 or self._closing
+
+        def source() -> Any:
+            """The camera the printer has, as snapshot() finds it: RTSP
+            where the printer reports one (through the FFmpeg plugin),
+            else the A1/P1 camera, then RTSP."""
+            rtsp = bp.rtsp_state(self.raw)
+            if rtsp == "on":
+                yield from bp.rtsp_frames(self.host, self.code, stop)
+                return
+            got = False
             try:
-                for jpg in bp.frames(self.host, self.code,
-                                     lambda: self._viewers <= 0
-                                     or self._closing):
+                for jpg in bp.frames(self.host, self.code, stop):
+                    got = True
+                    yield jpg
+                return
+            except Exception as e:
+                if got:
+                    raise
+                first = e
+            if rtsp == "off":
+                raise RuntimeError(bp.LIVEVIEW_OFF)
+            try:
+                yield from bp.rtsp_frames(self.host, self.code, stop)
+            except Exception as e:
+                # Neither: the 6000 camera's reason on a model that
+                # doesn't report RTSP at all, else the RTSP one's
+                raise RuntimeError(str(e) if rtsp else str(first)) from None
+
+        def pump() -> None:
+            self.live_error = ""
+            try:
+                for jpg in source():
                     loop.call_soon_threadsafe(self._put_frame, q, jpg)
             except Exception as e:
+                # (why the live view shows nothing: for its page)
+                self.live_error = str(e)
                 log.info("[pushraker] %s camera: %s", self.host, e)
             loop.call_soon_threadsafe(q.put_nowait, None)
         fut = loop.run_in_executor(None, pump)
@@ -377,6 +420,7 @@ class BambuClient:
                 break
             async with self._frame_cond:
                 self._frame, self._frame_n = jpg, self._frame_n + 1
+                self._frame_at = time.monotonic()
                 self._frame_cond.notify_all()
         await fut
         async with self._frame_cond:

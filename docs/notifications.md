@@ -461,6 +461,10 @@ other error Pushraker writes to its log.
   its destinations and **At most one every**, and you can turn it off.
 - It isn't sent while you are adding a printer, because adding a printer
   already asks about its plugins.
+  The exception is a Bambu Lab printer of a model that Pushraker has
+  no harness for, with a camera that only sends RTSP: adding the printer
+  couldn't ask about the FFmpeg plugin, so the notification is sent the
+  first time the printer connects.
 - Hardware that disappears and comes back is reported again. The
   exception is hardware whose plugin you removed from that printer, or
   declined when asked.

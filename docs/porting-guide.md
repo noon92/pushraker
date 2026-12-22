@@ -466,6 +466,8 @@ PRINTER = Acme
 
 `standalone_requires`: Python packages the harness needs only off the printer, `[{"pip": "aiortc>=1.6", "import": "aiortc"}]`; Pushraker pip-installs them into its data folder when a printer using the harness is added to a standalone install, never on a printer.
 
+`hardware`: objects every printer of the harness's models has, where the printer can't be read before it's added (a Bambu Lab printer, added by its serial number): `["rtsp_camera"]` on the X1, H2, X2D and P2S harnesses. Adding such a printer asks about the plugins that match them (the FFmpeg plugin), as adding a Klipper printer asks about the plugins for what its object list shows.
+
 `match` keys: `objects_any`, `objects_all`, `object_prefixes_any`, `paths_any` (files on the printer; ignored standalone); all must hold unless `"any": true`. `events`: Moonraker events the harness reports faults on (listened for before it's loaded). In tests, load it with `pushraker.extensions.REGISTRY.module("acme")` (a checkout loads straight from `harnesses/`).
 
 A harness that reads the printer's own disk (files, a local camera socket) only works with Pushraker on the printer; standalone, Pushraker reaches the printer through Moonraker's API alone. Say which features need the printer's disk.
