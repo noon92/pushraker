@@ -843,6 +843,14 @@
     .btn:not(.nt-mini), .st-btn { min-height: 36px !important; height: auto !important; box-sizing: border-box; }
     input.nt-input:not([type=checkbox]):not([type=radio]):not([type=file]), select.nt-input { height: 36px !important; box-sizing: border-box !important; }
     .btn:not(.nt-mini) { white-space: nowrap; }   /* (two lines would be a taller button) */
+    /* ...and on one line they sit level: by their middles, not by the
+       baseline of their text, which an emoji in one of two buttons moves
+       (Import sat 1 px below Add custom notification) */
+    .btn, .st-btn, input.nt-input, select.nt-input { vertical-align: middle !important; }
+    /* Two fields side by side stay level when one's label takes two
+       lines: the shorter label grows, so the fields start together */
+    #nt-filament > .nt-field:not(.nt-wide) { display: flex; flex-direction: column; }
+    #nt-filament > .nt-field:not(.nt-wide) > label[for] { flex: 1 0 auto; }
 </style>
 </head>
 <body>
