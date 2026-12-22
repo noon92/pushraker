@@ -434,8 +434,10 @@ async def run_tests():
             check("Klipper ready reaches the component", ok)
             check("...its remote method registered with Moonraker",
                   "connection.register_remote_method" in fake.calls)
+            # (a moment after ready: waited for, not read at once)
             check("...and it subscribed to the printer's objects",
-                  "printer.objects.subscribe" in fake.calls)
+                  await wait_for(
+                      lambda: "printer.objects.subscribe" in fake.calls))
 
             # Debug logging (Pushraker › About): every object subscribed and
             # recorded, at once; off again: back to what's needed
