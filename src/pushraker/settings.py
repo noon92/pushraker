@@ -388,11 +388,13 @@ BUTTON_KINDS = ("none", "ui", "camera", "error", "spoolman", "custom",
 BUTTON_SLOTS = 3
 # A custom button's name: ntfy's actions are split on , and ;
 RX_BUTTON_NAME = re.compile(r"[\w .()\-&'!/+#]{1,24}")
-# auto (the third's default): the printer's MMU's web panel, else its
-# Spoolman, else nothing; each printer by its own hardware
-DEFAULT_BUTTONS = {"slots": [{"kind": "auto"}, {"kind": "auto"},
+# The first is the Web UI (or the maker's app), the second the Live
+# Camera, the fault button the maker's error page. auto (the third's
+# default; only the third has it): the printer's MMU's web panel, else
+# its Spoolman, else nothing; each printer by its own hardware
+DEFAULT_BUTTONS = {"slots": [{"kind": "ui"}, {"kind": "camera"},
                              {"kind": "auto"}],
-                   "fault": {"kind": "auto"}}
+                   "fault": {"kind": "error"}}
 # Button/link URLs (the Buttons/links tab's second section): where each
 # kind of button goes, whichever place it is chosen in. "urls": the Web
 # UI's port and path after the remote access IP or hostname; the Live
@@ -2901,6 +2903,11 @@ def normal_buttons(bt: Dict[str, Any]) -> Dict[str, Any]:
             continue
         path = b.pop("path", "")
         kind = button_kind(b, slot)
+        if b.get("kind") == "auto" and kind != "auto":
+            # Automatic where it only ever meant one thing (the first:
+            # the Web UI; the second: the Live Camera; the fault button:
+            # the error page): that thing by name
+            b["kind"] = kind
         if path and kind in ("ui", "camera") and not urls.get(kind):
             urls[kind] = path
         if b.get("kind") != "custom" or b.get("id") or not b.get("url"):
@@ -3261,10 +3268,7 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
     elif kind == "camera":
         live = live_link(s, env)
         if live:
-            # (said on the button when it opens Pushraker's own page)
-            bridge = str(getattr(env, "bridge_url", "") or "")
-            return ("camera", "Camera bridge" if bridge and live == bridge
-                    else "Live Camera", live)
+            return ("camera", "Live Camera", live)
     elif kind == "error":
         url = getattr(env, "error_index_url", "") or ""
         if url:
@@ -3501,10 +3505,9 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
     params = [f":event={quote(rid, safe='')}",
               f":printer={quote(s['name'], safe='')}"]
     # The links, as fields (a webhook has no buttons)
-    # (named as they always were: the Live Camera when it is the camera
-    # bridge, an MMU's panel by the unit's own name)
+    # (named as they always were: an MMU's panel by the unit's own name)
     names = {"Web UI": "web_ui", "Live Camera": "live_camera",
-             "Camera bridge": "live_camera", "Error page": "error_index"}
+             "Error page": "error_index"}
 
     def field(kind: str, t: str) -> str:
         if kind == "mmu":
