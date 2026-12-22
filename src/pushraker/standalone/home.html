@@ -1613,10 +1613,12 @@ async function pxGear(x) {
     // Each printer's link to its web page (Web UI), where it has one
     const ql = pxPending.filter(a => a.action === 'link' && a.id === x.id);
     const links = {};
+    let toLink = '';
     for (const p of x.printers || []) {
         if (screen || !p.link) continue;
-        const w = ql.find(a => a.printer === p.id);
-        links[p.id] = PluginLink(p.link, w ? w.url : undefined);
+        // (changed in that printer's Buttons/links: Change goes there,
+        // what was chosen in this box kept)
+        links[p.id] = PluginLink(p.link, window.PushrakerPage ? () => { toLink = p.id; (el('cf-yes') && el('cf').classList.contains('open') ? el('cf-yes') : document.getElementById('pr-danger-yes')).click(); } : null);
     }
     // Each printer: Add when it isn't on it; when it is, Remove (HelixScreen:
     // Install / Uninstall on its screen, and Update when its copy is
@@ -1731,6 +1733,10 @@ async function pxGear(x) {
     const now = auto.querySelector('input').checked;
     if (!x.third_party && pxAutoGlobal && now !== x.auto) pxPending.push({action: 'auto', id: x.id, name: x.name, on: now});
     renderPlugins(); dirty();
+    if (toLink) {
+        await window.PushrakerPage.switchPrinter(toLink, 'buttons');
+        window.PushrakerPage.goToSetting('buttons', '#bu-row-mmu');
+    }
 }
 // Install another version: an earlier one of ours (from the list of every
 // version there has been), held there until "Back to the newest". Someone

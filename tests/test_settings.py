@@ -884,7 +884,7 @@ def run_installer_tests():
     check("Live Camera: pushraker's live view next to the Handy app button",
           st.links(v, "complete", env_b) == [
               ("Handy app", handy),
-              ("Live Camera", "http://192.168.1.20:4665/p/a1/live")],
+              ("Camera bridge", "http://192.168.1.20:4665/p/a1/live")],
           st.links(v, "complete", env_b))
     check("...none while pushraker's address isn't set",
           st.links(v, "complete", app_env) == [("Handy app", handy)],
@@ -1396,9 +1396,11 @@ def run_remote_access_tests():
           "the buttons", old["remote_host"] == "192.168.0.215"
           # (Automatic, every button's default: the first stands for the
           # Web UI, the second for the Live Camera)
-          and old["buttons"]["slots"][0] == {"kind": "auto", "path": ":4408/"}
-          and old["buttons"]["slots"][1] == {"kind": "auto",
-                                             "path": ":8080/stream"}
+          # (kept once for each kind: Button/link URLs)
+          and old["buttons"]["slots"][0] == {"kind": "auto"}
+          and old["buttons"]["slots"][1] == {"kind": "auto"}
+          and old["buttons"]["urls"] == {"ui": ":4408/",
+                                         "camera": ":8080/stream"}
           and st.button_kind(old["buttons"]["slots"][0], 0) == "ui"
           and st.button_kind(old["buttons"]["fault"], "fault") == "error",
           old["buttons"])
@@ -1407,9 +1409,12 @@ def run_remote_access_tests():
                live_camera="http://10.0.0.5/cam")
     st.migrate_remote(old)
     check("...a Live Camera link on another address: a Custom URL button",
-          old["buttons"]["slots"][1] == {"kind": "custom",
-                                         "name": "Live Camera",
-                                         "url": "http://10.0.0.5/cam"}
+          old["buttons"]["slots"][1] == {"kind": "custom", "id": "c1"}
+          and old["buttons"]["custom"] == [{
+              "id": "c1", "name": "Live Camera",
+              "url": "http://10.0.0.5/cam"}]
+          and st.button(old, old["buttons"]["slots"][1], None, 1)
+          == ("custom", "Live Camera", "http://10.0.0.5/cam")
           and not old["remote_host"] and old["live_camera"] == "",
           old["buttons"])
     h = st.validate(dict(enabled=False, remote_host="u1.example.com"),
@@ -1723,15 +1728,16 @@ def run_plugin_link_tests():
     v = st.validate(dict(enabled=False, remote_host="u1.home"), fresh(), env)
     got = st.plugin_link(v, env, "bmcu")
     check("default: its own port at General's address",
-          got == {"default": "http://u1.home:8291/", "typed": ""}, got)
+          got == {"default": "http://u1.home:8291/", "name": "BMCU UI",
+                  "typed": ""}, got)
     check("...and button 3's MMU link is it",
-          st.mmu_link(v, env) == ("http://u1.home:8291/", "BMCU"))
+          st.mmu_link(v, env) == ("http://u1.home:8291/", "BMCU UI"))
     check("a plugin without a web page: none",
           st.plugin_link(v, env, "spoolman") == {})
     w = st.validate({"plugin_links": {"bmcu": "http://10.0.0.40/bmcu"}},
                     v, env)
     check("typed: used as typed", st.mmu_link(w, env)
-          == ("http://10.0.0.40/bmcu", "BMCU")
+          == ("http://10.0.0.40/bmcu", "BMCU UI")
           and st.plugin_link(w, env, "bmcu")["typed"]
           == "http://10.0.0.40/bmcu")
     check("...the default still given",
@@ -1755,6 +1761,124 @@ def run_plugin_link_tests():
           == {"bmcu": "http://10.0.0.40/bmcu"}, rt.get("plugin_links"))
     check("none: no line", not any(line.startswith("plugin_links")
                                    for line in st.section_lines(v)))
+
+
+def run_button_url_tests():
+    print("Button/link URLs and custom buttons")
+    env = st.Env(cameras=ENV.cameras, spoolman_url="http://localhost:7912",
+                 bridge_url="http://192.168.1.20:4665/p/u1/live")
+    env.mmu_ui = [{"name": "BMCU", "port": 8291, "path": "/",
+                   "plugin": "bmcu"}]
+    base = dict(enabled=False, remote_host="u1.home",
+                printer_url="http://u1.home/")
+    # Saved before Button/link URLs: paths on the buttons, Custom URL
+    # buttons with their own name and address
+    old = {"slots": [{"kind": "ui", "path": ":4408/"},
+                     {"kind": "auto", "path": "/webcam/webrtc"},
+                     {"kind": "custom", "name": "Bed", "url": "http://b/"}],
+           "fault": {"kind": "custom", "name": "Bed", "url": "http://b/"}}
+    v = st.validate(dict(base, buttons=old), fresh(), env)
+    bt = v["buttons"]
+    check("old buttons: each kind's port and path kept once, a Custom URL "
+          "button one of the user's own, both places the same one",
+          bt["urls"] == {"ui": ":4408/", "camera": "/webcam/webrtc"}
+          and bt["custom"] == [{"id": "c1", "name": "Bed",
+                                "url": "http://b/"}]
+          and bt["slots"][2] == bt["fault"] == {"kind": "custom",
+                                                "id": "c1"}, bt)
+    check("...and every button opens what it did",
+          st.links(v, "complete", env) == [
+              ("Web UI", "http://u1.home:4408/"),
+              ("Live Camera", "http://u1.home/webcam/webrtc"),
+              ("Bed", "http://b/")]
+          and v["printer_url"] == "http://u1.home:4408/"
+          and v["live_camera"] == "http://u1.home/webcam/webrtc",
+          st.links(v, "complete", env))
+    check("...saving again changes nothing",
+          st.clean_buttons(bt) == bt)
+    # The Live Camera as a Custom URL in place of the camera bridge
+    w = st.validate(dict(base, live_camera="bridge", buttons={
+        "slots": [{"kind": "auto"}] * 3,
+        "urls": {"camera": "http://10.0.0.60:8080/stream"}}), fresh(), env)
+    check("a Custom URL for the Live Camera: that address, not the bridge",
+          w["live_camera"] == "http://10.0.0.60:8080/stream"
+          and st.links(w, "complete", env)[1]
+          == ("Live Camera", "http://10.0.0.60:8080/stream")
+          and st.bridge_in_use(dict(w))["live_camera"]
+          == "http://10.0.0.60:8080/stream", st.links(w, "complete", env))
+    b = st.validate(dict(base, live_camera="bridge", buttons={
+        "slots": [{"kind": "auto"}] * 3}), w, env)
+    check("back to the bridge: its button says Camera bridge",
+          b["live_camera"] == "bridge"
+          and st.links(b, "complete", env)[1]
+          == ("Camera bridge", "http://192.168.1.20:4665/p/u1/live"),
+          st.links(b, "complete", env))
+    items = st.button_items(b, "complete", env)
+    check("...the third button the MMU's panel, named with UI",
+          [k for k, _, _ in items] == ["ui", "camera", "mmu"]
+          and items[2][1] == "BMCU UI", items)
+    # Spoolman's address typed
+    check("Spoolman: Moonraker's, at the printer's address",
+          st.spoolman_link(b, env) == "http://u1.home:7912/",
+          st.spoolman_link(b, env))
+    sp = st.validate({"buttons": {"slots": [{"kind": "spoolman"}] * 3, "urls": {
+        "spoolman": "http://100.64.0.7:7912/"}}}, b, env)
+    check("...typed in Button/link URLs: as typed",
+          st.spoolman_link(sp, env) == "http://100.64.0.7:7912/"
+          and st.links(sp, "complete", env)[0]
+          == ("Spoolman", "http://100.64.0.7:7912/"))
+    # The user's own buttons
+    cu = st.validate({"buttons": {
+        "slots": [{"kind": "custom", "id": "c2"}, {"kind": "none"},
+                  {"kind": "custom", "id": "c9"}],
+        "fault": {"kind": "none"},
+        "custom": [{"id": "c1", "name": "", "url": ""},
+                   {"id": "c2", "name": "Bed camera",
+                    "url": "http://u1.home:8081/bed"}]}}, b, env)
+    check("a custom button: chosen by its id; one left empty dropped; a "
+          "place whose button is gone shows nothing",
+          cu["buttons"]["custom"] == [{"id": "c2", "name": "Bed camera",
+                                       "url": "http://u1.home:8081/bed"}]
+          and cu["buttons"]["slots"][2] == {"kind": "none"}
+          and st.links(cu, "complete", env)
+          == [("Bed camera", "http://u1.home:8081/bed")], cu["buttons"])
+    mv = st.validate({"remote_host": "100.64.0.9"}, cu, env)
+    check("the remote access IP or hostname changed: a custom button on "
+          "the old one follows",
+          mv["buttons"]["custom"][0]["url"] == "http://100.64.0.9:8081/bed",
+          mv["buttons"])
+    sec = dict(line.split(": ", 1) for line in st.section_lines(cu)
+               if ": " in line and not line.startswith("#"))
+    rt = st.parse_section(sec, st.defaults("U1"))
+    check("kept in the settings file", rt["buttons"] == cu["buttons"],
+          rt["buttons"])
+
+    def refused(buttons):
+        try:
+            st.validate({"buttons": buttons}, b, env)
+            return False
+        except st.ConfigError:
+            return True
+    three = [{"kind": "none"}] * 3
+    check("refused: a fifth custom button, a name with a comma, an "
+          "address that isn't one, the same id twice",
+          refused({"slots": three, "custom": [
+              {"id": f"c{n}", "name": "A", "url": "http://a/"}
+              for n in range(1, 6)]})
+          and refused({"slots": three, "custom": [
+              {"id": "c1", "name": "a,b", "url": "http://a/"}]})
+          and refused({"slots": three, "custom": [
+              {"id": "c1", "name": "A", "url": "javascript:alert(1)"}]})
+          and refused({"slots": three, "custom": [
+              {"id": "c1", "name": "A", "url": "http://a/"},
+              {"id": "c1", "name": "B", "url": "http://b/"}]}))
+    check("refused: a whole address for the Web UI, a path for Spoolman, "
+          "a port out of range, a script as the Live Camera",
+          refused({"slots": three, "urls": {"ui": "http://x/"}})
+          and refused({"slots": three, "urls": {"spoolman": "/x"}})
+          and refused({"slots": three, "urls": {"camera": ":70000/"}})
+          and refused({"slots": three,
+                       "urls": {"camera": "javascript:alert(1)//://"}}))
 
 
 def run_address_login_tests():
@@ -1851,6 +1975,7 @@ def run_buttons_roundtrip_tests():
 
 if __name__ == "__main__":
     run_plugin_link_tests()
+    run_button_url_tests()
     run_odd_file_tests()
     run_locked_rows_tests()
     run_usable_tests()

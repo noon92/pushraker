@@ -2818,6 +2818,19 @@ class PushNotifications:
         out["meta"]["error_page"] = bool(self.error_index_url)
         # This printer's MMU's web panel, for Buttons/links ("" without)
         out["meta"]["mmu_ui"] = cfgmod.mmu_link(self.settings, self.env)[1]
+        # Button/link URLs: the panel's address here (its default, and
+        # what was typed in place of it) and the plugin it belongs to
+        out["meta"]["mmu_link"] = None
+        for ui in getattr(self.env, "mmu_ui", None) or []:
+            pid = str(ui.get("plugin") or "")
+            got = cfgmod.plugin_link(self.settings, self.env, pid, [ui]) \
+                if pid else {}
+            if got.get("default") or got.get("typed"):
+                out["meta"]["mmu_link"] = dict(got, plugin=pid)
+                break
+        # Spoolman's page as Moonraker has it (Button/link URLs' default)
+        out["meta"]["spoolman_default"] = cfgmod.spoolman_link(
+            dict(self.settings, buttons={}), self.env)
         # pushraker's live view: whether there is one here, and its address
         # ("" when the pushraker address isn't set yet)
         client = getattr(self.server, "client", None)

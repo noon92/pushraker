@@ -393,6 +393,16 @@ RX_BUTTON_NAME = re.compile(r"[\w .()\-&'!/+#]{1,24}")
 DEFAULT_BUTTONS = {"slots": [{"kind": "auto"}, {"kind": "auto"},
                              {"kind": "auto"}],
                    "fault": {"kind": "auto"}}
+# Button/link URLs (the Buttons/links tab's second section): where each
+# kind of button goes, whichever place it is chosen in. "urls": the Web
+# UI's port and path after the remote access IP or hostname; the Live
+# Camera's (the same, or a whole address: a Custom URL in place of the
+# camera bridge); Spoolman's whole address in place of Moonraker's.
+# "custom": the user's own buttons (a name and an address each), chosen
+# in a place by their id
+BUTTON_URL_KINDS = ("ui", "camera", "spoolman")
+CUSTOM_BUTTONS = 4
+RX_CUSTOM_ID = re.compile(r"c[0-9a-z]{1,8}")
 BUTTON_TITLES = {"ui": "Web UI", "camera": "Live Camera",
                  "error": "Error page", "spoolman": "Spoolman"}
 RX_CAMERA = re.compile(r"[^\x00-\x1f\x7f]{0,64}")   # a Moonraker webcam name
@@ -1668,7 +1678,9 @@ def bridge_in_use(s: Dict[str, Any]) -> Dict[str, Any]:
     and never opened has its bridge too."""
     on = any(button_kind(b, slot) == "camera"
              for slot, b in _slots(s.get("buttons") or {}))
-    s["live_camera"] = "bridge" if on else ""
+    # (a Custom URL chosen in place of the bridge: that address)
+    own = button_url(s, "camera")
+    s["live_camera"] = own if "://" in own else "bridge" if on else ""
     return s
 
 
@@ -1679,7 +1691,29 @@ def _slots(bt: Dict[str, Any]) -> List[Tuple[Any, Dict[str, Any]]]:
     return out + [("fault", bt.get("fault") or {})]
 
 
+def button_url(s: Dict[str, Any], kind: str) -> str:
+    """What Button/link URLs holds for a kind of button ("" nothing:
+    its default)."""
+    urls = (s.get("buttons") or {}).get("urls")
+    return str((urls or {}).get(kind) or "") if isinstance(urls, dict) \
+        else ""
+
+
+def custom_button(s: Dict[str, Any], cid: Any) -> Optional[Dict[str, str]]:
+    """One of the user's own buttons, by its id."""
+    for c in (s.get("buttons") or {}).get("custom") or []:
+        if isinstance(c, dict) and c.get("id") == cid:
+            return c
+    return None
+
+
 def _slot_path(s: Dict[str, Any], kind: str) -> str:
+    """A kind of button's port and path after the remote access IP or
+    hostname: Button/link URLs', else (settings from before it) the
+    first button of that kind's own."""
+    own = button_url(s, kind)
+    if own:
+        return "" if "://" in own else own
     bt = s.get("buttons") or DEFAULT_BUTTONS
     for slot, b in _slots(bt):
         if isinstance(b, dict) and button_kind(b, slot) == kind \
@@ -1729,6 +1763,8 @@ def derive_links(s: Dict[str, Any], env: Optional[Env] = None) -> None:
     (Bambu Handy) and Pushraker's live view stay as they are."""
     host = (s.get("remote_host") or "").strip()
     if not host:
+        if "://" in button_url(s, "camera"):
+            s["live_camera"] = button_url(s, "camera")
         return
     pu = s.get("printer_url") or ""
     lc = s.get("live_camera") or ""
@@ -1739,7 +1775,12 @@ def derive_links(s: Dict[str, Any], env: Optional[Env] = None) -> None:
     if not has_app_ui(env) and not is_app_url(pu):
         s["printer_url"] = root(pu) + (_slot_path(s, "ui")
                                        or _after_host(pu) or "/")
-    if lc != "bridge":
+    own = button_url(s, "camera")
+    if "://" in own:
+        # A whole address typed for the Live Camera (in place of the
+        # camera bridge): as typed
+        s["live_camera"] = own
+    elif lc != "bridge":
         cam = _slot_path(s, "camera")
         s["live_camera"] = root(lc or pu) + cam if cam else ""
 
@@ -1785,7 +1826,7 @@ def migrate_remote(s: Dict[str, Any]) -> None:
                 break
         if not same:
             s["live_camera"] = ""
-    s["buttons"] = bt
+    s["buttons"] = normal_buttons(bt)
 
 
 def _swap_host(url: str, old: str, new: str) -> str:
@@ -1822,6 +1863,9 @@ def _follow_ui_host(old_url: str, s: Dict[str, Any]) -> None:
     for b in list(bt.get("slots") or []) + [bt.get("fault") or {}]:
         if isinstance(b, dict) and b.get("kind") == "custom" and b.get("url"):
             b["url"] = _swap_host(str(b["url"]), old, new)
+    for c in bt.get("custom") or []:
+        if isinstance(c, dict) and c.get("url"):
+            c["url"] = _swap_host(str(c["url"]), old, new)
 
 
 def validate(data: Dict[str, Any], current: Dict[str, Any],
@@ -2736,6 +2780,12 @@ def _clean_button(raw: Any) -> Dict[str, str]:
                                   ":4408/ or /webcam/?action=stream",
                                   "buttons")
             out["path"] = path
+    if kind == "custom" and raw.get("id") is not None:
+        # One of the user's own buttons (Button/link URLs), by its id
+        cid = str(raw.get("id"))
+        if not RX_CUSTOM_ID.fullmatch(cid):
+            raise ConfigError("Invalid request")
+        return {"kind": "custom", "id": cid}
     if kind == "custom":
         name = str(raw.get("name") or "").strip()
         url = str(raw.get("url") or "").strip()
@@ -2776,14 +2826,126 @@ def clean_plugin_links(raw: Any) -> Dict[str, str]:
     return out
 
 
+def _clean_custom(raw: Any) -> List[Dict[str, str]]:
+    """The user's own buttons: [{"id", "name", "url"}], up to
+    CUSTOM_BUTTONS. One left empty is dropped."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ConfigError("Invalid request")
+    out: List[Dict[str, str]] = []
+    for c in raw:
+        if not isinstance(c, dict):
+            raise ConfigError("Invalid request")
+        cid = str(c.get("id") or "")
+        if not RX_CUSTOM_ID.fullmatch(cid) or any(
+                x["id"] == cid for x in out):
+            raise ConfigError("Invalid request")
+        b = _clean_button({"kind": "custom", "name": c.get("name"),
+                           "url": c.get("url")})
+        if b["kind"] == "custom":
+            out.append({"id": cid, "name": b["name"], "url": b["url"]})
+    if len(out) > CUSTOM_BUTTONS:
+        raise ConfigError(f"Custom buttons: up to {CUSTOM_BUTTONS}",
+                          "buttons")
+    return out
+
+
+def _clean_urls(raw: Any) -> Dict[str, str]:
+    """Button/link URLs' own addresses (BUTTON_URL_KINDS)."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ConfigError("Invalid request")
+    out: Dict[str, str] = {}
+    for kind in BUTTON_URL_KINDS:
+        v = str(raw.get(kind) or "").strip()
+        if not v:
+            continue
+        whole = "://" in v
+        if kind == "ui" and whole:
+            raise ConfigError("Invalid request")
+        if whole:
+            # (Spoolman's, or the Live Camera's in place of the bridge)
+            if len(v) > 500 or not (RX_PRINTER_URL.fullmatch(v)
+                                    and _port_ok(v)):
+                raise ConfigError(
+                    f"{BUTTON_TITLES[kind]}'s address must look like "
+                    "http://100.64.0.1:7912/ (a port 1 to 65535)",
+                    "buttons")
+        elif kind == "spoolman":
+            raise ConfigError("Spoolman's address must look like "
+                              "http://100.64.0.1:7912/", "buttons")
+        else:
+            m = re.match(r":(\d+)", v)
+            if not RX_LINK_PATH.fullmatch(v) or (
+                    m and not 1 <= int(m.group(1)) <= 65535):
+                raise ConfigError("Button address after the IP or hostname: "
+                                  "a port (1 to 65535) and/or path, like "
+                                  ":4408/ or /webcam/?action=stream",
+                                  "buttons")
+        out[kind] = v
+    return out
+
+
+def normal_buttons(bt: Dict[str, Any]) -> Dict[str, Any]:
+    """Buttons from before Button/link URLs, as they are kept now: a Web
+    UI or Live Camera button's own port and path is that kind's (the
+    first found); a Custom URL button's name and address is one of the
+    user's own buttons, the button its id. Nothing a notification shows
+    changes."""
+    urls = dict(bt.get("urls") or {})
+    custom = [dict(c) for c in bt.get("custom") or []]
+    for slot, b in _slots(bt):
+        if not isinstance(b, dict):
+            continue
+        path = b.pop("path", "")
+        kind = button_kind(b, slot)
+        if path and kind in ("ui", "camera") and not urls.get(kind):
+            urls[kind] = path
+        if b.get("kind") != "custom" or b.get("id") or not b.get("url"):
+            continue
+        same = next((c for c in custom if c.get("name") == b.get("name")
+                     and c.get("url") == b.get("url")), None)
+        if same is None and len(custom) < CUSTOM_BUTTONS:
+            n = 1
+            while any(c.get("id") == f"c{n}" for c in custom):
+                n += 1
+            same = {"id": f"c{n}", "name": b.get("name") or "",
+                    "url": b.get("url") or ""}
+            custom.append(same)
+        if same is not None:
+            # (no room left: it stays as it was, and still works)
+            b.pop("name", None)
+            b.pop("url", None)
+            b["id"] = same["id"]
+    ids = {c.get("id") for c in custom}
+    for slot, b in _slots(bt):
+        if isinstance(b, dict) and b.get("kind") == "custom" \
+                and b.get("id") and b["id"] not in ids:
+            # Its button was deleted: nothing in its place
+            b.clear()
+            b["kind"] = "none"
+    out = {"slots": list(bt.get("slots") or []),
+           "fault": bt.get("fault") or {"kind": "none"}}
+    if urls:
+        out["urls"] = urls
+    if custom:
+        out["custom"] = custom
+    return out
+
+
 def clean_buttons(raw: Any) -> Dict[str, Any]:
     """The Buttons/links tab's settings: three slots and the fault
-    button."""
+    button, Button/link URLs' addresses, the user's own buttons."""
     if not isinstance(raw, dict) or not isinstance(raw.get("slots"), list) \
             or len(raw["slots"]) != BUTTON_SLOTS:
         raise ConfigError("Invalid request")
-    return {"slots": [_clean_button(b) for b in raw["slots"]],
-            "fault": _clean_button(raw.get("fault") or {"kind": "none"})}
+    return normal_buttons({
+        "slots": [_clean_button(b) for b in raw["slots"]],
+        "fault": _clean_button(raw.get("fault") or {"kind": "none"}),
+        "urls": _clean_urls(raw.get("urls")),
+        "custom": _clean_custom(raw.get("custom"))})
 
 
 def channel(s: Dict[str, Any], d: Dict[str, Any]) -> Optional[str]:
@@ -3099,7 +3261,10 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
     elif kind == "camera":
         live = live_link(s, env)
         if live:
-            return ("camera", "Live Camera", live)
+            # (said on the button when it opens Pushraker's own page)
+            bridge = str(getattr(env, "bridge_url", "") or "")
+            return ("camera", "Camera bridge" if bridge and live == bridge
+                    else "Live Camera", live)
     elif kind == "error":
         url = getattr(env, "error_index_url", "") or ""
         if url:
@@ -3116,6 +3281,10 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
         # The MMU's panel, else Spoolman (this printer's own hardware)
         return button(s, {"kind": "mmu"}, env) or \
             button(s, {"kind": "spoolman"}, env)
+    elif kind == "custom" and b.get("id"):
+        own = custom_button(s, b.get("id"))
+        if own and own.get("url"):
+            return ("custom", own.get("name") or "Link", own["url"])
     elif kind == "custom" and b.get("url"):
         return ("custom", b.get("name") or "Link", b["url"])
     return None
@@ -3136,8 +3305,15 @@ def plugin_link(s: Dict[str, Any], env: Optional[Env], plugin: str,
     one = Env.__new__(Env)
     one.__dict__.update(getattr(env, "__dict__", {}))
     one.mmu_ui = places
-    return {"default": mmu_link(bare, one)[0],
+    url, name = mmu_link(bare, one)
+    return {"default": url, "name": name or mmu_ui_name(
+                str(places[0].get("name") or "MMU")),
             "typed": str((s.get("plugin_links") or {}).get(plugin) or "")}
+
+
+def mmu_ui_name(name: str) -> str:
+    """An MMU's web panel as its button is named: "BMCU UI"."""
+    return name if name.lower().endswith(" ui") else name + " UI"
 
 
 def mmu_link(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
@@ -3149,8 +3325,8 @@ def mmu_link(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
     for ui in getattr(env, "mmu_ui", None) or []:
         path = str(ui.get("path") or "/")
         path = path if path.startswith("/") else "/" + path
-        name = str(ui.get("name") or "MMU")
-        # Typed in the plugin's Settings for this printer: as typed
+        name = mmu_ui_name(str(ui.get("name") or "MMU"))
+        # Typed for this printer (Button/link URLs): as typed
         mine = (s.get("plugin_links") or {}).get(str(ui.get("plugin") or ""))
         if mine:
             return (mine, name)
@@ -3179,6 +3355,10 @@ def spoolman_link(s: Dict[str, Any], env: Optional[Env]) -> str:
     """Spoolman's page, as a phone can open it: Moonraker's address for
     it, with "localhost" (Spoolman on the printer itself) as the
     printer's own address."""
+    own = button_url(s, "spoolman")
+    if own:
+        # Typed in Button/link URLs: as typed
+        return own
     url = str(getattr(env, "spoolman_url", "") or "")
     if not url:
         return ""
@@ -3316,11 +3496,17 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
     params = [f":event={quote(rid, safe='')}",
               f":printer={quote(s['name'], safe='')}"]
     # The links, as fields (a webhook has no buttons)
+    # (named as they always were: the Live Camera when it is the camera
+    # bridge, an MMU's panel without the "UI" its button has)
     names = {"Web UI": "web_ui", "Live Camera": "live_camera",
-             "Error page": "error_index"}
-    params += [f":{names.get(t) or re.sub(r'[^a-z0-9]+', '_', t.lower())}"
-               f"={quote(url, safe='')}"
-               for t, url in links(s, rid, env)]
+             "Camera bridge": "live_camera", "Error page": "error_index"}
+
+    def field(kind: str, t: str) -> str:
+        if kind == "mmu" and t.lower().endswith(" ui"):
+            t = t[:-3]
+        return names.get(t) or re.sub(r"[^a-z0-9]+", "_", t.lower())
+    params += [f":{field(k, t)}={quote(url, safe='')}"
+               for k, t, url in button_items(s, rid, env)]
     return base + ("&" if own else "?") + "&".join(params)
 
 

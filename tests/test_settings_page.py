@@ -14,6 +14,7 @@ Needs Playwright (pip install playwright) and a Chrome or Chromium
 (playwright install chromium, or one already installed); skipped, and
 said so, without them."""
 
+import json
 import os
 import shutil
 import socket
@@ -160,8 +161,250 @@ def test_page(url, p):
             check(f"...and those on one line sit level ({width} px wide)",
                   not uneven, uneven[:12])
         pg.set_viewport_size({"width": 1280, "height": 900})
+        test_buttons_tab(pg, errors)
     finally:
         b.close()
+
+
+def test_buttons_tab(pg, errors):
+    """Buttons/links: the drop-downs in a row under the sample
+    notification's buttons, Button/link URLs under them, the user's own
+    buttons added, chosen and deleted, and what Save & Apply sends."""
+    # (a fresh page: the editor from the checks before is still open)
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    before = len(errors)
+    pg.evaluate("document.querySelector(\"button[data-tab='buttons']\")"
+                ".click()")
+    pg.wait_for_timeout(700)
+    edges = pg.evaluate("""() => {
+        const x = q => [...document.querySelectorAll(q)].map(e => {
+            const r = e.getBoundingClientRect();
+            return [Math.round(r.left), Math.round(r.right), Math.round(r.top)]; });
+        return [x('#bt-chips .bt-chip'), x('#bt-set select')]; }""")
+    check("Buttons/links: each drop-down under its own button, in one row",
+          len(edges[1]) == 4 and len({t for _, _, t in edges[1]}) == 1
+          and [e[:2] for e in edges[0]] == [e[:2] for e in edges[1]], edges)
+    text = pg.inner_text(".tb-panel[data-panel='buttons']")
+    check("...Button/link URLs under them, with the link to the printer's "
+          "remote access IP or hostname; no MFG error page line",
+          "Button/link URLs" in text
+          and "Change printer remote access IP/hostname" in text
+          and pg.locator("#bu-row-ui .bu-name").inner_text() == "Web UI"
+          and pg.locator("#bu-row-camera .bu-name").inner_text()
+          == "Live Camera" and pg.locator("#bu-row-error").count() == 0
+          and pg.locator(".bu-sep").count() == 0, text[-300:])
+    check("...the address it starts with is shown and can't be typed over; "
+          "Reset greyed at the default",
+          pg.locator("#bu-row-ui .bu-fix").inner_text().startswith("http://")
+          and pg.locator("#bu-row-ui .bu-reset").is_disabled())
+    pg.fill("#bu-ui", ":4408/")
+    check("...changed: Reset can be pressed, and puts the default back",
+          pg.locator("#bu-row-ui .bu-reset").is_enabled())
+    was = pg.input_value("#bu-ui")
+    pg.click("#bu-row-ui .bu-reset")
+    check("...Reset: the default again", pg.input_value("#bu-ui") != was
+          and pg.locator("#bu-row-ui .bu-reset").is_disabled(),
+          pg.input_value("#bu-ui"))
+    pg.fill("#bu-ui", ":4408/")
+    pg.fill("#bu-ui", ":99999/")
+    check("...a port out of range: said under its row",
+          "1 to 65535" in pg.inner_text("#bu-row-ui"))
+    pg.fill("#bu-ui", ":4408/")
+    # The user's own buttons
+    for n, (name, url) in enumerate([
+            ("Bed camera", "http://192.168.1.50:8081/bed"),
+            ("Shop", "https://example.com/"), ("C", "http://c/"),
+            ("D", "http://d/")], 1):
+        pg.click("#bu-add")
+        pg.fill(f"#bu-c{n}-name", name)
+        pg.fill(f"#bu-c{n}-url", url)
+    opts = pg.eval_on_selector_all("#bt-s2-kind option",
+                                   "els => els.map(e => e.textContent)")
+    check("custom buttons: named ones offered in every drop-down, Custom "
+          "URL no longer; a dashed line above the first; four at most",
+          opts[-5:] == ["Bed camera", "Shop", "C", "D", "Automatic"]
+          and "Custom URL" not in opts
+          and pg.locator(".bu-sep").count() == 1
+          and pg.locator("#bu-add").is_disabled(), opts)
+    pg.select_option("#bt-s2-kind", "custom:c1")
+    pg.select_option("#bt-f-kind", "custom:c3")
+    chips = pg.eval_on_selector_all("#bt-chips .bt-chip",
+                                    "els => els.map(e => e.textContent)")
+    check("...chosen: the sample notification's button has its name",
+          chips[2] == "Bed camera" and chips[3] == "C", chips)
+    pg.fill("#bu-c1-name", "Bed cam")
+    check("...renamed: the sample and the drop-down follow",
+          pg.eval_on_selector_all("#bt-chips .bt-chip", "els => els.map("
+                                  "e => e.textContent)")[2] == "Bed cam"
+          and pg.input_value("#bt-s2-kind") == "custom:c1")
+    pg.click("#bu-row-c3 .bu-x")
+    check("...deleted at once, no box: its line gone, its place None, "
+          "Add custom button back",
+          pg.locator("#bu-row-c3").count() == 0
+          and pg.input_value("#bt-f-kind") == "none"
+          and pg.locator("#bu-add").is_enabled()
+          and pg.locator(".pr-modal.open").count() == 0)
+    pg.fill("#bu-c4-url", "")
+    check("...a name without an address: said",
+          "Enter the address" in pg.inner_text("#bu-row-c4"))
+    pg.click("#bu-row-c4 .bu-x")
+    for width in (1280, 390):
+        pg.set_viewport_size({"width": width, "height": 900})
+        pg.wait_for_timeout(300)
+        rows = pg.evaluate("""() => [...document.querySelectorAll('.bu-row')]
+            .map(r => [...r.children].filter(c => !c.matches(
+                '.bu-note, .nt-live-msg')).map(c => {
+                    const b = c.getBoundingClientRect();
+                    return [Math.round(b.top + b.height / 2),
+                            Math.round(b.height), Math.round(b.right)]; }))""")
+        fits = pg.evaluate("document.querySelector('.tb-panel[data-panel="
+                           "\"buttons\"]').getBoundingClientRect().right")
+        check(f"each line of Button/link URLs: name, address and Reset or "
+              f"Delete level, 36 px high, on one line ({width} px wide)",
+              all(len(r) == 3 and len({m for m, _, _ in r}) == 1
+                  and all(h == 36 for _, h, _ in r)
+                  and r[2][2] <= fits + 1 for r in rows), rows)
+    names = pg.evaluate("""() => [...document.querySelectorAll('.bu-name')]
+        .map(n => [n.textContent || n.querySelector('input').value,
+                   n.scrollWidth <= n.clientWidth])""")
+    check("...no button name cut off on a phone",
+          all(ok for _, ok in names), names)
+    stacked = pg.evaluate("""() => [...document.querySelectorAll(
+        '#bt-set select')].map(e => Math.round(e.getBoundingClientRect().top))""")
+    check("...and the drop-downs one under another on a phone",
+          len(set(stacked)) == 4, stacked)
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    # What Save & Apply sends
+    sent = []
+    pg.on("request", lambda r: sent.append(r.post_data) if r.method == "POST"
+          and r.url.endswith("/server/pushraker/config") else None)
+    pg.evaluate("document.getElementById('pr-save').click()")
+    pg.wait_for_timeout(2500)
+    bt = (json.loads(sent[0]) if sent else {}).get("buttons") or {}
+    check("Save & Apply sends them: the places, each kind's address, the "
+          "user's own buttons",
+          bt.get("slots") == [{"kind": "auto"}, {"kind": "auto"},
+                              {"kind": "custom", "id": "c1"}]
+          and bt.get("fault") == {"kind": "none"}
+          and bt.get("urls") == {"ui": ":4408/"}
+          and bt.get("custom") == [
+              {"id": "c1", "name": "Bed cam",
+               "url": "http://192.168.1.50:8081/bed"},
+              {"id": "c2", "name": "Shop", "url": "https://example.com/"}],
+          bt)
+    check("...the tab used with no script error", len(errors) == before,
+          errors[before:])
+    test_buttons_hardware(pg, errors)
+
+
+def test_buttons_hardware(pg, errors):
+    """Button/link URLs on a printer with a camera bridge, an MMU with a
+    web panel and Spoolman (the stand-in printer has none: told so in
+    what the page is sent)."""
+    before = len(errors)
+
+    def with_hardware(route):
+        r = route.fetch()
+        d = r.json()
+        res = d.get("result", d)
+        res["meta"].update(
+            bridge=True, bridge_url="http://192.168.1.20:4665/p/u1/live",
+            mmu_ui="BMCU UI", mmu_link={
+                "plugin": "bmcu", "name": "BMCU UI", "typed": "",
+                "default": "http://" + (res.get("remote_host")
+                                        or "127.0.0.1") + ":8291/"},
+            spoolman=True, spoolman_default="http://192.168.0.199:7912/",
+            spoolman_link="http://192.168.0.199:7912/")
+        res["plugin_links"] = {"other": "http://10.0.0.9/x"}
+        route.fulfill(response=r, json=d)
+    def config(u):
+        return u.endswith("/server/pushraker/config")
+    pg.route(config, lambda route: with_hardware(route)
+             if route.request.method == "GET" else route.continue_())
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    pg.evaluate("document.querySelector(\"button[data-tab='buttons']\")"
+                ".click()")
+    pg.wait_for_timeout(700)
+    names = pg.eval_on_selector_all(".bu-row .bu-name",
+                                    "els => els.map(e => e.textContent)")
+    chips = lambda: pg.eval_on_selector_all(  # noqa: E731
+        "#bt-chips .bt-chip", "els => els.map(e => e.textContent)")
+    check("a camera bridge, an MMU's panel and Spoolman: a line each, the "
+          "MMU's named with UI",
+          # (then the two custom buttons saved by the checks before)
+          names[:4] == ["Web UI", "Live Camera", "BMCU UI", "Spoolman"]
+          and len(names) == 6, names)
+    check("...the Live Camera: a drop-down, Pushraker camera bridge first, "
+          "then Custom URL; Reset greyed; the sample's button says Camera "
+          "bridge; the MMU's panel offered by its name",
+          pg.eval_on_selector_all("#bu-cam-mode option",
+                                  "els => els.map(e => e.textContent)")
+          == ["Pushraker camera bridge", "Custom URL"]
+          and pg.locator("#bu-row-camera .bu-reset").is_disabled()
+          and chips()[:2] == ["Web UI", "Camera bridge"]
+          and "BMCU UI" in pg.eval_on_selector_all(
+              "#bt-s0-kind option", "els => els.map(e => e.textContent)"),
+          chips())
+    pg.select_option("#bu-cam-mode", "custom")
+    pg.wait_for_timeout(200)
+    check("...Custom URL: the drop-down becomes a box for the address, an "
+          "arrow at its right to go back",
+          pg.locator("#bu-cam-url").count() == 1
+          and pg.locator("#bu-cam-mode").count() == 0
+          and pg.locator("#bu-row-camera .bu-chev select").count() == 1
+          and chips()[1] == "Live Camera")
+    check("...left empty: said", pg.evaluate(
+        "(() => { const i = document.getElementById('bu-cam-url');"
+        " i.dispatchEvent(new Event('input', {bubbles: true}));"
+        " return document.getElementById('bu-row-camera').innerText; })()"
+    ).count("Enter the address") == 1)
+    pg.fill("#bu-cam-url", "http://192.168.0.60:8080/stream")
+    check("...a local address: said in one line under it",
+          "Local address: may not work away from printer's network."
+          in pg.inner_text("#bu-row-camera")
+          and pg.locator("#bu-row-camera .bu-reset").is_enabled())
+    pg.select_option("#bu-row-camera .bu-chev select", "bridge")
+    pg.wait_for_timeout(200)
+    check("...the arrow: back to the bridge",
+          pg.locator("#bu-cam-mode").count() == 1
+          and chips()[1] == "Camera bridge")
+    pg.select_option("#bu-cam-mode", "custom")
+    pg.fill("#bu-cam-url", "http://192.168.0.60:8080/stream")
+    check("the MMU's panel: the printer's address fixed, its port typed; "
+          "Spoolman's whole address, local, said so",
+          pg.locator("#bu-row-mmu .bu-fix").inner_text().startswith("http://")
+          and pg.input_value("#bu-mmu") == ":8291/"
+          and pg.input_value("#bu-spoolman") == "http://192.168.0.199:7912/"
+          and "Local address" in pg.inner_text("#bu-row-spoolman")
+          and pg.locator("#bu-row-mmu .bu-reset").is_disabled()
+          and pg.locator("#bu-row-spoolman .bu-reset").is_disabled())
+    pg.fill("#bu-mmu", ":8292/")
+    pg.fill("#bu-spoolman", "http://100.64.0.7:7912/")
+    check("...Spoolman somewhere reachable: the line about it goes",
+          "Local address" not in pg.inner_text("#bu-row-spoolman")
+          and pg.locator("#bu-row-spoolman .bu-reset").is_enabled())
+    sent = []
+    pg.on("request", lambda r: sent.append(r.post_data) if r.method == "POST"
+          and r.url.endswith("/server/pushraker/config") else None)
+    pg.evaluate("document.getElementById('pr-save').click()")
+    pg.wait_for_timeout(2500)
+    d = json.loads(sent[0]) if sent else {}
+    host = pg.evaluate("document.getElementById('nt-remote-host').value")
+    check("Save & Apply sends them: the Live Camera's address, Spoolman's, "
+          "and the MMU's panel with the other plugins' links kept",
+          (d.get("buttons") or {}).get("urls", {}).get("camera")
+          == "http://192.168.0.60:8080/stream"
+          and d["buttons"]["urls"].get("spoolman")
+          == "http://100.64.0.7:7912/"
+          and d.get("live_camera") == "http://192.168.0.60:8080/stream"
+          and d.get("plugin_links") == {
+              "other": "http://10.0.0.9/x",
+              "bmcu": f"http://{host}:8292/"},
+          [d.get("buttons"), d.get("live_camera"), d.get("plugin_links")])
+    pg.unroute(config)
+    check("...with no script error", len(errors) == before, errors[before:])
 
 
 def must_run():
