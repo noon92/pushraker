@@ -2451,7 +2451,7 @@
    "version": "1.2.1"
   },
   {
-   "commit": "7b6053f172480411302cec232ea5496eba4feac3",
+   "commit": "48e6cecd940ca68e5d9c5a5b7b753e05c5812dd2",
    "connector": "bambu",
    "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
@@ -2484,7 +2484,7 @@
    "version": "1.0.3"
   },
   {
-   "commit": "7b6053f172480411302cec232ea5496eba4feac3",
+   "commit": "48e6cecd940ca68e5d9c5a5b7b753e05c5812dd2",
    "connector": "bambu",
    "description": "Bambu Lab P1P and P1S, with or without an AMS: status, HMS errors, the camera, the job's thumbnail.",
    "files": {
@@ -2512,7 +2512,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "7b6053f172480411302cec232ea5496eba4feac3",
+   "commit": "48e6cecd940ca68e5d9c5a5b7b753e05c5812dd2",
    "connector": "bambu",
    "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
@@ -2542,7 +2542,7 @@
    "version": "1.0.2"
   },
   {
-   "commit": "7b6053f172480411302cec232ea5496eba4feac3",
+   "commit": "48e6cecd940ca68e5d9c5a5b7b753e05c5812dd2",
    "connector": "bambu",
    "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
