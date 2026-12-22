@@ -356,19 +356,19 @@
    "files": {
     "__init__.py": "acc20f135157291c1680300b297ac10425861113b2c309c483f330e0ba249ee3",
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
-    "client.py": "859a43fcb5b1147829931aa04163ac3aadcb558a6b56bbbb900eb02e6771928a",
+    "client.py": "486d4f4565e7ec23dba41e0aabb9e727684bceacb461c056684df81e5c3660c7",
     "diagnostics.py": "a93e16df3c118a7d34111996aa2ff03c8ddbbd70f7930e71fd8872ddffcd3f07",
-    "harness.json": "855ef1eae828ebf7547428d3b78ab03b2a93af5d69fd83c828499172d159b10c",
+    "harness.json": "e3d3e232af2c06abc6fa5e9009b8ecf00e5cae7777842f81dfc2510c7dce50d8",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
-    "shim.py": "8798ad187895f0e8a9f207bc2ce62751bc52a6c6c709246f9cbf6b1f221c02f9",
+    "shim.py": "03f4f0b96b37c2e5c5132d3b5a66f705f19996bb719b01cc58aa0976f41e6aca",
     "tornado_http.py": "4dd9042872813b20ec0d9d5222f178e9065aabebc503c584b85c6f71c46d54c1"
    },
    "id": "moonraker",
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 117937,
-   "version": "1.6.12"
+   "size": 119196,
+   "version": "1.6.13"
   },
   {
    "connector": "moonraker",
