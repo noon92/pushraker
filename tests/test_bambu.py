@@ -543,6 +543,10 @@ async def test_host(bp, tmp):
             check("the bridge's page tries the video, with the pictures "
                   "to fall back on", "live.mp4" in page
                   and "live.mjpeg" in page and "ManagedMediaSource" in page)
+            check("...the empty picture is out of the way while the "
+                  "video plays (it filled the page, the video under it)",
+                  "<img hidden" in page
+                  and "[hidden]{display:none!important}" in page)
             cli.raw = dict(real_raw)        # (an A1: pictures, no video)
             none = await client.get(f"/p/{pid}/live.mp4")
             check("a camera that sends pictures (the A1, the P1): no "
