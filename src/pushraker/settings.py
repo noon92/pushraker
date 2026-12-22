@@ -18,6 +18,7 @@ import configparser
 import io
 import ipaddress
 import json
+import logging
 import os
 import re
 import urllib.error
@@ -903,7 +904,42 @@ def custom_lines(s: Dict[str, Any]) -> List[str]:
                   "repeat: " + (str(c["repeat_minutes"])
                                 if c["repeat"] == "minutes"
                                 else c["repeat"])]
+    # The ones that couldn't be loaded (custom_kept): written back as
+    # they were, never lost to the next save
+    names = {str(c["name"]).lower() for c in s.get("custom") or []}
+    for k in s.get("custom_kept") or []:
+        if not isinstance(k, dict) or str(k.get("name", "")).lower() in names:
+            continue
+        lines += ["", "# Not loaded (a mistake in it, or a newer "
+                  "Pushraker's): fix it here or delete it",
+                  f"[{CUSTOM_SECTION}{k['name']}]"]
+        lines += [f"{key}: " + str(v).replace("\n", "\n  ")
+                  for key, v in (k.get("items") or {}).items()]
     return lines
+
+
+def custom_kept(cfg: Any, loaded: List[Dict[str, Any]]
+                ) -> List[Dict[str, Any]]:
+    """The [pushraker custom <name>] sections that didn't load (a mistake
+    typed in the file, something a newer Pushraker wrote, a template an
+    update no longer accepts): their lines as they are, so that a save
+    writes them back. Left out as they used to be, the next save of
+    anything else deleted them for good."""
+    names = {str(c["name"]).lower() for c in loaded}
+    out: List[Dict[str, Any]] = []
+    for sec_name in cfg.sections():
+        if not sec_name.startswith(CUSTOM_SECTION):
+            continue
+        name = sec_name[len(CUSTOM_SECTION):].strip()
+        if not name or name.lower() in names:
+            continue
+        names.add(name.lower())
+        out.append({"name": name,
+                    "items": {k: str(v) for k, v in cfg[sec_name].items()}})
+        logging.warning("[pushraker] custom notification %s couldn't be "
+                        "loaded (a mistake in it): kept in the settings "
+                        "file as it is", name)
+    return out[:CUSTOM_MAX]
 
 
 def parse_custom(cfg: Any) -> List[Dict[str, Any]]:
@@ -1370,6 +1406,7 @@ class Store:
             parse_section(cfg[SECTION], s)
             legacy = parse_legacy(cfg[SECTION])
         s["custom"] = parse_custom(cfg)
+        s["custom_kept"] = custom_kept(cfg, s["custom"])
         secrets = _read_ini_or_json_section(self.secrets_path, SECRETS_SECTION)
         if self.shared is not None and not os.path.exists(
                 self.shared.settings_path) and (cfg.sections() or legacy):

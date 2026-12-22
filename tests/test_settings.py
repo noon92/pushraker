@@ -1757,6 +1757,51 @@ def run_plugin_link_tests():
                                    for line in st.section_lines(v)))
 
 
+def run_custom_kept_tests():
+    """A custom notification that doesn't load (a mistake typed in the
+    file, a template an update no longer accepts) stays in the file
+    through a save of something else: it used to be deleted for good."""
+    print("custom notifications that don't load are kept")
+    with tempfile.TemporaryDirectory() as w:
+        cfgdir = os.path.join(w, "config")
+        os.makedirs(cfgdir)
+        store = st.Store(cfgdir, w, name="U1")
+        s = st.validate({"custom": [dict(
+            st.CUSTOM_DEFAULT, name="good",
+            when="printer.extruder.temperature > 5", title="T",
+            contents="C")]}, store.load())
+        store.save(s)
+        with open(store.settings_path, "a") as f:
+            f.write("\n[pushraker custom broken_one]\n"
+                    "notification: on, default, no_email\n"
+                    "when: printer.extruder.temperature >>> 5\n"
+                    "title: Hello\ncontents: line {{ 1 +\n")
+        s = store.load()
+        check("the broken one isn't loaded, the good one is",
+              [c["name"] for c in s["custom"]] == ["good"])
+        store.save(st.validate({"bed_cool_temp": 41}, s))
+        with open(store.settings_path) as f:
+            text = f.read()
+        check("...and is still in the file after a save, as it was typed",
+              "[pushraker custom broken_one]" in text
+              and "when: printer.extruder.temperature >>> 5" in text
+              and "contents: line {{ 1 +" in text, text[-400:])
+        s = store.load()
+        check("...the good one still loads, the kept one still kept",
+              [c["name"] for c in s["custom"]] == ["good"]
+              and [k["name"] for k in s["custom_kept"]] == ["broken_one"])
+        s = st.validate({"custom": s["custom"] + [dict(
+            st.CUSTOM_DEFAULT, name="Broken_One", when="true", title="T",
+            contents="C")]}, s)
+        store.save(s)
+        s = store.load()
+        check("...one made with its name takes its place (never two "
+              "sections of one name)",
+              sorted(c["name"] for c in s["custom"]) == ["Broken_One",
+                                                         "good"]
+              and not s["custom_kept"], s.get("custom_kept"))
+
+
 def run_buttons_roundtrip_tests():
     """Buttons saved with no UI link and no typed plugin link load back as
     saved (the plugin links block once sat inside the buttons' if/elif and
@@ -1802,5 +1847,6 @@ if __name__ == "__main__":
     run_remote_access_tests()
     run_progress_values_tests()
     run_buttons_roundtrip_tests()
+    run_custom_kept_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
