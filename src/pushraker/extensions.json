@@ -63,16 +63,10 @@
   },
   {
    "connector": "bambu",
-   "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an H2D's data.",
-   "experimental": [
-    "Bambu Lab H2D",
-    "Bambu Lab H2D Pro",
-    "Bambu Lab H2S",
-    "Bambu Lab H2C"
-   ],
+   "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
     "__init__.py": "ea687c4327cb9040df8fa2d8ae4d4383e896bddf99a33e5fd75bc6dc24cc5663",
-    "harness.json": "03dfc3cb968b3bbb330aac22f29af579184d5b3de87368f4752f9dce5d43f6d3"
+    "harness.json": "1b028fd5cca8b27bbb0e1a1439dcc680ac2ff8ba8b86c4b445564ccab7bcfd27"
    },
    "hardware": [
     "rtsp_camera"
@@ -95,19 +89,15 @@
     "spool_switch",
     "warning"
    ],
-   "size": 3216,
-   "version": "1.0.2"
+   "size": 3064,
+   "version": "1.0.3"
   },
   {
    "connector": "bambu",
-   "description": "Bambu Lab P1P and P1S, with or without an AMS: status, HMS errors, the camera, the job's thumbnail. Experimental: the A1's protocol and camera, not yet tested on one.",
-   "experimental": [
-    "Bambu Lab P1P",
-    "Bambu Lab P1S"
-   ],
+   "description": "Bambu Lab P1P and P1S, with or without an AMS: status, HMS errors, the camera, the job's thumbnail.",
    "files": {
     "__init__.py": "4a5d1f06ddd5b09ace5ec693885dcde73e76065e476eb40979639c86d61e25d5",
-    "harness.json": "399b349193bca0411566bf96f1375c5bf130272bc4f2f35646b95ae6999b0c58"
+    "harness.json": "92421e9d47001b2c3602510fdf13bc3d3d32811d288effc3099eaad8061e5daf"
    },
    "id": "bambu_p1",
    "kind": "harness",
@@ -125,18 +115,15 @@
     "spool_switch",
     "warning"
    ],
-   "size": 1699,
-   "version": "1.0.0"
+   "size": 1566,
+   "version": "1.0.1"
   },
   {
    "connector": "bambu",
-   "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from a P2S's data.",
-   "experimental": [
-    "Bambu Lab P2S"
-   ],
+   "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
     "__init__.py": "c18b3ff7412e25f1a0aab3533d8cecfd48da6fef2cb56ed6aa6c3165afe784c9",
-    "harness.json": "73f61a1083e2703c12d425e66a5512c737a1146f427479a3ab615a807c699cba"
+    "harness.json": "84f088425bfa77a0bbbce398ca54dc5e43c315de5a3baef08d57c3884be7b648"
    },
    "hardware": [
     "rtsp_camera"
@@ -156,8 +143,8 @@
     "spool_switch",
     "warning"
    ],
-   "size": 2182,
-   "version": "1.0.1"
+   "size": 2098,
+   "version": "1.0.2"
   },
   {
    "connector": "bambu",
@@ -196,13 +183,10 @@
   },
   {
    "connector": "bambu",
-   "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an X2D's data.",
-   "experimental": [
-    "Bambu Lab X2D"
-   ],
+   "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
     "__init__.py": "75f1aeb416b5c4a07ceb0973642bf78382ea07e2577655dfd0def1e2a7cc4e07",
-    "harness.json": "6a68a88db58b0b176faac592367f6be4a9b350391147c62a7c532f5dc7dd2329"
+    "harness.json": "d2592f77e5d4c2d09f31ed642ba406c30a58af24d8e3c9e620ad344055b9e28b"
    },
    "hardware": [
     "rtsp_camera"
@@ -222,8 +206,8 @@
     "spool_switch",
     "warning"
    ],
-   "size": 2854,
-   "version": "1.0.2"
+   "size": 2769,
+   "version": "1.0.3"
   },
   {
    "connector": "moonraker",

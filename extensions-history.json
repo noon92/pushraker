@@ -2449,6 +2449,127 @@
    "type": "software",
    "url": "https://ffmpeg.org",
    "version": "1.2.1"
+  },
+  {
+   "commit": "7b6053f172480411302cec232ea5496eba4feac3",
+   "connector": "bambu",
+   "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
+   "files": {
+    "__init__.py": "ea687c4327cb9040df8fa2d8ae4d4383e896bddf99a33e5fd75bc6dc24cc5663",
+    "harness.json": "1b028fd5cca8b27bbb0e1a1439dcc680ac2ff8ba8b86c4b445564ccab7bcfd27"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_h2",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model h2d",
+     "bambu_model h2d_pro",
+     "bambu_model h2s",
+     "bambu_model h2c"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab H2D / H2S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 3064,
+   "version": "1.0.3"
+  },
+  {
+   "commit": "7b6053f172480411302cec232ea5496eba4feac3",
+   "connector": "bambu",
+   "description": "Bambu Lab P1P and P1S, with or without an AMS: status, HMS errors, the camera, the job's thumbnail.",
+   "files": {
+    "__init__.py": "4a5d1f06ddd5b09ace5ec693885dcde73e76065e476eb40979639c86d61e25d5",
+    "harness.json": "92421e9d47001b2c3602510fdf13bc3d3d32811d288effc3099eaad8061e5daf"
+   },
+   "id": "bambu_p1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model p1p",
+     "bambu_model p1s"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab P1P / P1S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 1566,
+   "version": "1.0.1"
+  },
+  {
+   "commit": "7b6053f172480411302cec232ea5496eba4feac3",
+   "connector": "bambu",
+   "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
+   "files": {
+    "__init__.py": "c18b3ff7412e25f1a0aab3533d8cecfd48da6fef2cb56ed6aa6c3165afe784c9",
+    "harness.json": "84f088425bfa77a0bbbce398ca54dc5e43c315de5a3baef08d57c3884be7b648"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_p2s",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model p2s"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab P2S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 2098,
+   "version": "1.0.2"
+  },
+  {
+   "commit": "7b6053f172480411302cec232ea5496eba4feac3",
+   "connector": "bambu",
+   "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
+   "files": {
+    "__init__.py": "75f1aeb416b5c4a07ceb0973642bf78382ea07e2577655dfd0def1e2a7cc4e07",
+    "harness.json": "d2592f77e5d4c2d09f31ed642ba406c30a58af24d8e3c9e620ad344055b9e28b"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_x2d",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model x2d"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab X2D",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 2769,
+   "version": "1.0.3"
   }
  ]
 }

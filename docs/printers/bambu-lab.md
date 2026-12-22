@@ -6,9 +6,10 @@ Pushraker sends notifications for Bambu Lab printers over your own
 network, without Bambu Lab's cloud. This page explains how to add a
 Bambu Lab printer and what works on it.
 
-Pushraker was tested on an A1 mini (firmware 01.03.30). Support for the
-A2L, the P1P and the P1S is experimental: it was written for those
-models but hasn't been tested on one yet. For other models, see
+Pushraker was tested on an A1 mini (firmware 01.03.30), a P1S, an H2D,
+an X2D and a P2S. Support for the A2L and for the X1, X1 Carbon and X1E
+is experimental: it was written for those models but hasn't been tested
+on one yet. For models other than the A1 and P1, see
 [Other Bambu Lab printers](#other-bambu-lab-printers).
 
 ## Install
@@ -116,11 +117,11 @@ back to about one picture a second in a browser that can't play it.
 
 ## Other Bambu Lab printers
 
-Pushraker also has harnesses for these Bambu Lab printers. Their support
-is experimental: it was written from the data these printers report, but
-hasn't been tested with notifications on one yet.
+Pushraker also has harnesses for these Bambu Lab printers.
 
 - **X1, X1 Carbon and X1E.** The chamber temperature is reported.
+  Support for these three is experimental: it hasn't been tested on
+  one yet.
 - **H2D, H2D Pro, H2S and H2C.** On the H2D and H2D Pro, the two
   nozzles are named **Right nozzle** and **Left nozzle**, as Bambu Lab
   names them. The chamber temperature is reported.

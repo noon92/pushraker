@@ -1054,7 +1054,7 @@ def main():
           and pr.model() == "Bambu Lab P3C" and pr.mmu_word == "AMS",
           (pr.key, pr.model()))
     pr = printers.detect(["bambu", "bambu_model p1s"], False)
-    check("the P1S: the P1 harness (experimental), its full AMS",
+    check("the P1S: the P1 harness, its full AMS",
           pr.key == "bambu_p1" and pr.ams_name == "AMS"
           and pr.model() == "Bambu Lab P1S", (pr.key, pr.model()))
     pr = printers.detect(["bambu", "bambu_model a1_mini"], False,

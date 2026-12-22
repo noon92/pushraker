@@ -62,11 +62,11 @@ Pushraker.
   Creality Hi, Qidi Q2 (tested with Happy Hare running its Qidi Box; a
   Q2 on Qidi's own firmware is untested), Flashforge AD5X and Creator 5
   (on the Zmod or Kiln OS firmware), FLSUN T1, Elegoo Neptune 4 Pro, and
-  Bambu Lab A1 mini.
+  Bambu Lab A1 mini, P1S, H2D, X2D and P2S.
 - **Other Klipper printers:** any printer that runs Klipper and
   Moonraker.
-- **Other Bambu Lab printers:** the P1P, P1S, X1, H2D, X2D and P2S are
-  supported but haven't been tested yet.
+- **Other Bambu Lab printers:** the X1, X1 Carbon and X1E are supported
+  but haven't been tested yet.
 
 [Features by printer](docs/printers.md) shows what works on each printer.
 If your printer is missing, or some notifications don't work on it, see
