@@ -16,7 +16,7 @@ import signal
 import subprocess
 import threading
 import time
-from typing import Optional
+from typing import Any, Iterator, List, Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # (ffmpeg.exe on Windows)
@@ -129,8 +129,120 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
         # (Linux ends a program this way when memory runs out)
         raise RuntimeError("the system stopped FFmpeg, most likely for "
                            "lack of memory")
-    why = done.stderr.decode("utf-8", "replace")
+    raise RuntimeError(_why(done.stderr, secret))
+
+
+# The live view (the camera bridge): this many pictures a second
+LIVE_FPS = 1
+
+
+def _why(stderr: bytes, secret: str) -> str:
+    """FFmpeg's last line, `secret` taken out."""
+    why = stderr.decode("utf-8", "replace")
     if secret:
         why = why.replace(secret, "…")
     lines = [ln.strip() for ln in why.splitlines() if ln.strip()]
-    raise RuntimeError((lines or ["no picture"])[-1][:200])
+    return (lines or ["no picture"])[-1][:200]
+
+
+def frames(url: str, stop: Any, timeout: float = TIMEOUT,
+           secret: str = "") -> Iterator[bytes]:
+    """An RTSP or RTSPS camera's pictures as they come, LIVE_FPS a
+    second, each a JPEG, until stop() is true (looked at as each picture
+    arrives). Blocking: in a thread. One FFmpeg for as long as it's
+    watched, beside the pictures notifications take (not their turn: a
+    live view doesn't hold them up). Raises with the reason when the
+    camera sends nothing for `timeout` seconds, or FFmpeg ends."""
+    ff = program()
+    if not ff:
+        raise RuntimeError("the FFmpeg plugin's program is missing: "
+                           "install the plugin again")
+    threads = [] if _all_cores() else ["-threads", "1"]
+    try:
+        proc = subprocess.Popen(
+            [ff, "-hide_banner", "-loglevel", "error"] + threads
+            + ["-rtsp_transport", "tcp", "-i", url, "-an",
+               "-r", str(LIVE_FPS), "-f", "image2pipe", "-c:v", "mjpeg",
+               "-q:v", "5", "-"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL)
+    except OSError as e:
+        if e.errno in (errno.ENOEXEC, errno.EACCES, errno.ENOENT):
+            raise RuntimeError(WRONG_BUILD)
+        raise RuntimeError(f"FFmpeg couldn't start ({e.strerror or e})")
+    # FFmpeg's own words, read as they come (a full pipe would stop it)
+    said: List[bytes] = []
+
+    def listen() -> None:
+        try:
+            for line in proc.stderr or ():
+                said.append(line)
+                del said[:-20]
+        except (OSError, ValueError):
+            pass
+    threading.Thread(target=listen, daemon=True).start()
+    # Watched from beside the read below, which waits on the camera:
+    # nothing for `timeout` seconds, or nobody watching any more, ends
+    # FFmpeg (and with it the read)
+    late = [False]
+    last = [time.monotonic()]
+
+    def watch() -> None:
+        while proc.poll() is None:
+            time.sleep(.5)
+            if time.monotonic() - last[0] > timeout:
+                late[0] = True
+            elif not stop():
+                continue
+            proc.kill()
+            return
+    threading.Thread(target=watch, daemon=True).start()
+    buf = b""
+    try:
+        while not stop():
+            chunk = proc.stdout.read1(65536) if proc.stdout else b""
+            if not chunk:
+                break
+            buf += chunk
+            while True:
+                # (a JPEG from FFmpeg: FF D8 … FF D9, and no FF D9 inside)
+                start = buf.find(b"\xff\xd8")
+                end = buf.find(b"\xff\xd9", start + 2) if start >= 0 else -1
+                if end < 0:
+                    if start > 0:
+                        buf = buf[start:]
+                    if len(buf) > 16 * 1024 * 1024:
+                        raise RuntimeError("not a camera picture")
+                    break
+                jpg, buf = buf[start:end + 2], buf[end + 2:]
+                last[0] = time.monotonic()
+                yield jpg
+                if stop():
+                    return
+        else:
+            return
+        if stop() and not late[0]:
+            return
+        if late[0]:
+            raise RuntimeError(
+                f"the camera sent no picture in {timeout:.0f} s")
+        code = proc.wait()
+        if code in (-signal.SIGILL, 126, 127):
+            raise RuntimeError(WRONG_BUILD)
+        if code == -signal.SIGKILL:
+            raise RuntimeError("the system stopped FFmpeg, most likely "
+                               "for lack of memory")
+        raise RuntimeError(_why(b"".join(said), secret))
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        try:
+            proc.wait(5)
+        except Exception:
+            pass
+        for f in (proc.stdout, proc.stderr):
+            try:
+                if f:
+                    f.close()
+            except Exception:
+                pass

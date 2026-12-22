@@ -159,7 +159,8 @@ def test_new_models(bp, bambu):
         return b"\xff\xd8jpeg\xff\xd9"
     bp.snapshot, bp.rtsp_snapshot = no6000, rtsp
     try:
-        fake = SimpleNamespace(raw=h2d, host="h", code="c")
+        fake = SimpleNamespace(raw=h2d, host="h", code="c", _frame=b"",
+                               _live_task=None, _frame_at=0.)
         try:
             cl.BambuClient.snapshot(fake)
             why = ""
@@ -376,9 +377,50 @@ async def test_host(bp, tmp):
         s = (await (await client.get("/api/printers")).json())["printers"][0]
         # pushraker's live view (the Live Camera link's bridge)
         pid = s["id"]
+        # Adding a Bambu Lab printer whose camera is RTSP asks about the
+        # FFmpeg plugin: the page has it with the model's harness
+        # (FFmpeg not installed yet: here it runs from the repository)
+        reg0 = hostmod.extensions.REGISTRY
+        real_inst = reg0.installed
+        reg0.installed = lambda i: i != "ffmpeg" and real_inst(i)
+        try:
+            hs = {h["id"]: h for h in host.harnesses()}
+        finally:
+            reg0.installed = real_inst
+        check("the X1, H2, X2D and P2S harnesses bring the FFmpeg plugin "
+              "to the add-printer questions; the A1's doesn't",
+              all([x["id"] for x in hs[i]["plugins"]] == ["ffmpeg"]
+                  for i in ("bambu_x1", "bambu_h2", "bambu_x2d",
+                            "bambu_p2s"))
+              and hs["bambu_a1"]["plugins"] == [],
+              {i: hs[i]["plugins"] for i in hs if i.startswith("bambu")})
+        check("a printer seen for the first time: nothing new, but what "
+              "adding it couldn't ask about",
+              reg0.hardware_new("first-a", ["ffmpeg", "afc"]) == []
+              and reg0.hardware_new("first-b", ["ffmpeg", "afc"],
+                                    ["ffmpeg"]) == ["ffmpeg"]
+              and reg0.hardware_new("first-b", ["ffmpeg", "afc"],
+                                    ["ffmpeg"]) == [])
+        reg0.hardware_new("first-a", None)
+        reg0.hardware_new("first-b", None)
+        check("the camera bridge is on from the start (a new printer's "
+              "second button is the Live Camera)",
+              comp.settings.get("live_camera") == "bridge",
+              comp.settings.get("live_camera"))
+        from pushraker import settings as cfgmod
+        none = cfgmod.bridge_in_use({"buttons": {"slots": [
+            {"kind": "auto"}, {"kind": "none"}, {"kind": "auto"}],
+            "fault": {"kind": "auto"}}, "live_camera": "bridge"})
+        moved = cfgmod.bridge_in_use({"buttons": {"slots": [
+            {"kind": "auto"}, {"kind": "none"}, {"kind": "camera"}],
+            "fault": {"kind": "auto"}}, "live_camera": ""})
+        check("...off when no button is the Live Camera, on when any is",
+              none["live_camera"] == "" and moved["live_camera"] == "bridge",
+              (none["live_camera"], moved["live_camera"]))
+        comp.settings["live_camera"] = ""
         off = await client.get(f"/p/{pid}/live")
-        check("the camera bridge: off until a Live Camera button uses it",
-              off.status == 404, off.status)
+        check("...and off, its page doesn't exist", off.status == 404,
+              off.status)
         comp.settings["live_camera"] = "bridge"
         page = await client.get(f"/p/{pid}/live")
         check("the live view page", page.status == 200
@@ -395,6 +437,68 @@ async def test_host(bp, tmp):
               r.headers.get("Content-Type", "").startswith(
                   "multipart/x-mixed-replace")
               and body.count(jpg) >= 2, body[:120])
+        # A camera that's RTSP (the X1, H2, X2D and P2S): the bridge
+        # shows it through the FFmpeg plugin's live pictures
+        cli = comp.server.client
+        for _ in range(60):             # (the watcher above has gone)
+            if cli._live_task is None or cli._live_task.done():
+                break
+            await asyncio.sleep(.1)
+        real_raw, used = cli.raw, []
+        rjpg = b"\xff\xd8rtsp\xff\xd9"
+
+        def rtsp_frames(host, code, stop, timeout=20.):
+            used.append((host, code))
+            n = 0
+            while not stop() and n < 50:
+                n += 1
+                yield rjpg
+                time.sleep(0.05)
+        real_rtsp, bp.rtsp_frames = bp.rtsp_frames, rtsp_frames
+        real_snap = bp.rtsp_snapshot
+
+        def no_second(*_a, **_k):
+            raise AssertionError("a second connection to the camera")
+        bp.rtsp_snapshot = no_second
+        real_frames = bp.frames
+        try:
+            cli.raw = dict(real_raw, ipcam={"rtsp_url": "rtsps://x/live"})
+            r = await client.get(f"/p/{pid}/live.mjpeg")
+            body = b""
+            while body.count(b"--frame") < 3:
+                chunk = await r.content.read(4096)
+                if not chunk:
+                    break
+                body += chunk
+            check("an RTSP camera in the camera bridge: its pictures, "
+                  "through the FFmpeg plugin", body.count(rjpg) >= 2
+                  and used and used[0][1] == cli.code, body[:80])
+            loop = asyncio.get_event_loop()
+            shot = await loop.run_in_executor(None, cli.snapshot)
+            check("...a notification's picture while someone watches is "
+                  "the live view's newest (no second connection)",
+                  shot == rjpg, shot[:20])
+            r.close()
+            for _ in range(60):
+                if cli._live_task is None or cli._live_task.done():
+                    break
+                await asyncio.sleep(.1)
+
+            # LAN Mode Liveview off: the page says so
+            def refused(*_a, **_k):
+                raise OSError("refused")
+                yield b""
+            bp.frames = refused
+            cli.raw = dict(real_raw, ipcam={"rtsp_url": "disable"})
+            r = await client.get(f"/p/{pid}/live.mjpeg")
+            await r.read()
+            why = await (await client.get(f"/p/{pid}/live.why")).text()
+            check("LAN Mode Liveview off: the bridge's page says to turn "
+                  "it on", bp.LIVEVIEW_OFF in why, why)
+        finally:
+            cli.raw = real_raw
+            bp.frames = real_frames
+            bp.rtsp_frames, bp.rtsp_snapshot = real_rtsp, real_snap
         check("the printers list shows it connected, by its model",
               s["connected"] and s["harness"] == "bambu_a1"
               and s["model"] == "Bambu Lab A1 mini", s)
@@ -592,6 +696,90 @@ async def test_host(bp, tmp):
             await pr.close()
 
 
+def test_ffmpeg_frames():
+    """The FFmpeg plugin's live pictures (the camera bridge on an RTSP
+    camera), with a stand-in for the program."""
+    import importlib.util
+    import stat
+    import tempfile
+    print("the FFmpeg plugin's live pictures")
+    if os.name == "nt":
+        print("  (skipped: the stand-in program is a script)")
+        return
+    spec = importlib.util.spec_from_file_location(
+        "ffmpeg_plugin_test", os.path.join(ROOT, "plugins", "ffmpeg",
+                                           "__init__.py"))
+    ff = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ff)
+    work = tempfile.mkdtemp()
+    real = ff.PROGRAM
+
+    def stand_in(body):
+        path = os.path.join(work, "ffmpeg")
+        with open(path, "w") as f:
+            f.write("#!" + sys.executable + "\nimport sys, time\n"
+                    "out = sys.stdout.buffer\n" + body)
+        os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+        ff.PROGRAM = path
+    try:
+        # Three pictures, cut across the pieces they arrive in; the
+        # arguments noted, to see what FFmpeg is asked for
+        args = os.path.join(work, "args")
+        stand_in("open(%r, 'w').write(' '.join(sys.argv[1:]))\n"
+                 "a = b'\\xff\\xd8one\\xff\\xd9'\n"
+                 "b = b'\\xff\\xd8two\\xff\\xd9'\n"
+                 "c = b'\\xff\\xd8three\\xff\\xd9'\n"
+                 "for piece in (a[:3], a[3:] + b[:1], b[1:] + c):\n"
+                 "    out.write(piece); out.flush(); time.sleep(.1)\n"
+                 "time.sleep(60)\n" % args)
+        got = []
+        t0 = time.monotonic()
+        for jpg in ff.frames("rtsps://u:code@h/live", lambda: len(got) >= 3,
+                             timeout=10, secret="code"):
+            got.append(jpg)
+        asked = open(args).read()
+        check("each picture whole, however the pieces arrive; it ends "
+              "when nobody watches",
+              got == [b"\xff\xd8one\xff\xd9", b"\xff\xd8two\xff\xd9",
+                      b"\xff\xd8three\xff\xd9"]
+              and time.monotonic() - t0 < 5, got)
+        check("FFmpeg is asked for one picture a second, as JPEGs, over "
+              "TCP", "-rtsp_transport tcp" in asked and "-r 1 " in asked
+              and "image2pipe" in asked and "mjpeg" in asked, asked)
+        # Nobody watching while the camera is silent: ended all the same
+        stand_in("time.sleep(60)\n")
+        watching = [True]
+        threading.Timer(.6, lambda: watching.__setitem__(0, False)).start()
+        t0 = time.monotonic()
+        none = list(ff.frames("rtsp://h/live", lambda: not watching[0],
+                              timeout=30))
+        check("...also while the camera is sending nothing",
+              none == [] and time.monotonic() - t0 < 5,
+              time.monotonic() - t0)
+        # A camera that sends nothing
+        try:
+            list(ff.frames("rtsp://h/live", lambda: False, timeout=1))
+            why = ""
+        except RuntimeError as e:
+            why = str(e)
+        check("a camera that sends nothing: said, after the wait",
+              why == "the camera sent no picture in 1 s", why)
+        # FFmpeg's own reason, the access code taken out
+        stand_in("sys.stderr.write('rtsps://bblp:hunter2@h: 401 "
+                 "Unauthorized\\n'); sys.exit(1)\n")
+        try:
+            list(ff.frames("rtsps://bblp:hunter2@h/live", lambda: False,
+                           timeout=5, secret="hunter2"))
+            why = ""
+        except RuntimeError as e:
+            why = str(e)
+        check("FFmpeg's own reason, without the access code",
+              "401 Unauthorized" in why and "hunter2" not in why, why)
+    finally:
+        ff.PROGRAM = real
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     try:
         import paho.mqtt.client  # noqa: F401
@@ -609,6 +797,7 @@ def main():
     bp = sys.modules[bambu.__name__ + ".protocol"]
     test_protocol(bp)
     test_new_models(bp, bambu)
+    test_ffmpeg_frames()
     from pushraker.standalone import scan as scanmod
     pkt = (b"NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1990\r\n"
            b"Server: UPnP/1.0\r\nLocation: 192.168.1.50\r\n"

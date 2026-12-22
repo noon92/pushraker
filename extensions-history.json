@@ -2064,6 +2064,229 @@
    "type": "hardware",
    "url": "https://github.com/decay71/multiACE",
    "version": "1.2.1"
+  },
+  {
+   "commit": "aa2be3008b0a6daf4442d67022a5f5c91ef41879",
+   "connector": "bambu",
+   "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an H2D's data.",
+   "experimental": [
+    "Bambu Lab H2D",
+    "Bambu Lab H2D Pro",
+    "Bambu Lab H2S",
+    "Bambu Lab H2C"
+   ],
+   "files": {
+    "__init__.py": "ea687c4327cb9040df8fa2d8ae4d4383e896bddf99a33e5fd75bc6dc24cc5663",
+    "harness.json": "03dfc3cb968b3bbb330aac22f29af579184d5b3de87368f4752f9dce5d43f6d3"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_h2",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model h2d",
+     "bambu_model h2d_pro",
+     "bambu_model h2s",
+     "bambu_model h2c"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab H2D / H2S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 3216,
+   "version": "1.0.2"
+  },
+  {
+   "commit": "aa2be3008b0a6daf4442d67022a5f5c91ef41879",
+   "connector": "bambu",
+   "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from a P2S's data.",
+   "experimental": [
+    "Bambu Lab P2S"
+   ],
+   "files": {
+    "__init__.py": "c18b3ff7412e25f1a0aab3533d8cecfd48da6fef2cb56ed6aa6c3165afe784c9",
+    "harness.json": "73f61a1083e2703c12d425e66a5512c737a1146f427479a3ab615a807c699cba"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_p2s",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model p2s"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab P2S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 2182,
+   "version": "1.0.1"
+  },
+  {
+   "commit": "aa2be3008b0a6daf4442d67022a5f5c91ef41879",
+   "connector": "bambu",
+   "description": "Bambu Lab X1, X1 Carbon and X1E, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: not yet tested on one.",
+   "experimental": [
+    "Bambu Lab X1",
+    "Bambu Lab X1 Carbon",
+    "Bambu Lab X1E"
+   ],
+   "files": {
+    "__init__.py": "919d5fdadb2f61a5b4f560a7837cbe5228449ed89198569efa933103feba74e8",
+    "harness.json": "06636e58f88d979149be99d1575e30d7985ad4c8e504968e97ecc28965bac760"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_x1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model x1",
+     "bambu_model x1c",
+     "bambu_model x1e"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab X1 / X1 Carbon / X1E",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 2451,
+   "version": "1.0.1"
+  },
+  {
+   "commit": "aa2be3008b0a6daf4442d67022a5f5c91ef41879",
+   "connector": "bambu",
+   "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from an X2D's data.",
+   "experimental": [
+    "Bambu Lab X2D"
+   ],
+   "files": {
+    "__init__.py": "75f1aeb416b5c4a07ceb0973642bf78382ea07e2577655dfd0def1e2a7cc4e07",
+    "harness.json": "6a68a88db58b0b176faac592367f6be4a9b350391147c62a7c532f5dc7dd2329"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_x2d",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model x2d"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab X2D",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 2854,
+   "version": "1.0.2"
+  },
+  {
+   "builds": {
+    "aarch64": {
+     "file": "ffmpeg-aarch64.gz",
+     "program": "ffmpeg",
+     "sha256": "d16272a638cf67d3b4a8e1fbb9b6ba0134cc7abc37cb11ad01d2a74f21893e9b",
+     "size": 1575032
+    },
+    "armv6": {
+     "file": "ffmpeg-armv6.gz",
+     "program": "ffmpeg",
+     "sha256": "c8cb1d8b7518fb03f47bda62fe1fcadf931c44282a03da5611b15bb44c788701",
+     "size": 1557193
+    },
+    "armv7": {
+     "file": "ffmpeg-armv7.gz",
+     "program": "ffmpeg",
+     "sha256": "b69ea3a444dd77e983fc2d1a11a65f0a7c711410f9ef81aecbf65d22223e54b4",
+     "size": 1555464
+    },
+    "darwin-arm64": {
+     "file": "ffmpeg-darwin-arm64.gz",
+     "program": "ffmpeg",
+     "sha256": "3d5cd5c0e7fd4f2c81f3336409b66b39af6a9ed13b64ff4136c6fa270132d638",
+     "size": 1421262
+    },
+    "darwin-x86_64": {
+     "file": "ffmpeg-darwin-x86_64.gz",
+     "program": "ffmpeg",
+     "sha256": "d0ab5fe6d3a9f9a1019d61188fb218c7cb96bb192c15cdb6b7ac0df910612d40",
+     "size": 1478787
+    },
+    "mipsel": {
+     "file": "ffmpeg-mipsel.gz",
+     "program": "ffmpeg",
+     "sha256": "7006f107b2462da9c08f652273b6efa24b717256e3301db1c221e6380999cde0",
+     "size": 1768905
+    },
+    "riscv64": {
+     "file": "ffmpeg-riscv64.gz",
+     "program": "ffmpeg",
+     "sha256": "d39257588a01251d44668a7c9f2068adb5d229ad07628f507508bae1fb686282",
+     "size": 1568314
+    },
+    "windows-x86_64": {
+     "file": "ffmpeg-windows-x86_64.gz",
+     "program": "ffmpeg.exe",
+     "sha256": "67eacb21203979025ea53c2ca504fc4df51faa3a74416fef7b51fbf5c4100fb6",
+     "size": 1509692
+    },
+    "x86_64": {
+     "file": "ffmpeg-x86_64.gz",
+     "program": "ffmpeg",
+     "sha256": "84269c1253843d94f790a26de00e2830adefacba573d5c2ea498f3c22d51ea9b",
+     "size": 1547944
+    }
+   },
+   "commit": "aa2be3008b0a6daf4442d67022a5f5c91ef41879",
+   "description": "Pictures from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
+   "docs": "plugins.md#ffmpeg",
+   "files": {
+    "__init__.py": "b3bf76a9bcd28f15fe85387fa134affe2ad6f4f967a0a0fa4d344fdc6c489b7b",
+    "plugin.json": "03b723ad7e5c26986bc82ce80e547c6f5b862b0aa65770779980fd477dd96398"
+   },
+   "global": true,
+   "id": "ffmpeg",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {
+    "objects_any": [
+     "rtsp_camera"
+    ]
+   },
+   "name": "FFmpeg",
+   "release": "ffmpeg-7.1.1-2",
+   "rows": [],
+   "size": 11958,
+   "type": "software",
+   "url": "https://ffmpeg.org",
+   "version": "1.1.6"
   }
  ]
 }

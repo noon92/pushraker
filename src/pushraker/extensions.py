@@ -473,12 +473,13 @@ class Registry:
         except OSError as e:
             log.warning("[pushraker] %s: %s", p, e)
 
-    def hardware_new(self, key: str,
-                     ids: Optional[Sequence[str]]) -> List[str]:
+    def hardware_new(self, key: str, ids: Optional[Sequence[str]],
+                     unasked: Sequence[str] = ()) -> List[str]:
         """Plugin ids whose hardware a printer (key) has now and didn't
         have when last seen (kept in hardware.json: what it has now, so
         hardware that goes and comes back is new again). A printer not
-        seen before: recorded, nothing new (onboarding asked about it).
+        seen before: recorded, nothing new (onboarding asked about it)
+        but `unasked`, the ones onboarding couldn't have asked about.
         ids None: the printer removed, forgotten."""
         # (each printer's ready runs this in a thread, all at once at
         # start: read, change and write under the lock)
@@ -491,7 +492,8 @@ class Registry:
             else:
                 now = sorted({str(i) for i in ids})
                 new = [i for i in now if i not in was] \
-                    if isinstance(was, list) else []
+                    if isinstance(was, list) else \
+                    [i for i in now if i in set(unasked)]
                 seen[key] = now
             if seen.get(key) != was:
                 self._write_json("hardware.json", seen)
@@ -1665,7 +1667,8 @@ def _shaped(man: Dict[str, Any]) -> Dict[str, Any]:
     for key in ("match", "builds", "files"):
         if key in man and not isinstance(man[key], dict):
             man.pop(key)
-    for key in ("rows", "models", "experimental", "printer_changes"):
+    for key in ("rows", "models", "experimental", "printer_changes",
+                "hardware"):
         # (experimental: a plugin's is yes or no, a harness's the models)
         if key in man and not (key == "experimental"
                                and isinstance(man[key], bool)):

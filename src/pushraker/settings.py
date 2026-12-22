@@ -1660,6 +1660,18 @@ def button_kind(b: Any, slot: Any) -> str:
     return AUTO_KINDS.get(slot, kind) if kind == "auto" else kind
 
 
+def bridge_in_use(s: Dict[str, Any]) -> Dict[str, Any]:
+    """A printer whose Live Camera is pushraker's own camera bridge
+    (standalone, a Bambu Lab printer): the bridge is on while a button
+    is the Live Camera, as the second is on a new printer, and off when
+    none is. The same rule the page saves by, so that a printer added
+    and never opened has its bridge too."""
+    on = any(button_kind(b, slot) == "camera"
+             for slot, b in _slots(s.get("buttons") or {}))
+    s["live_camera"] = "bridge" if on else ""
+    return s
+
+
 def _slots(bt: Dict[str, Any]) -> List[Tuple[Any, Dict[str, Any]]]:
     """Each button with its place: (0, 1, 2 or "fault", the button)."""
     out: List[Tuple[Any, Dict[str, Any]]] = list(

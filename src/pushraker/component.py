@@ -2261,7 +2261,8 @@ class PushNotifications:
         if self.store is None:
             return
         self.env = await self._env()
-        self.settings = self._own_camera(self._universal_in(self.store.load()))
+        self.settings = self._bridged(self._own_camera(
+            self._universal_in(self.store.load())))
         await self._mainsail_link()
         fixes: List[Dict[str, Any]] = []
         try:
@@ -2842,10 +2843,20 @@ class PushNotifications:
             else:
                 self.env = await self._env()
                 # (each destination's problem marked: not sent to)
-                self.settings = cfgmod.mark_problems(self._own_camera(
-                    self._universal_in(self.store.load())), self.env)
+                self.settings = cfgmod.mark_problems(self._bridged(
+                    self._own_camera(self._universal_in(
+                        self.store.load()))), self.env)
         else:
             self.env = await self._env()
+
+    def _bridged(self, s: Dict[str, Any]) -> Dict[str, Any]:
+        """Where the Live Camera is pushraker's camera bridge (standalone,
+        a connector with a live view: a Bambu Lab printer): on while a
+        button is the Live Camera, from the start (cfgmod.bridge_in_use)."""
+        client = getattr(self.server, "client", None)
+        if s and not self._on_printer and hasattr(client, "live"):
+            cfgmod.bridge_in_use(s)
+        return s
 
     def _own_camera(self, s: Dict[str, Any]) -> Dict[str, Any]:
         """No camera ever set: the printer's own (its harness's cameras(),
@@ -12009,10 +12020,23 @@ class PushNotifications:
         if "rtsp_camera" not in objs and await self._rtsp_only():
             objs = list(objs) + ["rtsp_camera"]
 
+        # A printer that says what it has only once it's connected (a
+        # Bambu Lab printer: added by its serial number, nothing read
+        # first), with an RTSP camera its harness doesn't tell of (a
+        # model with no harness of its own): adding it couldn't ask about
+        # the FFmpeg plugin, so it's told the first time too
+        unasked: List[str] = []
+        if not getattr(self.printer, "klipper", True) \
+                and "rtsp_camera" in objs:
+            man = reg.manifest(str(getattr(self.printer, "key", ""))) or {}
+            if "rtsp_camera" not in (man.get("hardware") or []):
+                unasked = ["ffmpeg"]
+
         def look() -> Any:
             # (checksums: off the event loop)
             found = reg.suggestions(list(objs), self._on_printer)
-            return found, reg.hardware_new(key, [x["id"] for x in found])
+            return found, reg.hardware_new(key, [x["id"] for x in found],
+                                           unasked)
         try:
             found, new_ids = await self.eventloop.run_in_thread(look)
         except Exception as e:

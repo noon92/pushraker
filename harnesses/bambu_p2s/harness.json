@@ -1,7 +1,7 @@
 {
   "id": "bambu_p2s",
   "name": "Bambu Lab P2S",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "maker": "Bambu Lab",
   "models": [],
   "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: built from a P2S's data.",
@@ -11,6 +11,9 @@
     ]
   },
   "connector": "bambu",
+  "hardware": [
+    "rtsp_camera"
+  ],
   "experimental": [
     "Bambu Lab P2S"
   ]

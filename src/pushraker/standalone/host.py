@@ -937,6 +937,7 @@ class Host:
         r.add_get("/p/{pid}/machine/system_info", self.h_system_info)
         r.add_get("/p/{pid}/live", self.h_live_page)
         r.add_get("/p/{pid}/live.mjpeg", self.h_live)
+        r.add_get("/p/{pid}/live.why", self.h_live_why)
         app.on_startup.append(self._startup)
         app.on_cleanup.append(self._cleanup)
         return app
@@ -1221,6 +1222,11 @@ class Host:
                 "connector": m.get("connector") or CONNECTOR,
                 # Models it should work with, untested yet
                 "experimental": list(m.get("experimental") or []),
+                # The plugins for hardware every printer of its models
+                # has (the X1's RTSP camera: FFmpeg), which adding a
+                # printer asks about where nothing is read from it first
+                "plugins": reg.suggestions(
+                    [str(x) for x in m.get("hardware") or []], False),
                 "third_party": i in third}
                for i, m in list(reg.catalog.items()) + list(third.items())
                if m.get("kind") == "harness" and not is_connector(i)]
@@ -3293,9 +3299,26 @@ class Host:
             "<meta name=\"viewport\" content=\"width=device-width, "
             "initial-scale=1\"><title>" + name + "</title><style>"
             "html,body{margin:0;height:100%;background:#000}"
-            "img{width:100%;height:100%;object-fit:contain}</style>"
-            "</head><body><img src=\"live.mjpeg\" alt=\"" + name +
-            ", live\"></body></html>"))
+            "img{width:100%;height:100%;object-fit:contain}"
+            "p{color:#ddd;font:16px sans-serif;padding:24px;margin:0}"
+            "</style></head><body><img src=\"live.mjpeg\" alt=\"" + name +
+            ", live\"><script>"
+            # No picture came: why, in place of an empty page
+            "document.querySelector('img').onerror=function(){var i=this;"
+            "fetch('live.why').then(function(r){return r.text()})"
+            ".then(function(t){var p=document.createElement('p');"
+            "p.textContent=t||'No picture from the camera';"
+            "i.replaceWith(p)})}</script></body></html>"))
+
+    async def h_live_why(self, request: web.Request) -> web.Response:
+        """Why the camera bridge last showed nothing (for its page)."""
+        p = self._printer(request)
+        if not hasattr(p.client, "live"):
+            raise web.HTTPNotFound(text="No live view for this printer")
+        why = str(getattr(p.client, "live_error", "") or "")
+        return web.Response(text=("No picture from the camera: " + why)
+                            if why else "", headers={
+                                "Cache-Control": "no-store"})
 
     async def h_live(self, request: web.Request) -> web.StreamResponse:
         """The camera as MJPEG: each picture as the printer sends it."""
