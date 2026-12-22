@@ -29,6 +29,9 @@ OBJECTS = ("t1_power_loss", "t1_box_light", "deltakit_box_light")
 class FlsunT1(Printer):
     name = "FLSUN T1"
     model_name = "FLSUN T1"
+    # FLSUN has no list of the T1's error codes: its page of hardware
+    # problems and what to do about each (the fault button)
+    error_index_url = "https://wiki.flsun3d.com/en/MachineHardwareProblems"
 
     @classmethod
     def matches(cls, objects: Sequence[str]) -> bool:

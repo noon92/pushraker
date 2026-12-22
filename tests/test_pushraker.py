@@ -2890,9 +2890,30 @@ async def test_error_index_default():
           c.error_index_url.startswith("https://wiki.snapmaker.com/")
           and (await c._env()).error_index_url == c.error_index_url,
           c.error_index_url)
-    c.printer = _ext("creality").Creality([])
+    c.printer = _ext("elegoo_neptune4").Neptune4([])
     check("a printer without one: no link", c.error_index_url == "",
           c.error_index_url)
+    pages = {
+        "Creality Hi": _ext("creality").Creality([]),
+        "Qidi Q2": _ext("qidi").QidiQ2([]),
+        "FLSUN T1": _ext("flsun_t1").FlsunT1([]),
+        "Flashforge AD5X": _ext("flashforge").Flashforge(["zmod_ifs"]),
+        "Flashforge Creator 5": _ext("flashforge").Flashforge(
+            [_ext("flashforge").CREATOR_5]),
+        "Flashforge Adventurer 5M": _ext("flashforge").Flashforge([])}
+    got = {}
+    for name, pr in pages.items():
+        c.printer = pr
+        got[name] = c.error_index_url
+    check("the makers' own error pages: Creality's for the Hi, Qidi's, "
+          "FLSUN's hardware problems, Flashforge's for each model (none "
+          "for the Adventurer 5M)",
+          got["Creality Hi"] == "https://wiki.creality.com/en/cr-series/"
+          "creality-hi" and got["Qidi Q2"] == "https://wiki.qidi3d.com/en/QDC"
+          and got["FLSUN T1"].endswith("/MachineHardwareProblems")
+          and got["Flashforge AD5X"].endswith("/error_code_list_ad5x")
+          and got["Flashforge Creator 5"].endswith("/error_code_creator_5")
+          and got["Flashforge Adventurer 5M"] == "", got)
     server = Server()
     server.extra_components = {"webcam": Webcams([]), "spoolman": Spoolman()}
     named = pn.PushNotifications(Config(server, dict(

@@ -30,7 +30,7 @@ have one. The drop-downs have these choices:
 | None | The button is left out |
 | Web UI | The printer's web interface (Mainsail or Fluidd, for example). Bambu Lab printers have no web interface, so this choice is **Handy app**, which opens Bambu Lab's phone app, Bambu Handy |
 | Live Camera | The printer's live camera view. On a printer whose camera a browser can't open by itself (a Bambu Lab printer, for example), the choice reads **Live Camera (via Pushraker bridge)**: the button opens Pushraker's [camera bridge](printers/bambu-lab.md#camera-bridge). The button on the notification is named **Live Camera** either way |
-| MFG error page | The printer maker's web page about the fault's code, or the maker's list of codes. This choice is offered only for printers whose maker has such pages (the Snapmaker U1 and Bambu Lab printers) |
+| MFG error page | The printer maker's web page about the fault's code, or the maker's list of codes or problems. This choice is offered only for printers whose maker has such pages: the Snapmaker U1, Bambu Lab printers, the Creality Hi, the Qidi Q2, the FLSUN T1 and the Flashforge AD5X and Creator 5 |
 | Spoolman | Your Spoolman, the program that keeps track of filament spools. This choice is offered only when Spoolman is set up in the printer's Moonraker |
 | MMU | The web page of the printer's multi-material unit, for units that have one (a BMCU with BMCU-Klipper, or multiACE). This choice is offered only when the unit's [plugin](plugins.md#a-plugin-with-its-own-web-page) is installed and added to the printer |
 | A custom button's name | A button of your own, added under [Button/link URLs](#custom-buttons) |

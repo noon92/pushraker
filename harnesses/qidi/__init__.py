@@ -13,6 +13,9 @@ from pushraker.printers import Printer
 
 class QidiQ2(Printer):
     name = "Qidi Q2"
+    # Qidi's error codes, a page each (the fault button). Not the Q2's
+    # own "Error Code List": it has one entry
+    error_index_url = "https://wiki.qidi3d.com/en/QDC"
 
     @classmethod
     def matches(cls, objects: Sequence[str]) -> bool:

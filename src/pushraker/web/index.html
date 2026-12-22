@@ -5263,6 +5263,7 @@ window.Restore = {
     // camera bridge or a Custom URL, the MMU's panel, Spoolman)
     let bu = { ui: '', camMode: 'bridge', camPath: '', camUrl: '', mmu: '', spoolman: '' };
     const CUSTOM_MAX = 4;
+    let btNoPage = false;
     // A button's kind as it acts: Automatic is what it stands for in its
     // place (settings.button_kind)
     const BT_AUTO = { 0: 'ui', 1: 'camera', fault: 'error' };
@@ -5477,8 +5478,11 @@ window.Restore = {
         // Automatic is the third button's: in another place (saved from
         // before) it is what it stood for there
         btAll().forEach(([b, slot]) => { if (b.kind === 'auto' && BT_AUTO[slot]) b.kind = BT_AUTO[slot]; });
-        // A printer whose maker has no error pages: no fault button
-        if (bt.fault.kind === 'error' && !btMeta.error_page) bt.fault.kind = 'none';
+        // A printer whose maker has no error pages: no fault button to
+        // show. Still saved as the error page unless another is chosen,
+        // for when its harness has one
+        btNoPage = bt.fault.kind === 'error' && !btMeta.error_page;
+        if (btNoPage) bt.fault.kind = 'none';
         btRender();
     }
     function btHasCamera() { btRead(); return btAll().some(([b, slot]) => btEff(b, slot) === 'camera'); }
@@ -5494,7 +5498,7 @@ window.Restore = {
         if (ck === 'custom' && bu.camUrl) urls.camera = bu.camUrl;
         else if (ck === 'path' && bu.camPath && bu.camPath !== buCamDef()) urls.camera = bu.camPath;
         if (bu.spoolman && !buSame(bu.spoolman, buSpoolDef())) urls.spoolman = bu.spoolman;
-        const out = { slots: bt.slots.map(one), fault: one(bt.fault) };
+        const out = { slots: bt.slots.map(one), fault: btNoPage && bt.fault.kind === 'none' ? { kind: 'error' } : one(bt.fault) };
         if (Object.keys(urls).length) out.urls = urls;
         if (custom.length) out.custom = custom;
         return out;
@@ -5520,7 +5524,7 @@ window.Restore = {
         return links;
     }
     el('bt-set').addEventListener('change', () => { btRead(); btRender(); });
-    el('bt-frow').addEventListener('change', e => { if (e.target.id === 'bt-f-kind') { btRead(); btRender(); } });
+    el('bt-frow').addEventListener('change', e => { if (e.target.id === 'bt-f-kind') { btNoPage = false; btRead(); btRender(); } });
     el('bu-list').addEventListener('input', e => {
         if (e.target.closest('.bu-cname')) buFit(e.target);
         buTouched();
