@@ -2241,6 +2241,17 @@ def _dest_error(d: Dict[str, Any], message: str, field: str = "",
     return e
 
 
+def address_without_login(address: str) -> str:
+    """A server's address as typed, without a login typed into it
+    (https://me:secret@host: the password would go to pushraker.conf and
+    into backups). A password with / in it can't be told from the
+    address's path: then nothing is kept (a server's address has no @
+    of its own)."""
+    out = re.sub(r"^(\s*[A-Za-z][A-Za-z0-9+.-]*://)[^/\s]*@", r"\1",
+                 address)
+    return "" if "@" in out else out
+
+
 def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
                        s: Dict[str, Any]) -> Dict[str, Any]:
     """One destination's settings checked, as they would be sent (on or
@@ -2275,10 +2286,7 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
         # into a field for a name
         for key in ("server", "gotify_server"):
             if isinstance(d.get(key), str) and "@" in d[key]:
-                # (through the last @ before the path: a password may
-                # hold @)
-                d[key] = re.sub(r"^(\s*[A-Za-z][A-Za-z0-9+.-]*://)[^/\s]*@",
-                                r"\1", d[key])
+                d[key] = address_without_login(d[key])
         for key in ("discord_mention", "discord_user", "telegram_chat",
                     "username", "pushover_device"):
             if isinstance(d.get(key), str) and "/webhooks/" in d[key]:

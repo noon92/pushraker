@@ -379,6 +379,10 @@ class Host:
         # first printer added (before any printer exists) has somewhere
         extensions.REGISTRY.configure(os.path.join(self.data_dir,
                                                    "extensions"))
+        # Started with --port: that's the port, at every start. The page
+        # shows it and can't change it (a port set there came back as
+        # this one at the next start)
+        self.port_fixed = bool(port)
         if port:
             self.conf["port"] = port
         self.session: Any = None
@@ -1443,6 +1447,7 @@ class Host:
             "port": int(self.conf.get("port") or PORT),
             "address": str(self.conf.get("address") or ""),
             "docker": in_docker(),
+            "port_fixed": self.port_fixed,
             "harnesses": self.harnesses(),
             "network": scan.network_guess(request.host or ""),
             # Where every printer's notifications go (edited on a printer's
@@ -2252,6 +2257,10 @@ class Host:
             return web.json_response({"error": {"message": "In Docker, the "
                                       "port is set by the docker run "
                                       "command's -p"}}, status=400)
+        if self.port_fixed:
+            return web.json_response({"error": {"message": (
+                "The port is set by --port in the command that starts "
+                "Pushraker")}}, status=400)
         if not 1024 <= port <= 65535:
             return web.json_response({"error": {"message": "A port from "
                                       "1024 to 65535"}}, status=400)

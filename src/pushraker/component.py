@@ -7631,8 +7631,9 @@ class PushNotifications:
             # Not about a print: the printer's one general thread.
             # Pushraker's errors: a thread of their own, under their
             # own subject (not every one is a printer's)
-            thread = {"id": ("errors." if errors else "general.")
-                      + hashlib.sha1(self.name.encode(
+            # One thread for all of them, whichever printer's
+            thread = {"id": "errors.pushraker" if errors else
+                      "general." + hashlib.sha1(self.name.encode(
                           "utf-8", "replace")).hexdigest()[:12],
                       "file": ""}
         headers: Dict[str, str] = {}

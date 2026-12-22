@@ -1594,6 +1594,18 @@ async def test_port_move():
         await host.site.start()
         try:
             async with aiohttp.ClientSession() as s:
+                # Started with --port: the page can't change it
+                async with s.get(f"http://127.0.0.1:{old}/api/printers") as r:
+                    fixed = (await r.json()).get("port_fixed")
+                async with s.post(f"http://127.0.0.1:{old}/api/port",
+                                  json={"port": new},
+                                  headers={"Origin":
+                                           f"http://127.0.0.1:{old}"}) as r:
+                    d = await r.json()
+                check("started with --port: the page is told, and a new "
+                      "port is refused", fixed is True and r.status == 400
+                      and "--port" in d["error"]["message"], d)
+                host.port_fixed = False
                 async with s.post(f"http://127.0.0.1:{old}/api/port",
                                   json={"port": new},
                                   headers={"Origin":

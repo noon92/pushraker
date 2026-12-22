@@ -1757,6 +1757,20 @@ def run_plugin_link_tests():
                                    for line in st.section_lines(v)))
 
 
+def run_address_login_tests():
+    print("A login typed into a server's address isn't kept")
+    f = st.address_without_login
+    check("https://me:secret@host: the login goes",
+          f("https://me:secret@ntfy.example.com/x")
+          == "https://ntfy.example.com/x")
+    check("a password with @ in it too",
+          f("https://me:se@cret@ntfy.example.com") == "https://ntfy.example.com")
+    check("a password with / in it can't be told from a path: nothing "
+          "kept", f("https://me:pa/ss@ntfy.example.com") == "")
+    check("an address without a login: as typed",
+          f("https://ntfy.example.com:8080/a") == "https://ntfy.example.com:8080/a")
+
+
 def run_custom_kept_tests():
     """A custom notification that doesn't load (a mistake typed in the
     file, a template an update no longer accepts) stays in the file
@@ -1848,5 +1862,6 @@ if __name__ == "__main__":
     run_progress_values_tests()
     run_buttons_roundtrip_tests()
     run_custom_kept_tests()
+    run_address_login_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

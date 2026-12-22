@@ -1573,7 +1573,8 @@ async def test_email_threads():
           "(never the printer's name), in a thread of its own",
           e1[0] == "Pushraker error" and g1[0] == "U1"
           and e1[2]["References"] != g1[2]["References"]
-          and "errors." in e1[2]["References"], (e1[0], g1[0], e1[2]))
+          and "errors.pushraker@" in e1[2]["References"],
+          (e1[0], g1[0], e1[2]))
     if len(more) == 4 and len(msgs) == 3:
         r2 = [m["References"] for m in more]
         check("outside a print: one general thread for the printer, its "

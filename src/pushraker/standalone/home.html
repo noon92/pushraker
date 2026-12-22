@@ -912,10 +912,13 @@ function resetSettings() {
     el('hm-own-addr').value = state.address || '';
     addrCheck();
     el('hm-port').value = state.port;
-    el('hm-port').disabled = state.docker;
+    el('hm-port').disabled = state.docker || !!state.port_fixed;
     el('hm-porttip').dataset.info = state.docker
         ? 'The port these pages and the incoming webhooks are on. In Docker, set by the docker run command.'
+        : state.port_fixed
+        ? 'The port these pages and the incoming webhooks are on. Set by --port in the command that starts Pushraker: to change it here, start Pushraker without --port.'
         : 'The port these pages and the incoming webhooks are on.';
+    el('hm-port').title = state.docker ? 'Set by the docker run command' : state.port_fixed ? 'Set by --port in the command that starts Pushraker' : '';
     el('hm-pwuse').checked = state.password;
     el('hm-pw').value = '';
     pwField();
