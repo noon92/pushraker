@@ -385,7 +385,8 @@ LIVE_JS = r"""
     img.hidden = false;
     img.src = 'live.mjpeg';
   }
-  var MS = window.ManagedMediaSource || window.MediaSource;
+  // (the iPhone has only the managed kind)
+  var MS = window.MediaSource || window.ManagedMediaSource;
   if (!MS || !window.fetch || !window.AbortController || !window.ReadableStream) return pictures();
   ac = new AbortController();
   fetch('live.mp4', { signal: ac.signal, credentials: 'same-origin' }).then(function (r) {
@@ -3414,8 +3415,11 @@ class Host:
             "html,body{margin:0;height:100%;background:#000}"
             "img,video{width:100%;height:100%;object-fit:contain;"
             "display:block}"
+            # (hidden means hidden: display:block above would show it,
+            # an empty picture filling the page with the video under it)
+            "[hidden]{display:none!important}"
             "p{color:#ddd;font:16px sans-serif;padding:24px;margin:0}"
-            "</style></head><body><img alt=\"" + name +
+            "</style></head><body><img hidden alt=\"" + name +
             ", live\"><script>" + LIVE_JS + "</script></body></html>"))
 
     async def h_live_video(self, request: web.Request) -> web.StreamResponse:
