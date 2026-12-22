@@ -148,10 +148,16 @@ def add_history(built):
             continue
         hist["versions"].append(dict(e, commit=commit, made_for=made_for))
         added += 1
-    # Each version's commit: the one that really holds its files
+    # Each version's commit: the one that really holds its files. Only
+    # with the whole git history at hand (in a shallow clone the older
+    # commits can't be read, and every one of them would be blanked), and
+    # never a commit replaced by none
+    shallow = _git("rev-parse", "--is-shallow-repository").stdout.strip()
     for v in hist["versions"]:
         if not files_at(v, v.get("commit")):
-            v["commit"] = commit_of(v)
+            found = commit_of(v)
+            if found or (shallow != b"true" and not v.get("commit")):
+                v["commit"] = found
     with open(HISTORY, "w", encoding="utf-8") as f:
         f.write(json.dumps(hist, indent=1, sort_keys=True) + "\n")
     return added

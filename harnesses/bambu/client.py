@@ -449,7 +449,9 @@ class BambuClient:
             loop.call_soon_threadsafe(up.set)
 
         def on_disconnect(_c: Any, _u: Any, *_r: Any) -> None:
-            loop.call_soon_threadsafe(self._dropped.set)
+            # (this connection's own flag: an old client, stopped in its
+            # own thread, can say so after the next connection is up)
+            loop.call_soon_threadsafe(dropped.set)
 
         def on_message(_c: Any, _u: Any, msg: Any) -> None:
             try:
@@ -460,7 +462,7 @@ class BambuClient:
                 loop.call_soon_threadsafe(self.tap, "mqtt", body)
             loop.call_soon_threadsafe(self._report, body)
 
-        self._dropped = asyncio.Event()
+        self._dropped = dropped = asyncio.Event()
         c.on_connect, c.on_disconnect, c.on_message = \
             on_connect, on_disconnect, on_message
         c.on_subscribe = on_subscribe

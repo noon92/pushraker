@@ -537,6 +537,11 @@ class Registry:
             out.append(i)
         return out
 
+    def stale(self, ext_id: str) -> bool:
+        """Running an earlier version's copy, this version's not
+        downloaded yet (it works; it's tried again)."""
+        return bool(self._stale.get(ext_id))
+
     def _had(self, ext_id: str) -> bool:
         """An earlier version of this official extension is here (the user
         installed it)."""
@@ -804,11 +809,14 @@ class Registry:
                     d = self._official_dir(ext_id)
                     if d and os.path.isfile(os.path.join(d, "__init__.py")):
                         # An earlier version's copy: better than none
-                        self._stale[ext_id] = True
-                        self.forget(ext_id)
-                        log.warning("[pushraker] %s: this version's copy "
-                                    "couldn't be downloaded (%s); using the "
-                                    "one installed before", ext_id, e)
+                        # (said and loaded once, not at every retry)
+                        if not self._stale.get(ext_id):
+                            self._stale[ext_id] = True
+                            self.forget(ext_id)
+                            log.warning(
+                                "[pushraker] %s: this version's copy "
+                                "couldn't be downloaded (%s); using the "
+                                "one installed before", ext_id, e)
                     else:
                         log.warning("[pushraker] %s not installed: %s",
                                     ext_id, e)
@@ -1369,7 +1377,7 @@ class Registry:
         # (its own modules with it: a plugin of several files otherwise
         # ran its new __init__ with the old ones until a restart)
         name = _module_name(ext_id)
-        for k in [k for k in sys.modules
+        for k in [k for k in list(sys.modules)
                   if k == name or k.startswith(name + ".")]:
             sys.modules.pop(k, None)
 
@@ -1590,12 +1598,17 @@ def _shaped(man: Dict[str, Any]) -> Dict[str, Any]:
     for key in ("match", "builds", "files"):
         if key in man and not isinstance(man[key], dict):
             man.pop(key)
-    for key in ("rows", "models", "experimental"):
+    for key in ("rows", "models", "experimental", "printer_changes"):
         # (experimental: a plugin's is yes or no, a harness's the models)
         if key in man and not (key == "experimental"
                                and isinstance(man[key], bool)):
             man[key] = [str(x) for x in man[key]] \
                 if isinstance(man[key], (list, tuple)) else []
+    if "standalone_requires" in man:
+        man["standalone_requires"] = [
+            r for r in man["standalone_requires"]
+            if isinstance(r, (dict, str))] \
+            if isinstance(man["standalone_requires"], list) else []
     if "options" in man:
         man["options"] = [o for o in man["options"]
                           if isinstance(o, dict) and o.get("id")] \

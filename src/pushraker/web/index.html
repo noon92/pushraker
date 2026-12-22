@@ -6869,6 +6869,7 @@ window.Restore = {
         // printer's: a kept page doesn't hold them, and opening one
         // without them emptied them all, and the next save wiped them)
         const uniAll = SA ? uniPayload() : null;
+        const wasSavedUni = savedUni;
         // This printer's page as it is, to come back to
         storeDest();
         ctxs[from] = {
@@ -6903,6 +6904,21 @@ window.Restore = {
             }
             render(Object.assign({}, kept.server, page, { meta: kept.server.meta, destinations: live }));
             saved = kept.saved; savedTpl = kept.savedTpl; savedCustoms = kept.savedCustoms; savedState = kept.server;
+            // What Discard goes back to: this printer's page as it was
+            // loaded, but Pushraker's own notifications as they are saved
+            // now (saved from another printer's page since, Discard here
+            // brought the old ones back, and the next save wrote them
+            // over the new for every printer)
+            if (uniAll) {
+                let sys = null;
+                try { sys = JSON.parse(wasSavedUni); } catch (e) { sys = null; }
+                if (sys && sys.rows) {
+                    savedState = Object.assign({}, kept.server);
+                    savedState.rows = Object.assign({}, kept.server.rows, sys.rows);
+                    savedState.templates = Object.assign({}, kept.server.templates, sys.templates);
+                    savedState.system_channels = sys.channels;
+                }
+            }
             // (Add to all / Remove from all, pressed on a destination's tab
             // meanwhile, changed the kept page's copies: theirs too)
             (kept.page.custom || []).forEach((c, i) => { if (kept.customs[i] && c && c.to) kept.customs[i].to = c.to; });
@@ -7173,7 +7189,9 @@ window.Restore = {
         // Standalone: the menu's status lines at once, not at the next poll
         if (!after && window.__statLines) window.__statLines();
         if (after) {
-            el('pr-run-close').onclick = () => { closing = true; location.href = after; };
+            // (something failed and edits are still unsaved: the browser's
+            // own "leave this page?" asks first, as on any other way out)
+            el('pr-run-close').onclick = () => { if (ok || !dirtyPrinters().length) closing = true; location.href = after; };
         }
         markDirty();
         if (ok && destTouched && !after) afterClose.push(enableAsk);

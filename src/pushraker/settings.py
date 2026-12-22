@@ -708,6 +708,10 @@ def _defaults(name: str) -> Dict[str, Any]:
         "templates": {},
         # Notifications of the user's own: [pushraker custom <name>]
         "custom": [],
+        # ...and the ones in the file that couldn't be loaded, kept as
+        # typed (custom_kept); a reset of the custom notifications takes
+        # them too
+        "custom_kept": [],
     }
 
 
@@ -1459,7 +1463,7 @@ class Store:
         text = _secrets_text(secrets)
         try:
             with open(self.secrets_path, encoding="utf-8",
-                      errors="replace") as f:
+                      errors="surrogateescape") as f:
                 old_secrets = f.read()
         except FileNotFoundError:
             old_secrets = ""
@@ -1487,7 +1491,9 @@ class Store:
             return
         tmp = path + ".tmp"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        # (bytes that weren't UTF-8 when read go back as they were)
+        with os.fdopen(fd, "w", encoding="utf-8",
+                       errors="surrogateescape") as f:
             f.write(text)
             # (on the disk before it replaces the old file: a power cut
             # otherwise could leave an empty settings file)
@@ -1531,7 +1537,7 @@ def _read_ini_or_json_section(path: str, section: str) -> Dict[str, str]:
     # (a byte that isn't UTF-8, in a comment added by hand, say: read
     # around it; refusing the file emptied every secret)
     try:
-        with open(path, encoding="utf-8", errors="replace") as f:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
             text = f.read()
     except OSError:
         return {}
@@ -2265,6 +2271,8 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
         # into a field for a name
         for key in ("server", "gotify_server"):
             if isinstance(d.get(key), str) and "@" in d[key]:
+                # (through the last @ before the path: a password may
+                # hold @)
                 d[key] = re.sub(r"^(\s*[A-Za-z][A-Za-z0-9+.-]*://)[^/\s]*@",
                                 r"\1", d[key])
         for key in ("discord_mention", "discord_user", "telegram_chat",
@@ -3311,7 +3319,7 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "upcoming_pause_layers",
                "report_interval", "dryer_humidity", "update_times",
                "update_days", "update_notify", "update_ignore"), ()),
-    "custom": (("custom",), ()),
+    "custom": (("custom", "custom_kept"), ()),
     # The Buttons/links tab
     "buttons": (("buttons", "printer_url", "live_camera"), ()),
 }
@@ -3378,7 +3386,8 @@ def part_keys(s: Dict[str, Any], part: str) -> List[str]:
     if part == "buttons":
         return list(RESET_SECTIONS["buttons"][0])
     taken = set(RESET_SECTIONS["stock"][0]) | set(
-        RESET_SECTIONS["buttons"][0]) | {"custom", "destinations", "hooks"}
+        RESET_SECTIONS["buttons"][0]) | {"custom", "custom_kept",
+                                         "destinations", "hooks"}
     return [k for k in s if k not in taken]
 
 
