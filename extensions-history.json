@@ -2572,7 +2572,7 @@
    "version": "1.0.3"
   },
   {
-   "commit": "b1841ec9341e03245351aa8fdb962da63a746970",
+   "commit": "b90fd3d8501fb99534f95f08c6c8ec7fe527ba37",
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
@@ -2604,7 +2604,7 @@
    "version": "1.0.5"
   },
   {
-   "commit": "b1841ec9341e03245351aa8fdb962da63a746970",
+   "commit": "b90fd3d8501fb99534f95f08c6c8ec7fe527ba37",
    "connector": "moonraker",
    "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
    "files": {
@@ -2635,7 +2635,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "b1841ec9341e03245351aa8fdb962da63a746970",
+   "commit": "b90fd3d8501fb99534f95f08c6c8ec7fe527ba37",
    "connector": "moonraker",
    "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
    "files": {
@@ -2662,7 +2662,7 @@
    "version": "1.0.2"
   },
   {
-   "commit": "b1841ec9341e03245351aa8fdb962da63a746970",
+   "commit": "b90fd3d8501fb99534f95f08c6c8ec7fe527ba37",
    "connector": "moonraker",
    "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare). Tested on a Q2 running mainline Klipper with Happy Hare driving the Box; a Q2 on Qidi's own firmware is experimental.",
    "experimental": [
