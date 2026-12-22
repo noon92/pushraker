@@ -144,7 +144,12 @@ class _Request:
         elif data is not None:
             self.body = data if isinstance(data, bytes) else str(data).encode()
         t = timeout.total if timeout else None
-        self.timeout = float(t) if t else 3600.
+        # No total given, with a limit between two pieces (a download):
+        # Tornado has no such limit, so 5 minutes for the whole of it (on
+        # a printer the file is its own: seconds). It was an hour, and a
+        # transfer that stopped answering was waited on that long
+        idle = getattr(timeout, "sock_read", None) if timeout else None
+        self.timeout = float(t) if t else (300. if idle else 3600.)
         self._open = True
 
     async def __aenter__(self) -> ClientResponse:
