@@ -79,6 +79,20 @@ def _all_cores() -> bool:
         return os.name == "nt"
 
 
+def _low() -> dict:
+    """How FFmpeg is started: at the lowest CPU priority, whichever
+    thread starts it (a printer's own processor may be the one running
+    this: never in a print's way)."""
+    if os.name == "nt":
+        return {"creationflags": getattr(subprocess,
+                                         "IDLE_PRIORITY_CLASS", 0x40)}
+    try:
+        from pushraker import lowprio
+        return {"preexec_fn": lowprio.preexec}
+    except Exception:
+        return {"preexec_fn": lambda: os.nice(19)}
+
+
 def program() -> Optional[str]:
     """The FFmpeg program, or None when its download isn't there."""
     return PROGRAM if os.path.isfile(PROGRAM) and \
@@ -108,7 +122,7 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
                 [ff, "-hide_banner", "-loglevel", "error"] + threads
                 + ["-rtsp_transport", "tcp", "-i", url, "-frames:v", "1",
                    "-f", "image2", "-c:v", "mjpeg", "-"],
-                capture_output=True, timeout=left)
+                capture_output=True, timeout=left, **_low())
         finally:
             _ONE.release()
     except OSError as e:
@@ -132,8 +146,11 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
     raise RuntimeError(_why(done.stderr, secret))
 
 
-# The live view (the camera bridge): this many pictures a second
+# The live view (the camera bridge): this many pictures a second, where
+# the pictures are made here (video() passes the camera's own on)
 LIVE_FPS = 1
+# The most one piece of a camera's stream is let to be
+PIECE_MAX = 64 * 1024 * 1024
 
 
 def _why(stderr: bytes, secret: str) -> str:
@@ -145,27 +162,22 @@ def _why(stderr: bytes, secret: str) -> str:
     return (lines or ["no picture"])[-1][:200]
 
 
-def frames(url: str, stop: Any, timeout: float = TIMEOUT,
-           secret: str = "") -> Iterator[bytes]:
-    """An RTSP or RTSPS camera's pictures as they come, LIVE_FPS a
-    second, each a JPEG, until stop() is true (looked at as each picture
-    arrives). Blocking: in a thread. One FFmpeg for as long as it's
-    watched, beside the pictures notifications take (not their turn: a
-    live view doesn't hold them up). Raises with the reason when the
-    camera sends nothing for `timeout` seconds, or FFmpeg ends."""
+def _stream(args: List[str], stop: Any, timeout: float,
+            secret: str, alive: List[float]) -> Iterator[bytes]:
+    """What an FFmpeg started with `args` writes, as it comes, until
+    stop() is true. Blocking: in a thread. `alive`: one number the
+    caller sets to the time whenever something whole arrived; nothing
+    whole for `timeout` seconds ends FFmpeg. Raises with the reason
+    when the camera sends nothing, or FFmpeg ends by itself."""
     ff = program()
     if not ff:
         raise RuntimeError("the FFmpeg plugin's program is missing: "
                            "install the plugin again")
-    threads = [] if _all_cores() else ["-threads", "1"]
     try:
         proc = subprocess.Popen(
-            [ff, "-hide_banner", "-loglevel", "error"] + threads
-            + ["-rtsp_transport", "tcp", "-i", url, "-an",
-               "-r", str(LIVE_FPS), "-f", "image2pipe", "-c:v", "mjpeg",
-               "-q:v", "5", "-"],
+            [ff, "-hide_banner", "-loglevel", "error"] + args,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            stdin=subprocess.DEVNULL)
+            stdin=subprocess.DEVNULL, **_low())
     except OSError as e:
         if e.errno in (errno.ENOEXEC, errno.EACCES, errno.ENOENT):
             raise RuntimeError(WRONG_BUILD)
@@ -185,40 +197,24 @@ def frames(url: str, stop: Any, timeout: float = TIMEOUT,
     # nothing for `timeout` seconds, or nobody watching any more, ends
     # FFmpeg (and with it the read)
     late = [False]
-    last = [time.monotonic()]
+    alive[0] = time.monotonic()
 
     def watch() -> None:
         while proc.poll() is None:
             time.sleep(.5)
-            if time.monotonic() - last[0] > timeout:
+            if time.monotonic() - alive[0] > timeout:
                 late[0] = True
             elif not stop():
                 continue
             proc.kill()
             return
     threading.Thread(target=watch, daemon=True).start()
-    buf = b""
     try:
         while not stop():
             chunk = proc.stdout.read1(65536) if proc.stdout else b""
             if not chunk:
                 break
-            buf += chunk
-            while True:
-                # (a JPEG from FFmpeg: FF D8 … FF D9, and no FF D9 inside)
-                start = buf.find(b"\xff\xd8")
-                end = buf.find(b"\xff\xd9", start + 2) if start >= 0 else -1
-                if end < 0:
-                    if start > 0:
-                        buf = buf[start:]
-                    if len(buf) > 16 * 1024 * 1024:
-                        raise RuntimeError("not a camera picture")
-                    break
-                jpg, buf = buf[start:end + 2], buf[end + 2:]
-                last[0] = time.monotonic()
-                yield jpg
-                if stop():
-                    return
+            yield chunk
         else:
             return
         if stop() and not late[0]:
@@ -246,3 +242,126 @@ def frames(url: str, stop: Any, timeout: float = TIMEOUT,
                     f.close()
             except Exception:
                 pass
+
+
+def frames(url: str, stop: Any, timeout: float = TIMEOUT,
+           secret: str = "") -> Iterator[bytes]:
+    """An RTSP or RTSPS camera's pictures as they come, LIVE_FPS a
+    second, each a JPEG, until stop() is true (looked at as each picture
+    arrives). Blocking: in a thread. One FFmpeg for as long as it's
+    watched, beside the pictures notifications take (not their turn: a
+    live view doesn't hold them up). Every frame is decoded for it:
+    video() is the light way, where the browser can play it. Raises
+    with the reason when the camera sends nothing for `timeout`
+    seconds, or FFmpeg ends."""
+    threads = [] if _all_cores() else ["-threads", "1"]
+    alive = [0.]
+    buf = b""
+    for chunk in _stream(
+            threads + ["-rtsp_transport", "tcp", "-i", url, "-an",
+                       "-r", str(LIVE_FPS), "-f", "image2pipe",
+                       "-c:v", "mjpeg", "-q:v", "5", "-"],
+            stop, timeout, secret, alive):
+        buf += chunk
+        while True:
+            # (a JPEG from FFmpeg: FF D8 … FF D9, and no FF D9 inside)
+            start = buf.find(b"\xff\xd8")
+            end = buf.find(b"\xff\xd9", start + 2) if start >= 0 else -1
+            if end < 0:
+                if start > 0:
+                    buf = buf[start:]
+                if len(buf) > PIECE_MAX:
+                    raise RuntimeError("not a camera picture")
+                break
+            jpg, buf = buf[start:end + 2], buf[end + 2:]
+            alive[0] = time.monotonic()
+            yield jpg
+            if stop():
+                return
+
+
+def _codec(moov: bytes) -> str:
+    """The codec a browser is asked whether it can play, from an MP4's
+    header: "avc1.640028" (H.264), "hvc1.1.6.L120.B0" (H.265); "" for
+    anything else."""
+    i = moov.find(b"avcC")
+    if i >= 0 and len(moov) >= i + 8:
+        return "avc1.%02x%02x%02x" % tuple(moov[i + 5:i + 8])
+    i = moov.find(b"hvcC")
+    if i >= 0 and len(moov) >= i + 17:
+        c = moov[i + 4:i + 17]          # (from its version byte)
+        space = ("", "A", "B", "C")[c[1] >> 6]
+        compat = int.from_bytes(c[2:6], "big")
+        compat = int(format(compat, "032b")[::-1], 2)
+        limits = c[6:12].rstrip(b"\0")
+        return "hvc1.%s%d.%X.%s%d%s" % (
+            space, c[1] & 31, compat, "H" if c[1] & 32 else "L", c[12],
+            "".join(".%X" % b for b in limits))
+    return ""
+
+
+def video(url: str, stop: Any, timeout: float = TIMEOUT,
+          secret: str = "") -> Iterator[Any]:
+    """An RTSP or RTSPS camera's video as the camera sends it: nothing
+    decoded or encoded here (next to no processor time), only repacked
+    as fragmented MP4 for a browser to play. First ("start", mime,
+    header): the type to ask the browser about ('video/mp4;
+    codecs="avc1.640028"') and the bytes every viewer gets first; then
+    ("part", bytes): each a stretch of video that starts with a whole
+    picture (a viewer can start at any of them), until stop() is true.
+    Blocking: in a thread. Raises with the reason when the camera sends
+    nothing for `timeout` seconds, the video is of a kind MP4 can't
+    carry, or FFmpeg ends."""
+    tag: List[str] = []
+    while True:
+        again = False
+        alive = [0.]
+        buf, header, part, started = b"", b"", b"", False
+        for chunk in _stream(
+                ["-rtsp_transport", "tcp", "-i", url, "-an",
+                 "-c:v", "copy"] + tag
+                + ["-f", "mp4", "-movflags",
+                   "frag_keyframe+empty_moov+default_base_moof", "-"],
+                lambda: again or stop(), timeout, secret, alive):
+            buf += chunk
+            while len(buf) >= 8:
+                # An MP4 is boxes: 4 bytes of length, 4 of name
+                size = int.from_bytes(buf[:4], "big")
+                name = buf[4:8]
+                if size == 1 and len(buf) >= 16:
+                    size = int.from_bytes(buf[8:16], "big")
+                elif size == 1:
+                    break
+                if size < 8 or size > PIECE_MAX:
+                    raise RuntimeError("not a video a browser can play")
+                if len(buf) < size:
+                    break
+                box, buf = buf[:size], buf[size:]
+                if not started:
+                    header += box
+                    if name != b"moov":
+                        continue
+                    codec = _codec(box)
+                    if not codec:
+                        raise RuntimeError("the camera's video isn't "
+                                           "H.264 or H.265")
+                    if b"hev1" in box and not tag:
+                        # H.265 named the way Safari won't play: once
+                        # more, named the way every browser takes
+                        tag, again = ["-tag:v", "hvc1"], True
+                        break
+                    started = True
+                    alive[0] = time.monotonic()
+                    yield ("start", f'video/mp4; codecs="{codec}"', header)
+                    continue
+                part += box
+                if name == b"mdat":
+                    alive[0] = time.monotonic()
+                    yield ("part", part)
+                    part = b""
+                    if stop():
+                        return
+            if again:
+                break
+        if not again:
+            return

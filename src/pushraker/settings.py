@@ -3061,7 +3061,13 @@ def live_link(s: Dict[str, Any], env: Optional[Env]) -> str:
         return str(getattr(env, "bridge_url", "") or "")
     if lc:
         return lc
-    return camera_live_url(s, env) if env is not None else ""
+    live = camera_live_url(s, env) if env is not None else ""
+    if live.lower().startswith(("rtsp://", "rtsps://")):
+        # A camera that only sends RTSP: no browser opens that (and the
+        # address may hold the camera's password). pushraker's own live
+        # view of it where there is one (standalone), else no link
+        return str(getattr(env, "bridge_url", "") or "")
+    return live
 
 
 # Automatic, by the button's place: the first the Web UI, the second the

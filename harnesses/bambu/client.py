@@ -56,6 +56,8 @@ RECONNECT_MAX = 30.
 # A picture from the live view stands in for a new one while it's this
 # recent (seconds)
 LIVE_FRESH = 5.
+# The stretches of video kept for a viewer who's a moment behind
+VIDEO_KEPT = 4
 FILE_MAX = 300 * 1024 * 1024
 
 # Every live client, by printer address: the harness's snapshot() finds
@@ -158,6 +160,16 @@ class BambuClient:
         self._frame_at = 0.
         # Why the live view last stopped ("": it didn't, or was closed)
         self.live_error = ""
+        # The live view as video (an RTSP camera's own, passed on): one
+        # FFmpeg however many watch; the type and header every viewer
+        # starts with, and the last few stretches of video, numbered
+        self._vviewers = 0
+        self._video_task: Optional[asyncio.Task] = None
+        self._vstart: Optional[tuple] = None
+        self._vparts: List[tuple] = []
+        self._vn = 0
+        self._vcond = asyncio.Condition()
+        self.video_error = ""
         self._frame_cond = asyncio.Condition()
         # The last stage seen (stg_cur), for the end-of-print marker
         self._stage = -1
@@ -368,6 +380,80 @@ class BambuClient:
                 yield self._frame
         finally:
             self._viewers -= 1
+
+    async def live_video(self) -> Any:
+        """The camera's own video for pushraker's live view, where the
+        camera is RTSP (the X1, H2, X2D and P2S): first (mime, header),
+        then stretches of fragmented MP4, each starting with a whole
+        picture. One connection to the printer however many watch, open
+        only while someone does; nothing decoded here. Ends at once, with
+        video_error saying why, where there's no video to pass on (the
+        A1 and P1 cameras send pictures: live())."""
+        if bp.rtsp_state(self.raw) != "on":
+            self.video_error = bp.LIVEVIEW_OFF \
+                if bp.rtsp_state(self.raw) == "off" else "no video"
+            return
+        self._vviewers += 1
+        try:
+            if self._video_task is None or self._video_task.done():
+                self._vstart, self._vparts = None, []
+                self._video_task = asyncio.ensure_future(self._video_run())
+            task = self._video_task
+            async with self._vcond:
+                await self._vcond.wait_for(
+                    lambda: self._vstart is not None or task.done())
+            if self._vstart is None:
+                return              # (no video: video_error says why)
+            yield self._vstart
+            # From the newest stretch there is (a whole picture first),
+            # then each as it comes
+            seen = self._vparts[-1][0] - 1 if self._vparts else self._vn
+            while not self._closing:
+                async with self._vcond:
+                    await self._vcond.wait_for(
+                        lambda: self._vn > seen or task.done())
+                new = [x for x in self._vparts if x[0] > seen]
+                if not new:
+                    break           # the camera stopped
+                for n, part in new:
+                    seen = n
+                    yield part
+        finally:
+            self._vviewers -= 1
+
+    async def _video_run(self) -> None:
+        loop = asyncio.get_event_loop()
+        q: "asyncio.Queue[Any]" = asyncio.Queue()
+
+        def stop() -> bool:
+            return self._vviewers <= 0 or self._closing
+
+        def pump() -> None:
+            self.video_error = ""
+            try:
+                for item in bp.rtsp_video(self.host, self.code, stop):
+                    loop.call_soon_threadsafe(q.put_nowait, item)
+            except Exception as e:
+                self.video_error = str(e)
+                log.info("[pushraker] %s camera video: %s", self.host, e)
+            loop.call_soon_threadsafe(q.put_nowait, None)
+        fut = loop.run_in_executor(None, pump)
+        while True:
+            item = await q.get()
+            if item is None:
+                break
+            async with self._vcond:
+                if item[0] == "start":
+                    self._vstart = (item[1], item[2])
+                else:
+                    self._vn += 1
+                    self._vparts.append((self._vn, item[1]))
+                    del self._vparts[:-VIDEO_KEPT]
+                self._vcond.notify_all()
+        await fut
+        async with self._vcond:
+            self._vstart = None
+            self._vcond.notify_all()
 
     async def _live_run(self) -> None:
         loop = asyncio.get_event_loop()

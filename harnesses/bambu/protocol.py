@@ -356,6 +356,25 @@ def rtsp_frames(host: str, code: str, stop: Any,
     yield from mod.frames(url, stop, timeout, secret=code)
 
 
+def rtsp_video(host: str, code: str, stop: Any,
+               timeout: float = 20.) -> Any:
+    """The X1/H2/P2 camera's video as the camera sends it (RTSPS on 322,
+    repacked by the FFmpeg plugin for a browser, nothing decoded here):
+    ("start", mime, header), then ("part", bytes), until stop() is true.
+    Blocking: in a thread. Raises with the reason when there's none (the
+    plugin not installed, or one from before it had video)."""
+    from pushraker import extensions
+    reg = extensions.REGISTRY
+    mod = reg.module("ffmpeg") if reg.installed("ffmpeg") else None
+    if mod is None or not mod.program():
+        raise RuntimeError(NO_FFMPEG)
+    if not hasattr(mod, "video"):
+        raise RuntimeError("video needs a newer FFmpeg plugin: update it "
+                           "(Pushraker › Plugins and harnesses)")
+    url = f"rtsps://{USER}:{code}@{host}:{RTSP_PORT}/streaming/live/1"
+    yield from mod.video(url, stop, timeout, secret=code)
+
+
 def frames(host: str, code: str, stop: Any, timeout: float = 15.) -> Any:
     """The camera's pictures as they come (port 6000: a JPEG at a time,
     about one a second on an A1 mini), until stop() is true. Blocking: in

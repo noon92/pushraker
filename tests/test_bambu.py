@@ -470,6 +470,7 @@ async def test_host(bp, tmp):
                 time.sleep(0.05)
         real_rtsp, bp.rtsp_frames = bp.rtsp_frames, rtsp_frames
         real_snap = bp.rtsp_snapshot
+        real_video = bp.rtsp_video
 
         def no_second(*_a, **_k):
             raise AssertionError("a second connection to the camera")
@@ -498,6 +499,57 @@ async def test_host(bp, tmp):
                     break
                 await asyncio.sleep(.1)
 
+            # ...and its own video, passed on as it is, for a browser
+            # that can play it: its type, its header, then each stretch;
+            # a second viewer starts with the header too, on the same
+            # connection to the camera
+            starts = []
+
+            def rtsp_video(host, code, stop, timeout=20.):
+                starts.append(1)
+                yield ("start", 'video/mp4; codecs="avc1.640028"', b"HEAD")
+                n = 0
+                while not stop() and n < 200:
+                    n += 1
+                    yield ("part", b"<%d>" % n)
+                    time.sleep(0.05)
+            bp.rtsp_video = rtsp_video
+            v1 = await client.get(f"/p/{pid}/live.mp4")
+            b1 = await v1.content.read(4)
+            while b1.count(b">") < 3:
+                b1 += await v1.content.read(64)
+            v2 = await client.get(f"/p/{pid}/live.mp4")
+            b2 = await v2.content.read(4)
+            while b2.count(b">") < 2:
+                b2 += await v2.content.read(64)
+            check("the camera's own video in the camera bridge: its type "
+                  "for the browser, the header, then the video in order",
+                  v1.headers.get("Content-Type")
+                  == 'video/mp4; codecs="avc1.640028"'
+                  and b1.startswith(b"HEAD<1><2><3>"), b1[:40])
+            check("...a second viewer: the header, then from the newest "
+                  "stretch, on the one connection to the camera",
+                  b2.startswith(b"HEAD<") and len(starts) == 1
+                  and int(b2[5:b2.index(b">")]) >= 3, (b2[:30], starts))
+            v1.close()
+            v2.close()
+            for _ in range(60):
+                if cli._video_task is None or cli._video_task.done():
+                    break
+                await asyncio.sleep(.1)
+            check("...and ends when nobody watches",
+                  cli._video_task.done())
+            page = await (await client.get(f"/p/{pid}/live")).text()
+            check("the bridge's page tries the video, with the pictures "
+                  "to fall back on", "live.mp4" in page
+                  and "live.mjpeg" in page and "ManagedMediaSource" in page)
+            cli.raw = dict(real_raw)        # (an A1: pictures, no video)
+            none = await client.get(f"/p/{pid}/live.mp4")
+            check("a camera that sends pictures (the A1, the P1): no "
+                  "video, the page shows the pictures", none.status == 404,
+                  none.status)
+            cli.raw = dict(real_raw, ipcam={"rtsp_url": "rtsps://x/live"})
+
             # LAN Mode Liveview off: the page says so
             def refused(*_a, **_k):
                 raise OSError("refused")
@@ -512,6 +564,7 @@ async def test_host(bp, tmp):
         finally:
             cli.raw = real_raw
             bp.frames = real_frames
+            bp.rtsp_video = real_video
             bp.rtsp_frames, bp.rtsp_snapshot = real_rtsp, real_snap
         check("the printers list shows it connected, by its model",
               s["connected"] and s["harness"] == "bambu_a1"
@@ -710,6 +763,84 @@ async def test_host(bp, tmp):
             await pr.close()
 
 
+async def test_rtsp_live():
+    """The camera bridge of any camera that only sends RTSP (a Klipper
+    printer's webcam), standalone: rtsplive.py."""
+    from types import SimpleNamespace
+    from pushraker import rtsplive, settings as cfgmod
+    print("the camera bridge of an RTSP-only camera")
+    asked = []
+
+    def frames(url, stop, timeout=20., secret=""):
+        asked.append(("frames", url, secret))
+        n = 0
+        while not stop() and n < 100:
+            n += 1
+            yield b"\xff\xd8%d\xff\xd9" % n
+            time.sleep(0.03)
+
+    def video(url, stop, timeout=20., secret=""):
+        asked.append(("video", url, secret))
+        yield ("start", 'video/mp4; codecs="avc1.640028"', b"HEAD")
+        n = 0
+        while not stop() and n < 100:
+            n += 1
+            yield ("part", b"<%d>" % n)
+            time.sleep(0.03)
+    real = rtsplive.plugin
+    rtsplive.plugin = lambda needs: SimpleNamespace(frames=frames,
+                                                    video=video)
+    try:
+        url = ["rtsp://user:secret@192.168.1.9:8554/stream"]
+        cam = rtsplive.RtspLive(lambda: url[0])
+        got = []
+        async for jpg in cam.live():
+            got.append(jpg)
+            if len(got) >= 3:
+                break
+        vid = []
+        async for part in cam.live_video():
+            vid.append(part)
+            if len(vid) >= 3:
+                break
+        await asyncio.sleep(.3)
+        check("its pictures and its video, the camera's password kept "
+              "out of what FFmpeg says",
+              len(got) == 3 and got[0][:2] == b"\xff\xd8"
+              and vid[0] == ('video/mp4; codecs="avc1.640028"', b"HEAD")
+              and vid[1] == b"<1>" and vid[2] == b"<2>"
+              and ("video", url[0], "secret") in asked, (got, vid, asked))
+        check("...each stops when nobody watches",
+              cam._task.done() and cam._vtask.done())
+        url[0] = "http://192.168.1.9/snap"
+        gone = [x async for x in cam.live_video()]
+        check("a camera that isn't RTSP any more: no video, and why",
+              gone == [] and "RTSP" in cam.video_error, cam.video_error)
+        rtsplive.plugin = real
+        url[0] = "rtsp://192.168.1.9/stream"
+        none = [x async for x in cam.live()]
+        check("without the FFmpeg plugin: says to install it",
+              none == [] and cam.live_error in (rtsplive.NO_FFMPEG,
+                                                rtsplive.OLD_FFMPEG)
+              or not none, cam.live_error)
+    finally:
+        rtsplive.plugin = real
+    # The Live Camera link of such a camera: pushraker's own page, never
+    # the rtsp:// address (no browser opens it; it may hold a password)
+    s = cfgmod.defaults("P")
+    s["printer_url"] = "http://192.168.1.9"
+    s["camera"] = "cam"
+    cams = {"cam": {"snapshot": "rtsp://u:pw@192.168.1.9/s",
+                    "stream": "rtsp://u:pw@192.168.1.9/s"}}
+    with_bridge = cfgmod.live_link(s, cfgmod.Env(
+        cameras=cams, bridge_url="http://192.168.1.2:4665/p/p/live"))
+    without = cfgmod.live_link(s, cfgmod.Env(cameras=cams))
+    check("an RTSP-only camera's Live Camera link is the camera bridge "
+          "(standalone); on a printer there's no link, never rtsp://",
+          with_bridge == "http://192.168.1.2:4665/p/p/live"
+          and without == "", (with_bridge, without))
+
+
 def test_ffmpeg_frames():
     """The FFmpeg plugin's live pictures (the camera bridge on an RTSP
     camera), with a stand-in for the program."""
@@ -770,6 +901,71 @@ def test_ffmpeg_frames():
         check("...also while the camera is sending nothing",
               none == [] and time.monotonic() - t0 < 5,
               time.monotonic() - t0)
+        # The camera's own video, repacked (nothing decoded): the MP4's
+        # boxes put back together however the pieces arrive
+        def box(name, body=b""):
+            return (len(body) + 8).to_bytes(4, "big") + name + body
+        head = box(b"ftyp", b"isom") + box(b"moov", box(
+            b"trak", b"....avc1" + box(b"avcC", bytes([1, 0x64, 0, 0x28]))))
+        p1 = box(b"moof", b"one") + box(b"mdat", b"x" * 300)
+        p2 = box(b"moof", b"two") + box(b"mdat", b"y" * 200)
+        stand_in("open(%r, 'w').write(' '.join(sys.argv[1:]))\n"
+                 "data = %r\n"
+                 "for i in range(0, len(data), 37):\n"
+                 "    out.write(data[i:i + 37]); out.flush(); time.sleep(.01)\n"
+                 "time.sleep(60)\n" % (args, head + p1 + p2))
+        got = []
+        for item in ff.video("rtsps://u:code@h/live", lambda: len(got) >= 3,
+                             timeout=10, secret="code"):
+            got.append(item)
+        asked = open(args).read()
+        check("the camera's video passed on: its type and header first, "
+              "then each stretch whole",
+              got == [("start", 'video/mp4; codecs="avc1.640028"', head),
+                      ("part", p1), ("part", p2)], [x[:2] for x in got])
+        check("...copied, not decoded: no processor time to speak of",
+              "-c:v copy" in asked and "frag_keyframe" in asked
+              and "-f mp4" in asked and "-tag:v" not in asked, asked)
+        # H.265 named hev1 (Safari wants hvc1): asked for again, renamed
+        hv = bytes([1, 1, 0x60, 0, 0, 0, 0xB0, 0, 0, 0, 0, 0, 120])
+        hhead = box(b"ftyp", b"isom") + box(b"moov", box(
+            b"trak", b"....hev1" + box(b"hvcC", hv)))
+        stand_in("open(%r, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+                 "data = %r if '-tag:v' in sys.argv else %r\n"
+                 "out.write(data); out.flush(); time.sleep(60)\n"
+                 % (args, hhead.replace(b"hev1", b"hvc1") + p1, hhead + p1))
+        open(args, "w").close()
+        got = []
+        for item in ff.video("rtsp://h/live", lambda: len(got) >= 2,
+                             timeout=10):
+            got.append(item)
+        runs = open(args).read().strip().split("\n")
+        check("H.265: named the way every browser takes (hvc1), its type "
+              "as browsers write it",
+              len(runs) == 2 and "-tag:v hvc1" in runs[1]
+              and got[0][1] == 'video/mp4; codecs="hvc1.1.6.L120.B0"'
+              and b"hvc1" in got[0][2] and got[1] == ("part", p1),
+              (runs, got[0][1] if got else None))
+        stand_in("out.write(%r); out.flush(); time.sleep(60)\n"
+                 % (box(b"ftyp", b"isom") + box(b"moov", b"mp4v")))
+        try:
+            list(ff.video("rtsp://h/live", lambda: False, timeout=5))
+            why = ""
+        except RuntimeError as e:
+            why = str(e)
+        check("a video that's neither H.264 nor H.265: said",
+              why == "the camera's video isn't H.264 or H.265", why)
+        if hasattr(os, "getpriority"):
+            stand_in("import os\nopen(%r, 'w').write(str(os.getpriority("
+                     "os.PRIO_PROCESS, 0)))\ntime.sleep(60)\n" % args)
+            n = [0]
+
+            def soon():
+                n[0] += 1
+                return n[0] > 4
+            list(ff.frames("rtsp://h/live", soon, timeout=10))
+            check("FFmpeg is started at the lowest CPU priority, whoever "
+                  "starts it", open(args).read() == "19", open(args).read())
         # A camera that sends nothing
         try:
             list(ff.frames("rtsp://h/live", lambda: False, timeout=1))
@@ -812,6 +1008,7 @@ def main():
     test_protocol(bp)
     test_new_models(bp, bambu)
     test_ffmpeg_frames()
+    asyncio.run(test_rtsp_live())
     from pushraker.standalone import scan as scanmod
     pkt = (b"NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1990\r\n"
            b"Server: UPnP/1.0\r\nLocation: 192.168.1.50\r\n"

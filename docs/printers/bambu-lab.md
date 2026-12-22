@@ -95,7 +95,9 @@ the Mainsail sidebar link, and HelixScreen. **Power loss recovery** and
 Bambu Lab printers have no web page that shows their camera, so a
 **Live Camera** button would have nothing to open. The camera bridge
 fills the gap: Pushraker shows the printer's camera on a page of its
-own, at about one picture a second.
+own. On the A1 and P1, the page shows about one picture a second. On the
+X1, H2, X2D and P2S, the page plays the camera's own video, and falls
+back to about one picture a second in a browser that can't play it.
 
 - The camera bridge is on when you add the printer: the second button
   of its notifications is **Live Camera (bridge)**. To turn the camera
