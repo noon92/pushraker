@@ -75,6 +75,9 @@ NTFY_TOPIC = re.compile(r"(?i)(\bhttps?://ntfy\.sh/)(?!docs(?![\w-])|static/|"
 # A Pushover user key in a URL: "user" says nothing, the value does
 URL_USER = re.compile(r"(?i)([?&]user=)[A-Za-z0-9]{20,}")
 # With or without the host (a request line in a log has only the path)
+# "Sent ntfy notification to 'https://my.server/the-topic'." (Apprise)
+NTFY_SENT = re.compile(r"(?i)(ntfy notification to '?[a-z]+://[^/'\s]+/)"
+                       r"[^'\s]+")
 DISCORD_HOOK = re.compile(r"(?i)((?:discord(?:app)?\.com)?/api/"
                           r"(?:v\d+/)?webhooks/)"
                           r"[^\s\"'<>]+")
@@ -94,7 +97,7 @@ SERIAL_PATH = re.compile(r"(/dev/serial/by-(?:id|path)/[^\s\"']*?_)"
 # aren't
 _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
                  r"accesstoken|refreshtoken|authtoken|apitoken|"
-                 r"clientsecret|"
+                 r"clientsecret|authorization|"
                  r"secrets|apikey|api_key|key|access_code|accesscode|auth|"
                  r"credential|credentials|cookie|session|private|webhook|"
                  r"psk|topic|serial_number|serialnumber|email|e_mail|phone|"
@@ -285,6 +288,10 @@ def _host(m: "re.Match[str]", keep: Iterable[str] = ()) -> str:
 # (several times faster on large logs)
 _PART = 64 * 1024
 _SECRET_WORD = re.compile(r"(?<![a-z0-9])" + _SECRET_WORDS + r"(?![a-z0-9])")
+# A secret word starting a camelCase name's later part ("userToken")
+_CAMEL_SECRET = re.compile(
+    r"[a-z0-9](?:Pass|Password|Token|Secret|Key|Auth|Cookie|Session|"
+    r"Credential|Topic|Email|Phone|Login|Webhook)(?![a-z])")
 # Four hex pairs in a row (a MAC has six): not a time ("12:34:56")
 _HEXPAIR = re.compile(r"[0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}[:-]"
                       r"[0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}")
@@ -315,29 +322,15 @@ def _parts(text: str) -> List[str]:
     return out
 
 
-# A stretch that is numbers and their punctuation only (a CSV of
-# readings): nothing but the patterns made of digits can match it
-_NUMBERS = re.compile(r"[\d.,;:|%+\-eE \t\r\n]*")
-
-
-def _scrub_numbers(text: str) -> str:
-    if "." in text:
-        text = IPV4.sub(lambda m: m.group(0) if m.group(0) in (
-            "127.0.0.1", "0.0.0.0", _OWN_VERSION) else "<ip>", text)
-    text = CARD.sub(lambda m: "<card>" if looks_like_card(m.group(1))
-                    else m.group(0), text)
-    return PHONE.sub(lambda m: "<phone>" if looks_like_phone(m.group(1))
-                     else m.group(0), text)
-
-
 def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
-    if _NUMBERS.fullmatch(text):
-        return _scrub_numbers(text)
     low = text.lower()
     url = "://" in text
     if "/webhooks/" in low:
         text = DISCORD_HOOK.sub(r"\1" + REMOVED, text)
     if url:
+        if "ntfy notification to" in low:
+            # Apprise's own line, with the topic after one's own server
+            text = NTFY_SENT.sub(r"\1" + REMOVED, text)
         text = NOTIFY_URL.sub(lambda m: m.group(1) + "://" + REMOVED, text)
         if "ntfy.sh/" in low:
             text = NTFY_TOPIC.sub(r"\1" + REMOVED, text)
@@ -356,7 +349,8 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
             "+" in m.group(0) or "/" in m.group(0)) and any(
             c.isdigit() for c in m.group(0)) else m.group(0), text)
     text = TELEGRAM_TOKEN.sub(REMOVED, text)
-    if _SECRET_WORD.search(low):
+    # (also inside a camelCase name: "userToken", "wifiPassword")
+    if _SECRET_WORD.search(low) or _CAMEL_SECRET.search(text):
         if '"' in text:
             text = _JSON_PAIR.sub(lambda m: m.group(1) + '"' + REMOVED + '"'
                                   if _secret_name(m.group(2))
@@ -430,6 +424,11 @@ def _scrub_value(v: Any, keep: Iterable[str]) -> Any:
             k = str(k)
             if not _PLAIN.fullmatch(k):
                 k = _scrub_short(k, keep)
+                # (two names scrubbed to the same text: both kept)
+                n = 1
+                while k in out:
+                    n += 1
+                    k = f"{k.split(' #')[0]} #{n}"
             if isinstance(x, (str, int, float)) and not isinstance(x, bool) \
                     and _NAME.fullmatch(k) and _secret_name(k):
                 out[k] = REMOVED

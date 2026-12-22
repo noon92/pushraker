@@ -492,9 +492,17 @@ class Host:
             except OSError:
                 pass
         # The last one that worked, to fall back on (_load)
+        # (as private as the file itself: it holds the same keys)
         try:
             if os.path.getsize(self.path) > 2:
-                shutil.copyfile(self.path, self.path + ".bak")
+                bak = self.path + ".bak"
+                with open(self.path, "rb") as src:
+                    data = src.read()
+                bfd = os.open(bak, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                              0o600)
+                with os.fdopen(bfd, "wb") as dst:
+                    dst.write(data)
+                os.chmod(bak, 0o600)
         except OSError:
             pass
         os.replace(tmp, self.path)
@@ -1443,9 +1451,13 @@ class Host:
 
     async def h_job_cancel(self, request: web.Request) -> web.Response:
         """A job stopped from the page (Download diagnostics › Cancel)."""
-        t = self.__dict__.get("_job_tasks", {}).get(
-            request.match_info["jid"])
-        if t is not None and not t.done():
+        jid = request.match_info["jid"]
+        t = self.__dict__.get("_job_tasks", {}).get(jid)
+        # (once: a second Cancel cut the wait for the file being written
+        # short, and the job read as failed)
+        stopping = self.__dict__.setdefault("_jobs_stopping", set())
+        if t is not None and not t.done() and jid not in stopping:
+            stopping.add(jid)
             t.cancel()
             # ...and the printer's own gathering under it, at its next step
             for p in list(self.printers.values()):
@@ -1663,6 +1675,12 @@ class Host:
         # again (each printer's Pushraker refuses a second meanwhile, so it
         # came out as \"failed: Diagnostics are already being gathered\")
         running, was = self.__dict__.get("_diag_job") or ("", "")
+        if running and running in self.__dict__.get("_jobs_stopping", ()):
+            # Cancelled, still stopping (a piece of the log, a printer's
+            # file being stored): waited for, then a new one starts
+            t = self.__dict__.get("_job_tasks", {}).get(running)
+            if t is not None and not t.done():
+                await asyncio.wait([t], timeout=120)
         if running and running in self.jobs \
                 and not self.jobs[running]["done"]:
             if was == only:
@@ -1790,7 +1808,9 @@ class Host:
         # follows it and can cancel it)
         running, _ = self.__dict__.get("_diag_job") or ("", "")
         if not (running and running in self.jobs
-                and not self.jobs[running]["done"]):
+                and not self.jobs[running]["done"]) or \
+                running in self.__dict__.get("_jobs_stopping", ()):
+            # (none, or one being cancelled: nothing to follow)
             running = ""
         return web.json_response({"file": self.diag_info(), "job": running})
 
@@ -3083,11 +3103,20 @@ class Host:
                if getattr(p, "component", None) is not None):
             return web.json_response({"error": {
                 "message": "Not while printing"}}, status=409)
+        # One update at a time (two tabs, a double click: two installs
+        # ran side by side, and the first to end restarted Pushraker
+        # under the other)
+        if self.__dict__.get("_updating"):
+            return web.json_response({"error": {
+                "message": "An update is already running"}}, status=409)
+        self._updating = True
         try:
             await selfupdate.pip_install(new)
         except Exception as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=502)
+        finally:
+            self._updating = False
         asyncio.get_event_loop().call_later(1., selfupdate.restart_self)
         return web.json_response({"version": new, "restarting": True})
 

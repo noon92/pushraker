@@ -314,7 +314,7 @@ def _finalize(value: Any) -> Any:
     if isinstance(value, (str, jinja2.Undefined, View)):
         return value
     # (a list of lists is written out whole: refused before, not after)
-    return tp.fmt_value(_sized(value), "")
+    return tp.fmt_value(_sized_deep(value), "")
 
 
 def _limit(text: str) -> jinja2.exceptions.SecurityError:
@@ -349,11 +349,23 @@ def _deep(value: Any, left: int) -> int:
     return left
 
 
-def _sized(value: Any) -> Any:
-    """A string, list or dict no bigger than MAX_SIZE, what's inside it
-    counted."""
-    if isinstance(value, (str, list, tuple, dict, set)) and \
+def _sized_deep(value: Any) -> Any:
+    """A list or dict no bigger than MAX_SIZE with what's inside it
+    counted: for what a template builds (list * n) and what it writes
+    out (printed, joined, made a text). Not for every value it touches:
+    the printer's own values (printer.configfile.settings, read with
+    .get()) are as big as they are."""
+    if isinstance(value, (list, tuple, dict, set, frozenset)) and \
             _deep(value, MAX_SIZE) < 0:
+        raise _limit(f"a text or list is limited to {MAX_SIZE} "
+                     "characters or items")
+    return value
+
+
+def _sized(value: Any) -> Any:
+    """A string, list or dict no longer than MAX_SIZE."""
+    if isinstance(value, (str, list, tuple, dict, set)) and \
+            len(value) > MAX_SIZE:
         raise _limit(f"a text or list is limited to {MAX_SIZE} "
                      "characters or items")
     if isinstance(value, int) and not isinstance(value, bool) and \
@@ -372,6 +384,11 @@ def _arg(value: Any) -> None:
 # What makes its result as big as a number it's given
 SIZE_METHODS = ("ljust", "rjust", "center", "zfill", "expandtabs")
 SIZE_FILTERS = ("center", "indent", "tojson", "slice", "batch")
+# What makes a text of everything inside the list or dict it's given
+TEXT_FILTERS = ("join", "string", "tojson", "pprint", "format", "replace",
+                "urlencode", "indent", "wordwrap", "center", "trim",
+                "upper", "lower", "title", "capitalize", "e", "escape",
+                "striptags", "truncate")
 
 
 def _replace_ok(text: Any, old: Any, new: Any) -> None:
@@ -417,16 +434,18 @@ def _call_ok(obj: Any, args: List[Any], kwargs: List[Any]) -> None:
 # A width or precision in "%9999d" or "{:9999}"
 # ("{" up to its first ":" only: read to any later ":", a text of "{"
 # and thousands of colons took seconds, in one search nothing can stop)
-RX_WIDTH = re.compile(r"(?:%(?:\([^)]*\))?[-+ #0]*|\{[^{}:]*:[^{}]*?)(\d+)"
-                      r"(?:\.(\d+))?|%(?:\([^)]*\))?[-+ #0]*\.(\d+)")
+RX_WIDTH = re.compile(r"(?:%(?:\([^()%]{0,64}\))?[-+ #0]*|\{[^{}:]*:[^{}]*?)(\d+)"
+                      r"(?:\.(\d+))?|%(?:\([^()%]{0,64}\))?[-+ #0]*\.(\d+)")
 # "%*d": the width comes from a value, as large as the template likes
-RX_STAR = re.compile(r"%(?:\([^)]*\))?[-+ #0]*(?:\*|\d*\.\*)")
+RX_STAR = re.compile(r"%(?:\([^()%]{0,64}\))?[-+ #0]*(?:\*|\d*\.\*)")
 
 
-def _format_ok(text: Any) -> None:
+def _format_ok(text: Any, braces: bool = False) -> None:
+    """braces: a text for .format() ("{:>{}}" takes its width from a
+    value there; in a % format, braces are only text: a JSON body)."""
     if not isinstance(text, str):
         return
-    if RX_STAR.search(text) or RX_NESTED.search(text):
+    if RX_STAR.search(text) or (braces and RX_NESTED.search(text)):
         raise _limit("a width in a format is given as a number, not * "
                      "or {}")
     for m in RX_WIDTH.finditer(text):
@@ -485,7 +504,9 @@ class _Sandbox(SandboxedEnvironment):
         """a ~ b: within MAX_SIZE like everything else a template makes
         (a text joined to itself a few times over was 100 MB)."""
         _tick()
-        out = [str(p) for p in parts]
+        # (a list of lists is counted before it's made a text, not after)
+        out = [p if isinstance(p, str) else str(_sized_deep(raw(p)))
+               for p in parts]
         if sum(len(p) for p in out) > MAX_SIZE:
             raise _limit(f"a text or list is limited to {MAX_SIZE} "
                          "characters or items")
@@ -523,10 +544,12 @@ class _Sandbox(SandboxedEnvironment):
                     a.bit_length() + b.bit_length() > MAX_BITS:
                 raise _limit("a number is limited to about 1200 digits")
             # (a list of lists times a number: what's inside counts)
-            return _sized(super().call_binop(context, operator, left,
-                                             right))
+            return _sized_deep(_sized(super().call_binop(
+                context, operator, left, right)))
         if operator == "%" and isinstance(a, str):
             _format_ok(a)
+            # (a list of lists written into the text: counted first)
+            _sized_deep(b)
             return _sized(super().call_binop(context, operator, left,
                                              right))
         return super().call_binop(context, operator, left, right)
@@ -536,16 +559,30 @@ class _Sandbox(SandboxedEnvironment):
         _tick()
         _call_ok(__obj, [raw(v) for v in args],
                  [raw(v) for v in kwargs.values()])
-        out = super().call(__context, __obj, *args, **kwargs)
         owner = getattr(__obj, "__self__", None)
+        big = False
+        if isinstance(owner, (str, list, dict, set)):
+            # A list or dict handed to a text's method (", ".join(x)) is
+            # written out whole: counted first. One put into a list or
+            # dict (append, update) makes that one as big as both
+            for v in list(args) + list(kwargs.values()):
+                v = raw(v)
+                if isinstance(v, (list, tuple, dict, set, frozenset)):
+                    if isinstance(owner, str):
+                        _sized_deep(v)
+                    elif _deep(v, MAX_SIZE // 100) < 0:
+                        big = True
+        out = super().call(__context, __obj, *args, **kwargs)
         if isinstance(owner, (list, dict, set)):
             _sized(owner)       # what a loop adds to it
+            if big:
+                _sized_deep(owner)
         return _sized(out)
 
     def wrap_str_format(self, value: Any) -> Any:
         """"{:9999}".format(): its widths checked when it's read."""
         if getattr(value, "__name__", "") in ("format", "format_map"):
-            _format_ok(getattr(value, "__self__", None))
+            _format_ok(getattr(value, "__self__", None), braces=True)
         return super().wrap_str_format(value)
 
 
@@ -578,6 +615,11 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
             for v in rest + [raw(v) for v in kwargs.values()]:
                 _arg(v)
         value = raw(args[skip - 1]) if len(args) >= skip else None
+        if name in TEXT_FILTERS:
+            # (what the filter writes out, counted before it's written)
+            _sized_deep(value)
+            for v in rest:
+                _sized_deep(v)
         if name == "format":
             _format_ok(value)
         elif name == "replace" and len(rest) >= 2:

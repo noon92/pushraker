@@ -134,9 +134,28 @@ def run_scrub_tests():
     check("...a recording line cut short: scrubbed as plain text",
           not any(p in done for p in ("192.168.7.3", "naomi@", "tk_AbCdEf",
                                       "u1-martha", "user:pw")), done[-300:])
+    gone("the topic in Apprise's own line, on one's own ntfy server",
+         "apprise: Sent ntfy notification to "
+         "'https://ntfy.myhome.example/u1-martha'.", "u1-martha")
     gone("a Discord webhook with its API version",
          "https://discord.com/api/v10/webhooks/123456789012345678/"
          "AbC-dEf_GhIjKlMnOpQrStUvWxYz0123456789", "AbC-dEf_GhIjK")
+    gone("...a camelCase name with no other private word near it",
+         '{"userToken": "zzAloneSecret55", "wifiPassword": "hunter2wifi"}',
+         "zzAloneSecret55", "hunter2wifi")
+    rec2 = ("2026-12-21 23:00:04,602 DEBUG [Hi] pushraker.recording: REC "
+            "[hi] " + _json.dumps([1.5, "status", {
+                "net": {"mac": "00:1e:06:33:12:45", "ip6": "2001:0e00::1",
+                        "Authorization": "Basic dXNlcjpwYXNz"},
+                "192.168.1.5": 1, "192.168.1.6": 2,
+                "pad": [0.25] * 300}]))
+    out2 = S.scrub_text(rec2)
+    check("a recording line: an address made only of digits and e, a "
+          "login under Authorization",
+          not any(p in out2 for p in ("00:1e:06", "2001:0e00",
+                                      "dXNlcjpwYXNz", "192.168.1.")), out2[:300])
+    check("...two names scrubbed to the same text: both values kept",
+          len(_json.loads(out2[out2.index("] [") + 2:])[2]) == 4, out2[:300])
     gone("names in camelCase", '{"accessToken": "zzTopSecretValue99", '
          '"clientSecret": "qqAnotherSecret77"}', "zzTopSecretValue99",
          "qqAnotherSecret77")
