@@ -117,10 +117,15 @@ check("...a file fetched whole", r.status === 200 && r.data.length === 1000, Str
 r = await call("DELETE", `/admin/delete?key=packages/K7M2QX/${NAME}`, { headers: { "X-Admin-Key": env.ADMIN_KEY } });
 check("...deleted: the file and its token", r.status === 200 && !env.BUCKET.objects.has(`packages/K7M2QX/${NAME}`) && !env.BUCKET.objects.has("tokens/K7M2QX"), JSON.stringify(r));
 
-const big = { bytes: { length: 8 * 1024 * 1024 * 1024 }, meta: {}, uploaded: new Date() };
+const big = { bytes: { length: Math.floor(9.7 * 1024 * 1024 * 1024) }, meta: {}, uploaded: new Date() };
 env.BUCKET.objects.set("packages/PPPPPP/big.zip", big);
 r = await call("POST", "/upload?code=NNNNNN&part=1&parts=1", { body: bytes(10), ip: "198.51.100.11" });
 check("the bucket full: refused, with what to do", r.status === 507 && /full/.test(r.data.error), JSON.stringify(r));
+r = await call("POST", "/upload?code=BBBBBB&part=2&parts=2&name=x.zip", { body: bytes(10), headers: { "X-Upload-Token": two.token } });
+check("...a later part of a file already begun too", r.status === 507, JSON.stringify(r));
+env.BUCKET.objects.set("packages/PPPPPP/big.zip", { bytes: { length: 9 * 1024 * 1024 * 1024 }, meta: {}, uploaded: new Date() });
+r = await call("POST", "/upload?code=RRRRRR&part=1&parts=1", { body: bytes(10), ip: "198.51.100.14" });
+check("...9 GB held: still taken", r.status === 200, JSON.stringify(r));
 env.BUCKET.objects.delete("packages/PPPPPP/big.zip");
 r = await call("POST", "/upload?code=NNNNNN&part=1&parts=1", { body: bytes(10), ip: "198.51.100.11" });
 check("...files gone from the bucket (its 60-day rule) stop counting: taken again", r.status === 200, JSON.stringify(r));
