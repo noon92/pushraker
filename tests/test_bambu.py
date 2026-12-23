@@ -923,7 +923,9 @@ async def test_rtsp_live():
         ff = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(ff)
         doubt = ("rtsp://192.168.1.5/live?user=admin&password=p@ssword",
-                 "rtsp://user:pa/ss@word@192.168.1.9/live")
+                 "rtsp://user:pa/ss@word@192.168.1.9/live",
+                 "rtsp://user:p@ss/word@192.168.1.9/live",
+                 "rtsp://admin:secretpa")
         check("an @ after the host's place (a password in the query, or "
               "one with a / in a login): nothing of the address is "
               "written, by the bridge or the FFmpeg plugin",
@@ -936,6 +938,73 @@ async def test_rtsp_live():
         check("a line an older FFmpeg plugin already changed (the "
               "password dotted out): the login name and the query go too",
               list(cut) == ["open rtsp://192.168.1.5/… failed"], list(cut))
+
+        q = "rtsp://192.168.1.5/live?user=admin&password=p@ssword"
+        check("what an older FFmpeg plugin wrote wrongly isn't passed "
+              "on: part of a password where the host belongs, an "
+              "address cut short, a token left after the place",
+              rtsplive.scrub("a rtsp://ssword/… b", q) == "a the camera b"
+              and rtsplive.scrub("x rtsp://admin:pa y",
+                                 "rtsp://admin:pass@h/x")
+              == "x the camera y"
+              and rtsplive.scrub("x rtsp://admin:…@h/…/live?tok=S3 y",
+                                 "rtsp://admin:pw@h/S3/live?tok=S3")
+              == "x rtsp://h/… y"
+              and rtsplive.scrub("(rtsp://u:p@h:554/x): refused",
+                                 "rtsp://u:p@h:554/x")
+              == "(rtsp://h:554/…): refused")
+
+        # Another camera chosen while one is watched: whoever comes then
+        # gets the new camera, not the end of the old one's run
+        rtsplive.plugin = lambda needs: SimpleNamespace(frames=frames,
+                                                        video=video)
+        del asked[:]
+        url[0] = "rtsp://192.168.1.9:8554/a"
+        cam5 = rtsplive.RtspLive(lambda: url[0])
+        one = cam5.live_video()
+        first5 = await one.__anext__()
+        url[0] = "rtsp://192.168.1.9:8554/b"
+        two = []
+        async for part in cam5.live_video():
+            two.append(part)
+            if len(two) >= 2:
+                break
+        vids = [a[1] for a in asked if a[0] == "video"]
+        check("another camera chosen, a viewer opening at once: the new "
+              "camera's video from its start",
+              first5[1] == b"HEAD" and len(two) == 2 and two[0][1] == b"HEAD"
+              and vids == ["rtsp://192.168.1.9:8554/a",
+                           "rtsp://192.168.1.9:8554/b"], vids)
+        await one.aclose()
+        # No camera for a moment (the printer didn't answer one page
+        # load): the bridge goes on
+        url[0] = "rtsp://192.168.1.9:8554/c"
+        cam6 = rtsplive.RtspLive(lambda: url[0])
+        n6 = 0
+        async for part in cam6.live_video():
+            n6 += 1
+            if n6 == 2:
+                url[0] = ""
+            if n6 == 3:
+                await asyncio.sleep(.4)
+            if n6 >= 8:
+                break
+        check("no camera listed for a moment: the video goes on",
+              n6 >= 8 and not cam6.video_error, (n6, cam6.video_error))
+        url[0] = "rtsp://192.168.1.9:8554/c"
+        # A run that ended keeps its own stop flag: it never stops the next
+        old_flag = cam6._stopping["video"]
+        await asyncio.sleep(.4)
+        seen7 = []
+        async for part in cam6.live_video():
+            seen7.append(part)
+            old_flag[0] = True          # (the old thread, ending late)
+            if len(seen7) >= 5:
+                break
+        check("a run before, ending late, doesn't stop the one after it",
+              len(seen7) == 5 and cam6._stopping["video"] is not old_flag,
+              len(seen7))
+        await asyncio.sleep(.4)
 
         # FFmpeg fails with the address in what it says
         def bad(u, stop, timeout=20., secret=""):

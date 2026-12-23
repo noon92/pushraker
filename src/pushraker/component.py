@@ -765,10 +765,19 @@ def uptime_text(seconds: float) -> str:
     return f"{t // 60} min {t % 60} s" if t >= 60 else f"{t} s"
 
 
+# An MMU's web panel is looked for at Klipper's ready, then after each of
+# these waits (seconds) until it answers
+MMU_LOOKS = (0, 20, 60, 180)
+
+
 def cam_shown(url: str) -> str:
     """A camera's address for the log: without its query (a token) or
     its user name and password (rtsp://user:pass@host)."""
     u = str(url or "")
+    if u.lower().startswith(("rtsp://", "rtsps://")):
+        # (an RTSP camera's password may be in its path too: only where
+        # it is, by the camera bridge's own rule)
+        return rtsplive.shown(u)
     # (up to the last @ before the query: a password may hold @, / or #)
     u = re.sub(r"^([a-zA-Z][\w+.-]*://)[^?\s]*@", r"\1…@", u)
     return u.split("?", 1)[0] + ("?…" if "?" in u else "")
@@ -2265,6 +2274,8 @@ class PushNotifications:
         validation keep the last applied ones (the page shows why)."""
         if self.store is None:
             return
+        # (the maker's error page: by the model as it is now)
+        self._error_index_for = (None, "")
         self.env = await self._env()
         self.settings = self._bridged(self._own_camera(
             self._universal_in(self.store.load())))
@@ -2431,6 +2442,27 @@ class PushNotifications:
                     found.append(dict(place, plugin=_plugin_id(mod)))
                     break
         return found
+
+    async def _look_for_mmu_ui(self) -> None:
+        """The MMU's web panel looked for until it answers (MMU_LOOKS: its
+        own program may start after Klipper is ready). Found after the
+        notifications were made ready: they are made ready again, with
+        the MMU button."""
+        me = asyncio.current_task()
+        try:
+            for wait in MMU_LOOKS:
+                if wait:
+                    await asyncio.sleep(wait)
+                if self._mmu_ui_found or self._mmu_look is not me:
+                    # (found, or Klipper was ready again since: that
+                    # one's own looks are under way)
+                    return
+                self._mmu_ui_found = await self._find_mmu_ui()
+                if self._mmu_ui_found:
+                    await self._reload("MMU panel found")
+                    return
+        except Exception as e:
+            logging.info("[pushraker] MMU panel not looked for: %s", e)
 
     def _mmu_ui(self, s: Optional[Dict[str, Any]] = None
                 ) -> List[Dict[str, Any]]:
@@ -5463,7 +5495,7 @@ class PushNotifications:
                 try:
                     url = str(by_model(profile.model(key[1])) or "")
                 except Exception:
-                    url = ""
+                    return ""       # (asked again the next time)
                 self._error_index_for = (key, url)
             return self._error_index_for[1]
         return getattr(profile, "error_index_url", "")
@@ -10595,17 +10627,10 @@ class PushNotifications:
         # background (never holding up Klipper's ready)
         self._mmu_ui_found = []
         if getattr(self.printer, "mmu_mods", None):
-            async def look() -> None:
-                try:
-                    self._mmu_ui_found = await self._find_mmu_ui()
-                    if self._mmu_ui_found:
-                        # (the notifications were made ready before it
-                        # was found: again, with the MMU button)
-                        await self._reload("MMU panel found")
-                except Exception as e:
-                    logging.info("[pushraker] MMU panel not looked for: %s",
-                                 e)
-            asyncio.ensure_future(look())
+            me = self._mmu_look = asyncio.ensure_future(
+                self._look_for_mmu_ui())
+            self._tasks.add(me)
+            me.add_done_callback(self._tasks.discard)
         self._runout_sensors = self.printer.runout_sensors()
         for obj in self._runout_sensors:
             self._status.setdefault(obj, {})
