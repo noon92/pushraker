@@ -22,6 +22,7 @@ import importlib.util
 import json
 import os
 import re
+import zipfile
 import io
 import shutil
 import smtplib
@@ -3335,10 +3336,16 @@ async def test_file_mode():
                 "POST", {"action": "file"})))["file"]
             check("diagnostics in the background: started at once, the "
                   "file in Moonraker's logs folder, its link sent",
-                  r == {"started": True} and info and info["name"] == "d.zip"
-                  and os.path.isfile(os.path.join(logs, "d.zip"))
-                  and info["path"] == "/server/files/logs/d.zip"
-                  and sent and sent[0]["name"] == "d.zip", (r, info, sent))
+                  r == {"started": True} and info
+                  and re.fullmatch(r"d-[A-Z2-9]{6}\.zip", info["name"])
+                  and os.path.isfile(os.path.join(logs, info["name"]))
+                  and info["path"] == "/server/files/logs/" + info["name"]
+                  and sent and sent[0]["name"] == info["name"],
+                  (r, info, sent))
+            with zipfile.ZipFile(os.path.join(logs, info["name"])) as z:
+                ident = z.read("identifier.txt").decode().strip()
+            check("...its identifier in its name and in the file",
+                  info["name"] == f"d-{ident}.zip", (info["name"], ident))
             check("...kept about 24 hours, no part file left",
                   abs(info["until"] - time.time() - 24 * 3600) < 120
                   and not any(n.endswith(".part") for n in os.listdir(logs)),
@@ -3348,7 +3355,7 @@ async def test_file_mode():
             open(os.path.join(logs, c.DIAG_PREFIX + "old.zip"), "w").close()
             os.utime(os.path.join(logs, c.DIAG_PREFIX + "old.zip"),
                      (time.time() - 3600, time.time() - 3600))
-            os.rename(os.path.join(logs, "d.zip"),
+            os.rename(os.path.join(logs, info["name"]),
                       os.path.join(logs, c.DIAG_PREFIX + "new.zip"))
             open(os.path.join(logs, c.DIAG_PREFIX + "x.part"), "w").close()
             c._diag_file = None

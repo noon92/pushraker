@@ -468,7 +468,7 @@ configuration files, the last file printed, the printer's state,
 Pushraker's settings and Pushraker's memory use.
 
 The notification history and its photos are left out unless you tick
-**Include notification history and photos** first. They hold the most
+**Include notification history and images** first. They hold the most
 that is personal, and they make the file much larger.
 
 Pushraker first asks what to include:
@@ -504,13 +504,14 @@ Pushraker project, so that you don't have to attach it to a public
 GitHub issue. (The button is shown only where this Pushraker has
 somewhere to send it.)
 
-- Nothing is sent unless you press the button and confirm.
-- The file may still contain identifying information. It is stored
-  privately, only the Pushraker project can read it, and it is never
-  shared with anyone.
-- When it's sent, the page shows an **identifier**: six letters and
-  digits. Press **Open a GitHub issue** and enter the identifier in the
-  issue's **Diagnostics identifier** field. That is how the file is
+- Nothing is sent unless you press the button and then **Send**.
+- Diagnostics and logs are anonymized, but may still contain
+  identifying information. The file is stored privately, only the
+  Pushraker project can read it, and it will never be made public.
+- Every diagnostics file has an **identifier**: six letters and digits,
+  in the file's name and inside the file. When the file is sent, the
+  page shows it. Press **Open a GitHub issue** and enter the identifier
+  in the issue's **Diagnostics identifier** field. That is how the file is
   matched to your issue. The Pushraker team doesn't reply by email.
 - A file above 50 MB is sent in parts. One address can send only a few
   files a day.

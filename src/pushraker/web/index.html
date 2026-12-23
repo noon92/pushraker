@@ -1416,7 +1416,7 @@
         <p class="ab-p">Removed: passwords, keys and tokens; IP, MAC and e-mail addresses; phone and card numbers; notification and server addresses; Wi-Fi names, serial numbers and user names.</p>
         <p class="ab-p bk-red">⚠️ May still contain identifying information.</p>
         <p class="ab-p">Runs in the background. When it's ready, its link is sent and shown here, for 24 hours.</p>
-        <label class="ab-p ab-check"><input type="checkbox" id="ab-history"> Include notification history and photos</label>
+        <label class="ab-p ab-check"><input type="checkbox" id="ab-history"> Include notification history and images</label>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress><a href="#" id="ab-cancel" style="display:none;color:#e05050;font-size:14px">Cancel</a></div>
         <div class="bk-row ab-file" id="ab-file" hidden><a id="ab-file-link" href="#" download>Download</a><span class="nt-dim" id="ab-file-meta"></span><button type="button" class="btn btn-secondary" id="ab-share" hidden>Share…</button><button type="button" class="btn btn-secondary" id="ab-send" hidden>Send to Pushraker team</button><button type="button" class="btn btn-secondary" id="ab-file-del">Delete</button></div>
         <div class="bk-row ab-file" id="ab-sent" hidden><span>Sent. Identifier: <b id="ab-code"></b></span><button type="button" class="btn btn-secondary" id="ab-code-copy">Copy</button><a href="https://github.com/noon92/pushraker/issues/new/choose" target="_blank" rel="noopener">Open a GitHub issue</a><span class="nt-dim">and enter it there.</span></div>
@@ -2121,7 +2121,8 @@ window.Restore = {
     // seconds; Keep has the focus (docs/design.md)
     // green: not destructive but not easily undone (an update): a green
     // button, still after 5 seconds, and Cancel
-    function confirmDanger(title, text, yesLabel, extra, green, leftLink, noLabel) {
+    // wait: seconds before the confirming button works, whatever its colour
+    function confirmDanger(title, text, yesLabel, extra, green, leftLink, noLabel, wait) {
         return new Promise(resolve => {
             const box = el('pr-danger'), yes = el('pr-danger-yes'), no = el('pr-danger-no');
             // A small link at the buttons' far left (Install another
@@ -2138,7 +2139,7 @@ window.Restore = {
             el('pr-danger-text').style.display = text ? '' : 'none';
             el('pr-danger-extra').textContent = '';
             if (extra) el('pr-danger-extra').append(extra);
-            let left = green ? 0 : countdown(), timer = null;
+            let left = wait != null ? wait : green ? 0 : countdown(), timer = null;
             const tick = () => {
                 yes.disabled = left > 0;
                 yes.textContent = left > 0 ? `${yesLabel} (${left})` : yesLabel;
@@ -8075,7 +8076,8 @@ window.Restore = {
     el('ab-send').onclick = async () => {
         const b = el('ab-send');
         if (b.disabled) return;
-        if (!await confirmDanger('Send diagnostics to the Pushraker team?', 'The file may contain identifying information. Pushraker never shares it with anyone.', 'Send', null, false, null, "Don't send")) return;
+        // (a green Send that waits 3 seconds, a dark Cancel)
+        if (!await confirmDanger('Send diagnostics to the Pushraker team?', 'Diagnostics and logs are anonymized, but may still contain identifying information. These files will never be made public.', 'Send', null, true, null, 'Cancel', 3)) return;
         b.disabled = true;
         el('ab-status').textContent = 'Sending…';
         try {
