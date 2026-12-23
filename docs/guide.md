@@ -508,6 +508,7 @@ somewhere to send it.)
 - Diagnostics and logs are anonymized, but may still contain
   identifying information. The file is stored privately, only the
   Pushraker project can read it, and it will never be made public.
+- It is deleted 60 days after it was sent.
 - Every diagnostics file has an **identifier**: six letters and digits,
   in the file's name and inside the file. When the file is sent, the
   page shows it. Press **Open a GitHub issue** and enter the identifier

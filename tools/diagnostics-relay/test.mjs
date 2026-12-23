@@ -92,9 +92,14 @@ check("...another address still can", r.status === 200);
 
 let told = [];
 const realFetch = globalThis.fetch;
-globalThis.fetch = async (u, o) => { told.push([String(u), o.body]); return new Response("ok"); };
+globalThis.fetch = async (u, o) => { told.push([String(u), o.body, o.headers.Authorization || ""]); return new Response("ok"); };
 env.NTFY_URL = "https://ntfy.test/topic";
 await call("POST", "/upload?code=MMMMMM&part=1&parts=1&name=pushraker-diagnostics-MMMMMM.zip", { body: bytes(10), ip: "198.51.100.12" });
+env.NTFY_TOKEN = "tk_fake";
+await call("POST", "/upload?code=QQQQQQ&part=1&parts=1", { body: bytes(10), ip: "198.51.100.13" });
+check("an ntfy server that asks for a token: sent as its bearer token, and only when set", told.length === 2 && told[0][2] === "" && told[1][2] === "Bearer tk_fake", JSON.stringify(told));
+told.pop();
+delete env.NTFY_TOKEN;
 globalThis.fetch = realFetch;
 delete env.NTFY_URL;
 check("a whole package arrived: one line to the project's ntfy, with its identifier and name", told.length === 1 && told[0][0] === "https://ntfy.test/topic" && /MMMMMM/.test(told[0][1]) && /pushraker-diagnostics-MMMMMM\.zip/.test(told[0][1]), JSON.stringify(told));
@@ -109,14 +114,16 @@ r = await call("GET", "/admin/get?key=tokens/K7M2QX", { headers: { "X-Admin-Key"
 check("...a package's token can't be fetched", r.status === 404);
 r = await call("GET", `/admin/get?key=packages/K7M2QX/${NAME}`, { headers: { "X-Admin-Key": env.ADMIN_KEY } });
 check("...a file fetched whole", r.status === 200 && r.data.length === 1000, String(r.status));
-const before = parseInt(text("limits/usage"), 10);
 r = await call("DELETE", `/admin/delete?key=packages/K7M2QX/${NAME}`, { headers: { "X-Admin-Key": env.ADMIN_KEY } });
-const after = parseInt(text("limits/usage"), 10);
-check("...deleted: the file, its token, and its room given back", r.status === 200 && !env.BUCKET.objects.has(`packages/K7M2QX/${NAME}`) && !env.BUCKET.objects.has("tokens/K7M2QX") && before - after === 1000, `${before} ${after}`);
+check("...deleted: the file and its token", r.status === 200 && !env.BUCKET.objects.has(`packages/K7M2QX/${NAME}`) && !env.BUCKET.objects.has("tokens/K7M2QX"), JSON.stringify(r));
 
-env.BUCKET.objects.set("limits/usage", { bytes: new TextEncoder().encode(String(8 * 1024 * 1024 * 1024)), meta: {}, uploaded: new Date() });
+const big = { bytes: { length: 8 * 1024 * 1024 * 1024 }, meta: {}, uploaded: new Date() };
+env.BUCKET.objects.set("packages/PPPPPP/big.zip", big);
 r = await call("POST", "/upload?code=NNNNNN&part=1&parts=1", { body: bytes(10), ip: "198.51.100.11" });
 check("the bucket full: refused, with what to do", r.status === 507 && /full/.test(r.data.error), JSON.stringify(r));
+env.BUCKET.objects.delete("packages/PPPPPP/big.zip");
+r = await call("POST", "/upload?code=NNNNNN&part=1&parts=1", { body: bytes(10), ip: "198.51.100.11" });
+check("...files gone from the bucket (its 60-day rule) stop counting: taken again", r.status === 200, JSON.stringify(r));
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
