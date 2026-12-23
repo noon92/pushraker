@@ -3028,6 +3028,38 @@
    "type": "software",
    "url": "https://ffmpeg.org",
    "version": "1.2.4"
+  },
+  {
+   "commit": "3cc533df16847ab04a9c00b9cc0a58f8307aa92c",
+   "connector": "moonraker",
+   "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
+   "files": {
+    "__init__.py": "5c12c569f5e33f8677c3e43534330133d6b09e25e11b7e0576fc358a4d0f2095",
+    "harness.json": "08f535d9153b9341c4bac0931f2728da5566430f6fea34c78e6731e8a17e39e7"
+   },
+   "id": "creality",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Creality",
+   "match": {
+    "objects_any": [
+     "box",
+     "filament_rack"
+    ]
+   },
+   "models": [
+    "Creality Hi"
+   ],
+   "name": "Creality Hi",
+   "rows": [],
+   "size": 31498,
+   "standalone_requires": [
+    {
+     "import": "aiortc",
+     "pip": "aiortc>=1.6"
+    }
+   ],
+   "version": "1.0.9"
   }
  ]
 }

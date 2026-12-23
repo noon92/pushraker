@@ -95,8 +95,8 @@ def kind_of(n: Dict[str, Any]) -> str:
     return ""
 
 
-async def tree(h, key: str, objects: List[str], spoolman: bool
-               ) -> Tuple[Dict[str, List[Dict[str, Any]]], Any]:
+async def tree(h, key: str, objects: List[str], spoolman: bool,
+               hostname: str = "") -> Tuple[Dict[str, List[Dict[str, Any]]], Any]:
     h.reset_world()
     h.STATE.clear()
     for o in objects:
@@ -106,6 +106,10 @@ async def tree(h, key: str, objects: List[str], spoolman: bool
     server, c = h.make({"spoolman_url": "http://spoolman:7912"}
                        if spoolman else {}, {})
     await server.handlers["server:klippy_ready"]()
+    if hostname:
+        # (a harness that tells its model by the printer's name)
+        c._hostname = hostname
+        c._error_index_for = (None, "")
     cats: Dict[str, List[Dict[str, Any]]] = {}
     for k in key:
         res = await c._ep_objects(h.WebRequest("GET", {"key": k}))
@@ -134,7 +138,9 @@ async def collect():
         with open(os.path.join(HERE, "fixtures", fixture)) as f:
             objects = json.load(f)
         for spoolman in (False, True):
-            cats, c = await tree(h, keys, objects, spoolman)
+            cats, c = await tree(h, keys, objects, spoolman,
+                                 "Creality Hi-0000"
+                                 if _label == "Creality Hi" else "")
             for cid, nodes in cats.items():
                 if cid == "other":
                     continue

@@ -2911,11 +2911,11 @@ async def test_error_index_default():
     check("Creality's page for the Hi is the Hi's only: another Creality "
           "model has none", c.error_index_url == "", c.error_index_url)
     c._hostname = "hi"
-    check("...a Hi that can't be told (renamed, reached from another "
-          "machine) keeps it, and a pushraker from before reads it too",
-          c.error_index_url.endswith("/creality-hi")
-          and type(pages["Creality Hi"]).error_index_url.endswith(
-              "/creality-hi"), c.error_index_url)
+    check("...nor one that can't be told to be a Hi (renamed): it may "
+          "be another model",
+          c.error_index_url == ""
+          and not getattr(type(pages["Creality Hi"]), "error_index_url",
+                          ""), c.error_index_url)
     kin = _ext("creality").Creality([])
     kin.model_code = lambda: "K1C9"
     c.printer = kin
