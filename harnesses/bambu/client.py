@@ -373,6 +373,9 @@ class BambuClient:
         try:
             await self._wait_out(self._live_task, "live")
             if self._live_task is None or self._live_task.done():
+                # (its own stop flag from now: whoever comes before it
+                # has run a line must not take it for the run before)
+                self._stopping["live"] = [False]
                 self._live_task = asyncio.ensure_future(self._live_run())
             seen = -1
             while not self._closing:
@@ -403,6 +406,7 @@ class BambuClient:
             await self._wait_out(self._video_task, "video")
             if self._video_task is None or self._video_task.done():
                 self._vstart, self._vparts = None, []
+                self._stopping["video"] = [False]
                 self._video_task = asyncio.ensure_future(self._video_run())
             task = self._video_task
             async with self._vcond:
@@ -471,7 +475,7 @@ class BambuClient:
         q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=4)
         # (this run's own: one before it, still ending in its thread,
         # never stops this one)
-        stopping = self._stopping["video"] = [False]
+        stopping = self._stopping["video"]
         gone = [False]
 
         def stop() -> bool:
@@ -529,7 +533,7 @@ class BambuClient:
     async def _live_run(self) -> None:
         loop = asyncio.get_event_loop()
         q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=2)
-        stopping = self._stopping["live"] = [False]
+        stopping = self._stopping["live"]
 
         def stop() -> bool:
             if self._viewers <= 0 or self._closing:
