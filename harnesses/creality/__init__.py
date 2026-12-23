@@ -80,6 +80,8 @@ DECODE_TIMEOUT = 5.
 # returns. The file is read and restored once its size has held this long
 SETTLE_STEADY = 0.3
 SETTLE_MAX = 3.
+# How long a file that should grow is given to start growing
+SETTLE_GROW = 1.5
 # One picture at a time per printer (Creality._lock: two notifications at
 # once would interleave their captures and restores), and one taken this
 # recently is reused
@@ -516,7 +518,8 @@ class Creality(Printer):
                 failed = str(e)
             # Whatever happened, wait for cam_app's write to land, so the
             # restore below takes all of it back
-            if self.settle(path, self._creality_busy if guarded else None):
+            if self.settle(path, self._creality_busy if guarded else None,
+                           base=before if not failed else None):
                 seen = True
             try:
                 with open(path, "rb") as f:
@@ -552,17 +555,23 @@ class Creality(Printer):
         return self.decode(frame)
 
     @staticmethod
-    def settle(path: str, watch: Any = None) -> bool:
+    def settle(path: str, watch: Any = None,
+               base: Optional[int] = None) -> bool:
         """Until the file's size has held for SETTLE_STEADY seconds (at most
         SETTLE_MAX). `watch`: a check run meanwhile; whether it was ever
-        true."""
+        true. `base`: the size before the picture was asked for: a file
+        that hasn't grown past it yet isn't steady, its write hasn't begun
+        (waited for SETTLE_GROW at most; a size that held from the start
+        used to pass as settled, and the write then landed after the file
+        had been read and put back)."""
         def size() -> int:
             try:
                 return os.path.getsize(path)
             except OSError:
                 return -1
-        end = time.monotonic() + SETTLE_MAX
-        last, since = size(), time.monotonic()
+        start = time.monotonic()
+        end = start + SETTLE_MAX
+        last, since = size(), start
         seen = False
         while time.monotonic() < end:
             time.sleep(0.05)
@@ -571,6 +580,9 @@ class Creality(Printer):
             now = size()
             if now != last:
                 last, since = now, time.monotonic()
+            elif base is not None and now <= base and \
+                    time.monotonic() - start < SETTLE_GROW:
+                continue
             elif time.monotonic() - since >= SETTLE_STEADY and now >= 0:
                 break
         return seen

@@ -14,8 +14,7 @@ from a plain request.
 ## Exporting and importing
 
 - **To save a notification as a file,** open the notification's editor
-  and press **Export ▴**, then **Download**, **Send by push** or **Send
-  by email**.
+  and press **Export**. The file is downloaded.
 - **To load a notification file,** press **Restore / Import…** under
   **Pushraker › General**. The same button restores a backup.
 

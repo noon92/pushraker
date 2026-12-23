@@ -26,6 +26,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Heavy jobs on a printer** (diagnostics) are refused while printing or
   when memory is short, and stop if Moonraker's memory grows past a
   budget (bootguard.py).
+- **Plugin changes are refused while printing** (decided 24 Dec): on a
+  printer, and on standalone while any of its printers prints. What a
+  plugin touches can't be judged plugin by plugin.
 - **Starting and running are protected** (bootguard.py): if Moonraker
   goes down within 90 seconds of Pushraker starting, 3 times in a row,
   Pushraker loads paused: the printer starts as if it weren't there, and
@@ -103,22 +106,6 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   the detail. A prompt for an AI assistant is pasted as is: it asks the
   user for what it needs (the notification-file prompt is the model),
   never a template with blanks for the user to fill.
-
-## Languages (decided 23 Dec)
-
-- **Every text a user sees has a key**, and its English is in the
-  source file (`locales/pushraker.pot`), not in the code. Two places
-  never share a key because the English is the same.
-- **English is the fallback**, key by key: a text a language lacks is
-  shown in English.
-- **A machine translation no speaker has reviewed is flagged** in the
-  language file (gettext's `fuzzy`, and "Machine translated."). Not in
-  the UI.
-- **The language list is first in Pushraker › General**, each language
-  named in itself, and applies at once.
-- **Right to left is built and tested with a made-up language**, never
-  with a real one's file.
-- How: [translating.md](translating.md).
 
 ## Layout and look
 
@@ -302,6 +289,19 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   (Remove macros) keeps its own box.
 - **Every modal scrolls**, never the page behind it, down to an iPhone
   SE's screen.
+- **A field that can't be saved blocks the save** (decided 24 Dec): on
+  whichever tab the field is, nothing is saved, the field is outlined in
+  red, and its tab opens with the field in view. Fixing it and saving
+  again leads to the next one. A value is never replaced by its default
+  unasked.
+- **The notification editor** (decided 24 Dec): **Close**, not Cancel;
+  with changes it asks "Discard all changes to this notification?" (the
+  destructive box above). **Export** downloads at once. Order: contents,
+  preview, image, Topic beside Priority, Status card beside At most one
+  every, with one even gap between them. Save, Close, Reset and Export
+  sit together on one line down to an iPhone SE. On a phone the objects
+  (and if / elif / else / for each / set) open in a pop-up from
+  **{ } Objects** on the Contents line.
 - Removing a printer (its box at Save & Apply): offer to download a backup of its settings;
   say plainly what goes with it (its settings, and its harness when no
   other printer uses it).
