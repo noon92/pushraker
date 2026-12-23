@@ -29,7 +29,10 @@
 //
 // Limits (anyone can post here, so they are what keeps it from filling):
 // a part at most PART_MAX, a file at most PARTS_MAX parts, DAILY uploads
-// a day from one address, and TOTAL_MAX in the bucket at once. NTFY_URL
+// a day from one address, and TOTAL_MAX in the bucket at once. The bucket
+// itself deletes everything 60 days after it arrived (a lifecycle rule set
+// on the bucket, not here). NTFY_TOKEN (optional secret): the access
+// token of an ntfy server that asks for one. NTFY_URL
 // (optional secret): a line posted there when a package is complete.
 
 const PART_MAX = 75 * 1024 * 1024;
@@ -55,6 +58,18 @@ function random(n) {
 async function sha(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+// The bytes the bucket holds in packages: counted from the bucket itself,
+// so files the bucket's own 60-day rule deleted stop counting
+async function held(bucket) {
+  let total = 0, cursor;
+  do {
+    const got = await bucket.list({ prefix: "packages/", cursor });
+    for (const o of got.objects) total += o.size;
+    cursor = got.truncated ? got.cursor : undefined;
+  } while (cursor);
+  return total;
 }
 
 async function count(bucket, prefix, limit) {
@@ -84,9 +99,7 @@ async function upload(request, env, url) {
     // bucket takes no more once it holds TOTAL_MAX
     if (await count(env.BUCKET, `limits/${day}/${who}/`, DAILY + 1) >= DAILY)
       return json({ error: "too many sent from here today: try again tomorrow" }, 429);
-    const usage = await env.BUCKET.get("limits/usage");
-    const used = usage ? parseInt(await usage.text(), 10) || 0 : 0;
-    if (used + length > TOTAL_MAX)
+    if ((await held(env.BUCKET)) + length > TOTAL_MAX)
       return json({ error: "the relay is full: tell the Pushraker team in your issue" }, 507);
     // (an identifier is one file's: a second file can't be put under it)
     if (await env.BUCKET.head(`tokens/${code}`))
@@ -101,12 +114,9 @@ async function upload(request, env, url) {
     if (await env.BUCKET.head(key)) return json({ error: "that part was already sent" }, 409);
   }
   await env.BUCKET.put(key, request.body, { customMetadata: meta });
-  const usage = await env.BUCKET.get("limits/usage");
-  const used = usage ? parseInt(await usage.text(), 10) || 0 : 0;
-  await env.BUCKET.put("limits/usage", String(used + length));
   if (part === parts && env.NTFY_URL) {
     try {
-      await fetch(env.NTFY_URL, { method: "POST", body: `Diagnostics ${code}: ${name}` + (parts > 1 ? ` (${parts} parts)` : "") });
+      await fetch(env.NTFY_URL, { method: "POST", headers: env.NTFY_TOKEN ? { Authorization: `Bearer ${env.NTFY_TOKEN}` } : {}, body: `Diagnostics ${code}: ${name}` + (parts > 1 ? ` (${parts} parts)` : "") });
     } catch (e) { /* the package is stored either way */ }
   }
   return json({ code, token });
@@ -139,9 +149,6 @@ async function admin(request, env, url) {
     const o = await env.BUCKET.head(k);
     await env.BUCKET.delete(k);
     if (o) {
-      const usage = await env.BUCKET.get("limits/usage");
-      const used = usage ? parseInt(await usage.text(), 10) || 0 : 0;
-      await env.BUCKET.put("limits/usage", String(Math.max(0, used - o.size)));
       // (the package's last part gone: its identifier is free again)
       const code = k.split("/")[1];
       const left = await env.BUCKET.list({ prefix: `packages/${code}/`, limit: 1 });
