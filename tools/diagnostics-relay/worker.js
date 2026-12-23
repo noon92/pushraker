@@ -34,7 +34,8 @@
 // a part at most PART_MAX, a file at most PARTS_MAX parts, DAILY uploads
 // a day from one address, and TOTAL_MAX in the bucket at once. The bucket
 // itself deletes everything 60 days after it arrived (a lifecycle rule set
-// on the bucket, not here). NTFY_TOKEN (optional secret): the access
+// on the bucket, not here), and a package that never became whole 12
+// hours after its last part (the Worker's hourly schedule). NTFY_TOKEN (optional secret): the access
 // token of an ntfy server that asks for one. NTFY_URL
 // (optional secret): a line posted there when a package is complete.
 
@@ -72,6 +73,42 @@ async function held(bucket) {
 async function count(bucket, prefix, limit) {
   const got = await bucket.list({ prefix, limit });
   return got.objects.length;
+}
+
+// A package that never became whole (a send that failed partway and was
+// not sent again) is deleted STALE after its last part arrived, by the
+// Worker's hourly schedule; so is the token of a send that stored nothing
+const STALE = 12 * 3600 * 1000;
+
+async function sweep(bucket, now) {
+  const groups = new Map();
+  let cursor;
+  do {
+    const got = await bucket.list({ prefix: "packages/", cursor });
+    for (const o of got.objects) {
+      const code = o.key.split("/")[1];
+      const m = /\.part-\d+-of-(\d+)$/.exec(o.key);
+      const g = groups.get(code) || { keys: [], want: m ? parseInt(m[1], 10) : 1, newest: 0 };
+      g.keys.push(o.key);
+      g.newest = Math.max(g.newest, new Date(o.uploaded).getTime());
+      groups.set(code, g);
+    }
+    cursor = got.truncated ? got.cursor : undefined;
+  } while (cursor);
+  let gone = 0;
+  for (const [code, g] of groups) {
+    if (g.keys.length >= g.want || now - g.newest <= STALE) continue;
+    for (const k of g.keys) await bucket.delete(k);
+    await bucket.delete(`tokens/${code}`);
+    gone++;
+  }
+  do {
+    const got = await bucket.list({ prefix: "tokens/", cursor });
+    for (const o of got.objects)
+      if (!groups.has(o.key.split("/")[1]) && now - new Date(o.uploaded).getTime() > STALE) await bucket.delete(o.key);
+    cursor = got.truncated ? got.cursor : undefined;
+  } while (cursor);
+  return gone;
 }
 
 // The parts of a package the bucket holds (a file sent whole: [1])
@@ -166,7 +203,12 @@ async function admin(request, env, url) {
   return json({ error: "not found" }, 404);
 }
 
+export { sweep };
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sweep(env.BUCKET, Date.now()));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
