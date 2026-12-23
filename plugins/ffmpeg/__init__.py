@@ -194,8 +194,20 @@ def _why(stderr: bytes, secret: str, args: Any = ()) -> str:
     """FFmpeg's last line, the camera's address and `secret` taken
     out."""
     why = _hide(stderr.decode("utf-8", "replace"), secret, args)
-    lines = [ln.strip() for ln in why.splitlines() if ln.strip()]
-    return (lines or ["no picture"])[-1][:200]
+    # (without FFmpeg's own "[rtsp @ 0x55d0] " before each line)
+    lines = [re.sub(r"^\[[^\]]*@ *[0-9a-fx]+\] *", "", ln.strip())
+             for ln in why.splitlines() if ln.strip()]
+    lines = [ln for ln in lines if ln]
+    if not lines:
+        return "no picture"
+    last = lines[-1]
+    opening = re.match(r"Error opening input(?: files?)?(?: \S+)?: *(.*)", last)
+    if opening:
+        # FFmpeg's summing-up: the line before it says more where there
+        # is one ("Failed to resolve hostname…"), else what it sums up
+        last = lines[-2] if len(lines) > 1 and not lines[-2].startswith(
+            "Error opening input") else (opening.group(1) or last)
+    return last[:200]
 
 
 def _stream(args: List[str], stop: Any, timeout: float,
