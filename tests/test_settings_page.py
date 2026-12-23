@@ -569,6 +569,22 @@ def test_buttons_review(pg, errors):
           and pg.input_value("#bu-cam-url") == f"http://{host()}:8080/stream"
           and d["buttons"]["urls"].get("camera")
           == f"http://{host()}:8080/stream", d.get("buttons"))
+    load(dict(off, bridge=True,
+              bridge_url="http://192.168.1.20:4665/p/u1/live"),
+         dict(plain, urls={"camera": ":8080/stream"}))
+    pg.evaluate("(() => { const i = document.getElementById("
+                "'nt-remote-host'); i.value = 'u1.tail.ts.net';"
+                " i.dispatchEvent(new Event('input', {bubbles: true}));"
+                " i.dispatchEvent(new Event('change', {bubbles: true})); })()")
+    pg.wait_for_timeout(300)
+    d = save()
+    check("...and the remote access name changed before saving: the "
+          "address goes with it (it was made from the port and path)",
+          d.get("remote_host") == "u1.tail.ts.net"
+          and d["buttons"]["urls"].get("camera")
+          == "http://u1.tail.ts.net:8080/stream"
+          and d.get("live_camera") == "http://u1.tail.ts.net:8080/stream",
+          [d.get("remote_host"), d.get("buttons"), d.get("live_camera")])
     # ...but not on a printer with no web address of its own (a Bambu
     # Lab one, restored from a Klipper printer's backup): the bridge stays
     load(dict(off, bridge=True, klipper=False,

@@ -632,8 +632,11 @@ class Creality(Printer):
         one model this harness has been run on."""
         if model in self.error_pages:
             return self.error_pages[model]
-        return "" if model and model != self.model_name \
-            else self.error_pages["Creality Hi"]
+        if model and model != self.model_name:
+            return ""
+        # (...unless the printer's own model code is read and isn't one
+        # known: another model, not yet told by name)
+        return "" if self.model_code() else self.error_pages["Creality Hi"]
 
     def model(self, hostname: str = "") -> str:
         m = RX_HOSTNAME.fullmatch(hostname.strip())

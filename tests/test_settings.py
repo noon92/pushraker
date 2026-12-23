@@ -1994,15 +1994,68 @@ def run_review_23dec_tests():
           and not r["buttons"].get("custom")
           and not r["buttons"].get("urls"),
           (r.get("plugin_links"), r["buttons"]))
-    old = st.validate({"buttons": {
+    old = st.validate(st.whole_buttons({"buttons": {
         "slots": [{"kind": "ui", "path": ":7125/"}, {"kind": "none"},
                   {"kind": "custom", "name": "Old", "url": "http://o/"}],
-        "fault": {"kind": "none"}}}, v, env)
-    check("buttons sent as they were saved before Button/link URLs: "
-          "their own port and path and their own button, not the saved "
-          "ones", old["buttons"].get("urls") == {"ui": ":7125/"}
+        "fault": {"kind": "none"}}}), v, env)
+    check("a backup's buttons as they were saved before Button/link "
+          "URLs: their own port and path and their own button, not the "
+          "saved ones", old["buttons"].get("urls") == {"ui": ":7125/"}
           and [c["name"] for c in old["buttons"]["custom"]] == ["Old"],
           old["buttons"])
+    part = st.validate({"buttons": {
+        "slots": [{"kind": "custom", "id": "c1"},
+                  {"kind": "camera", "path": ":8081/"}, {"kind": "none"}],
+        "fault": {"kind": "none"}}}, v, env)
+    check("a button sent with a port and path of its own, the rest not "
+          "mentioned: its kind's address is the button's, the other "
+          "addresses and the custom buttons stay",
+          part["buttons"]["urls"] == dict(v["buttons"]["urls"],
+                                          camera=":8081/")
+          and part["buttons"]["custom"] == v["buttons"]["custom"]
+          and part["buttons"]["slots"][0] == {"kind": "custom", "id": "c1"},
+          part["buttons"])
+    for bad in (5, True, "x", {"a": 1}):
+        try:
+            st.validate({"buttons": {"slots": bad}}, v, env)
+            said = "accepted"
+        except st.ConfigError as e:
+            said = str(e)
+        except Exception as e:      # noqa: BLE001
+            said = type(e).__name__
+        check(f"buttons whose places are {bad!r}: refused as an invalid "
+              "request, not an error of pushraker's own",
+              said == "Invalid request", said)
+    # A backup's addresses are the ones meant: restored with another
+    # remote access name, none is moved to it
+    bk = st.whole_buttons({"remote_host": "u1.tail.ts.net",
+                           "buttons": json.loads(json.dumps(v["buttons"])),
+                           "plugin_links": dict(v["plugin_links"])})
+    rs = st.validate(bk, v, env)
+    check("restored with another remote access name: the backup's "
+          "addresses as the file has them (they were moved to the name)",
+          rs["remote_host"] == "u1.tail.ts.net"
+          and rs["buttons"]["urls"] == v["buttons"]["urls"]
+          and rs["buttons"]["custom"] == v["buttons"]["custom"]
+          and rs["plugin_links"] == v["plugin_links"]
+          and "_whole" not in rs, (rs["buttons"], rs["plugin_links"]))
+    ty = st.validate({
+        "remote_host": "u1.tail.ts.net",
+        "plugin_links": {"bmcu": "http://u1.home:8300/"},
+        "buttons": dict(v["buttons"], custom=[
+            {"id": "c1", "name": "Bed", "url": "http://u1.home:9001/"}],
+            urls=dict(v["buttons"]["urls"],
+                      camera="http://u1.home:8082/cam"))}, v, env)
+    check("...and in a save: a custom button's, the MMU's and the Live "
+          "Camera's address typed at the old name in that save are left "
+          "as typed",
+          ty["buttons"]["custom"][0]["url"] == "http://u1.home:9001/"
+          and ty["plugin_links"] == {"bmcu": "http://u1.home:8300/"}
+          and ty["buttons"]["urls"]["camera"] == "http://u1.home:8082/cam"
+          and ty["live_camera"] == "http://u1.home:8082/cam"
+          and ty["buttons"]["urls"]["spoolman"]
+          == "http://u1.tail.ts.net:7913/",
+          (ty["buttons"], ty["plugin_links"], ty["live_camera"]))
     t = st.validate({"remote_host": "u1.tail.ts.net", "buttons": dict(
         v["buttons"], urls=dict(v["buttons"]["urls"],
                                 spoolman="http://u1.home:7999/"))}, v, env)

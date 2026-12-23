@@ -2017,17 +2017,22 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         if isinstance(raw, dict):
             # What a request doesn't mention stays as it is (the places
             # sent without the addresses or the custom buttons didn't
-            # mean to delete those). Buttons as they were saved before
-            # Button/link URLs (a port and path, or a name and address,
-            # on the button itself) say theirs themselves: as sent
+            # mean to delete those). A button sent with a port and path
+            # of its own (as they were saved before Button/link URLs)
+            # says its kind's: that one is the button's, the rest stay
             was = current.get("buttons") or {}
             raw = dict(raw)
-            old_shape = any(
-                isinstance(b, dict) and (b.get("path") or b.get("url"))
-                for b in list(raw.get("slots") or []) + [raw.get("fault")])
             for key in ("urls", "custom"):
-                if key not in raw and was.get(key) and not old_shape:
+                if key not in raw and was.get(key):
                     raw[key] = json.loads(json.dumps(was[key]))
+                    if key == "urls":
+                        slots = raw.get("slots")
+                        for slot, b in enumerate(
+                                slots if isinstance(slots, list) else []):
+                            if isinstance(b, dict) and b.get("path"):
+                                raw[key].pop(AUTO_KINDS.get(slot) if b.get(
+                                    "kind") == "auto" else b.get("kind"),
+                                    None)
         s["buttons"] = clean_buttons(raw)
     if "plugin_links" in data:
         # (a backup's; the page sets them through the plugin's Settings)
@@ -2135,7 +2140,8 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                 raise ValueError("host or port")
         except ValueError:
             raise ConfigError("UI link must look like http://100.64.0.1")
-    _follow_ui_host(current.get("printer_url") or "", s, current)
+    if not data.get(WHOLE):
+        _follow_ui_host(current.get("printer_url") or "", s, current)
     if "destinations" in data:
         s["destinations"] = validate_destinations(
             data["destinations"], current.get("destinations") or [], s)
@@ -3695,6 +3701,10 @@ BACKUP_FORMAT = 2
 BACKUP_PARTS = ("general", "buttons", "stock", "custom")
 
 
+# In settings given to validate(): they are whole (whole_buttons)
+WHOLE = "_whole"
+
+
 def whole_buttons(data: Dict[str, Any]) -> Dict[str, Any]:
     """Settings that are whole (a Reset's, a backup's), for validate():
     their buttons say their addresses and custom buttons, none too (left
@@ -3702,7 +3712,10 @@ def whole_buttons(data: Dict[str, Any]) -> Dict[str, Any]:
     them)."""
     bt = data.get("buttons")
     if isinstance(bt, dict):
-        data = dict(data, buttons=dict({"urls": {}, "custom": []}, **bt))
+        # (...and their addresses are the ones meant: none is moved to
+        # the remote access name, as one left from before a new name is)
+        data = dict(data, buttons=dict({"urls": {}, "custom": []}, **bt),
+                    **{WHOLE: True})
     return data
 
 

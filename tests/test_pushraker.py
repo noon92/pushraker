@@ -2916,6 +2916,13 @@ async def test_error_index_default():
           c.error_index_url.endswith("/creality-hi")
           and type(pages["Creality Hi"]).error_index_url.endswith(
               "/creality-hi"), c.error_index_url)
+    kin = _ext("creality").Creality([])
+    kin.model_code = lambda: "K1C9"
+    c.printer = kin
+    c._error_index_for = (None, "")
+    check("...a Creality printer whose own model code is read and isn't "
+          "the Hi's: none", c.error_index_url == "", c.error_index_url)
+    c._error_index_for = (None, "")
     c._hostname = ""
     check("the makers' own error pages: Creality's for the Hi, Qidi's, "
           "FLSUN's hardware problems, Flashforge's for each model (none "
@@ -10029,11 +10036,13 @@ async def test_camera_pictures():
               "Error: WebRTC stream snapshots unsupported."], got)
     check("a camera's address in the log: no password, no token",
           pn.cam_shown("rtsps://bblp:1234@10.0.0.5:322/streaming/live/1")
-          == "rtsps://…@10.0.0.5:322/streaming/live/1"
+          == "rtsps://10.0.0.5:322/…"
           and pn.cam_shown("http://cam/snap?token=x") == "http://cam/snap?…"
           and pn.cam_shown("rtsp://a:P@ss@10.0.0.5/live")
-          == "rtsp://…@10.0.0.5/live"
-          and pn.cam_shown("rtsp://a:pa/s#s@host/live") == "rtsp://…@host/live")
+          == "rtsp://10.0.0.5/…"
+          and pn.cam_shown("rtsp://a:pa/s#s@host/live") == "the camera"
+          and pn.cam_shown("rtsp://10.0.0.5:554/user=admin&password=S3CRET"
+                           "&channel=1") == "rtsp://10.0.0.5:554/…")
     got, why = pn.PushNotifications._read_picture(
         "http://admin:s3cretPW@127.0.0.1:1/snap.jpg")
     check("an http camera with a login in its address: asked with it (not "

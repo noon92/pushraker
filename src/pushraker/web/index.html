@@ -5325,7 +5325,7 @@ window.Restore = {
         if (kind === 'ui') { const app = (btMeta.app_urls || []).find(a => a.default); return app ? app.url : (bu.ui ? root + bu.ui : ''); }
         if (kind === 'camera') {
             const ck = buCamKind();
-            return ck === 'bridge' ? (btMeta.bridge_url || '') : ck === 'custom' ? bu.camUrl : (bu.camPath ? root + bu.camPath : '');
+            return ck === 'bridge' ? (btMeta.bridge_url || '') : ck === 'custom' ? buCamOut() : (bu.camPath ? root + bu.camPath : '');
         }
         if (kind === 'mmu') return !btMeta.mmu_link ? '' : buMmuHere() ? (/^https:/.test(bu.mmu) ? 'https://' : 'http://') + root.replace(/^https?:\/\//, '') + afterHost(bu.mmu) : bu.mmu;
         if (kind === 'spoolman') return btHasSpoolman() ? bu.spoolman : '';
@@ -5417,6 +5417,9 @@ window.Restore = {
     // is its default
     const buCamUrlDef = () => (!btMeta.bridge && bu.camOther) ? (btMeta.camera_auto || '') : '';
     // Only http(s) addresses (and the maker's app's) are links here
+    // The Live Camera's Custom URL as it is saved: one made from a saved
+    // port and path, at the remote access IP or hostname as it is now
+    const buCamOut = () => bu.camMade && bu.camUrl === bu.camMade.url ? remoteRoot() + bu.camMade.path : bu.camUrl;
     const buLink = url => /^https?:\/\/\S+$/i.test(url || '') || (btMeta.app_urls || []).some(a => a.url === url) ? url : '';
     const RESET_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.64 18.36A9 9 0 1 0 12 3a9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
     const LOCAL_NOTE = '<div class="bu-note">Local address: may not work away from printer\'s network.</div>';
@@ -5523,6 +5526,9 @@ window.Restore = {
         const whole = cam.includes('://') ? cam : (cam && here && btMeta.klipper !== false && (btMeta.bridge || bu.camOther)) ? remoteRoot() + cam : '';
         bu.camMode = whole ? 'custom' : 'bridge';
         bu.camUrl = whole || buCamUrlDef();
+        // (made here from a saved port and path: until it's typed over,
+        // it goes with the remote access IP or hostname)
+        bu.camMade = whole && !cam.includes('://') ? { path: cam, url: whole } : null;
         bu.camPath = whole || btMeta.klipper === false ? buCamDef() : (cam || buCamDef());
         const pid = (btMeta.mmu_link || {}).plugin;
         bu.mmu = (pid && (data.plugin_links || {})[pid]) || buMmuDef();
@@ -5554,7 +5560,7 @@ window.Restore = {
         if (buAppUi()) { if (bt.urls.ui) urls.ui = bt.urls.ui; } else if (bu.ui) urls.ui = bu.ui;
         const ck = buCamKind();
         // (the camera's own address, or the bridge: nothing kept)
-        if (ck === 'custom' && bu.camUrl && !(buCamUrlDef() && buSame(bu.camUrl, buCamUrlDef()))) urls.camera = bu.camUrl;
+        if (ck === 'custom' && bu.camUrl && !(buCamUrlDef() && buSame(bu.camUrl, buCamUrlDef()))) urls.camera = buCamOut();
         else if (ck === 'path' && bu.camPath && bu.camPath !== buCamDef()) urls.camera = bu.camPath;
         if (bu.spoolman && !buSame(bu.spoolman, buSpoolDef())) urls.spoolman = bu.spoolman;
         // (always with its addresses and custom buttons, empty too: left
@@ -5565,7 +5571,7 @@ window.Restore = {
     // Lab printer: while a button is the Live Camera), or the printer's own
     function btLiveCamera() {
         buRead();
-        if (buCamKind() === 'custom') return buCamUrlDef() && buSame(bu.camUrl, buCamUrlDef()) ? '' : (bu.camUrl || '');
+        if (buCamKind() === 'custom') return buCamUrlDef() && buSame(bu.camUrl, buCamUrlDef()) ? '' : (buCamOut() || '');
         if (btMeta.klipper === false) return btMeta.bridge && btHasCamera() ? 'bridge' : '';
         return btMeta.bridge ? '' : liveLink();
     }

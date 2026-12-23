@@ -44,6 +44,10 @@ def plugin(needs: str) -> Any:
     return mod
 
 
+# A host as it may be written: a name or an IP, a port of digits
+RX_HOST = re.compile(r"(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:\d{1,5})?")
+
+
 def shown(url: str) -> str:
     """A camera's address as it may be written or logged: where it is,
     nothing of its login, path or query (each can hold its password)."""
@@ -52,30 +56,46 @@ def shown(url: str) -> str:
         return "the camera"
     rest = m.group(2)
     head = re.match(r"[^/?#\s]*", rest).group(0)
-    if "@" in head:
-        host = head.rsplit("@", 1)[-1]
-    elif "@" in rest[len(head):]:
+    if "@" in rest[len(head):]:
         # An @ further on: a login whose password holds a /, or an @ in
         # the path or query (a password there). They can't be told
         # apart, and either way part of a password could be taken for
         # the host: nothing of it is written
         return "the camera"
-    else:
-        host = head
+    host = head.rsplit("@", 1)[-1]
+    if not RX_HOST.fullmatch(host):
+        return "the camera"
     return m.group(1) + host + "/…"
 
 
 def scrub(text: Any, url: str = "") -> str:
-    """text with the camera's address (url) and any other camera address
-    in it written as shown() writes them (an older FFmpeg plugin hands
-    lines on with the address cut short or its password dotted out,
-    which no longer match url)."""
+    """text with the camera's address (url) written as shown() writes
+    it, and any other camera address in it written only when it is
+    plainly that same place: an older FFmpeg plugin hands lines on with
+    the address cut short, its password dotted out, or part of a
+    password where the host belongs, and none of that is passed on."""
     text = str(text)
+    mine = shown(url) if url else ""
     if url:
-        text = text.replace(url, shown(url))
-    # (one already written so is left: "rtsp://host/…")
-    return re.sub(r"rtsps?://(?:\S*?/…|\S+)", lambda m: m.group(0) if m.group(
-        0).endswith("/…") else shown(m.group(0)), text, flags=re.I)
+        text = text.replace(url, mine)
+
+    def one(m: Any) -> str:
+        tok = m.group(0)
+        # (what follows the address in the line: a colon, a bracket)
+        end = re.search(r"[^\w/…]*$", tok).group(0)
+        body = tok[:len(tok) - len(end)] if end else tok
+        if mine and mine != "the camera" and body.startswith(mine):
+            # Its own place, already written so: nothing after it kept
+            return mine + end
+        if body.endswith("/…"):
+            body = body[:-2]
+        got = shown(body)
+        # (with the camera's address known, only its own place stays)
+        if got == mine or (not url and "@" not in body
+                           and "…" not in body):
+            return got + end
+        return "the camera" + end
+    return re.sub(r"rtsps?://\S+", one, text, flags=re.I)
 
 
 class _Notes(list):
@@ -105,6 +125,7 @@ class RtspLive:
         self._vviewers = 0
         # Each run (frames, video) once it's been told to stop
         self._stopping: dict = {}       # {what: [bool]}, per run
+        self._run_url: dict = {}        # {what: the address it reads}
         self._vtask: Optional[asyncio.Task] = None
         self._vstart: Optional[tuple] = None
         self._vparts: List[tuple] = []
@@ -191,8 +212,14 @@ class RtspLive:
         """A run that is already being stopped (its last viewer left, or
         the camera was changed) is waited out: whoever comes now gets a
         run of their own, not the end of that one."""
-        if task is not None and not task.done() and (
-                self._stopping.get(what) or [False])[0]:
+        if task is None or task.done():
+            return
+        flag = self._stopping.get(what) or [False]
+        now = self.address()
+        if now and now != self._run_url.get(what):
+            # (another camera chosen: that run is the camera before's)
+            flag[0] = True
+        if flag[0]:
             try:
                 await asyncio.wait_for(asyncio.shield(task), 10)
             except Exception:
@@ -210,17 +237,22 @@ class RtspLive:
         # never stops this one)
         stopping = self._stopping[what] = [False]
         gone = [False]          # this coroutine ended (cancelled too)
+        self._run_url[what] = url
         other = [0.]            # since when the camera's address differs
 
         def moved() -> bool:
             # Another camera chosen: only once it has stayed so a few
-            # seconds (the cameras are read again at every page load,
-            # and a printer that doesn't answer for a moment has none)
-            if self.address() == url:
+            # seconds (the cameras are read again at every page load).
+            # No camera at all is given a minute: a printer that doesn't
+            # answer for a moment has none until the next page load
+            now = self.address()
+            if now == url:
                 other[0] = 0.
                 return False
-            other[0] = other[0] or time.monotonic()
-            return time.monotonic() - other[0] > 3
+            # (two threads ask: each goes by the time it read)
+            since = other[0] or time.monotonic()
+            other[0] = since
+            return time.monotonic() - since > (3 if now else 60)
 
         def stop() -> bool:
             # Once it's to stop it stays so (someone back a moment later

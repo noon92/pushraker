@@ -2433,6 +2433,25 @@ async def test_rtsp_bridge():
             check("...a save that's refused leaves it as it was",
                   refused and c.env.bridge_url == "before",
                   (refused, c.env.bridge_url))
+            # ...also one refused after the address was worked out
+            real_ro = cfgmod.render_options
+
+            def refuse(*a, **k):
+                raise ValueError("no")
+            cfgmod.render_options = refuse
+            c.env.bridge_url = "stale"
+            try:
+                await c._save({"bed_cool_temp": 42})
+                refused = False
+            except Exception:
+                refused = True
+            finally:
+                cfgmod.render_options = real_ro
+            check("...refused when the notifications are made ready: put "
+                  "back to what the settings in use give",
+                  refused and c.env.bridge_url == want
+                  and c.settings["bed_cool_temp"] == 41,
+                  (refused, c.env.bridge_url))
             c.env.bridge_url = want
             r = await client.get(f"/p/{p.id}/server/pushraker/config")
             d = await r.json()
@@ -2487,6 +2506,66 @@ async def test_mmu_typed():
     me._mmu_ui_found = [dict(mod.MMU_UI[0], plugin=pid)]
     check("...one that answered isn't listed twice",
           len(PN._mmu_ui(me)) == 1)
+    # A panel that answers only some time after Klipper is ready
+    import pushraker.component as cm
+    waits, cm.MMU_LOOKS = cm.MMU_LOOKS, (0, .01, .01, .01)
+    try:
+        tries, reloads = [], []
+
+        async def find():
+            tries.append(1)
+            return [{"plugin": pid}] if len(tries) >= 3 else []
+
+        async def reload(why):
+            reloads.append(why)
+        me3 = SimpleNamespace(_mmu_ui_found=[], _find_mmu_ui=find,
+                              _reload=reload)
+        me3._mmu_look = asyncio.ensure_future(PN._look_for_mmu_ui(me3))
+        await me3._mmu_look
+        check("an MMU panel that answers only later: looked for again, "
+              "and the notifications made ready again once it's found",
+              len(tries) == 3 and reloads == ["MMU panel found"]
+              and me3._mmu_ui_found == [{"plugin": pid}], (tries, reloads))
+        del tries[:], reloads[:]
+        me3._mmu_ui_found = []
+        first = asyncio.ensure_future(PN._look_for_mmu_ui(me3))
+        me3._mmu_look = asyncio.ensure_future(asyncio.sleep(0))
+        await first
+        check("...Klipper ready again meanwhile: the looks from before "
+              "end", len(tries) <= 1 and not reloads, (tries, reloads))
+    finally:
+        cm.MMU_LOOKS = waits
+    # The maker's error page by model: asked once for a printer and its
+    # name, again after a failure, again after a reload
+    asked = []
+
+    class Prof:
+        fail = False
+
+        def model(self, hostname=""):
+            asked.append(hostname)
+            if self.fail:
+                raise OSError("no file")
+            return "X " + hostname
+
+        def error_index(self, model):
+            return "https://e/" + model.replace(" ", "-")
+    pr = Prof()
+    me2 = SimpleNamespace(_error_index_url="", printer=pr, _hostname="a")
+    get = lambda: PN.error_index_url.fget(me2)  # noqa: E731
+    got = [get(), get(), get()]
+    check("the error page by model: worked out once for a printer",
+          got == ["https://e/X-a"] * 3 and asked == ["a"], (got, asked))
+    me2._hostname = "b"
+    check("...again when its name changes",
+          get() == "https://e/X-b" and asked == ["a", "b"], asked)
+    pr.fail = True
+    me2._hostname = "c"
+    none = [get(), get()]
+    pr.fail = False
+    check("...a failure isn't kept: asked again the next time",
+          none == ["", ""] and get() == "https://e/X-c"
+          and asked == ["a", "b", "c", "c", "c"], (none, asked))
 
 
 async def test_memory_trim():

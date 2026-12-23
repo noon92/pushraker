@@ -167,15 +167,15 @@ def _shown(url: str) -> str:
         return "the camera"
     rest = m.group(2)
     head = re.match(r"[^/?#\s]*", rest).group(0)
-    if "@" in head:
-        host = head.rsplit("@", 1)[-1]
-    elif "@" in rest[len(head):]:
+    if "@" in rest[len(head):]:
         # An @ further on: a login whose password holds a /, or an @ in
         # the path or query (a password there). They can't be told
         # apart: nothing of the address is written
         return "the camera"
-    else:
-        host = head
+    host = head.rsplit("@", 1)[-1]
+    if not re.fullmatch(r"(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:\d{1,5})?",
+                        host):
+        return "the camera"
     return m.group(1) + host + "/…"
 
 
