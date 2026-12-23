@@ -4,7 +4,7 @@
 //
 // The relay (worker.js) against a bucket kept in memory: node test.mjs.
 // Prints one line per check ("ok ..." / "FAIL ..."), then "N passed, M failed".
-import worker from "./worker.js";
+import worker, { sweep } from "./worker.js";
 
 class Bucket {
   constructor() { this.objects = new Map(); this.puts = 0; }
@@ -142,6 +142,24 @@ check("...9 GB held: still taken", r.status === 200, JSON.stringify(r));
 env.BUCKET.objects.delete("packages/PPPPPP/big.zip");
 r = await call("POST", "/upload?code=NNNNNN&part=1&parts=1", { body: bytes(10), ip: "198.51.100.11" });
 check("...files gone from the bucket (its 60-day rule) stop counting: taken again", r.status === 200, JSON.stringify(r));
+
+// Packages that never became whole
+const at = h => new Date(Date.now() - h * 3600 * 1000);
+const put = (k, h) => env.BUCKET.objects.set(k, { bytes: new Uint8Array(5), meta: {}, uploaded: at(h) });
+put("packages/VVVVVV/v-VVVVVV.zip.part-1-of-2", 13); put("tokens/VVVVVV", 13);
+put("packages/WWWWWW/w-WWWWWW.zip.part-1-of-2", 11); put("tokens/WWWWWW", 11);
+put("packages/XXXXXX/x-XXXXXX.zip.part-1-of-2", 30); put("packages/XXXXXX/x-XXXXXX.zip.part-2-of-2", 30); put("tokens/XXXXXX", 30);
+put("packages/YYYYYY/y-YYYYYY.zip", 40); put("tokens/YYYYYY", 40);
+put("packages/ZZZZZZ/z-ZZZZZZ.zip.part-1-of-3", 20); put("packages/ZZZZZZ/z-ZZZZZZ.zip.part-2-of-3", 1); put("tokens/ZZZZZZ", 20);
+put("tokens/AAAAAA", 13); put("tokens/CCCCCC", 2);
+let waited = null;
+await worker.scheduled({}, env, { waitUntil: p => { waited = p; } });
+const gone = await waited;
+const has = k => env.BUCKET.objects.has(k);
+check("a package still missing parts 12 hours after its last one: deleted with its token, on the Worker's schedule", gone === 1 && !has("packages/VVVVVV/v-VVVVVV.zip.part-1-of-2") && !has("tokens/VVVVVV"), String(gone));
+check("...one missing parts for less than that, or whose last part is recent: kept", has("packages/WWWWWW/w-WWWWWW.zip.part-1-of-2") && has("tokens/WWWWWW") && has("packages/ZZZZZZ/z-ZZZZZZ.zip.part-1-of-3") && has("tokens/ZZZZZZ"));
+check("...whole packages, however old: kept", has("packages/XXXXXX/x-XXXXXX.zip.part-1-of-2") && has("packages/XXXXXX/x-XXXXXX.zip.part-2-of-2") && has("packages/YYYYYY/y-YYYYYY.zip") && has("tokens/YYYYYY"));
+check("...the token of a send that stored nothing, after 12 hours: deleted; a recent one kept", !has("tokens/AAAAAA") && has("tokens/CCCCCC"));
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

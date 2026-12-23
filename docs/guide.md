@@ -508,7 +508,8 @@ somewhere to send it.)
 - Diagnostics and logs are anonymized, but may still contain
   identifying information. The file is stored privately, only the
   Pushraker project can read it, and it will never be made public.
-- It is deleted 60 days after it was sent.
+- It is deleted 60 days after it was sent. A file that was only partly
+  sent, and not sent again, is deleted after 12 hours.
 - The upload shows its percent, and **Cancel** stops it. A send that
   was stopped, failed, or cut off by a restart goes on from where it was
   when you send again, and a file that was already sent is found, not
