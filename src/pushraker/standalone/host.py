@@ -1101,10 +1101,14 @@ class Host:
         if self.printers:
             first = sorted(self.printers.values(), key=lambda x: str(
                 x.display_name()).lower())[0]
-            raise web.HTTPFound(f"/p/{first.id}/#printers")
+            # (an address's ?klingon goes with it)
+            raise web.HTTPFound(f"/p/{first.id}/" + (
+                "?" + request.query_string if request.query_string else "")
+                + "#printers")
         return web.Response(text=i18n.localize(INDEX_HTML.replace(
             "</head>", "<script>window.PUSHRAKER_COUNTDOWN=%d;</script></head>"
-            % self.countdown(), 1)), content_type="text/html")
+            % self.countdown(), 1), i18n.by_argument(request.query) or None),
+            content_type="text/html")
 
     async def h_login_page(self, request: web.Request) -> web.Response:
         return web.Response(text=LOGIN_HTML, content_type="text/html")
@@ -3353,7 +3357,8 @@ class Host:
 
     async def h_page(self, request: web.Request) -> web.Response:
         p = self._printer(request)
-        page = await p.component._ep_page(Request("GET", {}))
+        asked = i18n.by_argument(request.query)
+        page = await p.component._ep_page(Request("GET", dict(request.query)))
         def js(v: Any) -> str:
             return json.dumps(v).replace("</", "<\\/")
         boot = "<script>window.PUSHRAKER_BASE=%s;window.PUSHRAKER_PRINTER=%s;"\
@@ -3392,7 +3397,7 @@ class Host:
         i = page.rindex("</body>")
         page = page[:i] + _HOME_MODALS + _HOME_SCRIPT + page[i:]
         # (the Pushraker panels' texts, in this Pushraker's language)
-        page = i18n.fill(page)
+        page = i18n.fill(page, asked or None)
         return web.Response(text=page, content_type="text/html")
 
     async def h_system_info(self, request: web.Request) -> web.Response:

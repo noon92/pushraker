@@ -391,22 +391,26 @@ def test_language(pg, errors, url):
           "each language named in itself, English chosen; the page says "
           "its language and direction; no text left unfilled",
           got["first"] and got["label"] == "🌐 Language"
-          and got["codes"][0] == "en" and "tlh" in got["codes"]
-          and "tlhIngan Hol" in got["names"] and got["now"] == "en"
+          and got["codes"][0] == "en" and got["names"][0] == "English"
+          and "tlh" not in got["codes"] and got["now"] == "en"
           and got["lang"] == "en" and got["dir"] == "ltr"
           and not got["raw"], got)
     # Choosing one applies at once: saved, and the page opens again
+    # (a second language to choose, put in for the check: the list that
+    # ships has English alone so far)
+    pg.evaluate("""() => { const o = document.createElement('option'); o.value = 'zz'; o.textContent = 'Zz';
+        document.querySelector('#lang-pick').appendChild(o); }""")
     with pg.expect_navigation():
-        pg.select_option("#lang-pick", "tlh")
+        pg.select_option("#lang-pick", "zz")
     pg.wait_for_timeout(800)
     check("...choosing a language saves it at once and opens the page "
-          "again (no Save & Apply)", posts == [{"language": "tlh"}], posts)
+          "again (no Save & Apply)", posts == [{"language": "zz"}], posts)
     pg.unroute(lambda u: u.endswith("/server/pushraker/language"))
-    # The page in Klingon (as Pushraker serves it once that is its
-    # language): translated where there is a translation, English where
-    # there is none, and the script's texts too
+    # Klingon isn't in the list: a page opened with ?klingon is in it,
+    # translated where there is a translation, English where there is
+    # none, and the script's texts too
     here = pg.url.split("#")[0].split("?")[0]
-    pg.goto(here + "?lang=tlh")
+    pg.goto(here + "?klingon")
     pg.wait_for_timeout(2500)
     agree = pg.locator("div[role=dialog] button", has_text="Agree")
     if agree.count() and agree.first.is_visible():
@@ -417,9 +421,10 @@ def test_language(pg, errors, url):
         ask: document.querySelector('#ds-ask').textContent, logs: document.querySelector('.ab-list li').innerHTML,
         wait: T('send.send_wait', {seconds: 3}), th: TH('about.diag.has.logs'), none: T('no.such'),
         raw: document.body.innerHTML.includes('[[t:')})""")
-    check("the page in Klingon: translated texts (markup and script), "
+    check("the page opened with ?klingon: translated texts (markup and "
+          "script), the list still showing Pushraker's own language, "
           "English where Klingon has none, bold kept, nothing unfilled",
-          got["lang"] == "tlh" and got["pick"] == "tlh"
+          got["lang"] == "tlh" and got["pick"] == "en"
           and got["label"] == "🌐 Hol"
           and got["send"] == "Pushraker ghomvaD yIngeH"
           and got["del"] == "yIQaw'"

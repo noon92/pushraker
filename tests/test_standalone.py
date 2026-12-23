@@ -2375,14 +2375,29 @@ async def test_diagnostics():
                 page = await (await client.get(f"/p/{pid}/")).text()
                 with open(host.path, encoding="utf-8") as f:
                     kept = json.load(f).get("language")
-                check("a language chosen: saved, and every page is in it "
-                      "from then on (texts filled in, none left raw, the "
-                      "Pushraker panels' too)",
-                      r.status == 200 and d == {"language": "tlh"}
-                      and kept == "tlh" and '<html lang="tlh" dir="ltr">'
-                      in page and "Pushraker ghomvaD yIngeH" in page
+                check("Klingon can't be made Pushraker's language (it "
+                      "isn't in the list): English kept, pages in English, "
+                      "no text left raw",
+                      r.status == 200 and d == {"language": "en"}
+                      and kept == "en" and '<html lang="en" dir="ltr">'
+                      in page and "Send to Pushraker team" in page
+                      and "[[t:" not in page and '"tlh"' not in page,
+                      (d, kept))
+                page = await (await client.get(f"/p/{pid}/?klingon")).text()
+                r = await client.get("/?klingon", allow_redirects=False)
+                check("...a page opened with ?klingon is in Klingon, that "
+                      "once (texts filled in, the Pushraker panels' too; "
+                      "the list still says English); the front page "
+                      "passes the argument on",
+                      '<html lang="tlh" dir="ltr">' in page
+                      and "Pushraker ghomvaD yIngeH" in page
                       and "[[t:" not in page
-                      and '"language": "tlh"' in page, (d, kept))
+                      and '"language": "tlh"' in page
+                      and '"chosen": "en"' in page
+                      and r.headers.get("Location", "").endswith(
+                          "/?klingon#printers")
+                      and i18n_mod.language() == "en", r.headers.get(
+                          "Location"))
                 r = await client.post("/api/language",
                                       json={"language": "no-such"})
                 page = await (await client.get(f"/p/{pid}/")).text()
