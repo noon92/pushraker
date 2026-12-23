@@ -366,74 +366,7 @@ def test_buttons_tab(pg, errors):
     test_buttons_hardware(pg, errors)
     test_buttons_review(pg, errors)
     test_diagnostics_send(pg, errors)
-    test_language(pg, errors, url)
-
-
-def test_language(pg, errors, url):
-    """Pushraker › General's language list (first in the tab), and the
-    page in another language."""
-    before = len(errors)
-    posts = []
-
-    def lang(route):
-        posts.append(json.loads(route.request.post_data or "{}"))
-        route.fulfill(status=200, content_type="application/json",
-                      body=json.dumps({"result": {"language": "tlh"}}))
-    pg.route(lambda u: u.endswith("/server/pushraker/language"), lang)
-    pg.evaluate("document.querySelector(\"button[data-tab='backup']\")"
-                ".click()")
-    pg.wait_for_timeout(500)
-    got = pg.evaluate("""() => { const p = document.querySelector('.tb-panel[data-panel="backup"]'), s = document.querySelector('#lang-pick');
-        return {first: p.firstElementChild.contains(s), label: document.querySelector('label[for="lang-pick"]').textContent,
-                names: [...s.options].map(o => o.textContent), codes: [...s.options].map(o => o.value), now: s.value,
-                lang: document.documentElement.lang, dir: document.documentElement.dir, raw: document.body.innerHTML.includes('[[t:')}; }""")
-    check("Pushraker › General: the language list is first in the tab, "
-          "each language named in itself, English chosen; the page says "
-          "its language and direction; no text left unfilled",
-          got["first"] and got["label"] == "🌐 Language"
-          and got["codes"][0] == "en" and got["names"][0] == "English"
-          and "tlh" not in got["codes"] and got["now"] == "en"
-          and got["lang"] == "en" and got["dir"] == "ltr"
-          and not got["raw"], got)
-    # Choosing one applies at once: saved, and the page opens again
-    # (a second language to choose, put in for the check: the list that
-    # ships has English alone so far)
-    pg.evaluate("""() => { const o = document.createElement('option'); o.value = 'zz'; o.textContent = 'Zz';
-        document.querySelector('#lang-pick').appendChild(o); }""")
-    with pg.expect_navigation():
-        pg.select_option("#lang-pick", "zz")
-    pg.wait_for_timeout(800)
-    check("...choosing a language saves it at once and opens the page "
-          "again (no Save & Apply)", posts == [{"language": "zz"}], posts)
-    pg.unroute(lambda u: u.endswith("/server/pushraker/language"))
-    # Klingon isn't in the list: a page opened with ?klingon is in it,
-    # translated where there is a translation, English where there is
-    # none, and the script's texts too
-    here = pg.url.split("#")[0].split("?")[0]
-    pg.goto(here + "?klingon")
-    pg.wait_for_timeout(2500)
-    agree = pg.locator("div[role=dialog] button", has_text="Agree")
-    if agree.count() and agree.first.is_visible():
-        agree.first.click()
-    got = pg.evaluate("""() => ({lang: document.documentElement.lang, pick: document.querySelector('#lang-pick').value,
-        label: document.querySelector('label[for="lang-pick"]').textContent,
-        send: document.querySelector('#ab-send').textContent, del: document.querySelector('#ab-file-del').textContent,
-        ask: document.querySelector('#ds-ask').textContent, logs: document.querySelector('.ab-list li').innerHTML,
-        wait: T('send.send_wait', {seconds: 3}), th: TH('about.diag.has.logs'), none: T('no.such'),
-        raw: document.body.innerHTML.includes('[[t:')})""")
-    check("the page opened with ?klingon: translated texts (markup and "
-          "script), the list still showing Pushraker's own language, "
-          "English where Klingon has none, bold kept, nothing unfilled",
-          got["lang"] == "tlh" and got["pick"] == "en"
-          and got["label"] == "🌐 Hol"
-          and got["send"] == "Pushraker ghomvaD yIngeH"
-          and got["del"] == "yIQaw'"
-          and got["ask"].startswith("Diagnostics and logs are anonymized")
-          and got["logs"] == "<b>QonoS:</b> wej jaj Qav"
-          and got["wait"] == "yIngeH (3)"
-          and got["th"] == "<b>QonoS:</b> wej jaj Qav"
-          and got["none"] == "no.such" and not got["raw"], got)
-    check("...with no script error", len(errors) == before, errors[before:])
+    test_editor_and_save_checks(pg, errors)
 
 
 def test_buttons_hardware(pg, errors):
@@ -753,6 +686,164 @@ def test_buttons_review(pg, errors):
     pg.reload()
     pg.wait_for_timeout(1500)
     check("...with no script error", len(errors) == before, errors[before:])
+
+
+def test_editor_and_save_checks(pg, errors):
+    """The notification editor (Close, Export, its layout on a phone, the
+    objects' pop-up) and a save refused over a field on another tab."""
+    print("The notification editor, and a save with a field that can't "
+          "be saved")
+    before = len(errors)
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    pg.click("button[data-tab='stock']")
+    pg.wait_for_timeout(500)
+    pg.locator("[data-tpl='complete']").first.click()
+    pg.wait_for_selector("#pr-data.open")
+    pg.wait_for_timeout(1500)
+    check("the editor: Close (not Cancel), a plain Export with no menu",
+          pg.inner_text("#pr-data-cancel") == "Close"
+          and pg.inner_text("#nx-send") == "Export"
+          and pg.locator("#nx-menu").count() == 0)
+    order = pg.evaluate("""() => ['pr-topicwrap', 'pr-priowrap',
+        'pr-cardwrap', 'pr-limitwrap'].map(c => { const r =
+        document.querySelector('.' + c).getBoundingClientRect();
+        return [Math.round(r.left), Math.round(r.top)]; })""")
+    check("...Topic left of Priority, Status card left of At most one "
+          "every, each pair on a line",
+          order[0][1] == order[1][1] and order[0][0] < order[1][0]
+          and order[2][1] == order[3][1] and order[2][0] < order[3][0]
+          and order[2][1] > order[0][1], order)
+    # Close with nothing changed: at once
+    pg.click("#pr-data-cancel")
+    pg.wait_for_timeout(300)
+    check("Close with nothing changed: closed at once, nothing asked",
+          not pg.is_visible("#pr-data") and not pg.is_visible("#pr-reset"))
+    # Close with a change: asked first; Keep editing keeps it
+    pg.locator("[data-tpl='complete']").first.click()
+    pg.wait_for_selector("#pr-data.open")
+    pg.wait_for_timeout(1500)
+    pg.click("#pr-t-title")
+    pg.keyboard.press("End")
+    pg.keyboard.type(" changed")
+    typed = pg.input_value("#pr-t-title")
+    pg.click("#pr-data-cancel")
+    pg.wait_for_timeout(300)
+    check("Close with a change: Discard all changes to this notification? "
+          "A red Discard on the countdown, a green Keep editing",
+          pg.is_visible("#pr-reset")
+          and "Discard all changes to this notification?"
+          in pg.inner_text("#pr-reset-text")
+          and pg.inner_text("#pr-reset-yes").startswith("Discard")
+          and pg.is_disabled("#pr-reset-yes")
+          and pg.inner_text("#pr-reset-no") == "Keep editing",
+          pg.inner_text("#pr-reset"))
+    pg.click("#pr-reset-no")
+    pg.wait_for_timeout(200)
+    check("...Keep editing: the editor still open, the change still there",
+          pg.is_visible("#pr-data")
+          and pg.input_value("#pr-t-title") == typed)
+    # Export: downloaded at once
+    with pg.expect_download(timeout=8000) as dl:
+        pg.click("#nx-send")
+    check("Export: the file downloaded at once, no box",
+          dl.value.suggested_filename.endswith(".json")
+          and not pg.is_visible("#nx-modal"), dl.value.suggested_filename)
+    # Discard, after the countdown
+    pg.click("#pr-data-cancel")
+    pg.wait_for_function(
+        "() => !document.getElementById('pr-reset-yes').disabled",
+        timeout=9000)
+    pg.click("#pr-reset-yes")
+    pg.wait_for_timeout(300)
+    check("...Discard: closed, the change gone",
+          not pg.is_visible("#pr-data"))
+    pg.locator("[data-tpl='complete']").first.click()
+    pg.wait_for_selector("#pr-data.open")
+    pg.wait_for_timeout(1500)
+    check("...opened again: the title as it was",
+          pg.input_value("#pr-t-title") != typed)
+    pg.click("#pr-data-cancel")
+    pg.wait_for_timeout(300)
+    # A phone (iPhone SE, and 360 wide)
+    for width in (375, 360):
+        pg.set_viewport_size({"width": width, "height": 800})
+        pg.locator("[data-tpl='complete']").first.click()
+        pg.wait_for_selector("#pr-data.open")
+        pg.wait_for_timeout(1500)
+        got = pg.evaluate("""() => { const top = q => Math.round(
+            document.querySelector(q).getBoundingClientRect().top);
+            const bs = [...document.querySelectorAll('#pr-data .pr-buttons '
+            + '> .btn')].filter(b => b.offsetParent).map(b =>
+            b.getBoundingClientRect());
+            const box = document.querySelector('#pr-data .pr-modal-box');
+            return { ed: top('.pr-ed'), prev: top('.pr-prevwrap'),
+                img: top('.pr-imgwrap'), topic: top('.pr-topicwrap'),
+                prio: top('.pr-priowrap'), card: top('.pr-cardwrap'),
+                limit: top('.pr-limitwrap'),
+                rows: new Set(bs.map(r => Math.round(r.top))).size,
+                n: bs.length, right: Math.round(Math.max(...bs.map(r =>
+                r.right))), wide: box.scrollWidth > box.clientWidth,
+                side: !!document.querySelector('.pr-data-grid .pr-side')
+                .offsetParent, obj: !!document.getElementById(
+                'pr-obj-open').offsetParent }; }""")
+        check(f"{width} wide: contents, preview, image, Topic | Priority, "
+              "Status card | At most one every, in that order",
+              got["ed"] < got["prev"] < got["img"] < got["topic"]
+              == got["prio"] < got["card"] == got["limit"], got)
+        check(f"...Save, Close, Reset and Export on one line, nothing "
+              "wider than the screen", got["rows"] == 1 and got["n"] >= 4
+              and got["right"] <= width and not got["wide"], got)
+        check("...the objects not on the page: a { } Objects button on "
+              "the Contents line", not got["side"] and got["obj"], got)
+        pg.click("#pr-obj-open")
+        pg.wait_for_timeout(300)
+        check("...{ } Objects: a pop-up with if / for each and the objects",
+              pg.is_visible("#pr-obj") and pg.is_visible("#pr-obj #pr-jj")
+              and pg.is_visible("#pr-obj #pr-pick"))
+        was = pg.evaluate("() => document.querySelector("
+                          "'#pr-data-text').value")
+        pg.locator("#pr-obj [data-j='if']").click()
+        pg.wait_for_timeout(300)
+        check("...if: put in the contents, the pop-up closed",
+              not pg.is_visible("#pr-obj"))
+        pg.click("#pr-data-cancel")
+        pg.wait_for_timeout(300)
+        if pg.is_visible("#pr-reset"):
+            pg.wait_for_function(
+                "() => !document.getElementById('pr-reset-yes').disabled",
+                timeout=9000)
+            pg.click("#pr-reset-yes")
+            pg.wait_for_timeout(300)
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    # A number emptied on one tab, Save & Apply pressed on another
+    pg.click("button[data-tab='stock']")
+    pg.wait_for_timeout(400)
+    box = pg.locator("#nt-driver-hot")
+    if box.count() and box.is_visible():
+        kept = box.input_value()
+        box.fill("")
+        pg.click("button[data-tab='general']")
+        pg.wait_for_timeout(300)
+        posts = []
+        pg.on("request", lambda r: posts.append(r.url)
+              if r.method == "POST" and "/settings" in r.url else None)
+        pg.click("#pr-save")
+        pg.wait_for_timeout(900)
+        check("a number emptied on another tab: Save & Apply saves "
+              "nothing", not posts, posts)
+        check("...that tab opened, the box outlined in red and focused",
+              box.is_visible() and "nt-live-bad" in (
+                  box.get_attribute("class") or "")
+              and pg.evaluate("() => document.activeElement.id")
+              == "nt-driver-hot")
+        check("...and said: Not saved", "Not saved"
+              in pg.inner_text("#pr-error"), pg.inner_text("#pr-error"))
+        box.fill(kept)
+        pg.wait_for_timeout(200)
+    else:
+        check("the driver temperature box is there to test with", False)
+    check("the editor and the save checks: no script error",
+          len(errors) == before, errors[before:])
 
 
 def test_diagnostics_send(pg, errors):

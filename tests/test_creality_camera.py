@@ -382,6 +382,25 @@ open({tl!r}, "ab").write({frame(b"NEW")!r})
           data == b"\xff\xd8\xffNEW"
           and open(tl, "rb").read() == orig + frame(b"NEW"), (data, why))
 
+    # `capture` back at once, cam_app's write landing later than the quiet
+    # wait (SETTLE_STEADY): waited for, not read and restored too early
+    latecap = os.path.join(work, "capture_late")
+    script(latecap, f"""import subprocess, sys, time
+if sys.argv[1:] == ["late"]:
+    time.sleep({creality.SETTLE_STEADY + 0.4})
+    open({tl!r}, "ab").write({frame(b"NEW")!r})
+else:
+    subprocess.Popen([sys.executable, __file__, "late"])
+""")
+    c.capture_bin = latecap
+    fresh_file()
+    c._layer_changed -= 100
+    data, why = c.snapshot("camera", {"state": "standby"})
+    time.sleep(0.3)
+    check("a write that begins after the quiet wait: waited for, the "
+          "picture taken and the file as it was",
+          data == b"\xff\xd8\xffNEW" and untouched(), (data, why))
+
     # Hold-off: just after a layer change, wait LAYER_HOLD before capturing
     c.capture_bin = cap
     fresh_file()

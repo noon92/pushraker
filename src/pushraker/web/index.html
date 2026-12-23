@@ -247,11 +247,6 @@
     /* (hidden means hidden: display:flex above would show it) */
     .bk-row[hidden] { display: none; }
     .ab-file { margin-top: 8px; }
-    /* The language list: first in Pushraker › General. Its languages are
-       named in themselves, so each reads its own way */
-    .lang-row { margin-bottom: 18px; }
-    .lang-row label { display: block; }
-    .lang-pick { max-width: 260px; }
     /* (Send to Pushraker team on its own line, under the file's link) */
     .ab-break { flex-basis: 100%; height: 0; }
     .bk-send-wrap { position: relative; }
@@ -527,9 +522,19 @@
     .pr-data, .pr-data .cm-scroller { overscroll-behavior: contain; }
     body.pr-locked { overflow: hidden; }
     .pr-data-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) !important; }
-    .pr-prevwrap { margin-top: 12px; }
-    .pr-imgwrap { margin-top: 8px; }
-    .pr-topicwrap, .pr-priowrap, .pr-cardwrap, .pr-limitwrap { margin-top: 6px; max-width: 340px; }
+    /* The editor's parts: one even gap between them all. Right column:
+       the objects and the image across it, then Topic | Priority and
+       Status card | At most one every */
+    .pr-col-l { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .pr-col-r { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 16px; min-width: 0; align-items: start; }
+    .pr-col-r > .pr-side, .pr-col-r > .pr-imgwrap { grid-column: 1 / -1; }
+    .pr-lbltools { display: flex; align-items: center; gap: 10px; }
+    .pr-objbtn { display: none; white-space: nowrap; background: #2a2a2a; color: var(--accent); border: 1px solid #555; border-radius: 5px; font: 12px monospace; padding: 3px 8px; cursor: pointer; }
+    .pr-objpop .pr-modal-box { max-width: 520px; }
+    .pr-objtop { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .pr-objtop h3 { margin: 0; }
+    .pr-objx { background: none; border: 0; color: #aaa; font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 6px; }
+    .pr-objpop .pr-pick { max-height: 55vh; }
     .pr-cardwrap label { display: flex; gap: 6px; align-items: center; }
     .pr-cardwrap.off label, .pr-cardwrap.off .pr-lbl > span { opacity: .45; }
     .pr-cardwrap.off input { cursor: not-allowed; }
@@ -673,9 +678,18 @@
     .pr-data .pr-buttons .pr-gap { width: 30px; }
     .pr-data .pr-buttons .btn-save { margin-left: 0; }
     @media (max-width: 600px) {
-        .pr-data-grid { grid-template-columns: minmax(0, 1fr) !important; }
+        /* A phone: contents, preview, image, then the pairs; the objects
+           in a pop-up (the { } Objects button on the Contents line) */
+        .pr-data-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; gap: 10px 12px !important; }
         .pr-col-l, .pr-col-r { display: contents; }
-        .pr-side { order: 1; } .pr-ed { order: 2; } .pr-imgwrap { order: 3; } .pr-priowrap, .pr-cardwrap, .pr-topicwrap, .pr-limitwrap { order: 3; max-width: none; } .pr-prevwrap { order: 4; }
+        .pr-ed { order: 1; grid-column: 1 / -1; } .pr-prevwrap { order: 2; grid-column: 1 / -1; } .pr-imgwrap { order: 3; grid-column: 1 / -1; }
+        .pr-topicwrap { order: 4; } .pr-priowrap { order: 5; } .pr-cardwrap { order: 6; } .pr-limitwrap { order: 7; }
+        .pr-data-grid .pr-side { display: none; }
+        .pr-objbtn { display: inline-block; }
+        .pr-data .pr-buttons { gap: 6px; margin-top: 12px; }
+        .pr-rec { display: none; }
+        .pr-data .pr-buttons .pr-gap { width: 8px; }
+        .pr-data .pr-buttons .btn { padding: 8px 11px; }
         .pr-pick { max-height: 260px; }
         .pr-data .pr-modal-box { padding: 12px 10px; max-width: 100%; }
         .pr-modal { padding: 6px; }
@@ -1345,7 +1359,6 @@
         <div class="hi-pages" id="hi-pages"></div>
     </div>
     <div class="tb-panel" data-panel="backup" role="tabpanel">
-        <div class="lang-row"><label class="nt-section" for="lang-pick">🌐 [[t:general.language]]</label><select class="nt-input lang-pick" id="lang-pick"></select></div>
         <div id="ab-own"></div>
         <div class="nt-section">Backup<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#backup" target="_blank" rel="noopener">Guide</a></div>
         <div class="bk-row">
@@ -1415,25 +1428,25 @@
         <div class="nt-section" style="margin-top:24px">Logging</div>
         <label class="ab-chk"><input type="checkbox" id="ab-debug"> Debug logging <button type="button" class="nt-i pr-info" data-info="Records everything your printer reports. Maximum size goes from 10 MB to the one set here. Turn off when you're done." data-guide="adding-support" aria-label="About">?</button></label>
         <div class="ab-mb"><label for="ab-debug-mb">Maximum log size:</label> <input class="nt-input" id="ab-debug-mb" type="number" min="10" max="5000" step="1" inputmode="numeric"><span>MB</span><span class="nt-dim" id="ab-debug-free"></span></div>
-        <div class="nt-section" style="margin-top:24px">[[t:about.diag.title]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">[[t:about.diag.guide]]</a></div>
-        <p class="ab-p">[[t:about.diag.intro]]</p>
+        <div class="nt-section" style="margin-top:24px">Diagnostics<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">Guide</a></div>
+        <p class="ab-p">Download printer diagnostics and logs.</p>
         <ul class="ab-list">
-            <li>[[t:about.diag.has.logs]]</li>
-            <li>[[t:about.diag.has.config]]</li>
-            <li>[[t:about.diag.has.file]]</li>
-            <li>[[t:about.diag.has.state]]</li>
-            <li>[[t:about.diag.has.settings]]</li>
-            <li>[[t:about.diag.has.memory]]</li>
-            <li id="ab-per-printer" hidden>[[t:about.diag.has.each]]</li>
+            <li><b>Logs:</b> the last 3 days</li>
+            <li><b>Configuration files</b></li>
+            <li><b>The last file printed</b></li>
+            <li><b>The printer's state:</b> every Klipper value, versions, print history, system info</li>
+            <li><b>Pushraker's settings</b></li>
+            <li><b>Memory use</b></li>
+            <li id="ab-per-printer" hidden><b>A separate file for each printer,</b> so you can leave one out</li>
         </ul>
-        <p class="ab-p">[[t:about.diag.removed]]</p>
-        <p class="ab-p bk-red">[[t:about.diag.warning]]</p>
-        <p class="ab-p">[[t:about.diag.background]]</p>
-        <label class="ab-p ab-check"><input type="checkbox" id="ab-history"> [[t:about.diag.history]]</label>
-        <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">[[t:about.diag.download]]</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress><a href="#" id="ab-cancel" style="display:none;color:#e05050;font-size:14px">[[t:about.diag.cancel]]</a></div>
-        <div class="bk-row ab-file" id="ab-file" hidden><a id="ab-file-link" href="#" download>[[t:about.diag.file.download]]</a><span class="nt-dim" id="ab-file-meta"></span><button type="button" class="btn btn-secondary" id="ab-share" hidden>[[t:about.diag.file.share]]</button><span class="ab-break"></span><button type="button" class="btn btn-secondary" id="ab-send" hidden>[[t:about.diag.file.send]]</button><button type="button" class="btn btn-secondary" id="ab-file-del">[[t:about.diag.file.delete]]</button></div>
+        <p class="ab-p">Removed: passwords, keys and tokens; IP, MAC and e-mail addresses; phone and card numbers; notification and server addresses; Wi-Fi names, serial numbers and user names.</p>
+        <p class="ab-p bk-red">⚠️ May still contain identifying information.</p>
+        <p class="ab-p">Runs in the background. When it's ready, its link is sent and shown here, for 24 hours.</p>
+        <label class="ab-p ab-check"><input type="checkbox" id="ab-history"> Include notification history and images</label>
+        <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress><a href="#" id="ab-cancel" style="display:none;color:#e05050;font-size:14px">Cancel</a></div>
+        <div class="bk-row ab-file" id="ab-file" hidden><a id="ab-file-link" href="#" download>Download</a><span class="nt-dim" id="ab-file-meta"></span><button type="button" class="btn btn-secondary" id="ab-share" hidden>Share…</button><span class="ab-break"></span><button type="button" class="btn btn-secondary" id="ab-send" hidden>Send to Pushraker team</button><button type="button" class="btn btn-secondary" id="ab-file-del">Delete</button></div>
         <div class="ab-fail" id="ab-fail" style="display:none"></div>
-        <p class="ab-p" style="margin-top:10px"><a href="https://github.com/noon92/pushraker/blob/main/docs/adding-support.md" target="_blank" rel="noopener">[[t:about.diag.support]]</a></p>
+        <p class="ab-p" style="margin-top:10px"><a href="https://github.com/noon92/pushraker/blob/main/docs/adding-support.md" target="_blank" rel="noopener">Adding support for your printer</a></p>
     </div>
     <div class="tb-panel" data-panel="plugins" role="tabpanel">
         <div class="nt-section px-head"><span>Plugins and harnesses<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></span><button type="button" class="btn btn-secondary" id="px-check">Check for updates</button></div>
@@ -1570,7 +1583,7 @@
                 </div>
                 <div class="pr-lbl">Title</div>
                 <textarea class="nt-input pr-code" id="pr-t-title" rows="1" spellcheck="false" autocomplete="off"></textarea>
-                <div class="pr-lblrow"><div class="pr-lbl">Contents</div><span><span class="pr-rec" id="pr-cm-rec">Recommended: </span><button type="button" class="pr-link" id="pr-cm-link">Install CodeMirror</button></span></div>
+                <div class="pr-lblrow"><div class="pr-lbl">Contents</div><span class="pr-lbltools"><button type="button" class="pr-objbtn" id="pr-obj-open">{ } Objects</button><span><span class="pr-rec" id="pr-cm-rec">Recommended: </span><button type="button" class="pr-link" id="pr-cm-link">Install CodeMirror</button></span></span></div>
                 <textarea class="nt-input" id="pr-data-text" spellcheck="false" autocomplete="off"></textarea>
                 <div id="pr-cm-host"></div>
                 <div class="pr-data-err" id="pr-data-err" style="display:none"></div>
@@ -1581,7 +1594,7 @@
             </div>
             </div>
             <div class="pr-col-r">
-            <div class="pr-side">
+            <div class="pr-side" id="pr-side">
                 <a class="pr-guide" id="pr-guide" href="https://github.com/noon92/pushraker/blob/main/docs/templates.md" target="_blank" rel="noopener">📖 Guide</a>
                 <div class="pr-jj" id="pr-jj">
                     <span id="pr-blocks"><button type="button" class="pr-j" data-j="if">if</button><button type="button" class="pr-j" data-j="elif">elif</button><button type="button" class="pr-j" data-j="else">else</button><button type="button" class="pr-j" data-j="for">for each</button><button type="button" class="pr-j" data-j="set">set</button><button type="button" class="pr-j" data-j="comment">{# comment #}</button></span>
@@ -1598,6 +1611,10 @@
                 <div class="pr-imgs" id="pr-imgs"></div>
                 <div class="pr-imgopts" id="pr-imgopts"></div>
             </div>
+            <div class="pr-topicwrap" id="pr-topicwrap">
+                <div class="pr-lbl"><span id="pr-topic-lbl">Topic</span> <button type="button" class="nt-i pr-info" id="pr-topic-info" data-info="" aria-label="About">?</button></div>
+                <input class="nt-input pr-code" id="pr-topic" maxlength="64" spellcheck="false" autocomplete="off">
+            </div>
             <div class="pr-priowrap" id="pr-priowrap">
                 <div class="pr-lbl"><span>Priority</span> <button type="button" class="nt-i pr-info" id="pr-prio-info" data-info="" aria-label="About">?</button></div>
                 <select class="nt-input" id="pr-prio"></select>
@@ -1605,10 +1622,6 @@
             <div class="pr-cardwrap" id="pr-cardwrap">
                 <div class="pr-lbl"><span>Status card</span> <button type="button" class="nt-i pr-info" id="pr-card-info" data-info="" data-img="card" aria-label="About">?</button></div>
                 <label><input type="checkbox" id="pr-card"> On</label>
-            </div>
-            <div class="pr-topicwrap" id="pr-topicwrap">
-                <div class="pr-lbl"><span id="pr-topic-lbl">Topic</span> <button type="button" class="nt-i pr-info" id="pr-topic-info" data-info="" aria-label="About">?</button></div>
-                <input class="nt-input pr-code" id="pr-topic" maxlength="64" spellcheck="false" autocomplete="off">
             </div>
             <div class="pr-limitwrap">
                 <div class="pr-lbl"><span>At most one every</span> <button type="button" class="nt-i pr-info" data-info="Notifications sent within this time since the previous notification are dropped." aria-label="About">?</button></div>
@@ -1622,18 +1635,18 @@
             <div class="pr-ro-note" id="pr-ro-note" style="display:none">Pushraker's own notification: its text can't be changed. Its priority and the rest can.</div>
             <button type="button" class="btn btn-save" id="pr-data-ok">Save</button>
             <span class="pr-gap"></span>
-            <button type="button" class="btn btn-secondary" id="pr-data-cancel">Cancel</button>
+            <button type="button" class="btn btn-secondary" id="pr-data-cancel">Close</button>
             <button type="button" class="btn btn-remove" id="pr-data-delete" style="display:none">Delete</button>
             <button type="button" class="btn btn-secondary" id="pr-data-reset">Reset</button>
-            <span class="nt-fill-wrap bk-send-wrap">
-                <button type="button" class="btn btn-secondary" id="nx-send" aria-haspopup="true" aria-expanded="false">Export ▴</button>
-                <div class="nt-fill-menu bk-menu" id="nx-menu" role="menu">
-                    <button type="button" role="menuitem" data-nx="download">Download</button>
-                    <button type="button" role="menuitem" data-nx="push" id="nx-push">Send by push</button>
-                    <button type="button" role="menuitem" data-nx="email" id="nx-email">Send by email</button>
-                </div>
-            </span>
+            <button type="button" class="btn btn-secondary" id="nx-send">Export</button>
         </div>
+    </div>
+</div>
+
+<div class="pr-modal pr-objpop" id="pr-obj" role="dialog" aria-labelledby="pr-obj-title">
+    <div class="pr-modal-box">
+        <div class="pr-objtop"><h3 id="pr-obj-title">Objects</h3><button type="button" class="pr-objx" id="pr-obj-x" aria-label="Close">✕</button></div>
+        <div id="pr-obj-host"></div>
     </div>
 </div>
 
@@ -1681,17 +1694,17 @@
      file's identifier and the way to GitHub, all in this one box -->
 <div class="pr-modal pr-discard" id="ds-modal" role="alertdialog" aria-labelledby="ds-title">
     <div class="pr-modal-box">
-        <h3 id="ds-title">[[t:send.ask.title]]</h3>
-        <div id="ds-ask"><p>[[t:send.ask.text]]</p></div>
-        <div id="ds-going" hidden><p><progress id="ds-bar" max="100" value="0"></progress> <span id="ds-pct"></span></p></div>
+        <h3 id="ds-title">Send diagnostics to the Pushraker team?</h3>
+        <div id="ds-ask"><p>Diagnostics and logs are anonymized, but may still contain identifying information. These files will never be made public.</p></div>
+        <div id="ds-going" hidden><p><progress id="ds-bar" max="100" value="0"></progress> <span id="ds-pct">Uploading 0%</span></p></div>
         <div id="ds-done" hidden>
-            <p class="ds-ok">[[t:send.done]]</p>
-            <div class="ds-id"><span>[[t:send.identifier]] <bdi><b id="ds-code"></b></bdi></span><button type="button" class="btn btn-secondary" id="ds-copy">[[t:send.copy]]</button><a class="btn btn-keep" id="ds-issue" target="_blank" rel="noopener">[[t:send.issue]]</a></div>
+            <p class="ds-ok">✓ Upload complete</p>
+            <div class="ds-id"><span>Identifier: <b id="ds-code"></b></span><button type="button" class="btn btn-secondary" id="ds-copy">Copy</button><a class="btn btn-keep" id="ds-issue" target="_blank" rel="noopener">Open a GitHub issue</a></div>
         </div>
         <p class="ab-fail" id="ds-fail" hidden></p>
         <div class="pr-buttons">
-            <button type="button" class="btn btn-keep" id="ds-send" disabled>[[t:send.send]]</button>
-            <button type="button" class="btn btn-secondary" id="ds-cancel">[[t:send.cancel]]</button>
+            <button type="button" class="btn btn-keep" id="ds-send" disabled>Send</button>
+            <button type="button" class="btn btn-secondary" id="ds-cancel">Cancel</button>
         </div>
     </div>
 </div>
@@ -1703,24 +1716,6 @@
         <div class="pr-buttons">
             <button type="button" class="btn btn-discard" id="pr-reset-yes" disabled>Reset</button>
             <button type="button" class="btn btn-keep" id="pr-reset-no">Keep editing</button>
-        </div>
-    </div>
-</div>
-
-<div class="pr-modal bk-modal" id="nx-out" role="dialog" aria-labelledby="nx-out-title">
-    <div class="pr-modal-box">
-        <h3 id="nx-out-title">Export this notification</h3>
-        <div class="bk-file" id="nx-out-file"></div>
-        <p class="bk-red" id="nx-out-red"></p>
-        <p class="bk-note" id="nx-out-what"></p>
-        <div class="bk-to" id="nx-to-wrap">
-            <label for="nx-to">Send to</label>
-            <input class="nt-input" id="nx-to" type="email" autocomplete="off" spellcheck="false">
-        </div>
-        <div class="pr-data-err" id="nx-err" style="display:none"></div>
-        <div class="pr-buttons">
-            <button type="button" class="btn btn-save" id="nx-go">Download</button>
-            <button type="button" class="btn btn-secondary" id="nx-cancel">Cancel</button>
         </div>
     </div>
 </div>
@@ -4085,6 +4080,8 @@ window.Restore = {
         return null;
     }
     function insertText(text, selectFrom, selectLen) {
+        // (a phone: the objects' pop-up closes, so what was put in shows)
+        if (el('pr-obj').classList.contains('open')) objPop(false);
         const f = field();
         const v = f.get();
         let [a, z] = f.sel();
@@ -4463,7 +4460,8 @@ window.Restore = {
         showOffNote(key);
         el('pr-data').classList.toggle('pr-ro', isLocked(key));
         el('pr-ro-note').style.display = isLocked(key) ? '' : 'none';
-        el('pr-data-cancel').textContent = 'Cancel';
+        el('pr-data-cancel').textContent = 'Close';
+        edSnap = null;
         editing = Object.assign({ key }, effective(key));
         if (!isCustom(key)) editing.priority = (state.rows[key] || {}).priority || 'default';
         delete imgCache['camera:' + (editing.camera || '')];
@@ -4620,8 +4618,36 @@ window.Restore = {
         }
         fillEditor();
     };
+    // A phone: the objects (and if / elif / else / for each / set) in a
+    // pop-up, the same pane moved there and back
+    const objHome = el('pr-side').parentElement;
+    function objPop(open) {
+        if (open) el('pr-obj-host').appendChild(el('pr-side'));
+        else objHome.insertBefore(el('pr-side'), objHome.firstChild);
+        el('pr-obj').classList.toggle('open', open);
+    }
+    el('pr-obj-open').onmousedown = e => e.preventDefault();      // (the field keeps its cursor)
+    el('pr-obj-open').onclick = () => objPop(true);
+    el('pr-obj-x').onclick = () => objPop(false);
+    el('pr-obj').addEventListener('click', e => { if (e.target === el('pr-obj')) objPop(false); });
     el('pr-data-ok').onclick = () => closeEditor(true);
-    el('pr-data-cancel').onclick = () => closeEditor(false);
+    // Close: with nothing changed, at once; with changes, only after the
+    // red Discard (the countdown, as Reset's). What "changed" is measured
+    // from: the editor as it was at the user's first touch or key in it
+    // (after the page's own filling in, CodeMirror's included)
+    let edSnap = null;
+    const edState = () => {
+        try { return JSON.stringify([nxNow(), el('pr-topic').value, el('pr-limit').value, el('pr-card').checked, el('pr-cname').value]); }
+        catch (e) { return ''; }
+    };
+    ['pointerdown', 'keydown'].forEach(ev => el('pr-data').addEventListener(ev, () => {
+        if (editing && edSnap === null) edSnap = edState();
+    }, true));
+    el('pr-data-cancel').onclick = async () => {
+        if (editing && edSnap !== null && edState() !== edSnap &&
+            !(await confirmReset('Discard all changes to this notification?', '⚠️ Discard changes?', 'Discard'))) return;
+        closeEditor(false);
+    };
     const ta = el('pr-data-text'), ti = el('pr-t-title');
     ta.oninput = ti.oninput = editorChanged;
     ta.onfocus = () => { activeField = 'contents'; updateJinjaPane(); };
@@ -6992,10 +7018,29 @@ window.Restore = {
     document.addEventListener('input', e => {
         if (e.target.matches && e.target.matches(LIVE) && !e.target.closest('.pr-modal')) liveCheck(e.target);
     });
+    // Every field of this page that applies, on whichever tab: one hidden
+    // only because its tab isn't the open one is checked too (a number
+    // emptied on another tab used to be saved as its default, unasked)
+    const liveApplies = i => {
+        if (i.disabled || i.closest('.pr-modal')) return false;
+        for (let n = i; n && !(n.classList && n.classList.contains('tb-panel')); n = n.parentElement)
+            if (getComputedStyle(n).display === 'none') return false;
+        return true;
+    };
+    const liveFields = () => [...document.querySelectorAll(LIVE)].filter(liveApplies);
     function liveCheckAll() {
-        // (Buttons/links' fields are checked from any tab)
-        return [...document.querySelectorAll(LIVE)].filter(i => !i.closest('.pr-modal') && (i.offsetParent !== null || i.closest('#bu-list')) && !i.disabled)
-            .map(liveCheck).every(Boolean);
+        return liveFields().map(liveCheck).every(Boolean);
+    }
+    // The first field that can't be saved: its tab opened, the field in
+    // view and focused. Nothing is saved until none is left.
+    function liveGoToBad() {
+        const bad = liveFields().find(i => i.classList.contains('nt-live-bad'));
+        if (!bad) return false;
+        const panel = bad.closest('.tb-panel');
+        if (panel && panel.style.display === 'none') showTab(panel.dataset.panel);
+        bad.scrollIntoView({ block: 'center' });
+        try { bad.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
+        return true;
     }
 
     // ---- several printers on one page (standalone) ----------------------
@@ -7383,10 +7428,9 @@ window.Restore = {
         const gone = H ? H.removing() : new Set();
         const me = window.PUSHRAKER_PRINTER || '';
         const meDirty = !gone.has(me) && (queued.length > 0 || JSON.stringify(collect(false)) !== saved);
-        if (meDirty && !liveCheckAll()) {
-            runStart('Save & Apply', 'Checking the settings…');
-            showConsole(['!! ⚠️ Not saved.', '!! A setting outlined in red can\'t be used: the setting says what it must be. Change the setting, then save again.']);
-            runEnd('Not saved', false);
+        if (!gone.has(me) && !liveCheckAll()) {
+            showError('Not saved: fix the setting outlined in red.');
+            setTimeout(liveGoToBad, 60);     // (after the message has scrolled into view)
             return;
         }
         const bad = meDirty ? badTopics() : [];
@@ -8110,16 +8154,16 @@ window.Restore = {
     let dsTimer = null, dsPoll = null;
     function dsStage(stage, f) {
         const up = (f && f.upload) || {};
-        el('ds-title').textContent = stage === 'ask' ? T('send.ask.title') : T('send.title');
+        el('ds-title').textContent = stage === 'ask' ? 'Send diagnostics to the Pushraker team?' : 'Diagnostics for the Pushraker team';
         el('ds-ask').hidden = stage !== 'ask';
         el('ds-going').hidden = stage !== 'going';
         el('ds-done').hidden = stage !== 'done';
         el('ds-fail').hidden = stage !== 'failed';
         el('ds-send').hidden = stage === 'going' || stage === 'done';
-        el('ds-cancel').textContent = stage === 'done' || stage === 'failed' ? T('send.close') : T('send.cancel');
+        el('ds-cancel').textContent = stage === 'done' || stage === 'failed' ? 'Close' : 'Cancel';
         el('ds-modal').dataset.stage = stage;
-        if (stage === 'going') { el('ds-bar').value = up.percent || 0; el('ds-pct').textContent = T('send.uploading', { percent: up.percent || 0 }); }
-        if (stage === 'failed') { el('ds-fail').textContent = '⚠️ ' + up.error; el('ds-send').textContent = T('send.again'); el('ds-send').disabled = false; }
+        if (stage === 'going') { el('ds-bar').value = up.percent || 0; el('ds-pct').textContent = `Uploading ${up.percent || 0}%`; }
+        if (stage === 'failed') { el('ds-fail').textContent = '⚠️ ' + up.error; el('ds-send').textContent = 'Try again'; el('ds-send').disabled = false; }
         if (stage === 'done') {
             el('ds-code').textContent = f.code;
             // The issue form, filled in from this install (its identifier,
@@ -8146,29 +8190,6 @@ window.Restore = {
             if (up.error) dsStage('failed', f); else dsClose();
         }, 700);
     }
-    // Pushraker › General's language list: each language named in itself;
-    // choosing one applies at once (the page opens again in it), so
-    // nobody has to find Save & Apply in a language they can't read
-    (function () {
-        const pick = el('lang-pick'), I = window.PUSHRAKER_I18N;
-        if (!pick || !I) return;
-        for (const l of I.languages) {
-            const o = document.createElement('option');
-            o.value = l.code; o.textContent = l.name; o.lang = l.code; o.dir = l.dir;
-            pick.appendChild(o);
-        }
-        pick.value = I.chosen || I.language;
-        pick.onchange = async () => {
-            pick.disabled = true;
-            try {
-                if (SA) {
-                    const r = await fetch('/api/language', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: pick.value }) });
-                    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-                } else await api('/server/pushraker/language', 'POST', { language: pick.value });
-                location.reload();
-            } catch (e) { pick.value = I.chosen || I.language; pick.disabled = false; }
-        };
-    })();
     el('ab-send').onclick = async () => {
         const f = await diagInfo();
         if (!f || !f.name) return diagRefresh();
@@ -8179,7 +8200,7 @@ window.Restore = {
         let left = 3;
         const tick = () => {
             el('ds-send').disabled = left > 0;
-            el('ds-send').textContent = left > 0 ? T('send.send_wait', { seconds: left }) : T('send.send');
+            el('ds-send').textContent = left > 0 ? `Send (${left})` : 'Send';
             if (left-- > 0) dsTimer = setTimeout(tick, 1000);
         };
         tick();
@@ -8208,9 +8229,9 @@ window.Restore = {
     };
     el('ds-issue').addEventListener('click', () => setTimeout(dsClose, 0));
     el('ds-copy').onclick = async () => {
-        try { await navigator.clipboard.writeText(el('ds-code').textContent); el('ds-copy').textContent = T('send.copied'); }
-        catch (e) { el('ds-copy').textContent = T('send.copy_failed'); }
-        setTimeout(() => { el('ds-copy').textContent = T('send.copy'); }, 1500);
+        try { await navigator.clipboard.writeText(el('ds-code').textContent); el('ds-copy').textContent = 'Copied'; }
+        catch (e) { el('ds-copy').textContent = 'Copy failed'; }
+        setTimeout(() => { el('ds-copy').textContent = 'Copy'; }, 1500);
     };
     async function diagRefresh() { diagShowFile(await diagInfo()); }
     el('ab-file-del').onclick = async () => {
@@ -8948,8 +8969,7 @@ window.Restore = {
     // ---- one notification in a file: Export (from its editor) and Import
     // The file: {pushraker_notification, from, kind, id | name,
     // notification}; checked by pushraker both ways, like a save
-    const nxMenu = el('nx-menu');
-    let nxHow = '', nxIn = null, nxPatch = null;
+    let nxIn = null, nxPatch = null;
     // The notification as it is in the editor now, as a file's contents
     function nxNow() {
         editorChanged();
@@ -8975,87 +8995,24 @@ window.Restore = {
         ((state.meta.row_options || {})[key] || []).forEach(o => { n[o] = page[o]; });
         return { pushraker_notification: 1, kind: 'stock', id: key, notification: n };
     }
-    // Whether the editor's notification differs from what is saved
-    function nxUnsaved(f) {
-        const canon = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
-        const was = JSON.parse(saved || '{}');
-        if (f.kind === 'custom') {
-            const c = customById(Number(editing.key.slice(7)));
-            const old = c && c._saved ? (was.custom || []).find(x => x.name === c._saved) : null;
-            if (!old || old.name !== f.name) return true;
-            const n = Object.assign({}, old);
-            delete n.name; delete n.topic;
-            return canon(n) !== canon(f.notification);
-        }
-        const key = f.id, row = (was.rows || {})[key] || state.rows[key] || {};
-        const t = (was.templates || {})[key];
-        const n = t ? diffFromDefault(key, t) : {};
-        delete n.topic;
-        const ids = Array.isArray(row.to) ? row.to : derivedTo(row, key);
-        n.enabled = liveDests().some(d => ids.includes(d.id) && destKind(d.type) === 'push');
-        n.email = liveDests().some(d => ids.includes(d.id) && destKind(d.type) === 'email');
-        n.priority = row.priority || 'default';
-        ((state.meta.row_options || {})[key] || []).forEach(o => { n[o] = was[o]; });
-        return canon(n) !== canon(f.notification);
-    }
-    const nxFileName = f => 'pushraker-' + String(f.kind === 'custom' ? f.name : f.id).replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) + '.json';
-    el('nx-send').onclick = e => {
-        e.stopPropagation();
-        if (!editing) return;
-        const t = (state && state.meta.backup) || {};
-        const push = el('nx-push'), mail = el('nx-email');
-        push.textContent = 'Send by push' + (t.push_label ? ': ' + t.push_label : '');
-        push.classList.toggle('bk-off', !!t.push);
-        push.title = t.push || '';
-        mail.classList.toggle('bk-off', !!t.email);
-        mail.title = t.email || '';
-        el('nx-send').setAttribute('aria-expanded', String(nxMenu.classList.toggle('open')));
-    };
-    document.addEventListener('click', () => { nxMenu.classList.remove('open'); el('nx-send').setAttribute('aria-expanded', 'false'); });
-    nxMenu.onclick = e => {
-        const b = e.target.closest('[data-nx]');
-        if (!b) return;
-        if (b.classList.contains('bk-off')) { e.stopPropagation(); return; }
-        nxHow = b.dataset.nx;
-        const t = state.meta.backup || {}, f = nxNow();
-        el('nx-out-title').textContent = nxHow === 'download' ? 'Download this notification' :
-            nxHow === 'push' ? `Send this notification by push (${t.push_label})` : 'Send this notification by email';
-        el('nx-out-file').textContent = '📄 ' + nxFileName(f);
-        el('nx-out-what').textContent = NX_TEXT.what;
-        const changed = nxUnsaved(f);
-        el('nx-out-red').textContent = changed ? NX_TEXT.unsaved : '';
-        el('nx-out-red').style.display = changed ? '' : 'none';
-        el('nx-go').textContent = nxHow === 'download' ? 'Download' : 'Send';
-        el('nx-go').disabled = false;
-        el('nx-to-wrap').style.display = nxHow === 'email' ? '' : 'none';
-        el('nx-to').value = t.email_to || '';
-        el('nx-err').style.display = 'none';
-        el('nx-out').classList.add('open');
-        if (nxHow === 'email') el('nx-to').focus();
-    };
-    el('nx-cancel').onclick = () => el('nx-out').classList.remove('open');
-    el('nx-go').onclick = async () => {
-        if (el('nx-go').disabled || !editing) return;
-        const go = el('nx-go'), label = go.textContent;
-        el('nx-err').style.display = 'none';
+    // Export: the notification as it is in the editor, downloaded at once
+    el('nx-send').onclick = async () => {
+        const go = el('nx-send'), pop = el('pr-block-pop');
+        if (!editing || go.disabled) return;
         go.disabled = true;
-        go.textContent = nxHow === 'download' ? 'Downloading…' : 'Sending…';
+        pop.style.display = 'none';
         try {
-            const data = await api('/server/pushraker/backup', 'POST', { how: 'notification', via: nxHow, notification: nxNow(), to: el('nx-to').value.trim() });
-            if (nxHow === 'download') {
-                const url = URL.createObjectURL(new Blob([JSON.stringify(data.file, null, 2)], { type: 'application/json' }));
-                const a = document.createElement('a');
-                a.href = url; a.download = data.name;
-                document.body.appendChild(a); a.click(); a.remove();
-                setTimeout(() => URL.revokeObjectURL(url), 10000);
-            }
-            el('nx-out').classList.remove('open');
+            const data = await api('/server/pushraker/backup', 'POST', { how: 'notification', via: 'download', notification: nxNow() });
+            const url = URL.createObjectURL(new Blob([JSON.stringify(data.file, null, 2)], { type: 'application/json' }));
+            const a = document.createElement('a');
+            a.href = url; a.download = data.name;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
         } catch (e) {
-            el('nx-err').textContent = '⚠️ ' + e.message;
-            el('nx-err').style.display = '';
+            pop.textContent = '⚠️ ' + e.message;
+            pop.style.display = '';
         } finally {
             go.disabled = false;
-            go.textContent = label;
         }
     };
     // Import: pick a file, pushraker says what it is and what doesn't fit
@@ -9063,7 +9020,6 @@ window.Restore = {
     // edit; replacing one: Import works 5 seconds after the dialog opens
     const NX_TEXT = {
         what: 'Not included: addresses, tokens, server settings, its topic.',
-        unsaved: '⚠️ Includes unsaved changes.',
         stock: 'Stock notification: ',
         custom: 'Custom notification: ',
         replaces: n => `Importing this notification will replace the existing "${n}".`,

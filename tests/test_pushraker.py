@@ -3161,25 +3161,13 @@ async def test_file_mode():
     c = pn.PushNotifications(Config(server, dict(
         name="U1", settle_time="0.1",
         error_index_url="https://wiki.example.com/errors")))
-    served = await c._ep_page(WebRequest("GET"))
-    klingon = await c._ep_page(WebRequest("GET", {"klingon": ""}))
-    lang_set = await c._ep_language(WebRequest("POST", {"language": "tlh"}))
-    check("the page as the printer serves it: its texts filled in, in "
-          "English; opened with ?klingon, in Klingon that once; Klingon "
-          "can't be made the printer's language",
-          '<html lang="en" dir="ltr">' in served
-          and "Send to Pushraker team" in served and "[[t:" not in served
-          and '<html lang="tlh" dir="ltr">' in klingon
-          and "Pushraker ghomvaD yIngeH" in klingon
-          and lang_set == {"language": "en"}, lang_set)
     check("file mode: endpoints registered, no rows yet",
           set(server.endpoints) == {f"/server/{b}/{p}" for b in (
               "pushraker", "push_notifications")
               for p in ("config", "test", "logging", "agree", "printer", "objects", "preview", "hooks",
                         "preview_image", "codemirror", "codemirror_js",
                         "extensions",
-                        "status", "backup", "diagnostics", "language", "screen",
-                        "macros",
+                        "status", "backup", "diagnostics", "screen", "macros",
                         "updates_check", "selfupdate", "history", "universal",
                         "resources")}
           | {"/server/pushraker/page", "/pushraker", "/server/pushraker/hook"}
@@ -5594,11 +5582,13 @@ async def test_web_pages():
           "on first setup and after another model's restore",
           "data.meta.web_page" in page and "otherModel" in page
           and ".placeholder = profilePage" in page)
-    check("...the status card in the editor: under Priority, greyed out "
-          "with why when neither Discord nor email is on, a sample picture "
-          "in its tooltip, saved with the notification",
-          page.index('id="pr-priowrap"') < page.index('id="pr-cardwrap"')
-          < page.index('id="pr-topicwrap"')
+    check("...the status card in the editor: after Topic and Priority, "
+          "beside At most one every, greyed out with why when neither "
+          "Discord nor email is on, a sample picture in its tooltip, saved "
+          "with the notification",
+          page.index('id="pr-topicwrap"') < page.index('id="pr-priowrap"')
+          < page.index('id="pr-cardwrap"')
+          < page.index('class="pr-limitwrap"')
           and "wrap.classList.toggle('off', !on);\n        box.disabled = !on;"
           in page and "Discord and email only." in page
           and "data-img=\"card\"" in page
