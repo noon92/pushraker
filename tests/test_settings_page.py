@@ -363,6 +363,7 @@ def test_buttons_tab(pg, errors):
     check("...the tab used with no script error", len(errors) == before,
           errors[before:])
     test_buttons_hardware(pg, errors)
+    test_buttons_review(pg, errors)
 
 
 def test_buttons_hardware(pg, errors):
@@ -481,6 +482,144 @@ def test_buttons_hardware(pg, errors):
               "bmcu": f"http://{host}:8292/"},
           [d.get("buttons"), d.get("live_camera"), d.get("plugin_links")])
     pg.unroute(config)
+    check("...with no script error", len(errors) == before, errors[before:])
+
+
+def test_buttons_review(pg, errors):
+    """What the 23 Dec reviews found on the Buttons/links tab: the Live
+    Camera's address kept whatever the printer has now, emptied boxes,
+    links only to web addresses, and a save that always says its
+    addresses."""
+    before = len(errors)
+    state = {"meta": {}, "buttons": None, "plugin_links": {}}
+
+    def shaped(route, post=False):
+        if post:
+            # (nothing saved: what would be sent is what's checked, and
+            # the page is answered with the settings as they are)
+            sent.append(json.loads(route.request.post_data))
+        r = route.fetch(method="GET", post_data=None) if post \
+            else route.fetch()
+        d = r.json()
+        res = d.get("result", d)
+        res["meta"].update(state["meta"])
+        if state["buttons"] is not None:
+            res["buttons"] = state["buttons"]
+        res["plugin_links"] = state["plugin_links"]
+        res["live_camera"] = ""
+        route.fulfill(response=r, json=d)
+
+    def config(u):
+        return u.endswith("/server/pushraker/config")
+    sent = []
+    pg.route(config, lambda route: shaped(
+        route, route.request.method != "GET"))
+    plain = {"slots": [{"kind": "ui"}, {"kind": "camera"}, {"kind": "auto"}],
+             "fault": {"kind": "error"}}
+
+    def load(meta, buttons, links=None):
+        state.update(meta=meta, buttons=buttons, plugin_links=links or {})
+        del sent[:]
+        pg.reload()
+        pg.wait_for_timeout(2500)
+        pg.evaluate("document.querySelector(\"button[data-tab='buttons']\")"
+                    ".click()")
+        pg.wait_for_timeout(600)
+
+    def save():
+        pg.evaluate("document.getElementById('pr-save').click()")
+        pg.wait_for_timeout(1200)
+        return sent[-1] if sent else {}
+    host = lambda: pg.evaluate(  # noqa: E731
+        "document.getElementById('nt-remote-host').value")
+    off = dict(bridge=False, bridge_url="", mmu_link=None, mmu_ui="",
+               spoolman=False, camera_auto="", camera_rtsp=False)
+    # A Custom URL saved, the camera bridge away now (the printer off)
+    load(off, dict(plain, urls={"camera": "http://10.0.0.60:8080/stream"}))
+    pg.fill("#bu-ui", ":4409/")
+    d = save()
+    check("a Custom URL for the Live Camera, the camera bridge not there "
+          "now: still shown whole, and kept by a save",
+          pg.locator("#bu-cam-url").count() == 1
+          and d.get("buttons", {}).get("urls", {}).get("camera")
+          == "http://10.0.0.60:8080/stream"
+          and d.get("live_camera") == "http://10.0.0.60:8080/stream",
+          [d.get("buttons"), d.get("live_camera")])
+    check("...every save says its addresses and custom buttons, empty too",
+          d.get("buttons", {}).get("custom") == []
+          and "urls" in d.get("buttons", {}), d.get("buttons"))
+    load(off, dict(plain, urls={"camera": "http://10.0.0.60:8080/stream"}))
+    pg.click("#bu-row-camera .bu-reset")
+    pg.wait_for_timeout(200)
+    row = pg.locator("#bu-cam").count()
+    d = save()
+    check("...Reset: the camera's own port and path again, nothing saved "
+          "for it", row == 1 and "camera" not in d["buttons"]["urls"]
+          and d.get("live_camera") == "", [d.get("buttons"), row])
+    # A port and path saved, the printer with a camera bridge
+    load(dict(off, bridge=True,
+              bridge_url="http://192.168.1.20:4665/p/u1/live"),
+         dict(plain, urls={"camera": ":8080/stream"}))
+    pg.fill("#bu-ui", ":4409/")
+    d = save()
+    check("a port and path saved on a printer with a camera bridge: the "
+          "address it opens, as a Custom URL (once dropped by the next "
+          "save)",
+          pg.locator("#bu-cam-url").count() == 1
+          and pg.input_value("#bu-cam-url") == f"http://{host()}:8080/stream"
+          and d["buttons"]["urls"].get("camera")
+          == f"http://{host()}:8080/stream", d.get("buttons"))
+    # The camera at another address than the printer's
+    other = "http://192.168.77.20:8080/stream"
+    load(dict(off, camera_auto=other),
+         dict(plain, urls={"camera": ":8080/stream"}))
+    pg.fill("#bu-ui", ":4409/")
+    d = save()
+    check("a camera at another address, a port and path saved for the "
+          "button: the button's own address kept (its path alike, it "
+          "was dropped: the button then opened the camera's)",
+          d["buttons"]["urls"].get("camera") == f"http://{host()}:8080/stream"
+          and d.get("live_camera") == f"http://{host()}:8080/stream",
+          [d.get("buttons"), d.get("live_camera")])
+    load(dict(off, camera_auto=other), dict(plain))
+    pg.fill("#bu-ui", ":4409/")
+    d = save()
+    check("...nothing saved: the camera's whole address shown, Reset "
+          "grey, nothing saved for it",
+          pg.input_value("#bu-cam-url") == other
+          and pg.locator("#bu-row-camera .bu-reset").is_disabled()
+          and "camera" not in d["buttons"]["urls"]
+          and d.get("live_camera") == "", [d.get("buttons"),
+                                           d.get("live_camera")])
+    # Emptied boxes
+    load(dict(off, mmu_ui="MMU", mmu_link={
+        "plugin": "bmcu", "name": "MMU", "typed": "",
+        "default": f"http://{host()}:8291/"}, spoolman=True,
+        spoolman_default="http://192.168.0.199:7912/",
+        spoolman_link="http://192.168.0.199:7912/"),
+        dict(plain, urls={"ui": ":4408/"}),
+        {"bmcu": f"http://{host()}:8292/x", "other": "http://10.0.0.9/x"})
+    was = pg.input_value("#bu-mmu")
+    pg.fill("#bu-ui", "")
+    pg.fill("#bu-mmu", "")
+    pg.fill("#bu-spoolman", "javascript:alert(1)")
+    pg.wait_for_timeout(200)
+    href = pg.get_attribute("#bu-row-spoolman .bu-name", "href")
+    chip = pg.eval_on_selector("#bt-chips .bt-chip:nth-child(3)",
+                               "e => e.tagName")
+    check("an address that isn't a web address is no link (the name at "
+          "its left, the sample's button)", href is None and chip == "DIV",
+          (href, chip))
+    pg.fill("#bu-spoolman", "http://100.64.0.7:7912/")
+    d = save()
+    check("the Web UI's box emptied: the printer's own page; the MMU's "
+          "emptied: its default (once saved as the bare address)",
+          was == ":8292/x" and d["buttons"]["urls"].get("ui") == "/"
+          and d.get("plugin_links") == {"other": "http://10.0.0.9/x"},
+          [d.get("buttons"), d.get("plugin_links")])
+    pg.unroute(config)
+    pg.reload()
+    pg.wait_for_timeout(1500)
     check("...with no script error", len(errors) == before, errors[before:])
 
 

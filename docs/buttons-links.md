@@ -72,7 +72,8 @@ The round arrow at the end of a line is **Reset**: it puts the line
 back to the address Pushraker found. It is grey while the line is
 already at that address.
 
-When an address only works on the printer's own network, the line
+When the address entered for Spoolman, or as the Live Camera's
+**Custom URL**, only works on the printer's own network, the line
 **Local address: may not work away from printer's network.** is shown
 under it.
 
@@ -104,9 +105,10 @@ between your own devices; see [Tailscale](tailscale.md). Standalone,
 **Use as remote access IP** on the Tailscale tab fills the name in.)
 
 When you change **Remote access IP or hostname** and press **Save &
-Apply**, the buttons keep their ports and paths, the Spoolman button
-follows unless you entered an address for it, and a custom button that
-used the old address is changed to the new one.
+Apply**, the buttons keep their ports and paths, and every address
+that used the old one is changed to the new one: Spoolman's, the MMU's,
+the Live Camera's Custom URL and the custom buttons'. An address
+somewhere else is left as it is.
 
 ## What each destination shows
 

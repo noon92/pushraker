@@ -865,10 +865,15 @@ class _Sandbox(SandboxedEnvironment):
         if isinstance(out, (list, tuple, dict)) and (
                 isinstance(owner, str) or name in NEW_METHODS):
             # (a list made: copy, fromkeys; split, of new texts too)
-            # (of a long text, its pieces are new texts too: split
-            # kept at every depth of a macro was hundreds of MB)
-            _charge(len(out) + (len(owner) if isinstance(owner, str)
-                                and len(owner) > MAX_OUTPUT else 0))
+            # (a text's pieces are new texts too: split kept at every
+            # depth of a macro was hundreds of MB, and of a text just
+            # under the longest message over a GB. Counted for any text
+            # big enough to count at all; a short one's are a few bytes)
+            _charge(len(out) + (
+                sum(len(p) for p in out
+                    if isinstance(p, str) and p is not owner)
+                if isinstance(owner, str) and len(owner) >= BUILD_FREE
+                else 0))
         if isinstance(out, str) and len(out) >= BUILD_FREE:
             _built(out)         # big texts made one after another
         return _sized(out)
@@ -914,6 +919,10 @@ ENV.globals.pop("lipsum", None)
 PATH_FILTERS = ("map", "selectattr", "rejectattr", "sort", "unique",
                 "groupby", "sum", "min", "max", "join", "attr", "select",
                 "reject")
+# Where each takes the value's name when it isn't given as attribute=
+PATH_PLACE = {"selectattr": 0, "rejectattr": 0, "groupby": 0, "attr": 0,
+              "sum": 0, "sort": 2, "join": 1, "unique": 1, "min": 1,
+              "max": 1}
 # What |map, |select, |batch and their like hand on
 _LAZY = (types.GeneratorType, map, filter, zip)
 # The filters that pass such a thing on without taking it all in
@@ -950,9 +959,12 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
         if name in PATH_FILTERS:
             # (the value's name only: a.b.c. Not a text the filter is
             # given to look for or join with, which is as long as it is)
+            # (given by name, or in its place: sort's third, join's,
+            # unique's, min's and max's second, the others' first)
             names = [kwargs.get("attribute")]
-            if name in ("selectattr", "rejectattr", "groupby", "attr"):
-                names.append(rest[0] if rest else None)
+            at = PATH_PLACE.get(name)
+            if at is not None and len(rest) > at:
+                names.append(rest[at])
             if any(isinstance(v, str) and len(v) > 200 for v in names):
                 raise _limit("a name given to a filter is up to 200 "
                              "characters")

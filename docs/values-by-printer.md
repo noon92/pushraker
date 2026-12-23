@@ -195,7 +195,7 @@ Which notifications a printer can send, and which template values have data on i
 | `job.time.started` | ✅ | ✅ | ✅ |
 | `machine.connected` | ✅ | ✅ | ✅ |
 | `machine.hostname` | ✅ | ✅ | ✅ |
-| `machine.links.errors` | ✅ | ✅ | ❌ |
+| `machine.links.errors` | ✅ | ❌ | ❌ |
 | `machine.model` | ✅ | ✅ | ✅ |
 | `machine.name` | ✅ | ✅ | ✅ |
 | `machine.pushraker_version` | ✅ | ✅ | ✅ |

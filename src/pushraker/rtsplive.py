@@ -13,8 +13,11 @@ priority (the plugin starts it so)."""
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
+import threading
 import inspect
 import logging
+import re
 import urllib.parse
 from typing import Any, Callable, List, Optional
 
@@ -40,6 +43,32 @@ def plugin(needs: str) -> Any:
     return mod
 
 
+def shown(url: str) -> str:
+    """A camera's address as it may be written or logged: where it is,
+    nothing of its login, path or query (each can hold its password)."""
+    m = re.match(r"([A-Za-z][A-Za-z0-9+.-]*://)(.*)", url, re.S)
+    if not m:
+        return "the camera"
+    # (after the last @: a password may hold a / of its own)
+    host = re.match(r"[^/?#\s]*", m.group(2).rsplit("@", 1)[-1]).group(0)
+    return m.group(1) + host + "/…"
+
+
+class _Notes(list):
+    """What FFmpeg said, kept without the camera's address (FFmpeg
+    writes it whole; an older FFmpeg plugin hands it on as it is)."""
+
+    def __init__(self, url: str = "") -> None:
+        super().__init__()
+        self.url = url
+
+    def append(self, text: Any) -> None:
+        text = str(text)
+        if self.url:
+            text = text.replace(self.url, shown(self.url))
+        super().append(text)
+
+
 class RtspLive:
     """One RTSP camera's live view. address(): its rtsp:// or rtsps://
     address now ("" when the camera chosen isn't one any more)."""
@@ -53,6 +82,8 @@ class RtspLive:
         self._frame_n = 0
         self._cond: Optional[asyncio.Condition] = None
         self._vviewers = 0
+        # Each run (frames, video) once it's been told to stop
+        self._stopping: dict = {}
         self._vtask: Optional[asyncio.Task] = None
         self._vstart: Optional[tuple] = None
         self._vparts: List[tuple] = []
@@ -77,12 +108,15 @@ class RtspLive:
             return ""
 
     def close(self) -> None:
+        """The printer removed, or pushraker stopping: FFmpeg ends, and
+        whoever watches is let go."""
         self._closing = True
 
     async def live(self) -> Any:
         """The camera's pictures, about one a second, each a JPEG."""
         self._viewers += 1
         try:
+            await self._ended(self._task, "frames")
             if self._task is None or self._task.done():
                 self._task = asyncio.ensure_future(self._run(
                     "frames", lambda: self._viewers <= 0))
@@ -105,6 +139,7 @@ class RtspLive:
         once, video_error saying why, when there's none."""
         self._vviewers += 1
         try:
+            await self._ended(self._vtask, "video")
             if self._vtask is None or self._vtask.done():
                 self._vstart, self._vparts = None, []
                 self._vtask = asyncio.ensure_future(self._run(
@@ -130,15 +165,48 @@ class RtspLive:
         finally:
             self._vviewers -= 1
 
+    async def _ended(self, task: Optional["asyncio.Task[None]"],
+                     what: str) -> None:
+        """A run that is already being stopped (its last viewer left, or
+        the camera was changed) is waited out: whoever comes now gets a
+        run of their own, not the end of that one."""
+        if task is not None and not task.done() and self._stopping.get(what):
+            try:
+                await asyncio.wait_for(asyncio.shield(task), 10)
+            except Exception:
+                pass
+
     async def _run(self, what: str, idle: Callable[[], bool]) -> None:
         """One FFmpeg's output (what: frames or video) to everyone
         watching, until nobody is."""
         loop = asyncio.get_event_loop()
-        q: "asyncio.Queue[Any]" = asyncio.Queue()
+        # (a few items at most: the thread waits for them to be taken, so
+        # a slow reader holds FFmpeg back, not memory)
+        q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=4)
         url = self.address()
+        self._stopping[what] = False
+        gone = [False]          # this coroutine ended (cancelled too)
 
         def stop() -> bool:
-            return idle() or self._closing
+            # Once it's to stop it stays so (someone back a moment later
+            # gets a new run; FFmpeg's end isn't taken for a failure).
+            # Another camera chosen meanwhile ends it too
+            if not self._stopping[what] and (
+                    idle() or self._closing or gone[0]
+                    or self.address() != url):
+                self._stopping[what] = True
+            return self._stopping[what]
+
+        def put(item: Any) -> None:
+            fut = asyncio.run_coroutine_threadsafe(q.put(item), loop)
+            while True:
+                try:
+                    fut.result(2)
+                    return
+                except concurrent.futures.TimeoutError:
+                    if gone[0] or loop.is_closed() or not loop.is_running():
+                        fut.cancel()
+                        raise RuntimeError("stopped")
 
         def pump() -> None:
             why = ""
@@ -150,12 +218,15 @@ class RtspLive:
                 more = {}
                 if what == "video" and "notes" in inspect.signature(
                         source).parameters:
+                    self.video_notes = _Notes(url)
                     more["notes"] = self.video_notes
                 for item in source(url, stop, secret=self._secret(url),
                                    **more):
-                    loop.call_soon_threadsafe(q.put_nowait, item)
+                    put(item)
             except Exception as e:
-                why = str(e)
+                # (never the camera's address whole: its login, path or
+                # query may hold its password)
+                why = str(e).replace(url, shown(url)) if url else str(e)
                 logging.info("[pushraker] camera bridge (%s): %s", what,
                              why)
             if what == "video":
@@ -165,32 +236,46 @@ class RtspLive:
                                  "%s", " | ".join(self.video_notes[-8:]))
             else:
                 self.live_error = why
-            loop.call_soon_threadsafe(q.put_nowait, None)
-        fut = loop.run_in_executor(None, pump)
-        while True:
-            item = await q.get()
-            if item is None:
-                break
-            async with self._c():
-                if what == "frames":
-                    self._frame, self._frame_n = item, self._frame_n + 1
-                elif item[0] == "start":
-                    self._vstart = (item[1], item[2])
-                else:
-                    self._vn += 1
-                    self._vparts.append((self._vn, item[1]))
-                    del self._vparts[:-VIDEO_KEPT]
-                self._c().notify_all()
-            if what == "frames":
-                # (behind: only the newest picture matters)
-                while q.qsize() > 1:
-                    nxt = q.get_nowait()
-                    if nxt is None:
-                        q.put_nowait(None)
-                        break
-                    self._frame = nxt
+            try:
+                put(None)
+            except Exception:
+                pass
+        # A thread of its own: a watched camera would hold one of the
+        # event loop's few shared ones (its DNS lookups use them) for as
+        # long as it's watched
+        fut = loop.create_future()
+
+        def runner() -> None:
+            try:
+                pump()
+            finally:
+                try:
+                    loop.call_soon_threadsafe(
+                        lambda: fut.done() or fut.set_result(None))
+                except RuntimeError:
+                    pass
+        threading.Thread(target=runner, daemon=True,
+                         name=f"pushraker-bridge-{what}").start()
+        try:
+            while True:
+                item = await q.get()
+                if item is None:
+                    break
+                async with self._c():
+                    if what == "frames":
+                        self._frame, self._frame_n = item, self._frame_n + 1
+                    elif item[0] == "start":
+                        self._vstart = (item[1], item[2])
+                    else:
+                        self._vn += 1
+                        self._vparts.append((self._vn, item[1]))
+                        del self._vparts[:-VIDEO_KEPT]
+                    self._c().notify_all()
+        finally:
+            gone[0] = True
         await fut
         async with self._c():
             if what == "video":
-                self._vstart = None
+                # (nothing of it kept once nobody watches)
+                self._vstart, self._vparts = None, []
             self._c().notify_all()

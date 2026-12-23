@@ -218,6 +218,9 @@ class FakeMoonraker:
             return {"eventtime": 1.0, "status": {
                 k: v for k, v in status.items()
                 if k in params.get("objects", {})}}
+        if method == "server.webcams.list" and getattr(self, "webcams",
+                                                       None):
+            return {"webcams": self.webcams}
         if method == "server.webcams.list":
             return {"webcams": [{"name": "case", "enabled": True,
                                  "snapshot_url": "/webcam/?action=snapshot",
@@ -2379,6 +2382,113 @@ async def test_mmu_panel():
         await runner.cleanup()
 
 
+async def test_rtsp_bridge():
+    """A printer whose camera only sends RTSP, standalone: its Live Camera
+    is pushraker's camera bridge from the start and through a save (once
+    there was no button until the next reload: the bridge's address was
+    worked out before the cameras were known), and the RTSP address,
+    which may hold the camera's password, isn't given to the page."""
+    print("an RTSP-only camera's bridge, from the start")
+    from types import SimpleNamespace
+    from pushraker.standalone import host as hostmod
+    from pushraker import extensions as exmod, settings as cfgmod
+    fake = FakeMoonraker()
+    fake.webcams = [{"name": "case", "enabled": True,
+                     "snapshot_url": "", "service": "rtsp",
+                     "stream_url": "rtsp://u:pw@192.168.1.9:8554/live"}]
+    msrv = TestServer(fake.app())
+    await msrv.start_server()
+    with tempfile.TemporaryDirectory() as data:
+        exmod.REGISTRY.install_dir = None
+        host = hostmod.Host(data)
+        client = TestClient(TestServer(host.app()))
+        await client.start_server()
+        try:
+            st_, j = await add_printer(client, name="Cam",
+                                       address=f"127.0.0.1:{msrv.port}")
+            p = next(iter(host.printers.values()))
+            c = p.component
+            c.page_url = lambda: "http://10.0.0.9:4665/p/cam/"
+            # (as at a start: no settings and no cameras known yet)
+            c.settings, c.env, c._rtsp_live = {}, cfgmod.Env(), None
+            await c._reload("test")
+            want = "http://10.0.0.9:4665/p/cam/live"
+            links = dict(cfgmod.links(c.settings, "complete", c.env))
+            check("after a start: the camera bridge's address is known, "
+                  "and the Live Camera button opens it",
+                  st_ == 200 and c.env.bridge_url == want
+                  and links.get("Live Camera") == want,
+                  (c.env.bridge_url, links))
+            await c._save({"bed_cool_temp": 41})
+            links = dict(cfgmod.links(c.settings, "complete", c.env))
+            check("...and after a save", c.env.bridge_url == want
+                  and links.get("Live Camera") == want,
+                  (c.env.bridge_url, links))
+            c.env.bridge_url = "before"
+            try:
+                await c._save({"bed_cool_temp": "hot"})
+                refused = False
+            except Exception:
+                refused = True
+            check("...a save that's refused leaves it as it was",
+                  refused and c.env.bridge_url == "before",
+                  (refused, c.env.bridge_url))
+            c.env.bridge_url = want
+            r = await client.get(f"/p/{p.id}/server/pushraker/config")
+            d = await r.json()
+            meta = d.get("result", d)["meta"]
+            check("...the page is told the camera only sends RTSP, and "
+                  "isn't given its address (it may hold a password)",
+                  meta.get("camera_rtsp") is True
+                  and meta.get("camera_auto") == ""
+                  and "pw@" not in json.dumps(meta), meta.get("camera_auto"))
+            live = c.bridge()
+            await host.remove(p.id) if hasattr(host, "remove") \
+                else await p.close()
+            check("the printer removed: its camera bridge is told to stop",
+                  live is not None and live._closing is True)
+            # The same worked out by hand: no pushraker address, no link;
+            # on a printer, never
+            me = SimpleNamespace(_on_printer=False, page_url=lambda: "",
+                                 server=SimpleNamespace(client=None))
+            from pushraker.component import PushNotifications as PN
+            me.bridge = lambda: None
+            check("...no pushraker address: no bridge address",
+                  PN._bridge_url(me, c.settings, c.env) == "")
+            me.page_url = lambda: "http://x:4665/p/a/"
+            me._on_printer = True
+            check("...on a printer: none",
+                  PN._bridge_url(me, c.settings, c.env) == "")
+        finally:
+            await client.close()
+            for pr in list(host.printers.values()):
+                await pr.close()
+            await msrv.close()
+
+
+async def test_mmu_typed():
+    """An MMU's panel that didn't answer when looked for (off, or where
+    this pushraker can't see it) with an address typed for it: the MMU
+    button and its line are still there."""
+    from types import SimpleNamespace
+    from pushraker.component import PushNotifications as PN
+    mod = SimpleNamespace(MMU_UI=[{"name": "BMCU", "port": 8291,
+                                   "path": "/"}], __name__="x.bmcu")
+    me = SimpleNamespace(_mmu_ui_found=[], settings={"plugin_links": {}},
+                         printer=SimpleNamespace(mmu_mods=[mod]))
+    import pushraker.component as compmod
+    pid = compmod._plugin_id(mod)
+    check("an MMU panel that didn't answer, nothing typed: no button",
+          PN._mmu_ui(me) == [])
+    me.settings = {"plugin_links": {pid: "http://100.64.0.7:8291/"}}
+    got = PN._mmu_ui(me)
+    check("...an address typed for it: its button stays",
+          bool(pid) and [g.get("plugin") for g in got] == [pid], (pid, got))
+    me._mmu_ui_found = [dict(mod.MMU_UI[0], plugin=pid)]
+    check("...one that answered isn't listed twice",
+          len(PN._mmu_ui(me)) == 1)
+
+
 async def test_memory_trim():
     """After diagnostics, freed memory goes back to the system
     (resources.trim; standalone sat at 545 MB after two downloads), and on
@@ -2503,6 +2613,8 @@ if __name__ == "__main__":
     asyncio.run(test_tailscale())
     asyncio.run(test_universal_rows())
     asyncio.run(test_mmu_panel())
+    asyncio.run(test_mmu_typed())
+    asyncio.run(test_rtsp_bridge())
     asyncio.run(test_plugin_printers())
     asyncio.run(test_memory_trim())
     asyncio.run(test_memory_log())

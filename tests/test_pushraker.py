@@ -2904,7 +2904,13 @@ async def test_error_index_default():
     got = {}
     for name, pr in pages.items():
         c.printer = pr
+        c._hostname = "Creality Hi-78E7" if name == "Creality Hi" else ""
         got[name] = c.error_index_url
+    c._hostname = "Creality K2 Plus-12AB"
+    c.printer = pages["Creality Hi"]
+    check("Creality's page for the Hi is the Hi's only: another Creality "
+          "model has none", c.error_index_url == "", c.error_index_url)
+    c._hostname = ""
     check("the makers' own error pages: Creality's for the Hi, Qidi's, "
           "FLSUN's hardware problems, Flashforge's for each model (none "
           "for the Adventurer 5M)",
@@ -9502,6 +9508,18 @@ async def test_template_limits():
         '{% set x = "😀"*99990 %}' + "".join(
             '{%% set y%d = x ~ "%d" %%}' % (i, i) for i in range(12))
         + '{% if n %}{{ m(n-1) }}{% endif %}{% endmacro %}{{ m(150) }}',
+        "splits of a text just under the longest message, kept at "
+        "every depth of a macro": '{% set x = "😀"*9990 ~ "z" ~ "😀"*9990 %}'
+        '{% macro m(n) %}' + "".join(
+            '{%% set y%d = x.split("z") %%}' % i for i in range(100))
+        + '{% if n %}{{ m(n-1) }}{% endif %}{% endmacro %}{{ m(150) }}',
+        "a name of ninety thousand parts in sort's own place":
+        '{{ range(100)|sort(false,false,"a,"*45000)|list|length }}',
+        "...in join's": '{{ ([1]*100)|join(",","a."*45000)|length }}',
+        "...in unique's": '{{ ([1]*100)|unique(false,"a."*45000)|list'
+                          '|length }}',
+        "...in max's": '{{ ([1]*100)|max(false,"a."*45000) }}',
+        "...in sum's": '{{ ([1]*100)|sum("a."*45000) }}',
         "short texts by the million": '{% set l=[] %}'
         '{% for i in range(1000) %}{% set m=[] %}{% set _=l.append(m) %}'
         '{% for j in range(1000) %}{% set _=m.append("😀"*199) %}'

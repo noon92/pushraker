@@ -403,14 +403,17 @@ LIVE_JS = r"""
     video.src = URL.createObjectURL(ms);
     function feed() {
       if (stopped || !sb || sb.updating || !queue.length) return;
-      try { sb.appendBuffer(queue.shift()); }
-      catch (e) { if (e && e.name === 'QuotaExceededError') trim(true); else pictures(); }
+      // (taken off the queue once it's in: one the browser had no room
+      // for is given again after the trim)
+      try { sb.appendBuffer(queue[0]); queue.shift(); }
+      catch (e) { if (!(e && e.name === 'QuotaExceededError' && trim(true))) pictures(); }
     }
-    // Only the last half minute is kept
+    // Only the last half minute is kept; whether anything is being removed
     function trim(all) {
-      if (!sb || sb.updating || !sb.buffered.length) return;
+      if (!sb || sb.updating || !sb.buffered.length) return false;
       var from = sb.buffered.start(0), to = video.currentTime - (all ? 2 : 30);
-      if (to > from) { try { sb.remove(from, to); } catch (e) {} }
+      if (to > from) { try { sb.remove(from, to); return true; } catch (e) {} }
+      return false;
     }
     ms.addEventListener('sourceopen', function () {
       if (sb) return;
