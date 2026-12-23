@@ -716,8 +716,7 @@ def test_diagnostics_send(pg, errors):
         route.fulfill(status=200, content_type="application/json",
                       body=json.dumps({"result": out}))
     pg.route(lambda u: u.endswith("/server/pushraker/diagnostics"), diag)
-    issue = {"version": "0.5.0b2", "where": "On the printer",
-             "printer": "Snapmaker U1",
+    issue = {"version": "0.5.0b2", "printer": "Snapmaker U1",
              "install": "Pushraker 0.5.0b2, on the printer\n"
                         "Printer: Snapmaker U1; harness: snapmaker_u1 1.2; "
                         "connector: Moonraker\nInstalled: FFmpeg 1.2.5"}

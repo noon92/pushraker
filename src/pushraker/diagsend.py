@@ -111,7 +111,7 @@ def _connection(url: str) -> Any:
     raise Refused("the relay's address isn't https")
 
 
-# Where Pushraker runs, as the issue form's choices word it
+# Where Pushraker runs, as the issue's install details word it
 ON_PRINTER = "On the printer"
 IN_DOCKER = "Standalone, in Docker"
 NOT_DOCKER = "Standalone, not in Docker"
@@ -120,9 +120,9 @@ NOT_DOCKER = "Standalone, not in Docker"
 def issue_fields(where: str, printers: Any, installed: Any
                  ) -> Dict[str, str]:
     """What Open a GitHub issue fills into the issue form from this
-    install, so nobody has to look it up: the version, where it runs,
-    the printers' models, and (install) each printer's harness and
-    connector and the harnesses and plugins installed. Nothing that
+    install, so nobody has to look it up: the version, the printers'
+    models, and (install) where it runs, each printer's harness and
+    connector, and the harnesses and plugins installed. Nothing that
     names the user: no printer names, no addresses.
     printers: {"model", "harness", "connector"} each; installed:
     (name, version) each."""
@@ -139,8 +139,7 @@ def issue_fields(where: str, printers: Any, installed: Any
                      f"{p.get('connector') or 'Moonraker'}")
     got = ", ".join(f"{n} {v}".strip() for n, v in installed)
     lines.append("Installed: " + (got or "nothing"))
-    return {"version": __version__, "where": where,
-            "printer": ", ".join(models)[:200],
+    return {"version": __version__, "printer": ", ".join(models)[:200],
             "install": "\n".join(lines)[:2000]}
 
 
