@@ -2365,6 +2365,32 @@ async def test_diagnostics():
                 r = await client.delete("/api/diagnostics/send")
                 check("...a way to stop a send", r.status == 200
                       and (await r.json()) == {"cancelled": True})
+                # Pushraker's language: one for every printer, applied at
+                # once, kept in standalone.json
+                from pushraker import i18n as i18n_mod
+                r = await client.post("/api/language",
+                                      json={"language": "tlh"})
+                d = await r.json()
+                pid = sorted(host.printers)[0]
+                page = await (await client.get(f"/p/{pid}/")).text()
+                with open(host.path, encoding="utf-8") as f:
+                    kept = json.load(f).get("language")
+                check("a language chosen: saved, and every page is in it "
+                      "from then on (texts filled in, none left raw, the "
+                      "Pushraker panels' too)",
+                      r.status == 200 and d == {"language": "tlh"}
+                      and kept == "tlh" and '<html lang="tlh" dir="ltr">'
+                      in page and "Pushraker ghomvaD yIngeH" in page
+                      and "[[t:" not in page
+                      and '"language": "tlh"' in page, (d, kept))
+                r = await client.post("/api/language",
+                                      json={"language": "no-such"})
+                page = await (await client.get(f"/p/{pid}/")).text()
+                check("...a language there isn't: English",
+                      (await r.json()) == {"language": "en"}
+                      and '<html lang="en" dir="ltr">' in page
+                      and "Send to Pushraker team" in page
+                      and i18n_mod.language() == "en")
             finally:
                 os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
                 rsrv.shutdown()

@@ -366,6 +366,69 @@ def test_buttons_tab(pg, errors):
     test_buttons_hardware(pg, errors)
     test_buttons_review(pg, errors)
     test_diagnostics_send(pg, errors)
+    test_language(pg, errors, url)
+
+
+def test_language(pg, errors, url):
+    """Pushraker › General's language list (first in the tab), and the
+    page in another language."""
+    before = len(errors)
+    posts = []
+
+    def lang(route):
+        posts.append(json.loads(route.request.post_data or "{}"))
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps({"result": {"language": "tlh"}}))
+    pg.route(lambda u: u.endswith("/server/pushraker/language"), lang)
+    pg.evaluate("document.querySelector(\"button[data-tab='backup']\")"
+                ".click()")
+    pg.wait_for_timeout(500)
+    got = pg.evaluate("""() => { const p = document.querySelector('.tb-panel[data-panel="backup"]'), s = document.querySelector('#lang-pick');
+        return {first: p.firstElementChild.contains(s), label: document.querySelector('label[for="lang-pick"]').textContent,
+                names: [...s.options].map(o => o.textContent), codes: [...s.options].map(o => o.value), now: s.value,
+                lang: document.documentElement.lang, dir: document.documentElement.dir, raw: document.body.innerHTML.includes('[[t:')}; }""")
+    check("Pushraker › General: the language list is first in the tab, "
+          "each language named in itself, English chosen; the page says "
+          "its language and direction; no text left unfilled",
+          got["first"] and got["label"] == "🌐 Language"
+          and got["codes"][0] == "en" and "tlh" in got["codes"]
+          and "tlhIngan Hol" in got["names"] and got["now"] == "en"
+          and got["lang"] == "en" and got["dir"] == "ltr"
+          and not got["raw"], got)
+    # Choosing one applies at once: saved, and the page opens again
+    with pg.expect_navigation():
+        pg.select_option("#lang-pick", "tlh")
+    pg.wait_for_timeout(800)
+    check("...choosing a language saves it at once and opens the page "
+          "again (no Save & Apply)", posts == [{"language": "tlh"}], posts)
+    pg.unroute(lambda u: u.endswith("/server/pushraker/language"))
+    # The page in Klingon (as Pushraker serves it once that is its
+    # language): translated where there is a translation, English where
+    # there is none, and the script's texts too
+    here = pg.url.split("#")[0].split("?")[0]
+    pg.goto(here + "?lang=tlh")
+    pg.wait_for_timeout(2500)
+    agree = pg.locator("div[role=dialog] button", has_text="Agree")
+    if agree.count() and agree.first.is_visible():
+        agree.first.click()
+    got = pg.evaluate("""() => ({lang: document.documentElement.lang, pick: document.querySelector('#lang-pick').value,
+        label: document.querySelector('label[for="lang-pick"]').textContent,
+        send: document.querySelector('#ab-send').textContent, del: document.querySelector('#ab-file-del').textContent,
+        ask: document.querySelector('#ds-ask').textContent, logs: document.querySelector('.ab-list li').innerHTML,
+        wait: T('send.send_wait', {seconds: 3}), th: TH('about.diag.has.logs'), none: T('no.such'),
+        raw: document.body.innerHTML.includes('[[t:')})""")
+    check("the page in Klingon: translated texts (markup and script), "
+          "English where Klingon has none, bold kept, nothing unfilled",
+          got["lang"] == "tlh" and got["pick"] == "tlh"
+          and got["label"] == "🌐 Hol"
+          and got["send"] == "Pushraker ghomvaD yIngeH"
+          and got["del"] == "yIQaw'"
+          and got["ask"].startswith("Diagnostics and logs are anonymized")
+          and got["logs"] == "<b>QonoS:</b> wej jaj Qav"
+          and got["wait"] == "yIngeH (3)"
+          and got["th"] == "<b>QonoS:</b> wej jaj Qav"
+          and got["none"] == "no.such" and not got["raw"], got)
+    check("...with no script error", len(errors) == before, errors[before:])
 
 
 def test_buttons_hardware(pg, errors):

@@ -104,6 +104,22 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   user for what it needs (the notification-file prompt is the model),
   never a template with blanks for the user to fill.
 
+## Languages (decided 23 Dec)
+
+- **Every text a user sees has a key**, and its English is in the
+  source file (`locales/pushraker.pot`), not in the code. Two places
+  never share a key because the English is the same.
+- **English is the fallback**, key by key: a text a language lacks is
+  shown in English.
+- **A machine translation no speaker has reviewed is flagged** in the
+  language file (gettext's `fuzzy`, and "Machine translated."). Not in
+  the UI.
+- **The language list is first in Pushraker › General**, each language
+  named in itself, and applies at once.
+- **Right to left is built and tested with a made-up language**, never
+  with a real one's file.
+- How: [translating.md](translating.md).
+
 ## Layout and look
 
 - **One look everywhere.** Every page (the Pushraker tab, each printer's

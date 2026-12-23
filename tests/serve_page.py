@@ -135,7 +135,14 @@ class H(BaseHTTPRequestHandler):
             from urllib.parse import parse_qsl, urlsplit
             args = dict(parse_qsl(urlsplit(self.path).query))
             return self._send(*call(path, "GET", args))
-        self._send(200, open(WEB, "rb").read(), "text/html")
+        # (as Pushraker serves it: its texts filled in, in the language
+        # the address asks for with ?lang=, English if none)
+        from urllib.parse import parse_qsl, urlsplit
+        from pushraker import i18n
+        lang = dict(parse_qsl(urlsplit(self.path).query)).get("lang", "en")
+        self._send(200, i18n.localize(
+            open(WEB, encoding="utf-8").read(), lang).encode("utf-8"),
+            "text/html")
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
