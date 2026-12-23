@@ -1638,8 +1638,11 @@ class PushNotifications:
             try:
                 if self._on_printer:
                     live = "/server/pushraker/live"
-                    compat.register_stream(self.server, live + ".mp4",
-                                           self._live_video_open)
+                    # (Moonraker's own server: on a printer self.server
+                    # stands in for it, and keeps it as its host)
+                    compat.register_stream(
+                        getattr(self.server, "host", None) or self.server,
+                        live + ".mp4", self._live_video_open)
                     compat.register_page(self.server, live,
                                          self._ep_live_page)
                     compat.register_page(self.server, live + ".why",
