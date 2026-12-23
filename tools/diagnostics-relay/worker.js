@@ -105,7 +105,7 @@ async function upload(request, env, url) {
     // (an identifier is one file's: a second file can't be put under it.
     // One begun and stopped before anything was stored can begin again)
     if (await count(env.BUCKET, `packages/${code}/`, 1))
-      return json({ error: "its identifier is already used: download diagnostics again, then send" }, 409);
+      return json({ error: "this file was already uploaded" }, 409);
     token = random(24);
     await env.BUCKET.put(`tokens/${code}`, await sha(token));
     await env.BUCKET.put(`limits/${day}/${who}/${code}`, "");

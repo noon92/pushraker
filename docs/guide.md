@@ -513,10 +513,10 @@ somewhere to send it.)
   was stopped or failed goes on from where it was when you send again.
 - Every diagnostics file has an **identifier**: six letters and digits,
   in the file's name and inside the file. At **Upload complete** the
-  box shows it, with the three GitHub issue forms under **Open a GitHub
-  issue**: add support for a printer, bug report, feature request. Each
-  opens with the identifier already in its **Diagnostics identifier**
-  field. That is how the file is matched to your issue. The Pushraker
+  box shows it. **Open a GitHub issue** opens the issue form with the
+  identifier already in its **Diagnostics identifier** field; there you
+  choose what it is (add support for a printer, bug report, feature
+  request). That is how the file is matched to your issue. The Pushraker
   team doesn't reply by email.
 - A file above 50 MB is sent in parts. One address can send only a few
   files a day.

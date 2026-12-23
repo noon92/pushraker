@@ -1678,8 +1678,7 @@
         <div id="ds-done" hidden>
             <p class="ds-ok">✓ Upload complete</p>
             <p>Identifier: <b id="ds-code"></b> <button type="button" class="btn btn-secondary" id="ds-copy">Copy</button></p>
-            <p>Open a GitHub issue:</p>
-            <div class="ds-issues"><a class="btn btn-keep" data-form="printer-support.yml" target="_blank" rel="noopener">Add support for a printer</a><a class="btn btn-keep" data-form="bug-report.yml" target="_blank" rel="noopener">Bug report</a><a class="btn btn-keep" data-form="feature-request.yml" target="_blank" rel="noopener">Feature request</a></div>
+            <div class="ds-issues"><a class="btn btn-keep" id="ds-issue" target="_blank" rel="noopener">Open a GitHub issue</a></div>
         </div>
         <p class="ab-fail" id="ds-fail" hidden></p>
         <div class="pr-buttons">
@@ -8096,9 +8095,9 @@ window.Restore = {
     }
     // Send to Pushraker team, all in one box: asked (a green Send that
     // waits 3 seconds, a dark Cancel), the upload's percent, then Upload
-    // complete with the identifier and the GitHub issue forms (each
-    // opened with the identifier filled in). It closes by Cancel, by
-    // Close, or by opening an issue
+    // complete with the identifier and Open a GitHub issue (the issue
+    // form, its identifier field filled in). It closes by Cancel, by
+    // Close, or by opening the issue
     const ISSUES = 'https://github.com/noon92/pushraker/issues/new';
     let dsTimer = null, dsPoll = null;
     function dsStage(stage, f) {
@@ -8115,7 +8114,7 @@ window.Restore = {
         if (stage === 'failed') { el('ds-fail').textContent = '⚠️ ' + up.error; el('ds-send').textContent = 'Try again'; el('ds-send').disabled = false; }
         if (stage === 'done') {
             el('ds-code').textContent = f.code;
-            for (const a of document.querySelectorAll('.ds-issues a')) a.href = `${ISSUES}?template=${a.dataset.form}&identifier=${encodeURIComponent(f.code)}`;
+            el('ds-issue').href = `${ISSUES}?template=issue.yml&identifier=${encodeURIComponent(f.code)}`;
         }
     }
     function dsClose() {
@@ -8173,7 +8172,7 @@ window.Restore = {
         }
         dsClose();
     };
-    for (const a of document.querySelectorAll('.ds-issues a')) a.addEventListener('click', () => setTimeout(dsClose, 0));
+    el('ds-issue').addEventListener('click', () => setTimeout(dsClose, 0));
     el('ds-copy').onclick = async () => {
         try { await navigator.clipboard.writeText(el('ds-code').textContent); el('ds-copy').textContent = 'Copied'; }
         catch (e) { el('ds-copy').textContent = 'Copy failed'; }
