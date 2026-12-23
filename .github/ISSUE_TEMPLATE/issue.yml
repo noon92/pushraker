@@ -4,7 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Want support added for your printer model? Follow the steps in [Adding support for your printer](https://github.com/noon92/pushraker/blob/main/docs/adding-support.md). You can also describe a bug or a feature request below.
+        Want support added for your printer model? Follow the steps in [Adding support for your printer](https://github.com/noon92/pushraker/blob/main/docs/adding-support.md). You can also describe a bug or make a feature request below.
 
         **This issue is public.**
   - type: dropdown
@@ -26,12 +26,12 @@ body:
     id: what
     attributes:
       label: Description
-      description: Describe the bug or feature request.
+      description: Describe the bug or feature request. **Any diagnostics file uploaded here may contain identifying information.**
   - type: input
     id: printer
     attributes:
       label: Printer
-      description: Model, and firmware if it isn't stock (paxx12, Zmod).
+      description: Model, and firmware if it isn't stock (paxx12, Zmod…).
   - type: input
     id: version
     attributes:
@@ -40,4 +40,3 @@ body:
     id: install
     attributes:
       label: Install details
-      description: Filled in by Pushraker.
