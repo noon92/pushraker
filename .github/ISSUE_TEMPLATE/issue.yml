@@ -1,10 +1,12 @@
 name: Open an issue
-description: Add support for a printer, report a bug, or ask for a feature.
+description: Add support for a printer, report a bug, or request a feature.
 body:
   - type: markdown
     attributes:
       value: |
-        **This issue is public.** Don't paste passwords, keys or notification addresses here.
+        Want support added for your printer model? Follow the steps in [Adding support for your printer](https://github.com/noon92/pushraker/blob/main/docs/adding-support.md). You can also describe a bug or a feature request below.
+
+        **This issue is public.**
   - type: dropdown
     id: kind
     attributes:
@@ -19,43 +21,23 @@ body:
     id: identifier
     attributes:
       label: Diagnostics identifier
-      description: If you uploaded a diagnostics file from the About page (Send to Pushraker team), enter the identifier you were given. The file then stays private.
-      placeholder: K7M2QX
+      description: If you uploaded a diagnostics file from the About tab, enter the identifier you were given.
   - type: textarea
     id: what
     attributes:
-      label: Describe it
-      description: |
-        Printer support: first do the steps in [Adding support for your printer](https://github.com/noon92/pushraker/blob/main/docs/adding-support.md), then say which notifications didn't arrive or arrived wrong, and any steps you couldn't do.
-        Bug: what you did, what you expected, and what happened instead.
-        Feature: what Pushraker should do, and when you'd use it.
-    validations:
-      required: true
+      label: Description
+      description: Describe the bug or feature request.
   - type: input
     id: printer
     attributes:
       label: Printer
-      description: Make and model, and its firmware if it isn't stock (Zmod, Happy Hare…).
-      placeholder: Snapmaker U1, extended firmware
-  - type: input
-    id: where
-    attributes:
-      label: Where Pushraker runs
-      description: On the printer, or standalone on another computer (in Docker or not).
-      placeholder: Standalone, in Docker
+      description: Model, and firmware if it isn't stock (paxx12, Zmod).
   - type: input
     id: version
     attributes:
       label: Pushraker version
-      description: Shown under Pushraker › About.
-      placeholder: 0.5.0
   - type: textarea
     id: install
     attributes:
       label: Install details
-      description: Filled in when you open the issue from Pushraker's About page (each printer's harness and connector, and what is installed). Otherwise leave it empty.
-  - type: textarea
-    id: file
-    attributes:
-      label: Diagnostics file
-      description: If you didn't upload it from the About page, you can drag the .zip from Download diagnostics here. A file attached to this issue is public.
+      description: Filled in by Pushraker.

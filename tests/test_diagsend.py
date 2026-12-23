@@ -247,7 +247,7 @@ def main():
         check("the issue form's fields from an install: version, where, "
               "each model once, and the details line by line",
               got["version"] == diagsend.__version__
-              and got["where"] == "Standalone, in Docker"
+              and "where" not in got
               and got["printer"] == "Creality Hi, unknown model"
               and got["install"].split("\n")[0] == "Pushraker "
               + diagsend.__version__ + ", standalone, in Docker"

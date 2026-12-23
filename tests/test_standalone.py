@@ -2330,8 +2330,7 @@ async def test_diagnostics():
                       "Docker, the printers' models, each one's harness "
                       "and connector, what's installed; no printer's name",
                       iss["version"] == diagsend_mod.__version__
-                      and iss["where"] in ("Standalone, in Docker",
-                                           "Standalone, not in Docker")
+                      and set(iss) == {"version", "printer", "install"}
                       and iss["install"].startswith(
                           "Pushraker " + diagsend_mod.__version__ + ", standalone")
                       and "Printer: " in iss["install"]
