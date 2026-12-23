@@ -1025,6 +1025,9 @@ async def test_rtsp_live():
             async for part in gen:
                 await gen.aclose()
                 return time.time() - t
+        # (after one who came and left: that run's stop flag is set)
+        await first_of(cam9.live_video())
+        await asyncio.sleep(.4)
         took = await asyncio.gather(first_of(cam9.live_video()),
                                     first_of(cam9.live_video()))
         check("two viewers opening in the same moment: neither waits",
