@@ -1,0 +1,57 @@
+name: Open an issue
+description: Add support for a printer, report a bug, or ask for a feature.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Don't paste passwords, keys or notification addresses here.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this?
+      options:
+        - Add support for a printer
+        - Bug report
+        - Feature request
+    validations:
+      required: true
+  - type: input
+    id: identifier
+    attributes:
+      label: Diagnostics identifier
+      description: If you uploaded a diagnostics file from the About page (Send to Pushraker team), enter the identifier you were given. The file then stays private.
+      placeholder: K7M2QX
+  - type: textarea
+    id: what
+    attributes:
+      label: Describe it
+      description: |
+        Printer support: first do the steps in [Adding support for your printer](https://github.com/noon92/pushraker/blob/main/docs/adding-support.md), then say which notifications didn't arrive or arrived wrong, and any steps you couldn't do.
+        Bug: what you did, what you expected, and what happened instead.
+        Feature: what Pushraker should do, and when you'd use it.
+    validations:
+      required: true
+  - type: input
+    id: printer
+    attributes:
+      label: Printer
+      description: Make and model, and its firmware if it isn't stock (Zmod, Happy Hare…).
+      placeholder: Snapmaker U1, extended firmware
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where Pushraker runs
+      options:
+        - On the printer
+        - On another computer (standalone, Docker)
+  - type: input
+    id: version
+    attributes:
+      label: Pushraker version
+      description: Shown under Pushraker › About.
+      placeholder: 0.5.0
+  - type: textarea
+    id: file
+    attributes:
+      label: Diagnostics file
+      description: If you didn't upload it from the About page, you can drag the .zip from Download diagnostics here. A file attached to this issue is public.
