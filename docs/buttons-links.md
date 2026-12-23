@@ -10,6 +10,9 @@ button opens, on each printer's **Buttons/links** tab.
 <img width="640" alt="The Buttons/links tab: a sample notification with a Benchy and its buttons, each button's drop-down under it, and under them Button/link URLs with each button's address" src="screenshots/buttons-links.png" /><br>
 <sub>The Buttons/links tab, with a sample notification</sub>
 
+The sample buttons on the tab can be clicked: each opens, in a new tab,
+what its button opens from a notification.
+
 The tab has two sections. **Notification buttons/links** is where you
 choose which button goes in which place. **Button/link URLs** is where
 you set the address that each button opens.
@@ -34,7 +37,7 @@ have one. The drop-downs have these choices:
 | Spoolman | Your Spoolman, the program that keeps track of filament spools. This choice is offered only when Spoolman is set up in the printer's Moonraker |
 | MMU | The web page of the printer's multi-material unit, for units that have one (a BMCU with BMCU-Klipper, or multiACE). This choice is offered only when the unit's [plugin](plugins.md#a-plugin-with-its-own-web-page) is installed and added to the printer |
 | A custom button's name | A button of your own, added under [Button/link URLs](#custom-buttons) |
-| Automatic | Offered for button 3 only. The button changes by notification: it opens the multi-material unit's web page, or Spoolman if the printer has no such page, and is left out if the printer has neither |
+| Automatic | Offered for button 3 only. The button opens Spoolman when Spoolman is set up in the printer's Moonraker, and is left out otherwise |
 
 The **Fault** button is shown only on errors, warnings and shutdowns. It
 comes after your other buttons. When all three buttons are in use, it

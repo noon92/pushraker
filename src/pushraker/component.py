@@ -2816,6 +2816,8 @@ class PushNotifications:
                                                None) or [])
         # Buttons/links: whether the Error page button has a page here
         out["meta"]["error_page"] = bool(self.error_index_url)
+        # (its address, for the page's sample of the fault button)
+        out["meta"]["error_index_url"] = self.error_index_url
         # This printer's MMU's web panel, for Buttons/links ("" without)
         out["meta"]["mmu_ui"] = cfgmod.mmu_link(self.settings, self.env)[1]
         # Button/link URLs: the panel's address here (its default, and

@@ -390,8 +390,7 @@ BUTTON_SLOTS = 3
 RX_BUTTON_NAME = re.compile(r"[\w .()\-&'!/+#]{1,24}")
 # The first is the Web UI (or the maker's app), the second the Live
 # Camera, the fault button the maker's error page. auto (the third's
-# default; only the third has it): the printer's MMU's web panel, else
-# its Spoolman, else nothing; each printer by its own hardware
+# default; only the third has it): the printer's Spoolman, else nothing
 DEFAULT_BUTTONS = {"slots": [{"kind": "ui"}, {"kind": "camera"},
                              {"kind": "auto"}],
                    "fault": {"kind": "error"}}
@@ -3282,9 +3281,9 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
         if url:
             return ("mmu", name, url)
     elif kind == "auto":
-        # The MMU's panel, else Spoolman (this printer's own hardware)
-        return button(s, {"kind": "mmu"}, env) or \
-            button(s, {"kind": "spoolman"}, env)
+        # Spoolman, where the printer has it (an MMU's panel is chosen
+        # by name: Automatic doesn't pick it)
+        return button(s, {"kind": "spoolman"}, env)
     elif kind == "custom" and b.get("id"):
         own = custom_button(s, b.get("id"))
         if own and own.get("url"):

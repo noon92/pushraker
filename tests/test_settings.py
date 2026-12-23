@@ -1821,10 +1821,15 @@ def run_button_url_tests():
           == ("Live Camera", "http://192.168.1.20:4665/p/u1/live"),
           st.links(b, "complete", env))
     items = st.button_items(b, "complete", env)
-    check("...the third button the MMU's panel, named MMU",
-          [k for k, _, _ in items] == ["ui", "camera", "mmu"]
-          and items[2][1] == "MMU", items)
-    hook = st.webhook_url(dict(b, webhook_url="https://example.com/h"),
+    check("Automatic on the third button: Spoolman, though the printer has "
+          "an MMU with a web panel too",
+          [k for k, _, _ in items] == ["ui", "camera", "spoolman"], items)
+    m = st.validate({"buttons": {"slots": [{"kind": "ui"}, {"kind": "camera"},
+                                           {"kind": "mmu"}]}}, b, env)
+    items = st.button_items(m, "complete", env)
+    check("...the MMU's panel chosen by name: its button, named MMU",
+          items[2] == ("mmu", "MMU", "http://u1.home:8291/"), items)
+    hook = st.webhook_url(dict(m, webhook_url="https://example.com/h"),
                           "complete", env)
     check("...a webhook's fields named as before: live_camera, and the "
           "MMU's panel by the unit's own name",
