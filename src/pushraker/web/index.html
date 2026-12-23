@@ -5377,7 +5377,7 @@ window.Restore = {
             buRead();
             // (the name emptied: as it was when the page opened, never
             // what was left of the name while it was being deleted)
-            if (bu.camMade && bu.camUrl === bu.camMade.url) bu.camUrl = bu.camMade.url = el('nt-remote-host').value.trim() ? remoteRoot() + bu.camMade.path : bu.camMade.first;
+            if (bu.camMade && bu.camUrl === bu.camMade.url) bu.camUrl = bu.camMade.url = el('nt-remote-host').value.trim() ? buCamRoot() + bu.camMade.path : bu.camMade.first;
             buRender();
         }
     }
@@ -5426,7 +5426,8 @@ window.Restore = {
     // Only http(s) addresses (and the maker's app's) are links here
     // The Live Camera's Custom URL as it is saved: one made from a saved
     // port and path, at the remote access IP or hostname as it is now
-    const buCamOut = () => bu.camMade && bu.camUrl === bu.camMade.url && el('nt-remote-host').value.trim() ? remoteRoot() + bu.camMade.path : bu.camUrl;
+    const buCamRoot = () => bu.camScheme ? remoteRoot().replace(/^https?:/, bu.camScheme) : remoteRoot();
+    const buCamOut = () => bu.camMade && bu.camUrl === bu.camMade.url && el('nt-remote-host').value.trim() ? buCamRoot() + bu.camMade.path : bu.camUrl;
     const buLink = url => /^https?:\/\/\S+$/i.test(url || '') || (btMeta.app_urls || []).some(a => a.url === url) ? url : '';
     const RESET_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.64 18.36A9 9 0 1 0 12 3a9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
     const LOCAL_NOTE = '<div class="bu-note">Local address: may not work away from printer\'s network.</div>';
@@ -5522,20 +5523,31 @@ window.Restore = {
         // (both as the browser reads a host: a name's case, a dot at its
         // end, an IP written another way)
         const here = el('nt-remote-host').value.trim();
-        const asHost = h => bare(hostOf('http://' + (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h))) || bare(h);
-        bu.camOther = !!auto && !!here && bare(hostOf(auto)) !== asHost(here);
+        const inUrl = h => h.includes(':') && !h.startsWith('[') ? `[${h}]` : h;
+        const asHost = h => bare(hostOf('http://' + inUrl(h))) || bare(h);
+        // (by the name as saved, which the camera's own address was made
+        // with: the name may be typed over, not yet saved, on a page
+        // come back to from another printer's)
+        const sv = savedState || data || {};
+        const savedHost = (sv.remote_host || '').trim() || hostOf(sv.printer_url || '') || here;
+        bu.camOther = !!auto && !!savedHost && bare(hostOf(auto)) !== asHost(savedHost);
+        // The Live Camera link's own scheme, kept (an https web page, a
+        // plain http camera server)
+        const lcs = /^(https?:)\/\//i.exec(sv.live_camera || '');
+        bu.camScheme = lcs ? lcs[1].toLowerCase() : '';
         // A port and path saved where the row has no place for one (a
         // camera bridge, a camera at another address): the whole address
         // it opens, as a Custom URL
         // (a printer with no web address of its own, a Bambu Lab one, or
         // no remote access IP or hostname: a port and path is nothing
         // there, the camera bridge stays)
-        const whole = cam.includes('://') ? cam : (cam && here && btMeta.klipper !== false && (btMeta.bridge || bu.camOther)) ? remoteRoot() + cam : '';
+        const whole = cam.includes('://') ? cam : (cam && here && btMeta.klipper !== false && (btMeta.bridge || bu.camOther)) ? buCamRoot() + cam : '';
         bu.camMode = whole ? 'custom' : 'bridge';
         bu.camUrl = whole || buCamUrlDef();
         // (made here from a saved port and path: until it's typed over,
         // it goes with the remote access IP or hostname)
-        bu.camMade = whole && !cam.includes('://') ? { path: cam, url: whole, first: whole } : null;
+        // (first: as saved, for when the name is emptied)
+        bu.camMade = whole && !cam.includes('://') ? { path: cam, url: whole, first: savedHost ? (bu.camScheme || (/^https:/.test(sv.printer_url || '') ? 'https:' : 'http:')) + '//' + inUrl(savedHost) + cam : whole } : null;
         bu.camPath = whole || btMeta.klipper === false ? buCamDef() : (cam || buCamDef());
         const pid = (btMeta.mmu_link || {}).plugin;
         bu.mmu = (pid && (data.plugin_links || {})[pid]) || buMmuDef();

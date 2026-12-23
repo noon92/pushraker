@@ -506,7 +506,7 @@ def test_buttons_review(pg, errors):
         if state["buttons"] is not None:
             res["buttons"] = state["buttons"]
         res["plugin_links"] = state["plugin_links"]
-        res["live_camera"] = ""
+        res["live_camera"] = state.get("live_camera", "")
         route.fulfill(response=r, json=d)
 
     def config(u):
@@ -517,8 +517,9 @@ def test_buttons_review(pg, errors):
     plain = {"slots": [{"kind": "ui"}, {"kind": "camera"}, {"kind": "auto"}],
              "fault": {"kind": "error"}}
 
-    def load(meta, buttons, links=None):
-        state.update(meta=meta, buttons=buttons, plugin_links=links or {})
+    def load(meta, buttons, links=None, live_camera=""):
+        state.update(meta=meta, buttons=buttons, plugin_links=links or {},
+                     live_camera=live_camera)
         del sent[:]
         pg.reload()
         pg.wait_for_timeout(2500)
@@ -588,6 +589,20 @@ def test_buttons_review(pg, errors):
           and d["buttons"]["urls"].get("camera") == ":8080/stream"
           and d.get("live_camera") == "http://u1.tail.ts.net:8080/stream",
           [d.get("remote_host"), d.get("buttons"), d.get("live_camera")])
+    # The Live Camera link's own scheme stays (an https camera server
+    # beside a plain http web page, or the other way round)
+    load(dict(off, bridge=True,
+              bridge_url="http://192.168.1.20:4665/p/u1/live"),
+         dict(plain, urls={"camera": ":8080/stream"}),
+         live_camera=f"https://{host()}:8080/stream")
+    box = pg.input_value("#bu-cam-url")
+    pg.fill("#bu-ui", ":4409/")
+    d = save()
+    check("...the Live Camera link's own scheme is kept (https here, "
+          "the web page's http)", box == f"https://{host()}:8080/stream"
+          and d.get("live_camera") == box
+          and d["buttons"]["urls"].get("camera") == ":8080/stream",
+          [box, d.get("live_camera")])
     # The name deleted a letter at a time, to nothing
     load(dict(off, bridge=True,
               bridge_url="http://192.168.1.20:4665/p/u1/live"),
