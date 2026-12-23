@@ -72,8 +72,13 @@ def main():
     real_part = diagsend.PART_MAX
     try:
         os.environ.pop("PUSHRAKER_DIAG_RELAY", None)
-        check("no relay: the button isn't offered, and a send says so",
-              not diagsend.available() and diagsend.RELAY == "")
+        check("the project's relay is where a send goes, over https",
+              diagsend.available()
+              and diagsend.relay().startswith("https://")
+              and not diagsend.relay().endswith("/"), diagsend.relay())
+        os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
+        check("no relay (none): the button isn't offered, and a send "
+              "says so", not diagsend.available())
         try:
             diagsend.send(path)
             said = ""
