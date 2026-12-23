@@ -38,7 +38,8 @@
 const PART_MAX = 75 * 1024 * 1024;
 const PARTS_MAX = 8;
 const DAILY = 6;
-const TOTAL_MAX = 8 * 1024 * 1024 * 1024;
+// (R2's free 10 GB, less room for uploads that arrive at the same moment)
+const TOTAL_MAX = Math.floor(9.7 * 1024 * 1024 * 1024);
 const ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
 const RX_CODE = /^[A-HJKMNP-TV-Z2-9]{6}$/;
 
@@ -94,13 +95,13 @@ async function upload(request, env, url) {
   const name = (q.get("name") || `pushraker-diagnostics-${code}.zip`).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
   const key = `packages/${code}/${name}` + (parts > 1 ? `.part-${part}-of-${parts}` : "");
   const meta = { name, day, version: (request.headers.get("User-Agent") || "").slice(0, 40) };
+  // The bucket takes no more once it holds TOTAL_MAX (asked for every part)
+  if ((await held(env.BUCKET)) + length > TOTAL_MAX)
+    return json({ error: "the relay is full: tell the Pushraker team in your issue" }, 507);
   if (part === 1) {
-    // A new package: one address may start only so many a day, and the
-    // bucket takes no more once it holds TOTAL_MAX
+    // A new package: one address may start only so many a day
     if (await count(env.BUCKET, `limits/${day}/${who}/`, DAILY + 1) >= DAILY)
       return json({ error: "too many sent from here today: try again tomorrow" }, 429);
-    if ((await held(env.BUCKET)) + length > TOTAL_MAX)
-      return json({ error: "the relay is full: tell the Pushraker team in your issue" }, 507);
     // (an identifier is one file's: a second file can't be put under it)
     if (await env.BUCKET.head(`tokens/${code}`))
       return json({ error: "its identifier is already used: download diagnostics again, then send" }, 409);
