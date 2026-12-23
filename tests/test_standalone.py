@@ -2177,7 +2177,16 @@ async def test_diagnostics():
                                   json={})
             d = (await r.json()).get("result") or {}
             hz = zipfile.ZipFile(io.BytesIO(base64.b64decode(d["data"])))
-            check("diagnostics: the notification history, its photos as "
+            check("diagnostics: no notification history unless it's asked "
+                  "for (the most personal part, and the largest)",
+                  not [n for n in hz.namelist()
+                       if n.startswith("notification-history/")],
+                  hz.namelist()[:5])
+            r = await client.post(f"/p/{pid}/server/pushraker/diagnostics",
+                                  json={"history": True})
+            d = (await r.json()).get("result") or {}
+            hz = zipfile.ZipFile(io.BytesIO(base64.b64decode(d["data"])))
+            check("...asked for: the notification history, its photos as "
                   "they are, its text scrubbed",
                   hz.read(f"notification-history/{hid}/picture.jpg")
                   == b"\xff\xd8photo" and b"192.168.44.9" not in
@@ -2252,10 +2261,72 @@ async def test_diagnostics():
             check("...the job's result holds no file bytes: the finished "
                   "file's name, size, link and until",
                   set(j["result"]) == {"name", "size", "path", "url",
-                                       "until"}, j["result"])
+                                       "until", "code", "can_send"}
+                  and j["result"]["code"] == ""
+                  and j["result"]["can_send"] is False, j["result"])
             info = await (await client.get("/api/diagnostics/info")).json()
             check("...none named as running once it's done",
                   info.get("job") == "", info.get("job"))
+            # Send to Pushraker team: only where there's a relay, only
+            # when asked, its identifier kept with the file
+            r = await client.post("/api/diagnostics/send")
+            d = await r.json()
+            check("send, no relay: not sent, said",
+                  r.status == 502 and "no relay" in d["error"]["message"],
+                  d)
+            import http.server
+            import threading
+            sent = []
+
+            class Relay(http.server.BaseHTTPRequestHandler):
+                refuse = False
+
+                def log_message(self, *a):
+                    pass
+
+                def do_POST(self):
+                    body = self.rfile.read(int(
+                        self.headers.get("Content-Length") or 0))
+                    sent.append((self.path, len(body)))
+                    out = b'{"error": "the relay is full"}' if Relay.refuse \
+                        else b'{"code": "K7M2QX", "token": "t"}'
+                    self.send_response(507 if Relay.refuse else 200)
+                    self.send_header("Content-Length", str(len(out)))
+                    self.end_headers()
+                    self.wfile.write(out)
+            rsrv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Relay)
+            threading.Thread(target=rsrv.serve_forever, daemon=True).start()
+            os.environ["PUSHRAKER_DIAG_RELAY"] = \
+                f"http://127.0.0.1:{rsrv.server_address[1]}"
+            try:
+                info = await (await client.get(
+                    "/api/diagnostics/info")).json()
+                Relay.refuse = True
+                r = await client.post("/api/diagnostics/send")
+                d = await r.json()
+                check("send, the relay refusing: its reason, nothing "
+                      "marked as sent", info["file"]["can_send"] is True
+                      and r.status == 502
+                      and "relay is full" in d["error"]["message"]
+                      and not host._diag_file.get("code"), d)
+                Relay.refuse = False
+                del sent[:]
+                r = await client.post("/api/diagnostics/send")
+                d = await r.json()
+                again = await (await client.post(
+                    "/api/diagnostics/send")).json()
+                info = await (await client.get(
+                    "/api/diagnostics/info")).json()
+                check("send: the whole file uploaded once, its identifier "
+                      "back and kept with the file (pressed again: the "
+                      "same one, no second upload)",
+                      r.status == 200 and d == {"code": "K7M2QX"}
+                      and again == d and len(sent) == 1
+                      and sent[0][1] == info["file"]["size"]
+                      and info["file"]["code"] == "K7M2QX", (d, sent))
+            finally:
+                os.environ.pop("PUSHRAKER_DIAG_RELAY", None)
+                rsrv.shutdown()
             check("diagnostics on disk: kept, its info for the page",
                   info["file"] and info["file"]["name"] == j["result"]["name"]
                   and os.path.isfile(os.path.join(

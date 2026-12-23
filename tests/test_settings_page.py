@@ -364,6 +364,7 @@ def test_buttons_tab(pg, errors):
           errors[before:])
     test_buttons_hardware(pg, errors)
     test_buttons_review(pg, errors)
+    test_diagnostics_send(pg, errors)
 
 
 def test_buttons_hardware(pg, errors):
@@ -682,6 +683,95 @@ def test_buttons_review(pg, errors):
     pg.unroute(config)
     pg.reload()
     pg.wait_for_timeout(1500)
+    check("...with no script error", len(errors) == before, errors[before:])
+
+
+def test_diagnostics_send(pg, errors):
+    """About › Diagnostics: the notification history left out unless
+    ticked, and Send to Pushraker team (only where there's somewhere to
+    send to): asked first, then the identifier and the way to GitHub."""
+    before = len(errors)
+    state = {"file": None, "posts": []}
+
+    def diag(route):
+        body = json.loads(route.request.post_data or "{}")
+        state["posts"].append(body)
+        act = body.get("action")
+        if act == "file":
+            out = {"file": state["file"]}
+        elif act == "send":
+            state["file"] = dict(state["file"], code="K7M2QX")
+            out = {"code": "K7M2QX"}
+        elif act == "progress":
+            out = {"percent": 100, "stage": "gathering", "running": False}
+        else:
+            out = {"started": True}
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps({"result": out}))
+    pg.route(lambda u: u.endswith("/server/pushraker/diagnostics"), diag)
+    f = {"name": "pushraker-diagnostics-20261223-1200.zip", "size": 3 << 20,
+         "path": "/server/files/logs/x.zip", "url": "",
+         "until": time.time() + 80000, "code": "", "can_send": False}
+    state["file"] = f
+    pg.reload()
+    pg.wait_for_timeout(2000)
+    pg.evaluate("document.querySelector(\"button[data-tab='about']\")"
+                ".click()")
+    pg.wait_for_timeout(1200)
+    check("diagnostics: the notification history isn't ticked, and isn't "
+          "among what's always included",
+          pg.is_checked("#ab-history") is False
+          and "Notification history" not in pg.inner_text(".ab-list"))
+    check("...nowhere to send to: no Send button",
+          pg.is_visible("#ab-file") and not pg.is_visible("#ab-send")
+          and not pg.is_visible("#ab-sent"))
+    def download():
+        pg.click("#ab-diag")
+        pg.wait_for_timeout(600)
+        if pg.is_visible("#dg-go"):         # (what to include: as offered)
+            pg.click("#dg-go")
+        pg.wait_for_timeout(2500)
+    download()
+    start = [b for b in state["posts"] if b.get("action") == "start"]
+    pg.check("#ab-history")
+    download()
+    start2 = [b for b in state["posts"] if b.get("action") == "start"]
+    check("...a download says whether the history is wanted: not by "
+          "default, yes when ticked",
+          start and start[0].get("history") is False
+          and start2[-1].get("history") is True, (start, start2[-1:]))
+    state["file"] = dict(f, can_send=True)
+    pg.reload()
+    pg.wait_for_timeout(2000)
+    pg.evaluate("document.querySelector(\"button[data-tab='about']\")"
+                ".click()")
+    pg.wait_for_timeout(1200)
+    shown = pg.is_visible("#ab-send")
+    del state["posts"][:]
+    pg.click("#ab-send")
+    pg.wait_for_timeout(500)
+    asked = pg.inner_text("#pr-danger")
+    pg.click("#pr-danger-no")
+    pg.wait_for_timeout(500)
+    check("somewhere to send to: Send to Pushraker team, which asks "
+          "first and says what the file may hold; Don't send sends "
+          "nothing", shown and "identifying information" in asked
+          and "never shares" in asked
+          and not [b for b in state["posts"] if b.get("action") == "send"],
+          asked)
+    pg.click("#ab-send")
+    pg.wait_for_timeout(500)
+    pg.click("#pr-danger-yes")
+    pg.wait_for_timeout(1500)
+    link = pg.get_attribute("#ab-sent a", "href")
+    check("...sent: its identifier, a way to copy it, and the way to a "
+          "GitHub issue; the Send button gone",
+          pg.is_visible("#ab-sent")
+          and pg.inner_text("#ab-code") == "K7M2QX"
+          and link == "https://github.com/noon92/pushraker/issues/new/choose"
+          and not pg.is_visible("#ab-send"),
+          (pg.inner_text("#ab-sent"), link))
+    pg.unroute(lambda u: u.endswith("/server/pushraker/diagnostics"))
     check("...with no script error", len(errors) == before, errors[before:])
 
 

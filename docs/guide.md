@@ -465,15 +465,18 @@ into a problem or to
 
 The file holds the printer's logs from the last 3 days, its
 configuration files, the last file printed, the printer's state,
-Pushraker's settings, the notification history with its pictures, and
-Pushraker's memory use.
+Pushraker's settings and Pushraker's memory use.
+
+The notification history and its photos are left out unless you tick
+**Include notification history and photos** first. They hold the most
+that is personal, and they make the file much larger.
 
 Pushraker first asks what to include:
 
 - **All diagnostics** includes everything listed above.
-- **Pushraker only** includes a summary of Pushraker's settings,
-  Pushraker's own lines from the log, and the notification history, and
-  nothing else from the printer. Standalone, it includes Pushraker's own
+- **Pushraker only** includes a summary of Pushraker's settings and
+  Pushraker's own lines from the log (and the notification history, if
+  you ticked it), and nothing else from the printer. Standalone, it includes Pushraker's own
   log and the list of what is installed, and nothing from any printer.
 - Standalone with several printers, you can also choose one printer.
 
@@ -485,14 +488,33 @@ Gathering runs in the background, so you can close the page. Press
   System notifications**.) **Pushraker › About** shows the same link.
 - The file is kept for 24 hours and then deleted. Press **Delete** to
   delete it sooner. Making a new diagnostics file replaces the old one.
-- Pushraker never sends the file anywhere. The notification carries only
-  the link to it.
+- Pushraker never sends the file anywhere by itself. The notification
+  carries only the link to it.
 - On a printer, the file is saved in Moonraker's logs folder.
   Standalone, it is saved in Pushraker's data folder.
 - On a printer, diagnostics can't be made while the printer is printing
   or when the printer has less than 100 MB of free disk space, and
   gathering stops if a print starts. This keeps Pushraker from slowing
   the printer during a print.
+
+### Sending the file to the Pushraker team
+
+Next to the finished file, **Send to Pushraker team** uploads it to the
+Pushraker project, so that you don't have to attach it to a public
+GitHub issue. (The button is shown only where this Pushraker has
+somewhere to send it.)
+
+- Nothing is sent unless you press the button and confirm.
+- The file may still contain identifying information. It is stored
+  privately, only the Pushraker project can read it, and it is never
+  shared with anyone.
+- When it's sent, the page shows an **identifier**: six letters and
+  digits. Press **Open a GitHub issue** and enter the identifier in the
+  issue's **Diagnostics identifier** field. That is how the file is
+  matched to your issue. The Pushraker team doesn't reply by email.
+- A file above 50 MB is sent in parts. One address can send only a few
+  files a day.
+- On a printer, the file can't be sent while the printer is printing.
 
 ### What is removed
 

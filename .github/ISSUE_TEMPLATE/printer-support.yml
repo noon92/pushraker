@@ -1,4 +1,4 @@
-name: Printer support
+name: Add support for a printer
 description: pushraker works on your printer, but not everything does. Send us your diagnostics file.
 title: "Printer support: <make and model>"
 labels: ["printer support"]
@@ -37,10 +37,14 @@ body:
     attributes:
       label: Steps you skipped
       description: Any steps from the guide you couldn't do (or "none").
+  - type: input
+    id: identifier
+    attributes:
+      label: Diagnostics identifier
+      description: If you sent a diagnostics file from the About page (Send to Pushraker team), enter the identifier you were given. The file then stays private.
+      placeholder: K7M2QX
   - type: textarea
     id: file
     attributes:
       label: Diagnostics file
-      description: Drag the .zip from Download diagnostics here.
-    validations:
-      required: true
+      description: If you didn't send it, drag the .zip from Download diagnostics here. This issue is public, and so is a file attached to it.

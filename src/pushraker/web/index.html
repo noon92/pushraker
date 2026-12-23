@@ -307,6 +307,7 @@
     .up-row { margin-bottom: 10px; }
     .up-cmd { background: var(--item); border-radius: 6px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 0 0 10px; }
     #up-bar { width: 140px; height: 8px; accent-color: var(--accent); }
+    .ab-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
     .ab-list { font-size: 14px; line-height: 1.6; margin: 0 0 10px 18px; padding: 0; }
     .rs-sub { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; }
     .bk-mrow { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 0; border-top: 1px solid #333; font-size: 14px; }
@@ -1409,15 +1410,16 @@
             <li><b>The last file printed</b></li>
             <li><b>The printer's state:</b> every Klipper value, versions, print history, system info</li>
             <li><b>Pushraker's settings</b></li>
-            <li><b>Notification history, including photos</b></li>
             <li><b>Memory use</b></li>
             <li id="ab-per-printer" hidden><b>A separate file for each printer,</b> so you can leave one out</li>
         </ul>
         <p class="ab-p">Removed: passwords, keys and tokens; IP, MAC and e-mail addresses; phone and card numbers; notification and server addresses; Wi-Fi names, serial numbers and user names.</p>
         <p class="ab-p bk-red">⚠️ May still contain identifying information.</p>
         <p class="ab-p">Runs in the background. When it's ready, its link is sent and shown here, for 24 hours.</p>
+        <label class="ab-p ab-check"><input type="checkbox" id="ab-history"> Include notification history and photos</label>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress><a href="#" id="ab-cancel" style="display:none;color:#e05050;font-size:14px">Cancel</a></div>
-        <div class="bk-row ab-file" id="ab-file" hidden><a id="ab-file-link" href="#" download>Download</a><span class="nt-dim" id="ab-file-meta"></span><button type="button" class="btn btn-secondary" id="ab-share" hidden>Share…</button><button type="button" class="btn btn-secondary" id="ab-file-del">Delete</button></div>
+        <div class="bk-row ab-file" id="ab-file" hidden><a id="ab-file-link" href="#" download>Download</a><span class="nt-dim" id="ab-file-meta"></span><button type="button" class="btn btn-secondary" id="ab-share" hidden>Share…</button><button type="button" class="btn btn-secondary" id="ab-send" hidden>Send to Pushraker team</button><button type="button" class="btn btn-secondary" id="ab-file-del">Delete</button></div>
+        <div class="bk-row ab-file" id="ab-sent" hidden><span>Sent. Identifier: <b id="ab-code"></b></span><button type="button" class="btn btn-secondary" id="ab-code-copy">Copy</button><a href="https://github.com/noon92/pushraker/issues/new/choose" target="_blank" rel="noopener">Open a GitHub issue</a><span class="nt-dim">and enter it there.</span></div>
         <div class="ab-fail" id="ab-fail" style="display:none"></div>
         <p class="ab-p" style="margin-top:10px"><a href="https://github.com/noon92/pushraker/blob/main/docs/adding-support.md" target="_blank" rel="noopener">Adding support for your printer</a></p>
     </div>
@@ -8064,7 +8066,33 @@ window.Restore = {
         const day = until.toDateString() === new Date().toDateString() ? '' : until.toLocaleDateString(undefined, { weekday: 'short' }) + ' ';
         el('ab-file-meta').textContent = ` ${(f.size / 1048576).toFixed(1)} MB · expires ${day}${two(until.getHours())}:${two(until.getMinutes())} `;
         el('ab-share').hidden = !navigator.share;
+        // Send to Pushraker team: offered where there's somewhere to send
+        // it; sent, its code in its place
+        el('ab-send').hidden = !f.can_send || !!f.code;
+        el('ab-sent').hidden = !f.code;
+        el('ab-code').textContent = f.code || '';
     }
+    el('ab-send').onclick = async () => {
+        const b = el('ab-send');
+        if (b.disabled) return;
+        if (!await confirmDanger('Send diagnostics to the Pushraker team?', 'The file may contain identifying information. Pushraker never shares it with anyone.', 'Send', null, false, null, "Don't send")) return;
+        b.disabled = true;
+        el('ab-status').textContent = 'Sending…';
+        try {
+            if (SA) {
+                const r = await fetch('/api/diagnostics/send', { method: 'POST', credentials: 'same-origin' });
+                if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) { m = ''; } throw new Error(m || `HTTP ${r.status}`); }
+            } else await api('/server/pushraker/diagnostics', 'POST', { action: 'send' });
+            el('ab-status').textContent = '✓ Sent';
+        } catch (e) { el('ab-status').textContent = '⚠️ ' + e.message; }
+        b.disabled = false;
+        diagRefresh();
+    };
+    el('ab-code-copy').onclick = async () => {
+        try { await navigator.clipboard.writeText(el('ab-code').textContent); el('ab-code-copy').textContent = 'Copied'; }
+        catch (e) { el('ab-code-copy').textContent = 'Copy failed'; }
+        setTimeout(() => { el('ab-code-copy').textContent = 'Copy'; }, 1500);
+    };
     async function diagRefresh() { diagShowFile(await diagInfo()); }
     el('ab-file-del').onclick = async () => {
         if (!await confirmDanger('⚠️ Delete the diagnostics file?', 'This cannot be undone.', 'Delete')) return;
@@ -8145,11 +8173,11 @@ window.Restore = {
         try {
             if (SA) {
                 const r = await fetch('/api/diagnostics', { method: 'POST', credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(only ? { printer: only } : {}) });
+                    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign(only ? { printer: only } : {}, { history: el('ab-history').checked })) });
                 if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) { m = ''; } throw new Error(m || `HTTP ${r.status}`); }
                 diagFollow((await r.json()).job);
             } else {
-                await api('/server/pushraker/diagnostics', 'POST', only === '-' ? { action: 'start', only: 'pushraker' } : { action: 'start' });
+                await api('/server/pushraker/diagnostics', 'POST', Object.assign(only === '-' ? { action: 'start', only: 'pushraker' } : { action: 'start' }, { history: el('ab-history').checked }));
                 diagFollow('');
             }
         } catch (e) { diagEnd('⚠️ ' + e.message); }
