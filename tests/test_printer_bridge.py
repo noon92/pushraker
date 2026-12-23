@@ -119,6 +119,22 @@ async def run():
     finally:
         srv.stop()
 
+    # A Moonraker that keeps no name for its web application (a
+    # Snapmaker U1's): found through the methods it hands the server
+    class Nameless:
+        def __init__(self):
+            self.app_args = {}
+            self.register_endpoint = App().register_endpoint
+
+        def lookup_component(self, name, default=None):
+            return default
+    App.register_endpoint = lambda self, *a, **k: None
+    routes.clear()
+    compat.register_stream(Nameless(), "/server/pushraker/live.mp4", opener)
+    check("a Moonraker with no name for its web application: found by "
+          "the methods it hands out", list(routes)
+          == ["/server/pushraker/live.mp4"], list(routes))
+
     class Bare:
         def lookup_component(self, name, default=None):
             return default
