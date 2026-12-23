@@ -403,6 +403,14 @@ LIVE_JS = r"""
     if (video) video.remove();
     img.hidden = false;
     img.src = 'live.mjpeg';
+    // (pictures that end before the first one say nothing to the page:
+    // if a reason is known by now, it's said now)
+    setTimeout(function () {
+      if (!wait || failed) return;
+      fetch('live.why').then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+        if (t && wait) fail();
+      }, function () {});
+    }, 3000);
   }
   // (the iPhone has only the managed kind)
   var MS = window.MediaSource || window.ManagedMediaSource;

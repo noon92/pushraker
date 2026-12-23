@@ -725,7 +725,11 @@ def test_live_page(p):
                 elif u.endswith("/live.mjpeg"):
                     if picture == "late":
                         time.sleep(1.5)
-                    if picture:
+                    if picture == "empty":
+                        route.fulfill(
+                            status=200, body="", content_type="multipart/"
+                            "x-mixed-replace; boundary=frame")
+                    elif picture:
                         route.fulfill(status=200, content_type="image/png",
                                       body=png)
                     else:
@@ -739,7 +743,7 @@ def test_live_page(p):
             pg.goto("http://bridge.test/p/x/live", wait_until="commit")
             pg.wait_for_selector("#wait, p", state="attached")
             first = pg.locator("#wait").count()
-            pg.wait_for_timeout(3000)
+            pg.wait_for_timeout(6000 if picture == "empty" else 3000)
             out = (first, pg.locator("#wait").count(),
                    pg.locator("p").inner_text() if pg.locator("p").count()
                    else "", errors)
@@ -756,6 +760,13 @@ def test_live_page(p):
               after == 0 and said == "No picture from the camera: "
               "LAN Mode Liveview is off" and not errors, (after, said,
                                                           errors))
+        first, after, said, errors = run("empty", "No picture from the "
+                                         "camera: this camera needs the "
+                                         "FFmpeg plugin")
+        check("...pictures that end before the first one (the FFmpeg "
+              "plugin missing): the reason within seconds, not after the "
+              "long wait", after == 0 and "FFmpeg plugin" in said
+              and not errors, (after, said, errors))
         first, after, said, errors = run("", "")
         check("...no reason known: it says there's no picture",
               after == 0 and said == "No picture from the camera"
