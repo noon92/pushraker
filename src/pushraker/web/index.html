@@ -8157,7 +8157,7 @@ window.Restore = {
             o.value = l.code; o.textContent = l.name; o.lang = l.code; o.dir = l.dir;
             pick.appendChild(o);
         }
-        pick.value = I.language;
+        pick.value = I.chosen || I.language;
         pick.onchange = async () => {
             pick.disabled = true;
             try {
@@ -8166,7 +8166,7 @@ window.Restore = {
                     if (!r.ok) throw new Error(`HTTP ${r.status}`);
                 } else await api('/server/pushraker/language', 'POST', { language: pick.value });
                 location.reload();
-            } catch (e) { pick.value = I.language; pick.disabled = false; }
+            } catch (e) { pick.value = I.chosen || I.language; pick.disabled = false; }
         };
     })();
     el('ab-send').onclick = async () => {

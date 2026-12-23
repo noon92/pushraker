@@ -30,6 +30,11 @@ A language file's header says what the language is called in itself
 how it counts (X-Plural-Rule, one of PLURALS below; Plural-Forms is there
 too, for the tools).
 
+A language whose header has X-Url-Argument (Klingon's: klingon) isn't in
+the language list and can't be made Pushraker's language. A page opened
+with that argument in its address (.../?klingon) is served in it, that
+once, for that browser only.
+
 In a page a text is written [[t:key]]; the page is filled in when it is
 served (localize()), so it never shows empty or half-translated. The
 page's script has T('key', {name: ...}) for the texts it builds itself
@@ -168,6 +173,10 @@ class Language:
             "X-Text-Direction", "").lower() == "rtl" else "ltr"
         rule = header.get("X-Plural-Rule", "one-other")
         self.plural_rule = rule if rule in PLURALS else "one-other"
+        # Not listed: only for a page asked for with ?<this> in its address
+        arg = header.get("X-Url-Argument", "").strip().lower()
+        self.url_argument = arg if re.fullmatch(r"[a-z][a-z0-9-]*",
+                                                arg) else ""
         # key -> its text, or its forms where it counts
         self.texts: Dict[str, Any] = {}
         for e in entries:
@@ -217,20 +226,38 @@ def load(code: str) -> Optional[Language]:
     return lang
 
 
-def languages() -> List[Dict[str, str]]:
-    """Every language there is, English first, the rest by their own
-    names: [{"code", "name", "dir"}]."""
-    out = []
+def _all() -> List[Language]:
     try:
         names = sorted(os.listdir(LOCALES_DIR))
     except OSError:
         names = []
+    out = []
     for n in names:
         if n.endswith(".po"):
             lang = load(n[:-3])
             if lang is not None:
-                out.append({"code": lang.code, "name": lang.name,
-                            "dir": lang.direction})
+                out.append(lang)
+    return out
+
+
+def by_argument(args: Any) -> str:
+    """The language a page's address asks for (?klingon), "" none: one
+    of the languages that are only offered this way."""
+    try:
+        asked = {str(a).lower() for a in args}
+    except TypeError:
+        return ""
+    for lang in _all():
+        if lang.url_argument and lang.url_argument in asked:
+            return lang.code
+    return ""
+
+
+def languages() -> List[Dict[str, str]]:
+    """Every language in the language list, English first, the rest by
+    their own names: [{"code", "name", "dir"}]."""
+    out = [{"code": lang.code, "name": lang.name, "dir": lang.direction}
+           for lang in _all() if not lang.url_argument]
     out.sort(key=lambda x: x["name"].lower())
     return [{"code": ENGLISH, "name": "English", "dir": "ltr"}] + out
 
@@ -245,7 +272,10 @@ def set_language(code: Any) -> str:
     """This Pushraker's language from now on (English if there's no such
     language). What it was set to."""
     global _current
-    _current = known(code)
+    code = known(code)
+    lang = load(code)
+    # (a language only for ?<argument> pages is never Pushraker's own)
+    _current = ENGLISH if lang is None or lang.url_argument else code
     return _current
 
 
@@ -349,6 +379,9 @@ def localize(page: str, code: Optional[str] = None) -> str:
     rule = lang.plural_rule if lang is not None else "one-other"
     boot = "<script>window.PUSHRAKER_I18N=%s;%s</script>" % (json.dumps({
         "language": code, "dir": direction,
+        # (Pushraker's own language: what the language list shows, when
+        # this page was asked for in another with ?<argument>)
+        "chosen": _current,
         "languages": languages(), "texts": all_texts,
         # (a text that counts, shown in English for want of a
         # translation, counts as English does)

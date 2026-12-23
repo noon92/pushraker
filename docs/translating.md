@@ -69,6 +69,9 @@ set its header:
 - `X-Language-Name`: the language's name in the language itself
   ("Polski"). The language list shows this.
 - `X-Text-Direction`: `ltr`, or `rtl` for a language written right to left.
+- `X-Url-Argument` (optional): a language with this isn't in the language
+  list. A page opened with the argument in its address (`?klingon`) is
+  shown in it. Klingon is the one such language.
 - `X-Plural-Rule`: how the language counts: `one-other` (1 file, 2 files),
   `polish`, or `other` (one form for every number). Ask for a new rule if
   your language needs one.

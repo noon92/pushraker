@@ -123,23 +123,28 @@ def main():
               "in the English source, every source key is used, every "
               "language file matches the source", wrong == [], wrong[:6])
         langs = i18n.languages()
-        check("the languages that ship: English first, then Klingon by "
-              "its own name", langs[0] == {"code": "en", "name": "English",
-                                           "dir": "ltr"}
-              and {"code": "tlh", "name": "tlhIngan Hol", "dir": "ltr"}
-              in langs, langs)
+        check("the language list that ships: English (Klingon isn't in "
+              "it)", langs == [{"code": "en", "name": "English",
+                                "dir": "ltr"}], langs)
+        check("Klingon is only for a page opened with ?klingon, and can't "
+              "be made Pushraker's language",
+              i18n.by_argument({"klingon": ""}) == "tlh"
+              and i18n.by_argument(["KLINGON"]) == "tlh"
+              and i18n.by_argument({"tab": "x"}) == ""
+              and i18n.by_argument(None) == ""
+              and i18n.set_language("tlh") == "en")
         _h, tlh = locales.read(os.path.join(real_dir, "tlh.po"))
         check("every Klingon translation is a machine's and says so "
               "(fuzzy, and the comment)", tlh and all(
                   e.fuzzy and locales.MACHINE in e.comment
                   for e in tlh if any(e.text)),
               [e.key for e in tlh if any(e.text) and not e.fuzzy][:5])
-        i18n.set_language("tlh")
         check("a flagged translation is still shown; a key with none "
               "falls back to English, key by key",
-              i18n.t("send.send") == "yIngeH"
-              and i18n.t("send.ask.text").startswith("Diagnostics and logs"))
-        i18n.set_language("en")
+              i18n.t("send.send", "tlh") == "yIngeH"
+              and i18n.t("send.ask.text", "tlh").startswith(
+                  "Diagnostics and logs")
+              and "chenmoHwI'" in i18n.t("about.diag.intro", "tlh"))
 
         i18n.LOCALES_DIR = locales.i18n.LOCALES_DIR = tmp
         i18n._cache.clear()

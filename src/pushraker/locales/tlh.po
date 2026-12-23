@@ -8,6 +8,7 @@ msgstr ""
 "X-Language-Name: tlhIngan Hol\n"
 "X-Text-Direction: ltr\n"
 "X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
 
 #. Pushraker › General: the label of the language list, at the top of the tab.
 # Machine translated.
@@ -31,9 +32,11 @@ msgid "Guide"
 msgstr "DevwI'"
 
 #. About tab, under Diagnostics.
+# Machine translated.
+#, fuzzy
 msgctxt "about.diag.intro"
 msgid "Download printer diagnostics and logs."
-msgstr ""
+msgstr "chenmoHwI' poj De' QonoS je yIlI'."
 
 #. About tab: list of what a diagnostics file holds. Keep <b> and </b>.
 # Machine translated.
@@ -139,9 +142,11 @@ msgid "Delete"
 msgstr "yIQaw'"
 
 #. About tab: a link to the guide on getting a printer model supported.
+# Machine translated.
+#, fuzzy
 msgctxt "about.diag.support"
 msgid "Adding support for your printer"
-msgstr ""
+msgstr "chenmoHwI'lIj ngaqlu'meH mIw"
 
 #. Send to Pushraker team: the question at the top of the box.
 # Machine translated.

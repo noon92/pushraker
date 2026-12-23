@@ -1736,13 +1736,21 @@ class PushNotifications:
                         f.read()).encode("utf-8"))
         except OSError as e:
             raise self.server.error(f"settings page unavailable: {e}", 500)
-        # (in this Pushraker's language: i18n.py)
-        return i18n.localize(_PAGE[1].decode("utf-8"))
+        # In this Pushraker's language, or the one the address asks for
+        # (?klingon: i18n.py)
+        try:
+            asked = i18n.by_argument(web_request.get_args())
+        except Exception:
+            asked = ""
+        return i18n.localize(_PAGE[1].decode("utf-8"), asked or None)
 
     async def _ep_language(self, web_request: Any) -> Dict[str, Any]:
         """Pushraker › General's language list, on a printer: this
         Pushraker's language from now on (the page opens again in it)."""
-        code = i18n.known(web_request.get_str("language", ""))
+        code = i18n.known((web_request.get_args() or {}).get("language"))
+        lang = i18n.load(code)
+        if lang is None or lang.url_argument:
+            code = i18n.ENGLISH
         if self._on_printer:
             try:
                 await lowprio.run(i18n.write_file, self._lang_dir, code)
