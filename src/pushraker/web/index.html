@@ -5375,7 +5375,9 @@ window.Restore = {
         // address made from a port and path is shown at it too)
         if (el('bu-list').innerHTML) {
             buRead();
-            if (bu.camMade && bu.camUrl === bu.camMade.url) bu.camUrl = bu.camMade.url = buCamOut();
+            // (the name emptied: as it was when the page opened, never
+            // what was left of the name while it was being deleted)
+            if (bu.camMade && bu.camUrl === bu.camMade.url) bu.camUrl = bu.camMade.url = el('nt-remote-host').value.trim() ? remoteRoot() + bu.camMade.path : bu.camMade.first;
             buRender();
         }
     }
@@ -5533,7 +5535,7 @@ window.Restore = {
         bu.camUrl = whole || buCamUrlDef();
         // (made here from a saved port and path: until it's typed over,
         // it goes with the remote access IP or hostname)
-        bu.camMade = whole && !cam.includes('://') ? { path: cam, url: whole } : null;
+        bu.camMade = whole && !cam.includes('://') ? { path: cam, url: whole, first: whole } : null;
         bu.camPath = whole || btMeta.klipper === false ? buCamDef() : (cam || buCamDef());
         const pid = (btMeta.mmu_link || {}).plugin;
         bu.mmu = (pid && (data.plugin_links || {})[pid]) || buMmuDef();
@@ -5565,7 +5567,10 @@ window.Restore = {
         if (buAppUi()) { if (bt.urls.ui) urls.ui = bt.urls.ui; } else if (bu.ui) urls.ui = bu.ui;
         const ck = buCamKind();
         // (the camera's own address, or the bridge: nothing kept)
-        if (ck === 'custom' && bu.camUrl && !(buCamUrlDef() && buSame(bu.camUrl, buCamUrlDef()))) urls.camera = buCamOut();
+        // (one made from a saved port and path and not typed over: saved
+        // as that port and path still, so it goes on following the
+        // remote access IP or hostname)
+        if (ck === 'custom' && bu.camUrl && !(buCamUrlDef() && buSame(bu.camUrl, buCamUrlDef()))) urls.camera = bu.camMade && bu.camUrl === bu.camMade.url ? bu.camMade.path : bu.camUrl;
         else if (ck === 'path' && bu.camPath && bu.camPath !== buCamDef()) urls.camera = bu.camPath;
         if (bu.spoolman && !buSame(bu.spoolman, buSpoolDef())) urls.spoolman = bu.spoolman;
         // (always with its addresses and custom buttons, empty too: left

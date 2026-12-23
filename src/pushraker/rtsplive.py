@@ -89,9 +89,10 @@ def scrub(text: Any, url: str = "") -> str:
         if mine and mine != "the camera" and tok.startswith(mine):
             # Its own place, already written so: after it only what
             # closes it in the line (a colon, a bracket)
-            return mine + re.search(r"[^\w/…]*$", tok).group(0)
-        # (otherwise one closing mark at most: more could be the end of
-        # a password)
+            # (two marks at most, one below: more could be the end of a
+            # password)
+            # (after its own place, the marks that close it: "):" )
+            return mine + re.search(r"[:,;)\]\"']{0,2}$", tok).group(0)
         end = tok[-1] if tok[-1] in ":,;)]\"'" else ""
         body = tok[:-1] if end else tok
         if body.endswith("/…"):

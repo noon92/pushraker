@@ -567,8 +567,9 @@ def test_buttons_review(pg, errors):
           "save)",
           pg.locator("#bu-cam-url").count() == 1
           and pg.input_value("#bu-cam-url") == f"http://{host()}:8080/stream"
-          and d["buttons"]["urls"].get("camera")
-          == f"http://{host()}:8080/stream", d.get("buttons"))
+          and d["buttons"]["urls"].get("camera") == ":8080/stream"
+          and d.get("live_camera") == f"http://{host()}:8080/stream",
+          [d.get("buttons"), d.get("live_camera")])
     load(dict(off, bridge=True,
               bridge_url="http://192.168.1.20:4665/p/u1/live"),
          dict(plain, urls={"camera": ":8080/stream"}))
@@ -584,10 +585,24 @@ def test_buttons_review(pg, errors):
           "in the box as in what's saved",
           box == "http://u1.tail.ts.net:8080/stream"
           and d.get("remote_host") == "u1.tail.ts.net"
-          and d["buttons"]["urls"].get("camera")
-          == "http://u1.tail.ts.net:8080/stream"
+          and d["buttons"]["urls"].get("camera") == ":8080/stream"
           and d.get("live_camera") == "http://u1.tail.ts.net:8080/stream",
           [d.get("remote_host"), d.get("buttons"), d.get("live_camera")])
+    # The name deleted a letter at a time, to nothing
+    load(dict(off, bridge=True,
+              bridge_url="http://192.168.1.20:4665/p/u1/live"),
+         dict(plain, urls={"camera": ":8080/stream"}))
+    at_load = pg.input_value("#bu-cam-url")
+    pg.evaluate("(() => { const i = document.getElementById("
+                "'nt-remote-host'); while (i.value) { i.value = "
+                "i.value.slice(0, -1); i.dispatchEvent(new Event('input',"
+                " {bubbles: true})); } })()")
+    pg.wait_for_timeout(300)
+    check("...the name deleted letter by letter: the address as it was "
+          "when the page opened, not at what was left of the name",
+          pg.input_value("#bu-cam-url") == at_load
+          and at_load.endswith(":8080/stream"),
+          [at_load, pg.input_value("#bu-cam-url")])
     # ...but not on a printer with no web address of its own (a Bambu
     # Lab one, restored from a Klipper printer's backup): the bridge stays
     load(dict(off, bridge=True, klipper=False,
@@ -610,7 +625,7 @@ def test_buttons_review(pg, errors):
     check("a camera at another address, a port and path saved for the "
           "button: the button's own address kept (its path alike, it "
           "was dropped: the button then opened the camera's)",
-          d["buttons"]["urls"].get("camera") == f"http://{host()}:8080/stream"
+          d["buttons"]["urls"].get("camera") == ":8080/stream"
           and d.get("live_camera") == f"http://{host()}:8080/stream",
           [d.get("buttons"), d.get("live_camera")])
     load(dict(off, camera_auto=other), dict(plain))
