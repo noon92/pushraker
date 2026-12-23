@@ -210,9 +210,121 @@ async def streams(th):
         async with s.get(f"http://127.0.0.1:{srv.port}/nothing") as r:
             st = r.status
         check("a 404's status, its body never read", st == 404, st)
+        await stalls(th, app, srv, s, piece)
     finally:
         await s.close()
         await srv.close()
+
+
+async def stalls(th, app, srv, s, piece):
+    """A transfer that stops sending ends once nothing has come for
+    sock_read seconds, its connection closed; one that is slow but keeps
+    moving is read to its end, however long it takes."""
+    from aiohttp import web
+    hung_up = {}
+
+    async def stall(request):
+        """One piece, then nothing, until the other side hangs up."""
+        r = web.StreamResponse()
+        r.content_length = len(piece) * 10
+        await r.prepare(request)
+        await r.write(piece)
+        gone = hung_up.setdefault(request.query["n"], asyncio.Event())
+        try:
+            for _ in range(400):
+                await asyncio.sleep(.05)
+                if request.transport is None \
+                        or request.transport.is_closing():
+                    gone.set()
+                    break
+        except asyncio.CancelledError:      # (aiohttp's way to say so)
+            gone.set()
+            raise
+        return r
+
+    async def silent(request):
+        await asyncio.sleep(8)
+        return web.Response(text="late")
+
+    async def slow(request):
+        r = web.StreamResponse()
+        await r.prepare(request)
+        for _ in range(12):
+            await r.write(b"y" * 100)
+            await asyncio.sleep(.25)
+        return r
+    app.router._frozen = False
+    app.router.add_get("/stall", stall)
+    app.router.add_get("/silent", silent)
+    app.router.add_get("/slow", slow)
+    base = f"http://127.0.0.1:{srv.port}"
+    loop = asyncio.get_event_loop()
+
+    async def ended(n):
+        try:
+            await asyncio.wait_for(
+                hung_up.setdefault(n, asyncio.Event()).wait(), 3)
+            return True
+        except asyncio.TimeoutError:
+            return False
+
+    async def read(path, idle):
+        got, t = 0, loop.time()
+        try:
+            async with s.get(base + path, timeout=th.ClientTimeout(
+                    total=None, sock_read=idle)) as r:
+                async for chunk in r.content.iter_chunked(65536):
+                    got += len(chunk)
+            return got, "", loop.time() - t
+        except Exception as e:
+            return got, f"{type(e).__name__}: {e}", loop.time() - t
+
+    async def limited(path, idle):
+        try:
+            return await asyncio.wait_for(read(path, idle), 6)
+        except asyncio.TimeoutError:
+            return 0, "still waiting", 6.
+    got, err, took = await limited("/stall?n=1", 1.)
+    check("a download that stalls ends in an error soon after its limit",
+          got == len(piece) and err.startswith("ClientConnectionError")
+          and "timed out" in err and .7 < took < 3, (got, err, took))
+    check("...and its connection is closed", await ended("1"))
+    got, err, took = await limited("/silent", 1.)
+    check("one that never answers ends the same way",
+          err.startswith("ClientConnectionError") and took < 3,
+          (got, err, took))
+    got, err, took = await limited("/slow", 1.)
+    check("a slow one that keeps moving is read whole, past the limit "
+          "between two pieces", got == 1200 and not err and took > 2,
+          (got, err, took))
+    # Left early while it stalls: the connection isn't kept for the next
+    # piece, which never comes
+    async with s.get(base + "/stall?n=2", timeout=th.ClientTimeout(
+            total=None, sock_read=60)) as r:
+        async for chunk in r.content.iter_chunked(65536):
+            break
+    check("a stalled download given up on: its connection closed at once",
+          await ended("2"))
+
+    async def forever():
+        async with s.get(base + "/stall?n=3", timeout=th.ClientTimeout(
+                total=None, sock_read=60)) as r:
+            await r.read()
+    t = asyncio.ensure_future(forever())
+    await asyncio.sleep(.5)
+    t.cancel()
+    check("...the same when whoever reads it is cancelled",
+          await ended("3"))
+    # The event loop itself busy past the limit isn't a stall
+    async def busy():
+        import time
+        await asyncio.sleep(.3)
+        time.sleep(1.3)
+    b = asyncio.ensure_future(busy())
+    got, err, took = await limited("/slow", 1.)
+    await b
+    check("a busy event loop isn't taken for a stall",
+          got == 1200 and not err, (got, err, took))
 
 
 def run_tornado_client_tests():

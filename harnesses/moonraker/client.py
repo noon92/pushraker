@@ -406,7 +406,7 @@ class MoonrakerClient:
             async with self.session.get(
                     self.url + path, headers=headers,
                     timeout=web_client.ClientTimeout(total=None,
-                                                  sock_read=60)) as r:
+                                                  sock_read=30)) as r:
                 if _again and await self._renew(r.status):
                     return await self.download(path, dest, max_bytes, tail,
                                                _again=False)
