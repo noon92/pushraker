@@ -115,6 +115,7 @@ except Exception as e:
     discord = None  # type: ignore
 
 from . import compat
+from . import diagsend
 from . import livepage
 from . import debuglog
 from . import discover
@@ -3551,6 +3552,8 @@ class PushNotifications:
             return {"cancelled": self._diag_cancel}
         if action == "file":
             return {"file": self._diag_info()}
+        if action == "send":
+            return await self._diag_send()
         if action == "delete":
             self._diag_drop()
             return {"file": None}
@@ -3570,14 +3573,16 @@ class PushNotifications:
                 raise self.server.error("Diagnostics are already being "
                                         "gathered", 409)
             self._diag_pending = True
-            self._spawn(self._diag_background(only))
+            self._spawn(self._diag_background(only,
+                                              bool(args.get("history"))))
             return {"started": True}
         # An older caller: built on disk, then read back once
         tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
         try:
             dest = os.path.join(tmp, "out.zip")
             name = await self.diag_to_file(dest, only,
-                                           bool(args.get("bundled")))
+                                           bool(args.get("bundled")),
+                                           bool(args.get("history")))
             data = await lowprio.run(lambda: open(dest, "rb").read())
             encoded = await lowprio.run(
                 lambda: base64.b64encode(data).decode("ascii"))
@@ -3585,6 +3590,37 @@ class PushNotifications:
             shutil.rmtree(tmp, ignore_errors=True)
         self._trim_later()
         return {"name": name, "size": len(data), "data": encoded}
+
+    async def _diag_send(self) -> Dict[str, Any]:
+        """Send to Pushraker team: the finished download uploaded to the
+        project's relay (diagsend.py), because the user pressed the
+        button; the code to paste into a GitHub issue back. On a printer
+        never while printing."""
+        f = self._diag_file
+        if not f or not os.path.isfile(f["path"]):
+            raise self.server.error("There's no diagnostics file to send: "
+                                    "download diagnostics first", 404)
+        if f.get("code"):
+            # (sent already: the same code, not a second upload)
+            return {"code": f["code"]}
+        if self._on_printer and self._ps_state() in ("printing", "paused"):
+            raise self.server.error("Not while printing: send the "
+                                    "diagnostics when the print is done",
+                                    409)
+        if getattr(self, "_diag_sending", False):
+            raise self.server.error("The diagnostics are already being "
+                                    "sent", 409)
+        self._diag_sending = True
+        try:
+            got = await lowprio.run(diagsend.send, f["path"])
+        except diagsend.Refused as e:
+            raise self.server.error(f"Not sent: {e}", 502)
+        finally:
+            self._diag_sending = False
+        f["code"] = got["code"]
+        logging.info("[pushraker] diagnostics sent to the Pushraker team "
+                     "(%s, %d part(s))", got["code"], got["parts"])
+        return {"code": got["code"]}
 
     def _diag_ready_check(self) -> None:
         """Before a download: not while printing, not two at once, not
@@ -3615,11 +3651,14 @@ class PushNotifications:
                     f"free (diagnostics need {self.DIAG_DISK_MB})", 409)
 
     async def diag_to_file(self, dest: str, only: str = "",
-                           bundled: bool = False) -> str:
+                           bundled: bool = False,
+                           history: bool = False) -> str:
         """This printer's diagnostics (only="pushraker": Pushraker's alone)
         written to `dest` a piece at a time; its file name back. bundled:
         part of standalone's download of every printer (its own log and
-        memory report added once there, not here)."""
+        memory report added once there, not here). history: with the
+        notification history and its photos (asked for: they hold the
+        most that is personal, and most of the size)."""
         self._diag_ready_check()
         budget = bootguard.Budget() if self._on_printer else None
         client = getattr(self.server, "client", None)
@@ -3697,9 +3736,10 @@ class PushNotifications:
                     del data
             if self._diag_cancel:
                 raise RuntimeError("Cancelled")
-            # This printer's notification history, with its photos
-            self._diag_room(budget)
-            await lowprio.run(self._add_history, dest)
+            if history:
+                # This printer's notification history, with its photos
+                self._diag_room(budget)
+                await lowprio.run(self._add_history, dest)
             if not self._on_printer and not bundled:
                 # Standalone, this printer alone: its own log too (in a
                 # download of several printers, it's added once, at the
@@ -3720,7 +3760,8 @@ class PushNotifications:
             self._diag_running = False
         return name
 
-    async def _diag_background(self, only: str = "") -> None:
+    async def _diag_background(self, only: str = "",
+                               history: bool = False) -> None:
         """Download diagnostics, on a printer, in the background: the file
         in Moonraker's logs folder (replacing the last one), its link in
         a Diagnostics ready notification. The page needn't stay open."""
@@ -3728,7 +3769,7 @@ class PushNotifications:
         part = os.path.join(folder, self.DIAG_PREFIX + "in-progress.part")
         self._diag_pending = False
         try:
-            name = await self.diag_to_file(part, only)
+            name = await self.diag_to_file(part, only, history=history)
         except Exception as e:
             # Cancelled is the user's own doing: nothing to report
             self._diag_error = "" if self._diag_cancel else str(
@@ -3811,6 +3852,10 @@ class PushNotifications:
             return err or None
         # (a run that failed since: said, the earlier file still offered)
         return dict({"name": f["name"], "size": f["size"],
+                     # (sent to the Pushraker team: its code; whether
+                     # this Pushraker has anywhere to send it)
+                     "code": f.get("code") or "",
+                     "can_send": diagsend.available(),
                      "url": self._diag_url(f["name"]),
                      "path": "/server/files/logs/" + f["name"],
                      "until": f["made"] + self.DIAG_KEEP}, **err)

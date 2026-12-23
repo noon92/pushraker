@@ -45,7 +45,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
-from .. import debuglog, livepage, resources
+from .. import debuglog, diagsend, livepage, resources
 from . import tailscale
 from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
@@ -927,6 +927,7 @@ class Host:
         r.add_get("/api/jobs/{jid}", self.h_job)
         r.add_delete("/api/jobs/{jid}", self.h_job_cancel)
         r.add_post("/api/diagnostics", self.h_diagnostics)
+        r.add_post("/api/diagnostics/send", self.h_diagnostics_send)
         r.add_get("/api/diagnostics/info", self.h_diagnostics_info)
         r.add_delete("/api/diagnostics/info", self.h_diagnostics_info)
         r.add_get("/api/diagnostics/file/{name}", self.h_diagnostics_file)
@@ -1579,6 +1580,10 @@ class Host:
         port = int(self.conf.get("public_port") or self.conf.get("port")
                    or PORT)
         return {"name": f["name"], "size": f["size"], "path": path,
+                # (sent to the Pushraker team: its code; whether there
+                # is anywhere to send it)
+                "code": f.get("code") or "",
+                "can_send": diagsend.available(),
                 "url": f"http://{addr}:{port}{path}" if addr else "",
                 "until": f["made"] + self.DIAG_KEEP}
 
@@ -1654,6 +1659,8 @@ class Host:
             body = {}
         # "-": no printer, Pushraker's own summary and log only
         only = str((body or {}).get("printer") or "")
+        # With each printer's notification history and photos: asked for
+        history = bool((body or {}).get("history"))
         printers = [p for p in self.printers.values()
                     if only != "-" and (not only or p.id == only)]
         # Overall percent across the printers, and the current printer's
@@ -1686,7 +1693,7 @@ class Host:
                     for i, p in enumerate(printers):
                         await self._diag_printer(z, p, i, len(printers),
                                                  tmp, used, summary, prog,
-                                                 say)
+                                                 say, history)
                     # What this install's memory is used for (every
                     # printer's Pushraker in it)
                     say("memory")
@@ -1786,7 +1793,8 @@ class Host:
 
     async def _diag_printer(self, z: Any, p: Any, i: int, n: int, tmp: str,
                             used: Set[str], summary: Dict[str, Any],
-                            prog: Dict[str, Any], say: Any) -> None:
+                            prog: Dict[str, Any], say: Any,
+                            history: bool = False) -> None:
         """One printer's diagnostics, made by its own Pushraker into a file,
         then stored in the download as <its name>.zip (already
         compressed); or why not, as a .txt."""
@@ -1837,7 +1845,7 @@ class Host:
         inner = os.path.join(tmp, f"printer{i}.zip")
         try:
             # bundled: pushraker's own log goes in once, at the end
-            await comp.diag_to_file(inner, "", True)
+            await comp.diag_to_file(inner, "", True, history)
             size = os.path.getsize(inner)
             # (waited for even when cancelled: the .zip can't be closed
             # under a write, and the job then read as failed)
@@ -1902,6 +1910,34 @@ class Host:
             # (none, or one being cancelled: nothing to follow)
             running = ""
         return web.json_response({"file": self.diag_info(), "job": running})
+
+    async def h_diagnostics_send(self, request: web.Request
+                                 ) -> web.Response:
+        """Send to Pushraker team: the finished download uploaded to the
+        project's relay because the button was pressed; its code back."""
+        f = self.__dict__.get("_diag_file")
+        if not f or not os.path.isfile(f["path"]):
+            return web.json_response({"error": {
+                "message": "There's no diagnostics file to send: download "
+                           "diagnostics first"}}, status=404)
+        if f.get("code"):
+            return web.json_response({"code": f["code"]})
+        if self.__dict__.get("_diag_sending"):
+            return web.json_response({"error": {
+                "message": "The diagnostics are already being sent"}},
+                status=409)
+        self._diag_sending = True
+        try:
+            got = await lowprio.run(diagsend.send, f["path"])
+        except diagsend.Refused as e:
+            return web.json_response({"error": {
+                "message": f"Not sent: {e}"}}, status=502)
+        finally:
+            self._diag_sending = False
+        f["code"] = got["code"]
+        logging.info("[pushraker] diagnostics sent to the Pushraker team "
+                     "(%s, %d part(s))", got["code"], got["parts"])
+        return web.json_response({"code": got["code"]})
 
     async def h_diagnostics_file(self, request: web.Request
                                  ) -> web.StreamResponse:
