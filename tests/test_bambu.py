@@ -933,6 +933,18 @@ async def test_rtsp_live():
                   for f in (rtsplive.shown, ff._shown))
               and ff._shown(full) == "rtsp://192.168.1.9:8554/…",
               [f(u) for u in doubt for f in (rtsplive.shown, ff._shown)])
+        check("why FFmpeg stopped: its own reason, without its "
+              "summing-up or its \"[rtsp @ 0x…]\" before it",
+              ff._why(b"Error opening input files: Connection refused\n",
+                      "") == "Connection refused"
+              and ff._why(b"[rtsp @ 0x5581] method DESCRIBE failed: 404 "
+                          b"Not Found\nError opening input files: Server "
+                          b"returned 404 Not Found\n", "")
+              == "method DESCRIBE failed: 404 Not Found"
+              and ff._why(b"Error opening input file rtsp://x/y: "
+                          b"Connection timed out\n", "")
+              == "Connection timed out"
+              and ff._why(b"", "") == "no picture")
         cut = rtsplive._Notes("rtsp://admin:pw@192.168.1.5/live?token=S3")
         cut.append("open rtsp://admin:…@192.168.1.5/live?token=S3 failed")
         check("a line an older FFmpeg plugin already changed (the "
