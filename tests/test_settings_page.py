@@ -685,6 +685,85 @@ def test_buttons_review(pg, errors):
     check("...with no script error", len(errors) == before, errors[before:])
 
 
+def test_live_page(p):
+    """The camera bridge's page (standalone): a wheel while the camera
+    loads, gone at the first picture; no picture, the reason instead."""
+    import asyncio
+    from types import SimpleNamespace
+    sys.path.insert(0, os.path.join(HERE, "..", "src"))
+    from pushraker.standalone import host as hostmod
+    fake = SimpleNamespace(
+        _printer=lambda request: SimpleNamespace(
+            display_name=lambda: "Test <printer>"),
+        _bridge=lambda pr: object())
+    # (in a thread of its own: Playwright has an event loop running here)
+    import threading
+    made = []
+    t = threading.Thread(target=lambda: made.append(asyncio.run(
+        hostmod.Host.h_live_page(fake, None)).text))
+    t.start()
+    t.join()
+    page_html = made[0]
+    png = bytes.fromhex(
+        "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+        "0000000d4944415478da6364f8cf500f0003860180e2d4b1ad0000000049454e44"
+        "ae426082")
+    b = browser(p)
+    try:
+        def run(picture, why):
+            pg = b.new_page()
+            errors = []
+            pg.on("pageerror", lambda e: errors.append(str(e)))
+
+            def serve(route):
+                u = route.request.url
+                if u.endswith("/live"):
+                    route.fulfill(status=200, content_type="text/html",
+                                  body=page_html)
+                elif u.endswith("/live.mp4"):
+                    route.fulfill(status=404, body="no video")
+                elif u.endswith("/live.mjpeg"):
+                    if picture == "late":
+                        time.sleep(1.5)
+                    if picture:
+                        route.fulfill(status=200, content_type="image/png",
+                                      body=png)
+                    else:
+                        route.fulfill(status=503, body="")
+                elif u.endswith("/live.why"):
+                    route.fulfill(status=200, content_type="text/plain",
+                                  body=why)
+                else:
+                    route.fulfill(status=404, body="")
+            pg.route("**/*", serve)
+            pg.goto("http://bridge.test/p/x/live", wait_until="commit")
+            pg.wait_for_selector("#wait, p", state="attached")
+            first = pg.locator("#wait").count()
+            pg.wait_for_timeout(3000)
+            out = (first, pg.locator("#wait").count(),
+                   pg.locator("p").inner_text() if pg.locator("p").count()
+                   else "", errors)
+            pg.close()
+            return out
+        first, after, said, errors = run("late", "")
+        check("the camera bridge's page: a wheel while the camera loads, "
+              "gone once the picture is there",
+              first == 1 and after == 0 and said == "" and not errors,
+              (first, after, said, errors))
+        first, after, said, errors = run("", "No picture from the camera: "
+                                         "LAN Mode Liveview is off")
+        check("...no picture: the wheel goes and the reason is said",
+              after == 0 and said == "No picture from the camera: "
+              "LAN Mode Liveview is off" and not errors, (after, said,
+                                                          errors))
+        first, after, said, errors = run("", "")
+        check("...no reason known: it says there's no picture",
+              after == 0 and said == "No picture from the camera"
+              and not errors, (after, said, errors))
+    finally:
+        b.close()
+
+
 def must_run():
     """In CI (Python 3.10+, where Playwright is installed) a skip is a
     failure: the page would go untested without anyone noticing."""
@@ -718,6 +797,7 @@ def main():
                 must_run()
                 return
             test_page(url, p)
+            test_live_page(p)
     finally:
         srv.terminate()
         srv.wait(10)

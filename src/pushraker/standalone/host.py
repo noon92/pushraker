@@ -369,13 +369,32 @@ class Printer:
 LIVE_JS = r"""
 (function () {
   var img = document.querySelector('img'), video = null, stopped = false, timer = 0, ac = null;
-  img.onerror = function () {
-    fetch('live.why').then(function (r) { return r.text(); }).then(function (t) {
+  var wait = document.getElementById('wait'), failed = false;
+  // The wheel turns until the first picture is there (or the reason is)
+  function shown() { if (wait) { wait.remove(); wait = null; } }
+  function fail() {
+    if (failed) return;
+    failed = true;
+    function say(t) {
+      shown();
       var p = document.createElement('p');
       p.textContent = t || 'No picture from the camera';
+      if (video) video.remove();
       img.replaceWith(p);
+    }
+    fetch('live.why').then(function (r) { return r.ok ? r.text() : ''; }).then(say, function () {
+      say('No picture from the camera: Pushraker did not answer');
     });
-  };
+  }
+  img.onerror = fail;
+  img.onload = shown;
+  // (a browser that says nothing of a picture stream's first picture is
+  // asked; none of any kind in 40 seconds: the reason)
+  var look = setInterval(function () {
+    if ((!img.hidden && img.naturalWidth) || (video && video.videoWidth)) shown();
+    if (!wait) clearInterval(look);
+  }, 500);
+  setTimeout(function () { if (wait) fail(); }, 40000);
   function pictures() {
     if (stopped) return;
     stopped = true;
@@ -3422,7 +3441,14 @@ class Host:
             # an empty picture filling the page with the video under it)
             "[hidden]{display:none!important}"
             "p{color:#ddd;font:16px sans-serif;padding:24px;margin:0}"
-            "</style></head><body><img hidden alt=\"" + name +
+            # (the wheel while the camera loads)
+            "#wait{position:fixed;left:50%;top:50%;width:36px;height:36px;"
+            "margin:-21px 0 0 -21px;border:3px solid #555;"
+            "border-top-color:#ddd;border-radius:50%;"
+            "animation:turn 1s linear infinite}"
+            "@keyframes turn{to{transform:rotate(360deg)}}"
+            "</style></head><body><div id=\"wait\" role=\"status\" "
+            "aria-label=\"Loading\"></div><img hidden alt=\"" + name +
             ", live\"><script>" + LIVE_JS + "</script></body></html>"))
 
     async def h_live_video(self, request: web.Request) -> web.StreamResponse:
