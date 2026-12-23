@@ -43,13 +43,19 @@ body:
       label: Where Pushraker runs
       options:
         - On the printer
-        - On another computer (standalone, Docker)
+        - Standalone, in Docker
+        - Standalone, not in Docker
   - type: input
     id: version
     attributes:
       label: Pushraker version
       description: Shown under Pushraker › About.
       placeholder: 0.5.0
+  - type: textarea
+    id: install
+    attributes:
+      label: Install details
+      description: Filled in when you open the issue from Pushraker's About page (each printer's harness and connector, and what is installed). Otherwise leave it empty.
   - type: textarea
     id: file
     attributes:
