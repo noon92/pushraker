@@ -727,8 +727,9 @@
     #ab-bar { width: 140px; height: 8px; accent-color: var(--accent); }
     #ds-bar { width: 180px; height: 8px; accent-color: var(--accent); vertical-align: middle; }
     .ds-ok { color: #3fb950; font-weight: 600; }
-    .ds-issues { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-    .ds-issues a { text-decoration: none; }
+    .ds-id { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .ds-id span { margin-right: 10px; }
+    .ds-id a { text-decoration: none; }
     /* Buttons/links: a sample notification, each button's settings under it */
     .bt-notif { background: #1b1b1b; border: 1px solid #3a3a3a; border-radius: 12px; padding: 14px; margin-top: 10px; }
     .bt-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
@@ -1677,8 +1678,7 @@
         <div id="ds-going" hidden><p><progress id="ds-bar" max="100" value="0"></progress> <span id="ds-pct">Uploading 0%</span></p></div>
         <div id="ds-done" hidden>
             <p class="ds-ok">✓ Upload complete</p>
-            <p>Identifier: <b id="ds-code"></b> <button type="button" class="btn btn-secondary" id="ds-copy">Copy</button></p>
-            <div class="ds-issues"><a class="btn btn-keep" id="ds-issue" target="_blank" rel="noopener">Open a GitHub issue</a></div>
+            <div class="ds-id"><span>Identifier: <b id="ds-code"></b></span><button type="button" class="btn btn-secondary" id="ds-copy">Copy</button><a class="btn btn-keep" id="ds-issue" target="_blank" rel="noopener">Open a GitHub issue</a></div>
         </div>
         <p class="ab-fail" id="ds-fail" hidden></p>
         <div class="pr-buttons">
@@ -8114,7 +8114,10 @@ window.Restore = {
         if (stage === 'failed') { el('ds-fail').textContent = '⚠️ ' + up.error; el('ds-send').textContent = 'Try again'; el('ds-send').disabled = false; }
         if (stage === 'done') {
             el('ds-code').textContent = f.code;
-            el('ds-issue').href = `${ISSUES}?template=issue.yml&identifier=${encodeURIComponent(f.code)}`;
+            // The issue form, filled in from this install (its identifier,
+            // version, where it runs, the printers, what's installed)
+            const q = new URLSearchParams(Object.assign({ template: 'issue.yml', identifier: f.code }, f.issue || {}));
+            el('ds-issue').href = `${ISSUES}?${q}`;
         }
     }
     function dsClose() {

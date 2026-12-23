@@ -18,6 +18,7 @@ Moonraker."""
 import hashlib
 import http.client
 import json
+import platform
 import os
 import re
 import ssl
@@ -110,6 +111,39 @@ def _connection(url: str) -> Any:
     raise Refused("the relay's address isn't https")
 
 
+# Where Pushraker runs, as the issue form's choices word it
+ON_PRINTER = "On the printer"
+IN_DOCKER = "Standalone, in Docker"
+NOT_DOCKER = "Standalone, not in Docker"
+
+
+def issue_fields(where: str, printers: Any, installed: Any
+                 ) -> Dict[str, str]:
+    """What Open a GitHub issue fills into the issue form from this
+    install, so nobody has to look it up: the version, where it runs,
+    the printers' models, and (install) each printer's harness and
+    connector and the harnesses and plugins installed. Nothing that
+    names the user: no printer names, no addresses.
+    printers: {"model", "harness", "connector"} each; installed:
+    (name, version) each."""
+    models, lines = [], [
+        f"Pushraker {__version__}, {where[:1].lower()}{where[1:]}",
+        f"Python {platform.python_version()}, {platform.system()} "
+        f"{platform.machine()}"]
+    for p in printers:
+        model = str(p.get("model") or "").strip() or "unknown model"
+        if model not in models:
+            models.append(model)
+        lines.append(f"Printer: {model}; harness: "
+                     f"{p.get('harness') or 'generic'}; connector: "
+                     f"{p.get('connector') or 'Moonraker'}")
+    got = ", ".join(f"{n} {v}".strip() for n, v in installed)
+    lines.append("Installed: " + (got or "nothing"))
+    return {"version": __version__, "where": where,
+            "printer": ", ".join(models)[:200],
+            "install": "\n".join(lines)[:2000]}
+
+
 class Upload:
     """One diagnostics file's send, for the page to follow: whether it
     is running, its percent, why it failed. Stopped by stop(); started
@@ -120,7 +154,6 @@ class Upload:
         self.percent = 0
         self.error = ""
         self._stop = threading.Event()
-        self._resume: Dict[str, Any] = {}
 
     def info(self) -> Dict[str, Any]:
         return {"running": self.running, "percent": self.percent,
@@ -152,7 +185,7 @@ class Upload:
             # (100 is for the relay having answered)
             self.percent = min(99, sent * 100 // max(1, total))
         try:
-            got = send(path, moved, stopped, self._resume)
+            got = send(path, moved, stopped)
         except Refused as e:
             self.error = why[0] or (
                 "" if self._stop.is_set() else f"Not sent: {e}")
@@ -174,21 +207,68 @@ def _reason(status: int, body: bytes) -> str:
         said = ""
     if said:
         return said[:200]
-    return {409: "this file was already uploaded",
+    return {409: "another file has this identifier: download diagnostics "
+                 "again, then send",
             413: "the file is too large for the relay",
             429: "too many sent from here today: try again tomorrow",
             }.get(status, f"the relay answered {status}")
 
 
+def file_token(path: str, total: int) -> str:
+    """The file's own token for the relay: made from the file (its first
+    megabyte and its size), so Pushraker has it again after a restart
+    without keeping anything, and only who holds the file can add to its
+    package."""
+    h = hashlib.sha256(b"pushraker-diagnostics:%d:" % total)
+    with open(path, "rb") as f:
+        h.update(f.read(1 << 20))
+    return h.hexdigest()
+
+
+def _post(base: str, query: Dict[str, Any], token: str, size: int,
+          body: Optional[Callable[[Any], None]] = None) -> Dict[str, Any]:
+    """One request to the relay's /upload: its answer."""
+    conn, u = _connection(base + "/upload")
+    try:
+        conn.putrequest("POST", (u.path or "/") + "?"
+                        + urllib.parse.urlencode(query))
+        conn.putheader("Content-Type", "application/octet-stream")
+        conn.putheader("Content-Length", str(size))
+        conn.putheader("User-Agent", f"pushraker/{__version__}")
+        conn.putheader("X-Upload-Token", token)
+        conn.endheaders()
+        if body is not None:
+            body(conn)
+        resp = conn.getresponse()
+        out = resp.read(65536)
+    except Refused:
+        raise
+    except (OSError, http.client.HTTPException) as e:
+        raise Refused("the relay couldn't be reached "
+                      f"({getattr(e, 'strerror', '') or e})")
+    finally:
+        conn.close()
+    if resp.status != 200:
+        raise Refused(_reason(resp.status, out))
+    try:
+        said = json.loads(out.decode("utf-8"))
+        if str(said["code"]) != str(query["code"]):
+            raise ValueError("another identifier")
+        said["have"] = [int(n) for n in said.get("have") or []]
+    except (ValueError, KeyError, TypeError):
+        raise Refused("the relay's answer made no sense")
+    return said
+
+
 def send(path: str, progress: Optional[Callable[[int, int], None]] = None,
-         stop: Optional[Callable[[], bool]] = None,
-         resume: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+         stop: Optional[Callable[[], bool]] = None) -> Dict[str, Any]:
     """The file at `path` sent to the relay under the identifier in its
-    name: {"code", "parts"}. Raises
-    Refused with the reason. progress(sent, total) as it goes; stop():
-    true to give up between pieces. resume: a dict this keeps the parts
-    done and the relay's token in, so a send that was stopped or failed
-    goes on from the part it was at. Blocking: run it in a thread."""
+    name: {"code", "parts"}. Raises Refused with the reason.
+    progress(sent, total) as it goes; stop(): true to give up between
+    pieces. The relay is asked first which parts it has, so a send that
+    was stopped, failed, or cut off by a restart goes on from there, and
+    a file sent before is simply found whole. Blocking: run it in a
+    thread."""
     base = relay()
     if not base:
         raise Refused("this Pushraker has no relay to send to")
@@ -201,34 +281,30 @@ def send(path: str, progress: Optional[Callable[[int, int], None]] = None,
     parts = max(1, -(-total // PART_MAX))
     if parts > PARTS_MAX:
         raise Refused("the file is too large to send")
-    code, token, sent = of_name(os.path.basename(path)), "", 0
-    kept = resume if resume is not None else {}
-    done = int(kept.get("done") or 0) if kept.get("token") else 0
-    token = str(kept.get("token") or "") if done else ""
+    name = os.path.basename(path)
+    code, sent = of_name(name), 0
     if not code:
         raise Refused("the file has no identifier: download diagnostics "
                       "again")
+    try:
+        token = file_token(path, total)
+    except OSError as e:
+        raise Refused(f"the file can't be read ({e.strerror or e})")
+    have = set(_post(base, {"code": code, "parts": parts, "check": 1},
+                     token, 0)["have"])
     with open(path, "rb") as f:
         for n in range(1, parts + 1):
             size = min(PART_MAX, total - (n - 1) * PART_MAX)
-            if n <= done:
-                # (sent before this was stopped)
+            if n in have:
+                # (the relay has it from before)
                 f.seek(size, os.SEEK_CUR)
                 sent += size
+                if progress is not None:
+                    progress(sent, total)
                 continue
-            query = {"part": n, "parts": parts, "size": total,
-                     "name": os.path.basename(path)[:120], "code": code}
-            conn, u = _connection(base + "/upload")
-            try:
-                conn.putrequest(
-                    "POST", (u.path or "/") + "?"
-                    + urllib.parse.urlencode(query))
-                conn.putheader("Content-Type", "application/octet-stream")
-                conn.putheader("Content-Length", str(size))
-                conn.putheader("User-Agent", f"pushraker/{__version__}")
-                if token:
-                    conn.putheader("X-Upload-Token", token)
-                conn.endheaders()
+
+            def body(conn: Any, size: int = size) -> None:
+                nonlocal sent
                 left = size
                 while left > 0:
                     if stop is not None and stop():
@@ -241,23 +317,7 @@ def send(path: str, progress: Optional[Callable[[int, int], None]] = None,
                     sent += len(piece)
                     if progress is not None:
                         progress(sent, total)
-                resp = conn.getresponse()
-                body = resp.read(65536)
-            except Refused:
-                raise
-            except (OSError, http.client.HTTPException) as e:
-                raise Refused("the relay couldn't be reached "
-                              f"({getattr(e, 'strerror', '') or e})")
-            finally:
-                conn.close()
-            if resp.status != 200:
-                raise Refused(_reason(resp.status, body))
-            try:
-                said = json.loads(body.decode("utf-8"))
-                if str(said["code"]) != code:
-                    raise ValueError("another identifier")
-                token = str(said.get("token") or token)
-            except (ValueError, KeyError, TypeError):
-                raise Refused("the relay's answer made no sense")
-            kept["token"], kept["done"] = token, n
+            _post(base, {"part": n, "parts": parts, "size": total,
+                         "name": name[:120], "code": code}, token, size,
+                  body)
     return {"code": code, "parts": parts}

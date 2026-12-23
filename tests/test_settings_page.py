@@ -21,6 +21,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _passes = _failures = 0
@@ -715,7 +716,13 @@ def test_diagnostics_send(pg, errors):
         route.fulfill(status=200, content_type="application/json",
                       body=json.dumps({"result": out}))
     pg.route(lambda u: u.endswith("/server/pushraker/diagnostics"), diag)
-    f = {"name": "pushraker-diagnostics-20261223-1200.zip", "size": 3 << 20,
+    issue = {"version": "0.5.0b2", "where": "On the printer",
+             "printer": "Snapmaker U1",
+             "install": "Pushraker 0.5.0b2, on the printer\n"
+                        "Printer: Snapmaker U1; harness: snapmaker_u1 1.2; "
+                        "connector: Moonraker\nInstalled: FFmpeg 1.2.5"}
+    f = {"issue": issue,
+         "name": "pushraker-diagnostics-20261223-1200.zip", "size": 3 << 20,
          "path": "/server/files/logs/x.zip", "url": "",
          "until": time.time() + 80000, "code": "", "can_send": False}
     state["file"] = f
@@ -817,19 +824,28 @@ def test_diagnostics_send(pg, errors):
         "running": False, "percent": 100, "error": ""})
     pg.wait_for_timeout(1200)
     done = pg.inner_text("#ds-modal")
-    links = pg.evaluate("""() => [...document.querySelectorAll('.ds-issues a')].map(a => [a.textContent, a.href])""")
+    links = pg.evaluate("""() => [...document.querySelectorAll('.ds-id a')].map(a => [a.textContent, a.href])""")
+    asked_for = dict(urllib.parse.parse_qsl(
+        urllib.parse.urlsplit(links[0][1]).query)) if links else {}
+    row = pg.evaluate("""() => { const r = e => document.querySelector(e).getBoundingClientRect();
+        const c = r('#ds-code'), b = r('#ds-copy'), g = r('#ds-issue');
+        return {gap: Math.round(b.left - c.right), right: g.left > b.right, line: Math.abs(g.top - b.top) < 4}; }""")
     ok_color = pg.evaluate("getComputedStyle(document.querySelector('.ds-ok')).color")
     base = "https://github.com/noon92/pushraker/issues/new?template="
     check("...sent: a green Upload complete with its tick, the "
-          "identifier with Copy, and Open a GitHub issue, which opens "
-          "the issue form with the identifier filled in",
+          "identifier with Copy a little apart from it and Open a GitHub "
+          "issue to the right of Copy, which opens the issue form with "
+          "the identifier and this install's details filled in",
           "✓ Upload complete" in done and "Sent" not in done
           and ok_color == "rgb(63, 185, 80)"
           and pg.inner_text("#ds-code") == "K7M2QX"
           and pg.is_visible("#ds-copy")
-          and links == [["Open a GitHub issue",
-                         base + "issue.yml&identifier=K7M2QX"]],
-          (done, links, ok_color))
+          and len(links) == 1 and links[0][0] == "Open a GitHub issue"
+          and links[0][1].startswith(base + "issue.yml&identifier=K7M2QX&")
+          and asked_for == dict(issue, template="issue.yml",
+                                identifier="K7M2QX")
+          and row["gap"] >= 16 and row["right"] and row["line"],
+          (done, links, ok_color, row))
     with pg.context.expect_page() as opened:
         pg.click("#ds-issue")
     opened.value.close()

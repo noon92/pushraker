@@ -2267,7 +2267,7 @@ async def test_diagnostics():
             check("...the job's result holds no file bytes: the finished "
                   "file's name, size, link and until",
                   set(j["result"]) == {"name", "size", "path", "url",
-                                       "until", "code", "can_send", "upload"}
+                                       "until", "code", "can_send", "upload", "issue"}
                   and j["result"]["code"] == ""
                   and j["result"]["can_send"] is False, j["result"])
             info = await (await client.get("/api/diagnostics/info")).json()
@@ -2293,11 +2293,12 @@ async def test_diagnostics():
                 def do_POST(self):
                     body = self.rfile.read(int(
                         self.headers.get("Content-Length") or 0))
-                    sent.append((self.path, len(body)))
+                    if "check=1" not in self.path:
+                        sent.append((self.path, len(body)))
                     out = b'{"error": "the relay is full"}' if Relay.refuse \
                         else json.dumps({
                             "code": self.path.split("code=")[1][:6],
-                            "token": "t"}).encode()
+                            "have": []}).encode()
                     self.send_response(507 if Relay.refuse else 200)
                     self.send_header("Content-Length", str(len(out)))
                     self.end_headers()
@@ -2322,6 +2323,23 @@ async def test_diagnostics():
                     return r.status, d, i
                 Relay.refuse = True
                 status, d, i = await sent_out()
+                from pushraker import diagsend as diagsend_mod
+                iss = info["file"]["issue"]
+                check("what Open a GitHub issue fills in from this "
+                      "install: the version, standalone and whether in "
+                      "Docker, the printers' models, each one's harness "
+                      "and connector, what's installed; no printer's name",
+                      iss["version"] == diagsend_mod.__version__
+                      and iss["where"] in ("Standalone, in Docker",
+                                           "Standalone, not in Docker")
+                      and iss["install"].startswith(
+                          "Pushraker " + diagsend_mod.__version__ + ", standalone")
+                      and "Printer: " in iss["install"]
+                      and "harness: " in iss["install"]
+                      and "connector: Moonraker" in iss["install"]
+                      and "Installed: " in iss["install"]
+                      and "Diag" not in iss["install"]
+                      and "Diag" not in iss["printer"], iss)
                 check("send, the relay refusing: started, then its reason "
                       "for the page, nothing marked as sent",
                       info["file"]["can_send"] is True and status == 200
