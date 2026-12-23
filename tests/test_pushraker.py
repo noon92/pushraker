@@ -2922,7 +2922,7 @@ async def test_error_index_default():
     c._error_index_for = (None, "")
     check("...a Creality printer whose own model code is read and isn't "
           "the Hi's: none", c.error_index_url == "", c.error_index_url)
-    c._error_index_for = (None, "")
+    c._error_index_for = ("stale", "https://stale/")
     c._hostname = ""
     check("the makers' own error pages: Creality's for the Hi, Qidi's, "
           "FLSUN's hardware problems, Flashforge's for each model (none "
@@ -4125,8 +4125,37 @@ async def test_file_mode():
               and c.settings.get("plugin_links")
               == {"bmcu": "http://10.0.0.9:8299/"},
               (rdg["printers"][0]["parts"], c.settings.get("plugin_links")))
+        # General alone, from a file with another remote access name:
+        # the buttons are this printer's own, and follow the name
         await c._save(pn.cfgmod.whole_buttons(dict(
-            c.settings, buttons=before_bt, plugin_links={})))
+            c.settings, remote_host="10.0.0.9",
+            printer_url="http://10.0.0.9/", buttons=full,
+            plugin_links={"bmcu": "http://10.0.0.9:8291/"})))
+        gen2 = {"name": "x", "model": "", "parts": ["general", "buttons"],
+                "settings": {"remote_host": "u1.tail1234.ts.net",
+                             "printer_url": "http://u1.tail1234.ts.net/",
+                             "buttons": full}}
+        await ep(WebRequest("POST", {"how": "apply", "printer": gen2,
+                                     "parts": ["general"]}))
+        moved_bt = json.loads(json.dumps(c.settings["buttons"]))
+        await c._save(pn.cfgmod.whole_buttons(dict(
+            c.settings, remote_host="10.0.0.9",
+            printer_url="http://10.0.0.9/", buttons=full)))
+        await ep(WebRequest("POST", {"how": "apply", "printer": gen2,
+                                     "parts": ["general", "buttons"]}))
+        check("apply, General alone with another remote access name: "
+              "this printer's own addresses follow it; with the file's "
+              "Buttons/links too: those as the file has them",
+              moved_bt["urls"]["spoolman"] == "http://u1.tail1234.ts.net:7913/"
+              and moved_bt["custom"][0]["url"]
+              == "http://u1.tail1234.ts.net:9000/"
+              and c.settings["remote_host"] == "u1.tail1234.ts.net"
+              and c.settings["buttons"]["urls"]["spoolman"]
+              == "http://10.0.0.9:7913/",
+              (moved_bt, c.settings["buttons"]))
+        await c._save(pn.cfgmod.whole_buttons(dict(
+            c.settings, buttons=before_bt, plugin_links={},
+            remote_host="")))
         # Incoming webhooks, the remote address, the notice: all gone
         await c._ep_hooks(WebRequest("POST", {"add": "Reset me"}))
         await c._save(dict(c.settings, remote_host="u1.tail1234.ts.net"))

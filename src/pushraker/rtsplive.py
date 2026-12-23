@@ -44,6 +44,10 @@ def plugin(needs: str) -> Any:
     return mod
 
 
+# A camera's address differing from the one being read ends its bridge
+# after this long (seconds): another camera chosen, or none listed at all
+MOVED_AFTER, GONE_AFTER = 3, 60
+
 # A host as it may be written: a name or an IP, a port of digits
 RX_HOST = re.compile(r"(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:\d{1,5})?")
 
@@ -82,11 +86,14 @@ def scrub(text: Any, url: str = "") -> str:
     def one(m: Any) -> str:
         tok = m.group(0)
         # (what follows the address in the line: a colon, a bracket)
-        end = re.search(r"[^\w/…]*$", tok).group(0)
-        body = tok[:len(tok) - len(end)] if end else tok
-        if mine and mine != "the camera" and body.startswith(mine):
-            # Its own place, already written so: nothing after it kept
-            return mine + end
+        if mine and mine != "the camera" and tok.startswith(mine):
+            # Its own place, already written so: after it only what
+            # closes it in the line (a colon, a bracket)
+            return mine + re.search(r"[^\w/…]*$", tok).group(0)
+        # (otherwise one closing mark at most: more could be the end of
+        # a password)
+        end = tok[-1] if tok[-1] in ":,;)]\"'" else ""
+        body = tok[:-1] if end else tok
         if body.endswith("/…"):
             body = body[:-2]
         got = shown(body)
@@ -94,7 +101,7 @@ def scrub(text: Any, url: str = "") -> str:
         if got == mine or (not url and "@" not in body
                            and "…" not in body):
             return got + end
-        return "the camera" + end
+        return "the camera"
     return re.sub(r"rtsps?://\S+", one, text, flags=re.I)
 
 
@@ -160,6 +167,7 @@ class RtspLive:
         try:
             await self._ended(self._task, "frames")
             if self._task is None or self._task.done():
+                self._begin("frames")
                 self._task = asyncio.ensure_future(self._run(
                     "frames", lambda: self._viewers <= 0))
             task = self._task
@@ -184,6 +192,7 @@ class RtspLive:
             await self._ended(self._vtask, "video")
             if self._vtask is None or self._vtask.done():
                 self._vstart, self._vparts = None, []
+                self._begin("video")
                 self._vtask = asyncio.ensure_future(self._run(
                     "video", lambda: self._vviewers <= 0))
             task = self._vtask
@@ -206,6 +215,13 @@ class RtspLive:
                     yield part
         finally:
             self._vviewers -= 1
+
+    def _begin(self, what: str) -> None:
+        """A run about to start: the address it reads and its own stop
+        flag, known at once (whoever comes before it has run a line
+        must not take it for the run before)."""
+        self._run_url[what] = self.address()
+        self._stopping[what] = [False]
 
     async def _ended(self, task: Optional["asyncio.Task[None]"],
                      what: str) -> None:
@@ -232,12 +248,10 @@ class RtspLive:
         # (a few items at most: the thread waits for them to be taken, so
         # a slow reader holds FFmpeg back, not memory)
         q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=4)
-        url = self.address()
-        # (this run's own: a run before it, still ending in its thread,
-        # never stops this one)
-        stopping = self._stopping[what] = [False]
+        # (this run's own, from _begin: a run before it, still ending in
+        # its thread, never stops this one)
+        url, stopping = self._run_url[what], self._stopping[what]
         gone = [False]          # this coroutine ended (cancelled too)
-        self._run_url[what] = url
         other = [0.]            # since when the camera's address differs
 
         def moved() -> bool:
@@ -252,7 +266,8 @@ class RtspLive:
             # (two threads ask: each goes by the time it read)
             since = other[0] or time.monotonic()
             other[0] = since
-            return time.monotonic() - since > (3 if now else 60)
+            return time.monotonic() - since > (MOVED_AFTER if now
+                                               else GONE_AFTER)
 
         def stop() -> bool:
             # Once it's to stop it stays so (someone back a moment later

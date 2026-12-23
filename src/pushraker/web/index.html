@@ -5371,8 +5371,13 @@ window.Restore = {
     function remoteChanged() {
         const h = el('nt-remote-host').value.trim();
         el('nt-remote-warn').style.display = h && isLanOnly('http://' + (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h)) ? '' : 'none';
-        // (Button/link URLs' addresses start with it)
-        if (el('bu-list').innerHTML) buRender();
+        // (Button/link URLs' addresses start with it; the Live Camera's
+        // address made from a port and path is shown at it too)
+        if (el('bu-list').innerHTML) {
+            buRead();
+            if (bu.camMade && bu.camUrl === bu.camMade.url) bu.camUrl = bu.camMade.url = buCamOut();
+            buRender();
+        }
     }
     function btControls(b, id, fault, slot) {
         return `<div class="bt-ctl"><select class="nt-input" id="${id}-kind" aria-label="${fault ? 'Fault button' : 'Button'}">${btOptions(b, slot)}</select></div>`;
@@ -5419,7 +5424,7 @@ window.Restore = {
     // Only http(s) addresses (and the maker's app's) are links here
     // The Live Camera's Custom URL as it is saved: one made from a saved
     // port and path, at the remote access IP or hostname as it is now
-    const buCamOut = () => bu.camMade && bu.camUrl === bu.camMade.url ? remoteRoot() + bu.camMade.path : bu.camUrl;
+    const buCamOut = () => bu.camMade && bu.camUrl === bu.camMade.url && el('nt-remote-host').value.trim() ? remoteRoot() + bu.camMade.path : bu.camUrl;
     const buLink = url => /^https?:\/\/\S+$/i.test(url || '') || (btMeta.app_urls || []).some(a => a.url === url) ? url : '';
     const RESET_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.64 18.36A9 9 0 1 0 12 3a9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
     const LOCAL_NOTE = '<div class="bu-note">Local address: may not work away from printer\'s network.</div>';

@@ -2533,6 +2533,26 @@ async def test_mmu_typed():
         await first
         check("...Klipper ready again meanwhile: the looks from before "
               "end", len(tries) <= 1 and not reloads, (tries, reloads))
+        # ...and a look from before, answered late and empty, never
+        # takes away what the newer one found
+        del tries[:], reloads[:]
+        me3._mmu_ui_found = []
+        gate = asyncio.Event()
+
+        async def slow():
+            await gate.wait()
+            return []
+        me3._find_mmu_ui = slow
+        old_look = asyncio.ensure_future(PN._look_for_mmu_ui(me3))
+        me3._mmu_look = old_look
+        await asyncio.sleep(.05)
+        me3._mmu_look = asyncio.ensure_future(asyncio.sleep(0))
+        me3._mmu_ui_found = [{"plugin": pid}]       # (the newer look's)
+        gate.set()
+        await old_look
+        check("...a look from before, answering late: the newer one's "
+              "answer stays", me3._mmu_ui_found == [{"plugin": pid}],
+              me3._mmu_ui_found)
     finally:
         cm.MMU_LOOKS = waits
     # The maker's error page by model: asked once for a printer and its
