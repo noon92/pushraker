@@ -5512,6 +5512,9 @@ window.Restore = {
         btRead(); btRender();
     }
     // The addresses as they open: set here from what was saved
+    // The settings as saved, for the next buInit, where the page being
+    // drawn holds unsaved edits (a printer come back to, an import)
+    let buSavedFor = null;
     function buInit(data) {
         const u = bt.urls || {};
         bu.ui = u.ui || afterHost(uiLink()) || buUiDef();
@@ -5528,7 +5531,10 @@ window.Restore = {
         // (by the name as saved, which the camera's own address was made
         // with: the name may be typed over, not yet saved, on a page
         // come back to from another printer's)
-        const sv = savedState || data || {};
+        // (render has made savedState the page being drawn: a page with
+        // unsaved edits is handed its saved settings in buSavedFor)
+        const sv = buSavedFor || data || {};
+        buSavedFor = null;
         const savedHost = (sv.remote_host || '').trim() || hostOf(sv.printer_url || '') || here;
         bu.camOther = !!auto && !!savedHost && bare(hostOf(auto)) !== asHost(savedHost);
         // The Live Camera link's own scheme, kept (an https web page, a
@@ -7259,6 +7265,8 @@ window.Restore = {
                 page.templates = Object.assign({}, uniAll.templates, kept.page.templates);
                 page.system_channels = uniAll.channels;
             }
+            // (Button/link URLs goes by the settings as saved)
+            buSavedFor = kept.server;
             render(Object.assign({}, kept.server, page, { meta: kept.server.meta, destinations: live }));
             saved = kept.saved; savedTpl = kept.savedTpl; savedCustoms = kept.savedCustoms; savedState = kept.server;
             // What Discard goes back to: this printer's page as it was
@@ -9011,6 +9019,7 @@ window.Restore = {
             // The destinations as they stand here, with their saved-token
             // marks (the payload has only what was typed)
             merged.destinations = dests;
+            buSavedFor = was;
             render(merged);
             customs = kept;
             renderCustomRows();
