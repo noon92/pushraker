@@ -16,6 +16,7 @@ server:status_update, and the Klippy connection isn't a component.
 from __future__ import annotations
 import importlib.util
 import inspect
+import sys
 import logging
 import os
 from enum import Enum
@@ -212,3 +213,71 @@ async def update_status(server: Any, refresh: bool) -> Optional[Dict[str, Any]]:
     except Exception as e:
         logging.info("[pushraker] update status: %s", e)
         return None
+
+
+def register_stream(server: Any, path: str, opener: Any) -> None:
+    """A GET endpoint on Moonraker answered as a stream that goes on for
+    as long as it's read (the camera bridge's video): Moonraker's own
+    endpoints answer with one whole value, so this is a handler of its
+    web server's own kind, behind Moonraker's login as its endpoints are.
+    opener(): awaited, gives (content type, an async iterator of bytes),
+    or raises LookupError with the reason there's nothing to send (404).
+    Raises when this Moonraker has no place for such a handler: the
+    caller then has no stream, and says so."""
+    app = None
+    try:
+        app = server.lookup_component("application", None)
+    except Exception:
+        app = None
+    app = app or getattr(server, "moonraker_app", None)
+    router = getattr(app, "mutable_router", None)
+    base = getattr(sys.modules.get(type(app).__module__), "AuthorizedRequestHandler", None)
+    if router is None or base is None or not hasattr(router, "add_handler"):
+        raise RuntimeError("this Moonraker can't serve a stream")
+
+    class Stream(base):                                 # type: ignore
+        async def get(self) -> None:
+            try:
+                kind, parts = await opener()
+            except LookupError as e:
+                self.set_status(404)
+                self.set_header("Content-Type", "text/plain; charset=UTF-8")
+                self.finish(str(e))
+                return
+            self._parts = parts
+            self.set_header("Content-Type", kind)
+            self.set_header("Cache-Control", "no-store")
+            # (nginx in front of Moonraker passes it on as it comes)
+            self.set_header("X-Accel-Buffering", "no")
+            try:
+                async for part in parts:
+                    self.write(part)
+                    await self.flush()
+            except Exception:
+                pass                # (whoever watched has left)
+            finally:
+                await self._end()
+
+        async def _end(self) -> None:
+            parts, self._parts = getattr(self, "_parts", None), None
+            if parts is not None and hasattr(parts, "aclose"):
+                try:
+                    await parts.aclose()
+                except Exception:
+                    pass
+
+        def on_connection_close(self) -> None:
+            # (the browser gone between two pieces: its source is let go)
+            parts = getattr(self, "_parts", None)
+            if parts is not None and hasattr(parts, "athrow"):
+                try:
+                    import asyncio
+                    asyncio.ensure_future(self._end())
+                except Exception:
+                    pass
+
+        def write_error(self, status_code: int, **kwargs: Any) -> None:
+            self.set_header("Content-Type", "text/plain; charset=UTF-8")
+            self.finish(str(getattr(self, "_reason", "") or status_code))
+    router.add_handler(path, Stream, None)
+
