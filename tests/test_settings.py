@@ -1813,8 +1813,15 @@ def run_button_url_tests():
           == ("Live Camera", "http://10.0.0.60:8080/stream")
           and st.bridge_in_use(dict(w))["live_camera"]
           == "http://10.0.0.60:8080/stream", st.links(w, "complete", env))
+    k = st.validate(dict(base, buttons={"slots": [{"kind": "auto"}] * 3}),
+                    w, env)
+    check("places sent without the addresses (an older page, a script): "
+          "the addresses saved are kept",
+          k["buttons"]["urls"] == w["buttons"]["urls"]
+          and k["live_camera"] == "http://10.0.0.60:8080/stream",
+          k["buttons"])
     b = st.validate(dict(base, live_camera="bridge", buttons={
-        "slots": [{"kind": "auto"}] * 3}), w, env)
+        "slots": [{"kind": "auto"}] * 3, "urls": {}, "custom": []}), w, env)
     check("back to the bridge: its button is still named Live Camera",
           b["live_camera"] == "bridge"
           and st.links(b, "complete", env)[1]
@@ -1921,6 +1928,102 @@ def run_address_login_tests():
           f("https://ntfy.example.com:8080/a") == "https://ntfy.example.com:8080/a")
 
 
+def run_review_23dec_tests():
+    """What the 23 Dec reviews found in settings."""
+    print("23 Dec review: addresses, partial saves, resets")
+    f = st.address_without_login
+    check("a login whose password has a / and digits (me:2024/x@host) "
+          "isn't read as host:port: nothing kept",
+          f("https://me:2024/x@ntfy.example.com") == "", 
+          f("https://me:2024/x@ntfy.example.com"))
+    check("a login taken off and another @ left (me:p@ss/word@host): "
+          "nothing kept", f("https://me:p@ss/word@ntfy.example.com") == "",
+          f("https://me:p@ss/word@ntfy.example.com"))
+    check("a name with a port and an @ in its path stays; so an IPv6 one",
+          f("http://ntfy.home.lan:8080/a@b") == "http://ntfy.home.lan:8080/a@b"
+          and f("http://[fd00::2]:8080/a@b") == "http://[fd00::2]:8080/a@b")
+    env = st.Env(cameras=ENV.cameras, spoolman_url="http://localhost:7912",
+                 bridge_url="http://192.168.1.20:4665/p/u1/live")
+    base = dict(enabled=False, remote_host="u1.home",
+                printer_url="http://u1.home/")
+    full = {"slots": [{"kind": "ui"}, {"kind": "camera"},
+                      {"kind": "custom", "id": "c1"}],
+            "fault": {"kind": "error"},
+            "urls": {"ui": ":4408/", "spoolman": "http://u1.home:7913/",
+                     "camera": "http://u1.home:8080/cam"},
+            "custom": [{"id": "c1", "name": "Bed",
+                        "url": "http://u1.home:9000/"}]}
+    v = st.validate(dict(base, buttons=full,
+                         plugin_links={"bmcu": "http://u1.home:8291/x"}),
+                    fresh(), env)
+    p = st.validate({"buttons": {"slots": [{"kind": "ui"}, {"kind": "none"},
+                                           {"kind": "custom", "id": "c1"}],
+                                 "fault": {"kind": "error"}}}, v, env)
+    check("a save of the places alone keeps the addresses and the custom "
+          "buttons (the third button still its custom one)",
+          p["buttons"]["urls"] == v["buttons"]["urls"]
+          and p["buttons"]["custom"] == v["buttons"]["custom"]
+          and p["buttons"]["slots"][2] == {"kind": "custom", "id": "c1"},
+          p["buttons"])
+    e = st.validate({"buttons": dict(p["buttons"], urls={}, custom=[])},
+                    v, env)
+    check("...sent empty, they are deleted (its place then None)",
+          not e["buttons"].get("urls") and not e["buttons"].get("custom")
+          and e["buttons"]["slots"][2] == {"kind": "none"}, e["buttons"])
+    m = st.validate({"remote_host": "u1.tail.ts.net"}, v, env)
+    check("a new remote access name: every address that used the old one "
+          "follows (Spoolman's, the Live Camera's Custom URL, the MMU's, a "
+          "custom button's)",
+          m["buttons"]["urls"]["spoolman"] == "http://u1.tail.ts.net:7913/"
+          and m["buttons"]["urls"]["camera"] == "http://u1.tail.ts.net:8080/cam"
+          and m["live_camera"] == "http://u1.tail.ts.net:8080/cam"
+          and m["plugin_links"] == {"bmcu": "http://u1.tail.ts.net:8291/x"}
+          and m["buttons"]["custom"][0]["url"] == "http://u1.tail.ts.net:9000/",
+          (m["buttons"], m["live_camera"], m["plugin_links"]))
+    o = st.validate(dict(base, buttons=dict(full, urls={
+        "spoolman": "http://spool.lan:7912/"})), fresh(), env)
+    o = st.validate({"remote_host": "u1.tail.ts.net"}, o, env)
+    check("...one somewhere else is left as it is",
+          o["buttons"]["urls"]["spoolman"] == "http://spool.lan:7912/",
+          o["buttons"]["urls"])
+    r = st.reset(v, fresh(), ["buttons"])[0]
+    check("Reset on Buttons/links: the MMU's typed address goes too",
+          not r.get("plugin_links") and not r["buttons"].get("custom"),
+          (r.get("plugin_links"), r["buttons"]))
+    # A printer with no remote access IP or hostname: the Live Camera's
+    # Custom URL isn't taken for a link from before and made a button
+    n = st.validate({"enabled": False, "buttons": {
+        "slots": [{"kind": "ui"}, {"kind": "camera"}, {"kind": "auto"}],
+        "fault": {"kind": "error"},
+        "urls": {"camera": "http://10.0.0.60:8080/stream"}}}, fresh(), env)
+    n2 = json.loads(json.dumps(n))
+    st.migrate_remote(n2)
+    check("no remote access name, a Custom URL for the Live Camera: "
+          "loading it again changes nothing (once it became a custom "
+          "button named Live Camera)",
+          n2["buttons"] == n["buttons"]
+          and n2["live_camera"] == n["live_camera"]
+          == "http://10.0.0.60:8080/stream", (n2["buttons"],
+                                              n2["live_camera"]))
+    # A camera that only sends RTSP
+    for cam, want in (
+            ({"stream": "rtsp://u:p@10.0.0.9/live", "snapshot": ""}, True),
+            ({"stream": "", "snapshot": "rtsps://10.0.0.9/live"}, True),
+            ({"stream": "/webcam/stream", "snapshot": "rtsp://10.0.0.9/l"},
+             False),
+            ({"stream": "/webcam/stream", "snapshot": "/webcam/snap"},
+             False)):
+        e2 = st.Env(cameras={"case": cam},
+                    bridge_url="http://192.168.1.20:4665/p/u1/live")
+        s2 = st.validate(dict(base, camera="case"), fresh(), e2)
+        got = bool(st.camera_rtsp(s2, e2))
+        link = st.live_link(s2, e2)
+        check(f"RTSP only ({cam['stream'] or cam['snapshot']}): "
+              f"{'the camera bridge, never the RTSP address' if want else 'its own page'}",
+              got is want and "rtsp" not in link.lower()
+              and (link == e2.bridge_url) is want, (got, link))
+
+
 def run_custom_kept_tests():
     """A custom notification that doesn't load (a mistake typed in the
     file, a template an update no longer accepts) stays in the file
@@ -2014,5 +2117,6 @@ if __name__ == "__main__":
     run_buttons_roundtrip_tests()
     run_custom_kept_tests()
     run_address_login_tests()
+    run_review_23dec_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

@@ -1675,6 +1675,10 @@ class PushNotifications:
         if self._guard is not None:
             self._guard.stopped()
         ErrorLog.remove(self)
+        live = getattr(self, "_rtsp_live", None)
+        if live is not None:
+            # (the camera bridge: its FFmpeg ends, whoever watches is let go)
+            live.close()
         for task in list(self._tasks):
             task.cancel()
         self._tasks.clear()
@@ -2240,7 +2244,7 @@ class PushNotifications:
                           app_urls=list(getattr(self.printer, "app_urls",
                                                 None) or []),
                           bridge_url=self._bridge_url(),
-                          mmu_ui=list(self._mmu_ui_found),
+                          mmu_ui=self._mmu_ui(),
                           printer_host=self._probe_host() or "",
                           rows_missing=self.printer.missing_rows()
                           | self._missing_services(),
@@ -2264,6 +2268,11 @@ class PushNotifications:
         self.env = await self._env()
         self.settings = self._bridged(self._own_camera(
             self._universal_in(self.store.load())))
+        # (the camera bridge's address, by the settings and cameras just
+        # read: at a start there were none when the cameras were listed,
+        # and a camera that only sends RTSP got no Live Camera button)
+        self.env.bridge_url = self._bridge_url(self.settings, self.env)
+        self.env.mmu_ui = self._mmu_ui(self.settings)
         await self._mainsail_link()
         fixes: List[Dict[str, Any]] = []
         try:
@@ -2422,6 +2431,26 @@ class PushNotifications:
                     found.append(dict(place, plugin=_plugin_id(mod)))
                     break
         return found
+
+    def _mmu_ui(self, s: Optional[Dict[str, Any]] = None
+                ) -> List[Dict[str, Any]]:
+        """The MMU panels the MMU button can open: each that answered,
+        and each whose address was typed (Button/link URLs) though it
+        didn't answer when looked for (off then, or somewhere this
+        pushraker can't see)."""
+        out = list(self._mmu_ui_found)
+        typed = ((self.settings if s is None else s) or {}).get(
+            "plugin_links") or {}
+        have = {str(ui.get("plugin") or "") for ui in out}
+        for mod in getattr(self.printer, "mmu_mods", []) or []:
+            ui = getattr(mod, "MMU_UI", None)
+            places = ui if isinstance(ui, (list, tuple)) else \
+                [ui] if isinstance(ui, dict) else []
+            pid = _plugin_id(mod)
+            if pid and places and pid in typed and pid not in have:
+                out.append(dict(places[0], plugin=pid))
+                have.add(pid)
+        return out
 
     # Standalone: Pushraker's own notifications (errors, updates) are
     # Pushraker's, not a printer's: the host keeps them (universal() gives
@@ -2807,6 +2836,11 @@ class PushNotifications:
                                                                 self.env)
         except Exception:
             out["meta"]["camera_auto"] = ""
+        if out["meta"]["camera_auto"].lower().startswith(("rtsp://",
+                                                          "rtsps://")):
+            # (nothing a browser opens, and it may hold the camera's
+            # password: not for the page)
+            out["meta"]["camera_auto"] = ""
         # Klipper's own things (macros, its console, Mainsail, HelixScreen):
         # not on a printer of another kind (Bambu Lab)
         out["meta"]["klipper"] = bool(getattr(self.printer, "klipper", True))
@@ -2822,11 +2856,16 @@ class PushNotifications:
         out["meta"]["mmu_ui"] = cfgmod.mmu_link(self.settings, self.env)[1]
         # Button/link URLs: the panel's address here (its default, and
         # what was typed in place of it) and the plugin it belongs to
+        # Every plugin on this printer that has a panel is listed, its
+        # panel answering or not (one that's off now still has its line,
+        # which the plugin's Settings leads to); the one that answered
+        # first, as the MMU button opens it
         out["meta"]["mmu_link"] = None
-        for ui in getattr(self.env, "mmu_ui", None) or []:
-            pid = str(ui.get("plugin") or "")
-            got = cfgmod.plugin_link(self.settings, self.env, pid, [ui]) \
-                if pid else {}
+        links = self.plugin_links()
+        found = [str(ui.get("plugin") or "") for ui in
+                 getattr(self.env, "mmu_ui", None) or []]
+        for pid in found + sorted(links):
+            got = links.get(pid) or {}
             if got.get("default") or got.get("typed"):
                 out["meta"]["mmu_link"] = dict(got, plugin=pid)
                 break
@@ -2838,6 +2877,8 @@ class PushNotifications:
         client = getattr(self.server, "client", None)
         out["meta"]["bridge"] = self.bridge() is not None
         out["meta"]["bridge_url"] = self._bridge_url()
+        # The camera chosen only sends RTSP (no page of its own to open)
+        out["meta"]["camera_rtsp"] = bool(self._camera_rtsp())
         # Off the printer: the printer's own address, for Fill in (this
         # page's address is the machine pushraker runs on, not the printer)
         out["meta"]["printer_host"] = "" if self._on_printer else self._host
@@ -2926,8 +2967,28 @@ class PushNotifications:
         """Validate, look up what the page can't (Telegram chat, Discord
         owner), check the addresses with Apprise, store, apply live."""
         assert self.store is not None
-        s = self._universal_in(cfgmod.validate(data, self.settings,
-                                               self.env))
+        # (a printer whose Live Camera is the camera bridge: on while a
+        # button is the Live Camera, after a Reset or a request that
+        # doesn't say, as at a start)
+        s = self._bridged(self._universal_in(cfgmod.validate(
+            data, self.settings, self.env)))
+        # ...and its address by the camera being saved, not the one
+        # before (put back if the save is refused)
+        was = (self.env.bridge_url, self.env.mmu_ui)
+        self.env.bridge_url = self._bridge_url(self._own_camera(dict(s)),
+                                               self.env)
+        self.env.mmu_ui = self._mmu_ui(s)
+        try:
+            return await self._save_checked(s)
+        except BaseException:
+            # (unless it got as far as applying them, then failed at
+            # something after)
+            if getattr(self, "_applied", None) is not s:
+                self.env.bridge_url, self.env.mmu_ui = was
+            raise
+
+    async def _save_checked(self, s: Dict[str, Any]) -> List[str]:
+        assert self.store is not None
         notes: List[str] = []
         if s["enabled"]:
             notes += await self.eventloop.run_in_thread(
@@ -2958,6 +3019,7 @@ class PushNotifications:
             # Either file failing leaves both as they were
             raise cfgmod.ConfigError(f"Could not write the settings: {e}. "
                                      "Nothing was saved.")
+        self._applied = s
         self.settings = self._own_camera(s)
         self._apply_options(opts)
         await self._push_hooks()
@@ -5379,8 +5441,18 @@ class PushNotifications:
         """The printer maker's error-code index: the one the harness or
         pushraker.conf names, else the printer profile's own."""
         profile = getattr(self, "printer", None)
-        return self._error_index_url or getattr(profile,
-                                                "error_index_url", "")
+        if self._error_index_url:
+            return self._error_index_url
+        # A harness for several models whose pages differ: its
+        # error_index(model), the model as pushraker shows it
+        by_model = getattr(profile, "error_index", None)
+        if callable(by_model):
+            try:
+                return str(by_model(profile.model(
+                    getattr(self, "_hostname", "") or "")) or "")
+            except Exception:
+                return ""
+        return getattr(profile, "error_index_url", "")
 
     @error_index_url.setter
     def error_index_url(self, url: str) -> None:
@@ -11736,15 +11808,10 @@ class PushNotifications:
 
     def _camera_rtsp(self) -> str:
         """The chosen camera's address when it only sends RTSP ("" for
-        any other camera)."""
-        try:
-            cam = cfgmod.camera(self.settings, self.env) \
-                if self.settings and self.env is not None else None
-        except Exception:
-            cam = None
-        url = str((cam or {}).get("snapshot") or "")
-        return url if url.lower().startswith(("rtsp://", "rtsps://")) \
-            else ""
+        any other camera; cfgmod.camera_rtsp)."""
+        if not self.settings or self.env is None:
+            return ""
+        return cfgmod.camera_rtsp(self.settings, self.env)
 
     def bridge(self) -> Any:
         """What pushraker's live view of this printer's camera (the
@@ -11762,11 +11829,22 @@ class PushNotifications:
             self._rtsp_live = rtsplive.RtspLive(self._camera_rtsp)
         return self._rtsp_live
 
-    def _bridge_url(self) -> str:
+    def _bridge_url(self, s: Optional[Dict[str, Any]] = None,
+                    env: Any = None) -> str:
         """pushraker's live view of this printer's camera (bridge()), ""
-        when it has none or the pushraker address isn't set."""
-        base = self.page_url() if not self._on_printer else ""
-        return base + "live" if base and self.bridge() is not None else ""
+        when it has none or the pushraker address isn't set. s, env:
+        the settings and cameras to go by where they aren't the ones in
+        use yet (a start, a save: the camera may be another)."""
+        if self._on_printer:
+            return ""
+        base = self.page_url()
+        if not base:
+            return ""
+        if s is None or env is None:
+            return base + "live" if self.bridge() is not None else ""
+        client = getattr(self.server, "client", None)
+        has = hasattr(client, "live") or bool(cfgmod.camera_rtsp(s, env))
+        return base + "live" if has else ""
 
     async def _on_reconnected(self, seconds: float = 0., *_a: Any) -> None:
         """Connection lost / restored, restored: the printer answers again

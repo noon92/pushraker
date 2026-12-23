@@ -183,8 +183,10 @@ class Creality(Printer):
     prep_minutes = 8
     web_page_name = "Fluidd"
     # Creality's wiki for the Hi: its error codes' own pages are linked
-    # from it (the fault button; Creality has no one list for the Hi)
-    error_index_url = "https://wiki.creality.com/en/cr-series/creality-hi"
+    # from it (the fault button; Creality has no one list for the Hi).
+    # The Hi's only: another model's faults aren't on it
+    error_pages = {
+        "Creality Hi": "https://wiki.creality.com/en/cr-series/creality-hi"}
     timelapse = TIMELAPSE
     print_refer = PRINT_REFER
     proc = "/proc"
@@ -620,6 +622,10 @@ class Creality(Printer):
             if code:
                 return code
         return None
+
+    def error_index(self, model: str) -> str:
+        """The maker's error page for a model ("" none known)."""
+        return self.error_pages.get(model, "")
 
     def model(self, hostname: str = "") -> str:
         m = RX_HOSTNAME.fullmatch(hostname.strip())

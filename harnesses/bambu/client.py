@@ -31,9 +31,11 @@ get_version (printer.gcode.script is accepted and dropped)."""
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.parse
@@ -167,6 +169,8 @@ class BambuClient:
         self._video_task: Optional[asyncio.Task] = None
         self._vstart: Optional[tuple] = None
         self._vparts: List[tuple] = []
+        # Each run (live, video) once it's been told to stop
+        self._stopping: Dict[str, bool] = {}
         self._vn = 0
         self._vcond = asyncio.Condition()
         self.video_error = ""
@@ -367,6 +371,7 @@ class BambuClient:
         re-encoding)."""
         self._viewers += 1
         try:
+            await self._wait_out(self._live_task, "live")
             if self._live_task is None or self._live_task.done():
                 self._live_task = asyncio.ensure_future(self._live_run())
             seen = -1
@@ -395,6 +400,7 @@ class BambuClient:
             return
         self._vviewers += 1
         try:
+            await self._wait_out(self._video_task, "video")
             if self._video_task is None or self._video_task.done():
                 self._vstart, self._vparts = None, []
                 self._video_task = asyncio.ensure_future(self._video_run())
@@ -421,46 +427,105 @@ class BambuClient:
         finally:
             self._vviewers -= 1
 
+    @staticmethod
+    def _own_thread(loop: Any, pump: Callable[[], None],
+                    name: str) -> "asyncio.Future[None]":
+        """pump() in a thread of its own (a watched camera would hold one
+        of the event loop's few shared ones for as long as it's
+        watched); the future is done when it ends."""
+        fut = loop.create_future()
+
+        def runner() -> None:
+            try:
+                pump()
+            finally:
+                try:
+                    loop.call_soon_threadsafe(
+                        lambda: fut.done() or fut.set_result(None))
+                except RuntimeError:
+                    pass
+        threading.Thread(target=runner, daemon=True, name=name).start()
+        return fut
+
+    async def _wait_out(self, task: Any, what: str) -> None:
+        """A run already told to stop (its last viewer left) is waited
+        out: whoever comes now gets a run of their own, not its end."""
+        if task is not None and not task.done() \
+                and self._stopping.get(what):
+            try:
+                await asyncio.wait_for(asyncio.shield(task), 10)
+            except Exception:
+                pass
+
     async def _video_run(self) -> None:
         loop = asyncio.get_event_loop()
-        q: "asyncio.Queue[Any]" = asyncio.Queue()
+        # (a few stretches at most: the thread waits for them to be
+        # taken, so a slow reader holds FFmpeg back, not memory)
+        q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=4)
+        self._stopping["video"] = False
+        gone = [False]
 
         def stop() -> bool:
-            return self._vviewers <= 0 or self._closing
+            # (once it's to stop it stays so: FFmpeg's end then isn't
+            # taken for a failure)
+            if self._vviewers <= 0 or self._closing or gone[0]:
+                self._stopping["video"] = True
+            return self._stopping["video"]
+
+        def put(item: Any) -> None:
+            fut = asyncio.run_coroutine_threadsafe(q.put(item), loop)
+            while True:
+                try:
+                    fut.result(2)
+                    return
+                except concurrent.futures.TimeoutError:
+                    if gone[0] or loop.is_closed() or not loop.is_running():
+                        fut.cancel()
+                        raise RuntimeError("stopped")
 
         def pump() -> None:
             self.video_error = ""
             try:
                 for item in bp.rtsp_video(self.host, self.code, stop):
-                    loop.call_soon_threadsafe(q.put_nowait, item)
+                    put(item)
             except Exception as e:
                 self.video_error = str(e)
                 log.info("[pushraker] %s camera video: %s", self.host, e)
-            loop.call_soon_threadsafe(q.put_nowait, None)
-        fut = loop.run_in_executor(None, pump)
-        while True:
-            item = await q.get()
-            if item is None:
-                break
-            async with self._vcond:
-                if item[0] == "start":
-                    self._vstart = (item[1], item[2])
-                else:
-                    self._vn += 1
-                    self._vparts.append((self._vn, item[1]))
-                    del self._vparts[:-VIDEO_KEPT]
-                self._vcond.notify_all()
+            try:
+                put(None)
+            except Exception:
+                pass
+        fut = self._own_thread(loop, pump, "pushraker-bambu-video")
+        try:
+            while True:
+                item = await q.get()
+                if item is None:
+                    break
+                async with self._vcond:
+                    if item[0] == "start":
+                        self._vstart = (item[1], item[2])
+                    else:
+                        self._vn += 1
+                        self._vparts.append((self._vn, item[1]))
+                        del self._vparts[:-VIDEO_KEPT]
+                    self._vcond.notify_all()
+        finally:
+            gone[0] = True
         await fut
         async with self._vcond:
-            self._vstart = None
+            # (nothing of it kept once nobody watches)
+            self._vstart, self._vparts = None, []
             self._vcond.notify_all()
 
     async def _live_run(self) -> None:
         loop = asyncio.get_event_loop()
         q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=2)
+        self._stopping["live"] = False
 
         def stop() -> bool:
-            return self._viewers <= 0 or self._closing
+            if self._viewers <= 0 or self._closing:
+                self._stopping["live"] = True
+            return self._stopping["live"]
 
         def source() -> Any:
             """The camera the printer has, as snapshot() finds it: RTSP
@@ -498,8 +563,8 @@ class BambuClient:
                 # (why the live view shows nothing: for its page)
                 self.live_error = str(e)
                 log.info("[pushraker] %s camera: %s", self.host, e)
-            loop.call_soon_threadsafe(q.put_nowait, None)
-        fut = loop.run_in_executor(None, pump)
+            loop.call_soon_threadsafe(self._put_frame, q, None)
+        fut = self._own_thread(loop, pump, "pushraker-bambu-live")
         while True:
             jpg = await q.get()
             if jpg is None:
@@ -959,8 +1024,27 @@ class BambuClient:
         if name in self.files:
             return self.files[name]
         self._prefetch(name)
+        task = self._file_tasks.get(name)
+        if task is None:
+            return self.files.get(name)
         try:
-            return await asyncio.shield(self._file_tasks[name])
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if not task.cancelled():
+                raise               # (whoever asked was cancelled)
+            # That read was of the job before (the same file started
+            # again): the new job's, once
+            new = self._file_tasks.get(name)
+            if new is None or new is task:
+                return self.files.get(name)
+            try:
+                return await asyncio.shield(new)
+            except asyncio.CancelledError:
+                if not new.cancelled():
+                    raise
+                return None
+            except Exception:
+                return None
         except Exception:
             return None
 
@@ -970,7 +1054,20 @@ class BambuClient:
             os.path.expanduser("~"), ".cache", "pushraker-bambu",
             self.serial or "printer")
         os.makedirs(folder, exist_ok=True)
-        dest = os.path.join(folder, "job.3mf")
+        # (a file of its own: a read of the job before, cancelled, may
+        # still be writing in its thread)
+        self._fetch_n = getattr(self, "_fetch_n", 0) + 1
+        dest = os.path.join(folder, f"job-{self._fetch_n}.3mf")
+        mine = asyncio.current_task()
+        # (what a read cut short left behind, once it's surely done)
+        for left in os.listdir(folder):
+            path = os.path.join(folder, left)
+            try:
+                if re.fullmatch(r"job(-\d+)?\.3mf(\.part)?", left) and \
+                        time.time() - os.path.getmtime(path) > 600:
+                    os.remove(path)
+            except OSError:
+                pass
         try:
             where = await loop.run_in_executor(
                 None, bp.download, self.host, self.code, name, dest, FILE_MAX)
@@ -982,6 +1079,8 @@ class BambuClient:
             got["path"] = where
             got["size"] = os.path.getsize(dest)
             got["modified"] = time.time()
+            if self._file_tasks.get(name) is not mine:
+                return got          # (the job was started again since)
             self.files = {name: got}       # only the current job's
             if self._subscribed:
                 self._push_changes()
@@ -991,7 +1090,14 @@ class BambuClient:
                      name, e)
             return None
         finally:
-            self._file_tasks.pop(name, None)
+            # (only its own entry: a newer read of the same name stays)
+            if self._file_tasks.get(name) is mine:
+                self._file_tasks.pop(name, None)
+            for leftover in (dest, dest + ".part"):
+                try:
+                    os.remove(leftover)
+                except OSError:
+                    pass
 
     async def _metadata(self, filename: str) -> Dict[str, Any]:
         f = await self._file(filename)

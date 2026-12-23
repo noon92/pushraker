@@ -767,6 +767,72 @@ async def test_host(bp, tmp):
             await pr.close()
 
 
+async def test_job_file_race(bp, bambu, tmp):
+    """The job's file read while the same file is started again: the
+    read of the job before is cancelled, and whoever waited for it gets
+    the new job's file, not a cancellation of their own (23 Dec review)."""
+    print("the job's file, the same file started again")
+    client_mod = sys.modules[bambu.__name__ + ".client"]
+    c = client_mod.BambuClient("bambu://127.0.0.1", username=SERIAL,
+                               password="12345678")
+    c.cache = os.path.join(tmp, "race")
+    go = threading.Event()
+    seen = []
+    real_dl, real_read = bp.download, bp.read_3mf
+
+    def download(host, code, name, dest, limit):
+        seen.append(dest)
+        if len(seen) == 1:
+            go.wait(5)              # the first read: slow
+        shutil.copy(os.path.join(FIX, "bambu-cube.gcode.3mf"), dest)
+        return "/" + name
+    bp.download = download
+    try:
+        c._prefetch("cube.gcode.3mf")
+        first = c._file_tasks["cube.gcode.3mf"]
+        waiter = asyncio.ensure_future(c._file("cube.gcode.3mf"))
+        await asyncio.sleep(.2)
+        # The same file started again (what _track_job does)
+        old = c._file_tasks.pop("cube.gcode.3mf", None)
+        old.cancel()
+        c._prefetch("cube.gcode.3mf")
+        second = c._file_tasks["cube.gcode.3mf"]
+        got = await asyncio.wait_for(waiter, 10)
+        check("whoever waited for the read that was cancelled gets the "
+              "new job's file", bool(got and got.get("gcode"))
+              and first.cancelled() and second.done()
+              and not second.cancelled(), (got or {}).keys())
+        check("...each read wrote a file of its own, and the new read's "
+              "entry wasn't taken away by the old one ending",
+              len(seen) == 2 and seen[0] != seen[1]
+              and "cube.gcode.3mf" in c.files, seen)
+        go.set()
+        await asyncio.sleep(.5)
+        left = [f for f in os.listdir(c.cache) if f != os.path.basename(
+            seen[0])]
+        check("...nothing of the new read left on disk", left == [], left)
+        # A caller cancelled itself is still cancelled
+        c.files.clear()
+        go.clear()
+        seen.clear()
+        w2 = asyncio.ensure_future(c._file("cube.gcode.3mf"))
+        await asyncio.sleep(.2)
+        w2.cancel()
+        try:
+            await w2
+            mine = False
+        except asyncio.CancelledError:
+            mine = True
+        go.set()
+        check("a caller that is cancelled itself: cancelled (the read "
+              "goes on for the next one)",
+              mine and not c._file_tasks["cube.gcode.3mf"].cancelled())
+        await asyncio.wait_for(c._file_tasks["cube.gcode.3mf"], 10)
+    finally:
+        go.set()
+        bp.download, bp.read_3mf = real_dl, real_read
+
+
 async def test_rtsp_live():
     """The camera bridge of any camera that only sends RTSP (a Klipper
     printer's webcam), standalone: rtsplive.py."""
@@ -822,11 +888,95 @@ async def test_rtsp_live():
               gone == [] and "RTSP" in cam.video_error, cam.video_error)
         rtsplive.plugin = real
         url[0] = "rtsp://192.168.1.9/stream"
-        none = [x async for x in cam.live()]
-        check("without the FFmpeg plugin: says to install it",
-              none == [] and cam.live_error in (rtsplive.NO_FFMPEG,
-                                                rtsplive.OLD_FFMPEG)
-              or not none, cam.live_error)
+        reg = rtsplive.extensions.REGISTRY
+        try:
+            rtsplive.extensions.REGISTRY = SimpleNamespace(
+                installed=lambda name: False, module=lambda name: None)
+            none = [x async for x in cam.live()]
+            check("without the FFmpeg plugin: says to install it",
+                  none == [] and cam.live_error == rtsplive.NO_FFMPEG,
+                  cam.live_error)
+            rtsplive.extensions.REGISTRY = SimpleNamespace(
+                installed=lambda name: True,
+                module=lambda name: SimpleNamespace(program=lambda: "x"))
+            none = [x async for x in cam.live_video()]
+            check("with one too old for video: says to update it",
+                  none == [] and cam.video_error == rtsplive.OLD_FFMPEG,
+                  cam.video_error)
+        finally:
+            rtsplive.extensions.REGISTRY = reg
+        # The camera's address never written whole
+        full = "rtsp://user:pa/ss@word@192.168.1.9:8554/live?token=abc"
+        notes = rtsplive._Notes(full)
+        notes.append("[rtsp] " + full + ": Connection refused")
+        check("the camera's address as written: where it is, nothing of "
+              "its login, path or query (a password with / and @ in it)",
+              rtsplive.shown(full) == "rtsp://192.168.1.9:8554/…"
+              and rtsplive.shown("nonsense") == "the camera"
+              and notes == ["[rtsp] rtsp://192.168.1.9:8554/…: "
+                            "Connection refused"], (rtsplive.shown(full),
+                                                    list(notes)))
+
+        # FFmpeg fails with the address in what it says
+        def bad(u, stop, timeout=20., secret=""):
+            raise RuntimeError("could not open " + u)
+            yield b""
+        rtsplive.plugin = lambda needs: SimpleNamespace(frames=bad, video=bad)
+        url[0] = "rtsp://user:secret@192.168.1.9:8554/stream"
+        cam2 = rtsplive.RtspLive(lambda: url[0])
+        none = [x async for x in cam2.live()]
+        nonev = [x async for x in cam2.live_video()]
+        check("why it stopped is said without the camera's login",
+              none == [] and nonev == [] and cam2.live_error
+              and "secret" not in cam2.live_error + cam2.video_error
+              and "user" not in cam2.live_error + cam2.video_error,
+              (cam2.live_error, cam2.video_error))
+
+        # A viewer who leaves and one who comes at once: the one who
+        # comes gets video, not the end of the run that was stopping
+        rtsplive.plugin = lambda needs: SimpleNamespace(frames=frames,
+                                                        video=video)
+        cam3 = rtsplive.RtspLive(lambda: url[0])
+        first = []
+        async for part in cam3.live_video():
+            first.append(part)
+            if len(first) >= 2:
+                break
+        again = []
+        async for part in cam3.live_video():
+            again.append(part)
+            if len(again) >= 2:
+                break
+        check("leave and come back at once: video again, from its start",
+              len(again) == 2 and again[0][1] == b"HEAD"
+              and not cam3.video_error, (again, cam3.video_error))
+        await asyncio.sleep(.5)
+        check("...nothing of the video kept once nobody watches",
+              cam3._vtask.done() and cam3._vparts == [], cam3._vparts)
+
+        # A slow viewer: only the last few stretches are ever kept
+        made = [0]
+
+        def flood(u, stop, timeout=20., secret=""):
+            yield ("start", "video/mp4", b"HEAD")
+            while not stop() and made[0] < 5000:
+                made[0] += 1
+                yield ("part", b"x" * 1000)
+        rtsplive.plugin = lambda needs: SimpleNamespace(frames=frames,
+                                                        video=flood)
+        cam4 = rtsplive.RtspLive(lambda: url[0])
+        n, most = 0, 0
+        async for part in cam4.live_video():
+            n += 1
+            await asyncio.sleep(.05)
+            most = max(most, len(cam4._vparts))
+            if n >= 4:
+                break
+        check("a slow viewer: however much FFmpeg sends, only the last "
+              "few stretches are kept for it",
+              made[0] > 20 and most <= rtsplive.VIDEO_KEPT, (made[0], most))
+        cam4.close()
+        await asyncio.sleep(.5)
     finally:
         rtsplive.plugin = real
     # The Live Camera link of such a camera: pushraker's own page, never
@@ -1013,6 +1163,8 @@ def main():
     test_new_models(bp, bambu)
     test_ffmpeg_frames()
     asyncio.run(test_rtsp_live())
+    with tempfile.TemporaryDirectory() as race_tmp:
+        asyncio.run(test_job_file_race(bp, bambu, race_tmp))
     from pushraker.standalone import scan as scanmod
     pkt = (b"NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1990\r\n"
            b"Server: UPnP/1.0\r\nLocation: 192.168.1.50\r\n"

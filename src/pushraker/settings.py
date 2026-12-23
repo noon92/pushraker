@@ -1810,6 +1810,10 @@ def migrate_remote(s: Dict[str, Any]) -> None:
                     and rest != "/":
                 b["path"] = rest
     lc = s.get("live_camera") or ""
+    if lc and lc == str((bt.get("urls") or {}).get("camera") or ""):
+        # (the Live Camera's own address from Button/link URLs, on a
+        # printer with no remote access IP or hostname: not an old link)
+        lc = ""
     if lc and lc != "bridge":
         try:
             same = bool(host) and (urlparse(lc).hostname or "").lower() \
@@ -1867,6 +1871,17 @@ def _follow_ui_host(old_url: str, s: Dict[str, Any]) -> None:
     for c in bt.get("custom") or []:
         if isinstance(c, dict) and c.get("url"):
             c["url"] = _swap_host(str(c["url"]), old, new)
+    # ...and what was typed whole in Button/link URLs (the Live Camera's
+    # Custom URL, Spoolman's address, an MMU's panel's)
+    urls = bt.get("urls") or {}
+    for kind in ("camera", "spoolman"):
+        if "://" in str(urls.get(kind) or ""):
+            urls[kind] = _swap_host(str(urls[kind]), old, new)
+    if "://" in str(urls.get("camera") or "") and lc and lc != "bridge":
+        s["live_camera"] = urls["camera"]
+    links = s.get("plugin_links") or {}
+    for pid in list(links):
+        links[pid] = _swap_host(str(links[pid]), old, new)
 
 
 def validate(data: Dict[str, Any], current: Dict[str, Any],
@@ -1982,7 +1997,17 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if "system_channels" in data:
         s["system_channels"] = clean_channels(data["system_channels"])
     if "buttons" in data:
-        s["buttons"] = clean_buttons(data["buttons"])
+        raw = data["buttons"]
+        if isinstance(raw, dict):
+            # What a request doesn't mention stays as it is (the places
+            # sent without the addresses or the custom buttons didn't
+            # mean to delete those)
+            was = current.get("buttons") or {}
+            raw = dict(raw)
+            for key in ("urls", "custom"):
+                if key not in raw and was.get(key):
+                    raw[key] = json.loads(json.dumps(was[key]))
+        s["buttons"] = clean_buttons(raw)
     if "plugin_links" in data:
         # (a backup's; the page sets them through the plugin's Settings)
         s["plugin_links"] = clean_plugin_links(data["plugin_links"] or {})
@@ -2328,8 +2353,13 @@ def address_without_login(address: str) -> str:
     # whose password holds a /
     m = re.match(r"\s*(?:[A-Za-z][A-Za-z0-9+.-]*://)?([^/\s]*)", out)
     host = m.group(1) if m else ""
-    plain = re.fullmatch(r"(\[[0-9A-Fa-f:.]+\]|[^:@\[\]]+)(:\d{1,5})?",
-                         host) is not None
+    m = re.fullmatch(r"(\[[0-9A-Fa-f:.]+\]|[^:@\[\]]+)(:\d{1,5})?", host)
+    # ...and "me:2024" of "me:2024/x@host" reads as host:port too: with a
+    # port, only a name with a dot in it (or an IP in brackets) is taken
+    # for a host. A login already taken off and another @ after it
+    # ("me:p@ss/word@host"): what's left isn't the address
+    plain = m is not None and out == address and (
+        not m.group(2) or "." in m.group(1) or m.group(1).startswith("["))
     return "" if "@" in out and not plain else out
 
 
@@ -3207,6 +3237,25 @@ def camera_live_url(s: Dict[str, Any], env: Env) -> str:
     return printer_root(s, env) + "/" + stream.lstrip("/")
 
 
+def _is_rtsp(url: Any) -> bool:
+    return str(url or "").lower().startswith(("rtsp://", "rtsps://"))
+
+
+def camera_rtsp(s: Dict[str, Any], env: Env) -> str:
+    """The chosen camera's RTSP address when it has no live view a browser
+    can open: its stream is RTSP, or it has no stream and its picture is
+    ("" for any other camera). One rule for the Live Camera link, the
+    camera bridge and the page."""
+    try:
+        cam = camera(s, env) or {}
+    except Exception:
+        return ""
+    stream, snap = cam.get("stream") or "", cam.get("snapshot") or ""
+    if _is_rtsp(stream):
+        return str(stream)
+    return str(snap) if not stream and _is_rtsp(snap) else ""
+
+
 def app_button(s: Dict[str, Any], env: Optional[Env]) -> str:
     """The button for an app link as the UI link: the printer's name
     for it ("Handy app"), else "App"."""
@@ -3229,18 +3278,17 @@ def live_link(s: Dict[str, Any], env: Optional[Env]) -> str:
         return str(getattr(env, "bridge_url", "") or "")
     if lc:
         return lc
-    live = camera_live_url(s, env) if env is not None else ""
-    if live.lower().startswith(("rtsp://", "rtsps://")):
+    if env is not None and camera_rtsp(s, env):
         # A camera that only sends RTSP: no browser opens that (and the
         # address may hold the camera's password). pushraker's own live
         # view of it where there is one (standalone), else no link
         return str(getattr(env, "bridge_url", "") or "")
-    return live
+    return camera_live_url(s, env) if env is not None else ""
 
 
 # Automatic, by the button's place: the first the Web UI, the second the
 # Live Camera, the fault button the maker's error page; the third (None
-# here) the printer's MMU's panel, else its Spoolman
+# here) the printer's Spoolman
 AUTO_KINDS = {0: "ui", 1: "camera", "fault": "error"}
 
 
@@ -3567,8 +3615,9 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "report_interval", "dryer_humidity", "update_times",
                "update_days", "update_notify", "update_ignore"), ()),
     "custom": (("custom", "custom_kept"), ()),
-    # The Buttons/links tab
-    "buttons": (("buttons", "printer_url", "live_camera"), ()),
+    # The Buttons/links tab (an MMU's panel's address is set there too)
+    "buttons": (("buttons", "printer_url", "live_camera", "plugin_links"),
+                ()),
 }
 
 

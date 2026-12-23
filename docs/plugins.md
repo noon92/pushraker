@@ -54,8 +54,8 @@ then **Save & Apply**. Its settings are removed with it.
 ### A plugin with its own web page
 
 Some plugins have a web page of their own on the printer (BMCU-Klipper
-and multiACE do). Notifications' third button opens that page, unless
-you set the button to something else (see
+and multiACE do). A notification button can open that page: choose
+**MMU** for the button (see
 [Buttons and links](buttons-links.md)). Pushraker finds the page's
 address by itself. The plugin's **Settings** shows the address for each
 printer. To use another address, press **Change** next to it: the

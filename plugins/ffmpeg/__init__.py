@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import errno
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -135,29 +136,55 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
     jpg = done.stdout
     if done.returncode == 0 and jpg[:2] == b"\xff\xd8":
         return jpg
-    if done.returncode in (-signal.SIGILL, 126, 127):
+    if done.returncode in (-_SIGILL, 126, 127):
         # An illegal instruction, or not a program for this processor:
         # the wrong build
         raise RuntimeError(WRONG_BUILD)
-    if done.returncode == -signal.SIGKILL:
+    if done.returncode == -_SIGKILL:
         # (Linux ends a program this way when memory runs out)
         raise RuntimeError("the system stopped FFmpeg, most likely for "
                            "lack of memory")
-    raise RuntimeError(_why(done.stderr, secret))
+    raise RuntimeError(_why(done.stderr, secret, [url]))
 
 
 # The live view (the camera bridge): this many pictures a second, where
 # the pictures are made here (video() passes the camera's own on)
 LIVE_FPS = 1
 # The most one piece of a camera's stream is let to be
-PIECE_MAX = 64 * 1024 * 1024
+PIECE_MAX = 24 * 1024 * 1024
 
 
-def _why(stderr: bytes, secret: str) -> str:
-    """FFmpeg's last line, `secret` taken out."""
-    why = stderr.decode("utf-8", "replace")
+# (not there on Windows, where a program isn't ended by a signal)
+_SIGKILL = getattr(signal, "SIGKILL", 9)
+_SIGILL = getattr(signal, "SIGILL", 4)
+
+
+def _shown(url: str) -> str:
+    """A camera's address as it may be written: where it is, nothing of
+    its login, path or query (any of them can hold its password)."""
+    m = re.match(r"([A-Za-z][A-Za-z0-9+.-]*://)(.*)", url, re.S)
+    if not m:
+        return "the camera"
+    # (after the last @: a password may hold a / of its own)
+    host = re.match(r"[^/?#\s]*", m.group(2).rsplit("@", 1)[-1]).group(0)
+    return m.group(1) + host + "/…"
+
+
+def _hide(text: str, secret: str, args: Any = ()) -> str:
+    """FFmpeg's words with the camera's address (FFmpeg writes it whole,
+    its login, path and query with it) and `secret` taken out."""
+    for a in args:
+        if isinstance(a, str) and "://" in a:
+            text = text.replace(a, _shown(a))
     if secret:
-        why = why.replace(secret, "…")
+        text = text.replace(secret, "…")
+    return text
+
+
+def _why(stderr: bytes, secret: str, args: Any = ()) -> str:
+    """FFmpeg's last line, the camera's address and `secret` taken
+    out."""
+    why = _hide(stderr.decode("utf-8", "replace"), secret, args)
     lines = [ln.strip() for ln in why.splitlines() if ln.strip()]
     return (lines or ["no picture"])[-1][:200]
 
@@ -196,9 +223,8 @@ def _stream(args: List[str], stop: Any, timeout: float,
                     # What FFmpeg warns of while it runs (packets the
                     # camera's stream lost, among them): the last few,
                     # for whoever looks into a bad picture
-                    text = line.decode("utf-8", "replace").strip()
-                    if secret:
-                        text = text.replace(secret, "…")
+                    text = _hide(line.decode("utf-8", "replace"), secret,
+                                 args).strip()
                     if text:
                         notes.append(time.strftime("%H:%M:%S ")
                                      + text[:200])
@@ -236,12 +262,12 @@ def _stream(args: List[str], stop: Any, timeout: float,
             raise RuntimeError(
                 f"the camera sent no picture in {timeout:.0f} s")
         code = proc.wait()
-        if code in (-signal.SIGILL, 126, 127):
+        if code in (-_SIGILL, 126, 127):
             raise RuntimeError(WRONG_BUILD)
-        if code == -signal.SIGKILL:
+        if code == -_SIGKILL:
             raise RuntimeError("the system stopped FFmpeg, most likely "
                                "for lack of memory")
-        raise RuntimeError(_why(b"".join(said), secret))
+        raise RuntimeError(_why(b"".join(said), secret, args))
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -269,7 +295,7 @@ def frames(url: str, stop: Any, timeout: float = TIMEOUT,
     seconds, or FFmpeg ends."""
     threads = [] if _all_cores() else ["-threads", "1"]
     alive = [0.]
-    buf = b""
+    buf = bytearray()
     for chunk in _stream(
             threads + ["-rtsp_transport", "tcp", "-i", url, "-an",
                        "-r", str(LIVE_FPS), "-f", "image2pipe",
@@ -282,11 +308,12 @@ def frames(url: str, stop: Any, timeout: float = TIMEOUT,
             end = buf.find(b"\xff\xd9", start + 2) if start >= 0 else -1
             if end < 0:
                 if start > 0:
-                    buf = buf[start:]
+                    del buf[:start]
                 if len(buf) > PIECE_MAX:
                     raise RuntimeError("not a camera picture")
                 break
-            jpg, buf = buf[start:end + 2], buf[end + 2:]
+            jpg = bytes(buf[start:end + 2])
+            del buf[:end + 2]
             alive[0] = time.monotonic()
             yield jpg
             if stop():
@@ -331,7 +358,8 @@ def video(url: str, stop: Any, timeout: float = TIMEOUT,
     while True:
         again = False
         alive = [0.]
-        buf, header, part, started = b"", b"", b"", False
+        buf, part = bytearray(), bytearray()
+        header, started = b"", False
         for chunk in _stream(
                 ["-rtsp_transport", "tcp", "-i", url, "-an",
                  "-c:v", "copy"] + tag
@@ -339,10 +367,14 @@ def video(url: str, stop: Any, timeout: float = TIMEOUT,
                    "frag_keyframe+empty_moov+default_base_moof", "-"],
                 lambda: again or stop(), timeout, secret, alive, notes):
             buf += chunk
+            if started:
+                # (video is arriving, whole stretch or not: a camera
+                # with whole pictures far apart isn't one sending nothing)
+                alive[0] = time.monotonic()
             while len(buf) >= 8:
                 # An MP4 is boxes: 4 bytes of length, 4 of name
                 size = int.from_bytes(buf[:4], "big")
-                name = buf[4:8]
+                name = bytes(buf[4:8])
                 if size == 1 and len(buf) >= 16:
                     size = int.from_bytes(buf[8:16], "big")
                 elif size == 1:
@@ -351,7 +383,8 @@ def video(url: str, stop: Any, timeout: float = TIMEOUT,
                     raise RuntimeError("not a video a browser can play")
                 if len(buf) < size:
                     break
-                box, buf = buf[:size], buf[size:]
+                box = bytes(buf[:size])
+                del buf[:size]
                 if not started:
                     header += box
                     if name != b"moov":
@@ -370,10 +403,12 @@ def video(url: str, stop: Any, timeout: float = TIMEOUT,
                     yield ("start", f'video/mp4; codecs="{codec}"', header)
                     continue
                 part += box
+                if len(part) > PIECE_MAX:
+                    raise RuntimeError("not a video a browser can play")
                 if name == b"mdat":
                     alive[0] = time.monotonic()
-                    yield ("part", part)
-                    part = b""
+                    yield ("part", bytes(part))
+                    part = bytearray()
                     if stop():
                         return
             if again:

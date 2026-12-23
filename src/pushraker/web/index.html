@@ -5335,7 +5335,7 @@ window.Restore = {
     function btUrl(b, slot) {
         const kind = b.kind === 'auto' ? (BT_AUTO[slot] || 'spoolman') : b.kind;
         const url = kind === 'custom' ? ((btCustom(b.id) || {}).url || '') : buUrlOf(kind);
-        return /^[a-z][a-z0-9.+-]*:\/\/\S+$/i.test(url) ? url : '';
+        return buLink(url);
     }
     function btChips() {
         // (each opens what its button opens, in a new tab)
@@ -5350,7 +5350,7 @@ window.Restore = {
         const f = el('bt-fchip');
         if (f) f.outerHTML = chip(bt.fault, ' bt-fault', 'fault').replace(/^<(a|div) /, '<$1 id="bt-fchip" ');
         // ...and the names in Button/link URLs
-        document.querySelectorAll('#bu-list a.bu-name').forEach(a => { const u = buUrlOf(a.dataset.kind); if (u) a.href = u; else a.removeAttribute('href'); });
+        document.querySelectorAll('#bu-list a.bu-name').forEach(a => { const u = buLink(buUrlOf(a.dataset.kind)); if (u) a.href = u; else a.removeAttribute('href'); });
         // A destination that sends only the first button
         let push1 = false;
         try { push1 = onTypes().has('pushover'); } catch (e) { /* not loaded yet */ }
@@ -5409,13 +5409,21 @@ window.Restore = {
     const buMmuHere = () => !!buMmuDef() && uptoHost(bu.mmu).toLowerCase() === uptoHost(buMmuDef()).toLowerCase();
     // The Live Camera's row: the bridge's drop-down, a Custom URL in
     // place of it, the camera's own port and path, or an address
-    const buCamKind = () => btMeta.bridge ? bu.camMode : btMeta.klipper === false ? 'custom' : 'path';
+    // (a whole address saved is a Custom URL whatever the printer has now:
+    // its camera bridge may be away, or its camera another)
+    const buCamKind = () => bu.camMode === 'custom' ? 'custom' : btMeta.bridge ? 'bridge'
+        : (btMeta.klipper === false || bu.camOther) ? 'custom' : 'path';
+    // A camera at another address than the printer's: its whole address
+    // is its default
+    const buCamUrlDef = () => (!btMeta.bridge && bu.camOther) ? (btMeta.camera_auto || '') : '';
+    // Only http(s) addresses (and the maker's app's) are links here
+    const buLink = url => /^https?:\/\/\S+$/i.test(url || '') || (btMeta.app_urls || []).some(a => a.url === url) ? url : '';
     const RESET_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.64 18.36A9 9 0 1 0 12 3a9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
     const LOCAL_NOTE = '<div class="bu-note">Local address: may not work away from printer\'s network.</div>';
     // Whether each row is at its default (Reset greyed)
     function buAtDefault(kind) {
         if (kind === 'ui') return buAppUi() || bu.ui === buUiDef();
-        if (kind === 'camera') return buCamKind() === 'bridge' || (buCamKind() === 'path' && bu.camPath === buCamDef()) || (buCamKind() === 'custom' && !btMeta.bridge && !bu.camUrl);
+        if (kind === 'camera') return buCamKind() === 'bridge' || (buCamKind() === 'path' && bu.camPath === buCamDef()) || (buCamKind() === 'custom' && !btMeta.bridge && buSame(bu.camUrl, buCamUrlDef()));
         if (kind === 'mmu') return buSame(bu.mmu, buMmuDef());
         return buSame(bu.spoolman, buSpoolDef());
     }
@@ -5435,7 +5443,7 @@ window.Restore = {
         rows.push(row('camera', 'Live Camera',
             ck === 'bridge' ? `<select class="nt-input" id="bu-cam-mode" aria-label="Live Camera">${camPick('bridge')}</select>`
             : ck === 'custom' ? all('bu-cam-url', bu.camUrl, root + '/example', btMeta.bridge ? `<span class="bu-chev">▾<select id="bu-cam-back" aria-label="Live Camera">${camPick('custom')}</select></span>` : '')
-            : pre('bu-cam', bu.camPath, 'The printer has no camera', '', true),
+            : pre('bu-cam', bu.camPath, btMeta.camera_rtsp ? 'No web address' : 'The printer has no camera', '', true),
             ck === 'bridge' && !btMeta.bridge_url ? '<div class="bu-note bu-err">Needs Pushraker\'s address (Pushraker › General)</div>'
             : ck === 'custom' && isLanOnly(bu.camUrl) ? LOCAL_NOTE : ''));
         if (btMeta.mmu_link) {
@@ -5465,11 +5473,13 @@ window.Restore = {
     }
     function buRead() {
         const v = id => el(id) ? el(id).value.trim() : null;
-        if (v('bu-ui') !== null) bu.ui = v('bu-ui');
+        // (the Web UI emptied is the printer's own page; the MMU's
+        // emptied, its default)
+        if (v('bu-ui') !== null) bu.ui = v('bu-ui') || '/';
         if (v('bu-cam') !== null) bu.camPath = v('bu-cam');
         if (v('bu-cam-url') !== null) bu.camUrl = v('bu-cam-url');
-        if (v('bu-mmu') !== null) bu.mmu = uptoHost(buMmuDef()) + v('bu-mmu');
-        if (v('bu-mmu-url') !== null) bu.mmu = v('bu-mmu-url');
+        if (v('bu-mmu') !== null) bu.mmu = v('bu-mmu') ? uptoHost(buMmuDef()) + v('bu-mmu') : buMmuDef();
+        if (v('bu-mmu-url') !== null) bu.mmu = v('bu-mmu-url') || buMmuDef();
         if (v('bu-spoolman') !== null) bu.spoolman = v('bu-spoolman');
         bt.custom.forEach(c => {
             if (v(`bu-${c.id}-name`) !== null) { c.name = v(`bu-${c.id}-name`); c.url = v(`bu-${c.id}-url`); }
@@ -5495,12 +5505,18 @@ window.Restore = {
         const u = bt.urls || {};
         bu.ui = u.ui || afterHost(uiLink()) || buUiDef();
         if (/^:\d+$/.test(bu.ui)) bu.ui += '/';
-        const cam = u.camera || '';
-        const whole = cam.includes('://');
+        let cam = u.camera || '';
+        if (/^:\d+$/.test(cam)) cam += '/';
+        const auto = btMeta.camera_auto || '';
+        const bare = h => (h || '').replace(/^\[|\]$/g, '').toLowerCase();
+        bu.camOther = !!auto && bare(hostOf(auto)) !== bare(el('nt-remote-host').value.trim());
+        // A port and path saved where the row has no place for one (a
+        // camera bridge, a camera at another address): the whole address
+        // it opens, as a Custom URL
+        const whole = cam.includes('://') ? cam : (cam && (btMeta.bridge || bu.camOther)) ? remoteRoot() + cam : '';
         bu.camMode = whole ? 'custom' : 'bridge';
-        bu.camUrl = whole ? cam : '';
+        bu.camUrl = whole || buCamUrlDef();
         bu.camPath = whole ? buCamDef() : (cam || buCamDef());
-        if (/^:\d+$/.test(bu.camPath)) bu.camPath += '/';
         const pid = (btMeta.mmu_link || {}).plugin;
         bu.mmu = (pid && (data.plugin_links || {})[pid]) || buMmuDef();
         bu.spoolman = u.spoolman || buSpoolDef();
@@ -5531,19 +5547,18 @@ window.Restore = {
         if (buAppUi()) { if (bt.urls.ui) urls.ui = bt.urls.ui; } else if (bu.ui) urls.ui = bu.ui;
         const ck = buCamKind();
         // (the camera's own address, or the bridge: nothing kept)
-        if (ck === 'custom' && bu.camUrl) urls.camera = bu.camUrl;
+        if (ck === 'custom' && bu.camUrl && !(buCamUrlDef() && buSame(bu.camUrl, buCamUrlDef()))) urls.camera = bu.camUrl;
         else if (ck === 'path' && bu.camPath && bu.camPath !== buCamDef()) urls.camera = bu.camPath;
         if (bu.spoolman && !buSame(bu.spoolman, buSpoolDef())) urls.spoolman = bu.spoolman;
-        const out = { slots: bt.slots.map(one), fault: btNoPage && bt.fault.kind === 'none' ? { kind: 'error' } : one(bt.fault) };
-        if (Object.keys(urls).length) out.urls = urls;
-        if (custom.length) out.custom = custom;
-        return out;
+        // (always with its addresses and custom buttons, empty too: left
+        // out, the ones saved before are kept)
+        return { slots: bt.slots.map(one), fault: btNoPage && bt.fault.kind === 'none' ? { kind: 'error' } : one(bt.fault), urls, custom };
     }
     // The Live Camera link as saved: a Custom URL, the bridge (a Bambu
     // Lab printer: while a button is the Live Camera), or the printer's own
     function btLiveCamera() {
         buRead();
-        if (buCamKind() === 'custom') return bu.camUrl || '';
+        if (buCamKind() === 'custom') return buCamUrlDef() && buSame(bu.camUrl, buCamUrlDef()) ? '' : (bu.camUrl || '');
         if (btMeta.klipper === false) return btMeta.bridge && btHasCamera() ? 'bridge' : '';
         return btMeta.bridge ? '' : liveLink();
     }
@@ -5582,7 +5597,7 @@ window.Restore = {
         if (r) {
             const k = r.dataset.reset;
             if (k === 'ui') bu.ui = buUiDef();
-            else if (k === 'camera') { if (btMeta.bridge) bu.camMode = 'bridge'; else if (buCamKind() === 'path') bu.camPath = buCamDef(); else bu.camUrl = ''; }
+            else if (k === 'camera') { bu.camMode = 'bridge'; bu.camPath = buCamDef(); bu.camUrl = buCamUrlDef(); }
             else if (k === 'mmu') bu.mmu = buMmuDef();
             else bu.spoolman = buSpoolDef();
         } else {
