@@ -63,7 +63,7 @@ lists what the file holds and what is removed.
 ## Next steps
 
 **Send us the diagnostics file.** Open a
-[printer support issue](https://github.com/noon92/pushraker/issues/new?template=issue.yml&kind=Add+support+for+a+printer)
+[printer support issue](https://github.com/noon92/pushraker/issues/new?template=issue.yml)
 and attach the file. Issues are public: anyone can read them and
 download the file.
 

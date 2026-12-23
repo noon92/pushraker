@@ -37,14 +37,12 @@ body:
       label: Printer
       description: Make and model, and its firmware if it isn't stock (Zmod, Happy Hare…).
       placeholder: Snapmaker U1, extended firmware
-  - type: dropdown
+  - type: input
     id: where
     attributes:
       label: Where Pushraker runs
-      options:
-        - On the printer
-        - Standalone, in Docker
-        - Standalone, not in Docker
+      description: On the printer, or standalone on another computer (in Docker or not).
+      placeholder: Standalone, in Docker
   - type: input
     id: version
     attributes:
