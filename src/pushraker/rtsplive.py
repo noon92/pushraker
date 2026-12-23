@@ -18,10 +18,11 @@ import threading
 import inspect
 import logging
 import re
+import time
 import urllib.parse
 from typing import Any, Callable, List, Optional
 
-from . import extensions
+from . import extensions, lowprio
 
 NO_FFMPEG = ("this camera needs the FFmpeg plugin "
              "(Pushraker › Plugins and harnesses)")
@@ -49,9 +50,32 @@ def shown(url: str) -> str:
     m = re.match(r"([A-Za-z][A-Za-z0-9+.-]*://)(.*)", url, re.S)
     if not m:
         return "the camera"
-    # (after the last @: a password may hold a / of its own)
-    host = re.match(r"[^/?#\s]*", m.group(2).rsplit("@", 1)[-1]).group(0)
+    rest = m.group(2)
+    head = re.match(r"[^/?#\s]*", rest).group(0)
+    if "@" in head:
+        host = head.rsplit("@", 1)[-1]
+    elif "@" in rest[len(head):]:
+        # An @ further on: a login whose password holds a /, or an @ in
+        # the path or query (a password there). They can't be told
+        # apart, and either way part of a password could be taken for
+        # the host: nothing of it is written
+        return "the camera"
+    else:
+        host = head
     return m.group(1) + host + "/…"
+
+
+def scrub(text: Any, url: str = "") -> str:
+    """text with the camera's address (url) and any other camera address
+    in it written as shown() writes them (an older FFmpeg plugin hands
+    lines on with the address cut short or its password dotted out,
+    which no longer match url)."""
+    text = str(text)
+    if url:
+        text = text.replace(url, shown(url))
+    # (one already written so is left: "rtsp://host/…")
+    return re.sub(r"rtsps?://(?:\S*?/…|\S+)", lambda m: m.group(0) if m.group(
+        0).endswith("/…") else shown(m.group(0)), text, flags=re.I)
 
 
 class _Notes(list):
@@ -63,10 +87,7 @@ class _Notes(list):
         self.url = url
 
     def append(self, text: Any) -> None:
-        text = str(text)
-        if self.url:
-            text = text.replace(self.url, shown(self.url))
-        super().append(text)
+        super().append(scrub(text, self.url))
 
 
 class RtspLive:
@@ -83,7 +104,7 @@ class RtspLive:
         self._cond: Optional[asyncio.Condition] = None
         self._vviewers = 0
         # Each run (frames, video) once it's been told to stop
-        self._stopping: dict = {}
+        self._stopping: dict = {}       # {what: [bool]}, per run
         self._vtask: Optional[asyncio.Task] = None
         self._vstart: Optional[tuple] = None
         self._vparts: List[tuple] = []
@@ -170,7 +191,8 @@ class RtspLive:
         """A run that is already being stopped (its last viewer left, or
         the camera was changed) is waited out: whoever comes now gets a
         run of their own, not the end of that one."""
-        if task is not None and not task.done() and self._stopping.get(what):
+        if task is not None and not task.done() and (
+                self._stopping.get(what) or [False])[0]:
             try:
                 await asyncio.wait_for(asyncio.shield(task), 10)
             except Exception:
@@ -184,18 +206,29 @@ class RtspLive:
         # a slow reader holds FFmpeg back, not memory)
         q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=4)
         url = self.address()
-        self._stopping[what] = False
+        # (this run's own: a run before it, still ending in its thread,
+        # never stops this one)
+        stopping = self._stopping[what] = [False]
         gone = [False]          # this coroutine ended (cancelled too)
+        other = [0.]            # since when the camera's address differs
+
+        def moved() -> bool:
+            # Another camera chosen: only once it has stayed so a few
+            # seconds (the cameras are read again at every page load,
+            # and a printer that doesn't answer for a moment has none)
+            if self.address() == url:
+                other[0] = 0.
+                return False
+            other[0] = other[0] or time.monotonic()
+            return time.monotonic() - other[0] > 3
 
         def stop() -> bool:
             # Once it's to stop it stays so (someone back a moment later
-            # gets a new run; FFmpeg's end isn't taken for a failure).
-            # Another camera chosen meanwhile ends it too
-            if not self._stopping[what] and (
-                    idle() or self._closing or gone[0]
-                    or self.address() != url):
-                self._stopping[what] = True
-            return self._stopping[what]
+            # gets a new run; FFmpeg's end isn't taken for a failure)
+            if not stopping[0] and (idle() or self._closing or gone[0]
+                                    or moved()):
+                stopping[0] = True
+            return stopping[0]
 
         def put(item: Any) -> None:
             fut = asyncio.run_coroutine_threadsafe(q.put(item), loop)
@@ -226,7 +259,7 @@ class RtspLive:
             except Exception as e:
                 # (never the camera's address whole: its login, path or
                 # query may hold its password)
-                why = str(e).replace(url, shown(url)) if url else str(e)
+                why = scrub(e, url)
                 logging.info("[pushraker] camera bridge (%s): %s", what,
                              why)
             if what == "video":
@@ -247,6 +280,8 @@ class RtspLive:
 
         def runner() -> None:
             try:
+                # (as every thread of pushraker's: never ahead of a print)
+                lowprio.lower_this_thread()
                 pump()
             finally:
                 try:

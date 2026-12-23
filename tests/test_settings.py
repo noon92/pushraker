@@ -1987,9 +1987,30 @@ def run_review_23dec_tests():
           o["buttons"]["urls"]["spoolman"] == "http://spool.lan:7912/",
           o["buttons"]["urls"])
     r = st.reset(v, fresh(), ["buttons"])[0]
-    check("Reset on Buttons/links: the MMU's typed address goes too",
-          not r.get("plugin_links") and not r["buttons"].get("custom"),
+    r = st.validate(st.whole_buttons(r), v, env)
+    check("Reset on Buttons/links, then saved as a Reset is: the typed "
+          "addresses, the custom buttons and the MMU's typed address "
+          "gone", not r.get("plugin_links")
+          and not r["buttons"].get("custom")
+          and not r["buttons"].get("urls"),
           (r.get("plugin_links"), r["buttons"]))
+    old = st.validate({"buttons": {
+        "slots": [{"kind": "ui", "path": ":7125/"}, {"kind": "none"},
+                  {"kind": "custom", "name": "Old", "url": "http://o/"}],
+        "fault": {"kind": "none"}}}, v, env)
+    check("buttons sent as they were saved before Button/link URLs: "
+          "their own port and path and their own button, not the saved "
+          "ones", old["buttons"].get("urls") == {"ui": ":7125/"}
+          and [c["name"] for c in old["buttons"]["custom"]] == ["Old"],
+          old["buttons"])
+    t = st.validate({"remote_host": "u1.tail.ts.net", "buttons": dict(
+        v["buttons"], urls=dict(v["buttons"]["urls"],
+                                spoolman="http://u1.home:7999/"))}, v, env)
+    check("a new remote access name and, in the same save, an address "
+          "typed at the old one: left as typed (the rest follow)",
+          t["buttons"]["urls"]["spoolman"] == "http://u1.home:7999/"
+          and t["buttons"]["urls"]["camera"]
+          == "http://u1.tail.ts.net:8080/cam", t["buttons"]["urls"])
     # A printer with no remote access IP or hostname: the Live Camera's
     # Custom URL isn't taken for a link from before and made a button
     n = st.validate({"enabled": False, "buttons": {

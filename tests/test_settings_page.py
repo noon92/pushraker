@@ -569,6 +569,19 @@ def test_buttons_review(pg, errors):
           and pg.input_value("#bu-cam-url") == f"http://{host()}:8080/stream"
           and d["buttons"]["urls"].get("camera")
           == f"http://{host()}:8080/stream", d.get("buttons"))
+    # ...but not on a printer with no web address of its own (a Bambu
+    # Lab one, restored from a Klipper printer's backup): the bridge stays
+    load(dict(off, bridge=True, klipper=False,
+              bridge_url="http://192.168.1.20:4665/p/u1/live"),
+         dict(plain, urls={"camera": ":8080/stream"}))
+    row = pg.locator("#bu-cam-mode").count()
+    pg.fill("#bu-ui", ":4409/")
+    d = save()
+    check("a port and path on a printer that has no web address of its "
+          "own: the camera bridge stays, nothing made up from it",
+          row == 1 and "camera" not in d["buttons"]["urls"]
+          and d.get("live_camera") == "bridge",
+          [d.get("buttons"), d.get("live_camera"), row])
     # The camera at another address than the printer's
     other = "http://192.168.77.20:8080/stream"
     load(dict(off, camera_auto=other),
