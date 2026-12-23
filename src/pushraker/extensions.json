@@ -213,8 +213,8 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "ab01a3e73af581eaf3b59fbdab9628c6a5ca3cf3b80b806766c860caf217170c",
-    "harness.json": "f142185e1554ae969b6c3db564c6107a9aa98d4f9fffe575f4fd58f00fbb9992"
+    "__init__.py": "5c12c569f5e33f8677c3e43534330133d6b09e25e11b7e0576fc358a4d0f2095",
+    "harness.json": "08f535d9153b9341c4bac0931f2728da5566430f6fea34c78e6731e8a17e39e7"
    },
    "id": "creality",
    "kind": "harness",
@@ -230,14 +230,14 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 31967,
+   "size": 31498,
    "standalone_requires": [
     {
      "import": "aiortc",
      "pip": "aiortc>=1.6"
     }
    ],
-   "version": "1.0.8"
+   "version": "1.0.9"
   },
   {
    "connector": "moonraker",
