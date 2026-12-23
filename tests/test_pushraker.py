@@ -2910,6 +2910,12 @@ async def test_error_index_default():
     c.printer = pages["Creality Hi"]
     check("Creality's page for the Hi is the Hi's only: another Creality "
           "model has none", c.error_index_url == "", c.error_index_url)
+    c._hostname = "hi"
+    check("...a Hi that can't be told (renamed, reached from another "
+          "machine) keeps it, and a pushraker from before reads it too",
+          c.error_index_url.endswith("/creality-hi")
+          and type(pages["Creality Hi"]).error_index_url.endswith(
+              "/creality-hi"), c.error_index_url)
     c._hostname = ""
     check("the makers' own error pages: Creality's for the Hi, Qidi's, "
           "FLSUN's hardware problems, Flashforge's for each model (none "
@@ -4044,6 +4050,76 @@ async def test_file_mode():
               c.settings["name"] == fresh["name"]
               and c.settings["buttons"]["slots"][0] == {"kind": "none"},
               c.settings["buttons"])
+        # Reset and Restore are whole: addresses and custom buttons they
+        # don't have are deleted (23 Dec: a save that leaves them out
+        # keeps them, and a Reset's buttons have none)
+        full = {"slots": [{"kind": "ui"}, {"kind": "camera"},
+                          {"kind": "custom", "id": "c1"}],
+                "fault": {"kind": "error"},
+                "urls": {"ui": ":4408/",
+                         "spoolman": "http://10.0.0.9:7913/"},
+                "custom": [{"id": "c1", "name": "Bed",
+                            "url": "http://10.0.0.9:9000/"}]}
+        before_bt = json.loads(json.dumps(c.settings["buttons"]))
+        await c._save(dict(c.settings, buttons=full,
+                           plugin_links={"bmcu": "http://10.0.0.9:8291/"}))
+        had = (c.settings["buttons"].get("custom"),
+               c.settings.get("plugin_links"))
+        await ep(WebRequest("POST", {"how": "reset_now",
+                                     "sections": ["buttons"]}))
+        check("reset now, Buttons/links: the typed addresses, the custom "
+              "buttons and the MMU's typed address all gone, saved so",
+              bool(had[0]) and bool(had[1])
+              and not c.settings["buttons"].get("urls")
+              and not c.settings["buttons"].get("custom")
+              and not c.settings.get("plugin_links")
+              and not c.store.load()["buttons"].get("custom")
+              and [b["kind"] for b in c.settings["buttons"]["slots"]]
+              == ["ui", "camera", "auto"], c.settings["buttons"])
+        await c._save(dict(c.settings, buttons=full))
+        older = {"name": "x", "model": "", "parts": ["buttons"],
+                 "settings": {"buttons": {
+                     "slots": [{"kind": "ui", "path": ":7125/"},
+                               {"kind": "none"},
+                               {"kind": "custom", "name": "Old",
+                                "url": "http://old.example/"}],
+                     "fault": {"kind": "none"}}}}
+        await ep(WebRequest("POST", {"how": "apply", "printer": older,
+                                     "parts": ["buttons"]}))
+        got_bt = c.settings["buttons"]
+        check("apply, a backup's buttons from before Button/link URLs: "
+              "the backup's port and path and its own button, none of "
+              "the ones here kept beside them",
+              got_bt.get("urls") == {"ui": ":7125/"}
+              and [x["name"] for x in got_bt.get("custom") or []] == ["Old"],
+              got_bt)
+        await c._save(dict(c.settings, buttons=full))
+        plain = {"name": "x", "model": "", "parts": ["buttons"],
+                 "settings": {"buttons": {
+                     "slots": [{"kind": "ui"}, {"kind": "camera"},
+                               {"kind": "auto"}],
+                     "fault": {"kind": "error"}}}}
+        await ep(WebRequest("POST", {"how": "apply", "printer": plain,
+                                     "parts": ["buttons"]}))
+        check("apply, a backup with no addresses or custom buttons: none "
+              "after it", not c.settings["buttons"].get("urls")
+              and not c.settings["buttons"].get("custom"),
+              c.settings["buttons"])
+        gen = {"name": "x", "model": "", "parts": ["general"],
+               "settings": {"bed_cool_temp": 44, "plugin_links": {
+                   "bmcu": "http://10.0.0.9:8299/"}}}
+        rdg = pn.cfgmod.backup_read({"pushraker_backup": 2,
+                                     "printers": [gen]})
+        await ep(WebRequest("POST", {"how": "apply", "printer": gen,
+                                     "parts": ["general"]}))
+        check("a General-only backup from when an MMU's typed address "
+              "was General's: read as General only, and General restores "
+              "the address", rdg["printers"][0]["parts"] == ["general"]
+              and c.settings.get("plugin_links")
+              == {"bmcu": "http://10.0.0.9:8299/"},
+              (rdg["printers"][0]["parts"], c.settings.get("plugin_links")))
+        await c._save(pn.cfgmod.whole_buttons(dict(
+            c.settings, buttons=before_bt, plugin_links={})))
         # Incoming webhooks, the remote address, the notice: all gone
         await c._ep_hooks(WebRequest("POST", {"add": "Reset me"}))
         await c._save(dict(c.settings, remote_host="u1.tail1234.ts.net"))

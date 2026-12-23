@@ -1847,10 +1847,13 @@ def _swap_host(url: str, old: str, new: str) -> str:
     return u._replace(netloc=host + port).geturl()
 
 
-def _follow_ui_host(old_url: str, s: Dict[str, Any]) -> None:
+def _follow_ui_host(old_url: str, s: Dict[str, Any],
+                    current: Optional[Dict[str, Any]] = None) -> None:
     """The UI link's address changed (a new IP, a Tailscale name): the
     other links on this printer's buttons that used the old one (a typed
-    Live Camera link, Custom URL buttons) change with it."""
+    Live Camera link, Custom URL buttons) change with it. current: the
+    settings from before; an address typed in this same save (another
+    than it was) is left as typed."""
     new_url = s.get("printer_url") or ""
     if not old_url or not new_url or is_app_url(old_url) or \
             is_app_url(new_url):
@@ -1861,27 +1864,40 @@ def _follow_ui_host(old_url: str, s: Dict[str, Any]) -> None:
         return
     if not old or not new or old.lower() == new.lower():
         return
+    was = current or {}
+    wbt = was.get("buttons") or {}
+    wurls = wbt.get("urls") or {}
+    wcustom = {c.get("id"): c.get("url") for c in wbt.get("custom") or []
+               if isinstance(c, dict)}
+    wlinks = was.get("plugin_links") or {}
+
+    def kept(now: Any, before: Any) -> bool:
+        # (no settings from before to go by: every one follows)
+        return current is None or str(now or "") == str(before or "")
     lc = s.get("live_camera") or ""
-    if lc and lc != "bridge":
+    if lc and lc != "bridge" and kept(lc, was.get("live_camera")):
         s["live_camera"] = _swap_host(lc, old, new)
     bt = s.get("buttons") or {}
     for b in list(bt.get("slots") or []) + [bt.get("fault") or {}]:
         if isinstance(b, dict) and b.get("kind") == "custom" and b.get("url"):
             b["url"] = _swap_host(str(b["url"]), old, new)
     for c in bt.get("custom") or []:
-        if isinstance(c, dict) and c.get("url"):
+        if isinstance(c, dict) and c.get("url") and kept(
+                c["url"], wcustom.get(c.get("id"))):
             c["url"] = _swap_host(str(c["url"]), old, new)
     # ...and what was typed whole in Button/link URLs (the Live Camera's
     # Custom URL, Spoolman's address, an MMU's panel's)
     urls = bt.get("urls") or {}
     for kind in ("camera", "spoolman"):
-        if "://" in str(urls.get(kind) or ""):
+        if "://" in str(urls.get(kind) or "") and kept(
+                urls[kind], wurls.get(kind)):
             urls[kind] = _swap_host(str(urls[kind]), old, new)
     if "://" in str(urls.get("camera") or "") and lc and lc != "bridge":
         s["live_camera"] = urls["camera"]
     links = s.get("plugin_links") or {}
     for pid in list(links):
-        links[pid] = _swap_host(str(links[pid]), old, new)
+        if kept(links[pid], wlinks.get(pid)):
+            links[pid] = _swap_host(str(links[pid]), old, new)
 
 
 def validate(data: Dict[str, Any], current: Dict[str, Any],
@@ -2001,11 +2017,16 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         if isinstance(raw, dict):
             # What a request doesn't mention stays as it is (the places
             # sent without the addresses or the custom buttons didn't
-            # mean to delete those)
+            # mean to delete those). Buttons as they were saved before
+            # Button/link URLs (a port and path, or a name and address,
+            # on the button itself) say theirs themselves: as sent
             was = current.get("buttons") or {}
             raw = dict(raw)
+            old_shape = any(
+                isinstance(b, dict) and (b.get("path") or b.get("url"))
+                for b in list(raw.get("slots") or []) + [raw.get("fault")])
             for key in ("urls", "custom"):
-                if key not in raw and was.get(key):
+                if key not in raw and was.get(key) and not old_shape:
                     raw[key] = json.loads(json.dumps(was[key]))
         s["buttons"] = clean_buttons(raw)
     if "plugin_links" in data:
@@ -2114,7 +2135,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                 raise ValueError("host or port")
         except ValueError:
             raise ConfigError("UI link must look like http://100.64.0.1")
-    _follow_ui_host(current.get("printer_url") or "", s)
+    _follow_ui_host(current.get("printer_url") or "", s, current)
     if "destinations" in data:
         s["destinations"] = validate_destinations(
             data["destinations"], current.get("destinations") or [], s)
@@ -2357,7 +2378,10 @@ def address_without_login(address: str) -> str:
     # ...and "me:2024" of "me:2024/x@host" reads as host:port too: with a
     # port, only a name with a dot in it (or an IP in brackets) is taken
     # for a host. A login already taken off and another @ after it
-    # ("me:p@ss/word@host"): what's left isn't the address
+    # ("me:p@ss/word@host"): what's left isn't the address. In doubt the
+    # address is emptied (a dotless name with a port and an @ in its
+    # path is); a login whose user name has a dot, with a password of
+    # digits and a /, still reads as a host: accepted, it can't be told
     plain = m is not None and out == address and (
         not m.group(2) or "." in m.group(1) or m.group(1).startswith("["))
     return "" if "@" in out and not plain else out
@@ -3671,6 +3695,17 @@ BACKUP_FORMAT = 2
 BACKUP_PARTS = ("general", "buttons", "stock", "custom")
 
 
+def whole_buttons(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Settings that are whole (a Reset's, a backup's), for validate():
+    their buttons say their addresses and custom buttons, none too (left
+    out, validate keeps the ones saved: a request that didn't mention
+    them)."""
+    bt = data.get("buttons")
+    if isinstance(bt, dict):
+        data = dict(data, buttons=dict({"urls": {}, "custom": []}, **bt))
+    return data
+
+
 def part_keys(s: Dict[str, Any], part: str) -> List[str]:
     """The settings one part is: stock and custom as Reset has them;
     general, everything else a printer has (not the destinations, which
@@ -3936,7 +3971,8 @@ def _backup_read(data: Any) -> Dict[str, Any]:
             raise ConfigError("The backup is damaged")
         parts = list(p.get("parts") or [])
         if "general" in parts and any(
-                k in p["settings"] for k in RESET_SECTIONS["buttons"][0]):
+                k in p["settings"] for k in RESET_SECTIONS["buttons"][0]
+                if k != "plugin_links"):
             # From before Buttons/links was a part of its own
             parts.append("buttons")
         printers.append({

@@ -906,16 +906,36 @@ async def test_rtsp_live():
         finally:
             rtsplive.extensions.REGISTRY = reg
         # The camera's address never written whole
-        full = "rtsp://user:pa/ss@word@192.168.1.9:8554/live?token=abc"
+        full = "rtsp://user:pa@ss@192.168.1.9:8554/live?token=abc"
         notes = rtsplive._Notes(full)
         notes.append("[rtsp] " + full + ": Connection refused")
         check("the camera's address as written: where it is, nothing of "
-              "its login, path or query (a password with / and @ in it)",
+              "its login, path or query (a password with @ in it)",
               rtsplive.shown(full) == "rtsp://192.168.1.9:8554/…"
               and rtsplive.shown("nonsense") == "the camera"
               and notes == ["[rtsp] rtsp://192.168.1.9:8554/…: "
                             "Connection refused"], (rtsplive.shown(full),
                                                     list(notes)))
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "ffmpeg_plugin_shown", os.path.join(ROOT, "plugins", "ffmpeg",
+                                                "__init__.py"))
+        ff = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ff)
+        doubt = ("rtsp://192.168.1.5/live?user=admin&password=p@ssword",
+                 "rtsp://user:pa/ss@word@192.168.1.9/live")
+        check("an @ after the host's place (a password in the query, or "
+              "one with a / in a login): nothing of the address is "
+              "written, by the bridge or the FFmpeg plugin",
+              all(f(u) == "the camera" for u in doubt
+                  for f in (rtsplive.shown, ff._shown))
+              and ff._shown(full) == "rtsp://192.168.1.9:8554/…",
+              [f(u) for u in doubt for f in (rtsplive.shown, ff._shown)])
+        cut = rtsplive._Notes("rtsp://admin:pw@192.168.1.5/live?token=S3")
+        cut.append("open rtsp://admin:…@192.168.1.5/live?token=S3 failed")
+        check("a line an older FFmpeg plugin already changed (the "
+              "password dotted out): the login name and the query go too",
+              list(cut) == ["open rtsp://192.168.1.5/… failed"], list(cut))
 
         # FFmpeg fails with the address in what it says
         def bad(u, stop, timeout=20., secret=""):

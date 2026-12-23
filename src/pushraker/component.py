@@ -2974,17 +2974,15 @@ class PushNotifications:
             data, self.settings, self.env)))
         # ...and its address by the camera being saved, not the one
         # before (put back if the save is refused)
-        was = (self.env.bridge_url, self.env.mmu_ui)
-        self.env.bridge_url = self._bridge_url(self._own_camera(dict(s)),
-                                               self.env)
-        self.env.mmu_ui = self._mmu_ui(s)
         try:
             return await self._save_checked(s)
         except BaseException:
             # (unless it got as far as applying them, then failed at
             # something after)
             if getattr(self, "_applied", None) is not s:
-                self.env.bridge_url, self.env.mmu_ui = was
+                self.env.bridge_url = self._bridge_url(self.settings,
+                                                       self.env)
+                self.env.mmu_ui = self._mmu_ui(self.settings)
             raise
 
     async def _save_checked(self, s: Dict[str, Any]) -> List[str]:
@@ -2993,6 +2991,11 @@ class PushNotifications:
         if s["enabled"]:
             notes += await self.eventloop.run_in_thread(
                 cfgmod.dest_lookups, s)
+        # (here, not before the lookups above: a page loaded meanwhile
+        # reads the cameras again, by the settings from before)
+        self.env.bridge_url = self._bridge_url(self._own_camera(dict(s)),
+                                               self.env)
+        self.env.mmu_ui = self._mmu_ui(s)
         try:
             opts = cfgmod.render_options(s, self.env)
         except ValueError as e:
@@ -3130,7 +3133,7 @@ class PushNotifications:
                     # edited one named, to go back to its default
                     out2["templates"] = {
                         k: None for k in (s.get("templates") or {})}
-                notes = await self._save(out2)
+                notes = await self._save(cfgmod.whole_buttons(out2))
                 if "hooks" in keys and (self.settings or {}).get("hooks"):
                     # The incoming webhooks go with General (saving keeps
                     # them otherwise: their keys never pass through a form)
@@ -4138,7 +4141,8 @@ class PushNotifications:
                     if isinstance(x, dict)]))
             for n, d in enumerate(tries):
                 try:
-                    s = cfgmod.validate(d, self.settings, self.env)
+                    s = cfgmod.validate(cfgmod.whole_buttons(d),
+                                        self.settings, self.env)
                     break
                 except cfgmod.ConfigError:
                     if n == len(tries) - 1:
@@ -4259,7 +4263,12 @@ class PushNotifications:
                             k: v for k, v in
                             (self.settings.get(key) or {}).items()
                             if k not in set(ids.values())}, **src[key])
-            for k in {k for x in parts for k in cfgmod.part_keys(src, x)}:
+            keys = {k for x in parts for k in cfgmod.part_keys(src, x)}
+            if "general" in parts and "buttons" not in (
+                    printer.get("parts") or []):
+                # (a file from when an MMU's typed address was General's)
+                keys.add("plugin_links")
+            for k in keys:
                 if k in src:
                     data[k] = src[k]
                 if k == "templates":
@@ -4305,7 +4314,7 @@ class PushNotifications:
         all_off = False
         while True:
             try:
-                notes += await self._save(cur)
+                notes += await self._save(cfgmod.whole_buttons(cur))
                 break
             except cfgmod.ConfigError as e:
                 did = str(getattr(e, "dest", "") or "")
@@ -5447,11 +5456,16 @@ class PushNotifications:
         # error_index(model), the model as pushraker shows it
         by_model = getattr(profile, "error_index", None)
         if callable(by_model):
-            try:
-                return str(by_model(profile.model(
-                    getattr(self, "_hostname", "") or "")) or "")
-            except Exception:
-                return ""
+            # (worked out once for a printer and its name: the model may
+            # be read from a file)
+            key = (id(profile), getattr(self, "_hostname", "") or "")
+            if getattr(self, "_error_index_for", (None, ""))[0] != key:
+                try:
+                    url = str(by_model(profile.model(key[1])) or "")
+                except Exception:
+                    url = ""
+                self._error_index_for = (key, url)
+            return self._error_index_for[1]
         return getattr(profile, "error_index_url", "")
 
     @error_index_url.setter
@@ -10584,6 +10598,10 @@ class PushNotifications:
             async def look() -> None:
                 try:
                     self._mmu_ui_found = await self._find_mmu_ui()
+                    if self._mmu_ui_found:
+                        # (the notifications were made ready before it
+                        # was found: again, with the MMU button)
+                        await self._reload("MMU panel found")
                 except Exception as e:
                     logging.info("[pushraker] MMU panel not looked for: %s",
                                  e)

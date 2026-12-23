@@ -5509,14 +5509,21 @@ window.Restore = {
         if (/^:\d+$/.test(cam)) cam += '/';
         const auto = btMeta.camera_auto || '';
         const bare = h => (h || '').replace(/^\[|\]$/g, '').toLowerCase();
-        bu.camOther = !!auto && bare(hostOf(auto)) !== bare(el('nt-remote-host').value.trim());
+        // (both as the browser reads a host: a name's case, a dot at its
+        // end, an IP written another way)
+        const here = el('nt-remote-host').value.trim();
+        const asHost = h => bare(hostOf('http://' + (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h))) || bare(h);
+        bu.camOther = !!auto && !!here && bare(hostOf(auto)) !== asHost(here);
         // A port and path saved where the row has no place for one (a
         // camera bridge, a camera at another address): the whole address
         // it opens, as a Custom URL
-        const whole = cam.includes('://') ? cam : (cam && (btMeta.bridge || bu.camOther)) ? remoteRoot() + cam : '';
+        // (a printer with no web address of its own, a Bambu Lab one, or
+        // no remote access IP or hostname: a port and path is nothing
+        // there, the camera bridge stays)
+        const whole = cam.includes('://') ? cam : (cam && here && btMeta.klipper !== false && (btMeta.bridge || bu.camOther)) ? remoteRoot() + cam : '';
         bu.camMode = whole ? 'custom' : 'bridge';
         bu.camUrl = whole || buCamUrlDef();
-        bu.camPath = whole ? buCamDef() : (cam || buCamDef());
+        bu.camPath = whole || btMeta.klipper === false ? buCamDef() : (cam || buCamDef());
         const pid = (btMeta.mmu_link || {}).plugin;
         bu.mmu = (pid && (data.plugin_links || {})[pid]) || buMmuDef();
         bu.spoolman = u.spoolman || buSpoolDef();

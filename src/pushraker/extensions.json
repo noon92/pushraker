@@ -7,9 +7,9 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "bdb13f1c2e5c15ee1467ad428c64ba6396d514b40156aedfab65bf777ba36a16",
-    "client.py": "1f7e4922b99bc0b16cbec6da83101f2e436269a90512107d68af74b951870519",
+    "client.py": "26835cdbb533119b05f1a9894f77093a7baa42919b3834cfef751fb4f7e51743",
     "diagnostics.py": "d1e93d5cfe081bf7a2a54538c2f6bee25d03826396bd9364cd9668893bb7aec0",
-    "harness.json": "8d27f6f6a15ab7c421c1edc3fe5fedf0282812795174da14cd2d3e8b791393bd",
+    "harness.json": "dcfff53ae0a683f6122f2ffb95c9a5ed9e2f54d0f62fc71e3e85bed3080bbe21",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "moonraker.py": "26ae906cf279ab575616d6f4cc256c649c4ee79a65f6fe3a727ace72b87d5ad8",
     "printer.py": "44f96fbb604c97c08571baa833f6ab96f0677a8a2e0f7cde1ba23d65eab73e47",
@@ -19,14 +19,14 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 211771,
+   "size": 212167,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.7.1"
+   "version": "1.7.2"
   },
   {
    "connector": "bambu",
@@ -213,8 +213,8 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "6270d741c2415d1ffdb353b83b9b11ca4662a35acb88cee2ca94c436d14a4e1f",
-    "harness.json": "80e0ce80f768f41e607716a1d9e3cdf46b6efc12d89c7c71b2d95b52dccdae01"
+    "__init__.py": "d35166da304925a4685057a4253ca84fac30a5bab8c603e713868551c2dfb00f",
+    "harness.json": "c8f1d741b8e29e8e3676f5fa81d1a8704fc8d39ca4f58abf40819c9365b1df43"
    },
    "id": "creality",
    "kind": "harness",
@@ -230,14 +230,14 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 31356,
+   "size": 31803,
    "standalone_requires": [
     {
      "import": "aiortc",
      "pip": "aiortc>=1.6"
     }
    ],
-   "version": "1.0.6"
+   "version": "1.0.7"
   },
   {
    "connector": "moonraker",
@@ -576,8 +576,8 @@
    "description": "Pictures and live video from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
-    "__init__.py": "3562106bf8f2ff5d085fa9d157707ab75cc46333709762d736e2cbe48a9ec4ca",
-    "plugin.json": "8f441127f37318dfbd9f88bf11657e71f68deb1aa5ac15c709637b084124b5d1"
+    "__init__.py": "fca0bbf585b9e8f781648db756bd829fb610c50cd72f37a907b4f4a73f69838e",
+    "plugin.json": "959cbbda7f0b80cf4665eb55a0b1cb01fa8a96fe25a0062ddb17fdc0d544dd6d"
    },
    "global": true,
    "id": "ffmpeg",
@@ -590,10 +590,10 @@
    "name": "FFmpeg",
    "release": "ffmpeg-7.1.1-3",
    "rows": [],
-   "size": 19247,
+   "size": 19524,
    "type": "software",
    "url": "https://ffmpeg.org",
-   "version": "1.2.2"
+   "version": "1.2.3"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",

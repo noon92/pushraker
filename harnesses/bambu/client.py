@@ -170,7 +170,7 @@ class BambuClient:
         self._vstart: Optional[tuple] = None
         self._vparts: List[tuple] = []
         # Each run (live, video) once it's been told to stop
-        self._stopping: Dict[str, bool] = {}
+        self._stopping: Dict[str, List[bool]] = {}    # per run
         self._vn = 0
         self._vcond = asyncio.Condition()
         self.video_error = ""
@@ -437,6 +437,13 @@ class BambuClient:
 
         def runner() -> None:
             try:
+                try:
+                    # (as every thread of pushraker's: never ahead of a
+                    # print)
+                    from pushraker import lowprio
+                    lowprio.lower_this_thread()
+                except Exception:
+                    pass
                 pump()
             finally:
                 try:
@@ -451,7 +458,7 @@ class BambuClient:
         """A run already told to stop (its last viewer left) is waited
         out: whoever comes now gets a run of their own, not its end."""
         if task is not None and not task.done() \
-                and self._stopping.get(what):
+                and (self._stopping.get(what) or [False])[0]:
             try:
                 await asyncio.wait_for(asyncio.shield(task), 10)
             except Exception:
@@ -462,15 +469,17 @@ class BambuClient:
         # (a few stretches at most: the thread waits for them to be
         # taken, so a slow reader holds FFmpeg back, not memory)
         q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=4)
-        self._stopping["video"] = False
+        # (this run's own: one before it, still ending in its thread,
+        # never stops this one)
+        stopping = self._stopping["video"] = [False]
         gone = [False]
 
         def stop() -> bool:
             # (once it's to stop it stays so: FFmpeg's end then isn't
             # taken for a failure)
             if self._vviewers <= 0 or self._closing or gone[0]:
-                self._stopping["video"] = True
-            return self._stopping["video"]
+                stopping[0] = True
+            return stopping[0]
 
         def put(item: Any) -> None:
             fut = asyncio.run_coroutine_threadsafe(q.put(item), loop)
@@ -520,12 +529,12 @@ class BambuClient:
     async def _live_run(self) -> None:
         loop = asyncio.get_event_loop()
         q: "asyncio.Queue[Any]" = asyncio.Queue(maxsize=2)
-        self._stopping["live"] = False
+        stopping = self._stopping["live"] = [False]
 
         def stop() -> bool:
             if self._viewers <= 0 or self._closing:
-                self._stopping["live"] = True
-            return self._stopping["live"]
+                stopping[0] = True
+            return stopping[0]
 
         def source() -> Any:
             """The camera the printer has, as snapshot() finds it: RTSP

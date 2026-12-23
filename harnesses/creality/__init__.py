@@ -187,6 +187,8 @@ class Creality(Printer):
     # The Hi's only: another model's faults aren't on it
     error_pages = {
         "Creality Hi": "https://wiki.creality.com/en/cr-series/creality-hi"}
+    # (a pushraker from before error_index() reads this one)
+    error_index_url = error_pages["Creality Hi"]
     timelapse = TIMELAPSE
     print_refer = PRINT_REFER
     proc = "/proc"
@@ -624,8 +626,14 @@ class Creality(Printer):
         return None
 
     def error_index(self, model: str) -> str:
-        """The maker's error page for a model ("" none known)."""
-        return self.error_pages.get(model, "")
+        """The maker's error page for a model: none for one known to be
+        another than the Hi. A model that can't be told (a printer
+        renamed, reached from another machine) is taken for the Hi, the
+        one model this harness has been run on."""
+        if model in self.error_pages:
+            return self.error_pages[model]
+        return "" if model and model != self.model_name \
+            else self.error_pages["Creality Hi"]
 
     def model(self, hostname: str = "") -> str:
         m = RX_HOSTNAME.fullmatch(hostname.strip())
