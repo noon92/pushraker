@@ -3554,6 +3554,11 @@ class PushNotifications:
             return {"file": self._diag_info()}
         if action == "send":
             return await self._diag_send()
+        if action == "send_cancel":
+            up = (self._diag_file or {}).get("up")
+            if up is not None:
+                up.stop()
+            return {"cancelled": up is not None}
         if action == "delete":
             self._diag_drop()
             return {"file": None}
@@ -3607,20 +3612,31 @@ class PushNotifications:
             raise self.server.error("Not while printing: send the "
                                     "diagnostics when the print is done",
                                     409)
-        if getattr(self, "_diag_sending", False):
-            raise self.server.error("The diagnostics are already being "
-                                    "sent", 409)
-        self._diag_sending = True
-        try:
-            got = await lowprio.run(diagsend.send, f["path"])
-        except diagsend.Refused as e:
-            raise self.server.error(f"Not sent: {e}", 502)
-        finally:
-            self._diag_sending = False
-        f["code"] = got["code"]
-        logging.info("[pushraker] diagnostics sent to the Pushraker team "
-                     "(%s, %d part(s))", got["code"], got["parts"])
-        return {"code": got["code"]}
+        if not diagsend.available():
+            raise self.server.error("Not sent: this Pushraker has no "
+                                    "relay to send to", 502)
+        up = f.setdefault("up", diagsend.Upload())
+        if not up.running:
+            # In the background: the page follows its percent (the file
+            # action) and can stop it (send_cancel)
+            up.begin()
+            asyncio.ensure_future(self._diag_upload(f, up))
+        return {"started": True}
+
+    async def _diag_upload(self, f: Dict[str, Any], up: Any) -> None:
+        def printing() -> str:
+            # (a print started meanwhile: the printer's, not the send's)
+            return ("Stopped: a print started. Send the diagnostics when "
+                    "the print is done"
+                    if self._on_printer and self._ps_state() in (
+                        "printing", "paused") else "")
+        got = await lowprio.run(up.run, f["path"], printing)
+        if got:
+            f["code"] = got["code"]
+            logging.info("[pushraker] diagnostics sent to the Pushraker "
+                         "team (%s, %d part(s))", got["code"], got["parts"])
+        elif up.error:
+            logging.info("[pushraker] diagnostics: %s", up.error)
 
     def _diag_ready_check(self) -> None:
         """Before a download: not while printing, not two at once, not
@@ -3865,6 +3881,8 @@ class PushNotifications:
                      # this Pushraker has anywhere to send it)
                      "code": f.get("code") or "",
                      "can_send": diagsend.available(),
+                     # (a send under way or failed: its percent, why)
+                     "upload": f["up"].info() if f.get("up") else None,
                      "url": self._diag_url(f["name"]),
                      "path": "/server/files/logs/" + f["name"],
                      "until": f["made"] + self.DIAG_KEEP}, **err)
@@ -3877,6 +3895,8 @@ class PushNotifications:
             self._diag_timer = None
         f, self._diag_file = self._diag_file, None
         if f:
+            if f.get("up"):
+                f["up"].stop()
             try:
                 os.remove(f["path"])
             except OSError:

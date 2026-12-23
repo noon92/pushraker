@@ -102,8 +102,9 @@ async function upload(request, env, url) {
     // A new package: one address may start only so many a day
     if (await count(env.BUCKET, `limits/${day}/${who}/`, DAILY + 1) >= DAILY)
       return json({ error: "too many sent from here today: try again tomorrow" }, 429);
-    // (an identifier is one file's: a second file can't be put under it)
-    if (await env.BUCKET.head(`tokens/${code}`))
+    // (an identifier is one file's: a second file can't be put under it.
+    // One begun and stopped before anything was stored can begin again)
+    if (await count(env.BUCKET, `packages/${code}/`, 1))
       return json({ error: "its identifier is already used: download diagnostics again, then send" }, 409);
     token = random(24);
     await env.BUCKET.put(`tokens/${code}`, await sha(token));

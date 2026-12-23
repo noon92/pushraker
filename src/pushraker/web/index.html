@@ -725,6 +725,10 @@
         .nt-icon { width: 20px; }
     }
     #ab-bar { width: 140px; height: 8px; accent-color: var(--accent); }
+    #ds-bar { width: 180px; height: 8px; accent-color: var(--accent); vertical-align: middle; }
+    .ds-ok { color: #3fb950; font-weight: 600; }
+    .ds-issues { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .ds-issues a { text-decoration: none; }
     /* Buttons/links: a sample notification, each button's settings under it */
     .bt-notif { background: #1b1b1b; border: 1px solid #3a3a3a; border-radius: 12px; padding: 14px; margin-top: 10px; }
     .bt-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
@@ -1419,7 +1423,6 @@
         <label class="ab-p ab-check"><input type="checkbox" id="ab-history"> Include notification history and images</label>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress><a href="#" id="ab-cancel" style="display:none;color:#e05050;font-size:14px">Cancel</a></div>
         <div class="bk-row ab-file" id="ab-file" hidden><a id="ab-file-link" href="#" download>Download</a><span class="nt-dim" id="ab-file-meta"></span><button type="button" class="btn btn-secondary" id="ab-share" hidden>Share…</button><button type="button" class="btn btn-secondary" id="ab-send" hidden>Send to Pushraker team</button><button type="button" class="btn btn-secondary" id="ab-file-del">Delete</button></div>
-        <div class="bk-row ab-file" id="ab-sent" hidden><span>Sent. Identifier: <b id="ab-code"></b></span><button type="button" class="btn btn-secondary" id="ab-code-copy">Copy</button><a href="https://github.com/noon92/pushraker/issues/new/choose" target="_blank" rel="noopener">Open a GitHub issue</a><span class="nt-dim">and enter it there.</span></div>
         <div class="ab-fail" id="ab-fail" style="display:none"></div>
         <p class="ab-p" style="margin-top:10px"><a href="https://github.com/noon92/pushraker/blob/main/docs/adding-support.md" target="_blank" rel="noopener">Adding support for your printer</a></p>
     </div>
@@ -1661,6 +1664,27 @@
         <div class="pr-buttons">
             <button type="button" class="btn btn-discard" id="pr-danger-yes" disabled></button>
             <button type="button" class="btn btn-keep" id="pr-danger-no">Keep</button>
+        </div>
+    </div>
+</div>
+
+<!-- Send to Pushraker team: asked, then the upload's percent, then the
+     file's identifier and the way to GitHub, all in this one box -->
+<div class="pr-modal pr-discard" id="ds-modal" role="alertdialog" aria-labelledby="ds-title">
+    <div class="pr-modal-box">
+        <h3 id="ds-title">Send diagnostics to the Pushraker team?</h3>
+        <div id="ds-ask"><p>Diagnostics and logs are anonymized, but may still contain identifying information. These files will never be made public.</p></div>
+        <div id="ds-going" hidden><p><progress id="ds-bar" max="100" value="0"></progress> <span id="ds-pct">Uploading 0%</span></p></div>
+        <div id="ds-done" hidden>
+            <p class="ds-ok">✓ Upload complete</p>
+            <p>Identifier: <b id="ds-code"></b> <button type="button" class="btn btn-secondary" id="ds-copy">Copy</button></p>
+            <p>Open a GitHub issue:</p>
+            <div class="ds-issues"><a class="btn btn-keep" data-form="printer-support.yml" target="_blank" rel="noopener">Add support for a printer</a><a class="btn btn-keep" data-form="bug-report.yml" target="_blank" rel="noopener">Bug report</a><a class="btn btn-keep" data-form="feature-request.yml" target="_blank" rel="noopener">Feature request</a></div>
+        </div>
+        <p class="ab-fail" id="ds-fail" hidden></p>
+        <div class="pr-buttons">
+            <button type="button" class="btn btn-keep" id="ds-send" disabled>Send</button>
+            <button type="button" class="btn btn-secondary" id="ds-cancel">Cancel</button>
         </div>
     </div>
 </div>
@@ -2121,8 +2145,7 @@ window.Restore = {
     // seconds; Keep has the focus (docs/design.md)
     // green: not destructive but not easily undone (an update): a green
     // button, still after 5 seconds, and Cancel
-    // wait: seconds before the confirming button works, whatever its colour
-    function confirmDanger(title, text, yesLabel, extra, green, leftLink, noLabel, wait) {
+    function confirmDanger(title, text, yesLabel, extra, green, leftLink, noLabel) {
         return new Promise(resolve => {
             const box = el('pr-danger'), yes = el('pr-danger-yes'), no = el('pr-danger-no');
             // A small link at the buttons' far left (Install another
@@ -2139,7 +2162,7 @@ window.Restore = {
             el('pr-danger-text').style.display = text ? '' : 'none';
             el('pr-danger-extra').textContent = '';
             if (extra) el('pr-danger-extra').append(extra);
-            let left = wait != null ? wait : green ? 0 : countdown(), timer = null;
+            let left = green ? 0 : countdown(), timer = null;
             const tick = () => {
                 yes.disabled = left > 0;
                 yes.textContent = left > 0 ? `${yesLabel} (${left})` : yesLabel;
@@ -8068,32 +8091,93 @@ window.Restore = {
         el('ab-file-meta').textContent = ` ${(f.size / 1048576).toFixed(1)} MB · expires ${day}${two(until.getHours())}:${two(until.getMinutes())} `;
         el('ab-share').hidden = !navigator.share;
         // Send to Pushraker team: offered where there's somewhere to send
-        // it; sent, its code in its place
-        el('ab-send').hidden = !f.can_send || !!f.code;
-        el('ab-sent').hidden = !f.code;
-        el('ab-code').textContent = f.code || '';
+        // it (sent already: the box opens at its identifier)
+        el('ab-send').hidden = !f.can_send;
+    }
+    // Send to Pushraker team, all in one box: asked (a green Send that
+    // waits 3 seconds, a dark Cancel), the upload's percent, then Upload
+    // complete with the identifier and the GitHub issue forms (each
+    // opened with the identifier filled in). It closes by Cancel, by
+    // Close, or by opening an issue
+    const ISSUES = 'https://github.com/noon92/pushraker/issues/new';
+    let dsTimer = null, dsPoll = null;
+    function dsStage(stage, f) {
+        const up = (f && f.upload) || {};
+        el('ds-title').textContent = stage === 'ask' ? 'Send diagnostics to the Pushraker team?' : 'Diagnostics for the Pushraker team';
+        el('ds-ask').hidden = stage !== 'ask';
+        el('ds-going').hidden = stage !== 'going';
+        el('ds-done').hidden = stage !== 'done';
+        el('ds-fail').hidden = stage !== 'failed';
+        el('ds-send').hidden = stage === 'going' || stage === 'done';
+        el('ds-cancel').textContent = stage === 'done' || stage === 'failed' ? 'Close' : 'Cancel';
+        el('ds-modal').dataset.stage = stage;
+        if (stage === 'going') { el('ds-bar').value = up.percent || 0; el('ds-pct').textContent = `Uploading ${up.percent || 0}%`; }
+        if (stage === 'failed') { el('ds-fail').textContent = '⚠️ ' + up.error; el('ds-send').textContent = 'Try again'; el('ds-send').disabled = false; }
+        if (stage === 'done') {
+            el('ds-code').textContent = f.code;
+            for (const a of document.querySelectorAll('.ds-issues a')) a.href = `${ISSUES}?template=${a.dataset.form}&identifier=${encodeURIComponent(f.code)}`;
+        }
+    }
+    function dsClose() {
+        clearTimeout(dsTimer); clearInterval(dsPoll); dsPoll = null;
+        el('ds-modal').classList.remove('open');
+        diagRefresh();
+    }
+    function dsFollow() {
+        clearInterval(dsPoll);
+        dsPoll = setInterval(async () => {
+            const f = await diagInfo();
+            if (!f || !f.name) return dsClose();
+            if (f.code) { clearInterval(dsPoll); return dsStage('done', f); }
+            const up = f.upload || {};
+            if (up.running) return dsStage('going', f);
+            clearInterval(dsPoll);
+            // (stopped by Cancel: nothing to say)
+            if (up.error) dsStage('failed', f); else dsClose();
+        }, 700);
     }
     el('ab-send').onclick = async () => {
-        const b = el('ab-send');
-        if (b.disabled) return;
-        // (a green Send that waits 3 seconds, a dark Cancel)
-        if (!await confirmDanger('Send diagnostics to the Pushraker team?', 'Diagnostics and logs are anonymized, but may still contain identifying information. These files will never be made public.', 'Send', null, true, null, 'Cancel', 3)) return;
-        b.disabled = true;
-        el('ab-status').textContent = 'Sending…';
+        const f = await diagInfo();
+        if (!f || !f.name) return diagRefresh();
+        el('ds-modal').classList.add('open');
+        if (f.code) return dsStage('done', f);
+        if (f.upload && f.upload.running) { dsStage('going', f); return dsFollow(); }
+        dsStage('ask', f);
+        let left = 3;
+        const tick = () => {
+            el('ds-send').disabled = left > 0;
+            el('ds-send').textContent = left > 0 ? `Send (${left})` : 'Send';
+            if (left-- > 0) dsTimer = setTimeout(tick, 1000);
+        };
+        tick();
+        el('ds-cancel').focus();
+    };
+    el('ds-send').onclick = async () => {
+        if (el('ds-send').disabled) return;
+        el('ds-send').disabled = true;
+        dsStage('going', null);
         try {
             if (SA) {
                 const r = await fetch('/api/diagnostics/send', { method: 'POST', credentials: 'same-origin' });
                 if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) { m = ''; } throw new Error(m || `HTTP ${r.status}`); }
             } else await api('/server/pushraker/diagnostics', 'POST', { action: 'send' });
-            el('ab-status').textContent = '✓ Sent';
-        } catch (e) { el('ab-status').textContent = '⚠️ ' + e.message; }
-        b.disabled = false;
-        diagRefresh();
+            dsFollow();
+        } catch (e) { dsStage('failed', { upload: { error: e.message } }); }
     };
-    el('ab-code-copy').onclick = async () => {
-        try { await navigator.clipboard.writeText(el('ab-code').textContent); el('ab-code-copy').textContent = 'Copied'; }
-        catch (e) { el('ab-code-copy').textContent = 'Copy failed'; }
-        setTimeout(() => { el('ab-code-copy').textContent = 'Copy'; }, 1500);
+    el('ds-cancel').onclick = async () => {
+        if (el('ds-modal').dataset.stage === 'going') {
+            try {
+                if (SA) await fetch('/api/diagnostics/send', { method: 'DELETE', credentials: 'same-origin' });
+                else await api('/server/pushraker/diagnostics', 'POST', { action: 'send_cancel' });
+            } catch (e) { /* the box closes either way */ }
+        }
+        dsClose();
+    };
+    for (const a of document.querySelectorAll('.ds-issues a')) a.addEventListener('click', () => setTimeout(dsClose, 0));
+    el('ds-copy').onclick = async () => {
+        try { await navigator.clipboard.writeText(el('ds-code').textContent); el('ds-copy').textContent = 'Copied'; }
+        catch (e) { el('ds-copy').textContent = 'Copy failed'; }
+        setTimeout(() => { el('ds-copy').textContent = 'Copy'; }, 1500);
     };
     async function diagRefresh() { diagShowFile(await diagInfo()); }
     el('ab-file-del').onclick = async () => {

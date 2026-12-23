@@ -2267,7 +2267,7 @@ async def test_diagnostics():
             check("...the job's result holds no file bytes: the finished "
                   "file's name, size, link and until",
                   set(j["result"]) == {"name", "size", "path", "url",
-                                       "until", "code", "can_send"}
+                                       "until", "code", "can_send", "upload"}
                   and j["result"]["code"] == ""
                   and j["result"]["can_send"] is False, j["result"])
             info = await (await client.get("/api/diagnostics/info")).json()
@@ -2309,30 +2309,45 @@ async def test_diagnostics():
             try:
                 info = await (await client.get(
                     "/api/diagnostics/info")).json()
+                async def sent_out():
+                    # Send, then the page's own way of following it
+                    r = await client.post("/api/diagnostics/send")
+                    d = await r.json()
+                    for _ in range(200):
+                        i = await (await client.get(
+                            "/api/diagnostics/info")).json()
+                        if not (i["file"].get("upload") or {}).get("running"):
+                            break
+                        await asyncio.sleep(0.02)
+                    return r.status, d, i
                 Relay.refuse = True
-                r = await client.post("/api/diagnostics/send")
-                d = await r.json()
-                check("send, the relay refusing: its reason, nothing "
-                      "marked as sent", info["file"]["can_send"] is True
-                      and r.status == 502
-                      and "relay is full" in d["error"]["message"]
-                      and not host._diag_file.get("code"), d)
+                status, d, i = await sent_out()
+                check("send, the relay refusing: started, then its reason "
+                      "for the page, nothing marked as sent",
+                      info["file"]["can_send"] is True and status == 200
+                      and d == {"started": True}
+                      and "relay is full" in i["file"]["upload"]["error"]
+                      and not host._diag_file.get("code"), (d, i))
                 Relay.refuse = False
                 del sent[:]
-                r = await client.post("/api/diagnostics/send")
-                d = await r.json()
+                status, d, info = await sent_out()
                 again = await (await client.post(
                     "/api/diagnostics/send")).json()
-                info = await (await client.get(
-                    "/api/diagnostics/info")).json()
-                check("send: the whole file uploaded once, its identifier "
-                      "back and kept with the file (pressed again: the "
-                      "same one, no second upload)",
-                      r.status == 200 and len(d.get("code", "")) == 6
-                      and ("-%s.zip" % d["code"]) in info["file"]["name"]
-                      and again == d and len(sent) == 1
+                code = info["file"]["code"]
+                check("send: started, the whole file uploaded once in the "
+                      "background, its identifier kept with the file "
+                      "(pressed again: that identifier, no second upload)",
+                      status == 200 and d == {"started": True}
+                      and len(code) == 6
+                      and ("-%s.zip" % code) in info["file"]["name"]
+                      and again == {"code": code} and len(sent) == 1
                       and sent[0][1] == info["file"]["size"]
-                      and info["file"]["code"] == d["code"], (d, sent))
+                      and info["file"]["upload"] == {
+                          "running": False, "percent": 100, "error": ""},
+                      (d, sent, info["file"]))
+                r = await client.delete("/api/diagnostics/send")
+                check("...a way to stop a send", r.status == 200
+                      and (await r.json()) == {"cancelled": True})
             finally:
                 os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
                 rsrv.shutdown()
