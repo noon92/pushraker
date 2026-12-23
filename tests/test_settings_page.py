@@ -762,6 +762,10 @@ def test_diagnostics_send(pg, errors):
     del state["posts"][:]
     pg.click("#ab-send")
     pg.wait_for_timeout(500)
+    under = pg.evaluate("""() => { const r = e => document.querySelector(e).getBoundingClientRect();
+        return r('#ab-send').top >= r('#ab-file-link').bottom && Math.abs(r('#ab-send').left - r('#ab-file-link').left) < 4; }""")
+    check("...Send to Pushraker team is on the line under the file's link",
+          under)
     asked = pg.inner_text("#ds-modal")
     POP = """() => { const y = document.querySelector('#ds-send'), n = document.querySelector('#ds-cancel');
         return {yes: y.textContent, off: y.disabled, green: y.classList.contains('btn-keep'),
