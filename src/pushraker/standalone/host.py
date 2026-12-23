@@ -1754,6 +1754,15 @@ class Host:
                 shutil.rmtree(tmp, ignore_errors=True)
             self._diag_drop()
             final = os.path.join(folder, name)
+            try:
+                # Its identifier: in the file and in its name (what a
+                # GitHub issue is matched to, if it's sent to the team)
+                final = os.path.join(folder, diagsend.named(
+                    name, await loop.run_in_executor(
+                        None, diagsend.stamp, part)))
+            except Exception as e:
+                logging.info("[pushraker] diagnostics: no identifier (%s)",
+                             e)
             os.replace(part, final)
             self._diag_adopt(final)
             # What the printers' zips used goes back to the system

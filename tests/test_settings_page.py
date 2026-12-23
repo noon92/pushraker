@@ -751,16 +751,30 @@ def test_diagnostics_send(pg, errors):
     pg.click("#ab-send")
     pg.wait_for_timeout(500)
     asked = pg.inner_text("#pr-danger")
+    pop = pg.evaluate("""() => { const y = document.querySelector('#pr-danger-yes'), n = document.querySelector('#pr-danger-no');
+        return {yes: y.textContent, off: y.disabled, green: y.classList.contains('btn-keep'),
+                no: n.textContent, dark: n.classList.contains('btn-secondary')}; }""")
+    pg.click("#pr-danger-yes", force=True)
+    pg.wait_for_timeout(300)
+    early = [b for b in state["posts"] if b.get("action") == "send"]
+    pg.wait_for_timeout(3200)
+    ready = pg.evaluate("""() => { const y = document.querySelector('#pr-danger-yes');
+        return {yes: y.textContent, off: y.disabled}; }""")
     pg.click("#pr-danger-no")
     pg.wait_for_timeout(500)
-    check("somewhere to send to: Send to Pushraker team, which asks "
-          "first and says what the file may hold; Don't send sends "
-          "nothing", shown and "identifying information" in asked
-          and "never shares" in asked
+    check("somewhere to send to: Send to Pushraker team opens a pop-up "
+          "with the two sentences, a green Send that waits 3 seconds "
+          "(pressed early: nothing) and a dark Cancel, which sends "
+          "nothing", shown and "Diagnostics and logs are anonymized, but "
+          "may still contain identifying information. These files will "
+          "never be made public." in asked
+          and pop == {"yes": "Send (3)", "off": True, "green": True,
+                      "no": "Cancel", "dark": True}
+          and not early and ready == {"yes": "Send", "off": False}
           and not [b for b in state["posts"] if b.get("action") == "send"],
-          asked)
+          (asked, pop, ready))
     pg.click("#ab-send")
-    pg.wait_for_timeout(500)
+    pg.wait_for_timeout(3600)
     pg.click("#pr-danger-yes")
     pg.wait_for_timeout(1500)
     link = pg.get_attribute("#ab-sent a", "href")

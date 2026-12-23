@@ -2242,8 +2242,12 @@ async def test_diagnostics():
             check("...each printer's the same as its own download",
                   "logs/klippy.log" in inner.namelist(), inner.namelist())
             check("...pushraker's own log once, at the end, not in each "
-                  "printer's", all(n.startswith("standalone-logs/") for n in
-                                   on[on.index("pushraker.json") + 1:])
+                  "printer's (then only the file's identifier)",
+                  all(n.startswith("standalone-logs/") for n in
+                      on[on.index("pushraker.json") + 1:-1])
+                  and on[-1] == "identifier.txt"
+                  and outer.read("identifier.txt").decode().strip()
+                  in f.headers.get("Content-Disposition", "")
                   and not any(n.startswith("standalone-logs/")
                               for n in inner.namelist()), (on, inner.namelist()))
             # One printer only
@@ -2289,7 +2293,9 @@ async def test_diagnostics():
                         self.headers.get("Content-Length") or 0))
                     sent.append((self.path, len(body)))
                     out = b'{"error": "the relay is full"}' if Relay.refuse \
-                        else b'{"code": "K7M2QX", "token": "t"}'
+                        else json.dumps({
+                            "code": self.path.split("code=")[1][:6],
+                            "token": "t"}).encode()
                     self.send_response(507 if Relay.refuse else 200)
                     self.send_header("Content-Length", str(len(out)))
                     self.end_headers()
@@ -2320,10 +2326,11 @@ async def test_diagnostics():
                 check("send: the whole file uploaded once, its identifier "
                       "back and kept with the file (pressed again: the "
                       "same one, no second upload)",
-                      r.status == 200 and d == {"code": "K7M2QX"}
+                      r.status == 200 and len(d.get("code", "")) == 6
+                      and ("-%s.zip" % d["code"]) in info["file"]["name"]
                       and again == d and len(sent) == 1
                       and sent[0][1] == info["file"]["size"]
-                      and info["file"]["code"] == "K7M2QX", (d, sent))
+                      and info["file"]["code"] == d["code"], (d, sent))
             finally:
                 os.environ.pop("PUSHRAKER_DIAG_RELAY", None)
                 rsrv.shutdown()

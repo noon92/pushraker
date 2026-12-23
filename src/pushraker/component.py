@@ -3780,6 +3780,15 @@ class PushNotifications:
                 pass
             return
         self._diag_error = ""
+        if not self._diag_cancel:
+            try:
+                # Its identifier: in the file and in its name (what a
+                # GitHub issue is matched to, if it's sent to the team)
+                name = diagsend.named(name, await lowprio.run(
+                    diagsend.stamp, part))
+            except Exception as e:
+                logging.info("[pushraker] diagnostics: no identifier "
+                             "(%s)", e)
         if self._diag_cancel:
             # Cancelled in the last stretch (history, photos): no file,
             # no notification

@@ -49,61 +49,73 @@ const call = async (method, path, { body, headers = {}, ip = "203.0.113.5" } = {
 };
 const bytes = n => new Uint8Array(n).fill(7);
 
-let r = await call("POST", "/upload?part=1&parts=1&name=pushraker-diagnostics-1.zip", { body: bytes(1000) });
-const code = r.data.code;
-check("one part: stored, a six-character code (no look-alikes, no marks) and a token back", r.status === 200 && /^[A-HJKMNP-TV-Z2-9]{6}$/.test(code) && r.data.token.length === 24, JSON.stringify(r));
 const text = k => new TextDecoder().decode(env.BUCKET.objects.get(k).bytes);
-const id = text(`codes/${code}`);
-check("...in the bucket in a folder of its own, found by its code, the token kept only as a hash",
-  env.BUCKET.objects.has(`packages/${id}/part-1-of-1`) && text(`packages/${id}/code`) === code
-  && text(`packages/${id}/token`) !== r.data.token, id);
-const again = await call("POST", "/upload?part=1&parts=1&name=pushraker-diagnostics-1.zip", { body: bytes(1000), ip: "203.0.113.77" });
-check("the same file sent again: another code (the code is the upload's, by R2's receipt, not the file's)",
-  again.status === 200 && again.data.code !== code, again.data.code);
+const NAME = "pushraker-diagnostics-20261223-1200-K7M2QX.zip";
+let r = await call("POST", `/upload?code=K7M2QX&part=1&parts=1&name=${NAME}`, { body: bytes(1000) });
+check("one part: stored under the file's own identifier and name, a token back",
+  r.status === 200 && r.data.code === "K7M2QX" && r.data.token.length === 24
+  && env.BUCKET.objects.has(`packages/K7M2QX/${NAME}`), JSON.stringify(r));
+check("...the token kept only as a hash", text("tokens/K7M2QX") !== r.data.token);
+r = await call("POST", `/upload?code=K7M2QX&part=1&parts=1&name=other.zip`, { body: bytes(10), ip: "203.0.113.77" });
+check("an identifier is one file's: a second under it is refused, with what to do", r.status === 409 && /download diagnostics again/.test(r.data.error), JSON.stringify(r));
+for (const bad of ["", "K7M2Q", "K7M2QXX", "k7m2q!", "O0I1LU", "../../x"]) {
+  r = await call("POST", `/upload?code=${encodeURIComponent(bad)}&part=1&parts=1`, { body: bytes(10), ip: "203.0.113.78" });
+  check(`not an identifier (${JSON.stringify(bad)}): refused`, r.status === 400, JSON.stringify(r));
+}
+r = await call("POST", `/upload?code=k7m2qz&part=1&parts=1&name=a b/../c.zip`, { body: bytes(10), ip: "203.0.113.79" });
+check("small letters are read as capitals; a name can't leave its folder", r.status === 200 && env.BUCKET.objects.has("packages/K7M2QZ/a_b_.._c.zip"), [...env.BUCKET.objects.keys()].filter(k => k.includes("K7M2QZ")).join());
 
-r = await call("POST", "/upload?part=1&parts=2&name=big.zip", { body: bytes(500) });
+r = await call("POST", "/upload?code=BBBBBB&part=1&parts=2&name=big-BBBBBB.zip", { body: bytes(500) });
 const two = r.data;
-let bad = await call("POST", `/upload?part=2&parts=2&code=${two.code}`, { body: bytes(300), headers: { "X-Upload-Token": "wrong" } });
-check("a later part without the first part's token: no such package", bad.status === 404, JSON.stringify(bad));
-r = await call("POST", `/upload?part=2&parts=2&code=${two.code}`, { body: bytes(300), headers: { "X-Upload-Token": two.token } });
-check("two parts under one code", r.status === 200 && r.data.code === two.code && env.BUCKET.objects.has(`packages/${text(`codes/${two.code}`)}/part-2-of-2`), JSON.stringify(r));
-r = await call("POST", `/upload?part=2&parts=2&code=${two.code}`, { body: bytes(300), headers: { "X-Upload-Token": two.token } });
+let bad2 = await call("POST", "/upload?code=BBBBBB&part=2&parts=2&name=big-BBBBBB.zip", { body: bytes(300), headers: { "X-Upload-Token": "wrong" } });
+check("a later part without the first part's token: no such package", bad2.status === 404, JSON.stringify(bad2));
+r = await call("POST", "/upload?code=BBBBBB&part=2&parts=2&name=big-BBBBBB.zip", { body: bytes(300), headers: { "X-Upload-Token": two.token } });
+check("two parts under one identifier, each named as a part", r.status === 200 && env.BUCKET.objects.has("packages/BBBBBB/big-BBBBBB.zip.part-1-of-2") && env.BUCKET.objects.has("packages/BBBBBB/big-BBBBBB.zip.part-2-of-2"), JSON.stringify(r));
+r = await call("POST", "/upload?code=BBBBBB&part=2&parts=2&name=big-BBBBBB.zip", { body: bytes(300), headers: { "X-Upload-Token": two.token } });
 check("the same part twice: refused", r.status === 409, JSON.stringify(r));
 
-r = await call("POST", "/upload?part=1&parts=99", { body: bytes(10) });
+r = await call("POST", "/upload?code=CCCCCC&part=1&parts=99", { body: bytes(10) });
 check("too many parts: refused", r.status === 400);
-r = await call("POST", "/upload?part=1&parts=1", { body: bytes(10), headers: { "Content-Length": String(80 * 1024 * 1024) } });
-check("a part above the limit: refused by its size", r.status === 413 || r.status === 400, JSON.stringify(r));
+r = await call("POST", "/upload?code=CCCCCC&part=1&parts=1", { body: bytes(10), headers: { "Content-Length": String(80 * 1024 * 1024) } });
+check("a part above the limit: refused by its size", r.status === 413, JSON.stringify(r));
 r = await call("GET", "/upload");
 check("nothing can be read from /upload", r.status === 404);
-r = await call("GET", `/packages/${id}/part-1-of-1`);
+r = await call("GET", `/packages/K7M2QX/${NAME}`);
 check("...nor by a package's name", r.status === 404);
 
-for (let i = 0; i < 6; i++) await call("POST", "/upload?part=1&parts=1", { body: bytes(10), ip: "198.51.100.9" });
-r = await call("POST", "/upload?part=1&parts=1", { body: bytes(10), ip: "198.51.100.9" });
+const ids = ["DDDDDD", "EEEEEE", "FFFFFF", "GGGGGG", "HHHHHH", "JJJJJJ", "KKKKKK"];
+for (let i = 0; i < 6; i++) await call("POST", `/upload?code=${ids[i]}&part=1&parts=1`, { body: bytes(10), ip: "198.51.100.9" });
+r = await call("POST", `/upload?code=${ids[6]}&part=1&parts=1`, { body: bytes(10), ip: "198.51.100.9" });
 check("one address, more than six in a day: refused, with why", r.status === 429 && /tomorrow/.test(r.data.error), JSON.stringify(r));
-r = await call("POST", "/upload?part=1&parts=1", { body: bytes(10), ip: "198.51.100.10" });
+r = await call("POST", `/upload?code=${ids[6]}&part=1&parts=1`, { body: bytes(10), ip: "198.51.100.10" });
 check("...another address still can", r.status === 200);
+
+let told = [];
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (u, o) => { told.push([String(u), o.body]); return new Response("ok"); };
+env.NTFY_URL = "https://ntfy.test/topic";
+await call("POST", "/upload?code=MMMMMM&part=1&parts=1&name=pushraker-diagnostics-MMMMMM.zip", { body: bytes(10), ip: "198.51.100.12" });
+globalThis.fetch = realFetch;
+delete env.NTFY_URL;
+check("a whole package arrived: one line to the project's ntfy, with its identifier and name", told.length === 1 && told[0][0] === "https://ntfy.test/topic" && /MMMMMM/.test(told[0][1]) && /pushraker-diagnostics-MMMMMM\.zip/.test(told[0][1]), JSON.stringify(told));
 
 r = await call("GET", "/admin/list");
 check("the list without the admin key: not found", r.status === 404);
 r = await call("GET", "/admin/list", { headers: { "X-Admin-Key": "admin-key-for-the-tesT" } });
 check("...with a wrong one: not found", r.status === 404);
 r = await call("GET", "/admin/list", { headers: { "X-Admin-Key": env.ADMIN_KEY } });
-check("...with it: every part with its code, nothing else", r.status === 200 && r.data.some(o => o.key === `packages/${id}/part-1-of-1` && o.code === code) && r.data.every(o => /part-\d+-of-\d+$/.test(o.key)), JSON.stringify(r.data).slice(0, 200));
-r = await call("GET", `/admin/get?key=packages/${id}/token`, { headers: { "X-Admin-Key": env.ADMIN_KEY } });
+check("...with it: every file with its identifier, nothing else", r.status === 200 && r.data.some(o => o.key === `packages/K7M2QX/${NAME}` && o.code === "K7M2QX") && r.data.every(o => o.key.startsWith("packages/")), JSON.stringify(r.data).slice(0, 200));
+r = await call("GET", "/admin/get?key=tokens/K7M2QX", { headers: { "X-Admin-Key": env.ADMIN_KEY } });
 check("...a package's token can't be fetched", r.status === 404);
-r = await call("GET", `/admin/get?key=packages/${id}/part-1-of-1`, { headers: { "X-Admin-Key": env.ADMIN_KEY } });
-check("...a part fetched whole", r.status === 200 && r.data.length === 1000, String(r.status));
-r = await call("GET", "/admin/get?key=limits/usage", { headers: { "X-Admin-Key": env.ADMIN_KEY } });
-check("...only packages can be fetched", r.status === 404);
-const before = parseInt(new TextDecoder().decode(env.BUCKET.objects.get("limits/usage").bytes), 10);
-r = await call("DELETE", `/admin/delete?key=packages/${id}/part-1-of-1`, { headers: { "X-Admin-Key": env.ADMIN_KEY } });
-const after = parseInt(new TextDecoder().decode(env.BUCKET.objects.get("limits/usage").bytes), 10);
-check("...deleted: the part, its token, its code, and its room given back", r.status === 200 && !env.BUCKET.objects.has(`packages/${id}/part-1-of-1`) && !env.BUCKET.objects.has(`packages/${id}/token`) && !env.BUCKET.objects.has(`codes/${code}`) && before - after === 1000, `${before} ${after}`);
+r = await call("GET", `/admin/get?key=packages/K7M2QX/${NAME}`, { headers: { "X-Admin-Key": env.ADMIN_KEY } });
+check("...a file fetched whole", r.status === 200 && r.data.length === 1000, String(r.status));
+const before = parseInt(text("limits/usage"), 10);
+r = await call("DELETE", `/admin/delete?key=packages/K7M2QX/${NAME}`, { headers: { "X-Admin-Key": env.ADMIN_KEY } });
+const after = parseInt(text("limits/usage"), 10);
+check("...deleted: the file, its token, and its room given back", r.status === 200 && !env.BUCKET.objects.has(`packages/K7M2QX/${NAME}`) && !env.BUCKET.objects.has("tokens/K7M2QX") && before - after === 1000, `${before} ${after}`);
 
 env.BUCKET.objects.set("limits/usage", { bytes: new TextEncoder().encode(String(8 * 1024 * 1024 * 1024)), meta: {}, uploaded: new Date() });
-r = await call("POST", "/upload?part=1&parts=1", { body: bytes(10), ip: "198.51.100.11" });
+r = await call("POST", "/upload?code=NNNNNN&part=1&parts=1", { body: bytes(10), ip: "198.51.100.11" });
 check("the bucket full: refused, with what to do", r.status === 507 && /full/.test(r.data.error), JSON.stringify(r));
 
 console.log(`${passed} passed, ${failed} failed`);
