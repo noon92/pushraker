@@ -232,6 +232,11 @@ def register_stream(server: Any, path: str, opener: Any) -> None:
     except Exception:
         pass
     found.append(getattr(server, "moonraker_app", None))
+    # (one that keeps no name for it still hands out its methods)
+    for method in ("register_endpoint", "register_static_file_handler",
+                   "register_upload_handler"):
+        found.append(getattr(getattr(server, method, None), "__self__",
+                             None))
     found += [v for v in list(getattr(server, "__dict__", {}).values())
               + list((getattr(server, "components", None) or {}).values())]
     app = next((a for a in found
