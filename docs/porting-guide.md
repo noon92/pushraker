@@ -864,7 +864,7 @@ use it:
    **Third-party plugins** › **Upload**, and choose the .zip.
 3. **In Pushraker itself:** submit it to the Pushraker project: a pull
    request adding `harnesses/<id>/` (§9's checklist), or a
-   [printer support issue](https://github.com/noon92/pushraker/issues/new?template=issue.yml&kind=Add+support+for+a+printer)
+   [printer support issue](https://github.com/noon92/pushraker/issues/new?template=issue.yml)
    with the files attached. Every Pushraker user then gets it.
 
 The first two are at your own risk: Pushraker can't check a harness it
