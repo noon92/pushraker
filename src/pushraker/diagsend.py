@@ -28,9 +28,9 @@ from typing import Any, Callable, Dict, Optional
 
 from . import __version__
 
-# The relay's address ("" until the project has one: the button isn't
-# offered). PUSHRAKER_DIAG_RELAY overrides it (tests, a fork's own relay)
-RELAY = ""
+# The relay's address. PUSHRAKER_DIAG_RELAY overrides it (tests, a fork's
+# own relay); "none" there: no relay, and the button isn't offered
+RELAY = "https://pushraker-diagnostics.noon92.workers.dev"
 # The largest part sent in one request, and the most parts of one file
 PART_MAX = 50 * 1024 * 1024
 PARTS_MAX = 8
@@ -80,7 +80,10 @@ def of_name(name: str) -> str:
 
 
 def relay() -> str:
-    return (os.environ.get("PUSHRAKER_DIAG_RELAY") or RELAY).rstrip("/")
+    own = os.environ.get("PUSHRAKER_DIAG_RELAY", "").strip()
+    if own.lower() in ("none", "off"):
+        return ""
+    return (own or RELAY).rstrip("/")
 
 
 def available() -> bool:

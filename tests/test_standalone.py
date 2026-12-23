@@ -18,6 +18,8 @@ import os
 import sys
 import tempfile
 import time
+# (tests never send to the project's real diagnostics relay)
+os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -2332,7 +2334,7 @@ async def test_diagnostics():
                       and sent[0][1] == info["file"]["size"]
                       and info["file"]["code"] == d["code"], (d, sent))
             finally:
-                os.environ.pop("PUSHRAKER_DIAG_RELAY", None)
+                os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
                 rsrv.shutdown()
             check("diagnostics on disk: kept, its info for the page",
                   info["file"] and info["file"]["name"] == j["result"]["name"]

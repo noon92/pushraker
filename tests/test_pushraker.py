@@ -44,6 +44,8 @@ _failures = 0
 # Every notification sent also renders its default template; they must
 # match (see parity_report)
 os.environ["PUSHRAKER_PARITY"] = "1"
+# (tests never send to the project's real diagnostics relay)
+os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
 
 
 def _no_to(rows):
