@@ -3871,7 +3871,9 @@ class PushNotifications:
         except OSError:
             return
         self._diag_file = {"path": path, "name": os.path.basename(path),
-                           "size": size, "made": made}
+                           "size": size, "made": made,
+                           # (sent before a restart: still known)
+                           "code": diagsend.was_sent(path)}
         left = made + self.DIAG_KEEP - time.time()
         if self._diag_timer is not None:
             self._diag_timer.cancel()
@@ -3919,6 +3921,7 @@ class PushNotifications:
         if f:
             if f.get("up"):
                 f["up"].stop()
+            diagsend.forget_sent(f["path"])
             try:
                 os.remove(f["path"])
             except OSError:
@@ -3939,7 +3942,9 @@ class PushNotifications:
                       key=lambda n: os.path.getmtime(
                           os.path.join(self._logs_dir, n)))
         for n in names:
-            if n.endswith(".part") or (done and n != done[-1]):
+            if n.endswith(".part") or (
+                    done and n not in (done[-1],
+                                       done[-1] + diagsend.SENT)):
                 try:
                     os.remove(os.path.join(self._logs_dir, n))
                 except OSError:

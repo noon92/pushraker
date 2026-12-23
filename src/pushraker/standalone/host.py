@@ -1600,7 +1600,9 @@ class Host:
         except OSError:
             return
         self._diag_file = {"path": path, "name": os.path.basename(path),
-                           "size": size, "made": made}
+                           "size": size, "made": made,
+                           # (sent before a restart: still known)
+                           "code": diagsend.was_sent(path)}
         t = self.__dict__.get("_diag_timer")
         if t is not None:
             t.cancel()
@@ -1625,6 +1627,7 @@ class Host:
         if f:
             if f.get("up"):
                 f["up"].stop()
+            diagsend.forget_sent(f["path"])
             try:
                 os.remove(f["path"])
             except OSError:
@@ -1642,7 +1645,7 @@ class Host:
                       key=lambda n: os.path.getmtime(os.path.join(d, n)))
         keep = done[-1] if done else ""
         for n in names:
-            if n != keep:
+            if n not in (keep, keep + diagsend.SENT):
                 try:
                     os.remove(os.path.join(d, n))
                 except OSError:
