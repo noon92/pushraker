@@ -928,6 +928,7 @@ class Host:
         r.add_delete("/api/jobs/{jid}", self.h_job_cancel)
         r.add_post("/api/diagnostics", self.h_diagnostics)
         r.add_post("/api/diagnostics/send", self.h_diagnostics_send)
+        r.add_delete("/api/diagnostics/send", self.h_diagnostics_send_stop)
         r.add_get("/api/diagnostics/info", self.h_diagnostics_info)
         r.add_delete("/api/diagnostics/info", self.h_diagnostics_info)
         r.add_get("/api/diagnostics/file/{name}", self.h_diagnostics_file)
@@ -1584,6 +1585,8 @@ class Host:
                 # is anywhere to send it)
                 "code": f.get("code") or "",
                 "can_send": diagsend.available(),
+                # (a send under way or failed: its percent, why)
+                "upload": f["up"].info() if f.get("up") else None,
                 "url": f"http://{addr}:{port}{path}" if addr else "",
                 "until": f["made"] + self.DIAG_KEEP}
 
@@ -1618,6 +1621,8 @@ class Host:
         self._diag_timer = None
         f, self._diag_file = self.__dict__.get("_diag_file"), None
         if f:
+            if f.get("up"):
+                f["up"].stop()
             try:
                 os.remove(f["path"])
             except OSError:
@@ -1931,22 +1936,33 @@ class Host:
                            "diagnostics first"}}, status=404)
         if f.get("code"):
             return web.json_response({"code": f["code"]})
-        if self.__dict__.get("_diag_sending"):
+        if not diagsend.available():
             return web.json_response({"error": {
-                "message": "The diagnostics are already being sent"}},
-                status=409)
-        self._diag_sending = True
-        try:
-            got = await lowprio.run(diagsend.send, f["path"])
-        except diagsend.Refused as e:
-            return web.json_response({"error": {
-                "message": f"Not sent: {e}"}}, status=502)
-        finally:
-            self._diag_sending = False
-        f["code"] = got["code"]
-        logging.info("[pushraker] diagnostics sent to the Pushraker team "
-                     "(%s, %d part(s))", got["code"], got["parts"])
-        return web.json_response({"code": got["code"]})
+                "message": "Not sent: this Pushraker has no relay to send "
+                           "to"}}, status=502)
+        up = f.setdefault("up", diagsend.Upload())
+        if not up.running:
+            # In the background: the page follows its percent
+            # (/api/diagnostics/info) and can stop it (DELETE here)
+            up.begin()
+            asyncio.ensure_future(self._diag_upload(f, up))
+        return web.json_response({"started": True})
+
+    async def _diag_upload(self, f: Dict[str, Any], up: Any) -> None:
+        got = await lowprio.run(up.run, f["path"])
+        if got:
+            f["code"] = got["code"]
+            logging.info("[pushraker] diagnostics sent to the Pushraker "
+                         "team (%s, %d part(s))", got["code"], got["parts"])
+        elif up.error:
+            logging.info("[pushraker] diagnostics: %s", up.error)
+
+    async def h_diagnostics_send_stop(self, request: web.Request
+                                      ) -> web.Response:
+        up = (self.__dict__.get("_diag_file") or {}).get("up")
+        if up is not None:
+            up.stop()
+        return web.json_response({"cancelled": up is not None})
 
     async def h_diagnostics_file(self, request: web.Request
                                  ) -> web.StreamResponse:

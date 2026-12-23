@@ -21,6 +21,7 @@ import json
 import os
 import re
 import ssl
+import threading
 import time
 import urllib.parse
 import zipfile
@@ -109,6 +110,62 @@ def _connection(url: str) -> Any:
     raise Refused("the relay's address isn't https")
 
 
+class Upload:
+    """One diagnostics file's send, for the page to follow: whether it
+    is running, its percent, why it failed. Stopped by stop(); started
+    again, it goes on from the part it was at."""
+
+    def __init__(self) -> None:
+        self.running = False
+        self.percent = 0
+        self.error = ""
+        self._stop = threading.Event()
+        self._resume: Dict[str, Any] = {}
+
+    def info(self) -> Dict[str, Any]:
+        return {"running": self.running, "percent": self.percent,
+                "error": self.error}
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def begin(self) -> None:
+        """Before run(), where the page asked: running from now."""
+        self._stop.clear()
+        self.running, self.error = True, ""
+
+    def run(self, path: str,
+            also_stop: Optional[Callable[[], str]] = None
+            ) -> Optional[Dict[str, Any]]:
+        """Blocking (a thread). The send's result; None stopped or
+        failed (error says why, "" stopped by the user). also_stop():
+        a reason to stop that isn't the user's ("" none)."""
+        why = [""]
+
+        def stopped() -> bool:
+            if self._stop.is_set():
+                return True
+            why[0] = also_stop() if also_stop is not None else ""
+            return bool(why[0])
+
+        def moved(sent: int, total: int) -> None:
+            # (100 is for the relay having answered)
+            self.percent = min(99, sent * 100 // max(1, total))
+        try:
+            got = send(path, moved, stopped, self._resume)
+        except Refused as e:
+            self.error = why[0] or (
+                "" if self._stop.is_set() else f"Not sent: {e}")
+            return None
+        except Exception as e:      # (never left running)
+            self.error = f"Not sent: {e}"
+            return None
+        finally:
+            self.running = False
+        self.percent = 100
+        return got
+
+
 def _reason(status: int, body: bytes) -> str:
     try:
         said = str(json.loads(body.decode("utf-8", "replace")).get("error")
@@ -125,11 +182,14 @@ def _reason(status: int, body: bytes) -> str:
 
 
 def send(path: str, progress: Optional[Callable[[int, int], None]] = None,
-         stop: Optional[Callable[[], bool]] = None) -> Dict[str, Any]:
+         stop: Optional[Callable[[], bool]] = None,
+         resume: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The file at `path` sent to the relay under the identifier in its
     name: {"code", "parts"}. Raises
     Refused with the reason. progress(sent, total) as it goes; stop():
-    true to give up between pieces. Blocking: run it in a thread."""
+    true to give up between pieces. resume: a dict this keeps the parts
+    done and the relay's token in, so a send that was stopped or failed
+    goes on from the part it was at. Blocking: run it in a thread."""
     base = relay()
     if not base:
         raise Refused("this Pushraker has no relay to send to")
@@ -143,12 +203,20 @@ def send(path: str, progress: Optional[Callable[[int, int], None]] = None,
     if parts > PARTS_MAX:
         raise Refused("the file is too large to send")
     code, token, sent = of_name(os.path.basename(path)), "", 0
+    kept = resume if resume is not None else {}
+    done = int(kept.get("done") or 0) if kept.get("token") else 0
+    token = str(kept.get("token") or "") if done else ""
     if not code:
         raise Refused("the file has no identifier: download diagnostics "
                       "again")
     with open(path, "rb") as f:
         for n in range(1, parts + 1):
             size = min(PART_MAX, total - (n - 1) * PART_MAX)
+            if n <= done:
+                # (sent before this was stopped)
+                f.seek(size, os.SEEK_CUR)
+                sent += size
+                continue
             query = {"part": n, "parts": parts, "size": total,
                      "name": os.path.basename(path)[:120], "code": code}
             conn, u = _connection(base + "/upload")
@@ -192,4 +260,5 @@ def send(path: str, progress: Optional[Callable[[int, int], None]] = None,
                 token = str(said.get("token") or token)
             except (ValueError, KeyError, TypeError):
                 raise Refused("the relay's answer made no sense")
+            kept["token"], kept["done"] = token, n
     return {"code": code, "parts": parts}

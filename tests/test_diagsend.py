@@ -46,6 +46,8 @@ class Relay(http.server.BaseHTTPRequestHandler):
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(
             self.path).query))
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if len(body) < int(self.headers.get("Content-Length") or 0):
+            return                      # (a send stopped halfway)
         Relay.got.append((q, self.headers.get("X-Upload-Token") or "",
                           body, self.headers.get("User-Agent") or ""))
         if Relay.answer:
@@ -217,9 +219,19 @@ def main():
         os.environ["PUSHRAKER_DIAG_RELAY"] = url
         del Relay.got[:]
 
+        me._diag_upload = lambda f, up: PN._diag_upload(me, f, up)
+
         def go():
+            async def run():
+                out = await PN._diag_send(me)
+                up = (me._diag_file or {}).get("up")
+                for _ in range(200):        # (the send, in the background)
+                    if up is None or not up.running:
+                        break
+                    await asyncio.sleep(0.02)
+                return out
             try:
-                return asyncio.run(PN._diag_send(me)), None
+                return asyncio.run(run()), None
             except Err as e:
                 return None, e
         out, err = go()
@@ -228,13 +240,75 @@ def main():
               and "Not while printing" in str(err) and not Relay.got,
               (out, err))
         state[0] = "standby"
+        Relay.answer = (507, b'{"error": "the relay is full"}')
+        out, err = go()
+        info = me._diag_file["up"].info()
+        check("...the relay refusing: started, then its reason for the "
+              "page, nothing marked as sent", out == {"started": True}
+              and info["running"] is False
+              and "relay is full" in info["error"]
+              and not me._diag_file.get("code"), (out, err, info))
+        Relay.answer = None
+        del Relay.got[:]
         out, err = go()
         out2, _ = go()
-        check("...not printing: sent, its identifier kept with the file "
-              "(asked again: the same, no second upload)",
-              out == {"code": "K7M2QX"} and out2 == out
-              and len(Relay.got) == 1 and me._diag_file["code"] == "K7M2QX",
-              (out, err, len(Relay.got)))
+        info = me._diag_file["up"].info()
+        check("...not printing: started, sent in the background, its "
+              "identifier kept with the file (asked again: the same, no "
+              "second upload)",
+              out == {"started": True} and out2 == {"code": "K7M2QX"}
+              and len(Relay.got) == 1 and me._diag_file["code"] == "K7M2QX"
+              and info == {"running": False, "percent": 100, "error": ""},
+              (out, err, len(Relay.got), info))
+        # The upload itself: its percent, a stop, going on from the part
+        # it was at, a print starting
+        diagsend.PART_MAX = len(data) // 4 + 1
+        del Relay.got[:]
+        up = diagsend.Upload()
+        seen = []
+        real_send = diagsend.send
+
+        def slow(p, progress, stop, resume):
+            def prog(sent, total):
+                progress(sent, total)
+                seen.append(up.percent)
+                if len(Relay.got) >= 1 and not up._stop.is_set() \
+                        and not seen.count(-1):
+                    seen.append(-1)
+                    up.stop()
+            return real_send(p, prog, stop, resume)
+        diagsend.send = slow
+        up.begin()
+        got = up.run(path)
+        after_stop = (got, up.info(), len(Relay.got))
+        diagsend.send = real_send
+        up.begin()
+        got = up.run(path)
+        parts = 4
+        check("an upload: its percent as it goes; stopped by the user, "
+              "nothing said and not running",
+              after_stop[0] is None and after_stop[1]["running"] is False
+              and after_stop[1]["error"] == ""
+              and 0 < after_stop[2] < parts
+              and any(0 < v < 100 for v in seen), (after_stop, seen[:8]))
+        check("...started again: it goes on from the part it was at, "
+              "with the relay's token (no part sent twice)",
+              got == {"code": "K7M2QX", "parts": parts}
+              and up.info() == {"running": False, "percent": 100,
+                                "error": ""}
+              and len(Relay.got) == parts
+              and b"".join(g[2] for g in Relay.got) == data
+              and all(g[1] == "tok" for g in Relay.got[1:]),
+              (got, len(Relay.got), parts))
+        up2 = diagsend.Upload()
+        up2.begin()
+        del Relay.got[:]
+        got = up2.run(path, lambda: "Stopped: a print started")
+        check("...a print starting: stopped, saying so",
+              got is None and up2.info()["error"].startswith(
+                  "Stopped: a print started")
+              and not [g for g in Relay.got if g[2]], up2.info())
+        diagsend.PART_MAX = real_part
         me._diag_file = None
         out, err = go()
         check("...no file: said", out is None and err.code == 404, err)

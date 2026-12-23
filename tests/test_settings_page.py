@@ -700,8 +700,14 @@ def test_diagnostics_send(pg, errors):
         if act == "file":
             out = {"file": state["file"]}
         elif act == "send":
-            state["file"] = dict(state["file"], code="K7M2QX")
-            out = {"code": "K7M2QX"}
+            # In the background: the file action reports its percent
+            state["file"] = dict(state["file"], upload={
+                "running": True, "percent": 42, "error": ""})
+            out = {"started": True}
+        elif act == "send_cancel":
+            state["file"] = dict(state["file"], upload={
+                "running": False, "percent": 42, "error": ""})
+            out = {"cancelled": True}
         elif act == "progress":
             out = {"percent": 100, "stage": "gathering", "running": False}
         else:
@@ -750,41 +756,98 @@ def test_diagnostics_send(pg, errors):
     del state["posts"][:]
     pg.click("#ab-send")
     pg.wait_for_timeout(500)
-    asked = pg.inner_text("#pr-danger")
-    pop = pg.evaluate("""() => { const y = document.querySelector('#pr-danger-yes'), n = document.querySelector('#pr-danger-no');
+    asked = pg.inner_text("#ds-modal")
+    POP = """() => { const y = document.querySelector('#ds-send'), n = document.querySelector('#ds-cancel');
         return {yes: y.textContent, off: y.disabled, green: y.classList.contains('btn-keep'),
-                no: n.textContent, dark: n.classList.contains('btn-secondary')}; }""")
-    pg.click("#pr-danger-yes", force=True)
+                no: n.textContent, dark: n.classList.contains('btn-secondary')}; }"""
+    pop = pg.evaluate(POP)
+    pg.click("#ds-send", force=True)
     pg.wait_for_timeout(300)
     early = [b for b in state["posts"] if b.get("action") == "send"]
     pg.wait_for_timeout(3200)
-    ready = pg.evaluate("""() => { const y = document.querySelector('#pr-danger-yes');
-        return {yes: y.textContent, off: y.disabled}; }""")
-    pg.click("#pr-danger-no")
+    ready = pg.evaluate(POP)
+    pg.click("#ds-cancel")
     pg.wait_for_timeout(500)
-    check("somewhere to send to: Send to Pushraker team opens a pop-up "
-          "with the two sentences, a green Send that waits 3 seconds "
-          "(pressed early: nothing) and a dark Cancel, which sends "
-          "nothing", shown and "Diagnostics and logs are anonymized, but "
+    sends = lambda: [b for b in state["posts"] if b.get("action") == "send"]
+    check("somewhere to send to: Send to Pushraker team opens a box with "
+          "the two sentences, a green Send that waits 3 seconds (pressed "
+          "early: nothing) and a dark Cancel, which sends nothing and "
+          "closes it", shown and "Diagnostics and logs are anonymized, but "
           "may still contain identifying information. These files will "
           "never be made public." in asked
           and pop == {"yes": "Send (3)", "off": True, "green": True,
                       "no": "Cancel", "dark": True}
-          and not early and ready == {"yes": "Send", "off": False}
-          and not [b for b in state["posts"] if b.get("action") == "send"],
+          and not early and ready["yes"] == "Send" and not ready["off"]
+          and not sends() and not pg.is_visible("#ds-modal"),
           (asked, pop, ready))
     pg.click("#ab-send")
     pg.wait_for_timeout(3600)
-    pg.click("#pr-danger-yes")
-    pg.wait_for_timeout(1500)
-    link = pg.get_attribute("#ab-sent a", "href")
-    check("...sent: its identifier, a way to copy it, and the way to a "
-          "GitHub issue; the Send button gone",
-          pg.is_visible("#ab-sent")
-          and pg.inner_text("#ab-code") == "K7M2QX"
-          and link == "https://github.com/noon92/pushraker/issues/new/choose"
-          and not pg.is_visible("#ab-send"),
-          (pg.inner_text("#ab-sent"), link))
+    pg.click("#ds-send")
+    pg.wait_for_timeout(1600)
+    going = pg.evaluate("""() => ({bar: document.querySelector('#ds-bar').value,
+        text: document.querySelector('#ds-pct').textContent,
+        send: document.querySelector('#ds-send').hidden,
+        cancel: document.querySelector('#ds-cancel').textContent})""")
+    check("...Send: the upload's percent in a bar, in the same box, with "
+          "Cancel", len(sends()) == 1 and pg.is_visible("#ds-going")
+          and going == {"bar": 42, "text": "Uploading 42%", "send": True,
+                        "cancel": "Cancel"}, going)
+    pg.click("#ds-cancel")
+    pg.wait_for_timeout(900)
+    check("...Cancel while it uploads: the upload stopped, the box closed",
+          [b for b in state["posts"] if b.get("action") == "send_cancel"]
+          and not pg.is_visible("#ds-modal"))
+    # A send that failed: the reason, Try again
+    state["file"] = dict(f, can_send=True)
+    pg.click("#ab-send")
+    pg.wait_for_timeout(3600)
+    pg.click("#ds-send")
+    pg.wait_for_timeout(900)
+    state["file"] = dict(state["file"], upload={
+        "running": False, "percent": 10,
+        "error": "Not sent: the relay is full"})
+    pg.wait_for_timeout(1200)
+    failed = pg.inner_text("#ds-modal")
+    check("...a send that failed: why, Try again and Close",
+          "the relay is full" in failed and "Try again" in failed
+          and pg.inner_text("#ds-cancel") == "Close", failed)
+    pg.click("#ds-send")
+    pg.wait_for_timeout(900)
+    state["file"] = dict(f, can_send=True, code="K7M2QX", upload={
+        "running": False, "percent": 100, "error": ""})
+    pg.wait_for_timeout(1200)
+    done = pg.inner_text("#ds-modal")
+    links = pg.evaluate("""() => [...document.querySelectorAll('.ds-issues a')].map(a => [a.textContent, a.href])""")
+    ok_color = pg.evaluate("getComputedStyle(document.querySelector('.ds-ok')).color")
+    base = "https://github.com/noon92/pushraker/issues/new?template="
+    check("...sent: a green Upload complete with its tick, the "
+          "identifier with Copy, and the three GitHub issue forms, each "
+          "with the identifier filled in",
+          "✓ Upload complete" in done and "Sent" not in done
+          and ok_color == "rgb(63, 185, 80)"
+          and pg.inner_text("#ds-code") == "K7M2QX"
+          and pg.is_visible("#ds-copy")
+          and links == [
+              ["Add support for a printer",
+               base + "printer-support.yml&identifier=K7M2QX"],
+              ["Bug report", base + "bug-report.yml&identifier=K7M2QX"],
+              ["Feature request",
+               base + "feature-request.yml&identifier=K7M2QX"]],
+          (done, links, ok_color))
+    with pg.context.expect_page() as opened:
+        pg.click(".ds-issues a >> nth=1")
+    opened.value.close()
+    pg.wait_for_timeout(600)
+    check("...opening an issue closes the box; nothing about it is left "
+          "by Download diagnostics, and the button opens the box at the "
+          "identifier again (no second upload)",
+          not pg.is_visible("#ds-modal")
+          and "Sent" not in pg.inner_text("#ab-status")
+          and pg.is_visible("#ab-send") and len(sends()) == 3, sends())
+    pg.click("#ab-send")
+    pg.wait_for_timeout(700)
+    check("...(again)", pg.is_visible("#ds-done") and len(sends()) == 3)
+    pg.click("#ds-cancel")
     pg.unroute(lambda u: u.endswith("/server/pushraker/diagnostics"))
     check("...with no script error", len(errors) == before, errors[before:])
 
@@ -833,8 +896,13 @@ def test_live_page(p):
                     route.fulfill(status=404, body="")
             pg.route("**/*", serve)
             pg.goto("http://bridge.test/p/x/live", wait_until="commit")
-            pg.wait_for_selector("#wait, p", state="attached")
-            first = pg.locator("#wait").count()
+            # (the wheel is looked for itself: seen attached, not counted
+            # a moment after something was)
+            try:
+                pg.wait_for_selector("#wait", state="attached", timeout=1200)
+                first = 1
+            except Exception:
+                first = 0
             pg.wait_for_timeout(6000 if picture == "empty" else 3000)
             out = (first, pg.locator("#wait").count(),
                    pg.locator("p").inner_text() if pg.locator("p").count()
