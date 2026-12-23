@@ -2027,12 +2027,18 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                     raw[key] = json.loads(json.dumps(was[key]))
                     if key == "urls":
                         slots = raw.get("slots")
-                        for slot, b in enumerate(
-                                slots if isinstance(slots, list) else []):
-                            if isinstance(b, dict) and b.get("path"):
-                                raw[key].pop(AUTO_KINDS.get(slot) if b.get(
-                                    "kind") == "auto" else b.get("kind"),
-                                    None)
+                        places = list(enumerate(
+                            slots if isinstance(slots, list) else []))
+                        for slot, b in places + [("fault", raw.get("fault"))]:
+                            if not isinstance(b, dict) or not str(
+                                    b.get("path") or "").strip():
+                                continue
+                            kind = b.get("kind")
+                            if kind == "auto":
+                                kind = AUTO_KINDS.get(slot)
+                            # (only the kinds a port and path is for)
+                            if kind in ("ui", "camera"):
+                                raw[key].pop(kind, None)
         s["buttons"] = clean_buttons(raw)
     if "plugin_links" in data:
         # (a backup's; the page sets them through the plugin's Settings)

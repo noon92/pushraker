@@ -2015,6 +2015,32 @@ def run_review_23dec_tests():
           and part["buttons"]["custom"] == v["buttons"]["custom"]
           and part["buttons"]["slots"][0] == {"kind": "custom", "id": "c1"},
           part["buttons"])
+    edge = lambda slots, fault=None: st.validate({"buttons": {  # noqa: E731
+        "slots": slots, "fault": fault or {"kind": "none"}}}, v, env)
+    none3 = [{"kind": "none"}] * 3
+    fp = edge(none3, {"kind": "ui", "path": ":5000/"})
+    bl = edge([{"kind": "camera", "path": "  "}, {"kind": "none"},
+               {"kind": "none"}])
+    sp = edge([{"kind": "spoolman", "path": "x"}, {"kind": "none"},
+               {"kind": "none"}])
+    check("...the fault button's own port and path counts too; a blank "
+          "one, or one on a button it means nothing for, removes nothing",
+          fp["buttons"]["urls"]["ui"] == ":5000/"
+          and bl["buttons"]["urls"] == v["buttons"]["urls"]
+          and sp["buttons"]["urls"] == v["buttons"]["urls"],
+          (fp["buttons"]["urls"], bl["buttons"]["urls"],
+           sp["buttons"]["urls"]))
+    try:
+        edge([{"kind": ["x"], "path": ":1/"}, {"kind": "none"},
+              {"kind": "none"}])
+        said = "accepted"
+    except st.ConfigError:
+        said = "refused"
+    except Exception as e:      # noqa: BLE001
+        said = type(e).__name__
+    check("...a kind that isn't a word: refused or ignored as any bad "
+          "button is, never an error of pushraker's own",
+          said in ("refused", "accepted"), said)
     for bad in (5, True, "x", {"a": 1}):
         try:
             st.validate({"buttons": {"slots": bad}}, v, env)

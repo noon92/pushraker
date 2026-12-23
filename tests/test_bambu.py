@@ -952,7 +952,13 @@ async def test_rtsp_live():
               == "x rtsp://h/… y"
               and rtsplive.scrub("(rtsp://u:p@h:554/x): refused",
                                  "rtsp://u:p@h:554/x")
-              == "(rtsp://h:554/…): refused")
+              == "(rtsp://h:554/…): refused"
+              and rtsplive.scrub("open rtsps://bblp:Ab12!! failed",
+                                 "rtsps://bblp:Ab12!!@10.0.0.5:322/s")
+              == "open the camera failed"
+              and rtsplive.scrub("o rtsps://…@10.0.0.5:322/s?pw=abc== x",
+                                 "rtsps://bblp:Ab12!!@10.0.0.5:322/s")
+              == "o rtsps://10.0.0.5:322/… x")
 
         # Another camera chosen while one is watched: whoever comes then
         # gets the new camera, not the end of the old one's run
@@ -991,6 +997,39 @@ async def test_rtsp_live():
                 break
         check("no camera listed for a moment: the video goes on",
               n6 >= 8 and not cam6.video_error, (n6, cam6.video_error))
+        # ...none for longer than that: it ends (the limits made short)
+        was_after = (rtsplive.MOVED_AFTER, rtsplive.GONE_AFTER)
+        rtsplive.MOVED_AFTER, rtsplive.GONE_AFTER = .2, .6
+        try:
+            url[0] = "rtsp://192.168.1.9:8554/c"
+            cam8 = rtsplive.RtspLive(lambda: url[0])
+            n8, t8 = 0, time.time()
+            async for part in cam8.live_video():
+                n8 += 1
+                if n8 == 2:
+                    url[0] = ""
+                    t8 = time.time()
+            gone_in = time.time() - t8
+            check("...no camera for longer than its allowance: the "
+                  "bridge ends, later than for another camera chosen",
+                  .5 < gone_in < 2.5, gone_in)
+        finally:
+            rtsplive.MOVED_AFTER, rtsplive.GONE_AFTER = was_after
+        # Two who open it in the same moment: both at once (the second
+        # once took the run just started for the one before, and waited)
+        url[0] = "rtsp://192.168.1.9:8554/c"
+        cam9 = rtsplive.RtspLive(lambda: url[0])
+
+        async def first_of(gen):
+            t = time.time()
+            async for part in gen:
+                await gen.aclose()
+                return time.time() - t
+        took = await asyncio.gather(first_of(cam9.live_video()),
+                                    first_of(cam9.live_video()))
+        check("two viewers opening in the same moment: neither waits",
+              max(took) < 2, took)
+        await asyncio.sleep(.4)
         url[0] = "rtsp://192.168.1.9:8554/c"
         # A run that ended keeps its own stop flag: it never stops the next
         old_flag = cam6._stopping["video"]

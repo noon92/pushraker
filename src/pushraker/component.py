@@ -2457,8 +2457,11 @@ class PushNotifications:
                     # (found, or Klipper was ready again since: that
                     # one's own looks are under way)
                     return
-                self._mmu_ui_found = await self._find_mmu_ui()
-                if self._mmu_ui_found:
+                found = await self._find_mmu_ui()
+                if self._mmu_look is not me:
+                    return          # (never over the newer look's answer)
+                self._mmu_ui_found = found
+                if found:
                     await self._reload("MMU panel found")
                     return
         except Exception as e:
@@ -4346,7 +4349,12 @@ class PushNotifications:
         all_off = False
         while True:
             try:
-                notes += await self._save(cfgmod.whole_buttons(cur))
+                # (whole where the file's own Buttons/links are restored:
+                # without them the buttons are this printer's, and
+                # follow a remote access name the file brings)
+                notes += await self._save(
+                    cfgmod.whole_buttons(cur) if "buttons" in (parts or [])
+                    else cur)
                 break
             except cfgmod.ConfigError as e:
                 did = str(getattr(e, "dest", "") or "")

@@ -577,10 +577,13 @@ def test_buttons_review(pg, errors):
                 " i.dispatchEvent(new Event('input', {bubbles: true}));"
                 " i.dispatchEvent(new Event('change', {bubbles: true})); })()")
     pg.wait_for_timeout(300)
+    box = pg.input_value("#bu-cam-url")
     d = save()
     check("...and the remote access name changed before saving: the "
-          "address goes with it (it was made from the port and path)",
-          d.get("remote_host") == "u1.tail.ts.net"
+          "address goes with it (it was made from the port and path), "
+          "in the box as in what's saved",
+          box == "http://u1.tail.ts.net:8080/stream"
+          and d.get("remote_host") == "u1.tail.ts.net"
           and d["buttons"]["urls"].get("camera")
           == "http://u1.tail.ts.net:8080/stream"
           and d.get("live_camera") == "http://u1.tail.ts.net:8080/stream",
