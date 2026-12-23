@@ -174,8 +174,7 @@ def _reason(status: int, body: bytes) -> str:
         said = ""
     if said:
         return said[:200]
-    return {409: "its identifier is already used: download diagnostics "
-                 "again, then send",
+    return {409: "this file was already uploaded",
             413: "the file is too large for the relay",
             429: "too many sent from here today: try again tomorrow",
             }.get(status, f"the relay answered {status}")

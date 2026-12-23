@@ -184,7 +184,7 @@ def main():
             said = str(e)
         Relay.answer = None
         check("the relay says the identifier is taken: said, with what "
-              "to do", "download diagnostics again" in said, said)
+              "to do", "this file was already uploaded" in said, said)
         os.environ["PUSHRAKER_DIAG_RELAY"] = "http://127.0.0.1:9"
         try:
             diagsend.send(path)

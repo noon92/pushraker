@@ -821,21 +821,17 @@ def test_diagnostics_send(pg, errors):
     ok_color = pg.evaluate("getComputedStyle(document.querySelector('.ds-ok')).color")
     base = "https://github.com/noon92/pushraker/issues/new?template="
     check("...sent: a green Upload complete with its tick, the "
-          "identifier with Copy, and the three GitHub issue forms, each "
-          "with the identifier filled in",
+          "identifier with Copy, and Open a GitHub issue, which opens "
+          "the issue form with the identifier filled in",
           "✓ Upload complete" in done and "Sent" not in done
           and ok_color == "rgb(63, 185, 80)"
           and pg.inner_text("#ds-code") == "K7M2QX"
           and pg.is_visible("#ds-copy")
-          and links == [
-              ["Add support for a printer",
-               base + "printer-support.yml&identifier=K7M2QX"],
-              ["Bug report", base + "bug-report.yml&identifier=K7M2QX"],
-              ["Feature request",
-               base + "feature-request.yml&identifier=K7M2QX"]],
+          and links == [["Open a GitHub issue",
+                         base + "issue.yml&identifier=K7M2QX"]],
           (done, links, ok_color))
     with pg.context.expect_page() as opened:
-        pg.click(".ds-issues a >> nth=1")
+        pg.click("#ds-issue")
     opened.value.close()
     pg.wait_for_timeout(600)
     check("...opening an issue closes the box; nothing about it is left "

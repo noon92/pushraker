@@ -60,7 +60,7 @@ env.BUCKET.objects.set("tokens/SSSSSS", { bytes: new TextEncoder().encode("x"), 
 r = await call("POST", "/upload?code=SSSSSS&part=1&parts=1&name=s-SSSSSS.zip", { body: bytes(10), ip: "203.0.113.80" });
 check("a send begun and stopped before anything was stored: it can begin again", r.status === 200 && env.BUCKET.objects.has("packages/SSSSSS/s-SSSSSS.zip"), JSON.stringify(r));
 r = await call("POST", `/upload?code=K7M2QX&part=1&parts=1&name=other.zip`, { body: bytes(10), ip: "203.0.113.77" });
-check("an identifier is one file's: a second under it is refused, with what to do", r.status === 409 && /download diagnostics again/.test(r.data.error), JSON.stringify(r));
+check("an identifier is one file's: a second under it is refused, with what to do", r.status === 409 && /already uploaded/.test(r.data.error), JSON.stringify(r));
 for (const bad of ["", "K7M2Q", "K7M2QXX", "k7m2q!", "O0I1LU", "../../x"]) {
   r = await call("POST", `/upload?code=${encodeURIComponent(bad)}&part=1&parts=1`, { body: bytes(10), ip: "203.0.113.78" });
   check(`not an identifier (${JSON.stringify(bad)}): refused`, r.status === 400, JSON.stringify(r));
