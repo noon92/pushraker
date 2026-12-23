@@ -37,10 +37,13 @@ function check(name, ok, detail = "") {
   else { failed++; console.log("FAIL  " + name + "  " + detail); }
 }
 const env = { BUCKET: new Bucket(), ADMIN_KEY: "admin-key-for-the-test", SALT: "s" };
+const T1 = "a".repeat(64), T2 = "b".repeat(64);
 const call = async (method, path, { body, headers = {}, ip = "203.0.113.5" } = {}) => {
   const h = new Headers(headers);
   h.set("CF-Connecting-IP", ip);
   if (body && !h.has("Content-Length")) h.set("Content-Length", String(body.length));
+  // (the file's own token: every upload carries one)
+  if (!h.has("X-Upload-Token") && path.startsWith("/upload")) h.set("X-Upload-Token", T1);
   const r = await worker.fetch(new Request("https://relay.test" + path, { method, headers: h, body, duplex: body ? "half" : undefined }), env);
   let data = null;
   const text = await r.text();
@@ -51,16 +54,23 @@ const bytes = n => new Uint8Array(n).fill(7);
 
 const text = k => new TextDecoder().decode(env.BUCKET.objects.get(k).bytes);
 const NAME = "pushraker-diagnostics-20261223-1200-K7M2QX.zip";
-let r = await call("POST", `/upload?code=K7M2QX&part=1&parts=1&name=${NAME}`, { body: bytes(1000) });
-check("one part: stored under the file's own identifier and name, a token back",
-  r.status === 200 && r.data.code === "K7M2QX" && r.data.token.length === 24
+let r = await call("POST", "/upload?code=K7M2QX&parts=1&check=1");
+check("asked first what is here: nothing, and nothing stored by asking", r.status === 200 && r.data.have.length === 0 && env.BUCKET.objects.size === 0, JSON.stringify(r));
+r = await call("POST", `/upload?code=K7M2QX&part=1&parts=1&name=${NAME}`, { body: bytes(1000) });
+check("one part: stored under the file's own identifier and name",
+  r.status === 200 && r.data.code === "K7M2QX" && String(r.data.have) === "1"
   && env.BUCKET.objects.has(`packages/K7M2QX/${NAME}`), JSON.stringify(r));
-check("...the token kept only as a hash", text("tokens/K7M2QX") !== r.data.token);
-env.BUCKET.objects.set("tokens/SSSSSS", { bytes: new TextEncoder().encode("x"), meta: {}, uploaded: new Date() });
-r = await call("POST", "/upload?code=SSSSSS&part=1&parts=1&name=s-SSSSSS.zip", { body: bytes(10), ip: "203.0.113.80" });
-check("a send begun and stopped before anything was stored: it can begin again", r.status === 200 && env.BUCKET.objects.has("packages/SSSSSS/s-SSSSSS.zip"), JSON.stringify(r));
-r = await call("POST", `/upload?code=K7M2QX&part=1&parts=1&name=other.zip`, { body: bytes(10), ip: "203.0.113.77" });
-check("an identifier is one file's: a second under it is refused, with what to do", r.status === 409 && /already uploaded/.test(r.data.error), JSON.stringify(r));
+check("...the file's token kept only as a hash", text("tokens/K7M2QX") !== T1 && text("tokens/K7M2QX").length === 64);
+r = await call("POST", "/upload?code=K7M2QX&parts=1&check=1");
+check("the same file asked about again (Pushraker restarted, or Send pressed twice): found whole", r.status === 200 && String(r.data.have) === "1", JSON.stringify(r));
+r = await call("POST", `/upload?code=K7M2QX&part=1&parts=1&name=${NAME}`, { body: bytes(1000) });
+check("...and sent again: said to be here, not stored twice", r.status === 200 && String(r.data.have) === "1" && env.BUCKET.puts === 3, String(env.BUCKET.puts));
+r = await call("POST", "/upload?code=K7M2QX&part=1&parts=1&name=other.zip", { body: bytes(10), ip: "203.0.113.77", headers: { "X-Upload-Token": T2 } });
+check("another file under that identifier: refused, with what to do", r.status === 409 && /download diagnostics again/.test(r.data.error) && !env.BUCKET.objects.has("packages/K7M2QX/other.zip"), JSON.stringify(r));
+r = await call("POST", "/upload?code=K7M2QX&parts=1&check=1", { headers: { "X-Upload-Token": T2 } });
+check("...and it isn't told what is there", r.status === 409, JSON.stringify(r));
+r = await call("POST", "/upload?code=TTTTTT&part=1&parts=1", { body: bytes(10), headers: { "X-Upload-Token": "short" } });
+check("no proper token (an older Pushraker): refused, saying to update", r.status === 400 && /update/.test(r.data.error), JSON.stringify(r));
 for (const bad of ["", "K7M2Q", "K7M2QXX", "k7m2q!", "O0I1LU", "../../x"]) {
   r = await call("POST", `/upload?code=${encodeURIComponent(bad)}&part=1&parts=1`, { body: bytes(10), ip: "203.0.113.78" });
   check(`not an identifier (${JSON.stringify(bad)}): refused`, r.status === 400, JSON.stringify(r));
@@ -68,14 +78,30 @@ for (const bad of ["", "K7M2Q", "K7M2QXX", "k7m2q!", "O0I1LU", "../../x"]) {
 r = await call("POST", `/upload?code=k7m2qz&part=1&parts=1&name=a b/../c.zip`, { body: bytes(10), ip: "203.0.113.79" });
 check("small letters are read as capitals; a name can't leave its folder", r.status === 200 && env.BUCKET.objects.has("packages/K7M2QZ/a_b_.._c.zip"), [...env.BUCKET.objects.keys()].filter(k => k.includes("K7M2QZ")).join());
 
-r = await call("POST", "/upload?code=BBBBBB&part=1&parts=2&name=big-BBBBBB.zip", { body: bytes(500) });
-const two = r.data;
-let bad2 = await call("POST", "/upload?code=BBBBBB&part=2&parts=2&name=big-BBBBBB.zip", { body: bytes(300), headers: { "X-Upload-Token": "wrong" } });
-check("a later part without the first part's token: no such package", bad2.status === 404, JSON.stringify(bad2));
-r = await call("POST", "/upload?code=BBBBBB&part=2&parts=2&name=big-BBBBBB.zip", { body: bytes(300), headers: { "X-Upload-Token": two.token } });
-check("two parts under one identifier, each named as a part", r.status === 200 && env.BUCKET.objects.has("packages/BBBBBB/big-BBBBBB.zip.part-1-of-2") && env.BUCKET.objects.has("packages/BBBBBB/big-BBBBBB.zip.part-2-of-2"), JSON.stringify(r));
-r = await call("POST", "/upload?code=BBBBBB&part=2&parts=2&name=big-BBBBBB.zip", { body: bytes(300), headers: { "X-Upload-Token": two.token } });
-check("the same part twice: refused", r.status === 409, JSON.stringify(r));
+let told = [];
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (u, o) => { told.push([String(u), o.body, o.headers.Authorization || ""]); return new Response("ok"); };
+env.NTFY_URL = "https://ntfy.test/topic";
+r = await call("POST", "/upload?code=BBBBBB&part=1&parts=3&name=big-BBBBBB.zip", { body: bytes(500) });
+r = await call("POST", "/upload?code=BBBBBB&part=2&parts=3&name=big-BBBBBB.zip", { body: bytes(300), headers: { "X-Upload-Token": T2 } });
+check("a later part with another file's token: refused", r.status === 409, JSON.stringify(r));
+r = await call("POST", "/upload?code=BBBBBB&part=3&parts=3&name=big-BBBBBB.zip", { body: bytes(300) });
+check("parts under one identifier, each named as a part; not whole yet: nobody told", r.status === 200 && String(r.data.have) === "1,3" && env.BUCKET.objects.has("packages/BBBBBB/big-BBBBBB.zip.part-1-of-3") && told.length === 0, JSON.stringify(r));
+r = await call("POST", "/upload?code=BBBBBB&parts=3&check=1");
+check("a send cut off partway (its Pushraker restarted): asked again with the file's token, told which parts are here", r.status === 200 && String(r.data.have) === "1,3", JSON.stringify(r));
+r = await call("POST", "/upload?code=BBBBBB&part=2&parts=3&name=big-BBBBBB.zip", { body: bytes(300) });
+check("...the missing part sent: whole, and the project's ntfy told once, with its identifier and name", r.status === 200 && String(r.data.have) === "1,2,3" && told.length === 1 && told[0][0] === "https://ntfy.test/topic" && /BBBBBB/.test(told[0][1]) && /big-BBBBBB\.zip \(3 parts\)/.test(told[0][1]) && told[0][2] === "", JSON.stringify(told));
+r = await call("POST", "/upload?code=BBBBBB&part=2&parts=3&name=big-BBBBBB.zip", { body: bytes(300) });
+check("...a part sent twice: said to be here, nobody told again", r.status === 200 && told.length === 1, JSON.stringify(r));
+env.NTFY_TOKEN = "tk_fake";
+await call("POST", "/upload?code=QQQQQQ&part=1&parts=1", { body: bytes(10), ip: "198.51.100.13" });
+check("an ntfy server that asks for a token: sent as its bearer token", told.length === 2 && told[1][2] === "Bearer tk_fake", JSON.stringify(told));
+delete env.NTFY_TOKEN;
+globalThis.fetch = realFetch;
+delete env.NTFY_URL;
+env.BUCKET.objects.set("tokens/SSSSSS", { bytes: new TextEncoder().encode("0".repeat(64)), meta: {}, uploaded: new Date() });
+r = await call("POST", "/upload?code=SSSSSS&part=1&parts=1&name=s-SSSSSS.zip", { body: bytes(10), ip: "203.0.113.80", headers: { "X-Upload-Token": T2 } });
+check("(a token is compared by its hash)", r.status === 409, JSON.stringify(r));
 
 r = await call("POST", "/upload?code=CCCCCC&part=1&parts=99", { body: bytes(10) });
 check("too many parts: refused", r.status === 400);
@@ -92,20 +118,6 @@ r = await call("POST", `/upload?code=${ids[6]}&part=1&parts=1`, { body: bytes(10
 check("one address, more than six in a day: refused, with why", r.status === 429 && /tomorrow/.test(r.data.error), JSON.stringify(r));
 r = await call("POST", `/upload?code=${ids[6]}&part=1&parts=1`, { body: bytes(10), ip: "198.51.100.10" });
 check("...another address still can", r.status === 200);
-
-let told = [];
-const realFetch = globalThis.fetch;
-globalThis.fetch = async (u, o) => { told.push([String(u), o.body, o.headers.Authorization || ""]); return new Response("ok"); };
-env.NTFY_URL = "https://ntfy.test/topic";
-await call("POST", "/upload?code=MMMMMM&part=1&parts=1&name=pushraker-diagnostics-MMMMMM.zip", { body: bytes(10), ip: "198.51.100.12" });
-env.NTFY_TOKEN = "tk_fake";
-await call("POST", "/upload?code=QQQQQQ&part=1&parts=1", { body: bytes(10), ip: "198.51.100.13" });
-check("an ntfy server that asks for a token: sent as its bearer token, and only when set", told.length === 2 && told[0][2] === "" && told[1][2] === "Bearer tk_fake", JSON.stringify(told));
-told.pop();
-delete env.NTFY_TOKEN;
-globalThis.fetch = realFetch;
-delete env.NTFY_URL;
-check("a whole package arrived: one line to the project's ntfy, with its identifier and name", told.length === 1 && told[0][0] === "https://ntfy.test/topic" && /MMMMMM/.test(told[0][1]) && /pushraker-diagnostics-MMMMMM\.zip/.test(told[0][1]), JSON.stringify(told));
 
 r = await call("GET", "/admin/list");
 check("the list without the admin key: not found", r.status === 404);
@@ -124,8 +136,6 @@ const big = { bytes: { length: Math.floor(9.7 * 1024 * 1024 * 1024) }, meta: {},
 env.BUCKET.objects.set("packages/PPPPPP/big.zip", big);
 r = await call("POST", "/upload?code=NNNNNN&part=1&parts=1", { body: bytes(10), ip: "198.51.100.11" });
 check("the bucket full: refused, with what to do", r.status === 507 && /full/.test(r.data.error), JSON.stringify(r));
-r = await call("POST", "/upload?code=BBBBBB&part=2&parts=2&name=x.zip", { body: bytes(10), headers: { "X-Upload-Token": two.token } });
-check("...a later part of a file already begun too", r.status === 507, JSON.stringify(r));
 env.BUCKET.objects.set("packages/PPPPPP/big.zip", { bytes: { length: 9 * 1024 * 1024 * 1024 }, meta: {}, uploaded: new Date() });
 r = await call("POST", "/upload?code=RRRRRR&part=1&parts=1", { body: bytes(10), ip: "198.51.100.14" });
 check("...9 GB held: still taken", r.status === 200, JSON.stringify(r));

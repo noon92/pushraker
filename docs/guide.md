@@ -510,13 +510,17 @@ somewhere to send it.)
   Pushraker project can read it, and it will never be made public.
 - It is deleted 60 days after it was sent.
 - The upload shows its percent, and **Cancel** stops it. A send that
-  was stopped or failed goes on from where it was when you send again.
+  was stopped, failed, or cut off by a restart goes on from where it was
+  when you send again, and a file that was already sent is found, not
+  sent twice.
 - Every diagnostics file has an **identifier**: six letters and digits,
   in the file's name and inside the file. At **Upload complete** the
   box shows it. **Open a GitHub issue** opens the issue form with the
-  identifier already in its **Diagnostics identifier** field; there you
-  choose what it is (add support for a printer, bug report, feature
-  request). That is how the file is matched to your issue. The Pushraker
+  identifier already in its **Diagnostics identifier** field, and with
+  this install's details filled in (the version, where Pushraker runs,
+  the printers' models, their harnesses and connectors, what is
+  installed; no printer names or addresses). There you choose what it is
+  (add support for a printer, bug report, feature request). That is how the file is matched to your issue. The Pushraker
   team doesn't reply by email.
 - A file above 50 MB is sent in parts. One address can send only a few
   files a day.

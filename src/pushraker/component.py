@@ -3623,6 +3623,26 @@ class PushNotifications:
             asyncio.ensure_future(self._diag_upload(f, up))
         return {"started": True}
 
+    def _issue_fields(self) -> Dict[str, str]:
+        try:
+            reg = extensions.REGISTRY
+            key = str(getattr(self.printer, "key", "generic"))
+            ids = sorted(e for e in dict.fromkeys(
+                list(reg.catalog) + list(reg.third_party()))
+                if reg.installed(e))
+
+            def version(e: str) -> str:
+                return str((reg.manifest(e) or {}).get("version") or "")
+            return diagsend.issue_fields(
+                diagsend.ON_PRINTER,
+                [{"model": self.printer.model(self._hostname),
+                  "harness": f"{key} {version(key)}".strip(),
+                  "connector": "Moonraker"}],
+                [((reg.manifest(e) or {}).get("name") or e, version(e))
+                 for e in ids])
+        except Exception:       # (never in the way of the file's info)
+            return diagsend.issue_fields(diagsend.ON_PRINTER, [], [])
+
     async def _diag_upload(self, f: Dict[str, Any], up: Any) -> None:
         def printing() -> str:
             # (a print started meanwhile: the printer's, not the send's)
@@ -3883,6 +3903,8 @@ class PushNotifications:
                      "can_send": diagsend.available(),
                      # (a send under way or failed: its percent, why)
                      "upload": f["up"].info() if f.get("up") else None,
+                     # (what Open a GitHub issue fills in from here)
+                     "issue": self._issue_fields(),
                      "url": self._diag_url(f["name"]),
                      "path": "/server/files/logs/" + f["name"],
                      "until": f["made"] + self.DIAG_KEEP}, **err)

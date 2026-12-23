@@ -1587,6 +1587,8 @@ class Host:
                 "can_send": diagsend.available(),
                 # (a send under way or failed: its percent, why)
                 "upload": f["up"].info() if f.get("up") else None,
+                # (what Open a GitHub issue fills in from this install)
+                "issue": self._issue_fields(),
                 "url": f"http://{addr}:{port}{path}" if addr else "",
                 "until": f["made"] + self.DIAG_KEEP}
 
@@ -1956,6 +1958,25 @@ class Host:
                          "team (%s, %d part(s))", got["code"], got["parts"])
         elif up.error:
             logging.info("[pushraker] diagnostics: %s", up.error)
+
+    def _issue_fields(self) -> Dict[str, str]:
+        reg = extensions.REGISTRY
+
+        def versioned(ext_id: str) -> str:
+            man = reg.manifest(ext_id) or {}
+            return f"{ext_id} {man.get('version') or ''}".strip()
+        ids = sorted(e for e in list(reg.catalog) + list(reg.third_party())
+                     if reg.installed(e))
+        return diagsend.issue_fields(
+            diagsend.IN_DOCKER if in_docker() else diagsend.NOT_DOCKER,
+            [{"model": p.model(), "harness": versioned(p.harness())
+              if p.harness() != "generic" else "generic",
+              "connector": p.connector_name()}
+             for p in sorted(self.printers.values(),
+                             key=lambda x: str(x.model()))],
+            [((reg.manifest(e) or {}).get("name") or e,
+              (reg.manifest(e) or {}).get("version") or "")
+             for e in dict.fromkeys(ids)])
 
     async def h_diagnostics_send_stop(self, request: web.Request
                                       ) -> web.Response:

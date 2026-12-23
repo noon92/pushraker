@@ -14,8 +14,11 @@
 // them.
 //
 //   POST /upload?code=K7M2QX&part=1&parts=2&name=<file name>
-//        header X-Upload-Token: <from part 1> (on the parts after it)
-//        body: that part's bytes  -> {"code": "K7M2QX", "token": ...}
+//        header X-Upload-Token: the file's own token (64 hex)
+//        body: that part's bytes  -> {"code": "K7M2QX", "have": [1]}
+//   POST /upload?code=K7M2QX&parts=2&check=1   (same header, no body)
+//        -> {"code": "K7M2QX", "have": [...]}: the parts here already,
+//        so a send that stopped goes on from there
 //
 // The code is the file's own identifier: Pushraker makes it when the
 // diagnostics file is made (six letters and digits, from a checksum of
@@ -49,13 +52,6 @@ function json(data, status = 200) {
   });
 }
 
-function random(n) {
-  const bytes = crypto.getRandomValues(new Uint8Array(n));
-  let out = "";
-  for (const b of bytes) out += ALPHABET[b % ALPHABET.length];
-  return out;
-}
-
 async function sha(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -78,6 +74,12 @@ async function count(bucket, prefix, limit) {
   return got.objects.length;
 }
 
+// The parts of a package the bucket holds (a file sent whole: [1])
+async function partsHeld(bucket, code) {
+  const got = await bucket.list({ prefix: `packages/${code}/` });
+  return got.objects.map(o => { const m = /\.part-(\d+)-of-\d+$/.exec(o.key); return m ? parseInt(m[1], 10) : 1; }).sort((a, b) => a - b);
+}
+
 async function upload(request, env, url) {
   const q = url.searchParams;
   const part = parseInt(q.get("part") || "1", 10);
@@ -85,43 +87,46 @@ async function upload(request, env, url) {
   const length = parseInt(request.headers.get("Content-Length") || "0", 10);
   if (!(parts >= 1 && parts <= PARTS_MAX && part >= 1 && part <= parts))
     return json({ error: "the relay doesn't take a file in that many parts" }, 400);
+  const code = (q.get("code") || "").toUpperCase();
+  if (!RX_CODE.test(code)) return json({ error: "the file has no identifier: download diagnostics again" }, 400);
+  // The file's own token (Pushraker makes it from the file, so it has it
+  // again after a restart): what lets a send go on where it stopped, and
+  // keeps anyone else from adding to the package
+  const token = request.headers.get("X-Upload-Token") || "";
+  if (!/^[a-f0-9]{64}$/.test(token)) return json({ error: "this Pushraker is too old to send to the relay: update it" }, 400);
+  const kept = await env.BUCKET.get(`tokens/${code}`);
+  if (kept && (await kept.text()) !== (await sha(token)))
+    return json({ error: "another file has this identifier: download diagnostics again, then send" }, 409);
+  // What of it is here already, asked before sending (nothing stored)
+  if (q.get("check")) return json({ code, have: kept ? await partsHeld(env.BUCKET, code) : [] });
   if (!(length > 0)) return json({ error: "nothing was sent" }, 400);
   if (length > PART_MAX) return json({ error: "the file is too large for the relay" }, 413);
   const day = new Date().toISOString().slice(0, 10);
   const who = (await sha((request.headers.get("CF-Connecting-IP") || "") + day + (env.SALT || ""))).slice(0, 16);
-  const code = (q.get("code") || "").toUpperCase();
-  let token = request.headers.get("X-Upload-Token") || "";
-  if (!RX_CODE.test(code)) return json({ error: "the file has no identifier: download diagnostics again" }, 400);
   const name = (q.get("name") || `pushraker-diagnostics-${code}.zip`).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
   const key = `packages/${code}/${name}` + (parts > 1 ? `.part-${part}-of-${parts}` : "");
   const meta = { name, day, version: (request.headers.get("User-Agent") || "").slice(0, 40) };
+  // (a part that is here already: said, not stored twice)
+  if (kept && await env.BUCKET.head(key)) return json({ code, have: await partsHeld(env.BUCKET, code) });
   // The bucket takes no more once it holds TOTAL_MAX (asked for every part)
   if ((await held(env.BUCKET)) + length > TOTAL_MAX)
     return json({ error: "the relay is full: tell the Pushraker team in your issue" }, 507);
-  if (part === 1) {
+  if (!kept) {
     // A new package: one address may start only so many a day
     if (await count(env.BUCKET, `limits/${day}/${who}/`, DAILY + 1) >= DAILY)
       return json({ error: "too many sent from here today: try again tomorrow" }, 429);
-    // (an identifier is one file's: a second file can't be put under it.
-    // One begun and stopped before anything was stored can begin again)
-    if (await count(env.BUCKET, `packages/${code}/`, 1))
-      return json({ error: "this file was already uploaded" }, 409);
-    token = random(24);
     await env.BUCKET.put(`tokens/${code}`, await sha(token));
     await env.BUCKET.put(`limits/${day}/${who}/${code}`, "");
-  } else {
-    const kept = await env.BUCKET.get(`tokens/${code}`);
-    if (!kept || (await kept.text()) !== (await sha(token)))
-      return json({ error: "no such package" }, 404);
-    if (await env.BUCKET.head(key)) return json({ error: "that part was already sent" }, 409);
   }
   await env.BUCKET.put(key, request.body, { customMetadata: meta });
-  if (part === parts && env.NTFY_URL) {
+  const have = await partsHeld(env.BUCKET, code);
+  // (the whole package here, whichever part came last)
+  if (have.length === parts && env.NTFY_URL) {
     try {
       await fetch(env.NTFY_URL, { method: "POST", headers: env.NTFY_TOKEN ? { Authorization: `Bearer ${env.NTFY_TOKEN}` } : {}, body: `Diagnostics ${code}: ${name}` + (parts > 1 ? ` (${parts} parts)` : "") });
     } catch (e) { /* the package is stored either way */ }
   }
-  return json({ code, token });
+  return json({ code, have });
 }
 
 async function admin(request, env, url) {

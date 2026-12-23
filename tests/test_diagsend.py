@@ -36,7 +36,10 @@ def check(name, ok, detail=""):
 
 
 class Relay(http.server.BaseHTTPRequestHandler):
-    got = []            # (query, token header, body)
+    got = []            # (query, token header, body) of each part sent
+    asked = []          # the tokens it was asked with what it has
+    have = set()        # the parts it holds, where it keeps them
+    keep = False
     answer = None       # (status, body) to give in place of storing
 
     def log_message(self, *a):
@@ -48,13 +51,19 @@ class Relay(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if len(body) < int(self.headers.get("Content-Length") or 0):
             return                      # (a send stopped halfway)
-        Relay.got.append((q, self.headers.get("X-Upload-Token") or "",
-                          body, self.headers.get("User-Agent") or ""))
+        token = self.headers.get("X-Upload-Token") or ""
+        if q.get("check"):
+            Relay.asked.append(token)
+        else:
+            Relay.got.append((q, token, body,
+                              self.headers.get("User-Agent") or ""))
+            if Relay.keep and not Relay.answer:
+                Relay.have.add(int(q["part"]))
         if Relay.answer:
             status, out = Relay.answer
         else:
-            status, out = 200, json.dumps({"code": "K7M2QX",
-                                           "token": "tok"}).encode()
+            status, out = 200, json.dumps({
+                "code": "K7M2QX", "have": sorted(Relay.have)}).encode()
         self.send_response(status)
         self.send_header("Content-Length", str(len(out)))
         self.end_headers()
@@ -96,7 +105,8 @@ def main():
               out == {"code": "K7M2QX", "parts": 1} and body == data
               and q["part"] == "1" and q["parts"] == "1"
               and q["name"].endswith("-K7M2QX.zip") and q["code"] == "K7M2QX"
-              and agent.startswith("pushraker/"), (out, q))
+              and agent.startswith("pushraker/")
+              and len(token) == 64 and Relay.asked == [token], (out, q))
         check("...progress as it goes, to the whole",
               seen and seen[-1] == (len(data), len(data))
               and len(seen) > 0, seen[-1:])
@@ -106,13 +116,37 @@ def main():
         out = diagsend.send(path)
         parts = Relay.got
         check("above the part size: split, the parts in order and whole "
-              "together, the later ones under the first's code and token",
+              "together, all under the file's identifier and its own "
+              "token (the same every time: made from the file)",
               out["parts"] == 3 and [p[0]["part"] for p in parts]
               == ["1", "2", "3"] and b"".join(p[2] for p in parts) == data
-              and parts[0][1] == ""
               and all(p[0]["code"] == "K7M2QX" for p in parts)
-              and all(p[1] == "tok" for p in parts[1:]),
+              and {p[1] for p in parts} == {token}
+              and token == diagsend.file_token(path, len(data)),
               [(p[0], p[1]) for p in parts])
+        other_file = path + ".other"
+        with open(other_file, "wb") as f:
+            f.write(data[::-1])
+        check("...another file's token is another",
+              diagsend.file_token(other_file, len(data)) != token)
+        # Sent before, and Pushraker has forgotten (it restarted): the
+        # relay is asked, and nothing is sent again
+        Relay.keep, Relay.have = True, {1, 2, 3}
+        del Relay.got[:]
+        seen = []
+        out = diagsend.send(path, progress=lambda a, b: seen.append(a))
+        check("a file the relay has whole (sent before a restart): found, "
+              "its identifier back, nothing sent again",
+              out == {"code": "K7M2QX", "parts": 3} and not Relay.got
+              and seen[-1] == len(data), (out, len(Relay.got)))
+        Relay.have = {1, 3}
+        out = diagsend.send(path)
+        check("...the relay has some of its parts (cut off partway): only "
+              "the missing one is sent",
+              out["parts"] == 3 and [g[0]["part"] for g in Relay.got]
+              == ["2"] and Relay.got[0][2] == data[40000:80000],
+              [g[0] for g in Relay.got])
+        Relay.keep, Relay.have = False, set()
         diagsend.PART_MAX = 10000
         diagsend.PARTS_MAX, was = 4, diagsend.PARTS_MAX
         del Relay.got[:]
@@ -183,8 +217,9 @@ def main():
         except diagsend.Refused as e:
             said = str(e)
         Relay.answer = None
-        check("the relay says the identifier is taken: said, with what "
-              "to do", "this file was already uploaded" in said, said)
+        check("the relay says another file has the identifier: said, "
+              "with what to do", "another file has this identifier" in said
+              and "download diagnostics again" in said, said)
         os.environ["PUSHRAKER_DIAG_RELAY"] = "http://127.0.0.1:9"
         try:
             diagsend.send(path)
@@ -201,6 +236,27 @@ def main():
             said = str(e)
         check("a relay not on https: never sent to in the clear",
               "https" in said, said)
+        got = diagsend.issue_fields(
+            diagsend.IN_DOCKER,
+            [{"model": "Creality Hi", "harness": "creality 1.0.9",
+              "connector": "Moonraker"},
+             {"model": "", "harness": "", "connector": "Bambu Lab"},
+             {"model": "Creality Hi", "harness": "creality 1.0.9",
+              "connector": "Moonraker"}],
+            [("FFmpeg", "1.2.5"), ("Bambu Lab", "")])
+        check("the issue form's fields from an install: version, where, "
+              "each model once, and the details line by line",
+              got["version"] == diagsend.__version__
+              and got["where"] == "Standalone, in Docker"
+              and got["printer"] == "Creality Hi, unknown model"
+              and got["install"].split("\n")[0] == "Pushraker "
+              + diagsend.__version__ + ", standalone, in Docker"
+              and "Printer: Creality Hi; harness: creality 1.0.9; "
+              "connector: Moonraker" in got["install"]
+              and "Printer: unknown model; harness: generic; connector: "
+              "Bambu Lab" in got["install"]
+              and got["install"].endswith("Installed: FFmpeg 1.2.5, "
+                                          "Bambu Lab"), got)
         # On a printer: the component's own Send (never while printing)
         import asyncio
         from types import SimpleNamespace
@@ -268,7 +324,9 @@ def main():
         seen = []
         real_send = diagsend.send
 
-        def slow(p, progress, stop, resume):
+        Relay.keep, Relay.have = True, set()
+
+        def slow(p, progress, stop):
             def prog(sent, total):
                 progress(sent, total)
                 seen.append(up.percent)
@@ -276,7 +334,7 @@ def main():
                         and not seen.count(-1):
                     seen.append(-1)
                     up.stop()
-            return real_send(p, prog, stop, resume)
+            return real_send(p, prog, stop)
         diagsend.send = slow
         up.begin()
         got = up.run(path)
@@ -291,15 +349,15 @@ def main():
               and after_stop[1]["error"] == ""
               and 0 < after_stop[2] < parts
               and any(0 < v < 100 for v in seen), (after_stop, seen[:8]))
-        check("...started again: it goes on from the part it was at, "
-              "with the relay's token (no part sent twice)",
+        check("...started again: it goes on from the part it was at "
+              "(no part sent twice)",
               got == {"code": "K7M2QX", "parts": parts}
               and up.info() == {"running": False, "percent": 100,
                                 "error": ""}
               and len(Relay.got) == parts
-              and b"".join(g[2] for g in Relay.got) == data
-              and all(g[1] == "tok" for g in Relay.got[1:]),
+              and b"".join(g[2] for g in Relay.got) == data,
               (got, len(Relay.got), parts))
+        Relay.keep, Relay.have = False, set()
         up2 = diagsend.Upload()
         up2.begin()
         del Relay.got[:]
