@@ -247,6 +247,11 @@
     /* (hidden means hidden: display:flex above would show it) */
     .bk-row[hidden] { display: none; }
     .ab-file { margin-top: 8px; }
+    /* The language list: first in Pushraker › General. Its languages are
+       named in themselves, so each reads its own way */
+    .lang-row { margin-bottom: 18px; }
+    .lang-row label { display: block; }
+    .lang-pick { max-width: 260px; }
     /* (Send to Pushraker team on its own line, under the file's link) */
     .ab-break { flex-basis: 100%; height: 0; }
     .bk-send-wrap { position: relative; }
@@ -1340,6 +1345,7 @@
         <div class="hi-pages" id="hi-pages"></div>
     </div>
     <div class="tb-panel" data-panel="backup" role="tabpanel">
+        <div class="lang-row"><label class="nt-section" for="lang-pick">🌐 [[t:general.language]]</label><select class="nt-input lang-pick" id="lang-pick"></select></div>
         <div id="ab-own"></div>
         <div class="nt-section">Backup<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#backup" target="_blank" rel="noopener">Guide</a></div>
         <div class="bk-row">
@@ -1409,25 +1415,25 @@
         <div class="nt-section" style="margin-top:24px">Logging</div>
         <label class="ab-chk"><input type="checkbox" id="ab-debug"> Debug logging <button type="button" class="nt-i pr-info" data-info="Records everything your printer reports. Maximum size goes from 10 MB to the one set here. Turn off when you're done." data-guide="adding-support" aria-label="About">?</button></label>
         <div class="ab-mb"><label for="ab-debug-mb">Maximum log size:</label> <input class="nt-input" id="ab-debug-mb" type="number" min="10" max="5000" step="1" inputmode="numeric"><span>MB</span><span class="nt-dim" id="ab-debug-free"></span></div>
-        <div class="nt-section" style="margin-top:24px">Diagnostics<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">Guide</a></div>
-        <p class="ab-p">Download printer diagnostics and logs.</p>
+        <div class="nt-section" style="margin-top:24px">[[t:about.diag.title]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">[[t:about.diag.guide]]</a></div>
+        <p class="ab-p">[[t:about.diag.intro]]</p>
         <ul class="ab-list">
-            <li><b>Logs:</b> the last 3 days</li>
-            <li><b>Configuration files</b></li>
-            <li><b>The last file printed</b></li>
-            <li><b>The printer's state:</b> every Klipper value, versions, print history, system info</li>
-            <li><b>Pushraker's settings</b></li>
-            <li><b>Memory use</b></li>
-            <li id="ab-per-printer" hidden><b>A separate file for each printer,</b> so you can leave one out</li>
+            <li>[[t:about.diag.has.logs]]</li>
+            <li>[[t:about.diag.has.config]]</li>
+            <li>[[t:about.diag.has.file]]</li>
+            <li>[[t:about.diag.has.state]]</li>
+            <li>[[t:about.diag.has.settings]]</li>
+            <li>[[t:about.diag.has.memory]]</li>
+            <li id="ab-per-printer" hidden>[[t:about.diag.has.each]]</li>
         </ul>
-        <p class="ab-p">Removed: passwords, keys and tokens; IP, MAC and e-mail addresses; phone and card numbers; notification and server addresses; Wi-Fi names, serial numbers and user names.</p>
-        <p class="ab-p bk-red">⚠️ May still contain identifying information.</p>
-        <p class="ab-p">Runs in the background. When it's ready, its link is sent and shown here, for 24 hours.</p>
-        <label class="ab-p ab-check"><input type="checkbox" id="ab-history"> Include notification history and images</label>
-        <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">Download diagnostics</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress><a href="#" id="ab-cancel" style="display:none;color:#e05050;font-size:14px">Cancel</a></div>
-        <div class="bk-row ab-file" id="ab-file" hidden><a id="ab-file-link" href="#" download>Download</a><span class="nt-dim" id="ab-file-meta"></span><button type="button" class="btn btn-secondary" id="ab-share" hidden>Share…</button><span class="ab-break"></span><button type="button" class="btn btn-secondary" id="ab-send" hidden>Send to Pushraker team</button><button type="button" class="btn btn-secondary" id="ab-file-del">Delete</button></div>
+        <p class="ab-p">[[t:about.diag.removed]]</p>
+        <p class="ab-p bk-red">[[t:about.diag.warning]]</p>
+        <p class="ab-p">[[t:about.diag.background]]</p>
+        <label class="ab-p ab-check"><input type="checkbox" id="ab-history"> [[t:about.diag.history]]</label>
+        <div class="bk-row"><button type="button" class="btn btn-secondary" id="ab-diag">[[t:about.diag.download]]</button><span class="bk-status" id="ab-status"></span><progress id="ab-bar" max="100" value="0" style="display:none"></progress><a href="#" id="ab-cancel" style="display:none;color:#e05050;font-size:14px">[[t:about.diag.cancel]]</a></div>
+        <div class="bk-row ab-file" id="ab-file" hidden><a id="ab-file-link" href="#" download>[[t:about.diag.file.download]]</a><span class="nt-dim" id="ab-file-meta"></span><button type="button" class="btn btn-secondary" id="ab-share" hidden>[[t:about.diag.file.share]]</button><span class="ab-break"></span><button type="button" class="btn btn-secondary" id="ab-send" hidden>[[t:about.diag.file.send]]</button><button type="button" class="btn btn-secondary" id="ab-file-del">[[t:about.diag.file.delete]]</button></div>
         <div class="ab-fail" id="ab-fail" style="display:none"></div>
-        <p class="ab-p" style="margin-top:10px"><a href="https://github.com/noon92/pushraker/blob/main/docs/adding-support.md" target="_blank" rel="noopener">Adding support for your printer</a></p>
+        <p class="ab-p" style="margin-top:10px"><a href="https://github.com/noon92/pushraker/blob/main/docs/adding-support.md" target="_blank" rel="noopener">[[t:about.diag.support]]</a></p>
     </div>
     <div class="tb-panel" data-panel="plugins" role="tabpanel">
         <div class="nt-section px-head"><span>Plugins and harnesses<a class="nt-guide" id="px-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener">Guide</a></span><button type="button" class="btn btn-secondary" id="px-check">Check for updates</button></div>
@@ -1675,17 +1681,17 @@
      file's identifier and the way to GitHub, all in this one box -->
 <div class="pr-modal pr-discard" id="ds-modal" role="alertdialog" aria-labelledby="ds-title">
     <div class="pr-modal-box">
-        <h3 id="ds-title">Send diagnostics to the Pushraker team?</h3>
-        <div id="ds-ask"><p>Diagnostics and logs are anonymized, but may still contain identifying information. These files will never be made public.</p></div>
-        <div id="ds-going" hidden><p><progress id="ds-bar" max="100" value="0"></progress> <span id="ds-pct">Uploading 0%</span></p></div>
+        <h3 id="ds-title">[[t:send.ask.title]]</h3>
+        <div id="ds-ask"><p>[[t:send.ask.text]]</p></div>
+        <div id="ds-going" hidden><p><progress id="ds-bar" max="100" value="0"></progress> <span id="ds-pct"></span></p></div>
         <div id="ds-done" hidden>
-            <p class="ds-ok">✓ Upload complete</p>
-            <div class="ds-id"><span>Identifier: <b id="ds-code"></b></span><button type="button" class="btn btn-secondary" id="ds-copy">Copy</button><a class="btn btn-keep" id="ds-issue" target="_blank" rel="noopener">Open a GitHub issue</a></div>
+            <p class="ds-ok">[[t:send.done]]</p>
+            <div class="ds-id"><span>[[t:send.identifier]] <bdi><b id="ds-code"></b></bdi></span><button type="button" class="btn btn-secondary" id="ds-copy">[[t:send.copy]]</button><a class="btn btn-keep" id="ds-issue" target="_blank" rel="noopener">[[t:send.issue]]</a></div>
         </div>
         <p class="ab-fail" id="ds-fail" hidden></p>
         <div class="pr-buttons">
-            <button type="button" class="btn btn-keep" id="ds-send" disabled>Send</button>
-            <button type="button" class="btn btn-secondary" id="ds-cancel">Cancel</button>
+            <button type="button" class="btn btn-keep" id="ds-send" disabled>[[t:send.send]]</button>
+            <button type="button" class="btn btn-secondary" id="ds-cancel">[[t:send.cancel]]</button>
         </div>
     </div>
 </div>
@@ -8104,16 +8110,16 @@ window.Restore = {
     let dsTimer = null, dsPoll = null;
     function dsStage(stage, f) {
         const up = (f && f.upload) || {};
-        el('ds-title').textContent = stage === 'ask' ? 'Send diagnostics to the Pushraker team?' : 'Diagnostics for the Pushraker team';
+        el('ds-title').textContent = stage === 'ask' ? T('send.ask.title') : T('send.title');
         el('ds-ask').hidden = stage !== 'ask';
         el('ds-going').hidden = stage !== 'going';
         el('ds-done').hidden = stage !== 'done';
         el('ds-fail').hidden = stage !== 'failed';
         el('ds-send').hidden = stage === 'going' || stage === 'done';
-        el('ds-cancel').textContent = stage === 'done' || stage === 'failed' ? 'Close' : 'Cancel';
+        el('ds-cancel').textContent = stage === 'done' || stage === 'failed' ? T('send.close') : T('send.cancel');
         el('ds-modal').dataset.stage = stage;
-        if (stage === 'going') { el('ds-bar').value = up.percent || 0; el('ds-pct').textContent = `Uploading ${up.percent || 0}%`; }
-        if (stage === 'failed') { el('ds-fail').textContent = '⚠️ ' + up.error; el('ds-send').textContent = 'Try again'; el('ds-send').disabled = false; }
+        if (stage === 'going') { el('ds-bar').value = up.percent || 0; el('ds-pct').textContent = T('send.uploading', { percent: up.percent || 0 }); }
+        if (stage === 'failed') { el('ds-fail').textContent = '⚠️ ' + up.error; el('ds-send').textContent = T('send.again'); el('ds-send').disabled = false; }
         if (stage === 'done') {
             el('ds-code').textContent = f.code;
             // The issue form, filled in from this install (its identifier,
@@ -8140,6 +8146,29 @@ window.Restore = {
             if (up.error) dsStage('failed', f); else dsClose();
         }, 700);
     }
+    // Pushraker › General's language list: each language named in itself;
+    // choosing one applies at once (the page opens again in it), so
+    // nobody has to find Save & Apply in a language they can't read
+    (function () {
+        const pick = el('lang-pick'), I = window.PUSHRAKER_I18N;
+        if (!pick || !I) return;
+        for (const l of I.languages) {
+            const o = document.createElement('option');
+            o.value = l.code; o.textContent = l.name; o.lang = l.code; o.dir = l.dir;
+            pick.appendChild(o);
+        }
+        pick.value = I.language;
+        pick.onchange = async () => {
+            pick.disabled = true;
+            try {
+                if (SA) {
+                    const r = await fetch('/api/language', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: pick.value }) });
+                    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                } else await api('/server/pushraker/language', 'POST', { language: pick.value });
+                location.reload();
+            } catch (e) { pick.value = I.language; pick.disabled = false; }
+        };
+    })();
     el('ab-send').onclick = async () => {
         const f = await diagInfo();
         if (!f || !f.name) return diagRefresh();
@@ -8150,7 +8179,7 @@ window.Restore = {
         let left = 3;
         const tick = () => {
             el('ds-send').disabled = left > 0;
-            el('ds-send').textContent = left > 0 ? `Send (${left})` : 'Send';
+            el('ds-send').textContent = left > 0 ? T('send.send_wait', { seconds: left }) : T('send.send');
             if (left-- > 0) dsTimer = setTimeout(tick, 1000);
         };
         tick();
@@ -8179,9 +8208,9 @@ window.Restore = {
     };
     el('ds-issue').addEventListener('click', () => setTimeout(dsClose, 0));
     el('ds-copy').onclick = async () => {
-        try { await navigator.clipboard.writeText(el('ds-code').textContent); el('ds-copy').textContent = 'Copied'; }
-        catch (e) { el('ds-copy').textContent = 'Copy failed'; }
-        setTimeout(() => { el('ds-copy').textContent = 'Copy'; }, 1500);
+        try { await navigator.clipboard.writeText(el('ds-code').textContent); el('ds-copy').textContent = T('send.copied'); }
+        catch (e) { el('ds-copy').textContent = T('send.copy_failed'); }
+        setTimeout(() => { el('ds-copy').textContent = T('send.copy'); }, 1500);
     };
     async function diagRefresh() { diagShowFile(await diagInfo()); }
     el('ab-file-del').onclick = async () => {

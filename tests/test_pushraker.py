@@ -3167,7 +3167,8 @@ async def test_file_mode():
               for p in ("config", "test", "logging", "agree", "printer", "objects", "preview", "hooks",
                         "preview_image", "codemirror", "codemirror_js",
                         "extensions",
-                        "status", "backup", "diagnostics", "screen", "macros",
+                        "status", "backup", "diagnostics", "language", "screen",
+                        "macros",
                         "updates_check", "selfupdate", "history", "universal",
                         "resources")}
           | {"/server/pushraker/page", "/pushraker", "/server/pushraker/hook"}

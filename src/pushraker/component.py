@@ -116,6 +116,7 @@ except Exception as e:
 
 from . import compat
 from . import diagsend
+from . import i18n
 from . import livepage
 from . import debuglog
 from . import discover
@@ -1550,6 +1551,11 @@ class PushNotifications:
                     "pushraker_destinations")
             except Exception:
                 shared_dir = None
+            # (on a printer the language is in a file of its own here;
+            # standalone has one language for every printer: host.py)
+            self._lang_dir = config.get("data_dir", data_path)
+            if self._on_printer:
+                i18n.set_language(i18n.read_file(self._lang_dir))
             self.store = cfgmod.Store(
                 config.get("config_dir", config_dir),
                 config.get("data_dir", data_path),
@@ -1615,6 +1621,7 @@ class PushNotifications:
                         ("hooks", ["GET", "POST"], self._ep_hooks),
                         ("backup", ["POST"], self._ep_backup),
                         ("diagnostics", ["POST"], self._ep_diagnostics),
+                        ("language", ["POST"], self._ep_language),
                         ("screen", ["GET", "POST"], self._ep_screen),
                         ("macros", ["GET", "POST"], self._ep_macros),
                         ("selfupdate", ["GET", "POST"],
@@ -1729,7 +1736,22 @@ class PushNotifications:
                         f.read()).encode("utf-8"))
         except OSError as e:
             raise self.server.error(f"settings page unavailable: {e}", 500)
-        return _PAGE[1].decode("utf-8")
+        # (in this Pushraker's language: i18n.py)
+        return i18n.localize(_PAGE[1].decode("utf-8"))
+
+    async def _ep_language(self, web_request: Any) -> Dict[str, Any]:
+        """Pushraker › General's language list, on a printer: this
+        Pushraker's language from now on (the page opens again in it)."""
+        code = i18n.known(web_request.get_str("language", ""))
+        if self._on_printer:
+            try:
+                await lowprio.run(i18n.write_file, self._lang_dir, code)
+            except OSError as e:
+                raise self.server.error(
+                    f"The language couldn't be saved: {e.strerror or e}",
+                    500)
+            i18n.set_language(code)
+        return {"language": i18n.language()}
 
     async def close(self) -> None:
         """Moonraker shutting down or restarting (it reuses the process):
