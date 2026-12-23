@@ -224,16 +224,37 @@ def register_stream(server: Any, path: str, opener: Any) -> None:
     or raises LookupError with the reason there's nothing to send (404).
     Raises when this Moonraker has no place for such a handler: the
     caller then has no stream, and says so."""
-    app = None
+    # Moonraker's web application: a component of its own in current
+    # ones, the server's own before that; found by what it has
+    found = []
     try:
-        app = server.lookup_component("application", None)
+        found.append(server.lookup_component("application", None))
     except Exception:
-        app = None
-    app = app or getattr(server, "moonraker_app", None)
+        pass
+    found.append(getattr(server, "moonraker_app", None))
+    found += [v for v in list(getattr(server, "__dict__", {}).values())
+              + list((getattr(server, "components", None) or {}).values())]
+    app = next((a for a in found
+                if hasattr(getattr(a, "mutable_router", None),
+                           "add_handler")), None)
     router = getattr(app, "mutable_router", None)
-    base = getattr(sys.modules.get(type(app).__module__), "AuthorizedRequestHandler", None)
-    if router is None or base is None or not hasattr(router, "add_handler"):
-        raise RuntimeError("this Moonraker can't serve a stream")
+    # ...and its handler behind the login: in the application's own
+    # module, or wherever this Moonraker keeps it
+    mods = [sys.modules.get(type(app).__module__)] + [
+        m for n, m in list(sys.modules.items())
+        if n == "app" or n.startswith("moonraker")]
+    base = next((getattr(m, "AuthorizedRequestHandler") for m in mods
+                 if isinstance(getattr(m, "AuthorizedRequestHandler", None),
+                               type)), None)
+    if router is None or base is None:
+        raise RuntimeError(
+            "this Moonraker can't serve a stream (%s)" % (
+                "no web application found; the server has "
+                + ", ".join(sorted(k for k in getattr(server, "__dict__", {})
+                                   if "app" in k.lower() or "rout" in k.lower()))
+                if router is None
+                else "no handler behind its login in "
+                + type(app).__module__))
 
     class Stream(base):                                 # type: ignore
         async def get(self) -> None:
