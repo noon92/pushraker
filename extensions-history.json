@@ -2804,7 +2804,7 @@
    "version": "1.2.2"
   },
   {
-   "commit": "5143929c3e1adf05f208de9b04503ec3cf89072e",
+   "commit": "27af6cc09c77d30781337505d559b3f5e3f2c00e",
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
@@ -2892,7 +2892,7 @@
      "size": 1624805
     }
    },
-   "commit": "5143929c3e1adf05f208de9b04503ec3cf89072e",
+   "commit": "27af6cc09c77d30781337505d559b3f5e3f2c00e",
    "description": "Pictures and live video from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
