@@ -794,6 +794,12 @@
     .bu-cname input::placeholder { color: #888; }
     .bu-cname:has(input.nt-live-bad) { outline: 2px solid var(--error); }
     .bu-sep { border-top: 1px dashed #666; margin: 4px 0; }
+    /* The samples of the buttons open what the buttons open */
+    a.bt-chip, a.bu-name { color: var(--text); text-decoration: none; display: block; }
+    a.bu-name { display: flex; }
+    a.bt-chip.bt-fault { color: #ef9a9a; }
+    a.bt-chip[href], a.bu-name[href] { cursor: pointer; }
+    a.bt-chip[href]:hover, a.bu-name[href]:hover { border-color: var(--accent); }
     .bu-change { cursor: pointer; color: var(--accent); }
     @media (max-width: 600px) {
         .bt-img { height: 120px; }
@@ -1028,7 +1034,7 @@
     </div>
     <div class="tb-panel" data-panel="buttons" role="tabpanel">
         <div class="nt-section">Notification buttons/links <button type="button" class="nt-i pr-info" data-info="Up to three, in this order. Pushover shows only the first; Telegram, Discord and Gotify put them in the text as links." aria-label="About">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md" target="_blank" rel="noopener">Guide</a></div>
-        <div class="bt-notif" aria-hidden="true">
+        <div class="bt-notif">
             <div class="bt-head"><div class="bt-ico"></div><div class="bt-lines"><div class="bt-ln" style="width:45%"></div><div class="bt-ln bt-dim" style="width:25%"></div></div></div>
             <div class="bt-lines"><div class="bt-ln" style="width:92%"></div><div class="bt-ln" style="width:70%"></div></div>
             <img class="bt-img" alt="" src="data:image/jpeg;base64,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yRsVRRJjvnjNUXdpGLMck16FDBN6z0OGvjUtIE1xeNLuVfljPaq9FFerCMYq0TzJTcndhRRRVXJuFFFFFwuFFFFFwuFFFFFwuFFFFFwuFFFFFwuFFFFFwuFFFFFwuFFFFFwuJRRRRcAoooouAUUUUXAKKKKLgFFFFFwCiiii4BRRRRcAoooouAUUUUXAKKKKLgFFFFFwCiiii4BRRRRcAoBx0oopATpezoVy5ZV/hPTFXFvoCuSWQ+mM1mUVjUw8J7o3p4icNma6zRMoYSLg9MnBp6/OCUIYDqV5rFpVdl+6xH0rlll8Xszojj5dUbNFZn224P8Ay0/8dFH224/56f8AjorL6hPuafX4djUClugJ+lMMkYzmROPest7iWQgs5yOOOKjq45ct5MiWPf2UaE2oIvEQ3H+8w4/KqclxLKAHcsBUdFdtOjCmvdRyVK0p7sKKKK2uZBRRRRcAoooouAUUUUXAKKKKLgFFFFFwCiiii4BRRRRcAoooouAUUUUXAKKKKLgNooopDCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA/9k=">
@@ -5299,25 +5305,52 @@ window.Restore = {
         if (slot === 2 || cur === 'auto') o.push(['auto', 'Automatic']);
         return o.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     }
-    // Automatic: the third button's, this printer's MMU's panel, else
-    // Spoolman (saved in another place from before: what it stood for there)
+    // Automatic: the third button's, Spoolman where the printer has it
+    // (saved in another place from before: what it stood for there)
     function btAutoName(slot) {
         if (slot === 0) return btUiName();
         if (slot === 1) return btCamName();
         if (slot === 'fault') return btMeta.error_page ? 'Error page' : '';
-        return btMeta.mmu_ui || (btHasSpoolman() ? 'Spoolman' : '');
+        return btHasSpoolman() ? 'Spoolman' : '';
     }
     function btTitle(b, slot) {
         if (b.kind === 'auto') return btAutoName(slot);
         if (b.kind === 'custom') return (btCustom(b.id) || {}).name || 'Custom button';
         return { none: '', ui: btUiName(), camera: btCamName(), error: btMeta.error_page ? 'Error page' : '', spoolman: 'Spoolman', mmu: btMmuName() }[b.kind] || '';
     }
+    // What each kind of button opens, as the page has it now (Button/link
+    // URLs, saved or not); "" nothing
+    function buUrlOf(kind) {
+        const root = remoteRoot();
+        if (kind === 'ui') { const app = (btMeta.app_urls || []).find(a => a.default); return app ? app.url : (bu.ui ? root + bu.ui : ''); }
+        if (kind === 'camera') {
+            const ck = buCamKind();
+            return ck === 'bridge' ? (btMeta.bridge_url || '') : ck === 'custom' ? bu.camUrl : (bu.camPath ? root + bu.camPath : '');
+        }
+        if (kind === 'mmu') return !btMeta.mmu_link ? '' : buMmuHere() ? (/^https:/.test(bu.mmu) ? 'https://' : 'http://') + root.replace(/^https?:\/\//, '') + afterHost(bu.mmu) : bu.mmu;
+        if (kind === 'spoolman') return btHasSpoolman() ? bu.spoolman : '';
+        if (kind === 'error') return btMeta.error_index_url || '';
+        return '';
+    }
+    function btUrl(b, slot) {
+        const kind = b.kind === 'auto' ? (BT_AUTO[slot] || 'spoolman') : b.kind;
+        const url = kind === 'custom' ? ((btCustom(b.id) || {}).url || '') : buUrlOf(kind);
+        return /^[a-z][a-z0-9.+-]*:\/\/\S+$/i.test(url) ? url : '';
+    }
     function btChips() {
-        const chip = (b, cls, slot) => `<div class="bt-chip${b.kind === 'none' ? ' bt-none' : ''}${cls || ''}">${esc(btTitle(b, slot)) || '&nbsp;'}</div>`;
+        // (each opens what its button opens, in a new tab)
+        const chip = (b, cls, slot) => {
+            const url = btTitle(b, slot) ? btUrl(b, slot) : '';
+            const c = `class="bt-chip${b.kind === 'none' ? ' bt-none' : ''}${cls || ''}"`;
+            return url ? `<a ${c} href="${esc(url)}" target="_blank" rel="noopener">${esc(btTitle(b, slot))}</a>`
+                : `<div ${c}>${esc(btTitle(b, slot)) || '&nbsp;'}</div>`;
+        };
         el('bt-chips').innerHTML = bt.slots.map((b, i) => chip(b, '', i)).join('');
         // (the fault button's own, beside its drop-down)
         const f = el('bt-fchip');
-        if (f) f.outerHTML = chip(bt.fault, ' bt-fault', 'fault').replace('<div ', '<div id="bt-fchip" ');
+        if (f) f.outerHTML = chip(bt.fault, ' bt-fault', 'fault').replace(/^<(a|div) /, '<$1 id="bt-fchip" ');
+        // ...and the names in Button/link URLs
+        document.querySelectorAll('#bu-list a.bu-name').forEach(a => { const u = buUrlOf(a.dataset.kind); if (u) a.href = u; else a.removeAttribute('href'); });
         // A destination that sends only the first button
         let push1 = false;
         try { push1 = onTypes().has('pushover'); } catch (e) { /* not loaded yet */ }
@@ -5391,7 +5424,8 @@ window.Restore = {
         const reset = kind => `<button type="button" class="btn btn-secondary bu-reset" data-reset="${kind}" aria-label="Reset" title="Reset"${buAtDefault(kind) ? ' disabled' : ''}>${RESET_ICON}</button>`;
         const pre = (id, v, ph, fix, opt) => `<div class="bu-box"><span class="bu-fix${opt ? ' bu-opt' : ''}">${esc(fix || root)}</span><input id="${id}" value="${esc(v)}" placeholder="${esc(ph || '')}" aria-label="Rest of the address" spellcheck="false" autocomplete="off"></div>`;
         const all = (id, v, ph, extra) => `<div class="bu-box"><input class="bu-all" id="${id}" value="${esc(v)}" placeholder="${esc(ph || '')}" aria-label="Address" spellcheck="false" autocomplete="off">${extra || ''}</div>`;
-        const row = (kind, name, body, note) => `<div class="bu-row" id="bu-row-${kind}"><div class="bu-name">${esc(name)}</div>${body}${reset(kind)}${note || ''}</div>`;
+        // (the name: the button itself, opening what it opens in a new tab)
+        const row = (kind, name, body, note) => `<div class="bu-row" id="bu-row-${kind}"><a class="bu-name" data-kind="${kind}" target="_blank" rel="noopener">${esc(name)}</a>${body}${reset(kind)}${note || ''}</div>`;
         const camPick = sel => `<option value="bridge"${sel === 'bridge' ? ' selected' : ''}>Pushraker camera bridge</option><option value="custom"${sel === 'custom' ? ' selected' : ''}>Custom URL</option>`;
         const rows = [];
         rows.push(row('ui', btUiName(), buAppUi()
@@ -5419,6 +5453,8 @@ window.Restore = {
         el('bu-list').querySelectorAll('.bu-cname input').forEach(buFit);
         el('bu-add').disabled = bt.custom.length >= CUSTOM_MAX;
         el('bu-change').style.display = btMeta.klipper === false ? 'none' : '';
+        // (the names' links, and the sample buttons')
+        btChips();
     }
     // A custom button's name is as wide as its text (the dotted line under it)
     function buFit(inp) {

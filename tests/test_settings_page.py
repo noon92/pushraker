@@ -202,6 +202,18 @@ def test_buttons_tab(pg, errors):
           and "Automatic" not in opt("#bt-s0-kind") + opt("#bt-s1-kind")
           + opt("#bt-f-kind") and "Automatic" in opt("#bt-s2-kind"),
           [opt("#bt-s0-kind"), opt("#bt-f-kind")])
+    links = pg.evaluate("""() => ['#bt-chips .bt-chip:nth-child(1)',
+        '#bt-fchip', '#bu-row-ui .bu-name'].map(q => { const e =
+            document.querySelector(q); return [e.tagName, e.getAttribute(
+            'href') || '', e.target || '']; })""")
+    host = pg.evaluate("document.getElementById('nt-remote-host').value")
+    check("...the samples open what the buttons open, in a new tab: the "
+          "first button and the Web UI's name the printer's page, the "
+          "fault button the maker's error page",
+          links[0] == ["A", f"http://{host}/", "_blank"]
+          and links[2] == links[0]
+          and links[1][0] == "A" and links[1][1].startswith("https://wiki."),
+          links)
     check("...the tooltips: button 3's and Fault's, a few words each",
           tips == ["", "", "Automatic: changes by notification.",
                    "Replaces button 3."], tips)
@@ -219,6 +231,10 @@ def test_buttons_tab(pg, errors):
           pg.locator("#bu-row-ui .bu-fix").inner_text().startswith("http://")
           and pg.locator("#bu-row-ui .bu-reset").is_disabled())
     pg.fill("#bu-ui", ":4408/")
+    check("...a changed address: the samples open the new one at once",
+          pg.get_attribute("#bt-chips .bt-chip:nth-child(1)", "href")
+          == f"http://{host}:4408/" and pg.get_attribute(
+              "#bu-row-ui .bu-name", "href") == f"http://{host}:4408/")
     check("...changed: Reset can be pressed, and puts the default back",
           pg.locator("#bu-row-ui .bu-reset").is_enabled())
     was = pg.input_value("#bu-ui")
@@ -251,10 +267,13 @@ def test_buttons_tab(pg, errors):
     pg.select_option("#bt-f-kind", "custom:c3")
     chips = pg.eval_on_selector_all("#bt-chips .bt-chip",
                                     "els => els.map(e => e.textContent)")
-    check("...chosen: the sample notification's button has its name, and "
-          "the fault button's own sample beside its drop-down",
+    check("...chosen: the sample notification's button has its name and "
+          "opens its address, and the fault button's own sample beside "
+          "its drop-down",
           chips[2] == "Bed camera" and len(chips) == 3
-          and pg.inner_text("#bt-fchip") == "C", chips)
+          and pg.inner_text("#bt-fchip") == "C"
+          and pg.get_attribute("#bt-chips .bt-chip:nth-child(3)", "href")
+          == "http://192.168.1.50:8081/bed", chips)
     pg.fill("#bu-c1-name", "Bed cam")
     check("...renamed: the sample and the drop-down follow",
           pg.eval_on_selector_all("#bt-chips .bt-chip", "els => els.map("
@@ -394,6 +413,12 @@ def test_buttons_hardware(pg, errors):
           == ["Pushraker camera bridge", "Custom URL"]
           and pg.locator("#bu-row-camera .bu-reset").is_disabled()
           and chips()[:2] == ["Web UI", "Live Camera"]
+          and pg.get_attribute("#bt-chips .bt-chip:nth-child(2)", "href")
+          == "http://192.168.1.20:4665/p/u1/live"
+          and pg.get_attribute("#bu-row-mmu .bu-name", "href")
+          .endswith(":8291/")
+          and pg.get_attribute("#bu-row-spoolman .bu-name", "href")
+          == "http://192.168.0.199:7912/"
           and cam_choice() == "Live Camera (via Pushraker bridge)"
           and "MMU" in pg.eval_on_selector_all(
               "#bt-s0-kind option", "els => els.map(e => e.textContent)"),
