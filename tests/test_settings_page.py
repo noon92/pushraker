@@ -688,22 +688,10 @@ def test_buttons_review(pg, errors):
 def test_live_page(p):
     """The camera bridge's page (standalone): a wheel while the camera
     loads, gone at the first picture; no picture, the reason instead."""
-    import asyncio
-    from types import SimpleNamespace
     sys.path.insert(0, os.path.join(HERE, "..", "src"))
-    from pushraker.standalone import host as hostmod
-    fake = SimpleNamespace(
-        _printer=lambda request: SimpleNamespace(
-            display_name=lambda: "Test <printer>"),
-        _bridge=lambda pr: object())
-    # (in a thread of its own: Playwright has an event loop running here)
-    import threading
-    made = []
-    t = threading.Thread(target=lambda: made.append(asyncio.run(
-        hostmod.Host.h_live_page(fake, None)).text))
-    t.start()
-    t.join()
-    page_html = made[0]
+    from pushraker import livepage
+    page_html = livepage.page("Test <printer>")
+    video_only = livepage.page("Test <printer>", pictures=False)
     png = bytes.fromhex(
         "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
         "0000000d4944415478da6364f8cf500f0003860180e2d4b1ad0000000049454e44"

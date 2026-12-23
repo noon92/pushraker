@@ -115,6 +115,7 @@ except Exception as e:
     discord = None  # type: ignore
 
 from . import compat
+from . import livepage
 from . import debuglog
 from . import discover
 from . import rtsplive
@@ -1629,6 +1630,23 @@ class PushNotifications:
                     except Exception as e:
                         logging.error("[pushraker] endpoint "
                                       "%s/%s: %s", base, path, e)
+            # The camera bridge on the printer itself: its page, its video
+            # (a stream, where this Moonraker can serve one) and the
+            # reason when there's none. No pictures to fall back on here:
+            # decoding every one would take a processor core
+            self._live_routes = False
+            try:
+                if self._on_printer:
+                    live = "/server/pushraker/live"
+                    compat.register_stream(self.server, live + ".mp4",
+                                           self._live_video_open)
+                    compat.register_page(self.server, live,
+                                         self._ep_live_page)
+                    compat.register_page(self.server, live + ".why",
+                                         self._ep_live_why)
+                    self._live_routes = True
+            except Exception as e:
+                logging.info("[pushraker] no camera bridge here: %s", e)
             # The settings page itself, for printers without an nginx of
             # their own to serve it from (open http://<printer>:7125/server/
             # pushraker/page)
@@ -1656,6 +1674,42 @@ class PushNotifications:
             self._spawn(self._update_watch())
             self._spawn(self._cm_follow())
             self._retire()
+
+    async def _ep_live_page(self, web_request: Any) -> str:
+        """The camera bridge's page, on the printer's own Pushraker."""
+        return livepage.page(self.name, pictures=False)
+
+    async def _ep_live_why(self, web_request: Any) -> str:
+        """Why the camera bridge has no video (for its page)."""
+        cam = self.bridge()
+        if cam is None:
+            return "No picture from the camera: it has no RTSP stream " \
+                "for Pushraker to pass on"
+        why = str(getattr(cam, "video_error", "") or "")
+        return ("No picture from the camera: " + why) if why else \
+            "No picture from the camera: this browser can't play its video"
+
+    async def _live_video_open(self) -> Any:
+        """The camera's video for the bridge's page: its type and its
+        pieces as they come. LookupError with the reason when none."""
+        cam = self.bridge()
+        if cam is None:
+            raise LookupError("No video for this printer")
+        gen = cam.live_video()
+        try:
+            mime, header = await gen.__anext__()
+        except StopAsyncIteration:
+            raise LookupError(str(getattr(cam, "video_error", "")
+                                  or "No video"))
+
+        async def parts() -> Any:
+            try:
+                yield header
+                async for part in gen:
+                    yield part
+            finally:
+                await gen.aclose()
+        return mime, parts()
 
     async def _ep_page(self, web_request: Any) -> str:
         """The settings page (web/index.html), read again when it changed
@@ -11870,7 +11924,13 @@ class PushNotifications:
         connector with a live view of its own (Bambu Lab's), or a camera
         that only sends RTSP, which no browser opens (rtsplive.py)."""
         if self._on_printer:
-            return None
+            # (video only, and only where Moonraker can serve a stream)
+            if not getattr(self, "_live_routes", False) or \
+                    not self._camera_rtsp():
+                return None
+            if getattr(self, "_rtsp_live", None) is None:
+                self._rtsp_live = rtsplive.RtspLive(self._camera_rtsp)
+            return self._rtsp_live
         client = getattr(self.server, "client", None)
         if hasattr(client, "live"):
             return client
@@ -11887,7 +11947,18 @@ class PushNotifications:
         the settings and cameras to go by where they aren't the ones in
         use yet (a start, a save: the camera may be another)."""
         if self._on_printer:
-            return ""
+            # On the printer itself: beside Moonraker's own addresses,
+            # which the web UI's server passes on (/server/…), at the
+            # UI link's address. Only an RTSP camera has one
+            if not getattr(self, "_live_routes", False):
+                return ""
+            st = self.settings if s is None else s
+            ev = self.env if env is None else env
+            if not cfgmod.camera_rtsp(st, ev):
+                return ""
+            m = re.match(r"(https?://[^/?#]+)", str(
+                (st or {}).get("printer_url") or ""))
+            return m.group(1) + "/server/pushraker/live" if m else ""
         base = self.page_url()
         if not base:
             return ""
