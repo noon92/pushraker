@@ -215,18 +215,31 @@ from an RTSP stream whenever a notification needs one.
   sends RTSP as well as single pictures is then listed twice, once with
   "(RTSP)" after its name.
 - One install serves every printer.
-- With standalone Pushraker, a camera that only sends RTSP gets a
-  camera bridge: a page of Pushraker's own that plays the camera's
-  video, because no browser can open RTSP. The **Live Camera** button
-  of the printer's notifications opens that page. This applies to the
-  Bambu Lab X1, H2, X2D and P2S (see the
-  [camera bridge](printers/bambu-lab.md#camera-bridge)) and to a Klipper
-  printer whose chosen camera only sends RTSP.
+- A camera that only sends RTSP gets a camera bridge: a page of
+  Pushraker's own that plays the camera's video, because no browser can
+  open RTSP. The **Live Camera** button of the printer's notifications
+  opens that page. This applies to the Bambu Lab X1, H2, X2D and P2S
+  (see the [camera bridge](printers/bambu-lab.md#camera-bridge)) and to
+  a Klipper printer whose chosen camera only sends RTSP, with standalone
+  Pushraker and with Pushraker on the printer itself.
 - The camera bridge passes the camera's video on without decoding it, so
   it takes almost no processor time. FFmpeg runs only while someone is
-  watching, and always at the lowest processor priority. A browser that
-  can't play the camera's video (for example H.265 on a device without
-  a decoder for it) gets about one picture a second instead.
+  watching, and always at the lowest processor priority.
+- Standalone, a browser that can't play the camera's video (for example
+  H.265 on a device without a decoder for it) gets about one picture a
+  second instead. On a printer there are no such pictures, because
+  making them takes most of a processor core: the page says the browser
+  can't play the video.
+- **On a printer, the camera bridge shares the printer's processor with
+  the print.** Measured on a Snapmaker U1 that wasn't printing, with one
+  person watching 1080p video: about 2% more of the processor and about
+  8 MB more memory. It has not been measured on other printers or
+  during a print. If a printer with a weak processor prints worse while
+  someone watches, set the **Live Camera** button to something else
+  under [Button/link URLs](buttons-links.md#buttonlink-urls).
+- On a printer, the camera bridge's page is served through Moonraker
+  (`/server/pushraker/live`, at the Web UI's address) and needs the same
+  access to Moonraker as the Web UI does.
 - Pushraker downloads the copy of FFmpeg made for the computer it runs
   on: Linux (including Docker and a Raspberry Pi), macOS or Windows.
 - Pictures are taken one at a time, so two notifications at once never
