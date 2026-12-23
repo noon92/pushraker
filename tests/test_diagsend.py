@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import threading
 import urllib.parse
 
@@ -309,6 +310,43 @@ def main():
         out, err = go()
         out2, _ = go()
         info = me._diag_file["up"].info()
+        sent_mark = os.path.isfile(path + ".sent")
+        me2 = SimpleNamespace(_diag_file=None, _diag_timer=None,
+                              DIAG_KEEP=86400, _diag_drop=lambda: None,
+                              eventloop=SimpleNamespace(
+                                  delay_callback=lambda *a: None))
+        try:
+            PN._diag_adopt(me2, path)
+            again_code = me2._diag_file.get("code")
+        except Exception as e:
+            again_code = repr(e)
+        check("...and still known after a restart (the file found again "
+              "is found as sent: the box opens at Upload complete)",
+              sent_mark and again_code == "K7M2QX", (sent_mark, again_code))
+        logs = tempfile.mkdtemp()
+        pre = PN.DIAG_PREFIX
+        for n, age in ((pre + "old-AAAAAA.zip", 500),
+                       (pre + "old-AAAAAA.zip.sent", 500),
+                       (pre + "new-BBBBBB.zip", 5),
+                       (pre + "new-BBBBBB.zip.sent", 5)):
+            open(os.path.join(logs, n), "w").close()
+            os.utime(os.path.join(logs, n),
+                     (time.time() - age, time.time() - age))
+        adopted = []
+        PN._diag_find(SimpleNamespace(
+            _on_printer=True, _logs_dir=logs, DIAG_PREFIX=pre,
+            _diag_adopt=adopted.append))
+        check("...at start the newest file's mark is kept with it; an "
+              "older file and its mark go",
+              sorted(os.listdir(logs)) == [pre + "new-BBBBBB.zip",
+                                           pre + "new-BBBBBB.zip.sent"]
+              and adopted == [os.path.join(logs, pre + "new-BBBBBB.zip")]
+              and diagsend.was_sent(adopted[0]) == "BBBBBB",
+              os.listdir(logs))
+        diagsend.forget_sent(adopted[0])
+        check("...a deleted file's mark goes with it",
+              diagsend.was_sent(adopted[0]) == "")
+        shutil.rmtree(logs, ignore_errors=True)
         check("...not printing: started, sent in the background, its "
               "identifier kept with the file (asked again: the same, no "
               "second upload)",

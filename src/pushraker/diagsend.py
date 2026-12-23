@@ -81,6 +81,32 @@ def of_name(name: str) -> str:
     return m.group(1) if m else ""
 
 
+# Beside a diagnostics file that was sent: an empty file of its name plus
+# this, so Pushraker still knows after a restart (and opens the box at
+# Upload complete, not at the question)
+SENT = ".sent"
+
+
+def mark_sent(path: str) -> None:
+    try:
+        open(path + SENT, "w").close()
+    except OSError:
+        pass        # (not kept: asked again, the relay says it has it)
+
+
+def was_sent(path: str) -> str:
+    """The identifier of the file at `path` if it was sent ("" not)."""
+    return of_name(os.path.basename(path)) \
+        if os.path.isfile(path + SENT) else ""
+
+
+def forget_sent(path: str) -> None:
+    try:
+        os.remove(path + SENT)
+    except OSError:
+        pass
+
+
 def relay() -> str:
     own = os.environ.get("PUSHRAKER_DIAG_RELAY", "").strip()
     if own.lower() in ("none", "off"):
@@ -195,6 +221,7 @@ class Upload:
         finally:
             self.running = False
         self.percent = 100
+        mark_sent(path)
         return got
 
 
