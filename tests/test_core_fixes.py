@@ -1,0 +1,729 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""What the code reviews of 24 Dec 2026 found in the component, each with
+the case that went wrong. On test_pushraker.py's stand-in Moonraker.
+
+  python3 tests/test_core_fixes.py
+"""
+
+import asyncio
+import contextlib
+import gzip
+import os
+import re
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_pushraker as tp  # noqa: E402
+
+pn = tp.pn
+st = pn.cfgmod
+Request = tp.WebRequest
+_passes = _failures = 0
+
+
+def check(name, ok, detail=""):
+    global _passes, _failures
+    if ok:
+        _passes += 1
+        print(f"  ok    {name}")
+    else:
+        _failures += 1
+        print(f"  FAIL  {name}  {str(detail)[:400]}")
+
+
+async def refused(coro):
+    """What a request was refused with ("" it wasn't)."""
+    try:
+        await coro
+        return ""
+    except Exception as e:
+        return f"{getattr(e, 'status_code', '')} {type(e).__name__}: {e}"
+
+
+@contextlib.contextmanager
+def patched(obj, **kw):
+    old = {k: getattr(obj, k) for k in kw}
+    for k, v in kw.items():
+        setattr(obj, k, v)
+    try:
+        yield
+    finally:
+        for k, v in old.items():
+            setattr(obj, k, v)
+
+
+def printer(name, shared):
+    """One of standalone's printers, its settings in a folder of its own,
+    its destinations everyone's."""
+    server = tp.Server()
+    d = tempfile.mkdtemp(prefix="printer_", dir=tp.WORK)
+    c = pn.PushNotifications(tp.Config(server, dict(
+        name=name, config_dir=d, data_dir=d)))
+    c.store.shared = st.DestinationStore(shared)
+    return c
+
+
+async def test_plugin_link():
+    print("A plugin's link, on a printer whose settings were read earlier")
+    tp.reset_world()
+    shared = tempfile.mkdtemp(prefix="shared_", dir=tp.WORK)
+    a, b = printer("A", shared), printer("B", shared)
+    for c in (a, b):
+        await c._ep_config(Request("GET"))
+    # (B isn't connected: nothing reads its settings again by itself)
+    await a._save({"enabled": True, "provider": "ntfy",
+                   "server": "https://ntfy.example.com", "topic": "new"})
+    want = [d["id"] for d in a.store.shared.load()]
+    await b.set_plugin_link("bmcu", "http://192.168.0.9:8291/")
+    got = a.store.shared.load()
+    check("the destinations another printer's page saved since stay",
+          want and [d["id"] for d in got] == want, (want, got))
+    check("...and the link is saved", b.store.load()["plugin_links"]
+          == {"bmcu": "http://192.168.0.9:8291/"},
+          b.store.load().get("plugin_links"))
+    c = printer("C", shared)
+    said = await refused(c.set_plugin_link("bmcu", "http://192.168.0.9/"))
+    check("a printer whose settings were never read: saved too",
+          said == "" and c.store.load()["plugin_links"], said)
+
+
+async def test_universal():
+    print("System notifications saved")
+    tp.reset_world()
+    server = tp.Server()
+    d = tempfile.mkdtemp(prefix="printer_", dir=tp.WORK)
+    c = pn.PushNotifications(tp.Config(server, dict(
+        name="A", config_dir=d, data_dir=d)))
+    await c._ep_config(Request("GET"))
+    ready = dict(st.new_destination("ntfy", "ok"), name="Good",
+                 server="https://ntfy.example.com", enabled=True)
+    half = dict(st.new_destination("email", "half"), name="Half",
+                enabled=True)
+    await c._save({"enabled": True, "destinations": [ready, half],
+                   "dest_channels": {"ok": "topic", "half": "a@b.example"}})
+
+    def sent_to():
+        return sorted({x.name for _, ds in c.rows.values() for x in ds})
+
+    def marks():
+        return {x["id"]: bool(x.get("problem"))
+                for x in c.settings["destinations"]}
+    check("(one destination is set up, one isn't)", sent_to() == ["Good"]
+          and marks() == {"ok": False, "half": True}, (sent_to(), marks()))
+    real, seen = c.settings, []
+    row = dict(real["rows"][pn.ERROR_ROW], priority="max")
+    # Its marks gone, as where the shared destinations are read again
+    for x in c.settings["destinations"]:
+        x.pop("problem", None), x.pop("problem_field", None)
+    await c.take_universal({"rows": {pn.ERROR_ROW: row}, "templates": {}})
+    check("one that isn't set up is still marked, and not sent to",
+          sent_to() == ["Good"] and marks()["half"], (sent_to(), marks()))
+    # A line typed into the file just now
+    path = c.store.settings_path
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(re.sub(r"(?m)^name: .*$", "name: Typed by hand", text))
+    os.utime(path, (1, 1))
+    await c._ep_universal(Request("POST", {
+        "rows": {pn.ERROR_ROW: dict(row, priority="low")}}))
+    got = c.store.load()
+    check("a line just typed into the file stays, the rest is saved",
+          got["name"] == "Typed by hand"
+          and got["rows"][pn.ERROR_ROW]["priority"] == "low",
+          (got["name"], got["rows"][pn.ERROR_ROW]))
+    # Standalone: a printer that isn't connected, its file edited
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text.replace("Typed by hand", "Typed again"))
+    os.utime(path, (2, 2))
+    await c.take_universal({"rows": {pn.ERROR_ROW: row}, "templates": {}})
+    got = c.store.load()
+    check("...the same where another printer's page saved them",
+          got["name"] == "Typed again"
+          and got["rows"][pn.ERROR_ROW]["priority"] == "max", got["name"])
+
+
+async def test_ffmpeg_detected():
+    print("FFmpeg, on a printer's own Pushraker")
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    c._on_printer = True
+
+    async def shown(cams, **settings):
+        c.env = st.Env(cameras=cams)
+        c.settings = settings
+        r = await c._ep_extensions(Request("GET"))
+        return (next(x for x in r["extensions"] if x["id"] == "ffmpeg"),
+                r["known"])
+    http = {"snapshot": "http://cam/s", "stream": "http://cam/v"}
+    rtsp = {"snapshot": "rtsp://cam/1", "stream": "rtsp://cam/1"}
+    none, known = await shown({"A": http}, camera="A")
+    used, known2 = await shown({"A": rtsp}, camera="A")
+    changed = {k for k in used if used[k] != none.get(k)}
+    check("detected when its camera needs it, not otherwise", changed
+          and not none["needed"] and used["needed"],
+          (changed, none, used))
+    check("...and that says nothing of what Klipper has",
+          known == known2 == bool(c.printer.objects), (known, known2))
+    live = dict(http, stream="rtsp://cam/1")
+    c.env, c.settings = st.Env(cameras={"A": live}), {"camera": "A"}
+
+    async def env():
+        return c.env
+    c._env = env
+    check("...the notification about new hardware goes by the same",
+          await c._rtsp_only())
+
+
+async def test_lookup_found():
+    print("A Telegram chat found on a second look is kept")
+    tp.reset_world()
+    shared = tempfile.mkdtemp(prefix="shared_", dir=tp.WORK)
+    c = printer("A", shared)
+    await c._ep_config(Request("GET"))
+    dest = dict(st.new_destination("telegram", "tg"), name="TG",
+                enabled=True, telegram_chat="", lookup_failed="")
+    c.store.shared.save([dest])
+    c.settings["destinations"] = [dict(dest, lookup_failed="no message yet")]
+
+    def found(s):
+        for d in s["destinations"]:
+            d.update(telegram_chat="42", lookup_failed="")
+        return []
+    with patched(st, dest_lookups=found):
+        await c._retry_lookups()
+    got = c.store.shared.load()
+    check("...even where the failure wasn't kept in the file",
+          got and got[0]["telegram_chat"] == "42", got)
+
+
+async def test_metadata_off_the_loop():
+    print("G-code files are never read on Moonraker's event loop")
+    tp.reset_world()
+    tp.META.clear()                 # (Moonraker knows nothing of them)
+    fx = os.path.join(HERE, "fixtures", "snapmaker-orca-benchy.gcode")
+    names = [f"queued{i}.gcode" for i in range(60)]
+    for n in names + ["job.gcode"]:
+        shutil.copy(fx, os.path.join(tp.GCODES, n))
+    server, c = tp.make({}, {})
+    del c._thumbnail                # (make()'s stand-in for it)
+    server.extra_components = {"job_queue": types.SimpleNamespace(
+        queue_state="ready", queued_jobs=dict(enumerate(names)))}
+    c._job_filename, c._job_active = "job.gcode", True
+    c._status["print_stats"] = tp.ps("printing", "job.gcode")
+    loop = asyncio.get_running_loop()
+    here = threading.get_ident()
+    reads = []                      # (the file, whether on the loop)
+
+    async def in_thread(fn, *args):
+        return await loop.run_in_executor(None, fn, *args)
+    real, real_thumb = pn.gmeta.from_file, pn.thumbs.extract
+
+    def spy(fn):
+        def run(path, *a):
+            reads.append((os.path.basename(path),
+                          threading.get_ident() == here))
+            return fn(path, *a)
+        return run
+    env = os.environ.pop("PUSHRAKER_PARITY", None)
+    try:
+        with patched(c.eventloop, run_in_thread=in_thread), \
+                patched(pn.gmeta, from_file=spy(real)), \
+                patched(pn.thumbs, extract=spy(real_thumb)):
+            await c._template_context(["{{ job.progress }}"])
+            queued = [f for f, _ in reads if f != "job.gcode"]
+            check("a template that doesn't name the queue reads none of "
+                  "its files", not queued, len(queued))
+            c._queue_line("job.gcode", starting=True)
+            _, text, _ = await c._compose("started", "t", "b", {})
+            check("a print's start with 60 files queued: each read, none "
+                  "on the loop", {f for f, _ in reads} >= set(names)
+                  and not any(on for _, on in reads),
+                  (len(reads), sum(on for _, on in reads)))
+            check("...and the queue's total time is there",
+                  "Print 1/61 remaining in queue (total 41h" in text, text)
+            n = len(reads)
+            await c._compose("started", "t", "b", {})
+            check("...read once: a queue of any length is kept",
+                  len(reads) == n, len(reads) - n)
+            path = await c._image("render", "job.gcode", None, False)
+            check("the file's own picture: read in a thread too",
+                  path and not any(on for _, on in reads),
+                  (path, reads[-1]))
+            # What Moonraker knows all of isn't read
+            reads.clear()
+            getattr(c, "_gmeta_cache").clear()
+            tp.META.update(estimated_time=60, filament_total=1000.,
+                           filament_weight_total=3., filament_type="PLA")
+            await c._compose("started", "t", "b", {})
+            check("Moonraker has their metadata: not read",
+                  not [f for f, _ in reads if f != "job.gcode"], reads[:3])
+    finally:
+        if env is not None:
+            os.environ["PUSHRAKER_PARITY"] = env
+    for n in names:
+        os.remove(os.path.join(tp.GCODES, n))
+
+
+async def test_parts_dont_wait():
+    print("A destination that is down holds up only its own notifications")
+    tp.reset_world()
+    log = []
+    ntfy = tp.FakeService(log, "ntfy")
+    mail = tp.FakeService(log, "webhook", fail=99)
+    server, c = tp.make({}, {r: [("ntfy", ntfy, False),
+                                 ("webhook", mail, False)]
+                             for r in ("filament_low", "resumed")})
+    c._spawn(c._send_parts("filament_low", [("Spool low", "x", [])]))
+    await asyncio.sleep(0.02)
+    c._spawn(c._send("resumed", "Resumed", "x"))
+    await asyncio.sleep(0.4)
+    got = [e["title"] for e in log if e["channel"] == "ntfy"]
+    check("after a filament notification ntfy got, its next one goes out "
+          "while the other destination still tries", len(got) == 2, got)
+    for t in list(c._tasks):
+        t.cancel()
+
+
+async def test_parts_language():
+    print("A filament notification follows a change of language")
+    tp.reset_world()
+    log = []
+    server, c = tp.make({}, {"filament_low": [
+        ("ntfy", tp.FakeService(log, "ntfy"), False)]})
+    done = []
+
+    async def reload(why):
+        done.append(why)
+        c._applied_in = "en"
+    c._applied_in, c._reload = "xx", reload
+    await c._send_parts("filament_low", [("Spool low", "x", [])])
+    check("the settings are applied again first", done
+          == ["language changed"], done)
+
+
+async def test_selfupdate_waits():
+    print("Pushraker's update, a print started while pip ran")
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    c._on_printer = True
+    calls = []
+
+    class Client:
+        async def call(self, method, *a, **k):
+            calls.append(method)
+    server.client = Client()
+    up = pn.selfupdate
+
+    async def check_now(*a):
+        return {"latest": "99.0"}
+
+    async def pip(version):
+        c._status["print_stats"] = tp.ps("printing")
+    c._status["print_stats"] = tp.ps("standby")
+    with patched(up, method=lambda *a: "pip", check=check_now,
+                 pip_install=pip), patched(pn, REPICK_POLL=.05):
+        said = await refused(c._ep_selfupdate(
+            Request("POST", {"action": "update"})))
+        await asyncio.sleep(1.3)
+        check("Moonraker isn't restarted under it", calls == [], calls)
+        check("...and the page says when it will be",
+              "when the print is over" in said, said)
+        c._status["print_stats"] = tp.ps("complete")
+        await asyncio.sleep(.3)
+        check("...restarted once it's over", calls == ["server.restart"],
+              calls)
+
+
+async def test_close_stops_diagnostics():
+    print("Moonraker restarting stops a diagnostics run and its upload")
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    c._on_printer = True
+    f = tempfile.NamedTemporaryFile(dir=tp.WORK, suffix=".zip", delete=False)
+    f.close()
+    c._diag_file = {"path": f.name, "name": "x.zip"}
+    told, ended = [], threading.Event()
+
+    def send(path, moved, stop):
+        while not stop():
+            time.sleep(.01)
+        told.append(True)
+        ended.set()
+        raise pn.diagsend.Refused("stopped")
+    c._status["print_stats"] = tp.ps("standby")
+    pool = pn.lowprio.POOL
+    with patched(pn.diagsend, send=send, available=lambda: True):
+        await c._ep_diagnostics(Request("POST", {"action": "send"}))
+        await asyncio.sleep(.1)
+        up = c._diag_file["up"]
+        check("(the upload runs)", up.running and not told, up.info())
+        c._on_printer = False       # (no API connection to close here)
+        await c.close()
+        got = await asyncio.get_running_loop().run_in_executor(
+            None, ended.wait, 2.)
+        check("the upload's thread ends (Moonraker's process would wait "
+              "for it)", got, up.info())
+        up.stop()
+        await asyncio.get_running_loop().run_in_executor(pool, int)
+    check("...and one being gathered is told to stop", c._diag_cancel)
+
+
+async def test_custom_in_objects():
+    print("The editor's Objects list in another language")
+    tp.reset_world()
+    server = tp.Server()
+    c = pn.PushNotifications(tp.Config(server, dict(name="M")))
+    await c._ep_config(Request("GET"))
+    c.settings["custom"] = [{"name": "plug_on", "title": "x",
+                             "contents": ""}]
+    real = pn.i18n.t
+    with patched(pn.i18n, t=lambda k, *a, **v: "le'"
+                 if k == "srv.tree.custom" else real(k, *a, **v)):
+        tree = str(c._pushraker_tree())
+    check("the user's own notifications are in it",
+          "pushraker.plug_on" in tree)
+
+
+async def test_camera_password():
+    print("A camera's password never reaches a notification")
+    read = pn.PushNotifications._read_picture
+    for url in ("http://user:hun/ter2@cam.invalid/snap",
+                "http://user:hun#ter2@cam.invalid/snap",
+                "http://user:hun?ter2@cam.invalid/snap",
+                "http://user:12/ter 2@cam.invalid/snap",
+                "http://user:hunter2@cam.invalid/snap"):
+        data, why = read(url)
+        check(f"...{url[7:-13]}", data is None and why
+              and not re.search("hun|ter", why), why)
+
+
+async def test_rtsp_camera_offered():
+    print("A webcam with an RTSP stream and a snapshot address that's dead")
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    server.extra_components = {"webcam": tp.Webcams([
+        tp.Webcam("Yard", "/webcam/?action=snapshot", "rtsp://cam/1"),
+        tp.Webcam("Dead", "/webcam/?action=snapshot", "/s")])}
+    c._bad_webcams = {"Yard", "Dead"}
+    cams = (await c._env()).cameras
+    check("offered by its stream; one with nothing else isn't",
+          list(cams) == ["Yard (RTSP)"]
+          and cams["Yard (RTSP)"]["snapshot"] == "rtsp://cam/1", cams)
+
+
+async def test_screen_not_while_printing():
+    print("HelixScreen, while printing")
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    done = []
+
+    class Client:
+        agent = "pushraker"
+
+        async def http_json(self, method, path):
+            if method != "GET":
+                done.append(path)
+            return {}
+
+        async def fetch_text(self, path):
+            return "pushraker 0.5 pushraker 1.0"
+
+        async def upload(self, *a, **k):
+            done.append(a)
+    server.client = Client()
+    c._status["print_stats"] = tp.ps("printing")
+    for action in ("add", "remove"):
+        said = await refused(c._ep_screen(Request("POST",
+                                                  {"action": action})))
+        check(f"{action}: refused, nothing written or deleted",
+              said.startswith("409") and not done, (said, done[:1]))
+    got = await c._ep_screen(Request("GET"))
+    check("...looking still works", got["helixscreen"], got)
+
+
+async def test_restart_said():
+    print("A plugin's setting changed says nothing of Klipper")
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    reg = pn.extensions.REGISTRY
+    with patched(reg, set_auto=lambda *a: None, set_option=lambda *a: None,
+                 check_updates=lambda *a: None):
+        for args in ({"action": "auto", "id": "bmcu", "on": True},
+                     {"action": "option", "id": "bmcu", "key": "k"},
+                     {"action": "check"}):
+            r = await c._ep_extensions(Request("POST", args))
+            check(f"{args['action']}: no restart asked for",
+                  not r["error"] and r["restart"] is False,
+                  (r["error"], r["restart"]))
+
+
+async def test_marks_only_for_the_page():
+    print("Send Test's marks are for the settings page")
+    tp.reset_world()
+    server = tp.Server()
+    c = pn.PushNotifications(tp.Config(server, dict(name="M")))
+    await c._ep_config(Request("GET"))
+    await c._save({"enabled": True, "provider": "ntfy",
+                   "server": "https://ntfy.example.com", "topic": "m"})
+
+    async def ran(s):
+        return {"ok": True, "lines": ["Sending…", "!! Not sent",
+                                      "++ Test notification sent."]}
+    c._run_test = ran
+    r = await c._ep_test(Request("POST", {}))
+    check("HelixScreen's Send Test: the lines as they are read",
+          r["lines"] == ["Sending…", "Not sent",
+                         "Test notification sent."], r)
+    r = await c._ep_test(Request("POST", {
+        "destinations": c.settings["destinations"]}))
+    check("the page's keep them", r["lines"][1:] == [
+        "!! Not sent", "++ Test notification sent."], r)
+
+
+async def test_live_why():
+    print("Why the camera bridge has no video")
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    c.bridge = lambda: types.SimpleNamespace(
+        video_error="454 <script>alert(1)</script> & more")
+    why = await c._ep_live_why(Request("GET"))
+    check("what a camera answered is never a page's code",
+          "<" not in why and "454 script" in why and "& more" in why, why)
+
+
+async def test_bridge_memory():
+    print("The camera bridge and a printer's memory")
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    c._on_printer = c._live_routes = True
+    c._camera_rtsp = lambda: "rtsp://cam/1"
+    ran, free = [], [100]
+
+    def video(url, stop, secret="", **more):
+        ran.append(url)
+        yield ("start", "video/mp4", b"head")
+        while not stop():
+            time.sleep(.01)
+            yield ("part", b"x")
+    live = pn.rtsplive
+    with patched(live, plugin=lambda what: types.SimpleNamespace(
+            video=video)), \
+            patched(pn.bootguard, free_mb=lambda: free[0]):
+        said = await refused(c._live_video_open())
+        check("short of memory: not started, and it says so",
+              "LookupError" in said and "memory" in said and not ran, said)
+        free[0] = 400
+        with patched(live, MEMORY_EVERY=.05):
+            _, parts = await c._live_video_open()
+            got = [await parts.__anext__() for _ in range(3)]
+            check("enough: it runs", got[0] == b"head", got)
+            free[0] = 130
+            await asyncio.sleep(.2)
+            await parts.__anext__()
+            check("...on, with what its own start took gone",
+                  not c._rtsp_live._vtask.done())
+            free[0] = 30
+            n = 0
+            with contextlib.suppress(asyncio.TimeoutError):
+                async def rest():
+                    nonlocal n
+                    async for _ in parts:
+                        n += 1
+                await asyncio.wait_for(rest(), 3)
+            check("...ended when the printer runs out, with the reason",
+                  "memory" in c._rtsp_live.video_error,
+                  c._rtsp_live.video_error)
+
+
+async def test_long_line():
+    print("A G-code file with no line ends")
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    path = os.path.join(tp.GCODES, "long.gcode")
+    size = 24 * 1024 * 1024
+    with open(path, "wb") as f:
+        f.write(b"G1 X1\nPAUSE\nG1 " + b"PAUSE " * 100000)
+        f.write(b"X" * size)
+        f.write(b"\nM600\n")
+    import tracemalloc
+    tracemalloc.start()
+    try:
+        got = c._scan_pauses("long.gcode")
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+        os.remove(path)
+    check("not read whole into memory", peak < 4 * 1024 * 1024,
+          f"{peak >> 20} MB")
+    check("...its pauses found, none in the middle of a line",
+          [p["kind"] for p in got] == ["", "filament change"], got)
+
+
+async def test_hook_texts():
+    print("The incoming webhooks' errors have keys")
+    tp.reset_world()
+    server = tp.Server()
+    c = pn.PushNotifications(tp.Config(server, dict(name="M")))
+    await c._ep_config(Request("GET"))
+    asked = []
+    real = pn.i18n.t
+
+    def t(key, *a, **v):
+        asked.append(key)
+        return real(key, *a, **v)
+    with patched(pn.i18n, t=t):
+        said = [await refused(c._ep_hooks(Request("POST", a))) for a in (
+            {"add": "a/b"}, {"add": "Home"}, {"add": "home"}, {})]
+    check("English as it was", "A name of letters" in said[0]
+          and said[1] == "" and "There is already one named home" in said[2]
+          and "Nothing to do" in said[3], said)
+    check("...from the language file", {
+        "srv.cmp.hooks.name", "srv.cmp.hooks.taken",
+        "srv.cmp.hooks.nothing"} <= set(asked), asked)
+
+
+async def test_request_language():
+    print("?lang=: a request's texts, nothing kept in it")
+    tp.reset_world()
+    server = tp.Server()
+    c = pn.PushNotifications(tp.Config(server, dict(name="M")))
+    seen = []
+
+    async def handler(req):
+        seen.append((dict(req.get_args()),
+                     str(pn.i18n.t("srv.cmp.invalid_request"))))
+        with pn.i18n.own():
+            seen.append(str(pn.i18n.t("srv.cmp.invalid_request")))
+        return {}
+    run = c._own_errors(handler)
+    await run(Request("GET", {"lang": "tlh", "x": 1}))
+    await run(Request("GET", {"lang": "junk"}))
+    en = pn.i18n.t("srv.cmp.invalid_request")
+    check("the endpoint never sees lang; its texts are in it",
+          seen[0][0] == {"x": 1} and seen[0][1] != en, seen[0])
+    check("...what is kept isn't; a code that is none is ignored",
+          seen[1] == en and seen[2] == ({}, en), seen[1:])
+
+
+def test_paused_page():
+    print("The paused page")
+    page = pn.PAUSED_PAGE
+    check("a refusal isn't taken for done", "r.ok" in page
+          and page.index("throw 'HTTP") < page.index("dataset.done"))
+    check("...and Moonraker's key can be typed there",
+          "X-Api-Key" in page and 'id="key"' in page
+          and "[[t:srv.paused.key]]" in page)
+
+
+def test_packed_log():
+    print("Diagnostics: a .gz log that unpacks to far more")
+    diag = __import__("importlib").import_module(
+        pn.extensions.REGISTRY.module("moonraker").__name__
+        + ".diagnostics")
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "log0")
+        line = b"2026-12-24 10:00:00,1 " + b"x" * 200 + b"\n"
+        with gzip.open(path, "wb") as f:
+            for _ in range(40):
+                f.write(line * 5000)
+            f.write(b"the end\n")
+        most, steps = [0], [0]
+
+        def moved(n):
+            steps[0] += 1
+            most[0] = max(most[0], sum(
+                os.path.getsize(os.path.join(d, x)) for x in os.listdir(d)))
+        limit = 4 << 20
+        out = diag._plain(path, limit, moved)
+        with open(out, "rb") as f:
+            got = f.read()
+        check("only its end is kept on disk", limit <= len(got)
+              <= 2 * limit + diag.PIECE and got.endswith(b"x\nthe end\n")
+              and most[0] <= 2 * limit + 2 * diag.PIECE,
+              (len(got) >> 20, most[0] >> 20))
+        check("...and it can be stopped as it unpacks", steps[0] > 20, steps)
+
+        def stop(n):
+            raise RuntimeError("cancelled")
+        try:
+            diag._plain(path, limit, stop)
+            said = ""
+        except RuntimeError as e:
+            said = str(e)
+        check("...at once", said == "cancelled", said)
+        # Cut short, or damaged: what there was
+        with open(path, "rb") as f:
+            raw = bytearray(f.read())
+        raw[len(raw) // 2:len(raw) // 2 + 50] = b"\0" * 50
+        with open(path, "wb") as f:
+            f.write(raw)
+        check("a damaged one: what could be read",
+              os.path.getsize(diag._plain(path, limit)) > 0)
+
+
+async def test_diag_folder():
+    print("Diagnostics on a printer work where the room was looked for")
+    diag = __import__("importlib").import_module(
+        pn.extensions.REGISTRY.module("moonraker").__name__
+        + ".diagnostics")
+    logs = tempfile.mkdtemp(prefix="logs_", dir=tp.WORK)
+    left = os.path.join(logs, "pushraker-diag-old")
+    os.makedirs(left)
+    seen = []
+
+    class Client:
+        url, headers = "http://127.0.0.1:1", {}
+
+        async def http_json(self, method, path):
+            seen.append(sorted(os.listdir(logs)))
+            raise RuntimeError("not here")
+
+        def __getattr__(self, name):
+            raise RuntimeError(name)
+
+    async def run(fn, *a):
+        return fn(*a)
+    with contextlib.suppress(Exception):
+        await diag.collect(Client(), {"on_printer": True}, "0", "P", run,
+                           None, out_path=os.path.join(logs, "out.zip"))
+    check("its working folder is beside the file, not in /tmp (memory on "
+          "many printers); one a power cut left is gone",
+          seen and any(n.startswith("pushraker-diag-") for n in seen[0])
+          and "pushraker-diag-old" not in seen[0], seen[:1])
+    check("...and is gone after", not [n for n in os.listdir(logs)
+                                       if n.startswith("pushraker-diag-")],
+          os.listdir(logs))
+
+
+async def main():
+    for t in [v for k, v in globals().items() if k.startswith("test_")
+              and callable(v)]:
+        try:
+            r = t()
+            if asyncio.iscoroutine(r):
+                await asyncio.wait_for(r, 60)
+        except BaseException as e:
+            if os.environ.get("TRACE"):
+                import traceback
+                traceback.print_exc()
+            check(t.__name__, False, repr(e))
+    shutil.rmtree(tp.WORK, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+    print(f"\n{_passes} passed, {_failures} failed")
+    sys.exit(1 if _failures else 0)

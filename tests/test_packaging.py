@@ -304,7 +304,52 @@ def run_packaging_tests():
     return _failures
 
 
+def run_publish_tests():
+    """publish.yml's first job, run on a stand-in tree."""
+    wf = read(ROOT, ".github", "workflows", "publish.yml")
+    m = re.search(r"- name: Refuse a test build\n        run: \|\n"
+                  r"((?:          .*\n|\n)+)", wf)
+    script = re.sub(r"(?m)^ {10}", "", m.group(1)) if m else "exit 9"
+    work = tempfile.mkdtemp(prefix="pushraker_publish_")
+
+    def tried(tag, ref="", version="0.5.0", current=True):
+        for d in ("src/pushraker", "tools"):
+            os.makedirs(os.path.join(work, d), exist_ok=True)
+        for name, text in (
+                ("src/pushraker/extensions.json",
+                 json.dumps({"ref": ref} if ref else {})),
+                ("src/pushraker/__init__.py",
+                 f'__version__ = "{version}"\n'),
+                ("pyproject.toml", 'version = "0.5.0"\n'),
+                ("tools/catalog.py",
+                 f"import sys; sys.exit({0 if current else 1})\n")):
+            with open(os.path.join(work, name), "w") as f:
+                f.write(text)
+        return subprocess.run(
+            ["bash", "-e", "-c", script], cwd=work,
+            env=dict(os.environ, GITHUB_REF_NAME=tag),
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT).returncode
+    try:
+        check("publishing a release: refused with a branch's catalogue, a "
+              "test build's version, or a catalogue that doesn't match",
+              tried("v0.5.0") == 0
+              and tried("v0.5.0", ref="architecture") == 1
+              and tried("v0.5.0", version="0.5.0+test2") == 1
+              and tried("v0.5.0", current=False) == 1)
+        check("...a pre-release may have a branch's catalogue (0.5.0b1 and "
+              "b2 did), nothing else",
+              tried("v0.5.0b3", ref="architecture") == 0
+              and tried("v0.5.0rc1", ref="architecture") == 0
+              and tried("v0.5.0b3", version="0.5.0b3+x") == 1
+              and tried("v0.5.0b3", current=False) == 1)
+        check("...before anything is built", re.search(
+            r"\n  build:\n    needs: check\n", wf) is not None)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 if __name__ == "__main__":
+    run_publish_tests()
     run_packaging_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

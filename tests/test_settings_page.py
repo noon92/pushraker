@@ -380,6 +380,7 @@ def test_buttons_tab(pg, errors, url):
     test_editor_and_save_checks(pg, errors)
     test_note_buttons(pg, errors)
     test_small_fixes(pg, errors)
+    test_done_at_once(pg, errors)
     test_language(pg, errors, url)
     test_script_texts(pg, errors)
 
@@ -412,11 +413,12 @@ def test_script_texts(pg, errors):
         route.fulfill(status=200, content_type="application/json",
                       body=json.dumps({"result": {"language": "zz"}}))
 
+    # (the page is English on a Pushraker that isn't: it asks with ?lang=)
     def is_lang(u):
-        return u.endswith("/server/pushraker/language")
+        return u.split("?")[0].endswith("/server/pushraker/language")
 
     def note(r):
-        if r.method == "POST" and r.url.endswith(
+        if r.method == "POST" and r.url.split("?")[0].endswith(
                 "/server/pushraker/config"):
             sent.append(json.loads(r.post_data))
     pg.route(is_page, page)
@@ -652,7 +654,7 @@ def test_buttons_hardware(pg, errors):
           .endswith(":8291/")
           and pg.get_attribute("#bu-row-spoolman .bu-name", "href")
           == "http://192.168.0.199:7912/"
-          and cam_choice() == "Live Camera (via Pushraker bridge)"
+          and cam_choice() == "Live Camera (bridge)"
           and "MMU" in pg.eval_on_selector_all(
               "#bt-s0-kind option", "els => els.map(e => e.textContent)"),
           chips())
@@ -679,7 +681,7 @@ def test_buttons_hardware(pg, errors):
     pg.wait_for_timeout(200)
     check("...the arrow: back to the bridge",
           pg.locator("#bu-cam-mode").count() == 1
-          and cam_choice() == "Live Camera (via Pushraker bridge)")
+          and cam_choice() == "Live Camera (bridge)")
     pg.select_option("#bu-cam-mode", "custom")
     pg.fill("#bu-cam-url", "http://192.168.0.60:8080/stream")
     check("the MMU's panel: the printer's address fixed, its port typed; "
@@ -1068,7 +1070,6 @@ def test_editor_and_save_checks(pg, errors):
         check("...and said: Not saved", "Not saved"
               in pg.inner_text("#pr-error"), pg.inner_text("#pr-error"))
         box.fill(kept)
-        pg.wait_for_timeout(200)
     else:
         check("the driver temperature box is there to test with", False)
     check("the editor and the save checks: no script error",
@@ -1643,6 +1644,541 @@ def test_live_page(p):
         b.close()
 
 
+def test_done_at_once(pg, errors):
+    """The editor's Done pressed before the preview of the last words."""
+    print("The editor: Done right after typing")
+    before = len(errors)
+    pg.unroute_all()
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    pg.click("button[data-tab='stock']")
+    pg.wait_for_timeout(400)
+    open_editor(pg, "complete")
+    title = pg.input_value("#pr-t-title")
+    now = """v => { const t = document.getElementById('pr-t-title');
+        t.value = v; t.dispatchEvent(new Event('input', {bubbles: true}));
+        document.getElementById('pr-data-ok').click(); }"""
+    pg.evaluate(now, title + " {% if %}")
+    pg.wait_for_timeout(1500)
+    check("a mistake typed and Done pressed at once: the editor stays "
+          "open and says why", pg.is_visible("#pr-data")
+          and pg.is_visible("#pr-block-pop"))
+    pg.evaluate(now, title + " x")
+    pg.wait_for_timeout(1500)
+    check("...put right and Done pressed at once: closed",
+          not pg.is_visible("#pr-data"))
+    open_editor(pg, "complete")
+    check("...with what was typed last",
+          pg.input_value("#pr-t-title") == title + " x")
+    close_editor(pg)
+    pg.reload()
+    pg.wait_for_timeout(2000)
+    check("Done at once: no script error", len(errors) == before,
+          errors[before:])
+
+
+def test_odd_name(url, p):
+    """The page opened by a name that can't be a remote access hostname
+    (http://my_printer/), with none saved."""
+    print("The page opened as http://my_printer/")
+    port = urllib.parse.urlparse(url).port
+    args = ["--no-sandbox", "--host-resolver-rules=MAP my_printer 127.0.0.1"]
+    b = None
+    for path in (None, *map(shutil.which, ("google-chrome", "chromium",
+                                          "chromium-browser"))):
+        try:
+            b = p.chromium.launch(executable_path=path, args=args)
+            break
+        except Exception:
+            continue
+    try:
+        pg = b.new_page(viewport={"width": 1280, "height": 900})
+        own = {"ip": ""}
+
+        def config(route):
+            r = route.fetch(url=route.request.url.replace(
+                "my_printer", "127.0.0.1"))
+            d = r.json()
+            if "result" not in d:
+                return route.fulfill(response=r)
+            d["result"]["remote_host"] = d["result"]["printer_url"] = ""
+            d["result"]["meta"]["own_ip"] = own["ip"]
+            route.fulfill(response=r, json=d)
+        pg.route(lambda u: u.endswith("/server/pushraker/config"), config)
+        for ip in ("", "192.168.1.20"):
+            own["ip"] = ip
+            pg.goto(f"http://my_printer:{port}/")
+            pg.wait_for_timeout(2500)
+            if pg.locator("[data-a=agree]").count():
+                pg.click("[data-a=agree]")
+                pg.wait_for_timeout(800)
+            pg.click("button[data-tab='general']")
+            pg.fill("#nt-name", "Odd " + (ip or "one"))
+            posts = []
+            pg.on("request", lambda r: posts.append(r.url)
+                  if r.method == "POST" and "/config" in r.url else None)
+            pg.click("#pr-save")
+            pg.wait_for_timeout(1500)
+            check("its own IP " + (ip or "not known") + ": the box "
+                  + ("has it" if ip else "is empty")
+                  + ", and another setting can be saved",
+                  pg.input_value("#nt-remote-host") == ip and posts,
+                  (pg.input_value("#nt-remote-host"), posts,
+                   pg.inner_text("#pr-error")))
+    finally:
+        b.close()
+
+
+def serve_standalone():
+    """Standalone with two printers (stand-in Moonrakers), its address
+    printed: this file started with --standalone, by test_two_printers."""
+    import asyncio
+    import tempfile
+    sys.path.insert(0, HERE)
+    import test_standalone as S
+    from aiohttp.test_utils import TestClient, TestServer
+    from pushraker.standalone import host
+
+    async def run():
+        client = TestClient(TestServer(host.Host(tempfile.mkdtemp()).app()))
+        await client.start_server()
+        for name in ("Alpha", "Beta"):
+            m = TestServer(S.FakeMoonraker().app())
+            await m.start_server()
+            await S.add_printer(client, address=f"127.0.0.1:{m.port}",
+                                name=name)
+        print(client.make_url("/"), flush=True)
+        await asyncio.sleep(3600)
+    asyncio.run(run())
+
+
+def test_two_printers(p):
+    """Standalone's page with two printers: leaving one with a field that
+    can't be saved, and what is checked before anything is sent."""
+    print("Standalone, two printers on one page")
+    srv = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "--standalone"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    b = browser(p)
+    try:
+        url = srv.stdout.readline().strip()
+        pg = b.new_page(viewport={"width": 1280, "height": 900})
+        errors, posts, asked = [], [], []
+        pg.on("pageerror", lambda e: errors.append((e.stack or str(e))[:400]))
+        pg.on("request", lambda r: (asked.append(r.url), posts.append(
+            r.url.split("?")[0]) if r.method == "POST" else None))
+
+        def tab(name):
+            pg.evaluate("t => document.querySelector(`button[data-tab='${t}"
+                        "']`).click()", name)
+            pg.wait_for_timeout(300)
+
+        def to(pid):
+            pg.click(f"[data-printer-dot='{pid}']")
+            pg.wait_for_timeout(900)
+
+        def here():
+            return pg.evaluate("window.PUSHRAKER_PRINTER")
+
+        def held(box):
+            """Refused: still here, the box outlined, in view, focused."""
+            return pg.is_visible(box) and "bad" in (
+                pg.get_attribute(box, "class")) and pg.evaluate(
+                    "'#' + document.activeElement.id") == box
+
+        def save_sends():
+            posts.clear()
+            pg.click("#pr-save")
+            pg.wait_for_timeout(900)
+            return [u for u in posts if "/preview" not in u]
+        pg.goto(url)
+        pg.wait_for_timeout(2500)
+        if pg.locator("[data-a=agree]").count():
+            pg.click("[data-a=agree]")
+            pg.wait_for_timeout(1000)
+        box = "#nt-report-interval"
+        to("alpha")
+        # Beta's settings slow to come the first time: typing goes on
+        wait = []
+        pg.route("**/p/beta/server/pushraker/config*",
+                 lambda r: wait.append(r))
+        pg.click("[data-printer-dot='beta']")
+        pg.wait_for_timeout(300)
+        tab("stock")
+        pg.fill(box, "45")
+        wait[0].continue_()
+        pg.unroute_all()
+        pg.wait_for_timeout(900)
+        there = here()
+        to("alpha")
+        tab("stock")
+        check("typed while another printer's page was loading: kept",
+              there == "beta" and pg.input_value(box) == "45",
+              (there, pg.input_value(box)))
+        for bad in ("", "3"):
+            pg.fill(box, bad)
+            tab("general")
+            to("beta")
+            check(f"a number that can't be saved ({bad or 'empty'}): "
+                  "another printer doesn't open, the box is shown, "
+                  "outlined and focused, and said", here() == "alpha"
+                  and held(box) and pg.inner_text("#pr-error")
+                  == "Fix the setting outlined in red first.",
+                  (here(), pg.inner_text("#pr-error")))
+        pg.fill(box, "50")
+        tab("general")
+        name = pg.input_value("#nt-name")
+        pg.fill("#nt-name", "")
+        to("beta")
+        check("...nor with the printer's name empty", here() == "alpha"
+              and held("#nt-name"))
+        pg.fill("#nt-name", name)
+        to("beta")
+        check("...put right: the other printer opens, nothing outlined, "
+              "nothing said", here() == "beta"
+              and not pg.locator(".nt-live-bad").count()
+              and not pg.is_visible("#pr-error"))
+        # The times Software updates are looked for at: checked here too,
+        # by the server's rule
+        tab("stock")
+        times = "#nt-upd-times"
+        kept, said = pg.input_value(times), []
+        for t in ("", "9", "25:00", "09:60", "09:00 x", "9:00,21:30",
+                  "09:00 21:30", "09:00, 21:00"):
+            pg.fill(times, t)
+            said.append("nt-live-bad" in pg.get_attribute(times, "class"))
+        check("the update times: a wrong one is outlined, a right one "
+              "isn't", said == [True] * 5 + [False] * 3, said)
+        pg.fill(times, "25:00")
+        tab("general")
+        sent = save_sends()
+        check("...saving with a wrong one: nothing sent, its tab opened, "
+              "the box focused", not sent and held(times), sent)
+        pg.fill(times, kept)
+        # Pushraker's port, with another change waiting
+        tab("general")
+        pg.fill("#nt-name", "Beta 2")
+        for bad in ("", "80"):
+            pg.evaluate("v => { const e = document.getElementById('hm-port')"
+                        "; e.value = v; e.dispatchEvent(new Event('input',"
+                        " {bubbles: true})); }", bad)
+            sent = save_sends()
+            check(f"the port {bad or 'empty'}: nothing at all is sent, "
+                  "its box shown, outlined and focused", not sent
+                  and held("#hm-port") and "1024 to 65535"
+                  in pg.inner_text("#pr-status"),
+                  (sent, pg.inner_text("#pr-status")))
+        # (the port as it was)
+        pg.evaluate("window.PushrakerHome.reload()")
+        pg.wait_for_timeout(800)
+        # Two clicks in one moment
+        posts.clear()
+        pg.evaluate("() => { const b = document.getElementById('pr-save');"
+                    " b.click(); b.click(); }")
+        pg.wait_for_timeout(2500)
+        sent = [u for u in posts if u.endswith("/p/beta/server/pushraker/"
+                                               "config")]
+        check("Save & Apply clicked twice: saved once", len(sent) == 1, sent)
+        pg.click("#pr-run-close")
+        pg.wait_for_timeout(800)
+        # A plugin change refused (a printer prints): still waiting
+        tab("hm-plugins")
+        pg.wait_for_timeout(800)
+
+        def refuse(route):
+            if route.request.method != "POST":
+                return route.continue_()
+            route.fulfill(status=400, json={"error": {
+                "message": "Not while a printer prints"}})
+        pg.route("**/api/plugins*", refuse)
+        pg.fill("#hm-px-url", "https://github.com/someone/their-plugin")
+        pg.click("#hm-px-add")
+        waiting = pg.evaluate("window.PushrakerHome.anyChange()")
+        sent = save_sends()
+        pg.wait_for_timeout(1500)
+        pg.click("#pr-run-close")
+        check("a plugin change that was refused stays, to save again",
+              waiting and any(u.endswith("/api/plugins") for u in sent)
+              and pg.evaluate("window.PushrakerHome.anyChange()")
+              and pg.is_visible("#pr-unsaved"), (waiting, sent))
+        pg.unroute_all()
+        check("an English page asks for no language",
+              not [u for u in asked if "lang=" in u])
+        # The Tailscale tab with the longest addresses there are
+        pg.evaluate("window.PushrakerHome.discard()")
+        rows = [{"id": i, "name": n, "ip": ip, "on": True, "port": 80,
+                 "route": f"fd7a:115c:a1e0:b1a:0:ffff:c0a8:{h}/128",
+                 "via": ip.replace(".", "-") + "-via-65535"}
+                for i, n, ip, h in (
+                    ("alpha", "Snapmaker U1", "192.168.100.215", "64d7"),
+                    ("beta", "Creality Hi", "192.168.0.20", "14"))]
+        pg.route("**/api/tailscale*", lambda r: r.fulfill(json={
+            "site": 65535, "socket": False, "printers": rows,
+            "command_rest": "tailscale set", "advertised": []}))
+        pg.reload()
+        pg.wait_for_timeout(2500)
+        tab("hm-tailscale")
+        pg.set_viewport_size({"width": 320, "height": 800})
+        pg.wait_for_timeout(400)
+        got = pg.evaluate("""() => [document.documentElement.scrollWidth
+            - innerWidth, ...[...document.querySelectorAll('.ts-table,"""
+                          """ .ts-approve')].map(t =>
+            t.getBoundingClientRect().right - t.closest('.tb-panel')
+            .getBoundingClientRect().right)]""")
+        check("Tailscale at 320 wide: names and routes within the page",
+              len(got) == 3 and max(got) <= 0.5, got)
+        pg.unroute_all()
+        # A page in a language of its own
+        pg.set_viewport_size({"width": 1280, "height": 900})
+        asked.clear()
+        pg.goto(url + "p/alpha/?klingon")
+        pg.wait_for_timeout(2500)
+        to("beta")
+        mine = [u for u in asked if "/api/" in u
+                or "/server/pushraker/" in u]
+        check("?klingon: every request asks for that language, and the "
+              "address keeps it on another printer", len(mine) > 5
+              and all("lang=tlh" in u.split("?")[-1] for u in mine)
+              and "lang=" not in pg.url and pg.url.endswith(
+                  "/p/beta/?klingon"), (pg.url, [
+                      u for u in mine if "lang=tlh" not in u][:5]))
+        pg.evaluate("document.getElementById('ds-add-first').click()")
+        pg.wait_for_timeout(400)
+        check("...a new destination's name too", pg.inner_text(
+            "#ds-heading") not in ("", "New destination"),
+            pg.inner_text("#ds-heading"))
+        check("two printers: no script error", not errors, errors)
+    finally:
+        b.close()
+        srv.kill()
+
+
+def test_mac_findings(p):
+    """What clicking through standalone with two printers found."""
+    print("Standalone, found by clicking through it")
+    srv = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "--standalone"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    b = browser(p)
+    try:
+        url = srv.stdout.readline().strip()
+        pg = b.new_page(viewport={"width": 1280, "height": 900},
+                        timezone_id="Asia/Jerusalem")
+        errors = []
+        pg.on("pageerror", lambda e: errors.append((e.stack or str(e))[:400]))
+
+        def tab(name):
+            pg.evaluate("t => document.querySelector(`button[data-tab='${t}"
+                        "']`).click()", name)
+            pg.wait_for_timeout(400)
+
+        def to(pid):
+            pg.click(f"[data-printer-dot='{pid}']")
+            pg.wait_for_timeout(1000)
+
+        def save(wait=2000):
+            pg.click("#pr-save")
+            pg.wait_for_timeout(wait)
+
+        def lines():
+            """The console's lines, then closed."""
+            got = pg.evaluate("[...document.querySelectorAll('#pr-console "
+                              "div')].map(x => [x.className, x.textContent])")
+            pg.click("#pr-run-close")
+            pg.wait_for_timeout(700)
+            if pg.locator("#en-modal.open").count():
+                pg.click("#en-no")
+            return got
+        pg.goto(url + "p/alpha/")
+        pg.wait_for_timeout(2500)
+        if pg.locator("[data-a=agree]").count():
+            pg.click("[data-a=agree]")
+            pg.wait_for_timeout(1000)
+        pg.reload()
+        pg.wait_for_timeout(1500)
+        tab("history")
+        pg.goto(url + "p/alpha/")
+        pg.wait_for_timeout(2500)
+        got = pg.evaluate("""() => [document.querySelector(
+            '#tb-navin .tb-tab.on').dataset.tab, ...[...document
+            .querySelectorAll('#tb-navin > .tb-acc')].map(a =>
+            a.classList.contains('open'))]""")
+        check("opened at History: no script error, Pushraker's section open, "
+              "the printers' closed", not errors and got[:2] == [
+                  "history", True] and got[-2:] == [False, False],
+              (errors, got))
+        # A destination with nothing in it but its type
+        pg.evaluate("document.getElementById('ds-add-first').click()")
+        pg.select_option("#ds-type", "ntfy")
+        pg.fill("input[data-chan-of='*system']:visible", "")
+        tab("general")
+        pg.fill("#gd-table input[data-chan-dest]", "alphas")
+        save()
+        got = lines()
+        check("an unfinished destination: saved as it is, every line green",
+              got and all(c == "ok" for c, _t in got), got)
+        check("...and said above the buttons, with the link to it",
+              "check configuration" in pg.inner_text("#pr-dest-bad"),
+              pg.inner_text("#pr-dest-bad"))
+        # Two printers saved together
+        pg.fill("#nt-name", "Alpha 1")
+        to("beta")
+        pg.fill("#nt-name", "Beta 1")
+        save(2600)
+        got = [x for x in lines() if x[1]]
+        check("two printers saved: each one's last line green", [
+            c for c, t in got if "saved and applied" in t] == ["ok", "ok"],
+            got)
+        to("alpha")
+        # A custom notification deleted
+        tab("custom")
+        pg.evaluate("document.getElementById('nt-add-custom').click()")
+        pg.wait_for_timeout(1500)
+        low = pg.evaluate("[...document.querySelectorAll('#pr-check,"
+                          " #pr-repeat')].map(e => e.offsetHeight)")
+        check("the editor's When and Send lists: as high as the others",
+              low == [36, 36], low)
+        got = pg.evaluate("""() => { const at = i => document
+            .getElementById(i); return at('pr-topic').placeholder; }""")
+        check("...Topic: the default named is this printer's own",
+              "alphas" in got, got)
+        pg.fill("#pr-cname", "mine")
+        pg.click("#pr-data-ok")
+        pg.wait_for_timeout(1000)
+        save()
+        lines()
+        gone = "document.querySelector('#nt-crows .nt-x').click()"
+        pg.evaluate(gone)
+        pg.wait_for_timeout(300)
+        check("deleted: nothing asked, struck out, with Undo",
+              not pg.is_visible("#pr-reset")
+              and pg.locator(".nt-gone [data-cundo]").count() == 1
+              and pg.is_visible("#pr-unsaved"))
+        pg.click("[data-cundo]")
+        pg.wait_for_timeout(300)
+        check("...Undo: as it was, nothing unsaved",
+              not pg.locator(".nt-gone").count()
+              and not pg.is_visible("#pr-unsaved"))
+        pg.evaluate(gone)
+        to("beta")
+        to("alpha")
+        tab("custom")
+        check("...still struck out after opening another printer",
+              pg.locator(".nt-gone").count() == 1)
+        to("beta")
+        save(400)
+        check("...Save & Apply, from another printer's page: confirmed, "
+              "named with its printer", "mine (Alpha 1)"
+              in pg.inner_text("#pr-danger"), pg.inner_text("#pr-danger"))
+        pg.wait_for_function("!document.getElementById('pr-danger-yes')"
+                             ".disabled", timeout=9000)
+        pg.click("#pr-danger-yes")
+        pg.wait_for_timeout(2000)
+        lines()
+        to("alpha")
+        check("...then gone", not pg.locator("#nt-crows [data-crow]").count())
+        # Import into another printer: that printer's notes
+        asked = []
+
+        def inspect(route):
+            body = route.request.post_data_json or {}
+            if body.get("how") != "notification_inspect":
+                return route.continue_()
+            who = "beta" if "/p/beta/" in route.request.url else "alpha"
+            asked.append(who)
+            route.fulfill(json={"result": {
+                "kind": "stock", "id": "complete", "label": "Print complete",
+                "notes": ["not on " + who]}})
+        pg.route("**/server/pushraker/backup*", inspect)
+        tab("backup")
+        pg.set_input_files("#bk-file", {
+            "name": "n.json", "mimeType": "application/json",
+            "buffer": b'{"pushraker_notification": 1}'})
+        pg.wait_for_selector("#nx-modal.open")
+        first = pg.inner_text("#nx-in-fit"), pg.inner_text("#nx-yes")
+        pg.select_option("#nx-into", "beta")
+        pg.wait_for_timeout(500)
+        check("Import into: what doesn't fit is the chosen printer's, the "
+              "countdown 3 seconds", first == ("not on alpha", "Import (3)")
+              and pg.inner_text("#nx-in-fit") == "not on beta"
+              and asked == ["alpha", "beta"],
+              (first, pg.inner_text("#nx-in-fit"), asked))
+        pg.click("#nx-no")
+        pg.unroute_all()
+        # Not a backup: red
+        pg.set_input_files("#bk-file", {
+            "name": "x.json", "mimeType": "application/json",
+            "buffer": b'{"a": 1}'})
+        pg.wait_for_timeout(800)
+        check("a file that isn't a backup: said in red", pg.evaluate(
+            "getComputedStyle(document.querySelector('#bk-status')).color "
+            "=== getComputedStyle(document.querySelector('#pr-error')).color"),
+            pg.inner_text("#bk-status"))
+        # The day in a backup's name: this browser's
+        pg.clock.set_fixed_time("2026-12-24T22:30:00Z")
+        pg.evaluate("""() => { document.querySelector('#bk-send').click();
+            document.querySelector('[data-bk="download"]').click(); }""")
+        pg.wait_for_timeout(300)
+        got = pg.inner_text(".pr-modal.open")
+        check("a backup's file name after midnight: today's date here",
+              "2026-12-25" in got and "2026-12-24" not in got, got[:300])
+        pg.reload()
+        pg.wait_for_timeout(2000)
+        # An address tested, then another: only the last one's answer
+        tab("printers")
+        held = []
+        pg.route("**/api/probe*", lambda r: held.append(r))
+        pg.fill("#hm-addr", "10.9.9.9")
+        pg.click("#hm-test")
+        pg.wait_for_timeout(1300)
+        said = pg.inner_text("#hm-addout")
+        pg.fill("#hm-addr", "10.9.9.8")
+        empty = pg.inner_text("#hm-addout")
+        pg.click("#hm-test")
+        pg.wait_for_timeout(300)
+        held[1].fulfill(json={"found": True, "model": "Snapmaker U1",
+                              "harness": "snapmaker_u1"})
+        pg.wait_for_timeout(300)
+        held[0].fulfill(json={"found": False, "error": "No answer"})
+        pg.wait_for_timeout(500)
+        check("Test connection: a percentage; another address: the first "
+              "one's answer isn't shown", "%" in said and empty == ""
+              and pg.inner_text("#hm-addout") == ""
+              and pg.input_value("#hm-name") == "Snapmaker U1",
+              (said, empty, pg.inner_text("#hm-addout")))
+        pg.unroute_all()
+        # Pushraker not answering
+        pg.route("**/api/plugins*", lambda r: r.abort())
+        pg.reload()
+        pg.wait_for_timeout(1500)
+        tab("hm-plugins")
+        pg.wait_for_timeout(600)
+        check("the plugins can't be read: said in words, no wheel left "
+              "turning", pg.inner_text("#hm-px-list")
+              == "No answer from Pushraker" and not pg.locator(
+                  ".tb-panel[data-panel='hm-plugins'] .pr-loading").count(),
+              pg.inner_text("#hm-px-list"))
+        pg.unroute_all()
+        for width in (375, 360, 320):
+            pg.set_viewport_size({"width": width, "height": 800})
+            tab("general")
+            got = pg.evaluate("""() => { const box = document.getElementById(
+                'nt-eta').getBoundingClientRect().right; return [document
+                .documentElement.scrollWidth - innerWidth, ...[...document
+                .querySelectorAll('#nt-eta-opts .nt-i')].map(i =>
+                i.getBoundingClientRect().right - box)]; }""")
+            check(f"General at {width} wide: the estimation methods within "
+                  "their box", max(got) <= 0, got)
+            tab("backup")
+            got = pg.evaluate("['hm-own-addr', 'hm-port'].map(i => document"
+                              ".getElementById(i).getBoundingClientRect()"
+                              ".top)")
+            check("...Address and Port on one line", got[0] == got[1], got)
+        check("no script error", not errors, errors)
+    finally:
+        b.close()
+        srv.kill()
+
+
 def must_run():
     """In CI (Python 3.10+, where Playwright is installed) a skip is a
     failure: the page would go untested without anyone noticing."""
@@ -1676,13 +2212,18 @@ def main():
                 must_run()
                 return
             test_page(url, p)
+            test_odd_name(url, p)
             test_live_page(p)
+            test_two_printers(p)
+            test_mac_findings(p)
     finally:
         srv.terminate()
         srv.wait(10)
 
 
 if __name__ == "__main__":
+    if "--standalone" in sys.argv:
+        serve_standalone()
     main()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

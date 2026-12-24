@@ -75,7 +75,7 @@ Choices
 
 - Start-up: `load_component` waits up to 20 s for a connector's download; `_on_klippy_ready` waits on extensions (15 s a file with no network) and on the macros' G-code before subscribing. Suggest: never wait at load; download after.
 - Boot guard: three power-ons under 5 minutes each pause Pushraker (a power cut counts as an unfinished start). "Within a day" uses the clock, so a printer with no clock sees every boot as the same day.
-- The scrubber keeps a host name with no dot in an address (`http://paulas-voron/`, kept for nginx upstream names) unless it is the machine's own; host names outside addresses (SMTP host, `Host:`) and the zip's README (printer name) are kept. Suggest: remove dotless hosts too, except a short known list (`localhost`, upstream names from the same file).
+- The scrubber keeps a host name with no dot in an address (`http://my-voron/`, kept for nginx upstream names) unless it is the machine's own; host names outside addresses (SMTP host, `Host:`) and the zip's README (printer name) are kept. Suggest: remove dotless hosts too, except a short known list (`localhost`, upstream names from the same file).
 - Backups and the settings in diagnostics keep topics, chat ids, e-mail addresses and the UI link (removed by name in diagnostics only).
 - Standalone: no password by default; changing the password doesn't ask for the current one; logging out doesn't end other sessions; scan and Add a printer probe any address (and an address change sends the API key there); the agent relay opens every `/server/pushraker/*` endpoint to anyone who can reach a printer's Moonraker, past standalone's password.
 - Incoming webhook: no rate limit; title and message are rendered as templates.

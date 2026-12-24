@@ -176,6 +176,26 @@ def run_webpage_tests():
     check("status without a page server",
           "none" in wp.describe(data), wp.describe(data))
 
+    # nginx's command can't be run at all (not on PATH)
+    def missing(cmd):
+        raise FileNotFoundError(2, "No such file or directory", "nginx")
+    for what, run in (("test", missing),
+                      ("reload", lambda c: missing(c)
+                       if c == wp.NGINX_RELOAD else ng(c))):
+        try:
+            wp.install(data, port=81, conf_folder=confd, run=run,
+                       in_use=free)
+            err = ""
+        except wp.PageError as e:
+            err = str(e)
+        check(f"nginx's {what} command can't be run: said, and no config "
+              "left behind", "can't be run" in err
+              and not os.path.exists(path) and not wp.load_record(data), err)
+    wp.install(data, port=81, conf_folder=confd, run=ng, in_use=free)
+    check("...uninstalling where nginx is gone: the file goes too",
+          wp.uninstall(data, run=missing) == [path]
+          and not os.path.exists(path) and not wp.load_record(data))
+
     # The CLI: --page-port through `python -m pushraker install`, with
     # the commands given (a firmware's own nginx)
     mr = os.path.join(work, "moonraker", "moonraker", "components")

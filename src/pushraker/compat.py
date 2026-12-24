@@ -14,6 +14,7 @@ server:status_update, and the Klippy connection isn't a component.
 """
 
 from __future__ import annotations
+import asyncio
 import importlib.util
 import inspect
 import sys
@@ -161,21 +162,22 @@ def config_dir(app_args: Dict[str, Any], data_path: str) -> str:
     return os.path.join(data_path, "config")
 
 
-def register_page(server: Any, path: str, callback: Callable[..., Any]
-                  ) -> None:
+def register_page(server: Any, path: str, callback: Callable[..., Any],
+                  kind: str = "text/html; charset=UTF-8") -> None:
     """A GET endpoint that answers with a whole HTML page, not JSON: the
     settings page, served by Moonraker itself for printers where nginx
     can't be changed. Every Moonraker with a mutable router takes
     wrap_result=False and finishes with the string as text/html (tornado's
     default); current ones also take content_type, and auth_required=False
-    (the page is static: its API calls still need authorization)."""
+    (the page is static: its API calls still need authorization).
+    kind: another content type, where Moonraker takes one."""
     kw: Dict[str, Any] = {"transports": ["http"], "wrap_result": False}
     try:
         params = inspect.signature(server.register_endpoint).parameters
     except (TypeError, ValueError):
         params = {}  # type: ignore[assignment]
     if "content_type" in params:
-        kw["content_type"] = "text/html; charset=UTF-8"
+        kw["content_type"] = kind
     if "auth_required" in params:
         kw["auth_required"] = False
     server.register_endpoint(path, ["GET"], callback, **kw)
@@ -263,6 +265,17 @@ def register_stream(server: Any, path: str, opener: Any) -> None:
 
     class Stream(base):                                 # type: ignore
         async def get(self) -> None:
+            # (what on_connection_close stops)
+            self._watched = asyncio.current_task()
+            try:
+                await self._pass_on()
+            except asyncio.CancelledError:
+                if self._watched is not None:
+                    raise           # (Moonraker's own doing)
+            finally:
+                self._watched = None
+
+        async def _pass_on(self) -> None:
             try:
                 kind, parts = await opener()
             except LookupError as e:
@@ -293,14 +306,13 @@ def register_stream(server: Any, path: str, opener: Any) -> None:
                     pass
 
         def on_connection_close(self) -> None:
-            # (the browser gone between two pieces: its source is let go)
-            parts = getattr(self, "_parts", None)
-            if parts is not None and hasattr(parts, "athrow"):
-                try:
-                    import asyncio
-                    asyncio.ensure_future(self._end())
-                except Exception:
-                    pass
+            # The browser gone: its source is let go now, not when the
+            # next piece comes (a camera that stalled sends none). The
+            # source is waiting for that piece, so it can't be closed:
+            # the task waiting for it is stopped, which closes it
+            task, self._watched = getattr(self, "_watched", None), None
+            if task is not None and not task.done():
+                task.cancel()
 
         def write_error(self, status_code: int, **kwargs: Any) -> None:
             self.set_header("Content-Type", "text/plain; charset=UTF-8")

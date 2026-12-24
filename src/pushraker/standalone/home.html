@@ -46,7 +46,9 @@
     .hm-addrport { align-items: flex-start; }
     .hm-addrport #hm-own-addr { width: 200px; }
     .hm-addrport #hm-port { width: 110px; }
-    .hm-addrport.hm-row { gap: 4px; }
+    .hm-addrport.hm-row { gap: 4px; flex-wrap: nowrap; }
+    .hm-addrport > div:first-child { min-width: 0; }
+    .hm-addrport #hm-own-addr { max-width: 100%; }
     .hm-colon { align-self: flex-end; font-size: 20px; font-weight: 600; padding: 0 2px 6px; }
     .hm-err { color: var(--danger, #d64545); font-size: 13px; margin-top: 4px; }
     select.hm-found { color: var(--accent); }
@@ -65,7 +67,7 @@
     .hm-perr { color: var(--error); font-size: 13px; margin-inline-start: 10px; }
     .ts-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
     .ts-site { width: 110px; }
-    .ts-site.bad { outline: 2px solid var(--error); }
+    .ts-site.bad, #hm-port.bad { outline: 2px solid var(--error); }
     .ts-site-err { color: var(--error); font-size: 13px; }
     @media (max-width: 600px) { .ts-site-err:not(:empty) { flex-basis: 100%; } }
     .ts-table { border-collapse: collapse; font-size: 13px; margin: 6px 0; width: 100%; max-width: 560px; }
@@ -90,6 +92,8 @@
         .ts-table .ts-rc { display: none; }
         .ts-rrow:not(:empty) { display: table-row; }
         .ts-rrow td { padding-top: 0; }
+        /* (a printer's Tailscale name and route: broken where they must be) */
+        .ts-table td code, .ts-approve code { white-space: normal; overflow-wrap: anywhere; }
     }
     #ab-own:not(:empty) + .nt-section { margin-top: 24px; }
     .hm-sec:first-child { margin-top: 0; }
@@ -177,6 +181,7 @@
             </div>
         </div>
         <div class="hm-err" id="hm-own-addr-err" hidden></div>
+        <div class="hm-err" id="hm-port-err" hidden></div>
 
         <div class="hm-sec">
             <div class="nt-section">[[t:home.general.password]] <button type="button" class="nt-i pr-info" data-info="[[t:home.general.password.tip]]" aria-label="[[t:home.info]]">?</button></div>
@@ -508,7 +513,8 @@ function agreeGate(get, post) {
 agreeGate(() => api('/api/agree'), () => api('/api/agree', 'POST', {}));
 
 async function api(path, method, body) {
-    const r = await fetch(path, {method: method || 'GET', headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+    const r = await fetch(path, {method: method || 'GET', headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined})
+        .catch(() => { throw new Error(T('home.noanswer')); });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error((d.error && d.error.message) || ('HTTP ' + r.status));
     return d;
@@ -665,7 +671,9 @@ el('ts-links').onclick = async () => {
     if (tsChanged()) { el('ts-msg').textContent = T('home.ts.links.first'); return; }
     const ps = (tsData.printers || []).filter(p => p.via && tsOn(p));
     if (!await confirmBox(T('home.ts.links.title'),
-        T('home.ts.links.text', {printers: ps.map(p => p.name).join(', ')}), T('home.ts.links.go'), null, true)) return;
+        T('home.ts.links.text', {printers: ps.map(p => p.name).join(', ')})
+            // (their buttons open the maker's app)
+            + (ps.some(p => state.printers.some(x => x.id === p.id && (x.url || '').startsWith('bambu:'))) ? ' ' + T('home.ts.links.bambu') : ''), T('home.ts.links.go'), null, true)) return;
     try {
         const d = await api('/api/tailscale', 'POST', { action: 'links', ids: ps.map(p => p.id) });
         tsShow(d);
@@ -866,7 +874,7 @@ if (el('hm-rs-go')) {
     el('hm-rs-go').onclick = () => { el('hm-rs-file').value = ''; el('hm-rs-file').click(); };
     el('hm-rs-file').onchange = async () => {
         const f = el('hm-rs-file').files[0];
-        const say = t => { el('hm-rs-status').textContent = t; };
+        const say = t => { el('hm-rs-status').textContent = t; el('hm-rs-status').classList.add('err'); };
         if (!f) return;
         let data, rd;
         try {
@@ -892,7 +900,7 @@ if (el('hm-rs-go')) {
         let canAdv = false;
         if (rd.pushraker && rd.pushraker.tailscale) try { const t = await api('/api/tailscale'); canAdv = !!(t.socket && !t.error); } catch (e) { canAdv = false; }
         const ch = await Restore.open(rd, f.name, {sa: true, here: [], addrHere: state.address || '',
-            canAdv, countdown: window.PUSHRAKER_COUNTDOWN ?? 4});
+            canAdv, countdown: window.PUSHRAKER_COUNTDOWN ?? 3});
         if (!ch) return;
         const lines = [], todo = [], at = {};
         for (const c of ch.chosen) {
@@ -963,6 +971,7 @@ function resetSettings() {
         : state.port_fixed
         ? T('home.general.port.tip.fixed')
         : T('home.general.port.tip');
+    portCheck();
     el('hm-port').title = state.docker ? T('home.general.port.docker') : state.port_fixed ? T('home.general.port.fixed') : '';
     el('hm-pwuse').checked = state.password;
     el('hm-pw').value = '';
@@ -986,6 +995,16 @@ function addrCheck() {
     return !e;
 }
 el('hm-own-addr').addEventListener('input', () => { addrCheck(); dirty(); });
+// The port: what the server takes (h_port), outlined and said as it's typed
+function portCheck() {
+    const v = el('hm-port').value.trim(), n = Number(v);
+    const bad = !el('hm-port').disabled && (!/^\d+$/.test(v) || n < 1024 || n > 65535);
+    el('hm-port').classList.toggle('bad', bad);
+    el('hm-port-err').textContent = bad ? T('home.general.port.bad') : '';
+    el('hm-port-err').hidden = !bad;
+    return !bad;
+}
+el('hm-port').addEventListener('input', portCheck);
 function pwField() {
     const on = el('hm-pwuse').checked;
     el('hm-pw').disabled = !on;
@@ -1214,7 +1233,36 @@ el('hm-harness').onchange = () => {
 };
 const chosenHarness = () => el('hm-harness').value;
 let lastValid = '';
+// An address being looked at: a bar and its percentage (the longest it
+// takes is known: lookTime). Its answer counts only while it is still the
+// one asked about: addrAsked moves on with the address
+let addrAsked = 0, lookTimer = null;
+const lookTime = 14;
+async function look(text, ask) {
+    const mine = ++addrAsked, from = Date.now();
+    const draw = () => {
+        const n = Math.min(99, Math.round((Date.now() - from) / 10 / lookTime));
+        addMsg(`<progress class="hm-busy" max="100" value="${n}"></progress>${text} ${n}%`, '');
+    };
+    clearInterval(lookTimer);
+    draw();
+    lookTimer = setInterval(draw, 500);
+    const timer = lookTimer;
+    try { return await ask(); }
+    finally {
+        clearInterval(timer);
+        if (mine !== addrAsked) throw new Error('');       // (another address since)
+        addMsg('');
+    }
+}
+function addrMoved() {
+    addrAsked++;
+    clearInterval(lookTimer);
+    addMsg('');
+    el('hm-add').disabled = false;
+}
 el('hm-addr').addEventListener('input', () => {
+    addrMoved();
     const a = el('hm-addr').value.trim();
     el('hm-test').disabled = !a;
     if (detected) showDetected(null);
@@ -1226,10 +1274,9 @@ el('hm-test').onclick = async () => {
     const a = el('hm-addr').value.trim();
     if (!ipOk(a)) return addMsg(TH('home.add.need.ip'));
     el('hm-test').disabled = true;
-    addMsg('<progress class="hm-busy"></progress>' + TH('home.add.testing'), '');
     let r;
-    try { r = await api('/api/probe', 'POST', auth()); }
-    catch (e) { el('hm-test').disabled = false; return addMsg('' + esc(e.message)); }
+    try { r = await look(TH('home.add.testing'), () => api('/api/probe', 'POST', auth())); }
+    catch (e) { if (!e.message) return; el('hm-test').disabled = false; return addMsg('' + esc(e.message)); }
     el('hm-test').disabled = false;
     if (!r.found) { showDetected(null); return addMsg('' + esc(r.error || T('home.add.nothing'))); }
     addMsg('');
@@ -1255,11 +1302,10 @@ el('hm-add').onclick = async () => {
         if (!el('hm-serial').value.trim()) {
             // The serial number from the printer itself
             el('hm-add').disabled = true;
-            addMsg('<progress class="hm-busy"></progress>' + TH('home.add.checking'), '');
             try {
-                const r = await api('/api/probe', 'POST', {address});
+                const r = await look(TH('home.add.checking'), () => api('/api/probe', 'POST', {address}));
                 if (r.kind === 'bambu') { el('hm-serial').value = r.serial; if (!harnessPicked) showDetected(r); }
-            } catch (e) {}
+            } catch (e) { if (!e.message) return; }
             el('hm-add').disabled = false;
             addMsg('');
         }
@@ -1267,10 +1313,9 @@ el('hm-add').onclick = async () => {
     }
     if (!ipOk(address)) return addMsg(TH('home.add.need.ip'));
     el('hm-add').disabled = true;
-    addMsg('<progress class="hm-busy"></progress>' + TH('home.add.checking'), '');
     let r;
-    try { r = await api('/api/probe', 'POST', auth()); }
-    catch (e) { el('hm-add').disabled = false; return addMsg('' + esc(e.message)); }
+    try { r = await look(TH('home.add.checking'), () => api('/api/probe', 'POST', auth())); }
+    catch (e) { if (!e.message) return; el('hm-add').disabled = false; return addMsg('' + esc(e.message)); }
     el('hm-add').disabled = false;
     if (!r.found) return addMsg('' + esc(r.error || T('home.add.nothing')));
     if (r.kind === 'bambu' && !harnessPicked) {
@@ -1327,7 +1372,7 @@ function pickChanged(user) {
     const v = el('hm-pick').value, addr = el('hm-addr');
     // Blue: "Found printers…", or a printer the scan found
     el('hm-pick').classList.toggle('hm-found', v !== 'manual' && v !== 'range');
-    if (user) addMsg('');
+    if (user) addrMoved();
     if (v === '' || v === 'manual') {
         addr.readOnly = false;
         if (user && v === 'manual') { addr.value = ''; el('hm-name').value = ''; showDetected(null); el('hm-test').disabled = true; addr.focus(); }
@@ -1517,7 +1562,7 @@ function pxTake(d) {
 }
 async function loadPlugins() {
     try { pxTake(await api('/api/plugins')); }
-    catch (e) { el('hm-px-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; return; }
+    catch (e) { el('hm-px-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; if (!hxList.length) el('hm-hx-list').textContent = ''; return; }
 }
 // Just installed: its Settings glows once the Save & Apply console is closed
 function pxGlow() {
@@ -1780,6 +1825,8 @@ async function pxGear(x) {
     renderPlugins(); dirty();
     if (toLink) {
         await window.PushrakerPage.switchPrinter(toLink, 'buttons');
+        // (a field to fix first, or no answer: the page didn't change)
+        if (toLink !== window.PUSHRAKER_PRINTER) return;
         window.PushrakerPage.goToSetting('buttons', '#bu-row-mmu');
     }
 }
@@ -1809,7 +1856,12 @@ async function pxVersions(x, kind) {
     note.className = 'px-ver-note';
     note.innerHTML = TH('home.ver.note');
     box.append(note);
-    if (!await confirmBox(T('home.ver.title', {name: x.name}), '', T('home.ver.go'), box, true)) return;
+    const go = confirmBox(T('home.ver.title', {name: x.name}), '', T('home.ver.go'), box, true);
+    // (nothing chosen: nothing to install)
+    const yes = document.getElementById(EMBED ? 'pr-danger-yes' : 'cf-yes');
+    yes.disabled = true;
+    box.onchange = () => { yes.disabled = false; };
+    if (!await go) return;
     const pick = box.querySelector('input[name="px-ver"]:checked');
     if (!pick) return;
     pxPending = pxPending.filter(a => !(a.id === x.id && ['version', 'release', 'update', 'revert'].includes(a.action)));
@@ -2004,7 +2056,8 @@ async function apply(say, rep, lines) {
         } catch (e) { say(`!! ${p.name}: ${e.message}`); rep('err', TH('home.save.removed.failed', {name: p.name, error: e.message})); }
     }
     removing = new Set();
-    for (const a of pxPending) {
+    const pxSent = pxPending.slice(), pxFailed = [];
+    for (const a of pxSent) {
         try {
             // Said before the download, so the console isn't blank
             if (a.action === 'install') say(T('home.save.say.download', {name: a.name, size: a.size || ''}));
@@ -2031,9 +2084,11 @@ async function apply(say, rep, lines) {
                 pxOpenAfter.push(a.id);
                 if (EMBED && P.afterClose) P.afterClose(() => loadPlugins().then(pxGlow));
             }
-        } catch (e) { rep('err', TH('home.save.plugin.failed', {name: a.name || a.url, error: e.message})); }   // once: the report, not the console too
+        } catch (e) { pxFailed.push(a); rep('err', TH('home.save.plugin.failed', {name: a.name || a.url, error: e.message})); }   // once: the report, not the console too
     }
-    pxPending = [];
+    // The ones that failed (refused during a print, say) stay to try again,
+    // with any added while this ran
+    pxPending = pxFailed.concat(pxPending.filter(a => !pxSent.includes(a)));
     await tsApply(say, rep);
     const failed = [], sent = pending.slice();
     if (sent.length) {
@@ -2072,13 +2127,25 @@ async function apply(say, rep, lines) {
     }
     return {moveTo, changed};
 }
-// Before Save & Apply: a password that can't be empty, and each printer
-// being added asks about its macros. false: not ready ("why" said)
+// Before Save & Apply: a field here that can't be saved (nothing is saved
+// then): its tab opened, the field in view, "why" said
+function fieldsOk(why) {
+    const {portChanged, pwChanged} = settingsChanged();
+    const bad = !addrCheck() ? ['hm-own-addr', el('hm-own-addr-err').textContent]
+        : portChanged && !portCheck() ? ['hm-port', el('hm-port-err').textContent]
+        : pwChanged && el('hm-pwuse').checked && !state.password && !el('hm-pw').value ? ['hm-pw', T('home.ready.password')]
+        : tsSiteChanged() && !tsSiteCheck() ? ['ts-site', T('home.ready.site')] : null;
+    if (!bad) return true;
+    why(bad[1]);
+    // (on a printer's page some of these are in that page's own panels)
+    const box = el(bad[0]), tab = box.closest('.tb-panel').dataset.panel;
+    if (EMBED) P.goToSetting(tab, box); else { showTab(tab); box.scrollIntoView({block: 'center'}); }
+    box.focus({preventScroll: true});
+    return false;
+}
+// ...and each printer being added asks about its macros. false: not ready
 async function ready(why, warned) {
-    const {pwChanged} = settingsChanged();
-    if (!addrCheck()) { why(el('hm-own-addr-err').textContent); return false; }
-    if (pwChanged && el('hm-pwuse').checked && !state.password && !el('hm-pw').value) { why(T('home.ready.password')); return false; }
-    if (tsSiteChanged() && !tsSiteCheck()) { why(T('home.ready.site')); return false; }
+    if (!fieldsOk(why)) return false;
     // What this save does that can't be taken back: one box, Save &
     // Apply behind the countdown, Go back saves nothing (decided 21 Dec:
     // confirmed here, never when queued). warned: a printer's page
@@ -2100,7 +2167,7 @@ async function ready(why, warned) {
     }
     return true;
 }
-window.PushrakerHome = {anyChange, apply, ready, warnings, discard, loadPlugins, unhookSteps,
+window.PushrakerHome = {anyChange, apply, fieldsOk, ready, warnings, discard, loadPlugins, unhookSteps,
     removing: () => new Set(removing), printers: () => state.printers,
     reload: () => load().then(() => { fillPick(); loadPlugins(); })};
 // The page opened on the Plugins tab: its list (the tab's click never came)
@@ -2121,7 +2188,7 @@ if (!EMBED) el('save').onclick = async () => {
     el('run-close').disabled = false;
     el('run-close').focus();
     el('run-close').onclick = () => {
-        if (moveTo) { leaving = true; location.href = `${location.protocol}//${location.hostname}:${moveTo}/`; return; }
+        if (moveTo) { leaving = true; location.href = `${location.protocol}//${location.hostname}:${moveTo}/${location.search}`; return; }
         run.classList.remove('open');
         load().then(() => { fillPick(); loadPlugins().then(pxGlow); });
     };

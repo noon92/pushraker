@@ -40,6 +40,7 @@ import tempfile
 import time
 import urllib.parse
 import zipfile
+import zlib
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pushraker.scrub import literals_from, scrub_text
@@ -198,22 +199,46 @@ def _text_size(path: str) -> int:
 PIECE = 1 << 20
 
 
-def _plain(path: str, tmp: str) -> str:
+def _plain(path: str, limit: int = FILE_MAX,
+           moved: Optional[Callable[[int], None]] = None) -> str:
     """A downloaded log as plain text on disk: a .gz unpacked into a file
-    next to it, a piece at a time; anything else as it is."""
+    next to it, a piece at a time; anything else as it is. Of what it
+    unpacks to, at least its last `limit` bytes and never more than twice
+    that on the way (a small .gz can hold hundreds of MB). moved(0):
+    called at each piece (it raises to stop: Cancel, a print starting,
+    memory)."""
     with open(path, "rb") as f:
         if f.read(2) != b"\x1f\x8b":
             return path
-    out = path + ".txt"
+    out, before = path + ".txt", path + ".before"
+    whole = False
+    o = open(out, "wb")
     try:
-        with gzip.open(path, "rb") as g, open(out, "wb") as o:
-            shutil.copyfileobj(g, o, PIECE)
-    except (OSError, EOFError, ValueError):
+        with gzip.open(path, "rb") as g:
+            while True:
+                piece = g.read(PIECE)
+                if not piece:
+                    break
+                if o.tell() >= limit:
+                    # (enough after it: what came before it goes)
+                    o.close()
+                    os.replace(out, before)
+                    o = open(out, "wb")
+                o.write(piece)
+                if moved:
+                    moved(0)
+        whole = True
+    except (OSError, EOFError, ValueError, zlib.error):
         # Not really gzip after all, or cut short: what unpacked, or the
         # file as it is
-        if not os.path.exists(out):
-            return path
-    return out
+        pass
+    finally:
+        o.close()
+    if os.path.exists(before):
+        with open(before, "ab") as b, open(out, "rb") as f:
+            shutil.copyfileobj(f, b, PIECE)
+        os.replace(before, out)
+    return out if whole or os.path.getsize(out) else path
 
 
 def _recent_from(path: str, begin: int = 0, now: Optional[float] = None,
@@ -271,6 +296,18 @@ def _stream_into(z: "zipfile.ZipFile", arc: str, path: str, begin: int,
                 moved(0)
 
 
+# The folder it works in (its name's start)
+WORK = "pushraker-diag-"
+
+
+def _sweep(folder: str) -> None:
+    """Working folders left in `folder` (one run at a time: none is in
+    use)."""
+    for n in os.listdir(folder):
+        if n.startswith(WORK):
+            shutil.rmtree(os.path.join(folder, n), ignore_errors=True)
+
+
 async def collect(client: Any, extra: Dict[str, Any], version: str,
                   printer: str, run_in_thread: Callable[..., Any],
                   progress: Optional[Callable[..., None]] = None,
@@ -286,9 +323,14 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
     told how far along it is (0 to 100) and the stage, "gathering" then
     "anonymizing" (the page's progress bar); `now`: when it was asked for,
     in the settings' time zone (its name)."""
-    tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
-    notes: List[str] = []
     on_printer = bool(extra.get("on_printer"))
+    # (on a printer beside the .zip, on the disk Pushraker found the room
+    # on: its /tmp is often memory. One left by a power cut goes first)
+    beside = os.path.dirname(out_path) if on_printer and out_path else ""
+    if beside:
+        await run_in_thread(_sweep, beside)
+    tmp = tempfile.mkdtemp(prefix=WORK, dir=beside or None)
+    notes: List[str] = []
     logs_max = PRINTER_LOGS_MAX if on_printer else LOGS_MAX
     file_max = PRINTER_FILE_MAX if on_printer else FILE_MAX
     gcode_max = PRINTER_FILE_MAX if on_printer else FILE_MAX * 4
@@ -499,7 +541,7 @@ def _read(path: str, name: str, limit: int = FILE_MAX) -> str:
                     while size - len(kept[0]) >= limit:
                         size -= len(kept.pop(0))
             raw = b"".join(kept)[-limit:]
-        except (OSError, EOFError, ValueError):
+        except (OSError, EOFError, ValueError, zlib.error):
             f.seek(0)
             raw = f.read()
     return raw.decode("utf-8", "replace")
@@ -533,7 +575,6 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
     shrink nearly as much, for a fraction of a small printer's CPU."""
     literals = literals_from(state)
     buf: Any = dest or io.BytesIO()
-    tmp = tmp or os.path.dirname(dest) or tempfile.gettempdir()
     gcode_note = ""
     # Progress by how much text is anonymized, of about how much there is
     states = {path: json.dumps(value, indent=1, default=str)
@@ -580,7 +621,7 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
                 continue
             # Its last `limit` bytes, from where its last days start, a
             # piece at a time (a .gz unpacked to disk first)
-            plain = _plain(path, tmp)
+            plain = _plain(path, limit, moved)
             size = os.path.getsize(plain)
             begin = _recent_from(plain, max(0, size - limit))
             _stream_into(z, "logs/" + re.sub(r"\.gz$", "", name), plain,

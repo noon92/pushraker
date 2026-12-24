@@ -229,7 +229,8 @@ def pause_text(text: str) -> Optional[str]:
     """Happy Hare's pause reason and hint (what to do), as one text: it
     writes both for people already, so only its line breaks become
     sentences."""
-    parts = [p.strip(" .") for p in re.split(r"\n+", text or "") if p.strip()]
+    parts = [p for p in (x.strip(" .") for x in re.split(
+        r"\n+", text or "")) if p]
     if not parts:
         return None
     return " ".join(p[0].upper() + p[1:] + ("" if p[-1] in "!?" else ".")

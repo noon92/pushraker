@@ -2332,7 +2332,472 @@ def run_note_buttons_tests():
           dst["templates"])
 
 
+def run_review_24dec_tests():
+    print("Review of 24 Dec: lookups kept, buttons, a file's camera")
+    work = tempfile.mkdtemp(prefix="pushraker-lookup-")
+    try:
+        s = st.validate({"destinations": [
+            dict(id="tg", type="telegram", enabled=True, name="TG",
+                 secret="123456:abcdefghijklmnopqrstuvwxyzABCDEFGHI"),
+            dict(id="mail", type="email", enabled=False, name="M")]},
+            fresh(), ENV)
+        d = s["destinations"][0]
+        d["lookup_failed"] = "Send the bot\na message: 100% #first"
+        shared = st.DestinationStore(work)
+        shared.save(s["destinations"])
+        back = shared.load()
+        check("a Telegram chat not found: kept in the file, so it's marked "
+              "and looked up again after a restart",
+              back[0].get("lookup_failed")
+              == "Send the bot a message: 100% #first"
+              and st.mark_problems(dict(s, destinations=back), ENV)[
+                  "destinations"][0].get("problem_field")
+              == "telegram_chat", back[0])
+        with open(shared.settings_path, encoding="utf-8") as f:
+            text = f.read()
+        back[0]["lookup_failed"] = ""
+        shared.save(back)
+        with open(shared.settings_path, encoding="utf-8") as f:
+            check("...and found: nothing of it left in the file",
+                  text.count("lookup_failed") == 1
+                  and "lookup_failed" not in f.read(), text)
+        ntfy = st.validate({"destinations": [dict(
+            id="tg", type="ntfy", enabled=True, name="TG", topic="t",
+            server="http://10.0.0.2")]}, s, ENV)["destinations"][0]
+        check("...made another kind of destination: not marked for it",
+              not ntfy.get("lookup_failed"), ntfy)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    slots = [{"kind": "ui"}, {"kind": "camera"}, {"kind": "none"}]
+    a = st.validate({"buttons": {"slots": slots,
+                                 "fault": {"kind": "error"}}}, fresh(), ENV)
+    b = st.validate({"buttons": {"slots": slots}}, a, ENV)
+    check("buttons sent without the fault button: it stays",
+          b["buttons"]["fault"] == {"kind": "error"}, b["buttons"])
+    v6 = dict(fresh(), printer_url="http://[fd00::1]/")
+    link = st.spoolman_link(v6, st.Env(
+        cameras={}, spoolman_url="http://localhost:7912",
+        error_index_url="", name="U1"))
+    check("Spoolman on a printer with an IPv6 address: a link that opens",
+          link == "http://[fd00::1]:7912/", link)
+    for kind, ident in (("stock", "complete"), ("custom", "mine")):
+        said = problem_of(lambda: st.notification_values(
+            fresh(), kind, ident, {"camera": ["x"], "title": "t",
+                                   "contents": "c"}, ENV, {"case"}))
+        check(f"a notification file whose camera is a list ({kind}): said "
+              "so", "camera is a camera's name" in str(said), said)
+    urls = {"Printer": "http://a/1", "Grafana": "http://a/2",
+            "Grafana!": "http://a/3", "\u05d0": "http://a/4",
+            "\u05d1": "http://a/5"}
+
+    def hook(*names):
+        w = fresh()
+        w["name"], w["webhook_url"] = "U1", "https://example.com/h"
+        w["buttons"] = {
+            "slots": [{"kind": "custom", "id": f"c{i + 1}"}
+                      for i in range(len(names))]
+            + [{"kind": "none"}] * (3 - len(names)),
+            "fault": {"kind": "none"},
+            "custom": [{"id": f"c{i + 1}", "name": n, "url": urls[n]}
+                       for i, n in enumerate(names)]}
+        return st.webhook_url(w, "complete", ENV)
+    got = hook("Printer", "Grafana", "Grafana!")
+    check("a webhook's button called as one of its own fields, or as "
+          "another button: a field of its own", ":printer=U1" in got
+          and got.count(":printer=") == 1
+          and ":c1_printer=http%3A%2F%2Fa%2F1" in got
+          and ":grafana=http%3A%2F%2Fa%2F2" in got
+          and ":c3_grafana_=" not in got
+          and ":grafana_=http%3A%2F%2Fa%2F3" in got, got)
+    got = hook("\u05d0", "\u05d1")
+    check("...two in letters a field can't have: the first as it was, the "
+          "second not lost", ":_=http%3A%2F%2Fa%2F4" in got
+          and ":c2__=http%3A%2F%2Fa%2F5" in got, got)
+
+
+# What is on purpose not in a backup, a Reset part or a notification's
+# file, and why. Anything else a new setting must have a place for:
+# settings.RESET_SECTIONS or part_keys, and ROW_OPTIONS for one under a
+# notification's row
+NO_PART = {
+    "destinations": "a part of its own, shared by every printer",
+    "hooks": "secret addresses: a backup has their names only (General)",
+}
+# General takes whatever no other part names, so what belongs there is said
+# here: progress_values, forgotten in Stock's list, was General's unseen
+GENERAL = {"format", "enabled", "remote_host", "camera", "camera_none",
+           "name", "timezone", "browser_timezone", "console",
+           "external_gcode", "history_enabled", "mainsail_link", "countdown",
+           "time_left", "dest_channels", "system_channels"}
+NO_RESET = {k: "stays with the destinations it is for"
+            for k in st.ASSIGNMENT_KEYS}
+DEST_LEFT_OUT = dict(
+    {k: "a token, password or secret address" for k in st.SECRET_FIELDS},
+    **{k: "which service the secret is for" for k in st.SECRET_SCOPES},
+    lookup_failed="found out again when it's saved")
+NOTE_LEFT_OUT = {
+    "topic": "on a public server, whoever knows it reads it",
+    "to": "each install's own destinations"}
+
+
+def everything_set():
+    """Settings with not one left at its default (checked by the test: a
+    new setting has to be added here)."""
+    s = st.validate({"destinations": [
+        {"id": "d1", "type": "ntfy", "name": "Phone",
+         "server": "https://ntfy.example.com", "auth": "token",
+         "secret": "tk_abc"},
+        {"id": "d2", "type": "email", "name": "Post", "email_port": 465,
+         "email_host": "smtp.example.com", "email_security": "ssl",
+         "email_username": "me", "email_password": "pw",
+         "email_from": "a@example.com"}]}, fresh(), ENV)
+    rows = {r: {"to": ["d2"], "priority": "high" if s["rows"][r][
+        "priority"] != "high" else "low"} for r in st.ROW_IDS}
+    bt = {"slots": [{"kind": "custom", "id": "c1"}, {"kind": "none"},
+                    {"kind": "spoolman"}], "fault": {"kind": "ui"},
+          "urls": {"ui": ":81/x", "spoolman": "http://spools.example.com"},
+          "custom": [{"id": "c1", "name": "Grafana",
+                      "url": "http://grafana.example.com"}]}
+    tpl = {r: {"title": "T " + r, "contents": "C " + r, "card": False,
+               "limit": 5, "topic": "own-topic", "camera": "case",
+               "remaining": False, "buttons": "custom:c1,none,"}
+           for r in st.TEMPLATE_KEYS}
+    s = st.validate({
+        "enabled": True, "printer_url": "http://10.0.0.9:81/x",
+        "remote_host": "10.0.0.9", "live_camera": "bridge",
+        "camera": "case", "name": "Martha",
+        "timezone": "Asia/Jerusalem", "browser_timezone": "Europe/Paris",
+        "console": "none", "layers_complete": 3,
+        "first_layer_objects": "once", "filament_change_events": "loaded",
+        "complete_objects": "once", "filament_low_percent": 20,
+        "filament_low_grams": 77, "filament_unknown": False,
+        "external_gcode": False, "history_enabled": False,
+        "progress_marks": "25,75", "progress_values": "26,51,76",
+        "time_left": "slicer_first_layer", "mainsail_link": "shown",
+        "driver_temp": 99, "bed_cool_temp": 33, "reconnect_minutes": 7,
+        "countdown": 9, "upcoming_pause_layers": 5, "report_interval": 45,
+        "dryer_humidity": 22, "update_times": "07:15", "update_days": "mon",
+        "update_notify": "always", "update_ignore": "klipper",
+        "rows": rows, "templates": tpl, "buttons": bt,
+        "dest_channels": {"d1": "mine", "d2": "b@example.com"},
+        "system_channels": {"d1": "system", "d2": "c@example.com"},
+        "plugin_links": {"afc": "http://10.0.0.9:7912"},
+        "custom": [dict(st.CUSTOM_DEFAULT, name="hot", when="1 > 0",
+                        title="Hot", contents="Very", image="render",
+                        camera="case", topic="own-topic", card=False,
+                        limit=10, buttons="ui,none,custom:c1",
+                        repeat="minutes", repeat_minutes=20, priority="max",
+                        evaluate="layer", to=["d1"], email=False)]},
+        s, ENV)
+    s["custom_kept"] = [{"name": "newer", "items": {
+        "notification": "on, high, email, to=d1+d2", "when": "a\nb",
+        "topic": "own-topic", "evaluate": "someday"}}]
+    s["hooks"] = [{"name": "Octo", "key": "k" * 32}]
+    return s
+
+
+def _no_secrets(s):
+    out = json.loads(json.dumps(s))
+    out.pop("hooks")
+    for d in out["destinations"]:
+        for k in list(DEST_LEFT_OUT) + ["problem", "problem_field"]:
+            d.pop(k, None)
+    return out
+
+
+def _restored(now, file, parts, ids=None):
+    """A backup file's printer put onto `now`, as the component does."""
+    rd = st.backup_read(json.loads(json.dumps(file)))
+    p, data = rd["printers"][0], json.loads(json.dumps(now))
+    if rd["destinations"] is not None:
+        data["destinations"], ids = st.restore_destinations(
+            rd["destinations"], now["destinations"])
+        st.remap_destinations(p["settings"], ids)
+    for k in {k for x in parts for k in st.part_keys(p["settings"], x)}:
+        if k in p["settings"]:
+            data[k] = p["settings"][k]
+    data["templates"] = dict({k: None for k in now["templates"]},
+                             **data["templates"])
+    if "buttons" in parts:
+        data = st.whole_buttons(data)
+    return st.validate(data, now, ENV)
+
+
+def run_every_setting_tests():
+    print("Every setting is backed up, restored, reset and exported")
+    s, new = everything_set(), fresh()
+    # (camera_none: "none" chosen in place of a camera, tried below)
+    same = [k for k in new if s[k] == new[k]
+            and k not in ("format", "camera_none")]
+    check("the test sets every setting there is", not same, same)
+    same = [f"{r}.{k}" for r in st.ROW_IDS for k in ("priority", "to")
+            if s["rows"][r][k] == new["rows"][r][k]]
+    c = s["custom"][0]
+    same += ["custom." + k for k in st.CUSTOM_DEFAULT
+             if c[k] == st.CUSTOM_DEFAULT[k]
+             and k not in ("enabled", "email")]
+    got = {k for x in s["templates"].values() for k in x}
+    same += ["template." + k for k in st.TEMPLATE_FIELDS
+             if k not in got and k != "image"]
+    check("...in every row, template and custom notification", not same,
+          same)
+    check("the lists of what is left out name settings there are",
+          set(NO_PART) | set(NO_RESET) <= set(new)
+          and set(DEST_LEFT_OUT) <= set(st.DEST_DEFAULTS)
+          and set(NOTE_LEFT_OUT) <= set(st.CUSTOM_DEFAULT))
+
+    where = {k: [x for x in st.BACKUP_PARTS if k in st.part_keys(s, x)]
+             for k in s}
+    lost = {k: v for k, v in where.items()
+            if len(v) != (0 if k in NO_PART else 1)}
+    check("each is in one part of a backup, or on the list", not lost, lost)
+    got = set(st.part_keys(s, "general"))
+    check("General holds what it should, and no setting forgotten by "
+          "another part", got == GENERAL, got ^ GENERAL)
+    keys = set()
+    for x in ("general", "buttons", "stock", "custom", "destinations"):
+        keys |= set(st.reset(s, new, [x])[2])
+    lost = set(new) - keys - set(NO_RESET)
+    check("...and of Reset", not lost, lost)
+    under = set(st.RESET_SECTIONS["stock"][0]) - {"rows", "templates"}
+    opts = [o for v in st.ROW_OPTIONS.values() for o in v]
+    check("each setting under a stock notification is in its file, once",
+          sorted(opts) == sorted(under), set(opts) ^ under)
+    check("...and each of a notification's own settings",
+          set(st.TEMPLATE_FIELDS) - set(st.FILE_TEMPLATE_FIELDS)
+          <= set(NOTE_LEFT_OUT)
+          and set(st.CUSTOM_DEFAULT) - set(st.FILE_CUSTOM_FIELDS)
+          <= set(NOTE_LEFT_OUT))
+
+    with tempfile.TemporaryDirectory() as d:
+        store = st.Store(d, d, "U1")
+        store.save(s)
+        got = store.load()
+    lost = [k for k in new if got[k] != s[k] and k != "destinations"]
+    check("all of it is in the settings file", not lost,
+          [(k, got[k], s[k]) for k in lost][:2])
+
+    file = st.backup_file(
+        [st.backup_printer(s, "1", "U1", list(st.BACKUP_PARTS))],
+        st.backup_destinations(s), "1", "")
+    dest = file["destinations"][0]
+    check("a destination's settings are in the backup, or on the list",
+          set(st.DEST_DEFAULTS) - set(dest) == set(DEST_LEFT_OUT),
+          set(st.DEST_DEFAULTS) - set(dest))
+    text = json.dumps(file)
+    check("...no token, password or secret address is", not any(
+        x in text for x in ("tk_abc", '"pw"', "k" * 32)))
+    empty, _, _ = st.reset(s, new, ["all"])
+    check("Reset, everything: a new install's settings", empty == new)
+    back = _no_secrets(_restored(empty, file, st.BACKUP_PARTS))
+    was = _no_secrets(s)
+    lost = [k for k in was if back[k] != was[k]]
+    check("backed up, reset, restored: every setting is back", not lost,
+          [(k, back[k], was[k]) for k in lost][:2])
+    for part in st.BACKUP_PARTS:
+        file = st.backup_file([st.backup_printer(s, "1", "U1", [part])],
+                              st.backup_destinations(s), "1", "")
+        less = dict(s, templates=dict(s["templates"]))
+        less, _, _ = st.reset(less, new, [part])
+        back = _no_secrets(_restored(less, file, [part]))
+        lost = [k for k in was if back[k] != was[k]
+                # (General's reset takes the links made from its remote
+                # address: they are Buttons/links' in the file)
+                and not (part == "general"
+                         and k in ("printer_url", "live_camera"))]
+        check(f"...{part} alone: the same", not lost,
+              [(k, back[k], was[k]) for k in lost][:2])
+
+    s2 = st.validate({"camera": "", "camera_none": True}, s, ENV)
+    back = _restored(st.reset(s, new, ["general"])[0], st.backup_file([
+        st.backup_printer(s2, "1", "U1", ["general", "stock"])], None, "1", ""), ["general"])
+    check("...no camera, chosen on purpose, too",
+          s2["camera_none"] and back["camera_none"], back["camera_none"])
+    lost = []
+    for rid in st.ROW_IDS:
+        n = dict(st.template(s, rid), **{
+            k: s["rows"][rid][k] for k in ("enabled", "priority", "email")},
+            **{o: s[o] for o in st.ROW_OPTIONS.get(rid, ())})
+        n.pop("topic")
+        kind, ident, n, _ = st.notification_read(
+            {"pushraker_notification": 1, "kind": "stock", "id": rid,
+             "notification": n})
+        out = st.notification_export(st.notification_values(
+            s, kind, ident, n, ENV, {"case"}), kind, ident, "1", "U1")
+        kind, ident, n, unused = st.notification_read(
+            json.loads(json.dumps(out)))
+        got = st.notification_values(
+            dict(new, buttons=s["buttons"]), kind, ident, n, ENV, {"case"})
+        if unused or got["options"] != {
+                o: s[o] for o in st.ROW_OPTIONS.get(rid, ())}:
+            lost.append((rid, unused, got["options"]))
+    check("a notification exported and imported on a new install has every "
+          "setting under it", not lost, lost[:2])
+
+
+def run_moved_settings_tests():
+    print("Backups from before a setting changed parts")
+    s = everything_set()
+    p = st.backup_printer(s, "1", "U1", ["general"])
+    p["settings"].pop("time_left")
+    p["settings"]["progress_values"] = "30,60,90"
+    file = st.backup_file([p], None, "1", "")
+    got = _restored(s, file, ["general"])
+    check("General alone, which held Progress's percentages: restored",
+          got["progress_values"] == "30,60,90", got["progress_values"])
+    p = st.backup_printer(s, "1", "U1", ["stock"])
+    p["settings"]["time_left"] = "filament"
+    got = _restored(s, st.backup_file([p], None, "1", ""), ["stock"])
+    check("Stock alone, which held the time-left method: restored",
+          got["time_left"] == "filament", got["time_left"])
+
+
+def run_kept_backup_tests():
+    print("Custom notifications that couldn't be loaded, in a backup")
+    s = everything_set()
+    p = st.backup_printer(s, "1", "U1", ["custom"], assignments=False)
+    kept = p["settings"]["custom_kept"][0]["items"]
+    check("without the destinations: nothing about them",
+          kept["notification"] == "on, high, email" and "topic" not in kept,
+          kept)
+    st.remap_destinations(s, {"d2": "d7"})
+    check("restored elsewhere: its destinations as they are there",
+          s["custom_kept"][0]["items"]["notification"]
+          == "on, high, email, to=d7", s["custom_kept"])
+    bad = [{"name": "a]\n[pushraker", "items": {}},
+           {"name": "ok", "items": {"x\ny": "1", "a": "1\r\n[pushraker]",
+                                    "b": 3}}, 7]
+    got = st.validate({"custom_kept": bad}, fresh(), ENV)["custom_kept"]
+    check("a made-up file: only what can stand as one section",
+          got == [{"name": "ok", "items": {"a": "1\n[pushraker]"}}], got)
+    with tempfile.TemporaryDirectory() as d:
+        store = st.Store(d, d, "U1")
+        store.save(dict(fresh(), custom_kept=got, name="Right"))
+        check("...and the settings file still reads",
+              store.load()["name"] == "Right")
+
+
+def run_unfinished_save_tests():
+    print("What stops a save: a destination not set up doesn't")
+    none = {r: {"to": []} for r in st.ROW_IDS}
+    for kind in st.DEST_TYPES:
+        for on in (True, False):
+            got = st.validate({"enabled": on, "destinations": [
+                {"id": "d1", "type": kind, "name": "New"}]}, fresh(), ENV)
+            d = got["destinations"][0]
+            check(f"{kind}, nothing filled in, notifications "
+                  f"{'on' if on else 'off'}: saved, not sent to",
+                  d.get("problem") and not st.configured(got), d)
+    ntfy = {"id": "d1", "type": "ntfy", "name": "New",
+            "server": "https://ntfy.example.com"}
+    got = st.validate({
+        "enabled": True, "destinations": [ntfy], "dest_channels": {"d1": ""},
+        "rows": dict(none, pushraker_error={"to": ["d1"]})}, fresh(), ENV)
+    d = got["destinations"][0]
+    check("no topic for System notifications: saved, the field named",
+          d["problem_field"] == "system_channels", d)
+    for d in (ntfy, {"id": "d1", "type": "email", "name": "New",
+                     "email_host": "smtp.example.com",
+                     "email_from": "a@example.com"}):
+        try:
+            st.validate({"enabled": True, "destinations": [d], "rows": none,
+                         "dest_channels": {"d1": ""}}, fresh(), ENV)
+            why = ""
+        except st.ConfigError as e:
+            why = str(e)
+        check(f"{d['type']}, nothing sent to it yet, no topic or "
+              "recipients: saved", not why, why)
+    for what, dests in (("a name taken", [ntfy, dict(ntfy, id="d2")]),
+                        ("a control character",
+                         [dict(ntfy, server="https://a\x01b")]),
+                        ("a port that's no number",
+                         [{"id": "d1", "type": "email", "name": "New",
+                           "email_port": "x"}]),
+                        ("no type", [dict(ntfy, type="")])):
+        try:
+            st.validate({"destinations": dests}, fresh(), ENV)
+            check(f"{what}: refused", False)
+        except st.ConfigError as e:
+            check(f"{what}: refused", bool(str(e)))
+
+
+def run_removed_destination_tests():
+    print("A removed destination leaves nothing behind")
+    s = everything_set()
+    got = st.validate({"destinations": [
+        d for d in s["destinations"] if d["id"] == "d2"]}, s, ENV)
+    check("its topics go with it, the printer's and the system "
+          "notifications'", got["dest_channels"] == {"d2": "b@example.com"}
+          and got["system_channels"] == {"d2": "c@example.com"},
+          (got["dest_channels"], got["system_channels"]))
+    left = dict(got, system_channels={"d1": "old", "d2": "x"})
+    check("...one left from before isn't given to the page",
+          st.public_view(left, ENV, False, "1")["system_channels"]
+          == {"d2": "x"})
+    st.copy_universal({"channels": {"d1": "old", "d2": "y"}}, left)
+    check("...nor taken from the system notifications' own settings",
+          left["system_channels"] == {"d2": "y"}, left["system_channels"])
+
+
+def run_emptied_topic_tests():
+    print("The system notifications' topic, emptied")
+    s = everything_set()
+    got = st.validate({"system_channels": {"d1": ""}, "rows": {
+        "pushraker_error": {"to": ["d1"]}}}, s, ENV)
+    check("stays empty, and its destination says so",
+          st.public_view(got, ENV, False, "1")["system_channels"]["d1"] == ""
+          and got["destinations"][0].get("problem_field")
+          == "system_channels", got["destinations"][0].get("problem"))
+    got = st.validate({"system_channels": {}}, s, ENV)
+    check("...never set: the printer's, as before",
+          st.public_view(got, ENV, False, "1")["system_channels"]["d1"]
+          == "mine" and not got["destinations"][0].get("problem"))
+
+
+def run_topic_used_tests():
+    print("Which topic a notification goes to")
+    s = everything_set()
+    s["templates"], d = {}, s["destinations"][0]
+    d["topic"] = "printer"
+    url = st.row_url(st.view(s, d), "complete", "default", ENV)
+    check("this printer's, not the destination's old one",
+          "/mine?" in url and "/printer?" not in url, url)
+    url = st.row_url(st.view(st.system_settings(s), d), "pushraker_error",
+                     "default", ENV)
+    check("...a system notification's: theirs", "/system?" in url, url)
+
+
+def run_wants_rtsp_tests():
+    print("Which cameras need the FFmpeg plugin")
+    rtsp = {"snapshot": "rtsp://c/1", "stream": "rtsp://c/1"}
+    pic = {"snapshot": "http://c/s.jpg", "stream": "/webcam"}
+    mixed = {"snapshot": "http://c/s.jpg", "stream": "rtsp://c/1"}
+
+    def wants(cams, **kw):
+        return st.wants_rtsp(dict(fresh(), **kw), st.Env(cameras=cams))
+    check("one with nothing but RTSP", wants({"a": rtsp}))
+    check("...not one with pictures and a live view", not wants({"a": pic},
+                                                                camera="a"))
+    check("the printer's camera, live by RTSP only",
+          wants({"a": mixed}, camera="a") and not wants({"a": mixed}))
+    also = {"a": pic, "a (RTSP)": dict(rtsp, also="rtsp")}
+    check("an RTSP stream only on offer: no", not wants(also, camera="a"))
+    check("...chosen for the printer or a notification: yes",
+          wants(also, camera="a (RTSP)")
+          and wants(also, templates={"complete": {"camera": "a (RTSP)"}})
+          and wants(also, custom=[{"camera": "a (RTSP)"}]))
+
+
 if __name__ == "__main__":
+    run_every_setting_tests()
+    run_moved_settings_tests()
+    run_kept_backup_tests()
+    run_unfinished_save_tests()
+    run_removed_destination_tests()
+    run_emptied_topic_tests()
+    run_topic_used_tests()
+    run_wants_rtsp_tests()
+    run_review_24dec_tests()
     run_note_buttons_tests()
     run_plugin_link_tests()
     run_button_url_tests()

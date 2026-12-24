@@ -686,7 +686,8 @@ class Host:
         here = [x["id"] for x in extensions.REGISTRY.overview(
                     [], on_printer=False)
                 if x["kind"] == "plugin" and x["installed"]
-                and x["id"] != "helixscreen"]
+                # (one for every printer, FFmpeg: never off for any)
+                and not x["global"] and x["id"] != "helixscreen"]
         if here:
             off = dict(self.conf.get("plugins_off") or {})
             off[pid] = sorted(set(off.get(pid) or []) | set(here))
@@ -742,7 +743,7 @@ class Host:
         done.append("macros")
         try:
             msg = await p.component._sidebar_remote(False)
-            if "not changed" in (msg or ""):
+            if "not changed" in i18n.in_english(msg or ""):
                 left.append("sidebar")
         except Exception:
             left.append("sidebar")
@@ -886,7 +887,7 @@ class Host:
                 self.record_added(p, "macros", False)
         elif step == "sidebar":
             msg = await p.component._sidebar_remote(False)
-            if "not changed" in (msg or ""):
+            if "not changed" in i18n.in_english(msg or ""):
                 raise RuntimeError(msg)
         elif step == "helixscreen":
             folder = "config/helixscreen/plugins/pushraker"
@@ -1068,6 +1069,11 @@ class Host:
             self._update_task.cancel()
         if self.__dict__.get("_later_task") is not None:
             self._later_task.cancel()
+        up = (self.__dict__.get("_diag_file") or {}).get("up")
+        if up is not None:
+            # (its thread would keep Pushraker from ending until the whole
+            # file is sent)
+            up.stop()
         for p in list(self.printers.values()):
             await p.close()
         if self.session is not None:
@@ -1091,7 +1097,11 @@ class Host:
                 return web.json_response({"error": {
                     "message": i18n.t("srv.host.door.site")}}, status=403)
         if OPEN.match(request.path) or self.authorised(request):
-            return await handler(request)
+            # (?lang=: from a page opened as ?klingon; its answer's texts
+            # in it, i18n.asked)
+            lang = await i18n.prepare(request.query.get("lang"))
+            with i18n.asked(lang, request.method in ("GET", "HEAD")):
+                return await handler(request)
         # (the Diagnostics ready link: opened in a phone's browser, so
         # the login page, then the file)
         if (request.path.startswith("/api/") and not request.path
@@ -1131,6 +1141,10 @@ class Host:
                             content_type="text/html")
 
     async def h_login_page(self, request: web.Request) -> web.Response:
+        if not self.conf.get("password"):
+            # (nothing to log in to)
+            nxt = str(request.query.get("next") or "/")
+            raise web.HTTPFound(nxt if NEXT_RE.match(nxt) else "/")
         return self._login_page(request)
 
     @staticmethod
@@ -1435,7 +1449,8 @@ class Host:
                         "counts": {"sys": sys_n},
                         "totals": totals, "size": totals["size"]})
             return out
-        out = await loop.run_in_executor(lowprio.POOL, one_page)
+        out = await loop.run_in_executor(lowprio.POOL,
+                                         i18n.carried(one_page))
         out.update({"keep": history.KEEP, "mb": history.MB,
                     "cap": history.cap()})
         return web.json_response(out)
@@ -1532,6 +1547,26 @@ class Host:
                 for d in cfgmod.DestinationStore(self.data_dir).load()],
             "version": __version__})
 
+    def _dests_gone(self, gone: Set[str],
+                    but: Optional[Printer] = None) -> None:
+        """Destinations removed (ids): out of the system notifications'
+        settings and every other printer's (but: the one whose save it
+        was), so the next one added, which may get the same id, doesn't
+        get an old topic. A printer that fails is only logged."""
+        if not gone:
+            return
+        if cfgmod.drop_destinations(self.conf.get("universal") or {}, gone):
+            self.save()
+        for p in list(self.printers.values()):
+            store = getattr(p.component, "store", None)
+            if p is but or store is None:
+                continue
+            try:
+                store.forget_destinations(gone)
+            except Exception as e:
+                log.warning("[pushraker] %s: removed destinations' topics "
+                            "not cleared: %s", p.display_name(), e)
+
     async def h_destinations_reset(self, request: web.Request
                                    ) -> web.Response:
         """Reset › Destinations: every destination gone, their tokens and
@@ -1539,12 +1574,18 @@ class Host:
         left to send to has its notifications off. Works with no printer
         (Reset everything removes them first)."""
         try:
+            # (each save below writes the shared file too)
+            had = {d["id"] for d in
+                   cfgmod.DestinationStore(self.data_dir).load()}
             for p in list(self.printers.values()):
                 s = p.component.settings or {}
                 if s.get("destinations") or s.get("enabled"):
                     await p.component._save(dict(s, destinations=[],
                                                  enabled=False))
-            cfgmod.DestinationStore(self.data_dir).save([])
+            shared = cfgmod.DestinationStore(self.data_dir)
+            gone = {d["id"] for d in shared.load()} | had
+            shared.save([])
+            self._dests_gone(gone)
         except Exception as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=500)
@@ -1870,7 +1911,7 @@ class Host:
         then stored in the download as <its name>.zip (already
         compressed); or why not, as a .txt."""
         import zipfile
-        name = str(p.conf.get("name") or p.id)
+        name = p.display_name()
         safe = re.sub(r"[^\w .-]+", "_", name).strip() or p.id
         while safe in used:
             safe += "_"
@@ -2164,9 +2205,8 @@ class Host:
 
         prog: Dict[str, int] = {"done": 0, "total": 0}
 
-        async def run(say: Any) -> Any:
-            found = await scan.scan(self.session, network, say,
-                                    progress=prog)
+        async def run(_say: Any) -> Any:
+            found = await scan.scan(self.session, network, progress=prog)
             for f in found:
                 f["added"] = f["address"] in known
             return found
@@ -2402,6 +2442,7 @@ class Host:
                     say(i18n.t("srv.host.onboard.added", plugin=name,
                                printer=p.display_name()))
                     continue
+                self._not_printing(ext_id, but=p.id)
                 say(i18n.t("srv.host.onboard.download", name=name,
                            size=download_size(ext_id)))
                 lines: List[str] = []
@@ -2427,6 +2468,9 @@ class Host:
                 log.info("[pushraker] %s: plugins: %s", p.display_name(), e)
         if b.get("helixscreen"):
             try:
+                if not reg.installed("helixscreen"):
+                    # (adding it to the screen installs it first)
+                    self._not_printing("helixscreen", but=p.id)
                 await p.component._ep_screen(Request("POST",
                                                      {"action": "add"}))
                 say(i18n.t("srv.host.onboard.helixscreen"))
@@ -2589,12 +2633,15 @@ class Host:
         self.conf["plugins_off"] = off
         self.save()
 
-    def _not_printing(self, ext_id: str) -> None:
+    def _not_printing(self, ext_id: str, but: str = "") -> None:
         """Refused while any printer prints: a plugin change works every
         printer's plugins out again, and what a plugin touches can't be
-        judged plugin by plugin (her decision, 24 Dec)."""
+        judged plugin by plugin (her decision, 24 Dec). but: a printer
+        being added, whose own plugins wait for its print (_repick)."""
         busy = []
         for p in self.printers.values():
+            if p.id == but:
+                continue
             try:
                 if p.component._busy():
                     busy.append(p.display_name())
@@ -2690,6 +2737,18 @@ class Host:
                     logging.exception("[pushraker] %s: %s's link not "
                                       "cleared", pid, ext_id)
 
+    @staticmethod
+    def _hardware(p: Printer) -> List[str]:
+        """What a printer has, as plugins are matched to it: its objects,
+        and an RTSP camera that needs the FFmpeg plugin (Moonraker's
+        webcams: no object says it)."""
+        c = p.component
+        objs = list(c.printer.objects)
+        if "rtsp_camera" not in objs and cfgmod.wants_rtsp(
+                c.settings or {}, getattr(c, "env", None)):
+            objs.append("rtsp_camera")
+        return objs
+
     def plugins(self, screens: Optional[Dict[str, Dict[str, Any]]] = None
                 ) -> List[Dict[str, Any]]:
         """The Pushraker tab's Plugins: the official plugins and every
@@ -2726,8 +2785,7 @@ class Host:
                                  "behind": bool(sc.get("added"))
                                  and not sc.get("current")})
                     continue
-                fits = extensions.matches(
-                    man, list(p.component.printer.objects), False) \
+                fits = extensions.matches(man, self._hardware(p), False) \
                     or p.harness() == x["id"]
                 each.append({"id": p.id, "name": p.display_name(),
                              "fits": fits,
@@ -2736,11 +2794,13 @@ class Host:
                              # Web UI): {"default", "typed"}, or none
                              "link": p.component.plugin_links().get(
                                  x["id"]) or None})
-            # One for every printer (FFmpeg): no printers to choose
+            each.sort(key=lambda e: e["name"].lower())
+            users = [e["name"] for e in each if e["fits"]
+                     and (e["on"] or man.get("global"))]
+            # One for every printer (FFmpeg): no printers to choose (the
+            # ones that need it are still said, and it's suggested)
             if man.get("global"):
                 each = []
-            each.sort(key=lambda e: e["name"].lower())
-            users = [e["name"] for e in each if e["fits"] and e["on"]]
             out.append({"id": x["id"], "name": x["name"],
                         "description": x["description"],
                         "url": man.get("url") or x.get("source") or "",
@@ -3503,7 +3563,12 @@ class Host:
         """The Live Camera link's bridge: the printer's camera, live, on a
         page of its own (a Bambu Lab printer's, which has no web UI)."""
         p = self._printer(request)
-        cam = self._bridge(p)
+        try:
+            self._bridge(p)
+        except web.HTTPNotFound as e:
+            return web.Response(content_type="text/html", status=404,
+                                text=livepage.nothing(p.display_name(),
+                                                      str(e.text or "")))
         return web.Response(content_type="text/html",
                             text=livepage.page(p.display_name()))
 
@@ -3595,6 +3660,7 @@ class Host:
             return web.json_response({"error": {
                 "message": "Method not allowed"}}, status=405)
         args: Dict[str, Any] = dict(request.query)
+        args.pop("lang", None)      # (_auth's)
         if path.endswith("/hook") and not self.hook_may_send(p, request):
             # The key is checked before the body is read: anyone can
             # reach an incoming webhook, and a body can be 20 MB
@@ -3607,8 +3673,22 @@ class Host:
                 body = None
             if isinstance(body, dict):
                 args.update(body)
+        if path.endswith("/screen") and request.method == "POST" \
+                and args.get("action") in ("add", "remove"):
+            # As every plugin change: not while any printer prints (the
+            # printer's own Pushraker only knows of itself)
+            try:
+                self._not_printing("helixscreen")
+            except RuntimeError as e:
+                return web.json_response({"error": {"message": str(e)}},
+                                         status=409)
+        shared = cfgmod.DestinationStore(self.data_dir)
+        had = {d["id"] for d in shared.load()} \
+            if path.endswith("/config") and "destinations" in args else set()
         try:
             res = await handler(Request(request.method, args))
+            if had:
+                self._dests_gone(had - {d["id"] for d in shared.load()}, p)
         except Exception as e:
             if type(e).__name__ != "ServerError":
                 log.exception("[pushraker] %s", path)
@@ -3670,7 +3750,7 @@ ICON_LINK = """<link rel="icon" href="data:image/svg+xml,%3Csvg version='1.1' id
 
 LOGIN_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pushraker</title><!--icon--><style>
+<title>Pushraker</title><!--icon--><style>
 body{background:#1a1a1a;color:#e0e0e0;font-family:system-ui,sans-serif;
 display:flex;align-items:center;justify-content:center;min-height:90vh;
 margin:0 16px}form{background:#2d2d2d;padding:24px;border-radius:10px;
@@ -3680,7 +3760,7 @@ border:1px solid #555;background:#1a1a1a;color:#e0e0e0;font-size:15px}
 button{margin-top:12px;width:100%;padding:9px;border:0;border-radius:6px;
 background:#2e7d32;color:#fff;font-size:15px;cursor:pointer}
 .err{color:#e57373;font-size:14px}</style></head><body>
-<form method="post"><h1>pushraker</h1><!--err-->
+<form method="post"><h1>Pushraker</h1><!--err-->
 <input type="password" name="password" placeholder="[[t:login.password]]" autofocus
 autocomplete="current-password" aria-label="[[t:login.password.label]]">
 <button>[[t:login.go]]</button></form></body></html>"""

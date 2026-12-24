@@ -306,6 +306,36 @@ msgstr "erutcip oN"
 '''
 
 
+async def asked_language_test(client, pid):
+    """A page opened as ?klingon asks with lang=tlh: its answers in it,
+    nobody else's."""
+    from pushraker import i18n, settings
+    english = settings.row_label("complete")
+    klingon = i18n.t(settings.ROW_LABELS["complete"], "tlh")
+    config = f"/p/{pid}/server/pushraker/config"
+
+    async def label(query):
+        d = await (await client.get(config + query)).json()
+        return next(x["label"] for x in d["result"]["meta"]["rows"]
+                    if x["id"] == "complete")
+    got = [await label(q) for q in ("", "?lang=tlh", "?lang=pl",
+                                    "?lang=../x", "")]
+    check("?lang=tlh: the notifications' names in Klingon, for that request "
+          "only; any other code is passed over", klingon != english
+          and got == [english, klingon, english, english, english], got)
+    both = await asyncio.gather(*(label(q) for q in (
+        "?lang=tlh", "", "?lang=tlh", "")))
+    check("...two pages at once: each its own",
+          both == [klingon, english] * 2, both)
+    r = await client.post("/api/apply?lang=tlh", json={"printers": [
+        {"name": "", "address": "x"}]})
+    said = (await r.json())["error"]["message"]
+    check("...a request that changes something: in Pushraker's own "
+          "language, which stays what it was",
+          said == i18n.t("srv.host.add.need", "en")
+          and i18n.language() == "en", said)
+
+
 async def languages_test(client, host, hostmod, pid):
     """The standalone pages in a made-up language: each with its own texts
     only, made off the event loop, kept until something changes."""
@@ -328,7 +358,11 @@ async def languages_test(client, host, hostmod, pid):
         r = await client.post("/api/language", json={"language": "zxx"})
         check("another language: every page in it from then on",
               (await r.json()) == {"language": "zxx"})
-        login = await (await client.get("/login")).text()
+        host.conf["password"] = hostmod.hash_password("right")
+        try:
+            login = await (await client.get("/login")).text()
+        finally:
+            host.conf["password"] = None
         check("the login page: in that language, its direction, English "
               "for what it lacks",
               '<html lang="zxx" dir="rtl">' in login
@@ -1004,6 +1038,29 @@ async def run_tests():
             check("...while it prints: takes effect when the print is over",
                   calls == [1] and any("print is over" in x for x in said2),
                   (calls, said2))
+            # ...and while another printer prints: no plugin is installed
+            other = next(p for p in host.printers.values() if p is not pa)
+            was_other, was_put = other.component._busy, \
+                hostmod.extensions.REGISTRY.install
+            put, said3, item3 = [], [], {}
+            hostmod.extensions.REGISTRY.installed = lambda i: \
+                i not in ("bmcu", "helixscreen") and was_inst(i)
+            hostmod.extensions.REGISTRY.install = \
+                lambda i, lines=None: put.append(i)
+            other.component._busy = lambda: True
+            try:
+                await host._onboard(pa, {"plugins": ["bmcu"],
+                                         "helixscreen": True},
+                                    said3.append, item3)
+            finally:
+                hostmod.extensions.REGISTRY.installed = was_inst
+                hostmod.extensions.REGISTRY.install = was_put
+                other.component._busy = was_other
+            check("onboarding while another printer prints: nothing "
+                  "installed, said why", put == []
+                  and len(item3["errors"]) == 2
+                  and all("is printing" in x for x in item3["errors"]),
+                  (put, said3))
             # Onboarding asked before: nothing said yes to, nothing done
             check("...onboarding: nothing installed unasked",
                   rep_[0].get("errors") == [] and not any(
@@ -1209,7 +1266,7 @@ async def run_tests():
                 check("Scan finds the printer on the network, already added",
                       [f["address"] for f in found] == ["127.0.0.1"]
                       and found[0]["added"]
-                      and any("Found" in x for x in j["lines"]), j)
+                      and j["lines"] == [], j)
                 check("...with its progress for the page's bar",
                       j.get("progress") == {"done": 2, "total": 2},
                       j.get("progress"))
@@ -1702,6 +1759,21 @@ async def test_webrtc():
         for pc in pcs:
             await pc.close()
         await srv.close()
+
+
+async def test_stop_with_upload():
+    """Pushraker stopped while a diagnostics file is being sent."""
+    from pushraker import diagsend
+    from pushraker.standalone import host as hostmod
+    with tempfile.TemporaryDirectory() as data:
+        host = hostmod.Host(data)
+        up = diagsend.Upload()
+        up.begin()
+        host._diag_file = {"path": "x", "up": up}
+        host._update_task = None
+        await host._cleanup(None)
+        check("stopping Pushraker stops a send of diagnostics (its thread "
+              "kept the program from ending)", up._stop.is_set())
 
 
 async def test_port_move():
@@ -2547,6 +2619,7 @@ async def test_diagnostics():
                       and '<html lang="en" dir="ltr">' in page
                       and "Send to Pushraker team" in page
                       and i18n_mod.language() == "en")
+                await asked_language_test(client, pid)
                 await languages_test(client, host, hostmod, pid)
             finally:
                 os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
@@ -2993,15 +3066,348 @@ async def test_memory_log():
         rec.setLevel(was_lvl)
 
 
+# What Pushraker itself keeps (standalone.json) and where a backup has it:
+# "<its part of the file's "pushraker">.<name>", a printer's own entry, or
+# why it isn't there. A setting kept there and not in this list fails the
+# test below: give it a place in the backup (index.html's bkOwnGather and
+# bkOwnRestore, settings._backup_own)
+OWN = {
+    "address": "address.address", "port": "address.port",
+    "tailscale_site": "tailscale.site", "tailscale_ids": "tailscale.printers",
+    "universal": "system.rows", "language": "language",
+    "plugins_off": "plugins.plugins",
+}
+OWN_PRINTER = {"name": "name", "url": "address", "harness": "harness",
+               "connector": "connector", "id": "address"}
+OWN_LEFT_OUT = {
+    "password": "a password", "secret": "the key logins are signed with",
+    "api_key": "a password", "username": "goes with its password",
+    "agent": "this install's own name on the printers",
+    "agreed": "the no-warranty notice: read again on a new install",
+    "public_port": "seen from the browser", "detected": "seen from the printer",
+    "added": "what is on the printers now",
+    "tailscale_old_sites": "routes still to be taken off",
+    "tailscale_routes": "what this computer advertises now",
+    "countdown": "typed in pushraker.conf by hand, never reset",
+    "allowed_hosts": "typed in pushraker.conf by hand, never reset",
+    "connection": "not kept", "printers": "each has its own entry",
+}
+# The same for the plugins' _updates.json
+PLUGIN_STATE = {"auto_off": "auto", "options": "options", "held": "held"}
+PLUGIN_STATE_LEFT_OUT = {
+    "latest": "read again", "checked": "read again",
+    "notified": "what was told", "adopted": "the newest is installed"}
+
+
+def test_own_settings_placed():
+    print("Pushraker's own settings: each in a backup, or on the list why not")
+    import re
+    from pushraker import settings as st
+    src = os.path.join(HERE, "..", "src", "pushraker")
+
+    def text(name):
+        with open(os.path.join(src, name), encoding="utf-8") as f:
+            return f.read()
+    code = text("standalone/host.py")
+    keys = set(re.findall(
+        r"\bconf(?:\[|\.(?:get|pop|setdefault)\()\"([a-z_]+)\"", code))
+    # (conf = {...} and conf.update(...) of a printer added)
+    keys |= {"id", "name", "url", "api_key", "username", "password"}
+    known = set(OWN) | set(OWN_PRINTER) | set(OWN_LEFT_OUT)
+    check("every setting standalone keeps has a place", not keys - known,
+          sorted(keys - known))
+    state = set(re.findall(
+        r"(?:\bst|_state\(\))(?:\[|\.(?:get|setdefault)\()\"([a-z_]+)\"",
+        text("extensions.py")))
+    known = set(PLUGIN_STATE) | set(PLUGIN_STATE_LEFT_OUT)
+    check("...and everything kept about plugins", state and
+          not state - known, sorted(state - known))
+    own = {"history": {"keep": 7, "mb": 9},
+           "logging": {"debug": True, "mb": 44}, "updates": {"auto": False},
+           "language": "he",
+           "system": {"rows": {"pushraker_error": {"to": ["d1"]}},
+                      "templates": {"pushraker_error": {"limit": 5}},
+                      "channels": {"d1": "sys"}},
+           "address": {"address": "10.0.0.2", "port": 4700},
+           "tailscale": {"site": 700, "printers": ["Alpha"]},
+           "plugins": {"plugins": [{
+               "id": "afc", "name": "AFC", "kind": "plugin",
+               "version": "1.0", "source": "", "build": "",
+               "third_party": False, "uploaded": False, "custom": False,
+               "held": True, "auto": False, "options": {"x": 1},
+               "on": ["Alpha"], "known": ["Alpha", "Beta"]}],
+               "harnesses": []}}
+    got = st.backup_read(st.backup_file([], None, "1", "", own))["pushraker"]
+    check("all of it comes through a backup file unchanged", got == own, got)
+    row = got["plugins"]["plugins"][0]
+    check("...where the lists say", all(
+        at.split(".")[-1] in (got if "." not in at
+                              else got[at.split(".")[0]])
+        for at in OWN.values()) and set(PLUGIN_STATE.values()) <= set(row))
+    page = text("web/index.html")
+    a, b, c = (page.index(x) for x in (
+        "function bkOwnGather(", "async function bkOwnRestore(",
+        "one notification in a file: Export"))
+    # (bkOwn(), which gathers the first ones, is right after; restoring
+    # starts in the Restore handler, above bkOwnRestore)
+    gather, put = page[a:a + 6000], page[a + 6000:c]
+    miss = [k for k in own if not re.search(rf"own\.{k} = ", gather)
+            or not re.search(rf"own\.{k}\b(?! =)", put)]
+    check("...and the page fills in each part and restores it",
+          a < b < c and not miss, miss)
+
+
+async def test_everything_back():
+    """Every setting of two printers and Pushraker's own changed, backed
+    up, reset and restored, through the addresses the page uses."""
+    print("Backed up, reset, restored: everything is back")
+    from pushraker.standalone import host as hostmod
+    from pushraker import extensions as exmod
+    from pushraker import settings as st
+    from test_settings import everything_set, _no_secrets
+    fa, fb = FakeMoonraker(), FakeMoonraker()
+    ma, mb = TestServer(fa.app()), TestServer(fb.app())
+    await ma.start_server()
+    await mb.start_server()
+    with tempfile.TemporaryDirectory() as data:
+        exmod.REGISTRY.install_dir = None
+        host = hostmod.Host(data)
+        client = TestClient(TestServer(host.app()))
+        await client.start_server()
+
+        async def call(pid, name, body):
+            r = await client.post(f"/p/{pid}/server/pushraker/{name}",
+                                  json=body)
+            d = await r.json()
+            if r.status != 200:
+                raise AssertionError((name, r.status, d))
+            return d["result"]
+
+        def now(pid):
+            # What is in its files, the system notifications' own apart
+            s = _no_secrets(host.printers[pid].component.store.load())
+            for r in st.UNIVERSAL_ROWS:
+                s["rows"].pop(r)
+                s["templates"].pop(r, None)
+            s.pop("system_channels")
+            return s
+
+        def names(pid):
+            return [h["name"] for h in host.printers[
+                pid].component.store.load()["hooks"]]
+        try:
+            pids = []
+            for n, m in (("Alpha", ma), ("Beta", mb)):
+                _st, j = await add_printer(
+                    client, address=f"127.0.0.1:{m.port}", name=n)
+                pids.append(j["result"]["id"])
+            clean = {p: now(p) for p in pids}
+            want = everything_set()
+            for k in ("hooks", "camera", "camera_none", "system_channels"):
+                want.pop(k)
+            kept = want.pop("custom_kept")[0]["items"]
+            # (these printers have no camera to choose)
+            for x in list(want["templates"].values()) + want["custom"]:
+                x.pop("camera", None)
+            for n, pid in enumerate(pids):
+                await call(pid, "config", dict(
+                    want, name=("Alpha", "Beta")[n], driver_temp=70 + n,
+                    dest_channels={"d1": f"mine{n}", "d2": "b@example.com"}))
+                await call(pid, "hooks", {"add": f"Hook{n}"})
+                path = host.printers[pid].component.store.settings_path
+                with open(path, "a", encoding="utf-8") as f:
+                    f.write("\n[pushraker custom newer]\n" + "".join(
+                        f"{k}: {v}\n" for k, v in dict(
+                            kept, when="1 +* 2").items()))
+                # (read by the page, as it is before anything is saved)
+                await client.get(f"/p/{pid}/server/pushraker/config")
+            uni = {"rows": {r: {"enabled": True, "priority": "max",
+                                "email": True, "to": ["d2"]}
+                            for r in st.UNIVERSAL_ROWS},
+                   "templates": {r: {"limit": 5} for r in st.UNIVERSAL_ROWS},
+                   "channels": {"d1": "sys", "d2": "s@example.com"}}
+            await call(pids[0], "universal", uni)
+            was, was_uni = {p: now(p) for p in pids}, json.loads(
+                json.dumps(host.conf["universal"]))
+            same = [k for k in was[pids[0]] if k not in (
+                "format", "camera", "camera_none", "name")
+                and was[pids[0]][k] == clean[pids[0]][k]]
+            check("every setting changed", not same
+                  and was[pids[1]]["custom_kept"], same)
+
+            each = [(await call(p, "backup", {
+                "how": "export", "parts": list(st.BACKUP_PARTS)}))["printer"]
+                for p in pids]
+            dests = (await call(pids[0], "backup", {
+                "how": "export", "destinations": True}))["destinations"]
+            file = (await call(pids[0], "backup", {
+                "how": "bundle", "printers": each, "destinations": dests,
+                "pushraker": {"system": was_uni}}))["backup"]
+
+            for p in pids:
+                await call(p, "backup", {"how": "reset_now", "sections": [
+                    "general", "buttons", "stock", "custom"]})
+            r = await client.post("/api/destinations/reset", json={})
+            check("Reset: the destinations are gone", r.status == 200
+                  and not now(pids[0])["destinations"], r.status)
+            check("...and nothing of them stays, on any printer or in the "
+                  "system notifications", not any(
+                      now(p)["dest_channels"] for p in pids)
+                  and not host.conf["universal"]["channels"]
+                  and not any(x["to"] for x in
+                              host.conf["universal"]["rows"].values()),
+                  (now(pids[1])["dest_channels"], host.conf["universal"]))
+            left = [k for p in pids for k in now(p)
+                    if k not in ("name",) and now(p)[k] != clean[p][k]]
+            check("Reset: each printer as a new one", not left
+                  and not names(pids[0]), left)
+
+            rd = await (await client.post("/api/backup/read",
+                                          json={"backup": file})).json()
+            ids = (await call(pids[0], "backup", {
+                "how": "apply", "destinations": rd["destinations"]}))["ids"]
+            for p, x in zip(pids, rd["printers"]):
+                await call(p, "backup", {
+                    "how": "apply", "printer": x, "parts": x["parts"],
+                    "ids": ids, "known": rd["destinations"]})
+            await call(pids[0], "universal", rd["pushraker"]["system"])
+            lost = [(k, now(p)[k], was[p][k]) for p in pids
+                    for k in was[p] if now(p)[k] != was[p][k]]
+            check("Restore: every setting of both printers is back",
+                  not lost, lost[:2])
+            check("...their incoming webhooks, by name",
+                  [names(p) for p in pids] == [["Hook0"], ["Hook1"]])
+            check("...the system notifications'",
+                  host.conf["universal"] == was_uni,
+                  (host.conf["universal"], was_uni))
+
+            # A destination with no topic for the system notifications
+            # (nor for this printer): saved, marked, not sent to
+            # (its token isn't here, a backup has none: one without)
+            await call(pids[0], "config", {"destinations": [
+                dict({k: v for k, v in d.items() if "problem" not in k},
+                     **({"auth": "none"} if d["id"] == "d1" else {}))
+                for d in host.printers[pids[0]].component.settings[
+                    "destinations"]]})
+            for p in pids:
+                await call(p, "config", {"dest_channels": {
+                    "d1": "", "d2": "b@example.com"}, "rows": {
+                        r: {"to": ["d2"]} for r in st.ROW_IDS
+                        if r not in st.UNIVERSAL_ROWS},
+                    "custom": []})
+            await call(pids[0], "universal", dict(uni, rows={
+                r: dict(x, to=["d1"]) for r, x in uni["rows"].items()},
+                channels={"d1": ""}))
+            r = await client.get(f"/p/{pids[0]}/server/pushraker/config")
+            d = (await r.json())["result"]
+            check("...and it stays empty on the page",
+                  d["system_channels"].get("d1") == "", d["system_channels"])
+            d = d["destinations"][0]
+            check("no topic for System notifications: saved, the "
+                  "destination says so", d.get("problem_field")
+                  == "system_channels", d.get("problem"))
+
+            # One printer's page removes a destination: the next one added
+            # gets its id, and mustn't get its topics on the other printer
+            cur = host.printers[pids[0]].component.settings["destinations"]
+            await call(pids[0], "config", {"destinations": [
+                {k: v for k, v in d.items() if "problem" not in k}
+                for d in cur if d["id"] != "d1"]})
+            check("a destination removed: its topic goes on every printer",
+                  not any("d1" in now(p)["dest_channels"] for p in pids)
+                  and "d1" not in host.conf["universal"]["channels"]
+                  and not any("d1" in (c["to"] or []) for p in pids
+                              for c in now(p)["custom"]),
+                  [now(p)["dest_channels"] for p in pids])
+            left = [k for k in was[pids[1]] if k not in (
+                "destinations", "dest_channels", "custom", "rows")
+                and now(pids[1])[k] != was[pids[1]][k]]
+            check("...and nothing else of the other printer's", not left,
+                  left)
+        finally:
+            await client.close()
+    await ma.close()
+    await mb.close()
+
+
+async def test_ffmpeg_detected():
+    """A printer whose camera needs the FFmpeg plugin is said beside it (the
+    page: Detected, and the banner suggests it)."""
+    print("The FFmpeg plugin, for a printer whose camera needs it")
+    from pushraker.standalone import host as hostmod
+    from pushraker import extensions as exmod
+    from pushraker import settings as st
+    fake = FakeMoonraker()
+    msrv, other = TestServer(fake.app()), TestServer(FakeMoonraker().app())
+    await msrv.start_server()
+    await other.start_server()
+    with tempfile.TemporaryDirectory() as data:
+        exmod.REGISTRY.install_dir = None
+        host = hostmod.Host(data)
+        client = TestClient(TestServer(host.app()))
+        await client.start_server()
+        try:
+            _st, j = await add_printer(
+                client, address=f"127.0.0.1:{msrv.port}", name="Alpha")
+            c = host.printers[j["result"]["id"]].component
+
+            def row():
+                return next(x for x in host.plugins() if x["id"] == "ffmpeg")
+            check("no camera: for no printer", row()["in_use"] == [],
+                  row()["in_use"])
+            c.env = st.Env(cameras={"cam": {"snapshot": "rtsp://c/1",
+                                            "stream": "rtsp://c/1"}})
+            check("one that only sends RTSP: for that printer, none to "
+                  "choose", row()["in_use"] == ["Alpha"]
+                  and row()["printers"] == [], row())
+            r = await client.get("/login?next=/p/alpha/",
+                                 allow_redirects=False)
+            r2 = await client.get("/login?next=//evil.example",
+                                  allow_redirects=False)
+            check("no password set: the login page goes on to the page",
+                  (r.status, r.headers.get("Location"),
+                   r2.headers.get("Location")) == (302, "/p/alpha/", "/"),
+                  (r.status, r.headers.get("Location")))
+            c.env = st.Env()
+            r = await client.get(f"/p/{j['result']['id']}/live")
+            text = await r.text()
+            check("a printer with no live view: the same page as the "
+                  "others, with why", r.status == 404
+                  and "<title>Alpha</title>" in text
+                  and "<p>No live view for this printer</p>" in text, text)
+            # HelixScreen on Beta, idle, while Alpha prints
+            _st, j2 = await add_printer(
+                client, address=f"127.0.0.1:{other.port}", name="Beta")
+            c._busy = lambda: True
+            for action in ("add", "remove"):
+                r = await client.post(
+                    f"/p/{j2['result']['id']}/server/pushraker/screen",
+                    json={"action": action})
+                d = await r.json()
+                check(f"HelixScreen, {action}, while another printer "
+                      "prints: refused, naming it", r.status == 409
+                      and "Alpha" in d["error"]["message"], d)
+            r = await client.get(
+                f"/p/{j2['result']['id']}/server/pushraker/screen")
+            check("...looking still works", r.status == 200, r.status)
+        finally:
+            await client.close()
+    await msrv.close()
+
+
 if __name__ == "__main__":
     if web is None:
         print("aiohttp isn't installed: skipped")
         sys.exit(0)
+    test_own_settings_placed()
+    asyncio.run(test_everything_back())
+    asyncio.run(test_ffmpeg_detected())
     asyncio.run(run_tests())
     asyncio.run(test_on_printer())
     asyncio.run(test_second_pushraker())
     asyncio.run(test_webrtc())
     asyncio.run(test_port_move())
+    asyncio.run(test_stop_with_upload())
     asyncio.run(test_diagnostics())
     asyncio.run(test_scan_strangers())
     asyncio.run(test_tailscale())

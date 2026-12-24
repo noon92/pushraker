@@ -14,6 +14,7 @@ Blocking: run it in a thread.
 """
 
 from __future__ import annotations
+import http.client
 import os
 import re
 import socket
@@ -96,7 +97,8 @@ def probe(url: str, timeout: float = GET_TIMEOUT,
             if r.status != 200:
                 return False
             data = r.read(max_bytes + 1)
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
+        # (HTTPException: something there that isn't a web server)
         return False
     return len(data) <= max_bytes and is_image(data)
 
@@ -233,7 +235,8 @@ def page_title(port: int, timeout: float = GET_TIMEOUT,
                     (r.headers.get("Content-Type") or "").lower():
                 return None
             data = r.read(PAGE_BYTES)
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
+        # (HTTPException: something there that isn't a web server)
         return None
     m = RX_TITLE.search(data)
     return m.group(1).decode("utf-8", "replace").strip() if m else ""

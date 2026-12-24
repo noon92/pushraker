@@ -934,6 +934,11 @@ msgctxt "save.js1.unreachable"
 msgid "Moonraker not reachable"
 msgstr ""
 
+#. Standalone: an error: the page can't reach Pushraker itself.
+msgctxt "save.js1.noanswer"
+msgid "No answer from Pushraker"
+msgstr ""
+
 #. A window that asks before an update or another change: the button that closes the window and changes nothing.
 msgctxt "save.js1.confirm.cancel"
 msgid "Cancel"
@@ -1036,7 +1041,7 @@ msgstr ""
 
 #. A line of the report shown while settings are saved. {name}: a plugin's name.
 msgctxt "save.js1.run.removed"
-msgid "Removed {name}"
+msgid "Uninstalled {name}"
 msgstr ""
 
 #. A line of the report shown while settings are saved: a plugin from a file or a repository. {name}: its name or address.
@@ -1217,11 +1222,6 @@ msgstr ""
 #. An error: another printer's settings couldn't be read. {printer} is its name, {error} why.
 msgctxt "save.js2.switch.failed"
 msgid "{printer}: {error}"
-msgstr ""
-
-#. An error at Save & Apply. System notifications are Pushraker's own (its errors and updates). {destination} is a destination's name, {channel} what is missing (e.g. "Topic").
-msgctxt "save.js2.system.missing"
-msgid "{destination}: {channel} for System notifications is missing."
 msgstr ""
 
 #. An error at Save & Apply: a box somewhere on the page has a red outline.
@@ -1480,6 +1480,18 @@ msgctxt "save.js2.warn.hook.note"
 msgid "A new one gets a new URL."
 msgstr ""
 
+#. The box “Save these changes?”: a heading over the names of the custom notifications that will be deleted.
+msgctxt "save.js2.warn.custom"
+msgid "Delete custom notification"
+msgid_plural "Delete custom notifications"
+msgstr[0] ""
+msgstr[1] ""
+
+#. The box “Save these changes?”, under Delete custom notifications.
+msgctxt "save.js2.warn.custom.note"
+msgid "G-code and macros that send them will stop working."
+msgstr ""
+
 #. The box before Save & Apply: something ({name}) and the printer it is removed from ({printer}).
 msgctxt "save.js2.warn.at"
 msgid "{name} ({printer})"
@@ -1554,6 +1566,16 @@ msgstr ""
 #. Beside Save & Apply, after Discard changes.
 msgctxt "save.js2.discarded"
 msgid "Changes discarded"
+msgstr ""
+
+#. Several printers on one page: another printer was chosen in the menu, but a box on this printer's page holds something that can't be saved; the box is outlined in red and comes into view.
+msgctxt "save.js2.switch.outlined"
+msgid "Fix the setting outlined in red first."
+msgstr ""
+
+#. In red after the box for the times of day that software updates are looked for: what it must look like (24-hour times).
+msgctxt "save.js2.live.times"
+msgid "Must look like 09:00, 21:00"
 msgstr ""
 
 #. Beside an incoming webhook (an address other programs send messages to) that will be deleted when the user presses Save & Apply.
@@ -2525,9 +2547,24 @@ msgctxt "dest.js2.test.run.sent"
 msgid "Test sent"
 msgstr ""
 
+#. The name a new destination has until its type is chosen.
+msgctxt "dest.js2.name.new"
+msgid "New destination"
+msgstr ""
+
 #. Custom notifications: a line under a custom notification that is looked at every few seconds. {condition}: the condition the user wrote, as code.
 msgctxt "custom.js1.when"
 msgid "When {condition}"
+msgstr ""
+
+#. Custom notifications: beside one that will be deleted when the user presses Save & Apply.
+msgctxt "custom.js1.gone"
+msgid "Deleted when you save"
+msgstr ""
+
+#. Custom notifications: a button beside one that will be deleted: it is kept after all.
+msgctxt "custom.js1.undo"
+msgid "Undo"
 msgstr ""
 
 #. Custom notifications: a line under a custom notification without a condition. G-code is the printer's command language: don't translate.
@@ -4420,16 +4457,6 @@ msgctxt "edit.js1.rename.yes"
 msgid "Rename"
 msgstr ""
 
-#. Text of the window "Delete…?", its first paragraph. G-code is the printer's command language, a macro a small program on the printer.
-msgctxt "edit.js1.delete.gcode"
-msgid "G-code and macros that send this notification will stop working."
-msgstr ""
-
-#. Text of the window "Delete…?". Save & Apply is a button.
-msgctxt "edit.js1.delete.when"
-msgid "Deletion takes effect on Save & Apply."
-msgstr ""
-
 #. Title of the window that asks before a custom notification is deleted. {name}: its name.
 msgctxt "edit.js1.delete.title"
 msgid "⚠️ Delete {name}?"
@@ -4652,7 +4679,7 @@ msgstr ""
 
 #. Buttons/links, in the list of what a button opens: the live camera, shown on Pushraker's own page (its camera bridge).
 msgctxt "btn.js2.choice.camera.bridge"
-msgid "Live Camera (via Pushraker bridge)"
+msgid "Live Camera (bridge)"
 msgstr ""
 
 #. Buttons/links, in the list of what a button opens: the live camera.
@@ -5476,9 +5503,14 @@ msgctxt "backup.in.plugins"
 msgid "Plugins and harnesses"
 msgstr ""
 
-#. The box "Restore this backup?": under "Plugins and harnesses": the backup lists none that are Pushraker's own.
+#. The box "Restore this backup?": under "Plugins and harnesses": the backup lists none.
 msgctxt "backup.in.plugins.none"
-msgid "None of Pushraker's in the backup"
+msgid "None in the backup"
+msgstr ""
+
+#. The box "Restore this backup?": under "Plugins and harnesses": the backup only has plugins others made, listed below it.
+msgctxt "backup.in.plugins.third"
+msgid "Only third-party ones, below"
 msgstr ""
 
 #. The box "Restore this backup?": under "Plugins and harnesses". {names} is a list of plugins' names.
@@ -6638,7 +6670,7 @@ msgstr ""
 
 #. Plugins and harnesses: button beside a plugin: uninstalls it (when the user saves).
 msgctxt "plug.js1.remove"
-msgid "Remove"
+msgid "Uninstall"
 msgstr ""
 
 #. Plugins and harnesses: button beside a plugin: installs it (when the user saves).
@@ -6870,7 +6902,7 @@ msgstr ""
 
 #. A plugin's Settings, after Remove was pressed: an Undo link follows.
 msgctxt "plug.js1.gear.gone"
-msgid "Removed when you save"
+msgid "Uninstalled when you save"
 msgstr ""
 
 #. A plugin's Settings: the link after "Removed when you save": takes it back.
@@ -6880,7 +6912,7 @@ msgstr ""
 
 #. A plugin's Settings: a link that removes the plugin. {name}: the plugin's name.
 msgctxt "plug.js1.gear.remove"
-msgid "Remove {name}"
+msgid "Uninstall {name}"
 msgstr ""
 
 #. A plugin's Settings: a tick box.
@@ -7835,22 +7867,27 @@ msgctxt "home.ts.links.title"
 msgid "Use the Tailscale names as remote access IPs?"
 msgstr ""
 
-#. Standalone, Pushraker › Tailscale tab: text of the box that opens on Use as remote access IP. {printers} is the printers' names. UI link is a button of a notification that opens the printer's web page; Handy is Bambu Lab's phone app.
+#. Standalone, Pushraker › Tailscale tab: text of the box that opens on Use as remote access IP. {printers} is the printers' names. The buttons are a notification's.
 msgctxt "home.ts.links.text"
-msgid "{printers}: the UI link becomes its Tailscale name (its port kept), and the camera and other links on the old address follow. Bambu Lab printers keep the Handy app."
+msgid "{printers}: the remote access IP becomes the printer's Tailscale name. Its buttons keep their ports and paths."
+msgstr ""
+
+#. Standalone, Pushraker › Tailscale tab: after home.ts.links.text, in the same box, when one of the printers is a Bambu Lab one. Handy is Bambu Lab's phone app, which a notification's button opens.
+msgctxt "home.ts.links.bambu"
+msgid "Bambu Lab printers keep the Handy app."
 msgstr ""
 
 #. Standalone, Pushraker › Tailscale tab: the green button of the box that opens on Use as remote access IP.
 msgctxt "home.ts.links.go"
-msgid "Use as UI links"
+msgid "Use as remote access IP"
 msgstr ""
 
-#. Standalone, Pushraker › Tailscale tab: after Use as UI links. {printers} is the printers' names.
+#. Standalone, Pushraker › Tailscale tab: after Use as remote access IP. {printers} is the printers' names.
 msgctxt "home.ts.links.done"
-msgid "✓ UI links set: {printers}"
+msgid "✓ Remote access IP set: {printers}"
 msgstr ""
 
-#. Standalone, Pushraker › Tailscale tab: after Use as UI links, when every link was already so.
+#. Standalone, Pushraker › Tailscale tab: after Use as remote access IP, when every printer already had it.
 msgctxt "home.ts.links.none"
 msgid "Nothing to change."
 msgstr ""
@@ -8736,7 +8773,7 @@ msgstr ""
 
 #. Standalone, Pushraker › Plugins and harnesses tab, a plugin's row: a button: Save & Apply will uninstall it.
 msgctxt "home.px.remove"
-msgid "Remove"
+msgid "Uninstall"
 msgstr ""
 
 #. Standalone, Pushraker › Plugins and harnesses tab, a plugin's row: a button: Save & Apply will install it.
@@ -8931,7 +8968,7 @@ msgstr ""
 
 #. Standalone, a plugin's Settings: Save & Apply will uninstall the plugin; the link Undo follows.
 msgctxt "home.px.set.gone"
-msgid "Removed when you save"
+msgid "Uninstalled when you save"
 msgstr ""
 
 #. Standalone, a plugin's Settings: a link: the plugin won't be uninstalled after all.
@@ -8941,7 +8978,7 @@ msgstr ""
 
 #. Standalone, a plugin's Settings: a link: Save & Apply will uninstall the plugin. {name} is its name.
 msgctxt "home.px.set.gone.go"
-msgid "Remove {name}"
+msgid "Uninstall {name}"
 msgstr ""
 
 #. Standalone, a plugin's Settings: a link: someone else's version goes, Pushraker's own comes back.
@@ -9229,6 +9266,11 @@ msgctxt "home.save.plugin.failed"
 msgid "{name}: {error}"
 msgstr ""
 
+#. Standalone: an error: the page can't reach Pushraker itself.
+msgctxt "home.noanswer"
+msgid "No answer from Pushraker"
+msgstr ""
+
 #. Standalone, the box that shows what Save & Apply did: {name} is the name of a printer, {error} the reason.
 msgctxt "home.save.added.failed"
 msgid "{name} not added: {error}"
@@ -9322,6 +9364,11 @@ msgstr ""
 #. Standalone, before the first printer: red text beside the buttons at the bottom. {error} is the reason.
 msgctxt "home.ready.not"
 msgid "⚠️ Not saved: {error}"
+msgstr ""
+
+#. Standalone, Pushraker › General tab: in red under Port, and after “Not saved:”, when the port typed can't be used.
+msgctxt "home.general.port.bad"
+msgid "Port: 1024 to 65535"
 msgstr ""
 
 #. Default text of the notification "Bed cooled": its title. {name} is the printer's name, {limit} a temperature.
@@ -11065,7 +11112,7 @@ msgstr ""
 
 #. Standalone, a line of the console after Save & Apply: {name} is a plugin's name.
 msgctxt "srv.host.px.removed"
-msgid "Removed {name}"
+msgid "Uninstalled {name}"
 msgstr ""
 
 #. Standalone, after Check for updates on the Plugins and harnesses tab.
@@ -12320,7 +12367,7 @@ msgstr ""
 
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
 msgctxt "srv.cmp.ext.removed"
-msgid "Removed {plugin}"
+msgid "Uninstalled {plugin}"
 msgstr ""
 
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: it can't be linked to someone's repository.
@@ -14677,6 +14724,101 @@ msgctxt "srv.send.failed"
 msgid "Not sent: {why}"
 msgstr ""
 
+#. A file with one notification, in the window Import: {notification} is the notification's name; camera is a word in the file, keep it.
+msgctxt "srv.set.file.camera"
+msgid "{notification}: camera is a camera's name"
+msgstr ""
+
+#. The camera's page: under the live picture; {why} is what went wrong ("the camera didn't answer…").
+msgctxt "srv.cmp.live.why"
+msgid "No picture from the camera: {why}"
+msgstr ""
+
+#. An error on the settings pages: Pushraker's own update, when a print started while it was installed. Moonraker is the printer's software.
+msgctxt "srv.cmp.upd.waits"
+msgid "Installed. Moonraker restarts when the print is over."
+msgstr ""
+
+#. An error on the settings pages: adding Pushraker to HelixScreen (a program for a printer's screen), or removing it.
+msgctxt "srv.cmp.helix.printing"
+msgid "Not while printing"
+msgstr ""
+
+#. An error on the settings pages: the name typed for a new incoming webhook.
+msgctxt "srv.cmp.hooks.name"
+msgid "A name of letters, digits, spaces, . _ or -, up to 40 characters"
+msgstr ""
+
+#. An error on the settings pages: the name typed for a new incoming webhook.
+msgctxt "srv.cmp.hooks.taken"
+msgid "There is already one named {name}"
+msgstr ""
+
+#. An error on the settings pages, about incoming webhooks. A user rarely sees it.
+msgctxt "srv.cmp.hooks.nothing"
+msgid "Nothing to do"
+msgstr ""
+
+#. An error on the settings pages, about incoming webhooks.
+msgctxt "srv.cmp.hooks.unsaved"
+msgid "Could not save: {why}"
+msgstr ""
+
+#. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place.
+msgctxt "srv.cmp.cam.address"
+msgid "the camera's address isn't valid"
+msgstr ""
+
+#. Inside "the camera didn't answer ({why})", when the camera's address looks wrong.
+msgctxt "srv.cmp.cam.look"
+msgid "check its address"
+msgstr ""
+
+#. Taking a printer off standalone Pushraker: what couldn't be done. Mainsail is a web page for printers; the link is in its sidebar.
+msgctxt "srv.cmp.sidebar.failed"
+msgid "Mainsail sidebar link not changed: {why}"
+msgstr ""
+
+#. In a notification about spools ("From {…}."), in place of a lane's name when it isn't known: a lane is one spool's place in a multi-spool unit.
+msgctxt "srv.cmp.afc.lane"
+msgid "a lane"
+msgstr ""
+
+#. In the picture of the spools a notification has (short: there's little room): over the arrow from a spool to the one the printer goes on with.
+msgctxt "srv.pic.refill"
+msgid "refill"
+msgstr ""
+
+#. In the picture of the spools a notification has (one line across the picture).
+msgctxt "srv.pic.order"
+msgid "Backup spool order may differ from what's shown"
+msgstr ""
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool that is nearly empty.
+msgctxt "srv.pic.low"
+msgid "Running low."
+msgstr ""
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool without enough filament for the print.
+msgctxt "srv.pic.short"
+msgid "Not enough."
+msgstr ""
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool with only just enough filament for the print.
+msgctxt "srv.pic.close"
+msgid "May be insufficient."
+msgstr ""
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool whose weight isn't known.
+msgctxt "srv.pic.amount"
+msgid "Amount unknown."
+msgstr ""
+
+#. The page shown while Pushraker is paused: over a box to type in, when the button was refused. Moonraker is the printer's software; the API key is its password for programs.
+msgctxt "srv.paused.key"
+msgid "Moonraker needs an API key"
+msgstr ""
+
 #. The page that shows a printer's camera, live: in place of the picture, when the reason isn't known.
 msgctxt "live.none"
 msgid "No picture from the camera"
@@ -14819,7 +14961,7 @@ msgstr ""
 
 #. The same list: the notifications about Pushraker itself.
 msgctxt "reset.js2.has.own"
-msgid "Pushraker's own notifications"
+msgid "System notifications"
 msgstr ""
 
 #. The Reset window: a checkbox that ticks all the others.

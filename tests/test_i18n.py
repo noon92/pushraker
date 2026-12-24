@@ -10,17 +10,21 @@
 
 from __future__ import annotations
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import html
+import logging
 import os
 import re
 import shutil
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
-from pushraker import i18n  # noqa: E402
+from pushraker import i18n, lowprio  # noqa: E402
 import locales  # noqa: E402
 
 passed = failed = 0
@@ -153,7 +157,148 @@ def untranslated(page):
     return out
 
 
+def asked_tests():
+    """?lang=: a request of a page opened as ?klingon (the shipped files)."""
+    def said():
+        return i18n.t("send.send")
+    english = i18n.t("send.send", "en")
+    klingon = i18n.t("send.send", "tlh")
+
+    async def run():
+        out = {}
+        for code in ("", None, "en", "pl", "../tlh", "tlh"):
+            out[code] = await i18n.prepare(code)
+        check("asked(): only a language with an argument can be asked for",
+              out == {"": "", None: "", "en": "", "pl": "", "../tlh": "",
+                      "tlh": "tlh"}, out)
+        late, gate = [], asyncio.Event()
+
+        async def background():
+            late.append(said())
+            await gate.wait()
+            late.append(said())
+        with i18n.asked("tlh"):
+            loop = asyncio.get_running_loop()
+            task = asyncio.ensure_future(background())
+            loop.call_soon(lambda: late.append(said()))
+            here = said()
+            thread = await loop.run_in_executor(None, i18n.carried(said))
+            carried = await lowprio.run(said)
+            other = await loop.run_in_executor(None, said)
+            with i18n.own():
+                inside = said()
+            again = (said(), i18n.saying(), i18n.language())
+        after = said()
+        gate.set()
+        await task
+        check("a request's texts in its language, in the threads it takes "
+              "along too", (here, thread) == (klingon, klingon),
+              (here, thread))
+        check("...lowprio's own ways into a thread take it along",
+              carried == klingon, carried)
+        check("...not in own(), and Pushraker's language is what it was",
+              inside == english and again == (klingon, "tlh", "en"),
+              (inside, again))
+        check("...nor in what the request starts or leaves behind: tasks, "
+              "timers, other threads, anything after it",
+              late == [english] * 3 and other == after == english,
+              (late, other, after))
+        with i18n.asked("tlh", False):
+            work = said()
+            with i18n.answer():
+                answer = said()
+            end = said()
+        check("a request that changes something does it in Pushraker's own "
+              "language; only its answer is in the other",
+              (work, answer, end) == (english, klingon, english),
+              (work, answer, end))
+        with i18n.answer():
+            check("...answer() without a request's language: as always",
+                  said() == english)
+        T = i18n.extension("dry_box")
+        tmp = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(tmp, "locales"))
+            with open(os.path.join(tmp, "locales", "tlh.po"), "w",
+                      encoding="utf-8") as f:
+                f.write('msgctxt "dry_box.a"\nmsgid "Dry"\nmsgstr "QaD"\n')
+            i18n.register("dry_box", tmp)
+            with i18n.asked("tlh"):
+                got = T("dry_box.a", "Dry")
+            check("...a plugin's texts too", (got, T("dry_box.a", "Dry"))
+                  == ("QaD", "Dry"), got)
+        finally:
+            i18n.release("dry_box")
+            shutil.rmtree(tmp)
+    asyncio.run(run())
+
+
+def file_tests():
+    """Reading a language's file (LOCALES_DIR is a folder of the test's)."""
+    def one(quoted):
+        _h, got = i18n.parse_po(
+            f'msgctxt "a"\nmsgid "b"\nmsgstr "{quoted}"\n')
+        return got[0].text[0]
+    got = one(r'a\tb\"c\\d\a\v\303\251\x41\u05d0\ud83d\ude00' + "\t.")
+    check("gettext's escapes, a tab as it is, and a character from two "
+          "halves", got == 'a\tb"c\\d\a\vé' "Aא😀\t.", got)
+    for bad in (r"\ud800", r"\q", 'a"b', r"\377"):
+        try:
+            one(bad)
+            said = ""
+        except ValueError as e:
+            said = str(e)
+        check(f"...not a text ({bad}): refused, with its line",
+              said.startswith("line 3"), said)
+    check("...what quote() writes reads back", all(
+        one(i18n.quote(x)[1:-1]) == x for x in (
+            'q"\\ \x1b\x7f\n', "é😀", "\u2028")))
+    folder = i18n.LOCALES_DIR
+    with open(os.path.join(folder, "yyy.po"), "w", encoding="utf-8") as f:
+        f.write('msgid ""\nmsgstr "X-Language-Name: Why\\n"\n\n'
+                'msgctxt "a.save"\nmsgid "Save"\nmsgstr "evaS"\n')
+    i18n._cache.clear()
+    check("known(): by the file's header, its texts not read",
+          i18n.known("yyy") == "yyy" and "yyy" not in i18n._cache)
+    reads, real = [], i18n._read
+
+    def slow(code, path):
+        reads.append(code)
+        time.sleep(0.2)
+        return real(code, path)
+    i18n._read = slow
+    try:
+        with ThreadPoolExecutor(4) as pool:
+            got = list(pool.map(lambda _n: i18n.t("a.save", "yyy"),
+                                range(4)))
+    finally:
+        i18n._read = real
+    check("four threads that need a language at once: read once",
+          got == ["evaS"] * 4 and sorted(reads) == ["en", "yyy"],
+          (got, reads))
+    with open(os.path.join(folder, "yyy.po"), "a", encoding="utf-8") as f:
+        f.write('\nmsgctxt "a"\nnonsense\n')
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    logging.getLogger().addHandler(handler)
+    try:
+        got = [i18n.t("a.save", "yyy") for _ in range(3)]
+    finally:
+        logging.getLogger().removeHandler(handler)
+    check("a file that can't be read further down: English, said once in "
+          "the log with its line", got == [i18n.t("a.save", "en")] * 3
+          and len(records) == 1 and "line 9" in records[0].getMessage()
+          and i18n.known("yyy") == "en", [r.getMessage() for r in records])
+    os.remove(os.path.join(folder, "yyy.po"))
+    with open(os.path.join(folder, i18n.FILE), "wb") as f:
+        f.write(b"\xff\xfe\x00garbage")
+    check("the language kept on a printer, damaged: English, never an "
+          "error (Pushraker didn't load)", i18n.read_file(folder) == "en")
+
+
 def main():
+    asked_tests()
     real_dir = i18n.LOCALES_DIR
     tmp = tempfile.mkdtemp()
     try:
@@ -325,6 +470,7 @@ def main():
         check("check: a {name} the English doesn't have is caught", any(
             "note.off: a {name}" in w for w in locales.check(tmp, src_root)))
 
+        file_tests()
         # A printer keeps its language in a file of its own
         i18n.write_file(tmp, "pl")
         check("the language kept on a printer: read back; one that is "

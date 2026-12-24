@@ -1307,6 +1307,13 @@ msgctxt "save.js1.unreachable"
 msgid "Moonraker not reachable"
 msgstr "Moonraker SIchlaHbe' vay'"
 
+#. Standalone: an error: the page can't reach Pushraker itself.
+# Machine translated.
+#, fuzzy
+msgctxt "save.js1.noanswer"
+msgid "No answer from Pushraker"
+msgstr "janglaHbe' Pushraker"
+
 #. A window that asks before an update or another change: the button that closes the window and changes nothing.
 # Machine translated.
 #, fuzzy
@@ -1451,8 +1458,8 @@ msgstr "{name}: qa'wI' jomlu'be'"
 # Machine translated.
 #, fuzzy
 msgctxt "save.js1.run.removed"
-msgid "Removed {name}"
-msgstr "{name} teqlu'ta'"
+msgid "Uninstalled {name}"
+msgstr "{name} jomHa'lu'ta'"
 
 #. A line of the report shown while settings are saved: a plugin from a file or a repository. {name}: its name or address.
 # Machine translated.
@@ -1629,6 +1636,13 @@ msgctxt "save.js2.live.name"
 msgid "Up to 32 letters, digits, spaces and . ( ) - _"
 msgstr "'aqroS 32: ngutlhmey, mI'mey, loghmey, . ( ) - _ je"
 
+#. In red after the box for the times of day that software updates are looked for: what it must look like (24-hour times).
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.live.times"
+msgid "Must look like 09:00, 21:00"
+msgstr "09:00, 21:00 rurnIS"
+
 #. In red under the box for the printer's remote access address.
 # Machine translated.
 #, fuzzy
@@ -1699,19 +1713,19 @@ msgctxt "save.js2.switch.loading"
 msgid "Loading…"
 msgstr "lI'lI'…"
 
+#. Several printers on one page: another printer was chosen in the menu, but a box on this printer's page holds something that can't be saved; the box is outlined in red and comes into view.
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.switch.outlined"
+msgid "Fix the setting outlined in red first."
+msgstr "wa'DIch HeH Doq ghajbogh SeHlaw yIlughmoH."
+
 #. An error: another printer's settings couldn't be read. {printer} is its name, {error} why.
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.switch.failed"
 msgid "{printer}: {error}"
 msgstr "{printer}: {error}"
-
-#. An error at Save & Apply. System notifications are Pushraker's own (its errors and updates). {destination} is a destination's name, {channel} what is missing (e.g. "Topic").
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.system.missing"
-msgid "{destination}: {channel} for System notifications is missing."
-msgstr "{destination}: pat ghuHmoHwI'meyvaD {channel} tu'lu'be'."
 
 #. An error at Save & Apply: a box somewhere on the page has a red outline.
 # Machine translated.
@@ -2065,6 +2079,21 @@ msgstr[0] "'elbogh webhookmey tIQaw'"
 msgctxt "save.js2.warn.hook.note"
 msgid "A new one gets a new URL."
 msgstr "webhook chu' Dachelchugh, Daq chu' Hev."
+
+#. The box “Save these changes?”: a heading over the names of the custom notifications that will be deleted.
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.warn.custom"
+msgid "Delete custom notification"
+msgid_plural "Delete custom notifications"
+msgstr[0] "ghuHmoHwI' le' yIteq"
+
+#. The box “Save these changes?”, under Delete custom notifications.
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.warn.custom.note"
+msgid "G-code and macros that send them will stop working."
+msgstr "Qapbe'choH bIH lungeHbogh G-code ra' mIrmey je."
 
 #. The box before Save & Apply: something ({name}) and the printer it is removed from ({printer}).
 # Machine translated.
@@ -2799,6 +2828,13 @@ msgctxt "dest.js2.heading"
 msgid "Destinations"
 msgstr "ghochmey"
 
+#. The name a new destination has until its type is chosen.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.js2.name.new"
+msgid "New destination"
+msgstr "ghoch chu'"
+
 #. In the list of tabs, a button: adds a destination.
 # Machine translated.
 #, fuzzy
@@ -3526,6 +3562,20 @@ msgstr "waHmeH ghuH ngeHlu'ta'"
 msgctxt "custom.js1.when"
 msgid "When {condition}"
 msgstr "teHDI' {condition}"
+
+#. Custom notifications: beside one that will be deleted when the user presses Save & Apply.
+# Machine translated.
+#, fuzzy
+msgctxt "custom.js1.gone"
+msgid "Deleted when you save"
+msgstr "DapolDI' Qaw'lu'"
+
+#. Custom notifications: a button beside one that will be deleted: it is kept after all.
+# Machine translated.
+#, fuzzy
+msgctxt "custom.js1.undo"
+msgid "Undo"
+msgstr "yIta'Ha'"
 
 #. Custom notifications: a line under a custom notification without a condition. G-code is the printer's command language: don't translate.
 # Machine translated.
@@ -6173,20 +6223,6 @@ msgctxt "edit.js1.rename.yes"
 msgid "Rename"
 msgstr "pong yIchoH"
 
-#. Text of the window "Delete…?", its first paragraph. G-code is the printer's command language, a macro a small program on the printer.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.delete.gcode"
-msgid "G-code and macros that send this notification will stop working."
-msgstr "Qapbe'choH ghuHmoHwI'vam lungeHbogh G-code ra' mIrmey je."
-
-#. Text of the window "Delete…?". Save & Apply is a button.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.delete.when"
-msgid "Deletion takes effect on Save & Apply."
-msgstr "«yIpol 'ej yIlo'» Da'uyDI' Qaw'lu'."
-
 #. Title of the window that asks before a custom notification is deleted. {name}: its name.
 # Machine translated.
 #, fuzzy
@@ -6499,8 +6535,8 @@ msgstr "DaH vIHbogh mIllogh"
 # Machine translated.
 #, fuzzy
 msgctxt "btn.js2.choice.camera.bridge"
-msgid "Live Camera (via Pushraker bridge)"
-msgstr "DaH vIHbogh mIllogh (Pushraker QI lo')"
+msgid "Live Camera (bridge)"
+msgstr "DaH vIHbogh mIllogh (QI)"
 
 #. Buttons/links, in the list of what a button opens: the live camera.
 # Machine translated.
@@ -7646,12 +7682,19 @@ msgctxt "backup.in.plugins"
 msgid "Plugins and harnesses"
 msgstr "chelwI'mey ngaq je"
 
-#. The box "Restore this backup?": under "Plugins and harnesses": the backup lists none that are Pushraker's own.
+#. The box "Restore this backup?": under "Plugins and harnesses": the backup lists none.
 # Machine translated.
 #, fuzzy
 msgctxt "backup.in.plugins.none"
-msgid "None of Pushraker's in the backup"
-msgstr "pagh Pushraker chelwI' ngaS velqa'"
+msgid "None in the backup"
+msgstr "pagh ngaS velqa'"
+
+#. The box "Restore this backup?": under "Plugins and harnesses": the backup only has plugins others made, listed below it.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.in.plugins.third"
+msgid "Only third-party ones, below"
+msgstr "latlh chelwI'mey neH, bIngDaq"
 
 #. The box "Restore this backup?": under "Plugins and harnesses". {names} is a list of plugins' names.
 # Machine translated.
@@ -9265,8 +9308,8 @@ msgstr "DapolDI' jomlu'"
 # Machine translated.
 #, fuzzy
 msgctxt "plug.js1.remove"
-msgid "Remove"
-msgstr "yIteq"
+msgid "Uninstall"
+msgstr "yIjomHa'"
 
 #. Plugins and harnesses: button beside a plugin: installs it (when the user saves).
 # Machine translated.
@@ -9588,8 +9631,8 @@ msgstr "nIteb Qapbogh Pushraker'e' rar HelixScreen. «yIjom» DawIvchugh, Pushra
 # Machine translated.
 #, fuzzy
 msgctxt "plug.js1.gear.gone"
-msgid "Removed when you save"
-msgstr "DapolDI' teqlu'"
+msgid "Uninstalled when you save"
+msgstr "DapolDI' jomHa'lu'"
 
 #. A plugin's Settings: the link after "Removed when you save": takes it back.
 # Machine translated.
@@ -9602,8 +9645,8 @@ msgstr "yIta'Ha'"
 # Machine translated.
 #, fuzzy
 msgctxt "plug.js1.gear.remove"
-msgid "Remove {name}"
-msgstr "{name} yIteq"
+msgid "Uninstall {name}"
+msgstr "{name} yIjomHa'"
 
 #. A plugin's Settings: a tick box.
 # Machine translated.
@@ -10038,6 +10081,13 @@ msgstr "lojmItvam lo' navmeyvam 'elbogh webhookmey je."
 msgctxt "home.general.port.box"
 msgid "Port"
 msgstr "lojmIt"
+
+#. Standalone, Pushraker › General tab: in red under Port, and after “Not saved:”, when the port typed can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "home.general.port.bad"
+msgid "Port: 1024 to 65535"
+msgstr "lojmIt: rav 1024, 'aqroS 65535"
 
 #. Standalone, Pushraker › General tab: heading over the password that opens Pushraker's pages.
 # Machine translated.
@@ -10936,28 +10986,35 @@ msgctxt "home.ts.links.title"
 msgid "Use the Tailscale names as remote access IPs?"
 msgstr "Hopvo' rarmeH IP moj'a' Tailscale pongmey?"
 
-#. Standalone, Pushraker › Tailscale tab: text of the box that opens on Use as remote access IP. {printers} is the printers' names. UI link is a button of a notification that opens the printer's web page; Handy is Bambu Lab's phone app.
+#. Standalone, Pushraker › Tailscale tab: text of the box that opens on Use as remote access IP. {printers} is the printers' names. The buttons are a notification's.
 # Machine translated.
 #, fuzzy
 msgctxt "home.ts.links.text"
-msgid "{printers}: the UI link becomes its Tailscale name (its port kept), and the camera and other links on the old address follow. Bambu Lab printers keep the Handy app."
-msgstr "{printers}: Tailscale pong moj UI rar (lojmItDaj pollu'). Daq ngo' lo'bogh mIllogh qonwI' rar latlh rarmey je, Daq chu' lo'choH je. Handy pol Bambu Lab chenmoHwI'mey."
+msgid "{printers}: the remote access IP becomes the printer's Tailscale name. Its buttons keep their ports and paths."
+msgstr "{printers}: Hopvo' rarmeH IP moj Tailscale pong. lojmItDaj HeDaj je pol leQmeyDaj."
+
+#. Standalone, Pushraker › Tailscale tab: after home.ts.links.text, in the same box, when one of the printers is a Bambu Lab one. Handy is Bambu Lab's phone app, which a notification's button opens.
+# Machine translated.
+#, fuzzy
+msgctxt "home.ts.links.bambu"
+msgid "Bambu Lab printers keep the Handy app."
+msgstr "Handy pol Bambu Lab chenmoHwI'mey."
 
 #. Standalone, Pushraker › Tailscale tab: the green button of the box that opens on Use as remote access IP.
 # Machine translated.
 #, fuzzy
 msgctxt "home.ts.links.go"
-msgid "Use as UI links"
-msgstr "UI rarmey tImojmoH"
+msgid "Use as remote access IP"
+msgstr "Hopvo' rarmeH IP yImojmoH"
 
-#. Standalone, Pushraker › Tailscale tab: after Use as UI links. {printers} is the printers' names.
+#. Standalone, Pushraker › Tailscale tab: after Use as remote access IP. {printers} is the printers' names.
 # Machine translated.
 #, fuzzy
 msgctxt "home.ts.links.done"
-msgid "✓ UI links set: {printers}"
-msgstr "✓ UI rarmey lucherlu'ta': {printers}"
+msgid "✓ Remote access IP set: {printers}"
+msgstr "✓ Hopvo' rarmeH IP cherlu'ta': {printers}"
 
-#. Standalone, Pushraker › Tailscale tab: after Use as UI links, when every link was already so.
+#. Standalone, Pushraker › Tailscale tab: after Use as remote access IP, when every printer already had it.
 # Machine translated.
 #, fuzzy
 msgctxt "home.ts.links.none"
@@ -12177,8 +12234,8 @@ msgstr "yIta'Ha'"
 # Machine translated.
 #, fuzzy
 msgctxt "home.px.remove"
-msgid "Remove"
-msgstr "yIteq"
+msgid "Uninstall"
+msgstr "yIjomHa'"
 
 #. Standalone, Pushraker › Plugins and harnesses tab, a plugin's row: a button: Save & Apply will install it.
 # Machine translated.
@@ -12450,8 +12507,8 @@ msgstr "<b>Pushraker › De'</b> mIchDaq «nIteb chu'moHghach yInej» chu'Ha'lu'
 # Machine translated.
 #, fuzzy
 msgctxt "home.px.set.gone"
-msgid "Removed when you save"
-msgstr "DapolDI' teqlu'"
+msgid "Uninstalled when you save"
+msgstr "DapolDI' jomHa'lu'"
 
 #. Standalone, a plugin's Settings: a link: the plugin won't be uninstalled after all.
 # Machine translated.
@@ -12464,8 +12521,8 @@ msgstr "yIta'Ha'"
 # Machine translated.
 #, fuzzy
 msgctxt "home.px.set.gone.go"
-msgid "Remove {name}"
-msgstr "{name} yIteq"
+msgid "Uninstall {name}"
+msgstr "{name} yIjomHa'"
 
 #. Standalone, a plugin's Settings: a link: someone else's version goes, Pushraker's own comes back.
 # Machine translated.
@@ -12865,6 +12922,13 @@ msgstr "{name}: qa'wI' jomlu'be'"
 msgctxt "home.save.plugin.failed"
 msgid "{name}: {error}"
 msgstr "{name}: {error}"
+
+#. Standalone: an error: the page can't reach Pushraker itself.
+# Machine translated.
+#, fuzzy
+msgctxt "home.noanswer"
+msgid "No answer from Pushraker"
+msgstr "janglaHbe' Pushraker"
 
 #. Standalone, the box that shows what Save & Apply did: {name} is the name of a printer, {error} the reason.
 # Machine translated.
@@ -15416,8 +15480,8 @@ msgstr "jomlu'be': {name}"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.host.px.removed"
-msgid "Removed {name}"
-msgstr "{name} teqlu'ta'"
+msgid "Uninstalled {name}"
+msgstr "{name} jomHa'lu'ta'"
 
 #. Standalone, after Check for updates on the Plugins and harnesses tab.
 # Machine translated.
@@ -16546,6 +16610,139 @@ msgctxt "srv.set.file.true_false"
 msgid "{notification}: enabled and email are true or false"
 msgstr "{notification}: true false ghap 'oHnIS enabled'e' email'e' je"
 
+#. A file with one notification, in the window Import: {notification} is the notification's name; camera is a word in the file, keep it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.file.camera"
+msgid "{notification}: camera is a camera's name"
+msgstr "{notification}: mIllogh qonwI' pong 'oH camera'e'"
+
+#. The camera's page: under the live picture; {why} is what went wrong ("the camera didn't answer…").
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.live.why"
+msgid "No picture from the camera: {why}"
+msgstr "mIllogh qonwI' mIllogh tu'lu'be': {why}"
+
+#. An error on the settings pages: Pushraker's own update, when a print started while it was installed. Moonraker is the printer's software.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.upd.waits"
+msgid "Installed. Moonraker restarts when the print is over."
+msgstr "jomlu'ta'. rInDI' chenmoHghach, taghqa' Moonraker."
+
+#. An error on the settings pages: adding Pushraker to HelixScreen (a program for a printer's screen), or removing it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.helix.printing"
+msgid "Not while printing"
+msgstr "chenmoHtaHvIS chaw'lu'be'"
+
+#. An error on the settings pages: the name typed for a new incoming webhook.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.hooks.name"
+msgid "A name of letters, digits, spaces, . _ or -, up to 40 characters"
+msgstr "pong: ngutlhmey, mI'mey, loghmey, . _ - je; 'aqroS 40"
+
+#. An error on the settings pages: the name typed for a new incoming webhook.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.hooks.taken"
+msgid "There is already one named {name}"
+msgstr "{name} pong ghajbogh vay' tu'lu'"
+
+#. An error on the settings pages, about incoming webhooks. A user rarely sees it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.hooks.nothing"
+msgid "Nothing to do"
+msgstr "pagh ta'nISlu'"
+
+#. An error on the settings pages, about incoming webhooks.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.hooks.unsaved"
+msgid "Could not save: {why}"
+msgstr "pollaHbe': {why}"
+
+#. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.cam.address"
+msgid "the camera's address isn't valid"
+msgstr "lughbe' mIllogh qonwI' Daq"
+
+#. Inside "the camera didn't answer ({why})", when the camera's address looks wrong.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.cam.look"
+msgid "check its address"
+msgstr "Daqvam yI'ol"
+
+#. Taking a printer off standalone Pushraker: what couldn't be done. Mainsail is a web page for printers; the link is in its sidebar.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.sidebar.failed"
+msgid "Mainsail sidebar link not changed: {why}"
+msgstr "choHbe' Mainsail HIDjolev rar: {why}"
+
+#. In a notification about spools ("From {…}."), in place of a lane's name when it isn't known: a lane is one spool's place in a multi-spool unit.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.afc.lane"
+msgid "a lane"
+msgstr "He"
+
+#. In the picture of the spools a notification has (short: there's little room): over the arrow from a spool to the one the printer goes on with.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.refill"
+msgid "refill"
+msgstr "tebqa'"
+
+#. In the picture of the spools a notification has (one line across the picture).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.order"
+msgid "Backup spool order may differ from what's shown"
+msgstr "latlh rurlaH qa'meH gho mIr"
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool that is nearly empty.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.low"
+msgid "Running low."
+msgstr "tugh chIm."
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool without enough filament for the print.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.short"
+msgid "Not enough."
+msgstr "yapbe'."
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool with only just enough filament for the print.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.close"
+msgid "May be insufficient."
+msgstr "chaq yapbe'."
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool whose weight isn't known.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.amount"
+msgid "Amount unknown."
+msgstr "Sovbe'lu'."
+
+#. The page shown while Pushraker is paused: over a box to type in, when the button was refused. Moonraker is the printer's software; the API key is its password for programs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.paused.key"
+msgid "Moonraker needs an API key"
+msgstr "API ngaQHa'moHwI' poQ Moonraker"
+
 #. A file with one notification, in the window Import: {notification} is the notification's name.
 # Machine translated.
 #, fuzzy
@@ -17173,8 +17370,8 @@ msgstr "jomlu'be': {plugin}"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.cmp.ext.removed"
-msgid "Removed {plugin}"
-msgstr "{plugin} teqlu'ta'"
+msgid "Uninstalled {plugin}"
+msgstr "{plugin} jomHa'lu'ta'"
 
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: it can't be linked to someone's repository.
 # Machine translated.
@@ -20668,8 +20865,8 @@ msgstr "chu'moHghach nejmeH mIw"
 # Machine translated.
 #, fuzzy
 msgctxt "reset.js2.has.own"
-msgid "Pushraker's own notifications"
-msgstr "Pushraker ghuHmoHwI'mey"
+msgid "System notifications"
+msgstr "pat ghuHmoHwI'mey"
 
 #. The Reset window: a checkbox that ticks all the others.
 # Machine translated.

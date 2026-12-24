@@ -420,8 +420,8 @@
     "__init__.py": "b0f29c6820059b46e7cf1071195e9b65de6cf30b7f2ebaf9ec55b732531e34ce",
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "a798707f3affebff3e7e396debb72938c3aa57dab5ee9f4e860814e0348532f9",
-    "diagnostics.py": "8d0f4a2c9c1233b54d9b14c1c0441a2799e7579a32db4158d295f3ed4b959ead",
-    "harness.json": "c9c34c0ed55778beb7a8862df58b5eac6818df9c35a06e05e0847246b0c5f685",
+    "diagnostics.py": "a62eda81f0eda38cf0f0bcc5c1d026ececae0565382ba3b053b5fc2aba86b89f",
+    "harness.json": "d3b5ca6ed3873e83a83432b2f49209bca6a0d9519b7e920b3bb0058ec04ec8e1",
     "locales/tlh.po": "5926929ca634a437ab2e8c55a21da4e2e60a6e138041920e03a54ae357848920",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
     "shim.py": "7c2eed2b76d114fcd2b0a4fa88863e391bda7d2f0f124d524e88543d582efbe6",
@@ -432,7 +432,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 127874,
+   "size": 129414,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -440,7 +440,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.18"
+   "version": "1.6.19"
   },
   {
    "connector": "moonraker",
@@ -717,9 +717,9 @@
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "docs": "plugins.md#happy-hare",
    "files": {
-    "__init__.py": "916c331a1b31a0457ab17436accbae21033ba1b367e50d04bc9eba072494696b",
+    "__init__.py": "7d0c0bca8c1a25666863e7e3ce8c56e9f01c17a156481e91f56bde3e07ff53ec",
     "locales/tlh.po": "821e96c7278e58818148e0641980dc39906626a9dfe503e4e15e7ec9d46dbead",
-    "plugin.json": "4d7f4d9a6570d7df7b08a30c6c5bff8808d78b48d65fa69d096c6a697ca00e42"
+    "plugin.json": "26004efaa492c693ba92aeb0b628aaccf952b9dbdf65c570793e19596551460c"
    },
    "id": "happy_hare",
    "kind": "plugin",
@@ -731,7 +731,7 @@
    },
    "name": "Happy Hare",
    "rows": [],
-   "size": 12127,
+   "size": 12141,
    "translations": {
     "tlh": {
      "happy_hare.manifest.description": "MMUmey SeHbogh Happy Hare (Qidi Box, ERCF, Tradrack, latlh je): ghuHmoHwI'meyDaq lanmeH Daqmeychaj, QaDmoHwI'meychaj je (rInpu' QaDmoHghach, yIQqu' muD)."
@@ -739,7 +739,7 @@
    },
    "type": "hardware",
    "url": "https://github.com/moggieuk/Happy-Hare",
-   "version": "1.3.1"
+   "version": "1.3.2"
   },
   {
    "description": "Pushraker's settings on the printer's screen, for printers with HelixScreen.",

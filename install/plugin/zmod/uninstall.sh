@@ -64,4 +64,17 @@ if [ -n "$MOON_DIR" ]; then
 fi
 
 echo "$NAME uninstalled"
-echo "REBOOT" >/tmp/printer
+# Not while printing: a reboot would end the print. Moonraker is asked (it
+# only reads, and gives up after 5 seconds: no answer, no reason to wait)
+PY=/root/moonraker-env/bin/python3
+[ -x "$PY" ] || PY=python3
+STATE=$("$PY" -c '
+import json, urllib.request as u
+print(json.load(u.urlopen("http://127.0.0.1:7125/printer/objects/query"
+    "?print_stats=state", timeout=5))["result"]["status"]["print_stats"]["state"])
+' 2>/dev/null) || STATE=
+case "$STATE" in
+    printing|paused)
+        echo "$NAME: the printer is $STATE: reboot it when the print is over" ;;
+    *) echo "REBOOT" >/tmp/printer ;;
+esac

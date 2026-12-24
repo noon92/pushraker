@@ -741,6 +741,48 @@ def ensure_idle(m, a):
                    f"--no-restart and restart Moonraker later).")
 
 
+def restart_idle(m):
+    """Moonraker restarted, unless a print started since ensure_idle asked
+    (a download and an unpack take minutes). Whether it was."""
+    try:
+        state = printing_state(m["port"])
+    except Stop:
+        state = ""          # (Moonraker doesn't answer: a restart is due)
+    if state in ("printing", "paused"):
+        warn(f"The printer is {state} now: Moonraker wasn't restarted.")
+        return False
+    restart(m, m["port"])
+    return True
+
+
+def restart_klipper(m):
+    """Klipper reads the macro file only when it starts. Asked again right
+    before: a print started since the first check would end with it. Only
+    when it's known that nothing prints."""
+    state = "not answering"
+    for _ in range(10):
+        try:
+            # (Moonraker just restarted: until it has asked Klipper it
+            # says "startup", whatever Klipper does)
+            info = api(m["port"], "/server/info") or {}
+            if info.get("klippy_state") in ("ready", "error", "shutdown"):
+                state = printing_state(m["port"])
+                break
+        except (OSError, ValueError, Stop):
+            pass
+        time.sleep(1.)
+    if state in ("printing", "paused", "not answering"):
+        say(f"The printer is {state}: Klipper wasn't restarted. It loads "
+            "Pushraker's macros when it next starts.")
+        return
+    try:
+        api(m["port"], "/printer/restart", "POST")
+        say("Klipper restarted to load Pushraker's macros.")
+    except (OSError, ValueError):
+        warn("Restart Klipper (RESTART in the console) to load "
+             "pushraker's macros.")
+
+
 def install(a, m):
     probe = check_floor(m)
     ensure_idle(m, a)
@@ -769,7 +811,10 @@ def install(a, m):
         return 0
     # Klipper down or in error before: not a reason to undo the install
     need_klippy = klippy_connected(m["port"])
-    restart(m, m["port"])
+    if not restart_idle(m):
+        say("Restart Moonraker when the print is over to load Pushraker"
+            + (", then Klipper to load its macros." if a.klipper else "."))
+        return 0
     ok, info = wait_healthy(m["port"], True, need_klippy)
     if not ok:
         warn("Moonraker didn't come back with Pushraker loaded within "
@@ -777,21 +822,16 @@ def install(a, m):
         for line in log_lines(m["log"]):
             say("  " + line)
         run_cli(m, "uninstall", cli_args(m, a))
-        restart(m, m["port"])
+        if not restart_idle(m):
+            raise Stop("Pushraker was removed again. Restart Moonraker "
+                       "when the print is over.")
         back, _ = wait_healthy(m["port"], False, need_klippy)
         raise Stop("Pushraker was removed again; Moonraker is "
                    + ("running." if back else
                       "NOT answering: check it (" + m["log"] + ")."))
     if a.klipper:
-        # Klipper reads the macro file only when it starts: restarted here
-        # (never while printing: checked before installing)
         if klippy_connected(m["port"]):
-            try:
-                api(m["port"], "/printer/restart", "POST")
-                say("Klipper restarted to load Pushraker's macros.")
-            except (OSError, ValueError):
-                warn("Restart Klipper (RESTART in the console) to load "
-                     "pushraker's macros.")
+            restart_klipper(m)
         else:
             say("Klipper isn't connected: it loads Pushraker's macros when "
                 "it next starts.")
@@ -852,7 +892,12 @@ def uninstall(a, m):
     need_klippy = klippy_connected(m["port"])
     take_out(a, m)
     if not a.no_restart:
-        restart(m, m["port"])
+        if not restart_idle(m):
+            # (its code stays until Moonraker no longer runs it)
+            say("Pushraker is taken out of Moonraker's settings. When the "
+                "print is over, restart Moonraker and run this again to "
+                "remove Pushraker's files.")
+            return 0
         ok, _ = wait_healthy(m["port"], False, need_klippy)
         if not ok:
             raise Stop("Moonraker didn't come back healthy without "

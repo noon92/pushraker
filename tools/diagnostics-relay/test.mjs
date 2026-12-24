@@ -60,7 +60,7 @@ r = await call("POST", `/upload?code=K7M2QX&part=1&parts=1&name=${NAME}`, { body
 check("one part: stored under the file's own identifier and name",
   r.status === 200 && r.data.code === "K7M2QX" && String(r.data.have) === "1"
   && env.BUCKET.objects.has(`packages/K7M2QX/${NAME}`), JSON.stringify(r));
-check("...the file's token kept only as a hash", text("tokens/K7M2QX") !== T1 && text("tokens/K7M2QX").length === 64);
+check("...the file's token kept only as a hash", !text("tokens/K7M2QX").includes(T1) && JSON.parse(text("tokens/K7M2QX")).token.length === 64);
 r = await call("POST", "/upload?code=K7M2QX&parts=1&check=1");
 check("the same file asked about again (Pushraker restarted, or Send pressed twice): found whole", r.status === 200 && String(r.data.have) === "1", JSON.stringify(r));
 r = await call("POST", `/upload?code=K7M2QX&part=1&parts=1&name=${NAME}`, { body: bytes(1000) });
@@ -112,6 +112,27 @@ check("nothing can be read from /upload", r.status === 404);
 r = await call("GET", `/packages/K7M2QX/${NAME}`);
 check("...nor by a package's name", r.status === 404);
 
+// One identifier holds one file
+let stored = env.BUCKET.objects.size;
+for (const q of ["parts=1&name=f1.zip", "parts=1&name=f2.zip", `parts=2&name=${NAME}`, `part=2&parts=8&name=${NAME}`]) {
+  r = await call("POST", `/upload?code=K7M2QX&${q}`, { body: bytes(10) });
+  check(`the same identifier and token with another name or number of parts (${q}): refused, nothing stored`, r.status === 409 && env.BUCKET.objects.size === stored, JSON.stringify(r));
+}
+const old = async (code, keys) => { env.BUCKET.objects.set(`tokens/${code}`, { bytes: env.BUCKET.objects.get("tokens/BBBBBB") && new TextEncoder().encode(JSON.parse(text("tokens/BBBBBB")).token), meta: {}, uploaded: new Date() }); for (const k of keys) await env.BUCKET.put(`packages/${code}/${k}`, "x"); };
+await old("BBBBB2", ["o-BBBBB2.zip.part-1-of-2"]);
+r = await call("POST", "/upload?code=BBBBB2&part=1&parts=1&name=p.zip", { body: bytes(10) });
+check("a package from before that rule: its stored part says its name and parts", r.status === 409, JSON.stringify(r));
+r = await call("POST", "/upload?code=BBBBB2&part=2&parts=2&name=o-BBBBB2.zip", { body: bytes(10) });
+check("...and the rest of it is still taken", r.status === 200 && String(r.data.have) === "1,2", JSON.stringify(r));
+await old("BBBBB3", []);
+await call("POST", "/upload?code=BBBBB3&part=1&parts=1&name=p.zip", { body: bytes(10) });
+r = await call("POST", "/upload?code=BBBBB3&part=1&parts=1&name=q.zip", { body: bytes(10) });
+check("...one with nothing stored: fixed by the first file", r.status === 409, JSON.stringify(r));
+delete env.SALT;
+r = await call("POST", "/upload?code=BBBBB4&part=1&parts=1", { body: bytes(10), ip: "198.51.100.20" });
+check("without SALT: nothing is taken, no address kept", r.status === 503 && !env.BUCKET.objects.has("tokens/BBBBB4"), JSON.stringify(r));
+env.SALT = "s";
+
 const ids = ["DDDDDD", "EEEEEE", "FFFFFF", "GGGGGG", "HHHHHH", "JJJJJJ", "KKKKKK"];
 for (let i = 0; i < 6; i++) await call("POST", `/upload?code=${ids[i]}&part=1&parts=1`, { body: bytes(10), ip: "198.51.100.9" });
 r = await call("POST", `/upload?code=${ids[6]}&part=1&parts=1`, { body: bytes(10), ip: "198.51.100.9" });
@@ -152,6 +173,8 @@ put("packages/XXXXXX/x-XXXXXX.zip.part-1-of-2", 30); put("packages/XXXXXX/x-XXXX
 put("packages/YYYYYY/y-YYYYYY.zip", 40); put("tokens/YYYYYY", 40);
 put("packages/ZZZZZZ/z-ZZZZZZ.zip.part-1-of-3", 20); put("packages/ZZZZZZ/z-ZZZZZZ.zip.part-2-of-3", 1); put("tokens/ZZZZZZ", 20);
 put("tokens/AAAAAA", 13); put("tokens/CCCCCC", 2);
+env.BUCKET.objects.set("limits/2026-01-01/abc/K7M2QX", { bytes: new Uint8Array(0), meta: {}, uploaded: new Date() });
+const todays = [...env.BUCKET.objects.keys()].filter(k => k.startsWith("limits/")).length - 1;
 let waited = null;
 await worker.scheduled({}, env, { waitUntil: p => { waited = p; } });
 const gone = await waited;
@@ -160,6 +183,8 @@ check("a package still missing parts 12 hours after its last one: deleted with i
 check("...one missing parts for less than that, or whose last part is recent: kept", has("packages/WWWWWW/w-WWWWWW.zip.part-1-of-2") && has("tokens/WWWWWW") && has("packages/ZZZZZZ/z-ZZZZZZ.zip.part-1-of-3") && has("tokens/ZZZZZZ"));
 check("...whole packages, however old: kept", has("packages/XXXXXX/x-XXXXXX.zip.part-1-of-2") && has("packages/XXXXXX/x-XXXXXX.zip.part-2-of-2") && has("packages/YYYYYY/y-YYYYYY.zip") && has("tokens/YYYYYY"));
 check("...the token of a send that stored nothing, after 12 hours: deleted; a recent one kept", !has("tokens/AAAAAA") && has("tokens/CCCCCC"));
+
+check("who sent how many on earlier days: deleted; today's kept", !has("limits/2026-01-01/abc/K7M2QX") && todays > 0 && [...env.BUCKET.objects.keys()].filter(k => k.startsWith("limits/")).length === todays);
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -105,7 +105,7 @@ stock notification Print complete, with a title of its own:
 | `resumed` | Print resumed | |
 | `layer_started` | First layer started | |
 | `first_layer` | Layer complete | `layers_complete`: 1, 2 or 3; `first_layer_objects`: `each` (per object when printing by object) or `once` |
-| `progress` | Progress | `progress_marks`: `"25,50,75"` or a part of it |
+| `progress` | Progress | `progress_marks`: which of its three marks are on, `"25,50,75"` or a part of it; `progress_values`: the three marks' percentages, `"25,50,75"` unless changed, each 1 to 99 |
 | `status_report` | Status report | `report_interval`: 5 to 720 minutes of print time |
 | `complete` | Print complete | `complete_objects`: `each` or `once` |
 | `cancelled` | Print cancelled | |

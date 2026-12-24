@@ -62,6 +62,11 @@ POOL = ThreadPoolExecutor(max_workers=WORKERS,
                           initializer=lower_this_thread)
 
 
+# i18n.py puts its own here: the language a request asked for goes along
+# into the thread it waits for
+carry: Callable[[Any], Any] = lambda fn: fn
+
+
 class Loop:
     """Moonraker's event loop, with run_in_thread on pushraker's own
     low-priority threads; everything else as Moonraker's."""
@@ -73,6 +78,7 @@ class Loop:
         return getattr(self._loop, name)
 
     async def run_in_thread(self, fn: Callable[..., Any], *args: Any) -> Any:
+        fn = carry(fn)
         if not USE_POOL:
             return await self._loop.run_in_thread(fn, *args)
         return await asyncio.get_event_loop().run_in_executor(POOL, fn,
@@ -81,4 +87,5 @@ class Loop:
 
 async def run(fn: Callable[..., Any], *args: Any) -> Any:
     """fn(*args) on one of pushraker's low-priority threads."""
-    return await asyncio.get_event_loop().run_in_executor(POOL, fn, *args)
+    return await asyncio.get_event_loop().run_in_executor(POOL, carry(fn),
+                                                          *args)

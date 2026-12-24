@@ -576,6 +576,13 @@ def detect(objects: Sequence[str], on_printer: bool = True,
     return Printer(objects)
 
 
-# Events to listen for before the printer is known, from the harnesses'
-# manifests (a handler for an event that never fires costs nothing)
-EXCEPTION_EVENTS = tuple(extensions.REGISTRY.events())
+def exception_events() -> Tuple[str, ...]:
+    """Events to listen for before the printer is known, from the
+    harnesses' manifests (a handler for an event that never fires costs
+    nothing). Asked when the component registers its handlers: a
+    third-party harness is only known once the registry has its folder."""
+    return tuple(extensions.REGISTRY.events())
+
+
+# (the official ones: what there was before exception_events())
+EXCEPTION_EVENTS = exception_events()

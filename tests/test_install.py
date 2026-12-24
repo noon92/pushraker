@@ -14,6 +14,7 @@ import ast
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -476,18 +477,59 @@ def run_install_tests():
           ok_down and not ok_need)
     check("pushraker among failed components: not fine", not ok_failed)
 
+    # Zmod's scripts ask for a reboot at their end: not while printing
+    for name in ("install", "uninstall"):
+        with open(os.path.join(ROOT, "plugin", "zmod", name + ".sh"),
+                  encoding="utf-8") as f:
+            text = f.read()
+        end = text[text.index("# Not while printing"):]
+        asks = {}
+        for state, answer in (("printing", "echo printing"),
+                              ("paused", "echo paused"),
+                              ("standby", "echo standby"),
+                              ("no answer", "exit 1")):
+            py = os.path.join(work, "py")
+            with open(py, "w") as f:
+                f.write("#!/bin/sh\n" + answer + "\n")
+            os.chmod(py, 0o755)
+            ask = os.path.join(work, "printer")
+            if os.path.exists(ask):
+                os.remove(ask)
+            r = subprocess.run(
+                ["sh", "-eu", "-c", "NAME=pushraker\nPY=" + py + "\n"
+                 + end.replace("/tmp/printer", ask).replace(
+                     "PY=/root/moonraker-env/bin/python3\n", "").replace(
+                     '[ -x "$PY" ] || PY=python3\n', "")],
+                capture_output=True, universal_newlines=True)
+            asks[state] = (r.returncode, os.path.exists(ask))
+        check(f"Zmod, {name}.sh: no reboot asked for while printing",
+              asks == {"printing": (0, False), "paused": (0, False),
+                       "standby": (0, True), "no answer": (0, True)}, asks)
+
     # With the macros (--klipper): Klipper restarted to load them, and the
     # settings page's short address printed when it answers
     calls = []
     saved = {k: getattr(inst, k) for k in (
         "run_cli", "restart", "wait_healthy", "klippy_connected", "api",
-        "page_answers", "check_floor")}
+        "page_answers", "check_floor", "installed_in", "take_out")}
     inst.run_cli = lambda *a_: None
     inst.restart = lambda *a_: None
     inst.wait_healthy = lambda *a_, **k_: (True, {})
     inst.klippy_connected = lambda port: True
-    inst.api = lambda port, path, method="GET", timeout=10.: \
-        calls.append((path, method)) or {}
+    # (what the printer does as it is asked, one after the other)
+    doing = ["standby"]
+
+    def answer(port, path, method="GET", timeout=10.):
+        calls.append((path, method))
+        if path == "/server/info":
+            return {"klippy_state": "ready", "klippy_connected": True}
+        if "print_stats" in path:
+            state = doing.pop(0) if len(doing) > 1 else doing[0]
+            return {"status": {"print_stats": {"state": state}}}
+        return {}
+    inst.api = answer
+    restarts = []
+    inst.restart = lambda *a_: restarts.append(1)
     inst.page_answers = lambda port, path: path == inst.PAGE_SHORT
     inst.check_floor = lambda m_: {"python": [3, 9, 12]}
 
@@ -498,13 +540,43 @@ def run_install_tests():
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = inst.install(A6(), m5)
+        text, first = out.getvalue(), list(calls)
+
+        def again(states, what=inst.install):
+            """what() run while the printer does states: what it said, how
+            often it restarted Moonraker, whether Klipper."""
+            doing[:] = states
+            calls.clear(), restarts.clear()
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(out):
+                code = what(A6(), m5)
+            return (code, out.getvalue(), len(restarts),
+                    ("/printer/restart", "POST") in calls)
+        # Idle when asked first, a print started during the download
+        got = again(["standby", "printing"])
+        check("a print started while it installed: neither Moonraker nor "
+              "Klipper is restarted, and it says so", got[0] == 0
+              and got[2:] == (0, False) and "when the print is over"
+              in got[1], got)
+        # ...and one started while Moonraker restarted
+        got = again(["standby", "standby", "printing"])
+        check("a print started while Moonraker restarted: Klipper is left "
+              "alone", got[0] == 0 and got[2:] == (1, False)
+              and "Klipper wasn't restarted" in got[1], got)
+        # Taking it out: the files stay while the old Moonraker runs them
+        inst.installed_in = lambda m_: True
+        inst.take_out = lambda *a_: None
+        got = again(["standby", "printing"], inst.uninstall)
+        check("uninstall, a print started: Moonraker isn't restarted, its "
+              "code stays for now", got[0] == 0 and got[2] == 0
+              and os.path.isdir(m5["install_dir"]), got)
     finally:
         for k, v in saved.items():
             setattr(inst, k, v)
-    text = out.getvalue()
     check("with the macros: Klipper restarted to load them",
-          rc == 0 and ("/printer/restart", "POST") in calls
-          and "Klipper restarted" in text, (calls, text))
+          rc == 0 and ("/printer/restart", "POST") in first
+          and "Klipper restarted" in text, (first, text))
     check("the settings page's short address printed",
           ":7125/pushraker\n" in text, text)
     return _failures
