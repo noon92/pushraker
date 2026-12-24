@@ -708,6 +708,56 @@ time.sleep(3)
             check(f"aiortc takes an H264 answer {what}",
                   got == ["video/H264"], got)
         check("...which it doesn't as the printer sends it", not common(cut))
+        import asyncio
+        from aiortc import RTCConfiguration, RTCPeerConnection
+        from aiortc import rtcdtlstransport as dt
+        from OpenSSL import SSL
+
+        async def opening(plain):
+            """The first message of the encrypted connection: its bytes."""
+            pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+            done = creality.plain_handshake(pc) if plain else True
+            ctx = pc._RTCPeerConnection__certificates[0]._create_ssl_context(
+                srtp_profiles=dt.SRTP_PROFILES)
+            con = SSL.Connection(ctx)
+            con.set_ciphertext_mtu(1200)
+            con.set_connect_state()
+            data = b""
+            try:
+                con.do_handshake()
+            except SSL.WantReadError:
+                pass
+            try:
+                while True:
+                    data += con.bio_read(1500)
+            except SSL.WantReadError:
+                pass
+            await pc.close()
+            return done, data
+        done, data = asyncio.run(opening(True))
+        check("the live page's encrypted connection opens with DTLS 1.2, in "
+              "one small message", done and 0 < len(data) < 600
+              and b"\x03\x04" not in data[:60], (done, len(data)))
+
+        async def together():
+            """Two ends, one of them ours: they do connect."""
+            one, two = (RTCPeerConnection(RTCConfiguration(iceServers=[]))
+                        for _ in range(2))
+            creality.plain_handshake(one)
+            one.createDataChannel("x")
+            await one.setLocalDescription(await one.createOffer())
+            await two.setRemoteDescription(one.localDescription)
+            await two.setLocalDescription(await two.createAnswer())
+            await one.setRemoteDescription(two.localDescription)
+            for _ in range(100):
+                await asyncio.sleep(0.05)
+                if one.connectionState == "connected":
+                    break
+            state = one.connectionState
+            await one.close()
+            await two.close()
+            return state
+        check("...and connects", asyncio.run(together()) == "connected")
     # An answer aiortc can't use, now and then: asked once more
     class OperationError(Exception):
         pass

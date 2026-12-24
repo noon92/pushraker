@@ -136,7 +136,7 @@ H264_UDS = "/var/run/h264_uds"
 # (harness.json's standalone_requires), never on a printer
 WEBRTC_PORT = 8000
 WEBRTC_PATH = "/call/webrtc_local"
-WEBRTC_LIMIT = 20.
+WEBRTC_LIMIT = 12.
 STREAM_LIMIT = 2.5
 STREAM_MAX = 8 * 1024 * 1024
 
@@ -760,6 +760,27 @@ def answer_words(sdp: str) -> str:
     return ", ".join(said) or "no video"
 
 
+def plain_handshake(pc: Any) -> bool:
+    """The encrypted connection opened with DTLS 1.2, as every browser's
+    WebRTC and the Hi's know it. The newest encryption library (OpenSSL
+    4.1, in cryptography 51) opens with DTLS 1.3 and a key so large that
+    the first message comes in two pieces (1,531 bytes, 173 before): the
+    Hi never answered it, and each picture waited for nothing (24 Dec
+    2026). Whether it could be set; if not, it is tried as it is."""
+    try:
+        for cert in pc._RTCPeerConnection__certificates:
+            def context(*a: Any, _make: Any = cert._create_ssl_context,
+                        **kw: Any) -> Any:
+                ctx = _make(*a, **kw)
+                ctx.set_max_proto_version(0xFEFD)       # DTLS 1.2
+                return ctx
+            cert._create_ssl_context = context
+        return True
+    except Exception as e:
+        log.info("[pushraker] DTLS 1.2 not set for the live page: %s", e)
+        return False
+
+
 async def webrtc_frame(host: str, port: Optional[int] = None,
                        quality: int = 85) -> bytes:
     """One JPEG from Creality's WebRTC live view at host:port: the offer
@@ -773,6 +794,7 @@ async def webrtc_frame(host: str, port: Optional[int] = None,
     from pushraker import discover
 
     pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+    plain_handshake(pc)
     got: "asyncio.Future" = asyncio.get_event_loop().create_future()
 
     @pc.on("track")
@@ -800,8 +822,7 @@ async def webrtc_frame(host: str, port: Optional[int] = None,
             req = urllib.request.Request(
                 url, data=body, method="POST",
                 headers={"Content-Type": "plain/text"})
-            # (a Hi can take 8 seconds to answer)
-            with urllib.request.urlopen(req, timeout=12) as r:
+            with urllib.request.urlopen(req, timeout=5) as r:
                 return r.read()
         loop = asyncio.get_event_loop()
         asked = time.monotonic()
