@@ -34,7 +34,7 @@ import os
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from . import i18n
+from . import i18n, old_defaults
 
 NAME = "pushraker.log"
 STANDARD_BYTES = 5 * 1024 * 1024
@@ -147,7 +147,10 @@ def load(path: str) -> None:
     global debug_mb
     try:
         with open(path + "_mb", encoding="utf-8") as f:
-            debug_mb = min(max(int(f.read().strip()), MB_MIN), MB_MAX)
+            said = f.read()
+        # (without a line's end: from when the default was written too)
+        if said != str(old_defaults.DEBUG_MB):
+            debug_mb = min(max(int(said.strip()), MB_MIN), MB_MAX)
     except (OSError, ValueError):
         pass
     if os.path.isfile(path):
@@ -210,8 +213,13 @@ def set_mb(mb: Any) -> None:
     if state_file:
         try:
             os.makedirs(os.path.dirname(state_file), exist_ok=True)
-            with open(state_file + "_mb", "w", encoding="utf-8") as f:
-                f.write(str(mb))
+            if mb == DEBUG_MB:
+                # (at its default: follows a later version's)
+                if os.path.exists(state_file + "_mb"):
+                    os.remove(state_file + "_mb")
+            else:
+                with open(state_file + "_mb", "w", encoding="utf-8") as f:
+                    f.write(f"{mb}\n")
         except OSError:
             pass
     _apply()

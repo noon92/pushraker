@@ -43,6 +43,8 @@ def check(name, ok, detail=""):
 
 SOURCE = '''msgid ""
 msgstr ""
+"X-Language-Name: English\\n"
+"X-Language-Name-English: English\\n"
 "Language: en\\n"
 
 #. A button.
@@ -78,6 +80,7 @@ msgstr ""
 "Language: pl\\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\\n"
 "X-Language-Name: Polski\\n"
+"X-Language-Name-English: Polish\\n"
 "X-Text-Direction: ltr\\n"
 "X-Plural-Rule: polish\\n"
 
@@ -113,6 +116,7 @@ MIRROR = '''msgid ""
 msgstr ""
 "Language: zxx\\n"
 "X-Language-Name: Mirror\\n"
+"X-Language-Name-English: Mirror\\n"
 "X-Text-Direction: rtl\\n"
 "Plural-Forms: nplurals=1; plural=0;\\n"
 "X-Plural-Rule: other\\n"
@@ -333,7 +337,7 @@ def translator_tests():
                  SOURCE.replace('msgctxt "', 'msgctxt "dry_box.'))):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
-        said = locales.new("qq", "Qish", "polish", True, root)
+        said = locales.new("qq", "Qish", "Quish", "polish", True, root)
         path = os.path.join(main_dir, "qq.po")
         header, entries = locales.read(path)
         check("new: a file for Pushraker and one for each plugin, every "
@@ -346,8 +350,10 @@ def translator_tests():
               and len(entries[-1].text) == 3
               and os.path.isfile(os.path.join(dryer, "locales", "qq.po")),
               said)
-        check("...its header: the name, the direction, how it counts, no "
-              "argument", header["X-Language-Name"] == "Qish"
+        check("...its header: its two names first, the direction, how it counts, no "
+              "argument", list(header.items())[:2] == [
+                  ("X-Language-Name", "Qish"),
+                  ("X-Language-Name-English", "Quish")]
               and header["X-Text-Direction"] == "rtl"
               and header["X-Plural-Rule"] == "polish"
               and header["Plural-Forms"].startswith("nplurals=3; plural=(n==1")
@@ -372,7 +378,7 @@ def translator_tests():
         locales.write(path, header, entries)
         check("new again: what is there is left as it is",
               "already there" in locales.new(
-                  "qq", "Other", "other", False, root)[0]
+                  "qq", "Other", "Other", "other", False, root)[0]
               and locales.read(path)[1][-1].text == by["a.files"].text)
         locales.write(path, dict(header, **{
             "Plural-Forms": "nplurals=2; plural=(n != 1);"}), entries)
@@ -399,7 +405,7 @@ def translator_tests():
         os.makedirs(main_dir)
         for code in ("aa", "bb"):
             locales.write(os.path.join(main_dir, code + ".po"), dict(
-                locales.new_header(code, code, "other", False, "x"),
+                locales.new_header(code, code, code, "other", False, "x"),
                 **{"X-Url-Argument": "same"}), list(by_key.values()))
         check("check: an address argument two languages share",
               wrong() == ["bb.po: its X-Url-Argument, same, is aa.po's"],
@@ -411,9 +417,125 @@ def translator_tests():
               "asked or i18n.language()" in f.read())
 
 
+def by_hand_tests():
+    """docs/translating.md: a file made without tools/locales.py, by
+    copying the English file or in Poedit. In a folder of the test's."""
+    tmp, real_dir = tempfile.mkdtemp(), i18n.LOCALES_DIR
+    i18n.LOCALES_DIR = locales.i18n.LOCALES_DIR = tmp
+    try:
+        with open(os.path.join(tmp, i18n.SOURCE), "w",
+                  encoding="utf-8") as f:
+            f.write(SOURCE)
+        by_key = {e.key: e for e in locales.read(
+            os.path.join(tmp, i18n.SOURCE))[1]}
+
+        def put(name, text):
+            with open(os.path.join(tmp, name), "w", encoding="utf-8") as f:
+                f.write(text)
+            i18n._cache.clear()
+            i18n._heads.clear()
+            i18n._merged.clear()
+
+        def wrong(folder=tmp):
+            return locales._check_languages(folder, by_key, i18n.SOURCE)
+        named = SOURCE.replace("Name: English", "Name: Qish", 1).replace(
+            "Name-English: English", "Name-English: Quish")
+        put("pl.po", SOURCE)
+        check("a copy of the English file, its names not changed: said",
+              len(wrong()) == 2 and all("is still English" in w
+                                        for w in wrong()), wrong())
+        put("pl.po", named)
+        check("...its two names changed: nothing is wrong with it",
+              wrong() == [], wrong())
+        locales.sync(tmp)
+        header, entries = locales.read(os.path.join(tmp, "pl.po"))
+        check("...sync writes the rest: the code, the direction, how it "
+              "counts, a place for each form", header["Language"] == "pl"
+              and header["X-Text-Direction"] == "ltr"
+              and header["X-Plural-Rule"] == "polish"
+              and header["Plural-Forms"] == locales.plural_forms("polish")
+              and tuple(header)[:2] == locales.NAMES
+              and len(entries[-1].text) == 3 and wrong() == [], header)
+        # As Poedit makes it: the names further down, its own Plural-Forms.
+        # For some languages its forms are the other way round
+        # (n==0 || n==1 is 1 for one: the second form)
+        poedit = (
+            'msgid ""\nmsgstr ""\n"Language: fa\\n"\n"Plural-Forms: '
+            'nplurals=2; plural=(n==0 || n==1);\\n"\n"X-Language-Name: Q'
+            '\\n"\n"X-Language-Name-English: Q\\n"\n"X-Generator: Poedit'
+            '\\n"\n' + SOURCE[SOURCE.index("\n#. A button."):]).replace(
+                'msgstr[0] ""\nmsgstr[1] ""',
+                'msgstr[0] "{n} many"\nmsgstr[1] "{n} one"')
+        put("pl.po", named)
+        put("fa.po", poedit)
+
+        def said():
+            return [i18n.t("a.files", "fa", n=n) for n in (0, 1, 2)]
+        right = ["0 one", "1 one", "2 many"]
+        check("a file as Poedit makes it: right before anybody synced it, "
+              "its forms and its direction", said() == right
+              and i18n.load("fa").direction == "rtl" and wrong() == [],
+              (said(), wrong()))
+        locales.sync(tmp)
+        put("x", "")
+        header, _e = locales.read(os.path.join(tmp, "fa.po"))
+        check("...and after", said() == right and wrong() == []
+              and header["X-Plural-Rule"] == "french"
+              and header["X-Text-Direction"] == "rtl", (said(), header))
+        for bad in ("nplurals=2; plural=n/0;", "nplurals=2; plural=(((;",
+                    "nplurals=3; plural=n%3;", "x"):
+            put("fa.po", poedit.replace(
+                "nplurals=2; plural=(n==0 || n==1);", bad))
+            check(f"a Plural-Forms nobody has ({bad}): said, and never an "
+                  "error", len(said()) == 3 and any(
+                      "way of counting" in w for w in wrong()), wrong())
+        os.remove(os.path.join(tmp, "fa.po"))
+        put("pt_BR.po", named)
+        check("pt_BR.po: said", any("named for its language's code" in w
+                                    for w in wrong()), wrong())
+        locales.sync(tmp)
+        check("...and sync names it pt-BR.po", wrong() == []
+              and os.path.isfile(os.path.join(tmp, "pt-BR.po")), wrong())
+        put("it.po", "nonsense\n")
+        locales.sync(tmp)
+        check("sync passes over a file that can't be read; check says it",
+              wrong() == ["it.po: line 1: not understood"], wrong())
+        os.remove(os.path.join(tmp, "it.po"))
+        small = os.path.join(tmp, "small")
+        os.makedirs(small)
+        shutil.copy(os.path.join(tmp, i18n.SOURCE), small)
+        shutil.copy(os.path.join(tmp, i18n.SOURCE),
+                    os.path.join(small, "pl.po"))
+        check("a harness's file takes its names from Pushraker's own",
+              wrong(small) == [], wrong(small))
+        put("zxx.po", poedit)
+        shutil.copy(os.path.join(tmp, i18n.SOURCE),
+                    os.path.join(small, "zxx.po"))
+        check("...and how a language this tool doesn't know counts",
+              wrong(small) == [], wrong(small))
+        os.remove(os.path.join(tmp, "zxx.po"))
+        locales.sync(small)
+        header, _e = locales.read(os.path.join(small, "pl.po"))
+        check("...and sync writes them", list(header.values())[:2]
+              == ["Qish", "Quish"], header)
+        put("pl.po", named.replace('"X-Language-Name-English: Quish\\n"\n',
+                                   ""))
+        check("a file without its name in English: loads, and check says so",
+              i18n.load("pl").english_name == "Qish" and wrong() == [
+                  "pl.po: its header has no X-Language-Name-English"],
+              wrong())
+    finally:
+        i18n.LOCALES_DIR = locales.i18n.LOCALES_DIR = real_dir
+        i18n._cache.clear()
+        i18n._heads.clear()
+        i18n._merged.clear()
+        shutil.rmtree(tmp)
+
+
 def main():
     asked_tests()
     translator_tests()
+    by_hand_tests()
     real_dir = i18n.LOCALES_DIR
     tmp = tempfile.mkdtemp()
     try:
@@ -431,7 +553,8 @@ def main():
         langs = i18n.languages()
         check("the language list that ships: English first, and Klingon "
               "isn't in it", langs[0] == {
-                  "code": "en", "name": "English", "dir": "ltr"}
+                  "code": "en", "name": "English", "english": "English",
+                  "dir": "ltr"}
               and "tlh" not in [x["code"] for x in langs], langs)
         check("Klingon is only for a page opened with ?klingon, and can't "
               "be made Pushraker's language",
@@ -441,6 +564,17 @@ def main():
               and i18n.by_argument(None) == ""
               and i18n.set_language("tlh") == "en")
         _h, tlh = locales.read(os.path.join(real_dir, "tlh.po"))
+        klingon = i18n.load("tlh")
+        check("a language's names: in itself and in English, first in the "
+              "file, the English source's and the harnesses' too",
+              (klingon.name, klingon.english_name) == ("tlhIngan Hol",
+                                                       "Klingon")
+              and i18n.load("en").english_name == "English" and all(
+                  tuple(locales.read(os.path.join(d, n))[0])[:2]
+                  == locales.NAMES for d in [real_dir] + [
+                      os.path.join(f, "locales")
+                      for _i, f in locales.extension_folders()]
+                  for n in os.listdir(d) if n == "tlh.po" or n.endswith(".pot")))
         check("every Klingon translation is a machine's and says so "
               "(fuzzy, and the comment)", tlh and all(
                   e.fuzzy and locales.MACHINE in e.comment
@@ -518,7 +652,8 @@ def main():
               '<html lang="zxx" dir="rtl">' in out and "<p>evaS</p>" in out
               and "Hello {name}" in out, out[:120])
         check("...and is listed with its direction", {
-            "code": "zxx", "name": "Mirror", "dir": "rtl"}
+            "code": "zxx", "name": "Mirror", "english": "Mirror",
+            "dir": "rtl"}
             in i18n.languages())
         i18n.set_language("en")
 

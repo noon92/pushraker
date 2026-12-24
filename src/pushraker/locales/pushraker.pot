@@ -1,5 +1,7 @@
 msgid ""
 msgstr ""
+"X-Language-Name: English\n"
+"X-Language-Name-English: English\n"
 "Project-Id-Version: pushraker\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"

@@ -1422,6 +1422,9 @@ class Registry:
             opts = dict(st.get("options") or {})
             mine = dict(opts.get(ext_id) or {})
             mine[key] = value
+            if value == decl[key].get("default"):
+                # (at its default: follows a later version's)
+                del mine[key]
             opts[ext_id] = mine
             st["options"] = opts
             self._save_state(st)

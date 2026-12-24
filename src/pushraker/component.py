@@ -2417,6 +2417,8 @@ class PushNotifications:
                           bridge_url=self._bridge_url(),
                           mmu_ui=self._mmu_ui(),
                           printer_host=self._probe_host() or "",
+                          ui_path=str(getattr(self.printer, "web_page", "")
+                                      or "").partition("{host}")[2],
                           rows_missing=self.printer.missing_rows()
                           | self._missing_services(),
                           ntfy_token=ntfy is None or ntfy.apprise_has_token(),

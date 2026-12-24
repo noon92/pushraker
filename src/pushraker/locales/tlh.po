@@ -1,11 +1,12 @@
 msgid ""
 msgstr ""
+"X-Language-Name: tlhIngan Hol\n"
+"X-Language-Name-English: Klingon\n"
 "Project-Id-Version: pushraker\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Language: tlh\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Language-Name: tlhIngan Hol\n"
 "X-Text-Direction: ltr\n"
 "X-Plural-Rule: other\n"
 "X-Url-Argument: klingon\n"
@@ -1636,13 +1637,6 @@ msgctxt "save.js2.live.name"
 msgid "Up to 32 letters, digits, spaces and . ( ) - _"
 msgstr "'aqroS 32: ngutlhmey, mI'mey, loghmey, . ( ) - _ je"
 
-#. In red after the box for the times of day that software updates are looked for: what it must look like (24-hour times).
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.live.times"
-msgid "Must look like 09:00, 21:00"
-msgstr "09:00, 21:00 rurnIS"
-
 #. In red under the box for the printer's remote access address.
 # Machine translated.
 #, fuzzy
@@ -1712,13 +1706,6 @@ msgstr "http://192.168.1.20:7912/ rurnIS"
 msgctxt "save.js2.switch.loading"
 msgid "Loading…"
 msgstr "lI'lI'…"
-
-#. Several printers on one page: another printer was chosen in the menu, but a box on this printer's page holds something that can't be saved; the box is outlined in red and comes into view.
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.switch.outlined"
-msgid "Fix the setting outlined in red first."
-msgstr "wa'DIch HeH Doq ghajbogh SeHlaw yIlughmoH."
 
 #. An error: another printer's settings couldn't be read. {printer} is its name, {error} why.
 # Machine translated.
@@ -2195,6 +2182,20 @@ msgstr "choHmey tIwoD"
 msgctxt "save.js2.discarded"
 msgid "Changes discarded"
 msgstr "choHmey luwoDlu'ta'"
+
+#. Several printers on one page: another printer was chosen in the menu, but a box on this printer's page holds something that can't be saved; the box is outlined in red and comes into view.
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.switch.outlined"
+msgid "Fix the setting outlined in red first."
+msgstr "wa'DIch HeH Doq ghajbogh SeHlaw yIlughmoH."
+
+#. In red after the box for the times of day that software updates are looked for: what it must look like (24-hour times).
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.live.times"
+msgid "Must look like 09:00, 21:00"
+msgstr "09:00, 21:00 rurnIS"
 
 #. Beside an incoming webhook (an address other programs send messages to) that will be deleted when the user presses Save & Apply.
 # Machine translated.
@@ -2827,13 +2828,6 @@ msgstr "pollu'ta' (chImchugh, pollu'taH)"
 msgctxt "dest.js2.heading"
 msgid "Destinations"
 msgstr "ghochmey"
-
-#. The name a new destination has until its type is chosen.
-# Machine translated.
-#, fuzzy
-msgctxt "dest.js2.name.new"
-msgid "New destination"
-msgstr "ghoch chu'"
 
 #. In the list of tabs, a button: adds a destination.
 # Machine translated.
@@ -3555,6 +3549,13 @@ msgstr "waHmeH ghuH ngeHlu'ta'"
 msgctxt "dest.js2.test.run.sent"
 msgid "Test sent"
 msgstr "waHmeH ghuH ngeHlu'ta'"
+
+#. The name a new destination has until its type is chosen.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.js2.name.new"
+msgid "New destination"
+msgstr "ghoch chu'"
 
 #. Custom notifications: a line under a custom notification that is looked at every few seconds. {condition}: the condition the user wrote, as code.
 # Machine translated.
@@ -10096,13 +10097,6 @@ msgctxt "home.general.port.box"
 msgid "Port"
 msgstr "lojmIt"
 
-#. Standalone, Pushraker › General tab: in red under Port, and after “Not saved:”, when the port typed can't be used.
-# Machine translated.
-#, fuzzy
-msgctxt "home.general.port.bad"
-msgid "Port: 1024 to 65535"
-msgstr "lojmIt: rav 1024, 'aqroS 65535"
-
 #. Standalone, Pushraker › General tab: heading over the password that opens Pushraker's pages.
 # Machine translated.
 #, fuzzy
@@ -13083,6 +13077,13 @@ msgstr "pagh pollu'"
 msgctxt "home.ready.not"
 msgid "⚠️ Not saved: {error}"
 msgstr "⚠️ pollu'be': {error}"
+
+#. Standalone, Pushraker › General tab: in red under Port, and after “Not saved:”, when the port typed can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "home.general.port.bad"
+msgid "Port: 1024 to 65535"
+msgstr "lojmIt: rav 1024, 'aqroS 65535"
 
 #. Default text of the notification "Bed cooled": its title. {name} is the printer's name, {limit} a temperature.
 # Machine translated.
@@ -16630,139 +16631,6 @@ msgstr "ghuHmoHwI' le' \"{name}\": 'aqroS 32: ngutlhmey, mI'mey, _ je; wa'DIch n
 msgctxt "srv.set.file.true_false"
 msgid "{notification}: enabled and email are true or false"
 msgstr "{notification}: true false ghap 'oHnIS enabled'e' email'e' je"
-
-#. A file with one notification, in the window Import: {notification} is the notification's name; camera is a word in the file, keep it.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.set.file.camera"
-msgid "{notification}: camera is a camera's name"
-msgstr "{notification}: mIllogh qonwI' pong 'oH camera'e'"
-
-#. The camera's page: under the live picture; {why} is what went wrong ("the camera didn't answer…").
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.live.why"
-msgid "No picture from the camera: {why}"
-msgstr "mIllogh qonwI' mIllogh tu'lu'be': {why}"
-
-#. An error on the settings pages: Pushraker's own update, when a print started while it was installed. Moonraker is the printer's software.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.upd.waits"
-msgid "Installed. Moonraker restarts when the print is over."
-msgstr "jomlu'ta'. rInDI' chenmoHghach, taghqa' Moonraker."
-
-#. An error on the settings pages: adding Pushraker to HelixScreen (a program for a printer's screen), or removing it.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.helix.printing"
-msgid "Not while printing"
-msgstr "chenmoHtaHvIS chaw'lu'be'"
-
-#. An error on the settings pages: the name typed for a new incoming webhook.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.hooks.name"
-msgid "A name of letters, digits, spaces, . _ or -, up to 40 characters"
-msgstr "pong: ngutlhmey, mI'mey, loghmey, . _ - je; 'aqroS 40"
-
-#. An error on the settings pages: the name typed for a new incoming webhook.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.hooks.taken"
-msgid "There is already one named {name}"
-msgstr "{name} pong ghajbogh vay' tu'lu'"
-
-#. An error on the settings pages, about incoming webhooks. A user rarely sees it.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.hooks.nothing"
-msgid "Nothing to do"
-msgstr "pagh ta'nISlu'"
-
-#. An error on the settings pages, about incoming webhooks.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.hooks.unsaved"
-msgid "Could not save: {why}"
-msgstr "pollaHbe': {why}"
-
-#. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cam.address"
-msgid "the camera's address isn't valid"
-msgstr "lughbe' mIllogh qonwI' Daq"
-
-#. Inside "the camera didn't answer ({why})", when the camera's address looks wrong.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cam.look"
-msgid "check its address"
-msgstr "Daqvam yI'ol"
-
-#. Taking a printer off standalone Pushraker: what couldn't be done. Mainsail is a web page for printers; the link is in its sidebar.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.sidebar.failed"
-msgid "Mainsail sidebar link not changed: {why}"
-msgstr "choHbe' Mainsail HIDjolev rar: {why}"
-
-#. In a notification about spools ("From {…}."), in place of a lane's name when it isn't known: a lane is one spool's place in a multi-spool unit.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.afc.lane"
-msgid "a lane"
-msgstr "He"
-
-#. In the picture of the spools a notification has (short: there's little room): over the arrow from a spool to the one the printer goes on with.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.pic.refill"
-msgid "refill"
-msgstr "tebqa'"
-
-#. In the picture of the spools a notification has (one line across the picture).
-# Machine translated.
-#, fuzzy
-msgctxt "srv.pic.order"
-msgid "Backup spool order may differ from what's shown"
-msgstr "latlh rurlaH qa'meH gho mIr"
-
-#. In the picture of the spools a notification has (short: there's little room): under a spool that is nearly empty.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.pic.low"
-msgid "Running low."
-msgstr "tugh chIm."
-
-#. In the picture of the spools a notification has (short: there's little room): under a spool without enough filament for the print.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.pic.short"
-msgid "Not enough."
-msgstr "yapbe'."
-
-#. In the picture of the spools a notification has (short: there's little room): under a spool with only just enough filament for the print.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.pic.close"
-msgid "May be insufficient."
-msgstr "chaq yapbe'."
-
-#. In the picture of the spools a notification has (short: there's little room): under a spool whose weight isn't known.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.pic.amount"
-msgid "Amount unknown."
-msgstr "Sovbe'lu'."
-
-#. The page shown while Pushraker is paused: over a box to type in, when the button was refused. Moonraker is the printer's software; the API key is its password for programs.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.paused.key"
-msgid "Moonraker needs an API key"
-msgstr "API ngaQHa'moHwI' poQ Moonraker"
 
 #. A file with one notification, in the window Import: {notification} is the notification's name.
 # Machine translated.
@@ -20483,13 +20351,6 @@ msgctxt "srv.hist.keep"
 msgid "Notifications kept: 0 (off) or more"
 msgstr "ghuHmoHwI'mey lupollu'bogh: rav 0 (chu'Ha'lu')"
 
-#. An error when saving how much Notification history is kept (Pushraker > General). {why} is the computer's own reason, in English, such as No space left on device.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.hist.keep_unsaved"
-msgid "Not saved: {why}"
-msgstr "pollu'be': {why}"
-
 #. An error when saving how much Notification history is kept (Pushraker > General).
 # Machine translated.
 #, fuzzy
@@ -20678,6 +20539,146 @@ msgstr "HIjmeH turwI' jangmeH QIn yajlaHbe' Pushraker"
 msgctxt "srv.send.failed"
 msgid "Not sent: {why}"
 msgstr "ngeHlu'be': {why}"
+
+#. A file with one notification, in the window Import: {notification} is the notification's name; camera is a word in the file, keep it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.file.camera"
+msgid "{notification}: camera is a camera's name"
+msgstr "{notification}: mIllogh qonwI' pong 'oH camera'e'"
+
+#. The camera's page: under the live picture; {why} is what went wrong ("the camera didn't answer…").
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.live.why"
+msgid "No picture from the camera: {why}"
+msgstr "mIllogh qonwI' mIllogh tu'lu'be': {why}"
+
+#. An error on the settings pages: Pushraker's own update, when a print started while it was installed. Moonraker is the printer's software.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.upd.waits"
+msgid "Installed. Moonraker restarts when the print is over."
+msgstr "jomlu'ta'. rInDI' chenmoHghach, taghqa' Moonraker."
+
+#. An error on the settings pages: adding Pushraker to HelixScreen (a program for a printer's screen), or removing it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.helix.printing"
+msgid "Not while printing"
+msgstr "chenmoHtaHvIS chaw'lu'be'"
+
+#. An error on the settings pages: the name typed for a new incoming webhook.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.hooks.name"
+msgid "A name of letters, digits, spaces, . _ or -, up to 40 characters"
+msgstr "pong: ngutlhmey, mI'mey, loghmey, . _ - je; 'aqroS 40"
+
+#. An error on the settings pages: the name typed for a new incoming webhook.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.hooks.taken"
+msgid "There is already one named {name}"
+msgstr "{name} pong ghajbogh vay' tu'lu'"
+
+#. An error on the settings pages, about incoming webhooks. A user rarely sees it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.hooks.nothing"
+msgid "Nothing to do"
+msgstr "pagh ta'nISlu'"
+
+#. An error on the settings pages, about incoming webhooks.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.hooks.unsaved"
+msgid "Could not save: {why}"
+msgstr "pollaHbe': {why}"
+
+#. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.cam.address"
+msgid "the camera's address isn't valid"
+msgstr "lughbe' mIllogh qonwI' Daq"
+
+#. Inside "the camera didn't answer ({why})", when the camera's address looks wrong.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.cam.look"
+msgid "check its address"
+msgstr "Daqvam yI'ol"
+
+#. Taking a printer off standalone Pushraker: what couldn't be done. Mainsail is a web page for printers; the link is in its sidebar.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.sidebar.failed"
+msgid "Mainsail sidebar link not changed: {why}"
+msgstr "choHbe' Mainsail HIDjolev rar: {why}"
+
+#. In a notification about spools ("From {…}."), in place of a lane's name when it isn't known: a lane is one spool's place in a multi-spool unit.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.afc.lane"
+msgid "a lane"
+msgstr "He"
+
+#. In the picture of the spools a notification has (short: there's little room): over the arrow from a spool to the one the printer goes on with.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.refill"
+msgid "refill"
+msgstr "tebqa'"
+
+#. In the picture of the spools a notification has (one line across the picture).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.order"
+msgid "Backup spool order may differ from what's shown"
+msgstr "latlh rurlaH qa'meH gho mIr"
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool that is nearly empty.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.low"
+msgid "Running low."
+msgstr "tugh chIm."
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool without enough filament for the print.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.short"
+msgid "Not enough."
+msgstr "yapbe'."
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool with only just enough filament for the print.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.close"
+msgid "May be insufficient."
+msgstr "chaq yapbe'."
+
+#. In the picture of the spools a notification has (short: there's little room): under a spool whose weight isn't known.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.pic.amount"
+msgid "Amount unknown."
+msgstr "Sovbe'lu'."
+
+#. The page shown while Pushraker is paused: over a box to type in, when the button was refused. Moonraker is the printer's software; the API key is its password for programs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.paused.key"
+msgid "Moonraker needs an API key"
+msgstr "API ngaQHa'moHwI' poQ Moonraker"
+
+#. An error when saving how much Notification history is kept (Pushraker > General). {why} is the computer's own reason, in English, such as No space left on device.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.hist.keep_unsaved"
+msgid "Not saved: {why}"
+msgstr "pollu'be': {why}"
 
 #. The page that shows a printer's camera, live: in place of the picture, when the reason isn't known.
 # Machine translated.

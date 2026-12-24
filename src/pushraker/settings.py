@@ -27,7 +27,7 @@ from typing import (Any, Callable, Dict, List, Optional, Sequence, Set,
                     Tuple)
 from urllib.parse import quote, urlparse
 
-from . import i18n
+from . import i18n, old_defaults
 from . import updates as updmod
 
 PROVIDERS = ["ntfy", "gotify", "pushover", "telegram", "discord",
@@ -693,6 +693,11 @@ HOOKS_KEY = "incoming_webhooks"
 # In the settings for one save: a reset of the destinations, so also of the
 # ones in the file that couldn't be loaded
 FORGET = "_forget_kept"
+# In settings just read: from a file that had the defaults written out
+# (follow_ui, once the printer is known)
+OLD_FILE = "_old"
+# In a backup's settings: its Web UI link is the default's
+UI_DEFAULT = "_ui_default"
 RX_HOOK_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}")
 # event.source for anything sent with G-code
 GCODE_SOURCE = "gcode"
@@ -707,10 +712,21 @@ EMAIL_PRESETS = {
 # place; Moonraker's webcams are named by the user. Only its settings are
 # converted: in pushraker's own a webcam may well be called "internal"
 LEGACY_CAMERAS = {"internal": "case", "usb": "usb"}
-# How pushraker.conf is written. 2 (0.5): each destination a section, the
-# buttons' addresses apart from the buttons: a release from before reads it
-# without them, and its next save deletes them (Store.save keeps a copy)
-SETTINGS_FORMAT = 2
+# How pushraker.conf is written. 3: only what was chosen; a setting that is
+# at its default is a comment, and follows a later version's default. 2 (the
+# builds after 0.5.0b2): each destination a section, the buttons' addresses
+# apart from the buttons: a release from before reads it without them, and
+# its next save deletes them (Store.save keeps a copy). Before 3 every
+# setting was written, its default too: old_defaults.py
+SETTINGS_FORMAT = 3
+# What isn't a setting with a default, but a fact of this install (and
+# whether its notifications are on at all): always written. Every other
+# setting follows its default until it is changed; a new one too, with
+# nothing to do for it (tests/test_defaults_follow.py)
+FACTS = ("enabled", "name", "timezone", "browser_timezone", "printer_url",
+         "live_camera", "remote_host")
+# A destination's settings that have a default (the rest are its own facts)
+DEST_FOLLOW = ("auth", "email_port", "email_security")
 
 
 class SecretsNotRestored(OSError):
@@ -769,11 +785,14 @@ class Env:
                  app_urls: Optional[List[Dict[str, str]]] = None,
                  bridge_url: str = "",
                  mmu_ui: Optional[List[Dict[str, Any]]] = None,
-                 printer_host: str = "") -> None:
+                 printer_host: str = "", ui_path: str = "") -> None:
         self.cameras = cameras or {}
         # The printer's own network address (where Pushraker reaches it):
         # an MMU panel's link when General has no address
         self.printer_host = printer_host
+        # Its own web page's port and path (its harness's web_page), the
+        # Web UI button's default; "" when that isn't known
+        self.ui_path = ui_path
         # This printer's MMUs' web panels (their plugins' MMU_UI): [{"name",
         # "port", "path"}]
         self.mmu_ui = list(mmu_ui or [])
@@ -987,6 +1006,87 @@ CUSTOM_DEFAULT = {
     "buttons": NOTE_BUTTONS_DEFAULT,
     "repeat": "change", "repeat_minutes": 10, "evaluate": "poll",
 }
+# Those of them that follow their default until they are changed, besides
+# what its line says (on, its priority)
+CUSTOM_FOLLOW = ("evaluate", "title", "contents", "image", "camera", "topic",
+                 "card", "limit", "buttons", "repeat")
+
+
+# ---- what was never changed follows the default (docs/design.md) ----------
+
+def _row_words(r: Dict[str, Any]) -> List[str]:
+    """A notification's line, as its words: on or off, its priority, and
+    (while it goes by push and email being on) email or not."""
+    return ["on" if r.get("enabled") else "off", str(r.get("priority"))] + (
+        ["email" if r.get("email") else "no_email"]
+        if r.get("to") is None else [])
+
+
+def unchanged(r: Dict[str, Any], base: Dict[str, Any]) -> List[str]:
+    """The words of a notification that are its default's: written with it
+    (unchanged=on+default), so that a version with another default knows
+    that nobody chose them."""
+    theirs = _row_words(dict(base, to=None))
+    return [w for w in _row_words(r) if w in theirs]
+
+
+def follow_row(r: Dict[str, Any], words: Sequence[str],
+               base: Dict[str, Any], may_start: bool = True) -> None:
+    """A notification as stored, its words that were the default's (words)
+    as today's default. One changed by hand since isn't what `words` says,
+    and stays. may_start False: never turned on by it (hardware the
+    printer doesn't have)."""
+    mine = _row_words(r)
+    if mine[0] in words and bool(base["enabled"]) != bool(r.get("enabled")) \
+            and (may_start or not base["enabled"]):
+        r["enabled"] = bool(base["enabled"])
+        if base["enabled"]:
+            r["to"], r["email"] = None, bool(base["email"])
+        elif r.get("to") is not None:
+            r["to"], r["email"] = [], False
+    if mine[1] in words:
+        r["priority"] = base["priority"]
+    if len(mine) > 2 and mine[2] in words:
+        r["email"] = bool(base["email"])
+
+
+def _old_words(r: Dict[str, Any], old: Any) -> List[str]:
+    """The same for a notification stored by a version that didn't say:
+    what was its default then."""
+    if not old:
+        return []
+    return unchanged(r, dict(zip(("enabled", "priority", "email"), old)))
+
+
+def row_default(rid: str) -> Dict[str, Any]:
+    return {"enabled": ROW[rid][3], "priority": ROW[rid][4],
+            "email": ROW[rid][7]}
+
+
+def mark_rows(rows: Any) -> Any:
+    """Notifications to keep as JSON (a backup, standalone's own), each
+    saying what is its default's."""
+    return {rid: dict(r, unchanged=unchanged(r, row_default(rid)))
+            if rid in ROW and isinstance(r, dict) else r
+            for rid, r in (rows or {}).items()}
+
+
+def follow_rows(rows: Any) -> Any:
+    """mark_rows read back, or from a version that didn't say."""
+    out = {}
+    for rid, r in (rows or {}).items():
+        if rid in ROW and isinstance(r, dict):
+            r = dict(r)
+            words = r.pop("unchanged", None)
+            follow_row(r, words if isinstance(words, list) else _old_words(
+                r, old_defaults.ROWS.get(rid)), row_default(rid))
+        out[rid] = r
+    return out
+
+
+def _same(key: str, value: Any, old: Dict[str, Any]) -> bool:
+    return key in old and value == old[key] and \
+        isinstance(value, bool) == isinstance(old[key], bool)
 
 
 def custom_rid(name: str) -> str:
@@ -1063,7 +1163,7 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
             c["name"] = name
             c["enabled"] = bool(raw.get("enabled", c["enabled"]))
             c["email"] = bool(raw.get("email", c["email"]))
-            c["to"] = clean_to(raw.get("to"))
+            c["to"] = clean_to(raw.get("to", c["to"]))
             if c["to"] is not None:
                 c["enabled"] = bool(c["to"])
             if raw.get("priority") in PRIORITIES:
@@ -1076,36 +1176,36 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
             if image not in CUSTOM_IMAGES:
                 raise ConfigError(i18n.t("srv.set.custom.no_image", name=name))
             c["image"] = image
-            cam = str(raw.get("camera") or "")
+            cam = str(raw.get("camera", c["camera"]) or "")
             if not RX_CAMERA.fullmatch(cam):
                 raise ConfigError(i18n.t("srv.set.custom.camera_bad"))
             c["camera"] = cam
-            topic = str(raw.get("topic") or "").strip()
+            topic = str(raw.get("topic", c["topic"]) or "").strip()
             if topic and not RX_TOPIC.fullmatch(topic):
                 raise ConfigError(i18n.t("srv.set.custom.topic_bad", name=name))
             c["topic"] = topic
             c["card"] = bool(raw.get("card", c["card"]))
-            limit = clean_limit(raw.get("limit", 0))
+            limit = clean_limit(raw.get("limit", c["limit"]))
             if limit is None:
                 raise ConfigError(i18n.t("srv.set.custom.no_limit", name=name))
             c["limit"] = limit
-            own = clean_note_buttons(raw.get("buttons"))
+            own = clean_note_buttons(raw.get("buttons", c["buttons"]))
             if own is None:
                 raise ConfigError(i18n.t("srv.set.custom.no_button", name=name))
             c["buttons"] = own
-            repeat = str(raw.get("repeat") or "change")
+            repeat = str(raw.get("repeat") or c["repeat"])
             if repeat not in CUSTOM_REPEATS:
                 raise ConfigError(i18n.t("srv.set.custom.no_repeat", name=name))
             c["repeat"] = repeat
             try:
-                minutes = int(raw.get("repeat_minutes", 10))
+                minutes = int(raw.get("repeat_minutes", c["repeat_minutes"]))
             except (TypeError, ValueError):
                 minutes = 0
             if not 1 <= minutes <= 1440:
                 raise ConfigError(i18n.t("srv.set.custom.repeat_range",
                                          name=name))
             c["repeat_minutes"] = minutes
-            evaluate = str(raw.get("evaluate") or "poll")
+            evaluate = str(raw.get("evaluate") or c["evaluate"])
             if evaluate not in CUSTOM_EVALUATES:
                 raise ConfigError(i18n.t("srv.set.custom.no_evaluate",
                                          name=name))
@@ -1144,27 +1244,40 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
     return out
 
 
+def _setting(key: str, text: Any, default: bool) -> str:
+    """A setting's line; at its default a comment, which follows a later
+    version's."""
+    return f"{'# ' if default else ''}{key}: {text}".rstrip()
+
+
+def _row_line(r: Dict[str, Any], base: Dict[str, Any]) -> str:
+    same = unchanged(r, base)
+    return f"{'on' if r['enabled'] else 'off'}, {r['priority']}, " \
+        f"{'email' if r['email'] else 'no_email'}" + _to_part(r) + (
+            ", unchanged=" + "+".join(same) if same else "")
+
+
 def custom_lines(s: Dict[str, Any]) -> List[str]:
     """The custom notifications as [pushraker custom <name>] sections."""
     lines: List[str] = []
     for c in s.get("custom") or []:
         lines += ["", f"[{CUSTOM_SECTION}{c['name']}]",
-                  f"notification: {'on' if c['enabled'] else 'off'}, "
-                  f"{c['priority']}, {'email' if c['email'] else 'no_email'}"
-                  + _to_part(c),
-                  f"evaluate: {c['evaluate']}",
-                  f"when: {escape_text(c['when'])}",
-                  f"title: {escape_text(c['title'])}",
-                  f"contents: {escape_text(c['contents'])}",
-                  f"image: {c['image']}",
-                  f"camera: {camera_line(c['camera'])}",
-                  f"topic: {c['topic']}",
-                  f"card: {'true' if c['card'] else 'false'}",
-                  f"limit: {c['limit']}",
-                  f"buttons: {c.get('buttons') or NOTE_BUTTONS_DEFAULT}",
-                  "repeat: " + (str(c["repeat_minutes"])
-                                if c["repeat"] == "minutes"
-                                else c["repeat"])]
+                  "notification: " + _row_line(c, CUSTOM_DEFAULT),
+                  f"when: {escape_text(c['when'])}"]
+        for key, text in (
+                ("evaluate", c["evaluate"]), ("title", escape_text(c["title"])),
+                ("contents", escape_text(c["contents"])),
+                ("image", c["image"]), ("camera", camera_line(c["camera"])),
+                ("topic", c["topic"]),
+                ("card", "true" if c["card"] else "false"),
+                ("limit", c["limit"]),
+                ("buttons", c.get("buttons") or NOTE_BUTTONS_DEFAULT),
+                ("repeat", c["repeat_minutes"] if c["repeat"] == "minutes"
+                 else c["repeat"])):
+            lines.append(_setting(key, text, c.get(key) == CUSTOM_DEFAULT[key]
+                                  and c["repeat"] != "minutes"
+                                  if key == "repeat" else
+                                  c.get(key) == CUSTOM_DEFAULT[key]))
     # The ones that couldn't be loaded (custom_kept): written back as
     # they were, never lost to the next save
     names = {str(c["name"]).lower() for c in s.get("custom") or []}
@@ -1206,13 +1319,17 @@ NOT_LOADED = "# Not loaded (a mistake in it or its name, or a newer " \
     "Pushraker's): fix it here or delete it"
 
 
-def _custom_item(sec: Any, name: str) -> Dict[str, Any]:
-    """A [pushraker custom <name>] section, as clean_custom takes one."""
+def _custom_item(sec: Any, name: str, old: bool = False) -> Dict[str, Any]:
+    """A [pushraker custom <name>] section, as clean_custom takes one. old:
+    from a version that wrote the defaults too."""
     c: Dict[str, Any] = {"name": name}
-    row = {"enabled": True, "priority": "default", "email": False,
-           "to": None}
+    row = {k: CUSTOM_DEFAULT[k] for k in ("enabled", "priority", "email",
+                                          "to")}
     if sec.get("notification"):
-        _parse_row(row, sec.get("notification"))
+        words = _parse_row(row, sec.get("notification"))[1]
+        follow_row(row, _old_words(row, [old_defaults.CUSTOM[k] for k in (
+            "enabled", "priority", "email")]) if old else words,
+            CUSTOM_DEFAULT)
     c.update(row)
     for key in ("when", "title", "contents"):
         if key in sec:
@@ -1226,12 +1343,16 @@ def _custom_item(sec: Any, name: str) -> Dict[str, Any]:
         c["card"] = truthy(plain(sec.get("card")))
     if "evaluate" in sec:
         c["evaluate"] = plain(sec.get("evaluate")).lower()
-    repeat = plain(sec.get("repeat") or "").lower() or "change"
+    repeat = plain(sec.get("repeat") or "").lower()
     # (not isdigit: "\u00b2" is a digit to it, and int() refuses it)
     if repeat.isdecimal() and len(repeat) <= 6:
         c["repeat"], c["repeat_minutes"] = "minutes", int(repeat)
-    else:
+    elif repeat:
         c["repeat"] = repeat
+    if old:
+        for key in CUSTOM_FOLLOW:
+            if key in c and str(c[key]) == str(old_defaults.CUSTOM[key]):
+                del c[key]
     return c
 
 
@@ -1243,6 +1364,7 @@ def read_custom(cfg: Any) -> Tuple[List[Dict[str, Any]],
     accepts, a name there twice, more than CUSTOM_MAX): their lines as
     they are, so that a save writes them back. Left out as they used to
     be, the next save of anything else deleted them for good."""
+    old = _format(cfg) < 3
     loaded: List[Dict[str, Any]] = []
     kept: List[Dict[str, Any]] = []
     for sec_name in cfg.sections():
@@ -1253,7 +1375,7 @@ def read_custom(cfg: Any) -> Tuple[List[Dict[str, Any]],
         got: List[Dict[str, Any]] = []
         if len(loaded) < CUSTOM_MAX and not any(
                 c["name"].lower() == name.lower() for c in loaded):
-            got = clean_custom([_custom_item(sec, name)])
+            got = clean_custom([_custom_item(sec, name, old)])
         if got:
             loaded += got
             continue
@@ -1279,29 +1401,37 @@ SECRETS_NAME = "pushraker.secrets"
 def section_lines(s: Dict[str, Any]) -> List[str]:
     """pushraker.conf as written: every setting on its own line, the
     rows as on|off, priority, image|no_image, email|no_email."""
+    base = _defaults("Printer")
     lines = [
         f"[{SECTION}]",
         "# pushraker settings. Edit here or on the notifications page; the",
         "# component re-reads this file when it changes. Tokens and passwords",
         f"# are in {SECRETS_NAME} next to printer_data/config (never here).",
+        "# A setting with a # before it was never changed: it is at its",
+        "# default, also when a later version has another one. To change it,",
+        "# take the # away and write another value.",
         f"format: {SETTINGS_FORMAT}",
     ]
-    for key in BOOL_FIELDS:
-        lines.append(f"{key}: {'true' if s[key] else 'false'}")
-    for key in STRING_FIELDS:
-        none = key == "camera" and s.get("camera_none") and not s[key]
-        value = camera_line(s[key]) if key == "camera" else s[key]
-        lines.append(f"{key}: {'none' if none else value}")
-    for key in INT_FIELDS:
-        lines.append(f"{key}: {s[key]}")
-    lines.append("# <notification>: on|off (push), <priority>, "
-                 "email|no_email, to=<destination ids, joined by +>")
+    for key in BOOL_FIELDS + STRING_FIELDS + INT_FIELDS:
+        v = s[key]
+        same = key not in FACTS and v == base[key]
+        if key in BOOL_FIELDS:
+            v = "true" if v else "false"
+        elif key == "camera":
+            if s.get("camera_none") and not v:
+                v, same = "none", False
+            else:
+                v = camera_line(v)
+        elif key == "printer_url" and not v:
+            # (left empty here it once meant no Web UI button)
+            continue
+        lines.append(_setting(key, v, same))
+    lines += ["# <notification>: on|off (push), <priority>, "
+              "email|no_email, to=<destination ids, joined by +>,",
+              "# unchanged=<what in the line is its default, and follows it>"]
     for rid in ROW_IDS:
-        r = s["rows"][rid]
-        lines.append(f"{rid}: {'on' if r['enabled'] else 'off'}, "
-                     f"{r['priority']}, "
-                     f"{'email' if r['email'] else 'no_email'}"
-                     + _to_part(r))
+        lines.append(f"{rid}: " + _row_line(s["rows"][rid],
+                                            row_default(rid)))
     lines.append("# Each destination's channel for this printer (topic, "
                  "recipients, chat), by id")
     lines.append("dest_channels: " + json.dumps(
@@ -1311,9 +1441,11 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
         lines.append("system_channels: " + json.dumps(
             s.get("system_channels") or {}, ensure_ascii=False))
     lines.append("# Notification buttons/links: three slots and the fault "
-                 "button (kind: none|ui|camera|error|custom)")
-    lines.append("buttons: " + json.dumps(
-        s.get("buttons") or DEFAULT_BUTTONS, ensure_ascii=False))
+                 "button (kind: none|ui|camera|error|custom; auto: its "
+                 "default)")
+    bt = buttons_stored(s.get("buttons") or DEFAULT_BUTTONS)
+    lines.append(_setting("buttons", json.dumps(bt, ensure_ascii=False),
+                          bt == buttons_stored(DEFAULT_BUTTONS)))
     if s.get("plugin_links"):
         lines.append("# A plugin's web page typed in its Settings "
                      "(plugin: address)")
@@ -1351,6 +1483,31 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
     return [ln + "\n" for ln in lines]
 
 
+def buttons_stored(bt: Dict[str, Any]) -> Dict[str, Any]:
+    """The buttons as they are stored: a place that has its default's as
+    "auto", which every version reads as its own default."""
+    auto = {"kind": "auto"}
+    return dict(bt, slots=[dict(auto) if b == d else b for b, d in zip(
+        bt.get("slots") or [], DEFAULT_BUTTONS["slots"])],
+        fault=dict(auto) if bt.get("fault") == DEFAULT_BUTTONS["fault"]
+        else bt.get("fault") or {"kind": "none"})
+
+
+def read_buttons(raw: Any, old: bool = False) -> Dict[str, Any]:
+    """Stored buttons, a place that was at its default as today's. old: by
+    a version that wrote the default's own kind, or a backup."""
+    bt = clean_buttons(raw)
+    for n, b in enumerate(raw["slots"]):
+        if b.get("kind") == "auto" or (
+                old and b.get("kind") in old_defaults.SLOTS[n]):
+            bt["slots"][n] = json.loads(json.dumps(
+                DEFAULT_BUTTONS["slots"][n]))
+    fault = (raw.get("fault") or {}).get("kind")
+    if fault == "auto" or (old and fault in old_defaults.FAULT):
+        bt["fault"] = json.loads(json.dumps(DEFAULT_BUTTONS["fault"]))
+    return bt
+
+
 def destination_lines(dests: List[Dict[str, Any]]) -> List[str]:
     """[pushraker destination <id>] sections: type, name, on|off and its
     kind's settings (its secrets are in pushraker.secrets)."""
@@ -1363,7 +1520,10 @@ def destination_lines(dests: List[Dict[str, Any]]) -> List[str]:
         keys = DEST_PUSH_FIELDS if kind == "push" else \
             DEST_EMAIL_FIELDS + ("email_port",) if kind == "email" else ()
         for key in keys:
-            lines.append(f"{key}: {d[key]}")
+            lines.append(_setting(key, d[key], key in DEST_FOLLOW
+                                  and d[key] == DEST_DEFAULTS[key]))
+        # (its own: standalone's file of them has no [pushraker] section)
+        lines.append(f"format: {SETTINGS_FORMAT}")
     return lines
 
 
@@ -1465,9 +1625,13 @@ def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
             if key in sec:
                 d[key] = _string(sec, key)
         try:
-            d["email_port"] = int(plain(sec.get("email_port", "587")))
+            d["email_port"] = int(plain(sec.get("email_port", d["email_port"])))
         except ValueError:
             pass
+        if _format_of(sec) < 3:
+            for key in DEST_FOLLOW:
+                if d[key] == old_defaults.DESTINATION[key]:
+                    d[key] = DEST_DEFAULTS[key]
         out.append(d)
     return out
 
@@ -1713,11 +1877,16 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
         raise
 
 
-def _format(cfg: Any) -> int:
+def _format_of(sec: Any) -> int:
     try:
-        return int(plain(cfg[SECTION].get("format", "1")))
+        return int(plain(sec.get("format") or "1"))
     except ValueError:
         return 1
+
+
+def _format(cfg: Any) -> int:
+    return _format_of(cfg[SECTION]) if cfg.has_section(SECTION) \
+        else SETTINGS_FORMAT
 
 
 def _secrets_text(secrets: Dict[str, str]) -> str:
@@ -1734,7 +1903,12 @@ def _secrets_text(secrets: Dict[str, str]) -> str:
 
 
 def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
-    """A [pushraker] (or the old [notifications]) INI section over `s`."""
+    """A [pushraker] (or the old [notifications]) INI section over `s`
+    (the defaults). A setting that isn't in it is at its default; from
+    before format 3, when all were written, so is one that has the value
+    its default had then."""
+    old = _format_of(sec) < 3
+    base = {k: s[k] for k in old_defaults.PLAIN if k in s}
     for key in BOOL_FIELDS:
         if key in sec:
             s[key] = truthy(plain(sec.get(key)))
@@ -1748,6 +1922,10 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
             s[key] = int(plain(sec.get(key, str(s[key]))))
         except ValueError:
             pass
+    for key in base if old else ():
+        if key in sec and _same(key, s[key], old_defaults.PLAIN) \
+                and not (key == "camera" and s["camera_none"]):
+            s[key] = base[key]
     s["countdown"] = min(max(s["countdown"], 0), 60)
     if sec.get("dest_channels"):
         try:
@@ -1763,10 +1941,11 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
             pass
     if sec.get("buttons"):
         try:
-            s["buttons"] = clean_buttons(_json(sec.get("buttons")))
-        except (ValueError, ConfigError):
+            s["buttons"] = read_buttons(_json(sec.get("buttons")), old)
+        except (ValueError, ConfigError, TypeError, AttributeError,
+                IndexError):
             pass
-    elif "printer_url" in sec and not s["printer_url"]:
+    elif old and "printer_url" in sec and not s["printer_url"]:
         # From before Buttons/links: an empty UI link gave no Web UI or
         # Live Camera button (the UI link is now filled in by itself)
         s["buttons"] = {"slots": [{"kind": "none"}] * BUTTON_SLOTS,
@@ -1799,7 +1978,12 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
                 s["rows"][rid]["email"] = False
             continue
         if raw:
-            if _parse_row(s["rows"][rid], raw) is False:
+            row = s["rows"][rid]
+            may_start = bool(row["enabled"]) or not ROW[rid][3]
+            image, words = _parse_row(row, raw)
+            follow_row(row, _old_words(row, old_defaults.ROWS.get(rid))
+                       if old else words, row_default(rid), may_start)
+            if image is False:
                 # Before templates: no_image on the row: its notifications
                 # send none
                 for t in TEMPLATES:
@@ -1843,10 +2027,12 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
     s["templates"] = clean_templates(s["templates"])
     # Settings from before the Progress row: 25% / 50% / 75% complete were
     # rows of their own; the first one on gives the row its settings
-    old = [(m, sec.get(PROGRESS_ROWS[m])) for m in PROGRESS_MARKS]
-    if any(raw for _, raw in old) and not sec.get("progress"):
-        rows = {m: _parse_row(dict(s["rows"]["progress"]), raw)
-                for m, raw in old if raw}
+    marks = [(m, sec.get(PROGRESS_ROWS[m])) for m in PROGRESS_MARKS]
+    if any(raw for _, raw in marks) and not sec.get("progress"):
+        rows = {m: dict(s["rows"]["progress"]) for m, raw in marks if raw}
+        for m, raw in marks:
+            if raw:
+                _parse_row(rows[m], raw)
         on = [m for m, r in rows.items() if r["enabled"] or r["email"]]
         s["progress_marks"] = ",".join(str(m) for m in on) \
             if on else s["progress_marks"]
@@ -1857,12 +2043,14 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
     return s
 
 
-def _parse_row(row: Dict[str, Any], raw: str) -> Any:
-    """on|off, priority, email|no_email (before templates also
-    image|no_image: False when it said no_image)."""
+def _parse_row(row: Dict[str, Any], raw: str
+               ) -> Tuple[Optional[bool], List[str]]:
+    """on|off, priority, email|no_email, to=, unchanged= into `row`. Its
+    image|no_image (before templates; None: not said), and the words that
+    were its default (unchanged())."""
     parts = [p.strip().lower() for p in plain(raw).split(",")]
     row["enabled"] = truthy(parts[0])
-    image = None
+    image, words = None, []
     for p in parts[1:]:
         if p in PRIORITIES:
             row["priority"] = p
@@ -1872,10 +2060,12 @@ def _parse_row(row: Dict[str, Any], raw: str) -> Any:
             image = p == "image"
         elif p.startswith("to="):
             row["to"] = [x for x in p[3:].split("+") if RX_DEST_ID.fullmatch(x)]
+        elif p.startswith("unchanged="):
+            words = p[10:].split("+")
     # "off" (typed by hand over "on"): off, whatever its list says
     if not row["enabled"] and row.get("to"):
         row["to"] = []
-    return False if image is False else row
+    return image, words
 
 
 def _read_bytes(path: str) -> bytes:
@@ -2013,6 +2203,8 @@ class Store:
         if cfg.has_section(SECTION):
             parse_section(cfg[SECTION], s)
             legacy = parse_legacy(cfg[SECTION])
+            if _format(cfg) < 3 and s["printer_url"]:
+                s[OLD_FILE] = True
         s["custom"], s["custom_kept"] = read_custom(cfg)
         secrets = _read_ini_or_json_section(self.secrets_path, SECRETS_SECTION)
         if self.shared is not None and not os.path.exists(
@@ -2396,6 +2588,48 @@ def has_app_ui(env: Optional[Env]) -> bool:
                for a in getattr(env, "app_urls", None) or [])
 
 
+def _ui_default(s: Dict[str, Any], env: Optional[Env]) -> str:
+    """The Web UI's default port and path, "" where there is none or it
+    isn't known."""
+    return "" if has_app_ui(env) or is_app_url(s.get("printer_url") or "") \
+        else str(getattr(env, "ui_path", "") or "")
+
+
+def choose_ui(s: Dict[str, Any], env: Optional[Env], path: str = "") -> None:
+    """The Web UI's port and path as an address of the user's (`path`, or
+    the one there), unless it is the default: nobody chose that."""
+    default = _ui_default(s, env)
+    if not default:
+        return
+    bt = s.get("buttons") or {}
+    urls = dict(bt.get("urls") or {})
+    own = urls.get("ui") or path
+    if not own:
+        return
+    urls.pop("ui", None)
+    if own.rstrip("/") != default.rstrip("/"):
+        urls["ui"] = own
+    if urls != (bt.get("urls") or {}):
+        s["buttons"] = dict(bt, urls=urls)
+        if not urls:
+            s["buttons"].pop("urls")
+
+
+def follow_ui(s: Dict[str, Any], env: Optional[Env]) -> None:
+    """The stored settings' Web UI: its default, unless another was chosen.
+    From before format 3 ("_old"), the link itself says which it was."""
+    pu = s.get("printer_url") or ""
+    old = s.pop(OLD_FILE, False)
+    if not pu or not _ui_default(s, env):
+        return
+    choose_ui(s, env, (_after_host(pu) or "/") if old else "")
+    if s.get("remote_host"):
+        s["printer_url"] = ("https://" if pu.startswith("https://")
+                            else "http://") + _host_in_url(
+            s["remote_host"].strip()) + (_slot_path(s, "ui")
+                                         or _ui_default(s, env))
+
+
 def derive_links(s: Dict[str, Any], env: Optional[Env] = None) -> None:
     """printer_url and live_camera from the remote access IP or hostname
     and the Web UI and Live Camera buttons' own port and path (kept as
@@ -2414,6 +2648,7 @@ def derive_links(s: Dict[str, Any], env: Optional[Env] = None) -> None:
             + _host_in_url(host)
     if not has_app_ui(env) and not is_app_url(pu):
         s["printer_url"] = root(pu) + (_slot_path(s, "ui")
+                                       or _ui_default(s, env)
                                        or _after_host(pu) or "/")
     own = button_url(s, "camera")
     if "://" in own:
@@ -2782,6 +3017,12 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     s["remote_host"] = (s.get("remote_host") or "").strip()
     if s["remote_host"] and not remote_host_ok(s["remote_host"]):
         raise ConfigError(i18n.t("srv.set.remote_host"), "remote_host")
+    # A Web UI link sent with a port and path of its own: chosen (not the
+    # default, nor the one there already)
+    path = _after_host(s["printer_url"]) or "/"
+    choose_ui(s, env, path if "printer_url" in data and s["printer_url"]
+              and not data.get(UI_DEFAULT) and path != (_after_host(
+                  current.get("printer_url") or "") or "/") else "")
     derive_links(s, env)
     s["plugin_links"] = clean_plugin_links(s.get("plugin_links") or {})
     if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
@@ -2904,6 +3145,7 @@ def shown(s: Dict[str, Any]) -> Dict[str, Any]:
                                           s.get("destinations"))
     # The incoming webhooks' keys: only through /server/pushraker/hooks
     out.pop("hooks", None)
+    out.pop(OLD_FILE, None)
     return out
 
 
@@ -4139,6 +4381,7 @@ def usable(s: Dict[str, Any], env: Optional[Env] = None
     why}]), and the message of a problem that isn't one setting's (a
     destination's, a notification's): that one is left as it is."""
     out = json.loads(json.dumps(s))
+    follow_ui(out, env)
     fixes: List[Dict[str, Any]] = []
     base = _defaults(str(out.get("name") or "Printer"))
     for _ in range(40):
@@ -5009,12 +5252,16 @@ def backup_printer(s: Dict[str, Any], version: str, model: str,
     if not isinstance(parts, list) or any(x not in BACKUP_PARTS
                                           for x in parts):
         raise ConfigError(i18n.t("srv.set.backup.none"))
-    out = backup(s, version, "", model)["settings"]
+    whole = backup(s, version, "", model)
+    out = whole["settings"]
     keep = {k for x in parts for k in part_keys(out, x)}
     kept = {k: v for k, v in out.items() if k in keep}
     data = {"name": s.get("name") or "Printer", "model": model,
             "parts": [x for x in BACKUP_PARTS if x in parts],
-            "knows": list(BACKUP_KNOWS), "settings": kept}
+            "knows": list(BACKUP_KNOWS),
+            "at_default": {k: v for k, v in whole["at_default"].items()
+                           if k in kept},
+            "settings": kept}
     if "general" in parts and s.get("hooks"):
         # The incoming webhooks by name: never their keys (the secret
         # part of their URLs)
@@ -5121,7 +5368,14 @@ def backup_file(printers: Any, destinations: Any, version: str,
     if isinstance(destinations, list):
         data["destinations"] = destinations
     if isinstance(own, dict) and own:
-        # Pushraker's own settings (the page gathers them): as given
+        # Pushraker's own settings (the page gathers them): as given, and
+        # what of them is at its default
+        own = dict(own, at_default={
+            f"{part}.{k}": v for part, k, v, _ in _own_defaults()
+            if isinstance(own.get(part), dict) and own[part].get(k) == v})
+        sysn = own.get("system")
+        if isinstance(sysn, dict) and isinstance(sysn.get("rows"), dict):
+            own["system"] = dict(sysn, rows=mark_rows(sysn["rows"]))
         data["pushraker"] = own
     return data
 
@@ -5189,7 +5443,7 @@ def _backup_read(data: Any) -> Dict[str, Any]:
             "model": str(p.get("model") or ""),
             "parts": [x for x in BACKUP_PARTS if x in parts],
             "knows": backup_knows(p, out["version"]),
-            "settings": dict(p["settings"]),
+            "settings": follow_backup(p["settings"], p.get("at_default")),
             **({"assignments": False} if p.get("assignments") is False
                else {}),
             **({"hooks": [str(h) for h in p["hooks"] if isinstance(h, str)
@@ -5204,12 +5458,24 @@ def _backup_read(data: Any) -> Dict[str, Any]:
                if isinstance(p.get(k), str) and p[k]}})
     dests = data.get("destinations")
     out["printers"] = printers
-    out["destinations"] = dests if isinstance(dests, list) else None
+    out["destinations"] = follow_items(dests, "destinations") \
+        if isinstance(dests, list) else None
     out["pushraker"] = _backup_own(data.get("pushraker"))
     if not printers and out["destinations"] is None \
             and out["pushraker"] is None:
         raise ConfigError(i18n.t("srv.set.backup.empty"))
     return out
+def _own_defaults() -> List[Tuple[str, str, Any, Tuple[Any, ...]]]:
+    """Pushraker's own settings with a default, in a backup: their part,
+    name, today's default, and those written out by older versions."""
+    from . import debuglog, history
+    return [("history", "keep", history.KEEP_DEFAULT,
+             (history.old_keep(),)),
+            ("history", "mb", history.MB_DEFAULT,
+             (old_defaults.HISTORY_MB,)),
+            ("logging", "mb", debuglog.DEBUG_MB, (old_defaults.DEBUG_MB,))]
+
+
 def _backup_own(own: Any) -> Optional[Dict[str, Any]]:
     """A backup's "pushraker" section (Pushraker's own settings, gathered
     by the page), only in the shapes the page reads: a damaged or made-up
@@ -5225,6 +5491,13 @@ def _backup_own(own: Any) -> Optional[Dict[str, Any]]:
         if isinstance(own.get(key), dict):
             out[key] = {k: v for k, v in own[key].items()
                         if isinstance(v, (bool, int))}
+    said = own.get("at_default")
+    for part, k, v, old in _own_defaults():
+        if k in out.get(part, {}) and (
+                said.get(f"{part}.{k}") == out[part][k]
+                if isinstance(said, dict)
+                else out[part][k] in old):
+            out[part][k] = v
     # Pushraker's language, a code (the page passes over one it lacks)
     if isinstance(own.get("language"), str) and re.fullmatch(
             r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})?", own["language"]):
@@ -5232,8 +5505,9 @@ def _backup_own(own: Any) -> Optional[Dict[str, Any]]:
     sysn = own.get("system")
     if isinstance(sysn, dict):
         out["system"] = {
-            "rows": {k: v for k, v in (sysn.get("rows") or {}).items()
-                     if k in UNIVERSAL_ROWS and isinstance(v, dict)}
+            "rows": follow_rows({
+                k: v for k, v in (sysn.get("rows") or {}).items()
+                if k in UNIVERSAL_ROWS and isinstance(v, dict)})
             if isinstance(sysn.get("rows"), dict) else {},
             "templates": {k: v for k, v in
                           (sysn.get("templates") or {}).items()
@@ -5302,11 +5576,95 @@ def backup(s: Dict[str, Any], version: str, created: str,
             d.pop(key, None)
     if not out.get("camera_none"):
         out.pop("camera_none", None)
+    out.pop(OLD_FILE, None)
+    # What is at its default says so: restored, it follows it (its value
+    # said again: another in the settings was typed into the file since)
+    out["rows"] = mark_rows(out.get("rows"))
+    for c in out.get("custom") or []:
+        c["unchanged"] = unchanged(c, CUSTOM_DEFAULT)
+        c["at_default"] = {k: c[k] for k in CUSTOM_FOLLOW
+                           if c.get(k) == CUSTOM_DEFAULT[k]}
+    for d in out.get("destinations") or []:
+        d["at_default"] = {k: d[k] for k in DEST_FOLLOW
+                           if d.get(k) == DEST_DEFAULTS[k]}
+    base = _defaults("Printer")
+    same = {k: out[k] for k in BOOL_FIELDS + STRING_FIELDS + INT_FIELDS
+            if k not in FACTS and k in out and out[k] == base[k]
+            and not (k == "camera" and out.get("camera_none"))}
+    if isinstance(out.get("buttons"), dict):
+        out["buttons"] = buttons_stored(out["buttons"])
+        if not button_url(out, "ui"):
+            same["printer_url"] = out.get("printer_url")
     data = {"pushraker_backup": 1, "version": version,
             "printer": s.get("name") or "Printer", "created": created,
             "from": {"pushraker": version, "printer": model},
-            "knows": list(BACKUP_KNOWS), "settings": out}
+            "knows": list(BACKUP_KNOWS), "at_default": same,
+            "settings": out}
     return data
+
+
+def follow_items(items: Any, kind: str) -> Any:
+    """A backup's destinations or custom notifications: what was at its
+    default as today's default."""
+    now, old, keys = (DEST_DEFAULTS, old_defaults.DESTINATION, DEST_FOLLOW) \
+        if kind == "destinations" else (CUSTOM_DEFAULT, old_defaults.CUSTOM,
+                                        CUSTOM_FOLLOW)
+    out = []
+    for x in items if isinstance(items, list) else []:
+        if isinstance(x, dict):
+            x = dict(x)
+            said = x.pop("at_default", None)
+            for k in keys:
+                if k in x and _same(k, x[k], said if isinstance(said, dict)
+                                    else old):
+                    x[k] = now[k]
+            words = x.pop("unchanged", None)
+            if kind == "custom" and "priority" in x and "enabled" in x:
+                follow_row(x, words if isinstance(words, list) else
+                           _old_words(x, [old[k] for k in (
+                               "enabled", "priority", "email")]), now)
+        out.append(x)
+    return out if isinstance(items, list) else items
+
+
+def follow_backup(settings: Dict[str, Any], said: Any) -> Dict[str, Any]:
+    """A backup's settings, what was at its default (said: its
+    "at_default"; without one, from before, what had the default's value)
+    as today's default."""
+    out = dict(settings)
+    said = said if isinstance(said, dict) else None
+    base = _defaults("Printer")
+    then = old_defaults.PLAIN if said is None else said
+    for k in then:
+        if k in out and k in base and k not in FACTS and _same(
+                k, out[k], then) and not (
+                k == "camera" and out.get("camera_none")):
+            out[k] = base[k]
+    if said and "printer_url" in said and \
+            said["printer_url"] == out.get("printer_url"):
+        out[UI_DEFAULT] = True
+    if isinstance(out.get("rows"), dict):
+        out["rows"] = follow_rows(out["rows"])
+    for key in ("custom", "destinations"):
+        if key in out:
+            out[key] = follow_items(out[key], key)
+    bt = out.get("buttons")
+    if isinstance(bt, dict) and isinstance(bt.get("slots"), list) and \
+            len(bt["slots"]) == BUTTON_SLOTS and all(
+                isinstance(b, dict) for b in bt["slots"]):
+        # (each place kept as it is but for its kind: an old one has its
+        # button's own port and path in it)
+        for n, b in enumerate(bt["slots"]):
+            if b.get("kind") == "auto" or (
+                    said is None and b.get("kind") in old_defaults.SLOTS[n]):
+                b = dict(b, **DEFAULT_BUTTONS["slots"][n])
+            bt = dict(bt, slots=bt["slots"][:n] + [b] + bt["slots"][n + 1:])
+        fault = bt.get("fault")
+        if isinstance(fault, dict) and (fault.get("kind") == "auto" or (
+                said is None and fault.get("kind") in old_defaults.FAULT)):
+            bt = dict(bt, fault=dict(DEFAULT_BUTTONS["fault"]))
+        out["buttons"] = bt
+    return out
 
 
 # What the Restore dialog says about a backup before it is restored: only
@@ -5672,7 +6030,7 @@ def backup_settings(data: Any) -> Dict[str, Any]:
         raise ConfigError(i18n.t("srv.set.backup.not_one"))
     if fmt > 1:
         raise ConfigError(i18n.t("srv.set.backup.newer"))
-    out = dict(data["settings"])
+    out = follow_backup(data["settings"], data.get("at_default"))
     if "destinations" not in out:
         # From before destinations: its push service, email account and
         # webhook as destinations (their secrets weren't in it)
@@ -6183,11 +6541,12 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "time_methods": env.time_methods,
         "time_default": env.time_default,
         # The language of the default texts below: said again when the
-        # page saves, as it may have changed meanwhile
-        "texts_language": i18n.language(),
+        # page saves, as it may have changed meanwhile (the request's: a
+        # page opened in another language has its texts too)
+        "texts_language": i18n.saying(),
         "templates": [{"key": t[0], "row": t[1], "label": row_label(t[0]),
                        "images": list(t[4]),
-                       "default": template_default(t[0])}
+                       "default": template_default(t[0], i18n.saying())}
                       for t in TEMPLATES],
         "title_max": TITLE_MAX, "contents_max": CONTENTS_MAX,
         "custom_default": CUSTOM_DEFAULT, "custom_max": CUSTOM_MAX,

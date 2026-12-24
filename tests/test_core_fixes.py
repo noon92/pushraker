@@ -988,7 +988,7 @@ def test_history_keep():
         with open(path) as f:
             text = f.read()
         check("a full disk: said, the number and the notifications as "
-              "they were", "No space" in said and text == "120 9\n"
+              "they were", "No space" in said and text == "120 9 0\n"
               and (hm.KEEP, hm.MB) == (120, 9) and len(h._ids()) == 100,
               (said, text, hm.KEEP, len(h._ids())))
         for odd in ("", "\0\0\0", "120 9x"):

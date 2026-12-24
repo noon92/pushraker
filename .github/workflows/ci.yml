@@ -3,6 +3,20 @@ on:
   push:
   pull_request:
 jobs:
+  # The one check a translator reads (docs/translating.md, What is
+  # checked). sync first: what it puts right by itself isn't a mistake
+  languages:
+    name: Language files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      - run: python3 tools/locales.py sync
+      - name: What to correct
+        run: python3 tools/locales.py check
   test:
     runs-on: ubuntu-24.04
     strategy:

@@ -126,14 +126,14 @@ a setting is used, so no restart is needed.
 
 ```ini
 [pushraker]
-countdown: 3          # seconds before a confirmation's red button works (Reset, Remove, Restore); 0: none
+# countdown: 3        # seconds before a confirmation's red button works (Reset, Remove, Restore); 0: none
 allowed_hosts: pushraker.example.com   # names besides the local ones that may open Pushraker (a reverse proxy's), comma-separated
 ```
 
 - `countdown` is the number of seconds you must wait before the red
   button in a confirmation window (Reset, Remove, Restore) can be
-  pressed. It is 3 unless you change it, and can be 0 to 60. With 0
-  there is no wait.
+  pressed. The default is 3. To change it, delete the `#` and the space
+  after it, and write another number (0 to 60). With 0 there is no wait.
 - `allowed_hosts` lists the names, besides local names and addresses,
   under which Pushraker's settings page may be opened. You need it when
   you reach Pushraker through a reverse proxy with a name of its own.

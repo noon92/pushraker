@@ -42,7 +42,8 @@ def check(name, ok, detail=""):
 
 # A made-up language: every text backwards, its {names} kept
 HEADER = ('msgid ""\nmsgstr ""\n"Language: zxx\\n"\n'
-          '"X-Language-Name: Mirror\\n"\n"X-Text-Direction: rtl\\n"\n'
+          '"X-Language-Name: Mirror\\n"\n"X-Language-Name-English: Mirror\\n"\n'
+          '"X-Text-Direction: rtl\\n"\n'
           '"X-Plural-Rule: other\\n"\n"Plural-Forms: nplurals=1; plural=0;\\n"\n')
 
 
@@ -147,7 +148,8 @@ def test_check(tmp):
         e.key, e.source, e.source_plural, e.note = key, one, many, ["A note."]
         entries.append(e)
     pot = os.path.join(folder, "locales", "dry_box.pot")
-    locales.write(pot, {"Language": "en"}, entries, source=True)
+    locales.write(pot, dict.fromkeys(locales.NAMES, "English"), entries,
+                  source=True)
     wrong = locales.check_extension("dry_box", folder)
     check("a language file lacking keys is reported (run sync)",
           len(wrong) == 2 and all("is missing (run sync)" in w
