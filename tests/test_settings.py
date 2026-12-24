@@ -3692,6 +3692,110 @@ def run_many_damaged_files_tests():
               not bad, bad[:5])
 
 
+def run_review_25dec_tests():
+    print("What is typed by hand, and what the settings file can't hold")
+    mail = {"id": "e1", "type": "email", "name": "Mail",
+            "email_host": "smtp.example.com", "email_from": "u@example.com",
+            "email_username": "u@example.com", "email_password": "pw"}
+    push = {"id": "a1", "type": "ntfy", "name": "Phone",
+            "server": "https://ntfy.example.com"}
+    hook = {"id": "w1", "type": "webhook", "name": "Hook",
+            "webhook_url": "https://hook.example.com/x"}
+    base = {"enabled": True, "destinations": [push, mail, hook],
+            "dest_channels": {"a1": "u1", "e1": "a@example.com"},
+            "custom": [{"name": "Hot", "when": "0", "to": []}]}
+    with tempfile.TemporaryDirectory() as d:
+        store = st.Store(d, d, "U1")
+
+        def saved(data):
+            store.save(st.validate(data, store.load(), ENV))
+            return store.load()
+
+        def refused(data):
+            try:
+                st.validate(data, store.load(), ENV)
+                return ()
+            except st.ConfigError as e:
+                return e.dest, e.field
+        s = saved(base)
+        s = saved({"rows": {r: {"to": [] if r == "layer_started" else
+                                st.row_to(s, s["rows"][r], r)}
+                            for r in st.ROW_IDS}})
+        with open(store.settings_path) as f:
+            text = f.read()
+        line = next(x for x in text.splitlines()
+                    if x.startswith("layer_started:"))
+        check("a notification that is off, its list empty",
+              line.startswith("layer_started: off") and "to=," in line, line)
+        text = text.replace("layer_started: off", "layer_started: on") \
+            .replace("notification: off", "notification: on")
+        with open(store.settings_path, "w") as f:
+            f.write(text)
+        s = st.usable(store.load(), ENV)[0]
+        check("...set to on by hand: sent", st.row_to(
+            s, s["rows"]["layer_started"], "layer_started") == ["a1", "w1"]
+            and "layer_started" in st.push_rows(s, ENV),
+            s["rows"]["layer_started"])
+        check("...a custom one too", st.row_to(s, s["custom"][0])
+              == ["a1", "w1"], s["custom"][0])
+        s = saved({})
+        check("...and after the next save", st.row_to(
+            s, s["rows"]["layer_started"], "layer_started") == ["a1", "w1"],
+            s["rows"]["layer_started"])
+        s["rows"]["started"].update(enabled=True, to=[])
+        check("Pushraker itself writes one that goes nowhere as off",
+              any(x.startswith("started: off") for x in st.section_lines(s)))
+
+        bad = []
+        for key in st.DEST_STRING_FIELDS:
+            kind = mail if key.startswith("email_") else push
+            for text in ("a\n[pushraker]\nenabled: false", "a # b"):
+                got = refused({"destinations": [dict(
+                    x, **({key: text} if x is kind else {}))
+                    for x in (push, mail, hook)]})
+                if got != (kind["id"], key):
+                    bad.append((key, text, got))
+        check("a line break, or a # after a space, is refused in every "
+              "field of a destination, naming it", not bad, bad)
+
+        s = saved({"destinations": [dict(push, auth="token",
+                                         secret=" tk_abc "),
+                                    dict(mail, email_password="p w "),
+                                    dict(hook, webhook_url=hook[
+                                        "webhook_url"] + "\n")]})
+        mem = st.validate({"destinations": [
+            dict(push, auth="basic", username="bob", secret="pa ss "),
+            mail, hook]}, s, ENV)
+        store.save(mem)
+        got = store.load()
+        check("a token or password with a space pasted after it: the same "
+              "before and after a restart",
+              s["destinations"][0]["secret"] == "tk_abc"
+              and s["destinations"][1]["email_password"] == "p w"
+              and s["destinations"][2]["webhook_url"] == hook["webhook_url"]
+              and mem["destinations"][0]["secret"] == "pa ss"
+              == got["destinations"][0]["secret"]
+              and not mem["destinations"][0].get("problem"),
+              (s["destinations"], mem["destinations"][0]))
+        s = st.validate({"destinations": [dict(push, secret="  "), mail,
+                                          hook]}, got, ENV)
+        check("...only spaces: the one stored stays",
+              s["destinations"][0]["secret"] == "pa ss",
+              s["destinations"][0])
+
+        check("a new password beside a mail server that can't be kept: "
+              "refused, so neither is lost", refused({"destinations": [
+                  push, dict(mail, email_host="smtp.example.com #b",
+                             email_password="p2"), hook]})
+              == ("e1", "email_host"))
+        s = saved({"destinations": [push, dict(
+            mail, email_host="smtp_x", email_password="p2"), hook]})
+        check("...one only wrong: kept, and its password",
+              s["destinations"][1]["email_host"] == "smtp_x"
+              and s["destinations"][1]["email_password"] == "p2",
+              s["destinations"][1])
+
+
 if __name__ == "__main__":
     run_damaged_secrets_tests()
     run_read_error_tests()
@@ -3737,5 +3841,6 @@ if __name__ == "__main__":
     run_custom_kept_tests()
     run_address_login_tests()
     run_review_23dec_tests()
+    run_review_25dec_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

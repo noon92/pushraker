@@ -11692,6 +11692,11 @@ msgctxt "srv.set.dest.control"
 msgid "{setting}: control characters are not allowed"
 msgstr ""
 
+#. Shown when settings can't be saved (settings pages), under a destination's field (a server's address, a user name...). # is the character.
+msgctxt "srv.set.dest.hash"
+msgid "No # at the start or after a space"
+msgstr ""
+
 #. Shown when settings can't be saved (settings pages): a destination was changed to another service or server.
 msgctxt "srv.set.dest.secret_other"
 msgid "The saved token or password was entered for another service or server. Enter the one for this one."

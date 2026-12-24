@@ -1308,7 +1308,9 @@ def _setting(key: str, text: Any, default: bool) -> str:
 def _row_line(r: Dict[str, Any], base: Dict[str, Any],
               s: Dict[str, Any], rid: str = "") -> str:
     same = unchanged(r, base, s, rid)
-    return f"{'on' if r['enabled'] else 'off'}, {r['priority']}, " \
+    # (with an empty list it is off: "on" with one is typed by hand)
+    on = r["enabled"] and r.get("to") != []
+    return f"{'on' if on else 'off'}, {r['priority']}, " \
         f"{'email' if r['email'] else 'no_email'}" + _to_part(r) + (
             ", unchanged=" + "+".join(same) if same else "")
 
@@ -2138,6 +2140,10 @@ def _parse_row(row: Dict[str, Any], raw: str
             row["to"] = [x for x in p[3:].split("+") if RX_DEST_ID.fullmatch(x)]
         elif p.startswith("unchanged="):
             words = p[10:].split("+")
+    # "on" (typed by hand over "off", whose list is empty): by on and
+    # email, as a line without a list
+    if row["enabled"] and row.get("to") == []:
+        row["to"] = None
     # "off" (typed by hand over "on"): off, whatever its list says
     if not row["enabled"] and row.get("to"):
         row["to"] = []
@@ -3548,6 +3554,14 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
         for key in DEST_STRING_FIELDS:
             if key in item:
                 d[key] = str(item[key] or "").strip()
+                # What the settings file can't hold: a line break would be
+                # settings of its own there, a # after a space a comment
+                # (the value cut off at it, its password then dropped)
+                if RX_CONTROL.search(d[key]):
+                    raise _dest_error(d, i18n.t("srv.set.dest.control",
+                                                setting=key), key)
+                if plain(d[key], key) != d[key]:
+                    raise _dest_error(d, i18n.t("srv.set.dest.hash"), key)
         if "email_port" in item:
             try:
                 d["email_port"] = int(item["email_port"])
@@ -3560,8 +3574,11 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
             if key in SECRET_FIELDS:
                 d[key] = ""
         for key in SECRET_FIELDS:
-            if item.get(key):
-                d[key] = str(item[key])
+            # (a space pasted with it goes: the secrets file drops it, so
+            # it would be another one after a restart)
+            typed = str(item.get(key) or "").strip()
+            if typed:
+                d[key] = typed
                 if key == "secret":
                     d["secret_for"] = ""    # set once the service is known
                 if key == "email_password":

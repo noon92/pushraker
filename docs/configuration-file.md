@@ -189,6 +189,8 @@ Each stock notification has one line in the `[pushraker]` section:
 
 - A notification set to `off` isn't sent, whatever its list of
   destinations says.
+- A notification set to `on` with an empty `to=` goes to every push service,
+  every email account if the line has `email`, and every webhook.
 - `unchanged=` is explained under [Defaults](#defaults). Pushraker writes it.
 - The notifications' names are listed in
   [Notification files](notification-files.md#a-stock-notifications-settings).
