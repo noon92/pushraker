@@ -390,11 +390,17 @@ SNAPSHOT_MAX = 5 * 1024 * 1024
 # A pause is reported when it starts; the head moves away from the part
 # afterwards, so the snapshot waits (the bed doesn't lower on a pause).
 PAUSE_SNAPSHOT_DELAY = 3.
+# Print resumed waits this long at most to hear whether its pause is told
+PAUSE_DECIDE_WAIT = 90.
 # A runout pause on a toolhead the printer can refill from a backup spool:
 # the printer swaps toolheads within ~10 s and resumes by itself, so the
 # error is held this long and dropped if the refill happens (the "Switched
 # to backup spool" notification says it instead)
 REFILL_WAIT = 25.
+# After the printer couldn't be reached for longer than this (by the
+# print's own clock), the layers and progress marks passed meanwhile
+# aren't told
+GAP_PAST = 60.
 # multiACE (klipper/extras/ace.py): with Quad Replenish on, a runout on a
 # head fed by an ACE is reloaded from another slot of the ACE (a full load
 # takes ~90 s) and the print job resumes by itself: the error is held
@@ -9770,12 +9776,19 @@ class PushNotifications:
             self._start_filament_watch(filename, progress, check_start=True)
         elif job_event == JobEvent.PAUSED:
             self._light_ahead_over()
-            self._spawn(self._note_pause())
+            self._spawn(self._note_pause((self._job_number, self._resumes)))
+            # This pause: whether it is told (None: not decided yet), for
+            # Print resumed to go by
+            rec = self._pause_rec = {
+                "at": time.monotonic(), "over": False, "told": None,
+                "decided": asyncio.Event()}
             if ex is not None and "error" in self.rows and \
                     self._refill_expected(ex):
+                self._pause_decided(rec, True)
                 self._mark_fault(fault_key(ex))
                 self._spawn(self._runout_hold(filename, ex))
             elif ex is not None and "error" in self.rows:
+                self._pause_decided(rec, True)
                 self._mark_fault(fault_key(ex))
                 self._spawn(self._send(
                     "error", self._title("error", kind="paused"),
@@ -9784,11 +9797,14 @@ class PushNotifications:
                     event={"kind": "paused", "file": shown(filename),
                            "fault": self._fault_event(ex)}))
             elif "paused" in self.rows:
-                self._spawn(self._file_pause_alert(filename))
+                self._spawn(self._file_pause_alert(filename, rec))
             else:
                 # (who else tells of it goes by why it paused)
-                self._spawn(self._unplanned_pause(filename))
+                self._spawn(self._unplanned_pause(filename, rec=rec))
         elif job_event == JobEvent.RESUMED:
+            rec, self._pause_rec = self._pause_rec, None
+            if rec is not None:
+                rec["over"] = True
             self._pause_now = None
             self._ahead = self._ahead_next = None
             self._driver_hot_sent = False   # a hot driver may warn again
@@ -9797,10 +9813,8 @@ class PushNotifications:
                 self._stale_fault = fault_key(ex)
             self._status["print_stats"].update(
                 {k: ps[k] for k in ("print_duration",) if k in ps})
-            self._spawn(self._send(
-                "resumed", self._title("resumed"),
-                self._lines(shown(filename), self._time_left()),
-                event={"recovered": False}))
+            self._spawn(self._resumed(rec, self._title("resumed"), self._lines(
+                shown(filename), self._time_left())))
         elif job_event == JobEvent.ERROR:
             # A Klipper shutdown ends the job with an error too: that goes
             # to the shutdown row (the exception handler would otherwise
@@ -9839,6 +9853,9 @@ class PushNotifications:
                     "complete" if job_event == JobEvent.COMPLETE
                     else "cancelled", ps))
         if job_event.finished:
+            if self._pause_rec is not None:
+                self._pause_rec["over"] = True
+                self._pause_rec = None
             self._pause_now = None
             self._job_active = False
             self._job_ended = time.monotonic()
@@ -9849,6 +9866,33 @@ class PushNotifications:
                 else "error" if job_event == JobEvent.ERROR
                 else "cancelled", ps.get("filename") or ""))
             self._filament_job += 1
+
+    # The pause the print is in (_on_job_event), None: not paused
+    _pause_rec: Optional[Dict[str, Any]] = None
+
+    @staticmethod
+    def _pause_decided(rec: Optional[Dict[str, Any]], told: bool) -> None:
+        if rec is not None and rec["told"] is None:
+            rec["told"] = told
+            rec["decided"].set()
+
+    async def _resumed(self, rec: Optional[Dict[str, Any]], title: str,
+                       body: str) -> None:
+        """Print resumed, unless its pause wasn't told (one that nothing
+        explained and that was over within moments: a timelapse parking
+        the head pauses and resumes at every layer)."""
+        if rec is not None and rec["told"] is None:
+            # Still being looked into: after it, so in its order too
+            try:
+                await asyncio.wait_for(rec["decided"].wait(),
+                                       PAUSE_DECIDE_WAIT)
+            except asyncio.TimeoutError:
+                pass
+        if rec is not None and rec["told"] is False:
+            self._skip("resumed", "its pause wasn't told (over within "
+                       "moments, nothing saying why)")
+            return
+        await self._send("resumed", title, body, event={"recovered": False})
 
     def _started_text(self, filename: str) -> Callable[[], str]:
         """Print started's text as it is now, but for the file's pauses:
@@ -10663,8 +10707,9 @@ class PushNotifications:
         st["failed_count"] += 0 if ok else 1
         self._sent_last = row
 
-    async def _note_pause(self) -> None:
-        """job.pause: whether this pause was written into the file."""
+    async def _note_pause(self, job: Tuple[int, int]) -> None:
+        """job.pause: whether this pause was written into the file.
+        `job`: the job and its resumes at the pause."""
         if jobfile.PAUSES in self._job_read:
             await self._job_file_need({jobfile.PAUSES}, JOB_FILE_PAUSED)
         try:
@@ -10673,7 +10718,8 @@ class PushNotifications:
             state = {}
         pos = (state.get("virtual_sdcard") or {}).get("file_position")
         if self._ps_state() not in ("paused", "printing") or \
-                not self._job_active:
+                not self._job_active or \
+                (self._job_number, self._resumes) != job:
             return                  # resumed or ended meanwhile
         self._pause_at = pos
         self._pause_known()
@@ -12898,9 +12944,33 @@ class PushNotifications:
         return out
 
     async def _unplanned_pause(self, filename: str,
-                               why: Optional[Dict[str, str]] = None) -> None:
-        """Print paused, not planned in the file: with why, when known."""
-        why = why or await self._pause_reason()
+                               why: Optional[Dict[str, str]] = None,
+                               rec: Optional[Dict[str, Any]] = None) -> None:
+        """Print paused, not planned in the file: with why, when known.
+        `rec`: the pause (_on_job_event). One that nothing explains and
+        that is over when its picture would be taken isn't told, nor its
+        resume: a timelapse that parks the head pauses and resumes the
+        print at every layer."""
+        try:
+            why = why or await self._pause_reason()
+        except BaseException:
+            self._pause_decided(rec, True)
+            raise
+        delay = PAUSE_SNAPSHOT_DELAY
+        if rec is not None:
+            if not why["reason"]:
+                wait = rec["at"] + PAUSE_SNAPSHOT_DELAY - time.monotonic()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                if rec["over"]:
+                    self._pause_decided(rec, False)
+                    self._skip("paused", "over within "
+                               f"{PAUSE_SNAPSHOT_DELAY:.0f} s, nothing "
+                               "saying why (a timelapse parking the head?)")
+                    return
+            delay = max(0., rec["at"] + PAUSE_SNAPSHOT_DELAY
+                        - time.monotonic())
+            self._pause_decided(rec, True)
         line = ""
         if why["reason"]:
             line = f"Why: {why['reason']}" + (
@@ -12916,7 +12986,7 @@ class PushNotifications:
             return
         await self._send("paused", self._title("paused"),
                          self._lines(shown(filename), line),
-                         delay=PAUSE_SNAPSHOT_DELAY, event=event)
+                         delay=delay, event=event)
 
     async def _runout_row(self) -> Dict[str, Any]:
         """The toolhead in use, drawn as an empty spool in its filament's
@@ -12933,28 +13003,48 @@ class PushNotifications:
                     status="red", needs="", remaining=0., full=None,
                     colour=self._spool_colour(spool, ch), name=name)
 
-    async def _file_pause_alert(self, filename: str) -> None:
+    async def _file_pause_alert(self, filename: str,
+                                rec: Optional[Dict[str, Any]] = None) -> None:
+        try:
+            await self._file_pause_alert_run(filename, rec)
+        finally:
+            # (however it went: Print resumed isn't kept waiting)
+            self._pause_decided(rec, True)
+
+    async def _file_pause_alert_run(self, filename: str,
+                                    rec: Optional[Dict[str, Any]]) -> None:
         if not await self._job_file_need({jobfile.PAUSES}, 0.):
             # The file is still being searched. A pause with a reason isn't
             # the file's: told now (the reason is only there for a while)
             job = (self._job_number, self._resumes)
             why = await self._pause_reason()
             if why["reason"]:
-                await self._unplanned_pause(filename, why)
+                await self._unplanned_pause(filename, why, rec)
                 return
+            if rec is not None:
+                # Over before its picture, with nothing saying why (a
+                # timelapse parking the head): not told, whatever the
+                # file's search says later
+                wait = rec["at"] + PAUSE_SNAPSHOT_DELAY - time.monotonic()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                if rec["over"]:
+                    await self._unplanned_pause(filename, why, rec)
+                    return
             await self._job_file_need({jobfile.PAUSES}, JOB_FILE_PAUSED)
             if not self._job_active or \
                     (self._job_number, self._resumes) != job:
                 return              # resumed or ended meanwhile
         if not self._job_pauses:
-            await self._unplanned_pause(filename)
+            await self._unplanned_pause(filename, rec=rec)
             return
         state = await self._query({"virtual_sdcard": ["file_position"]})
         pos = (state.get("virtual_sdcard") or {}).get("file_position")
         i = self._file_pause(pos)
         if i is None:
-            await self._unplanned_pause(filename)
+            await self._unplanned_pause(filename, rec=rec)
             return
+        self._pause_decided(rec, True)
         self._pauses_seen.add(i)
         p = self._job_pauses[i]
         n = len(self._job_pauses)
@@ -14723,8 +14813,15 @@ class PushNotifications:
                     self._skip("error", "runout refilled from a backup "
                                "spool (reported as Switched to backup spool)")
                     return
-                if self._status["print_stats"].get("state") != "paused":
-                    break   # resumed or ended without a refill being seen
+                state = self._status["print_stats"].get("state")
+                if state == "printing":
+                    # Printing again without a refill being seen (resumed
+                    # by hand): over, and Print resumed has said so. Not
+                    # "Error: paused, tap play" after it
+                    self._skip("error", "the runout's pause is over")
+                    return
+                if state != "paused":
+                    break   # ended without a refill being seen
         finally:
             self._ace_runouts.discard(ch)
         await self._send("error", self._title("error", kind="paused"),
