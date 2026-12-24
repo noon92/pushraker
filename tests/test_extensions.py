@@ -1217,6 +1217,15 @@ def test_builds():
                   == (b"whole", 2))
             check("...the damaged one when there's no other",
                   picture("exit 1") == (b"smeared", 2))
+            with open(fake, "w") as f:
+                f.write("#!/bin/sh\necho start >> " + log_path
+                        + "\necho '[h264 @ 0x1] decode_slice_header error\n"
+                        "[h264 @ 0x1] no frame!\nInvalid data found when "
+                        "processing input' >&2\nprintf '\\377\\330whole'\n")
+            open(log_path, "w").close()
+            check("...joining the middle of a stream isn't damage: one take",
+                  mod.snapshot("rtsp://cam/x", 10)[2:] == b"whole"
+                  and open(log_path).read().count("start") == 1)
             said = why(b"#!/bin/sh\nkill -ILL $$\n")
             check("a program the system stops (illegal instruction): "
                   "said plainly, not 'no picture'",
