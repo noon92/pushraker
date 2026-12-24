@@ -4,7 +4,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
 """The settings page against the real component, on a stand-in U1 (the
-test suite's fakes): for looking at the page and clicking through it.
+test suite's fakes): for looking at the page and clicking through it, in any language that has
+a file (docs/translating.md).
 
     python3 tests/serve_page.py [port]     # http://127.0.0.1:7813/
 """
@@ -135,14 +136,15 @@ class H(BaseHTTPRequestHandler):
             from urllib.parse import parse_qsl, urlsplit
             args = dict(parse_qsl(urlsplit(self.path).query))
             return self._send(*call(path, "GET", args))
-        # (as Pushraker serves it: its texts filled in, in English, or
-        # in the language the address asks for: ?klingon)
+        # (as Pushraker serves it: its texts filled in, in the language
+        # the address asks for (?klingon), else the one chosen in the
+        # page's own list)
         from urllib.parse import parse_qsl, urlsplit
         from pushraker import i18n
         asked = i18n.by_argument(dict(parse_qsl(
             urlsplit(self.path).query, keep_blank_values=True)))
         self._send(200, i18n.localize(
-            open(WEB, encoding="utf-8").read(), asked or "en").encode(
+            open(WEB, encoding="utf-8").read(), asked or i18n.language()).encode(
                 "utf-8"), "text/html")
 
     def do_POST(self):

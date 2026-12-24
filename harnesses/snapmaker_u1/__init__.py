@@ -48,8 +48,8 @@ class SnapmakerU1(Printer):
     )
     runout_exception_id = 523
     # The extended firmware's web UI, served by its nginx at "/" (which
-    # also serves this page at /notifications/); confirmed by noon on her
-    # U1 (http://snapmaker-u1/), 2026-11-21
+    # also serves this page at /notifications/); seen on a U1,
+    # 2026-11-21
     web_page = "http://{host}/"
     # Measured on a U1 (18 and 20 Dec 2026): job start to the first layer
     # with nothing chosen 4 min 23 s to 5 min 34 s (homing, bed detection,

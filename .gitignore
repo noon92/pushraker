@@ -7,3 +7,6 @@ build/
 # Bespok3d package: baked at build time, never committed
 install/bespok3d/files/site-packages/
 install/bespok3d/dist/
+
+# Poedit makes these beside a language's file; nothing here reads them
+*.mo

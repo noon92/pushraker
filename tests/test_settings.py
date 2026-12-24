@@ -980,7 +980,7 @@ def run_installer_tests():
               os.path.join(data, "config", "pushraker.cfg"))
           and not os.path.exists(pcfg + ".bak-pushraker"))
     with open(conf) as f:
-        edited = f.read().replace("port: 7125\n", "port: 7125\n# noon's own edit\n")
+        edited = f.read().replace("port: 7125\n", "port: 7125\n# the user's own edit\n")
     open(conf, "w").write(edited)
     with contextlib.redirect_stdout(_io.StringIO()):
         cli.main(["install"] + args)
@@ -1013,7 +1013,7 @@ def run_installer_tests():
           _json.load(open(navi)) == [other], open(navi).read())
     check("uninstall: component file and section gone, the rest kept",
           not os.path.exists(shim) and "[pushraker]" not in open(conf).read()
-          and "# noon's own edit" in open(conf).read()
+          and "# the user's own edit" in open(conf).read()
           and open(conf + ".bak-pushraker").read() == original)
     a = cli.parse(["install", "--moonraker-dir", mdir,
                    "--components-dir", "/elsewhere"])
@@ -2175,11 +2175,12 @@ def run_custom_kept_tests():
             contents="C")]}, s)
         store.save(s)
         s = store.load()
-        check("...one made with its name takes its place (never two "
-              "sections of one name)",
+        check("...one made with its name: both there, never two sections "
+              "of one name",
               sorted(c["name"] for c in s["custom"]) == ["Broken_One",
                                                          "good"]
-              and not s["custom_kept"], s.get("custom_kept"))
+              and [k["name"] for k in s["custom_kept"]] == ["broken_one_2"],
+              s.get("custom_kept"))
 
 
 def run_buttons_roundtrip_tests():
@@ -2479,7 +2480,7 @@ def everything_set():
         "enabled": True, "printer_url": "http://10.0.0.9:81/x",
         "remote_host": "10.0.0.9", "live_camera": "bridge",
         "camera": "case", "name": "Martha",
-        "timezone": "Asia/Jerusalem", "browser_timezone": "Europe/Paris",
+        "timezone": "Europe/Athens", "browser_timezone": "Europe/Paris",
         "console": "none", "layers_complete": 3,
         "first_layer_objects": "once", "filament_change_events": "loaded",
         "complete_objects": "once", "filament_low_percent": 20,
@@ -2600,7 +2601,9 @@ def run_every_setting_tests():
     check("...no token, password or secret address is", not any(
         x in text for x in ("tk_abc", '"pw"', "k" * 32)))
     empty, _, _ = st.reset(s, new, ["all"])
-    check("Reset, everything: a new install's settings", empty == new)
+    check("Reset, everything: a new install's settings (and what the file "
+          "kept because it couldn't be read goes)",
+          empty.pop("destinations_kept", None) == [] and empty == new)
     back = _no_secrets(_restored(empty, file, st.BACKUP_PARTS))
     was = _no_secrets(s)
     lost = [k for k in was if back[k] != was[k]]
@@ -2941,7 +2944,599 @@ def run_wants_rtsp_tests():
           and wants(also, custom=[{"camera": "a (RTSP)"}]))
 
 
+def _put(path, data):
+    with open(path, "wb") as f:
+        f.write(data if isinstance(data, bytes) else data.encode())
+
+
+def _get(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _full(d):
+    """A Store with two destinations with tokens and an incoming webhook,
+    saved in folder d."""
+    os.makedirs(d, exist_ok=True)
+    store = st.Store(d, d, "U1")
+    s = st.validate({"enabled": True, "destinations": [
+        {"id": "d1", "type": "ntfy", "name": "Phone",
+         "server": "https://ntfy.example.com", "auth": "token",
+         "secret": "tk_one1"},
+        {"id": "d2", "type": "webhook", "name": "Hook",
+         "webhook_url": "https://example.com/hook"}],
+        "dest_channels": {"d1": "topic1"}}, fresh(), ENV)
+    s["hooks"] = [{"name": "ha", "key": "k" * 40}]
+    store.save(s)
+    return store
+
+
+class unreadable:
+    """A file that can't be opened for a moment (reading only)."""
+
+    def __init__(self, path, error=24):
+        self.path, self.error = path, error
+
+    def __enter__(self):
+        import builtins
+        self.real = builtins.open
+
+        def fake(file, mode="r", *a, **k):
+            if file == self.path and "r" in mode:
+                raise OSError(self.error, "Too many open files", file)
+            return self.real(file, mode, *a, **k)
+        builtins.open = fake
+
+    def __exit__(self, *_):
+        import builtins
+        builtins.open = self.real
+
+
+def run_damaged_secrets_tests():
+    print("A damaged secrets file keeps what can be read")
+
+    def secrets_of(s):
+        return ({d["id"]: d["secret"] or d["webhook_url"]
+                 for d in s["destinations"]}, len(s["hooks"]))
+    whole = ({"d1": "tk_one1", "d2": "https://example.com/hook"}, 1)
+    odd = {
+        "a stray line of text": lambda b: b.replace(
+            b"d2.", b"what is this\nd2.", 1),
+        "an indented stray line": lambda b: b.replace(
+            b"d2.", b"   what is this\nd2.", 1),
+        "text above [pushraker]": lambda b: b"my tokens\n" + b,
+        "a byte-order mark": lambda b: b"\xef\xbb\xbf" + b,
+        "Windows' UTF-16": lambda b: b.decode().encode("utf-16"),
+        "Windows' line ends": lambda b: b.replace(b"\n", b"\r\n"),
+        "NUL bytes at its end": lambda b: b + b"\0" * 300,
+        "NUL bytes on its last line": lambda b: b.rstrip() + b"\0" * 9,
+        "a byte that isn't UTF-8": lambda b: b"# \xb0\n" + b}
+    for name, damage in odd.items():
+        for shared in (False, True):
+            with tempfile.TemporaryDirectory() as d:
+                store = _full(d)
+                path = store.secrets_path
+                if shared:
+                    s = store.load()
+                    store = st.DestinationStore(os.path.join(d, "all"))
+                    store.save(s["destinations"])
+                    path = store.secrets_path
+                _put(path, damage(_get(path)))
+                got = store.load()
+                if shared:
+                    store.save(got)
+                    ok = secrets_of({"destinations": got, "hooks": [1]}) \
+                        == secrets_of({"destinations": store.load(),
+                                       "hooks": [1]}) == whole
+                else:
+                    store.save(got)
+                    ok = secrets_of(got) == secrets_of(store.load()) == whole
+                check(f"{name}: every token read, and there after a save"
+                      + (" (standalone's shared file)" if shared else ""),
+                      ok, got)
+    with tempfile.TemporaryDirectory() as d:
+        store = _full(d)
+        cut = _get(store.secrets_path)
+        cut = cut[:cut.index(b"k" * 40) + 10]
+        _put(store.secrets_path, cut)
+        s = store.load()
+        check("cut mid-line: what is before the cut", secrets_of(s)
+              == (whole[0], 0), secrets_of(s))
+        # Nothing at all can be read: kept in a copy, never deleted
+        _put(store.secrets_path, "d1.secret tk_one1 and the rest\n")
+        os.chmod(store.secrets_path, 0o600)
+        s = store.load()
+        store.save(s)
+        copy = store.secrets_path + ".unread"
+        check("one nothing can be read of: a copy stays beside it, with its "
+              "permissions", _get(copy).startswith(b"d1.secret tk_one1")
+              and os.stat(copy).st_mode & 0o777 == 0o600
+              and copy in store.copies(), store.copies())
+        _put(store.secrets_path, "something else\n")
+        store.save(store.load())
+        check("...a second one: its own copy, the first as it was",
+              _get(copy).startswith(b"d1.secret")
+              and _get(copy + "-2") == b"something else\n")
+    check("a list of webhooks cut short: the ones before the cut",
+          st.clean_hooks(json.dumps([{"name": "a", "key": "x" * 40},
+                                     {"name": "b", "key": "y" * 40}])[:-20])
+          == [{"name": "a", "key": "x" * 40}])
+
+
+def run_read_error_tests():
+    print("A settings file that can't be read for a moment")
+    for which in ("settings_path", "secrets_path"):
+        with tempfile.TemporaryDirectory() as d:
+            store = _full(d)
+            good = store.load()
+            before = (_get(store.settings_path), _get(store.secrets_path))
+            with unreadable(getattr(store, which)):
+                try:
+                    got = store.load()
+                except OSError as e:
+                    got = e
+                check(f"{which}: an error, never a new install's settings",
+                      isinstance(got, OSError) and got.errno == 24, got)
+                check("...read again at the next look", store.changed())
+                try:
+                    st.Store(d, d, "U1").save(fresh())
+                    saved = True
+                except OSError:
+                    saved = False
+                check("...a save meanwhile writes nothing", not saved)
+            try:
+                store.save(fresh())
+                saved = True
+            except OSError:
+                saved = False
+            check("...nor one by whoever couldn't read them",
+                  not saved and before == (_get(store.settings_path),
+                                           _get(store.secrets_path)))
+            check("...and once it can be read, all is as it was",
+                  store.load() == good and not store.changed())
+            store.save(good)
+    with tempfile.TemporaryDirectory() as d:
+        shared = st.DestinationStore(d)
+        shared.save(_full(os.path.join(d, "p")).load()["destinations"])
+        own = os.path.join(d, "own")
+        store = st.Store(own, own, "U1", shared=shared)
+        with unreadable(shared.settings_path):
+            try:
+                store.load()
+                ok = False
+            except OSError:
+                ok = store.changed()
+        check("the shared destinations' file the same", ok)
+        check("a printer with no file yet is a new install",
+              len(store.load()["destinations"]) == 2 and not store.changed())
+
+
+def run_shared_disk_full_tests():
+    print("The shared destinations' files: both written, or neither")
+    with tempfile.TemporaryDirectory() as d:
+        shared = st.DestinationStore(d)
+        shared.save(_full(os.path.join(d, "p")).load()["destinations"])
+        was = shared.load()
+        write = st.Store._write
+
+        def full(path, text, mode):
+            if path == shared.settings_path:
+                raise OSError(28, "No space left on device")
+            return write(path, text, mode)
+        st.Store._write = staticmethod(full)
+        try:
+            shared.save([dict(was[0], server="https://other.example.com",
+                              secret_for="ntfy|other.example.com")])
+            failed = False
+        except OSError:
+            failed = True
+        finally:
+            st.Store._write = staticmethod(write)
+        check("the second write failing: every token still there",
+              failed and shared.load() == was, shared.load())
+
+
+def run_comment_tests():
+    print("Comments after a value, and other ways to write one")
+    doc = open(os.path.join(HERE, "..", "docs", "configuration-file.md"),
+               encoding="utf-8").read()
+    example = doc.split("```ini\n")[1].split("```")[0]
+    with tempfile.TemporaryDirectory() as d:
+        store = st.Store(d, d, "Printer")
+        _put(store.settings_path, example)
+        s = store.load()
+        got = {k: s[k] for k in ("enabled", "remote_host", "camera", "name",
+                                 "driver_temp", "update_times", "console",
+                                 "update_ignore", "time_left", "countdown",
+                                 "mainsail_link", "update_days")}
+        check("the documented example reads as it says", got == {
+            "enabled": True, "remote_host": "100.64.0.10", "camera": "case",
+            "name": "U1", "driver_temp": 105, "update_times": "09:00",
+            "console": "all", "update_ignore": "", "time_left": "",
+            "countdown": 3, "mainsail_link": "hidden",
+            "update_days": "daily"}, got)
+        check("...both destinations, their channels and the buttons",
+              [(x["id"], x["type"], x["enabled"]) for x in s["destinations"]]
+              == [("push", "ntfy", True), ("d2", "email", True)]
+              and s["dest_channels"]["push"] == "u1-printer"
+              and s["buttons"]["custom"][0]["name"] == "Bed camera", s)
+        store.save(s)
+        again = store.load()
+        check("...and is the same after a save",
+              again["destinations"] == s["destinations"]
+              and {k: again[k] for k in got} == got)
+
+    def read(body, section="[pushraker]\n"):
+        with tempfile.TemporaryDirectory() as d:
+            store = st.Store(d, d, "Printer")
+            _put(store.settings_path, section + body)
+            return store.load()
+    for word in ("yes", "on", "1", "True", "true   # on", "YES # x"):
+        s = read(f"history_enabled: {word}\nenabled: {word}\n")
+        check(f"yes or no: {word!r} is yes",
+              s["history_enabled"] and s["enabled"])
+    for word in ("no", "off", "0", "false", "false # true", ""):
+        check(f"yes or no: {word!r} is no",
+              not read(f"enabled: {word}\n")["enabled"])
+    # What a file really has reads as it did
+    texts = {"complete_title": "Print #{{ job.id }} # done",
+             "complete_contents": "#1  # not a comment",
+             "complete_camera": "Cam # 2", "camera": "Bed #1",
+             "name": "Voron #2", "printer_url": "http://10.0.0.2/#/dash"}
+    s = read("".join(f"{k}: {v}\n" for k, v in texts.items()))
+    t = s["templates"]["complete"]
+    check("a # in a title, a text, a camera's name, a link's fragment",
+          [t["title"], t["contents"], t["camera"], s["camera"], s["name"],
+           s["printer_url"]] == list(texts.values()), (t, s["camera"]))
+    s = read("title: Colour #ff0000 # red\ncontents: a  # b\n"
+             "when: 1 > 0\ncamera: Cam #1\nimage: none  # no picture\n"
+             "repeat: 15  # minutes\ncard: no\n",
+             "[pushraker custom one]\n")["custom"][0]
+    check("a custom notification: its texts whole, its settings without "
+          "their comments",
+          (s["title"], s["contents"], s["camera"], s["image"],
+           s["repeat_minutes"], s["card"]) == (
+              "Colour #ff0000 # red", "a  # b", "Cam #1", "none", 15, False),
+          s)
+    s = read("type: email\nemail_to: a@b.com, #c@d.com   # me\n"
+             "email_username: #bob\nemail_port: 465  # SSL\n",
+             "[pushraker destination d1]\n")["destinations"][0]
+    check("an address and a user that start with a #",
+          (s["email_to"], s["email_username"], s["email_port"])
+          == ("a@b.com, #c@d.com", "#bob", 465), s)
+    s = read('dest_channels: {"d1": "a # b"}   # topics\n'
+             "started: on, high, no_email, to=d1  # phone\n"
+             "started_limit: 5  # minutes\n")
+    check("JSON with a comment after it, a notification's line, its limit",
+          s["dest_channels"] == {"d1": "a # b"}
+          and s["rows"]["started"]["to"] == ["d1"]
+          and s["templates"]["started"]["limit"] == 5, s["dest_channels"])
+    # Every camera's name Moonraker can have, but for a comment's own shape
+    names = ["Cam #1", "#1 cam", "a#b", "Cam # 2", "\u05de\u05e6\u05dc\u05de\u05d4 #1"]
+    check("cameras by those names", [read(f"camera: {n}\n")["camera"]
+                                     for n in names] == names)
+    for bad in ("\u00b2", "9" * 5000, "\u0663"):
+        s = read(f"title: x\nrepeat: {bad}\n", "[pushraker custom one]\n")
+        check(f"repeat: {bad[:3]!r}: the settings load", len(s["custom"])
+              + len(s["custom_kept"]) == 1)
+        try:
+            st.validate({"progress_values": f"{bad},50,75"}, fresh(), ENV)
+        except st.ConfigError:
+            pass
+
+
+def run_kept_destination_tests():
+    print("A destination that can't be loaded stays in the file")
+
+    def spoil(path, old, new):
+        text = _get(path).decode()
+        assert old in text
+        _put(path, text.replace(old, new, 1))
+    for shared in (False, True):
+        with tempfile.TemporaryDirectory() as d:
+            store = _full(d)
+            full = store.load()
+            if shared:
+                store = st.DestinationStore(os.path.join(d, "all"))
+                store.save(full["destinations"])
+
+            def dests():
+                got = store.load()
+                return got if shared else got["destinations"]
+
+            def save(ds, forget=False):
+                if shared:
+                    store.save(ds, forget)
+                    return
+                s = dict(store.load(), enabled=False)
+                data = {"destinations": ds}
+                if forget:
+                    data["destinations_kept"] = []
+                store.save(st.validate(data, s, ENV))
+            where = " (shared)" if shared else ""
+            spoil(store.settings_path, "type: ntfy", "type: Ntfy")
+            check("type: Ntfy is ntfy" + where, [
+                (x["type"], x["secret"]) for x in dests()][0]
+                == ("ntfy", "tk_one1"))
+            save(dests())
+            spoil(store.settings_path, "type: ntfy", "type: ntfyy")
+            left = dests()
+            check("an unknown type: not loaded" + where,
+                  [x["id"] for x in left] == ["d2"])
+            save(left)
+            save(dests())
+            text = _get(store.settings_path).decode()
+            check("...in the file after two saves, once, with its token"
+                  + where, text.count("type: ntfyy") == 1
+                  and "server: https://ntfy.example.com" in text
+                  and b"tk_one1" in _get(store.secrets_path), text[-900:])
+            # A new one that gets its id
+            save(dests() + [dict(st.new_destination("ntfy", "d1", "New"),
+                                 server="https://n.example.com")])
+            got = {x["id"]: x for x in dests()}
+            check("...one added with its id: both there, neither mixed"
+                  + where, got["d1"]["name"] == "New"
+                  and not got["d1"]["secret"]
+                  and b"type: ntfyy" in _get(store.settings_path)
+                  and b"tk_one1" in _get(store.secrets_path), got)
+            save([x for x in dests() if x["id"] != "d1"])
+            spoil(store.settings_path, "destination d1-kept]",
+                  "destination d1]")
+            spoil(store.settings_path, "type: ntfyy", "type: ntfy")
+            spoil(store.secrets_path, "d1-kept.secret ", "d1.secret ")
+            check("...corrected by hand: back, with its token" + where,
+                  "tk_one1" in [x["secret"] for x in dests()], dests())
+            spoil(store.settings_path, "type: ntfy", "type: ntfyy")
+            save([], forget=True)
+            check("...a reset of the destinations takes it too" + where,
+                  b"ntfyy" not in _get(store.settings_path)
+                  and not (os.path.exists(store.secrets_path)
+                           and b"tk_one1" in _get(store.secrets_path)))
+    with tempfile.TemporaryDirectory() as d:
+        store = _full(d)
+        with open(store.settings_path, "a") as f:
+            f.write("\n[pushraker something_newer]\nx: 1\n")
+        store.save(store.load())
+        check("a section of a newer Pushraker stays too",
+              b"[pushraker something_newer]\nx: 1" in _get(
+                  store.settings_path))
+        many = "".join(f"\n[pushraker custom c{i}]\nnotification: on\n"
+                       f"when: {'1' if i % 2 else '1 >>> 2'}\ntitle: t{i}\n"
+                       for i in range(60))
+        with open(store.settings_path, "a") as f:
+            f.write(many + "\n[pushraker custom C1]\ntitle: twin\n")
+        store.save(store.load())
+        store.save(store.load())
+        text = _get(store.settings_path).decode()
+        check("custom notifications: more than there may be, broken ones, a "
+              "name twice: every one still in the file",
+              all(text.count(f"title: t{i}\n") == 1 for i in range(60))
+              and text.count("title: twin") == 1)
+
+
+def run_going_back_tests():
+    print("The copy to go back to an older version")
+    with tempfile.TemporaryDirectory() as d:
+        store = _full(d)
+        check("a new install makes none", store.copies() == [])
+        old = _get(store.settings_path).replace(b"format: 2\n",
+                                                b"format: 1\n")
+        _put(store.settings_path, old)
+        os.chmod(store.settings_path, 0o640)
+        secrets = _get(store.secrets_path)
+        s = store.load()
+        check("reading makes none", store.copies() == [])
+        store.save(dict(s, driver_temp=99))
+        a = store.settings_path + ".before-upgrade"
+        b = store.secrets_path + ".before-upgrade"
+        check("the first save: both files as they were, same permissions",
+              store.copies() == [a, b] and _get(a) == old
+              and _get(b) == secrets
+              and os.stat(a).st_mode & 0o777 == 0o640
+              and os.stat(b).st_mode & 0o777 == 0o600, store.copies())
+        _put(store.settings_path, old.replace(b"name: U1", b"name: U2"))
+        store.save(dict(store.load(), driver_temp=98))
+        check("never written over", _get(a) == old and _get(b) == secrets)
+    with tempfile.TemporaryDirectory() as d:
+        store = _full(d)
+        s = store.load()
+        old = _get(store.settings_path).replace(b"format: 2\n", b"")
+        _put(store.settings_path, old)
+        copy, st._keep_copy = st._keep_copy, None
+        try:
+            store.save(s)
+            ok = False
+        except TypeError:
+            ok = _get(store.settings_path) == old
+        finally:
+            st._keep_copy = copy
+        check("the copy can't be made: nothing is written", ok)
+    sys.path.insert(0, os.path.join(HERE, "..", "harnesses", "moonraker"))
+    with open(os.path.join(HERE, "..", "harnesses", "moonraker",
+                           "diagnostics.py"), encoding="utf-8") as f:
+        ext = re.search(r"CONFIG_EXT = \((.*?)\)", f.read()).group(1)
+    check("a diagnostics file takes neither copy", not any(
+        x.endswith(tuple(re.findall(r'"(.*?)"', ext)))
+        for x in (st.BEFORE_UPGRADE, st.UNREAD, st.UNREAD + "-2")))
+
+
+def run_two_pages_tests():
+    print("Two pages open: what the other one added stays")
+
+    def dest(i, name, **kw):
+        return dict({"id": i, "type": "ntfy", "name": name,
+                     "server": "https://ntfy.example.com"}, **kw)
+
+    def custom(name, **kw):
+        return dict(st.CUSTOM_DEFAULT, name=name, when="1", title=name, **kw)
+    base = st.validate({
+        "enabled": True, "destinations": [dest("d1", "Phone"),
+                                          dest("d3", "Tablet")],
+        "dest_channels": {"d1": "one", "d3": "three"},
+        "rows": {"started": {"to": ["d1"]}, "paused": {"to": ["d3"]}},
+        "custom": [custom("a", to=["d1"]), custom("b", to=["d1"])]},
+        fresh(), ENV)
+
+    def page(s):
+        """What a page opened on these settings sends."""
+        return {"destinations": [dest(d["id"], d["name"])
+                                 for d in s["destinations"]],
+                "dest_channels": dict(s["dest_channels"]),
+                "system_channels": dict(s["system_channels"]),
+                "rows": {r: {"to": st.row_to(s, s["rows"][r], r)}
+                         for r in st.ROW_IDS},
+                "custom": json.loads(json.dumps(s["custom"])),
+                "known": {"destinations": [d["id"] for d in
+                                           s["destinations"]],
+                          "here": [d["id"] for d in s["destinations"]],
+                          "custom": [c["name"] for c in s["custom"]]}}
+    one, two = page(base), page(base)
+    two["destinations"].append(dest("dx7", "Watch", auth="token",
+                                    secret="tk_new"))
+    two["dest_channels"]["dx7"] = "watch"
+    two["system_channels"]["dx7"] = "watch-system"
+    two["rows"]["started"]["to"].append("dx7")
+    two["custom"][0]["to"].append("dx7")
+    two["custom"].append(custom("c", to=["dx7"]))
+    now = st.validate(two, base, ENV)
+    got = st.validate(dict(one, driver_temp=88), now, ENV)
+    ids = {d["id"]: d for d in got["destinations"]}
+    check("a destination added on the other page: kept, with its token",
+          sorted(ids) == ["d1", "d3", "dx7"]
+          and ids["dx7"]["secret"] == "tk_new" and got["driver_temp"] == 88,
+          sorted(ids))
+    check("...its topics, and what goes to it",
+          got["dest_channels"]["dx7"] == "watch"
+          and got["system_channels"]["dx7"] == "watch-system"
+          and got["rows"]["started"]["to"] == ["d1", "dx7"]
+          and got["rows"]["paused"]["to"] == ["d3"],
+          got["rows"]["started"])
+    check("...a custom notification added there, and one's destinations",
+          [(c["name"], c["to"]) for c in got["custom"]]
+          == [("a", ["d1", "dx7"]), ("b", ["d1"]), ("c", ["dx7"])],
+          [(c["name"], c["to"]) for c in got["custom"]])
+    gone = json.loads(json.dumps(one))
+    gone["destinations"].pop(0)
+    gone["custom"].pop(0)
+    got = st.validate(gone, now, ENV)
+    check("what this page removed is gone",
+          [d["id"] for d in got["destinations"]] == ["d3", "dx7"]
+          and [c["name"] for c in got["custom"]] == ["b", "c"], got["custom"])
+    old = json.loads(json.dumps(one))
+    old.pop("known")
+    got = st.validate(old, now, ENV)
+    check("a page or program that doesn't say what it knew: as before",
+          [d["id"] for d in got["destinations"]] == ["d1", "d3"]
+          and [c["name"] for c in got["custom"]] == ["a", "b"])
+    mine = json.loads(json.dumps(one))
+    mine["destinations"].append(dest("dq2", "watch"))
+    mine["custom"].append(custom("C", contents="mine"))
+    got = st.validate(mine, now, ENV)
+    check("the same names given on both: all there, none refused",
+          [d["name"] for d in got["destinations"]]
+          == ["Phone", "Tablet", "watch 2", "Watch"]
+          and [c["name"] for c in got["custom"]] == ["a", "b", "C_2", "c"],
+          ([d["name"] for d in got["destinations"]],
+           [c["name"] for c in got["custom"]]))
+    again = json.loads(json.dumps(two))
+    got = st.validate(again, now, ENV)
+    check("the same save sent again (its answer was lost): nothing twice",
+          len(got["destinations"]) == 3 and len(got["custom"]) == 3)
+    # The page was drawn again after a save (it knows the new one), but
+    # another printer's part of it is from before
+    late = page(now)
+    late["known"]["here"] = ["d1", "d3"]
+    late["rows"]["started"]["to"] = ["d1"]
+    late["dest_channels"].pop("dx7")
+    got = st.validate(late, now, ENV)
+    check("a printer's page from before: what goes to the new one there "
+          "stays", got["rows"]["started"]["to"] == ["d1", "dx7"]
+          and got["dest_channels"]["dx7"] == "watch", got["rows"]["started"])
+    late["known"]["here"].append("dx7")
+    check("...taken off on a page that knew it: off", st.validate(
+        late, now, ENV)["rows"]["started"]["to"] == ["d1"])
+    uni = {"rows": {"pushraker_error": {"to": ["d1"]}}, "known": one["known"],
+           "system_channels": {"d1": "sys"}}
+    both = json.loads(json.dumps(now))
+    both["rows"]["pushraker_error"]["to"] = ["d1", "dx7"]
+    got = st.validate(uni, both, ENV)
+    check("the System notifications on their own the same",
+          got["rows"]["pushraker_error"]["to"] == ["d1", "dx7"]
+          and got["system_channels"]["dx7"] == "watch-system"
+          and len(got["destinations"]) == 3)
+    for odd in ("x", [], {"destinations": 5}, {"custom": {}}, None):
+        got = st.validate(dict(one, known=odd), now, ENV)
+        check(f"known: {odd!r}: as before", len(got["destinations"]) == 2)
+
+
+def run_many_damaged_files_tests():
+    print("Many damaged settings files")
+    import random
+    rnd = random.Random(24)
+    with tempfile.TemporaryDirectory() as d:
+        store = _full(d)
+        s = store.load()
+        s["custom"] = st.clean_custom([dict(st.CUSTOM_DEFAULT, name="one",
+                                            when="1", title="T #1")])
+        s["templates"] = {"complete": {"title": "Done # {{ job.file }}"}}
+        store.save(s)
+        conf, sec = _get(store.settings_path), _get(store.secrets_path)
+        junk = [b"\0" * 7, b"\xff\xfe", b"[", b"]", b"\n[pushraker", b"#",
+                b" # x", b"\n  ", b"\n", b"\r", b"=", b":", b"\xb0",
+                "\u00b2".encode(), b"{", b'"', b"9" * 40]
+        bad = []
+        logging = __import__("logging")
+        logging.disable(logging.CRITICAL)
+        for n in range(500):
+            a, b = conf, sec
+            for _ in range(rnd.randint(1, 4)):
+                which = rnd.random() < 0.7
+                x = a if which else b
+                i = rnd.randrange(len(x))
+                how = rnd.randrange(4)
+                x = x[:i] + rnd.choice(junk) + x[i:] if how < 2 else \
+                    x[:i] + x[i + rnd.randint(1, 60):] if how == 2 else \
+                    x[:i] + x[i:].replace(b"\n", b"", 1)
+                a, b = (x, b) if which else (a, x)
+            for f in store.copies():
+                os.remove(f)
+            _put(store.settings_path, a)
+            _put(store.secrets_path, b)
+            try:
+                one = store.load()
+                store.save(one)
+                two = store.load()
+                if [(x["id"], x["type"], x["secret"], x["webhook_url"])
+                        for x in one["destinations"]] != [
+                        (x["id"], x["type"], x["secret"], x["webhook_url"])
+                        for x in two["destinations"]] or \
+                        one["hooks"] != two["hooks"] or \
+                        one["custom"] != two["custom"]:
+                    bad.append((n, "a save changed them"))
+                # A token that was in the file whole: still in one of them
+                there = b"".join(_get(f) for f in [
+                    store.secrets_path] + store.copies()
+                    if os.path.exists(f)).replace(b"\0", b"")
+                sent = {x["id"] for x in one["destinations"]}
+                if "d1" not in sent and b"tk_one1" in b and \
+                        b"\n[pushraker destination d1]" in a and b"tk_one1" not in there:
+                    bad.append((n, "a kept destination's token lost"))
+            except Exception as e:
+                bad.append((n, repr(e)))
+        logging.disable(logging.NOTSET)
+        check("500 of them: each loads, saves, and loads the same",
+              not bad, bad[:5])
+
+
 if __name__ == "__main__":
+    run_damaged_secrets_tests()
+    run_read_error_tests()
+    run_shared_disk_full_tests()
+    run_comment_tests()
+    run_kept_destination_tests()
+    run_going_back_tests()
+    run_two_pages_tests()
+    run_many_damaged_files_tests()
     run_every_setting_tests()
     run_restore_whole_tests()
     run_moved_settings_tests()

@@ -152,10 +152,12 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
                   printer: str, run_in_thread: Callable[..., Any],
                   progress: Optional[Callable[[int], None]] = None,
                   now: Optional[datetime.datetime] = None,
+                  literals: Any = (),
                   ) -> Tuple[str, bytes]:
     """(file name, the .zip), like the Moonraker connector's collect().
     `client`: the BambuClient. `now`: when it was asked for, in the
-    settings' time zone (its name)."""
+    settings' time zone (its name); `literals`: more to remove wherever
+    it is (the settings' own names)."""
     asked = now or datetime.datetime.now()
     notes: List[str] = []
     def say(pct: int, stage: str = "gathering") -> None:
@@ -232,7 +234,7 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
             except Exception as e:      # (another job started meanwhile)
                 notes.append(f"The job's G-code couldn't be read: {e}")
     serial = client.serial
-    literals = literals_from(state) + [
+    literals = literals_from(state) + list(literals) + [
         x for x in (getattr(client, "code", ""),
                     getattr(client, "access_code", "")) if x and len(x) >= 4]
 

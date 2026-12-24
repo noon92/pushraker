@@ -237,6 +237,9 @@ from an RTSP stream whenever a notification needs one.
   during a print. If a printer with a weak processor prints worse while
   someone watches, set the **Live Camera** button to something else
   under [Button/link URLs](buttons-links.md#buttonlink-urls).
+- On a printer, the camera bridge doesn't start while the printer is short
+  of free memory. If memory runs short while someone is watching, the video
+  stops.
 - On a printer, the camera bridge's page is served through Moonraker
   (`/server/pushraker/live`, at the Web UI's address) and needs the same
   access to Moonraker as the Web UI does.

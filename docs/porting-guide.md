@@ -104,7 +104,7 @@ tests/                    test_pushraker.py (the component against a
 
 ### 1.2 How a harness reaches a printer
 
-- Harnesses and plugins are **not in the PyPI package** (printers are short on space). When Klipper is ready, the core reads the object list, finds the official harness whose `match` fits, downloads it into `<data>/pushraker/extensions/` (checked against the checksums in `extensions.json`), loads it, and picks the printer class.
+- The Moonraker connector (`harnesses/moonraker/`) comes in the package, as every Klipper printer needs it. Harnesses and plugins are **not in the PyPI package** (printers are short on space). When Klipper is ready, the core reads the object list, finds the official harness whose `match` fits, downloads it into `<data>/pushraker/extensions/` (checked against the checksums in `extensions.json`), loads it, and picks the printer class.
 - The harness is for the printer the user chose, so it downloads without asking. **Plugins never do**: matching hardware is suggested on the printer's pages and the user installs it.
 - A checkout of this repository (development, tests) loads both straight from `harnesses/` and `plugins/`.
 - A firmware image or an offline printer gets them at build time: `python -m pushraker extensions install <id>`.

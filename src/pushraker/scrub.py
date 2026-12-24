@@ -25,6 +25,12 @@ a value **looks like**, not only by what it's labelled:
   (/dev/serial/by-id/usb-Klipper_stm32..._<id>-if00).
 - Notification addresses (ntfy, Gotify, Pushover, Telegram, Discord,
   e-mail and webhook URLs Apprise uses): only their kind stays.
+- What follows the ? or # of an address (http://10.0.0.2/x?k=abc): every
+  value but a camera's own few (action=snapshot), except in the requests
+  of the printer's own API and to well-known public services.
+- What comes after /webhook/ in an address, and any long random-looking
+  part of one.
+- Private network names (u1.tail12ab.ts.net), in an address or not.
 - Host names in URLs, except well-known public services (GitHub, PyPI,
   ntfy.sh, Discord...): a self-hosted server's name says who you are.
 - The user name in home folders (/home/<user>/), except the ones printer
@@ -103,7 +109,9 @@ _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
                  r"psk|topic|serial_number|serialnumber|email|e_mail|phone|"
                  r"username|login|dest_channels|system_channels|webhook_url|chat_id|chatid|"
                  r"user_key|userkey|user_id|channel_id|recipient|recipients|"
-                 r"sender|sn|usn|ssid|essid)")
+                 r"sender|sn|usn|ssid|essid|chat|pw|pwd|passcode|cred|creds|"
+                 r"jwt|discord_user|discord_mention|pushover_user|"
+                 r"pushover_device|remote_host|tailnet|dns_name)")
 _SECRET_NAME = (r"(?:[A-Za-z0-9]+[_.-])*" + _SECRET_WORDS +
                 r"(?:[_.-][A-Za-z0-9]+)*(?![A-Za-z0-9])")
 JSON_SECRET = re.compile(r'(?i)("' + _SECRET_NAME + r'"\s*:\s*)'
@@ -148,6 +156,41 @@ def _secret_name(name: str) -> bool:
 NOTIFY_URL = re.compile(r"(?i)\b(ntfys?|gotifys?|pover|tgram|discord|"
                         r"mailtos?|jsons?|xmls?|forms?|pushover|telegram|"
                         r"slack|matrixs?|signals?|apprises?)://[^\s\"'<>]+")
+# An address up to its ? or #, and the rest (parts of it may be removed
+# already)
+URL_REST = re.compile(
+    r"(?i)\b([a-z][a-z0-9+.-]*://((?:[^\s\"'<>?#/]|<removed>)*)"
+    r"((?:[^\s\"'<>?#]|<removed>)*))([?#](?:[^\s\"'<>]|<removed>)*)?")
+REST_PIECE = re.compile(r"([?&;#])([^?&;#=]*)(=?)([^?&;#]*)")
+# What a camera's or a page's address says that is no one's secret
+KEEP_QUERY = frozenset((
+    "action", "format", "width", "height", "fps", "resolution", "rotate",
+    "rotation", "quality", "mode", "stream", "snapshot", "image", "mp4",
+    "video", "audio", "media", "autoplay", "lang", "theme", "version", "v"))
+_SIMPLE = re.compile(r"[A-Za-z]{0,12}|[\d.x:]{1,6}")
+# The printer's own API: which values a request asked for (its tokens go
+# by their names, below)
+API_PATH = re.compile(r"/(?:printer|server|machine|access)/")
+# A webhook's id is all it takes to use it (Home Assistant's
+# /api/webhook/<id>)
+HOOK_PATH = re.compile(r"(?i)(/webhooks?/)[^\s\"'<>?#]+")
+# Names that are only on someone's own network, or say whose it is
+OWN_NAME = re.compile(r"(?i)(?<![\w.-])(?:[a-z0-9_-]+\.)+(?:ts\.net|"
+                      r"tailscale\.net|duckdns\.org|ddns\.net|no-ip\.org|"
+                      r"dyndns\.org|myfritz\.net|synology\.me|home\.arpa)"
+                      r"(?![\w-])")
+# Each destination's topic, recipients or chat, by its id; and any list
+# under a private name: their texts
+_STR = r'(?:"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')'
+CHANNELS = re.compile(r"((?:dest|system)_channels[\"']\s*:\s*)"
+                      r"(\{(?:[^{}\"']|" + _STR + r")*\})")
+_ANY_LIST = re.compile(r"([\"']([A-Za-z0-9_.-]+)[\"']\s*:\s*)"
+                       r"(\[(?:[^\[\]{}\"']|" + _STR + r")*\])")
+_AFTER_COLON = re.compile(r"(:\s*)" + _STR)
+_ANY_STR = re.compile(_STR)
+# The remote access name, wherever else in the same text it is
+_REMOTE = re.compile(r"(?mi)^[ \t]*\"?remote_host\"?[ \t]*[:=][ \t]*\"?"
+                     r"([a-z0-9-]+(?:\.[a-z0-9-]+)+)")
 URL_HOST = re.compile(r"(?i)\b((?:https?|wss?|rtsps?|ftps?|mqtts?)://)"
                       r"([a-z0-9.-]+\.[a-z]{2,}|[a-z0-9_-]+)"
                       r"(?=[:/?#\s\"';>]|$)")
@@ -273,10 +316,37 @@ def _token_like(s: str) -> bool:
     return True
 
 
+def _public(host: str) -> bool:
+    return any(host == h or host.endswith("." + h) for h in PUBLIC_HOSTS)
+
+
+def _address(m: "re.Match[str]") -> str:
+    """An address: the values after its ? or #, and the long random parts
+    of its path, removed."""
+    head, host, path, rest = m.group(1), m.group(2), m.group(3), m.group(4)
+    if _public(re.sub(r"^.*@|:\d+$", "", host).lower()):
+        return m.group(0)
+    if path.count("/") and len(path) > 24:
+        head = head[:len(head) - len(path)] + "/".join(
+            REMOVED if _token_like(x) else x for x in path.split("/"))
+    if not rest or API_PATH.search(path):
+        return head + (rest or "")
+
+    def piece(p: "re.Match[str]") -> str:
+        mark, name, eq, value = p.groups()
+        if mark == "#" and not eq and re.fullmatch(r"[A-Za-z/_-]*", name):
+            return p.group(0)       # (a place in a page)
+        if name.lower() in KEEP_QUERY and _SIMPLE.fullmatch(value):
+            return p.group(0)
+        if not eq:
+            return mark + (REMOVED if name else "")
+        return mark + name + eq + (REMOVED if value else "")
+    return head + REST_PIECE.sub(piece, rest)
+
+
 def _host(m: "re.Match[str]", keep: Iterable[str] = ()) -> str:
     host = m.group(2).lower()
-    if any(host == h or host.endswith("." + h) for h in PUBLIC_HOSTS) or \
-            host.startswith("<") or host.isdigit():
+    if _public(host) or host.startswith("<") or host.isdigit():
         return m.group(0)
     if "." not in host and (host in KEEP_DOTLESS or host in keep):
         return m.group(0)
@@ -329,6 +399,8 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
     url = "://" in text
     if "/webhooks/" in low:
         text = DISCORD_HOOK.sub(r"\1" + REMOVED, text)
+    if "/webhook" in low:
+        text = HOOK_PATH.sub(r"\1" + REMOVED, text)
     if url:
         if "ntfy notification to" in low:
             # Apprise's own line, with the topic after one's own server
@@ -339,6 +411,7 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
         if "user=" in low:
             text = URL_USER.sub(r"\1" + REMOVED, text)
         text = URL_CRED.sub(r"\1" + REMOVED + "@", text)
+        text = URL_REST.sub(_address, text)
     if "authorization" in low or "api-key" in low or "cookie" in low:
         text = AUTH_HEADER.sub(r"\1" + REMOVED, text)
     if "bearer" in low or "basic" in low or "token" in low:
@@ -353,9 +426,18 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
     text = TELEGRAM_TOKEN.sub(REMOVED, text)
     # (also inside a camelCase name: "userToken", "wifiPassword")
     if _SECRET_WORD.search(low) or _CAMEL_SECRET.search(text):
+        if "_channels" in low:
+            text = CHANNELS.sub(lambda m: m.group(1) + _AFTER_COLON.sub(
+                r'\1"' + REMOVED + '"', m.group(2)), text)
+        if "[" in text:
+            text = _ANY_LIST.sub(lambda m: m.group(1) + _ANY_STR.sub(
+                '"' + REMOVED + '"', m.group(3))
+                if _secret_name(m.group(2)) else m.group(0), text)
         if '"' in text:
+            # (an empty one stays: it says that nothing is set)
             text = _JSON_PAIR.sub(lambda m: m.group(1) + '"' + REMOVED + '"'
-                                  if _secret_name(m.group(2))
+                                  if m.group(3) != '""'
+                                  and _secret_name(m.group(2))
                                   else m.group(0), text)
         if "'" in text:
             text = _PY_PAIR.sub(lambda m: m.group(1) + "'" + REMOVED + "'"
@@ -371,6 +453,8 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
         text = EMAIL.sub("<email>", text)
     if url:
         text = URL_HOST.sub(lambda m: _host(m, keep), text)
+    if ".net" in low or ".org" in low or ".me" in low or ".arpa" in low:
+        text = OWN_NAME.sub("<host>", text)
     if "-" in text:
         text = UUID.sub("<uuid>", text)
     if "/dev/serial/" in text:
@@ -433,7 +517,14 @@ def _scrub_value(v: Any, keep: Iterable[str]) -> Any:
                     k = f"{k.split(' #')[0]} #{n}"
             if isinstance(x, (str, int, float)) and not isinstance(x, bool) \
                     and _NAME.fullmatch(k) and _secret_name(k):
-                out[k] = REMOVED
+                out[k] = REMOVED if x != "" else x
+            elif k in ("dest_channels", "system_channels") and \
+                    isinstance(x, dict):
+                out[k] = {str(i): REMOVED if y else y for i, y in x.items()}
+            elif isinstance(x, list) and _NAME.fullmatch(k) \
+                    and _secret_name(k):
+                out[k] = [REMOVED if isinstance(y, str) and y
+                          else _scrub_value(y, keep) for y in x]
             else:
                 out[k] = _scrub_value(x, keep)
         return out
@@ -473,6 +564,9 @@ def scrub_text(text: str, literals: Iterable[str] = (),
     called with how many characters are done, as it goes."""
     if not text:
         return text
+    if "remote_host" in text:
+        literals = [*literals, *(x for x in _REMOTE.findall(text)
+                                 if not IPV4.fullmatch(x))]
     for lit in sorted({str(x) for x in literals if x and len(str(x)) >= 3},
                       key=len, reverse=True):
         text = text.replace(lit, REMOVED)
@@ -532,4 +626,61 @@ def literals_from(state: object) -> List[str]:
             for x in v:
                 walk(x)
     walk(state)
+    return sorted(found, key=len, reverse=True)
+
+
+# Words of the files themselves: a topic of this name is no secret, and
+# removing it everywhere would leave little to read
+COMMON = frozenset((
+    "pushraker", "notification", "notifications", "moonraker", "3dprinter",
+    "3d-printer", "3d_printer", "my-printer", "my_printer", "myprinter",
+    "snapmaker-u1", "snapmaker_u1", "creality-hi", "creality_hi"))
+
+
+def settings_literals(settings: object) -> List[str]:
+    """Strings to remove wherever they appear, found in Pushraker's own
+    settings: what is private there is as private in a log line. The
+    remote access name, each destination's server, topic, account, chat
+    and recipients, and its tokens and passwords."""
+    found = set()
+
+    def add(v: object, least: int = 0) -> None:
+        for x in re.split(r"[,\s]+", str(v or "")):
+            x = x.strip()
+            # (a short or common word, or a small number, is in every file)
+            if len(x) >= (least or (9 if x.isalpha() else 6)) and \
+                    x.lower() not in COMMON | GENERIC_USERS and \
+                    x.lower() not in KEEP_DOTLESS and \
+                    not (IPV4.fullmatch(x) or _public(x.lower())):
+                found.add(x)
+
+    def host(url: object) -> None:
+        m = re.match(r"(?i)[a-z][a-z0-9+.-]*://(?:[^/@]*@)?([^/:?#\s]+)",
+                     str(url or ""))
+        if m and "." in m.group(1):
+            add(m.group(1))
+    s = settings if isinstance(settings, dict) else {}
+    if "." in str(s.get("remote_host") or ""):
+        add(s.get("remote_host"))
+    host(s.get("printer_url"))
+    for key in ("dest_channels", "system_channels"):
+        for v in (s.get(key) or {}).values():
+            add(v)
+    for t in [*(s.get("templates") or {}).values(),
+              *(s.get("custom") or [])]:
+        add(t.get("topic") if isinstance(t, dict) else "")
+    for h in s.get("hooks") or []:
+        add(h.get("key"), 6)
+    for d in s.get("destinations") or []:
+        for key in ("server", "gotify_server", "webhook_url"):
+            host(d.get(key))
+        for key in ("topic", "pushover_user", "telegram_chat",
+                    "discord_user", "email_from", "email_to"):
+            add(d.get(key))
+        for key in ("username", "email_username", "pushover_device"):
+            add(d.get(key), 5)
+        if "." in str(d.get("email_host") or ""):
+            add(d.get("email_host"))
+        for key in ("secret", "email_password", "webhook_url"):
+            add(d.get(key), 6)
     return sorted(found, key=len, reverse=True)

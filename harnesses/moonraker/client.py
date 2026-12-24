@@ -461,6 +461,21 @@ class MoonrakerClient:
         """DELETE /server/files/<root>/<path>."""
         return await self.http_json("DELETE", "/server/files/" + path)
 
+    async def fetch_bytes(self, path: str,
+                          _again: bool = True) -> Optional[bytes]:
+        """A file as it is on the printer (one that is changed and written
+        back: its bytes needn't be UTF-8)."""
+        try:
+            async with self.session.get(
+                    self.url + path, headers=self.headers(),
+                    timeout=web_client.ClientTimeout(total=REQUEST_TIMEOUT)
+                    ) as r:
+                if _again and await self._renew(r.status):
+                    return await self.fetch_bytes(path, _again=False)
+                return await r.read() if r.status == 200 else None
+        except Exception:
+            return None
+
     async def fetch_text(self, path: str,
                          _again: bool = True) -> Optional[str]:
         try:

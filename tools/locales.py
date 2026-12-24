@@ -8,16 +8,27 @@
     python3 tools/locales.py check     what is wrong, if anything (exit 1)
     python3 tools/locales.py sync      every language file brought up to
                                        the source file
+    python3 tools/locales.py new pl "Polski"
+                                       a new language: its files, ready to
+                                       translate (docs/translating.md)
 
 The English source is locales/pushraker.pot. A language is locales/<code>.po.
 Each harness and plugin has the same in a locales folder of its own
-(harnesses/<id>/locales/<id>.pot and <code>.po); both commands cover them.
+(harnesses/<id>/locales/<id>.pot and <code>.po); every command covers them.
+
+new makes the language's file for Pushraker and for every harness and
+plugin: every text, untranslated, and a header that says how the language
+counts and which way it is written. What it can't know for a rare language
+is asked for: --plural <rule> (i18n.PLURALS), --rtl. A file that is there
+already is left as it is.
 
 check finds: a key the code uses that the source file doesn't have; a key
 in the source file nothing uses; a key twice; a language file with a key
 the source doesn't have, or whose {names} aren't the source's (one that
 is missing too); a default notification text that couldn't be used
-(defaults.py); a translation with no "fuzzy" flag whose English has changed since.
+(defaults.py); a translation with no "fuzzy" flag whose English has changed
+since; a text that counts with more or fewer forms than the language has;
+an X-Url-Argument two languages share.
 
 For a harness or plugin it also finds: a text whose English in the code (or
 in its manifest) isn't the source file's; a key that doesn't start with its
@@ -36,6 +47,7 @@ assistant that fills a translation in flags it.
 
 from __future__ import annotations
 
+import argparse
 import ast
 import json
 import os
@@ -64,6 +76,30 @@ RX_USES = (i18n.RX_TOKEN,
 RX_LUA = re.compile(r'\bT\("([a-z0-9_.-]+)",\s*"([^"\\]*)"')
 
 
+# How each language counts (i18n.PLURALS), as Poedit has it, and which are
+# written right to left. For `new` only: a file says it in its header
+COUNTS = {
+    "other": "bo dz id ig ja jv km ko lo ms my sah su th tlh to vi wo yo "
+             "yue zh",
+    "one-other": "af an ast az bg ca ckb da de dv el eo es et eu fi fo fur "
+                 "fy gl gsw ha hu ia io it ka kk ks ku ky lb ml mn nah nb "
+                 "ne nl nn no om or os pap ps pt-PT rm scn sd so sq sv sw "
+                 "ta te tk tr ug ur uz vo xh yi",
+    "french": "ak am as bn fa fr gu hi hy kab kn ln mg mr oc pa pt si ti wa "
+              "zu",
+    "polish": "pl",
+    "russian": "be bs hr ru sh sr uk",
+    "czech": "cs sk",
+    "romanian": "mo ro",
+    "lithuanian": "lt",
+    "latvian": "lv",
+    "slovenian": "dsb hsb sl",
+    "arabic": "ar",
+    "hebrew": "he",
+}
+RIGHT_TO_LEFT = "ar arc ckb dv fa he ps sd ug ur yi".split()
+
+
 def used_keys(root: str = SRC) -> Set[str]:
     out: Set[str] = set()
     for folder, _dirs, files in os.walk(root):
@@ -87,6 +123,9 @@ def read(path: str) -> Tuple[Dict[str, str], List[i18n.Entry]]:
 
 def write(path: str, header: Dict[str, str], entries: List[i18n.Entry],
           source: bool = False) -> None:
+    """source: a source file. In a language file a text that counts gets
+    as many forms as the language has, empty where it has fewer."""
+    count = forms_of(header) or 2
     out = ['msgid ""', 'msgstr ""']
     out += [i18n.quote(f"{k}: {v}\n") for k, v in header.items()]
     for e in entries:
@@ -102,9 +141,11 @@ def write(path: str, header: Dict[str, str], entries: List[i18n.Entry],
         out.append(f"msgid {i18n.quote(e.source)}")
         if e.source_plural:
             out.append(f"msgid_plural {i18n.quote(e.source_plural)}")
-            forms = e.text if not source else ["", ""]
+            forms = ["", ""] if source else e.text + [""] * (
+                count - len(e.text))
             out += [f"msgstr[{i}] {i18n.quote(s)}"
-                    for i, s in enumerate(forms or ["", ""])]
+                    for i, s in enumerate(forms)
+                    if source or i < count or s]
         else:
             out.append("msgstr " + i18n.quote(
                 e.text[0] if e.text and not source else ""))
@@ -112,6 +153,20 @@ def write(path: str, header: Dict[str, str], entries: List[i18n.Entry],
     with open(tmp, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
     os.replace(tmp, path)
+
+
+def forms_of(header: Dict[str, str]) -> int:
+    """How many forms a language has for a text that counts (0: its
+    header has no rule there is)."""
+    return i18n.PLURAL_FORMS.get(header.get("X-Plural-Rule", ""),
+                                 (0, ""))[0]
+
+
+def plural_forms(rule: str) -> str:
+    """A rule as a header's Plural-Forms."""
+    count, which = i18n.PLURAL_FORMS[rule]
+    return f"nplurals={count}; plural=" + (
+        f"({which});" if count > 1 else f"{which};")
 
 
 def mark(entry: i18n.Entry) -> None:
@@ -148,6 +203,7 @@ def _check_languages(folder: str, by_key: Dict[str, i18n.Entry],
                      source: str) -> List[str]:
     """What's wrong with each language file beside a source file."""
     wrong: List[str] = []
+    arguments: Dict[str, str] = {}
     for path in language_files(folder):
         name = os.path.basename(path)
         try:
@@ -156,11 +212,21 @@ def _check_languages(folder: str, by_key: Dict[str, i18n.Entry],
             wrong.append(f"{name}: {e}")
             continue
         for want in ("Language", "X-Language-Name", "X-Text-Direction",
-                     "X-Plural-Rule"):
+                     "X-Plural-Rule", "Plural-Forms"):
             if not header.get(want):
                 wrong.append(f"{name}: its header has no {want}")
         if header.get("X-Plural-Rule") not in i18n.PLURALS:
             wrong.append(f"{name}: no such X-Plural-Rule")
+        count = forms_of(header)
+        said = re.match(r"nplurals\s*=\s*(\d+)",
+                        header.get("Plural-Forms", ""))
+        if count and said and int(said.group(1)) != count:
+            wrong.append(f"{name}: its Plural-Forms has {said.group(1)} "
+                         f"forms, its X-Plural-Rule {count}")
+        asked = header.get("X-Url-Argument", "").lower()
+        if asked and arguments.setdefault(asked, name) != name:
+            wrong.append(f"{name}: its X-Url-Argument, {asked}, is "
+                         f"{arguments[asked]}'s")
         seen: Set[str] = set()
         for e in entries:
             src = by_key.get(e.key)
@@ -174,6 +240,13 @@ def _check_languages(folder: str, by_key: Dict[str, i18n.Entry],
                     and any(e.text):
                 wrong.append(f"{name}: {e.key}: the English changed and "
                              "the translation isn't flagged (run sync)")
+            filled = sum(1 for form in e.text if form)
+            if src.source_plural and count and filled and (
+                    filled != count or len(e.text) != count):
+                wrong.append(f"{name}: {e.key}: {filled} of its {count} "
+                             "forms are translated" if filled < count else
+                             f"{name}: {e.key}: {len(e.text)} forms, the "
+                             f"language has {count}")
             want_names = set(RX_NAMES.findall(
                 src.source + src.source_plural))
             for form in e.text:
@@ -358,6 +431,9 @@ def sync(folder: str = i18n.LOCALES_DIR,
     for path in language_files(folder):
         name = os.path.basename(path)
         header, entries = read(path)
+        if header.get("X-Plural-Rule") in i18n.PLURAL_FORMS:
+            header.setdefault("Plural-Forms",
+                              plural_forms(header["X-Plural-Rule"]))
         had = {e.key: e for e in entries}
         out: List[i18n.Entry] = []
         for src in source:
@@ -380,6 +456,92 @@ def sync(folder: str = i18n.LOCALES_DIR,
     return said
 
 
+def counts_as(code: str) -> str:
+    """How a language counts (i18n.PLURALS), "" not known here."""
+    for asked in (code, code.split("-")[0]):
+        for rule, codes in COUNTS.items():
+            if asked in codes.split():
+                return rule
+    return ""
+
+
+def new_header(code: str, name: str, rule: str, rtl: bool,
+               project: str) -> Dict[str, str]:
+    return {
+        "Project-Id-Version": project,
+        "MIME-Version": "1.0",
+        "Content-Type": "text/plain; charset=UTF-8",
+        "Content-Transfer-Encoding": "8bit",
+        # (gettext writes a country with _: pt_BR)
+        "Language": code.replace("-", "_"),
+        "Plural-Forms": plural_forms(rule),
+        "X-Language-Name": name,
+        "X-Text-Direction": "rtl" if rtl else "ltr",
+        "X-Plural-Rule": rule}
+
+
+def new(code: str, name: str, rule: str, rtl: bool,
+        root: str = ROOT) -> List[str]:
+    """The language's files, every text in them untranslated. What was
+    made, or left as it was."""
+    said: List[str] = []
+    folders = [(os.path.join(root, "src", "pushraker", "locales"),
+                i18n.SOURCE)]
+    folders += [(os.path.join(folder, "locales"), f"{ext_id}.pot")
+                for ext_id, folder in extension_folders(root)]
+    for folder, source_name in folders:
+        source = os.path.join(folder, source_name)
+        path = os.path.join(folder, f"{code}.po")
+        shown = os.path.relpath(path, root)
+        if not os.path.isfile(source):
+            continue
+        if os.path.exists(path):
+            said.append(f"{shown}: already there, left as it is")
+            continue
+        header, entries = read(source)
+        for e in entries:
+            e.text = []
+        write(path, new_header(code, name, rule, rtl, header.get(
+            "Project-Id-Version", "pushraker")), entries)
+        said.append(f"{shown}: {len(entries)} texts")
+    return said
+
+
+def new_language(args: List[str]) -> int:
+    """The new command: its words read, and said what's wrong with them."""
+    asks = argparse.ArgumentParser(
+        prog="python3 tools/locales.py new",
+        description="Makes the files of a new language, ready to translate.")
+    asks.add_argument("code", help="the language's code: pl, or pt-BR where "
+                      "the country matters")
+    asks.add_argument("name", help="the language's name in the language "
+                      "itself, in quotes: \"Polski\"")
+    asks.add_argument("--plural", choices=sorted(i18n.PLURALS),
+                      help="how the language counts, for a language this "
+                      "tool doesn't know")
+    asks.add_argument("--rtl", action="store_true",
+                      help="the language is written right to left (known "
+                      "for the common ones)")
+    got = asks.parse_args(args)
+    code, name = got.code.replace("_", "-"), got.name.strip()
+    if not i18n.RX_CODE.fullmatch(code) or code == i18n.ENGLISH:
+        asks.error(f"{got.code}: not a language's code (examples: pl, it, "
+                   "pt-BR)")
+    if not name or not name.isprintable():
+        asks.error("the language's name is missing")
+    rule = got.plural or counts_as(code)
+    if not rule:
+        asks.error(f"how {code} counts isn't known here. Add --plural and "
+                   f"one of: {', '.join(i18n.PLURALS)}")
+    rtl = got.rtl or code.split("-")[0] in RIGHT_TO_LEFT
+    for line in new(code, name, rule, rtl):
+        print(line)
+    forms = i18n.PLURAL_FORMS[rule][0]
+    print(f"{name} ({code}): {forms} plural form{'s'[:forms != 1]}, written "
+          + ("right to left." if rtl else "left to right."))
+    return 0
+
+
 def main(argv: List[str]) -> int:
     what = argv[1] if len(argv) > 1 else "check"
     if what == "sync":
@@ -390,7 +552,11 @@ def main(argv: List[str]) -> int:
         wrong = check() + check_extensions()
         for line in wrong:
             print(line)
+        if not wrong:
+            print("Nothing is wrong.")
         return 1 if wrong else 0
+    if what == "new":
+        return new_language(argv[2:])
     print(__doc__)
     return 2
 

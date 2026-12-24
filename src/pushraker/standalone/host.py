@@ -1580,12 +1580,19 @@ class Host:
             for p in list(self.printers.values()):
                 s = p.component.settings or {}
                 if s.get("destinations") or s.get("enabled"):
-                    await p.component._save(dict(s, destinations=[],
-                                                 enabled=False))
+                    await p.component._save(dict(
+                        s, destinations=[], destinations_kept=[],
+                        enabled=False))
             shared = cfgmod.DestinationStore(self.data_dir)
             gone = {d["id"] for d in shared.load()} | had
-            shared.save([])
+            # (also the ones in the file that couldn't be loaded)
+            shared.save([], forget=True)
             self._dests_gone(gone)
+            from ..component import drop_copies
+            for st in [shared] + [p.component.store
+                                  for p in self.printers.values()]:
+                if st is not None:
+                    drop_copies(st)
         except Exception as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=500)
@@ -2636,7 +2643,7 @@ class Host:
     def _not_printing(self, ext_id: str, but: str = "") -> None:
         """Refused while any printer prints: a plugin change works every
         printer's plugins out again, and what a plugin touches can't be
-        judged plugin by plugin (her decision, 24 Dec). but: a printer
+        judged plugin by plugin (decided 24 Dec). but: a printer
         being added, whose own plugins wait for its print (_repick)."""
         busy = []
         for p in self.printers.values():
@@ -3684,9 +3691,10 @@ class Host:
                 return web.json_response({"error": {"message": str(e)}},
                                          status=409)
         shared = cfgmod.DestinationStore(self.data_dir)
-        had = {d["id"] for d in shared.load()} \
-            if path.endswith("/config") and "destinations" in args else set()
+        had: Set[str] = set()
         try:
+            if path.endswith("/config") and "destinations" in args:
+                had = {d["id"] for d in shared.load()}
             res = await handler(Request(request.method, args))
             if had:
                 self._dests_gone(had - {d["id"] for d in shared.load()}, p)

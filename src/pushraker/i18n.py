@@ -76,15 +76,59 @@ SERVER = "srv."
 RX_TOKEN = re.compile(r"\[\[t:([a-z0-9][a-z0-9_.-]*)\]\]")
 RX_CODE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})?")
 
-# How a language counts: the form's place in msgstr[...] for n
+# How a language counts: the form's place in msgstr[...] for n. The names
+# are what a language file's X-Plural-Rule says; PLURAL_FORMS below has the
+# same rules as gettext writes them
 PLURALS: Dict[str, Callable[[int], int]] = {
     # (one form for every number)
     "other": lambda n: 0,
     # 1 file, 2 files
     "one-other": lambda n: 0 if n == 1 else 1,
+    # (0 counts as 1 does)
+    "french": lambda n: 0 if n <= 1 else 1,
     # Polish: 1 plik, 2 pliki, 5 plików
     "polish": lambda n: 0 if n == 1 else (
         1 if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else 2),
+    # (1, 21, 31... count alike; 2-4, 22-24...; the rest)
+    "russian": lambda n: 0 if n % 10 == 1 and n % 100 != 11 else (
+        1 if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else 2),
+    "czech": lambda n: 0 if n == 1 else 1 if 2 <= n <= 4 else 2,
+    "romanian": lambda n: 0 if n == 1 else (
+        1 if n == 0 or 1 <= n % 100 <= 19 else 2),
+    "lithuanian": lambda n: 2 if 11 <= n % 100 <= 19 or n % 10 == 0 else (
+        0 if n % 10 == 1 else 1),
+    "latvian": lambda n: 0 if n % 10 == 0 or 11 <= n % 100 <= 19 else (
+        1 if n % 10 == 1 else 2),
+    "slovenian": lambda n: {1: 0, 2: 1, 3: 2, 4: 2}.get(n % 100, 3),
+    "arabic": lambda n: n if n <= 2 else (
+        3 if 3 <= n % 100 <= 10 else 4 if n % 100 >= 11 else 5),
+    "hebrew": lambda n: {1: 0, 2: 1}.get(
+        n, 2 if n > 10 and n % 10 == 0 else 3),
+}
+
+# The same rules as a language file's Plural-Forms has them (how many
+# forms, and which one for n): what Poedit and Weblate go by, as Poedit
+# writes them. The page's script counts by them too (SCRIPT)
+PLURAL_FORMS: Dict[str, Tuple[int, str]] = {
+    "other": (1, "0"),
+    "one-other": (2, "n != 1"),
+    "french": (2, "n > 1"),
+    "polish": (3, "n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14)"
+                  " ? 1 : 2"),
+    "russian": (3, "n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && "
+                   "(n%100<12 || n%100>14) ? 1 : 2"),
+    "czech": (3, "n==1 ? 0 : n>=2 && n<=4 ? 1 : 2"),
+    "romanian": (3, "n==1 ? 0 : n==0 || (n!=1 && n%100>=1 && n%100<=19) "
+                    "? 1 : 2"),
+    "lithuanian": (3, "n%10==1 && (n%100<11 || n%100>19) ? 0 : n%10>=2 && "
+                      "n%10<=9 && (n%100<11 || n%100>19) ? 1 : 2"),
+    "latvian": (3, "n%10==0 || (n%100>=11 && n%100<=19) ? 0 : n%10==1 && "
+                   "n%100!=11 ? 1 : 2"),
+    "slovenian": (4, "n%100==1 ? 0 : n%100==2 ? 1 : n%100>=3 && n%100<=4 "
+                     "? 2 : 3"),
+    "arabic": (6, "n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 "
+                  "? 3 : n%100>=11 && n%100<=99 ? 4 : 5"),
+    "hebrew": (4, "n==1 ? 0 : n==2 ? 1 : n>10 && n%10==0 ? 2 : 3"),
 }
 
 # More forms than any language has
@@ -168,7 +212,7 @@ def read_po(lines: Iterable[str]) -> Tuple[Dict[str, str], Iterator[Entry]]:
 
 
 def _entries(lines: Iterable[str]) -> Iterator[Entry]:
-    cur, field, index = Entry(), "", 0
+    cur, field, index, was = Entry(), "", 0, ""
 
     def put(value: str, more: bool = False) -> None:
         if field == "msgctxt":
@@ -195,9 +239,13 @@ def _entries(lines: Iterable[str]) -> Iterator[Entry]:
                 cur.fuzzy = cur.fuzzy or "fuzzy" in [
                     f.strip() for f in line[2:].split(",")]
             elif line.startswith("#|"):
-                m = re.match(r'#\|\s*msgid\s+(".*")$', line)
+                # (a long one goes on over more lines; its key and its
+                # plural aren't kept)
+                m = re.match(r'#\|\s*(?:(\w+)\s+)?(".*")$', line)
                 if m:
-                    cur.previous = _unquote(m.group(1))
+                    was = m.group(1) or was
+                    if was == "msgid":
+                        cur.previous += _unquote(m.group(2))
             elif line.startswith("#:"):
                 pass
             elif line.startswith("#"):
@@ -792,9 +840,7 @@ SCRIPT = r"""
 (function () {
     var I = window.PUSHRAKER_I18N;
     var PLURAL = {
-        'other': function (n) { return 0; },
-        'one-other': function (n) { return n === 1 ? 0 : 1; },
-        'polish': function (n) { return n === 1 ? 0 : (n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? 1 : 2); }
+        /*PLURALS*/
     };
     function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
     function form(key, vars) {
@@ -827,7 +873,9 @@ SCRIPT = r"""
         return fill(esc(form(key, vars)).replace(/&lt;b&gt;/g, '<b>').replace(/&lt;\/b&gt;/g, '</b>'), vars, esc);
     };
 })();
-"""
+""".replace("/*PLURALS*/", ",\n        ".join(
+    f"'{name}': function (n) {{ return Number({rule}); }}"
+    for name, (_forms, rule) in PLURAL_FORMS.items()))
 
 
 def localize(page: str, code: Optional[str] = None,

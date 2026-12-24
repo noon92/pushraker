@@ -65,7 +65,7 @@ SYSTEM_CONFIGS = ("/mnt/UDISK/creality/userdata/config/system_config.json",
 # or in a reliable source, with where:
 MODEL_CODES: Dict[str, str] = {
     # The Hi's own system_config.json (model 1013) and its Klipper config
-    # folder F018_CR4NU200360C20, on noon's printer, 2026-11-21
+    # folder F018_CR4NU200360C20, on a Hi, 2026-11-21
     "F018": "Creality Hi",
 }
 
@@ -75,7 +75,7 @@ MODEL_CODES: Dict[str, str] = {
 # the firmware's own ffmpeg decodes it.
 CAPTURE = "/usr/bin/capture"
 # Creality's own live view (WebRTC): a page at / on port 8000 that plays the
-# camera in a plain browser (the Hi; confirmed by noon, 2026-11-21). The
+# camera in a plain browser (the Hi; confirmed on one, 2026-11-21). The
 # notification's Live Camera link, on the UI link's host
 WEBRTC = "/usr/bin/webrtc_local"
 LIVE_STREAM = ":8000/"
@@ -85,7 +85,7 @@ TIMELAPSE = "/mnt/UDISK/timelapse/main_output.h264"
 PRINT_REFER = "/mnt/UDISK/creality/userdata/config/user_print_refer.json"
 # Creality's master-server turns the frames into the timelapse video when a
 # print ends (`ffmpeg -framerate 15 -i main_output.h264 -vcodec copy ...
-# .mp4`; its log, 30 prints on noon's Hi, July-November 2026): 0.4-0.7 s
+# .mp4`; its log, 30 prints on a Hi, July-November 2026): 0.4-0.7 s
 # after "print state = complete", 8-26 s after a cancel (once the cancel
 # macro is done), taking 1.5-6.2 s. No capture burst at the end (its
 # Klipper's END_PRINT burst, virtual_sdcard.check_end_print, is commented
@@ -124,7 +124,7 @@ CAMERA_NAME = "Printer camera"
 # (webrtc_local) and Creality's cloud view read it. pushraker reads one
 # keyframe as one more client and leaves: nothing written anywhere. cam_app
 # sends blocking, so the read never pauses and always ends within
-# STREAM_LIMIT seconds (tested on noon's Hi with the live page playing:
+# STREAM_LIMIT seconds (tested on a Hi with the live page playing:
 # keyframe in 0.07-0.62 s, no frame dropped). It failing (no socket, refused,
 # no keyframe in time): `capture 0`, the fallback, with its own rules.
 H264_UDS = "/var/run/h264_uds"
@@ -383,13 +383,29 @@ class Creality(Printer):
                 "Hi's camera need aiortc, a program installed with the Hi's "
                 "harness; it isn't installed (Pushraker's log says why)")
         import asyncio
-        try:
-            return asyncio.run(asyncio.wait_for(
-                webrtc_frame(str(self.remote_host)), WEBRTC_LIMIT)), ""
-        except Exception as e:
-            return None, T(
-                "creality.camera.no_start", "the camera's live stream didn't "
-                "start ({why})", why=f"{type(e).__name__}: {e}")
+        end = time.monotonic() + WEBRTC_LIMIT
+        while True:
+            try:
+                return asyncio.run(asyncio.wait_for(
+                    webrtc_frame(str(self.remote_host)),
+                    max(1., end - time.monotonic()))), ""
+            except Exception as e:
+                why = f"{type(e).__name__}: {e}"
+                unusable = type(e).__name__ == "OperationError"
+            # The live page sometimes answers with nothing aiortc can take
+            # (seen on a Hi, 24 Dec 2026; right again by itself): asked
+            # again while there's time
+            if not unusable or end - time.monotonic() < 4:
+                break
+            log.info("[pushraker] the camera's live page: %s; asked again",
+                     why)
+            time.sleep(1.5)
+        return None, T(
+            "creality.camera.no_start", "the camera's live stream didn't "
+            "start ({why})", why=T(
+                "creality.camera.unusable", "the printer's answer couldn't "
+                "be used; it may work again in a minute")
+            if unusable else why)
 
     def stream_frame(self) -> Tuple[Optional[bytes], str]:
         """One complete keyframe from cam_app's live stream (H264_UDS), as
@@ -752,8 +768,15 @@ async def webrtc_frame(host: str, port: Optional[int] = None,
         log.debug("[pushraker] live page's answer: %s", " | ".join(
             line for line in answer.splitlines()
             if line.startswith(("m=video", "a=rtpmap", "a=fmtp"))))
-        await pc.setRemoteDescription(RTCSessionDescription(
-            sdp=h264_receivable(answer), type="answer"))
+        try:
+            await pc.setRemoteDescription(RTCSessionDescription(
+                sdp=h264_receivable(answer), type="answer"))
+        except Exception:
+            log.warning("[pushraker] live page's answer not usable: %s",
+                        " | ".join(x for x in answer.splitlines()
+                                   if x.startswith(("m=", "a=rtpmap",
+                                                    "a=fmtp")))[:600])
+            raise
         frame = await got
         img = frame.to_image()
         buf = io.BytesIO()

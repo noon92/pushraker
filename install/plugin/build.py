@@ -60,7 +60,6 @@ FILES = [
     ("zmod/pushraker.moonraker.conf", "pushraker.moonraker.conf"),
     ("zmod/install.sh", "platform/zmod/install.sh"),
     ("zmod/uninstall.sh", "platform/zmod/uninstall.sh"),
-    ("zmod/pushraker_wrap.py", "platform/zmod/pushraker_wrap.py"),
     ("flsun/install.sh", "platform/flsun/install.sh"),
     ("flsun/sync.sh", "platform/flsun/sync.sh"),
     ("flsun/uninstall.sh", "platform/flsun/uninstall.sh"),

@@ -12,6 +12,7 @@ each platform's files checked. No printer.
 
 import configparser
 import importlib.util
+import glob
 import json
 import os
 import re
@@ -60,6 +61,14 @@ def ini(path):
 def includes(cp):
     return [s[len("include "):].strip() for s in cp.sections()
             if s.startswith("include ")]
+
+
+def optional(out, inc):
+    """An include Klipper skips when nothing matches (a pattern), whose
+    file is in the plugin."""
+    return glob.has_magic(inc) and [
+        os.path.relpath(f, out) for f in glob.glob(os.path.join(out, inc))
+    ] == ["python/pushraker_extensions/moonraker/pushraker.cfg"]
 
 
 def macros(cp):
@@ -134,8 +143,9 @@ def run_packaging_tests():
         pc = ini(os.path.join(out, "plugin.cfg"))
         inc = includes(pc)
         check("Kiln: plugin.cfg includes pushraker's macros, which exist",
-              inc == ["python/pushraker_extensions/moonraker/pushraker.cfg"]
-              and os.path.isfile(os.path.join(out, inc[0])), inc)
+              len(inc) == 1 and optional(out, inc[0]), inc)
+        inc = [os.path.relpath(f, out) for f in
+               glob.glob(os.path.join(out, inc[0]))]
         modules = [f[:-3] for f in os.listdir(os.path.join(out, "extras"))
                    if f.endswith(".py")]
         sections = [s.split()[0] for s in pc.sections()
@@ -175,24 +185,71 @@ def run_packaging_tests():
 
         # ---- Zmod ----
         zc = ini(os.path.join(out, "pushraker.cfg"))
-        check("Zmod: pushraker.cfg includes pushraker's macros",
-              includes(zc) == ["python/pushraker_extensions/moonraker/pushraker.cfg"])
-        check("Zmod: print end through _NOTIFY TYPE=end, cancel once "
-              "through [pushraker_wrap]",
-              "_PRINT_END_NTFY" in zc["gcode_macro _NOTIFY"]["gcode"]
-              and zc["pushraker_wrap"]["wrap"].strip()
-              == "CANCEL_PRINT=_PUSHRAKER_CANCEL"
-              and "_CANCEL_PRINT_NTFY"
-              in zc["gcode_macro _PUSHRAKER_CANCEL"]["gcode"]
-              and os.path.isfile(os.path.join(out, "platform", "zmod",
-                                              "pushraker_wrap.py")))
+        zinc = includes(zc)
+        check("Zmod: pushraker.cfg includes pushraker's macros, by a "
+              "pattern Klipper skips when the file is missing",
+              len(zinc) == 1 and optional(out, zinc[0]), zinc)
+        check("Zmod: nothing in it needs a Klipper module (a Zmod update "
+              "that replaces Klipper's folder would keep Klipper from "
+              "starting)", all(x.startswith(("include ", "gcode_macro "))
+                               for x in zc.sections())
+              and not [f for _r, _d, fs in os.walk(os.path.join(
+                  out, "platform", "zmod")) for f in fs
+                  if f.endswith(".py")], zc.sections())
+        # Zmod's own empty hooks, filled; calling the macros only when
+        # they are there (an unknown command would end END_PRINT halfway)
+        import jinja2
+        hooks = {}
+        for name, call in (("_NOTIFY", {"TYPE": "end"}),
+                           ("_BEFORE_CANCEL_PRINT", {})):
+            t = jinja2.Environment("{%", "%}", "{", "}").from_string(
+                zc["gcode_macro " + name]["gcode"])
+            hooks[name] = [t.render(params=call, printer=dict.fromkeys(
+                have)).split() for have in (
+                    ["gcode_macro _PRINT_END_NTFY",
+                     "gcode_macro _CANCEL_PRINT_NTFY"], [])]
+        check("Zmod: print end through _NOTIFY TYPE=end, cancel through "
+              "_BEFORE_CANCEL_PRINT; nothing called that isn't there",
+              hooks == {"_NOTIFY": [["_PRINT_END_NTFY"], []],
+                        "_BEFORE_CANCEL_PRINT":
+                        [["_CANCEL_PRINT_NTFY"], []]}, hooks)
         zi = read(out, "platform", "zmod", "install.sh")
-        check("Zmod: install.sh links the wrap module and the component, "
-              "includes the Moonraker part, refuses diehard's link",
-              "pushraker_wrap.py" in zi
-              and 'components/$NAME.py' in zi
+        check("Zmod: install.sh links the component, includes the "
+              "Moonraker part, refuses diehard's link",
+              'components/$NAME.py' in zi
               and "[include plugins/$NAME/$NAME.moonraker.conf]" in zi
               and "diehard-pushraker" in zi)
+        # Run on a stand-in for the printer: the module 0.5.0b2 linked
+        # into Klipper is taken away, nothing is put there
+        config = os.path.join(work, "zmod")
+        plug = os.path.join(config, "mod_data", "plugins", "pushraker")
+        shutil.copytree(out, plug)
+        extras = os.path.join(work, "klipper", "klippy", "extras")
+        os.makedirs(extras)
+        os.makedirs(os.path.join(work, "zmod-data", "zmod", "moonraker",
+                                 "components"))
+        os.symlink(os.path.join(plug, "platform", "zmod",
+                                "pushraker_wrap.py"),
+                   os.path.join(extras, "pushraker_wrap.py"))
+        with open(os.path.join(plug, "platform", "zmod", "install.sh"),
+                  "r+") as f:
+            text = f.read().replace("/tmp/printer",
+                                    os.path.join(work, "asked"))
+            f.seek(0)
+            f.write(text)
+            f.truncate()
+        r = subprocess.run(
+            ["sh", os.path.join(plug, "platform", "zmod", "install.sh")],
+            capture_output=True, text=True, env=dict(
+                {k: v for k, v in os.environ.items() if k != "MOD"},
+                KLIPPER_DIR=os.path.join(work, "klipper"),
+                DATA=os.path.join(work, "zmod-data")))
+        check("Zmod: install.sh leaves nothing in Klipper's folder",
+              r.returncode == 0 and os.listdir(extras) == []
+              and os.path.islink(os.path.join(
+                  work, "zmod-data", "zmod", "moonraker", "components",
+                  "pushraker.py")), (r.stdout, r.stderr,
+                                     os.listdir(extras)))
         zm = ini(os.path.join(out, "pushraker.moonraker.conf"))
         check("Zmod: the Moonraker part has [pushraker], no update entry of "
               "its own (Zmod's plugin list or user.moonraker.conf has it)",

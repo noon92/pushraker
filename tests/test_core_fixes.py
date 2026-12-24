@@ -12,6 +12,7 @@ the case that went wrong. On test_pushraker.py's stand-in Moonraker.
 import asyncio
 import contextlib
 import gzip
+import json
 import os
 import re
 import shutil
@@ -722,6 +723,225 @@ async def test_diag_folder():
     check("...and is gone after", not [n for n in os.listdir(logs)
                                        if n.startswith("pushraker-diag-")],
           os.listdir(logs))
+
+
+async def test_saves_at_once():
+    print("Something saved while another save waits for a lookup")
+    tp.reset_world()
+    real = pn.lowprio.Loop.run_in_thread
+
+    def found(s):
+        for d in s["destinations"]:
+            if d["type"] == "telegram":
+                d.update(telegram_chat="42", lookup_failed="")
+        return ["Found the chat."]
+
+    def slow(into):
+        """The first lookup waits on the network; meanwhile `into`."""
+        todo = [into]
+
+        async def run(self, fn, *args):
+            if fn is found and todo:
+                await todo.pop()()
+            return await real(self, fn, *args)
+        return run
+    tg = dict(st.new_destination("telegram", "tg"), name="TG",
+              enabled=True, telegram_chat="", secret="1:abc",
+              secret_for="telegram")
+    nt = dict(st.new_destination("ntfy", "nt"), name="N", enabled=True,
+              server="https://ntfy.example.com")
+    for shares in (False, True):
+        d = tempfile.mkdtemp(prefix="saves_", dir=tp.WORK)
+        a, b = printer("A", d), printer("B", d)
+        if not shares:
+            a.store.shared = b.store.shared = None
+        for c in (a, b):
+            await c._ep_config(Request("GET"))
+        what = "standalone" if shares else "on a printer"
+
+        async def meanwhile():
+            await a._ep_hooks(Request("POST", {"add": "door"}))
+            await a._save({"driver_temp": 77})
+            await b.set_plugin_link("bmcu", "http://192.168.0.9/")
+        with patched(st, dest_lookups=found), patched(
+                pn.lowprio.Loop, run_in_thread=slow(meanwhile)):
+            notes = await a._save({"enabled": True, "destinations": [tg],
+                                   "report_interval": 45})
+        got = a.store.load()
+        check(f"{what}: an incoming webhook and a setting saved meanwhile "
+              "stay, on disk and in use",
+              [h["name"] for h in got["hooks"]] == ["door"]
+              and got["driver_temp"] == 77
+              and a.settings["driver_temp"] == 77
+              and [h["name"] for h in a.settings["hooks"]] == ["door"],
+              (got["hooks"], got["driver_temp"]))
+        check("...with what was being saved, and what the lookup found",
+              got["report_interval"] == 45 and "Found the chat." in notes
+              and got["destinations"][0]["telegram_chat"] == "42",
+              (got["report_interval"], notes, got["destinations"]))
+        if shares:
+            check("...another printer's own setting too", b.store.load()[
+                "plugin_links"] == {"bmcu": "http://192.168.0.9/"})
+
+            async def others():
+                await b._save({"destinations": [
+                    dict(x) for x in b.store.shared.load()] + [nt]},
+                    own_only=False)
+            with patched(st, dest_lookups=found), patched(
+                    pn.lowprio.Loop, run_in_thread=slow(others)):
+                await a._save({"enabled": True, "driver_temp": 80})
+            got = a.store.load()
+            check("...and a destination another printer's page added",
+                  [x["id"] for x in got["destinations"]] == ["tg", "nt"]
+                  and got["driver_temp"] == 80,
+                  [x["id"] for x in got["destinations"]])
+
+
+async def test_unreadable_settings():
+    print("A settings file that can't be read for a moment")
+    tp.reset_world()
+    d = tempfile.mkdtemp(prefix="unread_", dir=tp.WORK)
+    c = pn.PushNotifications(tp.Config(tp.Server(), dict(
+        name="A", config_dir=d, data_dir=d)))
+    await c._ep_config(Request("GET"))
+    await c._save({"driver_temp": 77})
+    with open(c.store.settings_path, "a") as f:
+        f.write("\n")
+    with open(c.store.settings_path) as f:
+        text = f.read()
+
+    def busy(*_a):
+        raise OSError(24, "Too many open files")
+    with patched(st, _read_bytes=busy):
+        await c._reload("file changed")
+        await c._ep_config(Request("GET"))
+        kept = c.settings["driver_temp"]
+        said = await refused(c._save({"driver_temp": 90}))
+    with open(c.store.settings_path) as f:
+        same = f.read() == text
+    check("the last ones stay in use, and nothing is saved over the file",
+          kept == 77 and said and same, (kept, said, same))
+    check("...it is looked at again", c.store.changed())
+    await c._refresh()
+    check("...and read when it can be", c.settings["driver_temp"] == 77
+          and not c.store.changed())
+    e = pn.PushNotifications(tp.Config(tp.Server(), dict(
+        name="A", config_dir=d, data_dir=d)))
+    with patched(st, _read_bytes=busy):
+        said = await refused(e._ep_config(Request("GET")))
+    check("unreadable since the start: the page says why",
+          "Too many open files" in said, said)
+    await e._ep_config(Request("GET"))
+    check("...and has them as soon as it can",
+          e.settings["driver_temp"] == 77)
+
+
+async def test_damaged_backup():
+    print("A damaged backup file")
+    tp.reset_world()
+    d = tempfile.mkdtemp(prefix="damaged_", dir=tp.WORK)
+    c = pn.PushNotifications(tp.Config(tp.Server(), dict(
+        name="A", config_dir=d, data_dir=d)))
+    await c._ep_config(Request("GET"))
+    whole = (await c._ep_backup(Request("POST", {})))["backup"]
+    out = {}
+    for name, bad in (("templates", [1]), ("templates", {"started": "x"}),
+                      ("custom", 5), ("buttons", {"slots": 5}),
+                      ("rows", 3)):
+        b = json.loads(json.dumps(whole))
+        b["settings"][name] = bad
+        for how in ("restore", "inspect"):
+            try:
+                await c._ep_backup(Request("POST", {"how": how,
+                                                    "backup": b}))
+                out[f"{how} {name}"] = "taken"
+            except Exception as e:
+                out[f"{how} {name}"] = getattr(e, "status_code", repr(e))
+    check("is refused in words, or taken; never an internal error",
+          all(v in (400, "taken") for v in out.values())
+          and 400 in out.values(), out)
+
+
+async def test_macro_bytes():
+    print("printer.cfg's bytes, when the macros go in and out")
+    from pushraker import macros
+    odd = ("[printer]\nmax_accel: 5000  # 45\N{DEGREE SIGN}\n"
+           "[include pushraker.cfg]\n").encode("latin-1") + \
+        "# \u6253\u5370\r\n".encode("gbk") + b"kinematics: corexy\n"
+    files = {"printer.cfg": odd}
+
+    class Client:
+        async def fetch_bytes(self, path):
+            return files.get(path.rsplit("/", 1)[1])
+
+        async def fetch_text(self, path):
+            b = files.get(path.rsplit("/", 1)[1])
+            return None if b is None else b.decode("utf-8", "replace")
+
+        async def call(self, method, params=None):
+            return {"objects": [], "status": {}}
+
+        async def upload(self, root, name, data, path=""):
+            files[name] = data
+
+    class Earlier(Client):
+        fetch_bytes = property()
+    await macros.install(Client(), [])
+    want = odd.replace(b"[include pushraker.cfg]",
+                       macros.INCLUDE.encode())
+    check("added: only the include's line differs, every other byte as "
+          "it was", files["printer.cfg"] == want, files["printer.cfg"])
+    files["printer.cfg"] = odd
+    await macros.remove(Client(), [])
+    check("...removed: the same", files["printer.cfg"] == want,
+          files["printer.cfg"])
+    files["printer.cfg"] = odd
+    said = await refused(macros.install(Earlier(), []))
+    check("...an earlier connector, which only reads text: refused, not "
+          "written back damaged", said and files["printer.cfg"] == odd,
+          said)
+
+
+def test_history_keep():
+    print("How many notifications are kept, saved whole")
+    from pushraker import history as hm
+    d = tempfile.mkdtemp(prefix="keep_", dir=tp.WORK)
+    was = hm.KEEP, hm.MB, hm._keep_file, hm.INSTANCES
+    hm.INSTANCES = type(hm.INSTANCES)()
+    try:
+        hm.load_keep(d)
+        hm.set_keep_all(120, 9)
+        h = hm.History(os.path.join(d, "history"))
+        for n in range(100):
+            os.makedirs(os.path.join(h.folder, "%013d-000" % (
+                1700000000000 + n)))
+
+        def full(*_a):
+            raise OSError(28, "No space left on device")
+        said = ""
+        with patched(os, fsync=full):
+            try:
+                hm.set_keep_all(50)
+            except OSError as e:
+                said = str(e)
+        path = os.path.join(d, "history_keep")
+        with open(path) as f:
+            text = f.read()
+        check("a full disk: said, the number and the notifications as "
+              "they were", "No space" in said and text == "120 9\n"
+              and (hm.KEEP, hm.MB) == (120, 9) and len(h._ids()) == 100,
+              (said, text, hm.KEEP, len(h._ids())))
+        for odd in ("", "\0\0\0", "120 9x"):
+            with open(path, "w") as f:
+                f.write(odd)
+            hm.load_keep(d)
+            h.prune()
+            check(f"{odd!r} in the file: nothing is deleted at a start",
+                  len(h._ids()) == 100, (hm.KEEP, len(h._ids())))
+        os.remove(path)
+        check("no file: the default", hm.load_keep(d) == hm.KEEP_DEFAULT)
+    finally:
+        hm.KEEP, hm.MB, hm._keep_file, hm.INSTANCES = was
 
 
 async def main():

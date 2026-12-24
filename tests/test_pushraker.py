@@ -5336,7 +5336,7 @@ async def test_notification_files():
                       "notification-files", "values", "values-by-printer"))
               and "`" not in prompt and "**" not in prompt,
               len(prompt.split()))
-        # noon's example, for real: Wednesdays, layer 35, PLA, render, once
+        # A user's example, for real: Wednesdays, layer 35, PLA, render, once
         ex = json.loads(blocks[-1])
         today = datetime.datetime.now().isoweekday()
         ex["notification"]["when"] = ex["notification"]["when"].replace(
@@ -5358,7 +5358,7 @@ async def test_notification_files():
             c._custom_fire("layer", {"layer": layer,
                                      "previous_layer": layer - 1})
             await asyncio.sleep(0.15)
-        check("noon's example: sent at layer 35 only, once per print job",
+        check("a user's example: sent at layer 35 only, once per print job",
               len(log) == 1 and "layer 35" in log[0]["title"],
               [e["title"] for e in log])
         log.clear()
@@ -5575,7 +5575,7 @@ async def test_unusable_webcams():
     BAD_SNAPSHOTS.add("http://127.0.0.1/webcam/?action=snapshot")
     server = Server()
     server.extra_components = {"webcam": Webcams([
-        # The Hi, after noon added one in Fluidd: the live page as an iframe
+        # The Hi, after one was added in Fluidd: the live page as an iframe
         Webcam("Camera", "/webcam/?action=snapshot", "http://192.168.0.220:8000",
                service="iframe"),
         Webcam("Broken", "/webcam/?action=snapshot", "/webcam/?action=stream"),

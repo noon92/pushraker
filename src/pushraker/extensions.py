@@ -5,7 +5,8 @@
 """Harnesses (printers) and plugins (extra hardware, firmware add-ons):
 which exist, which a printer needs, getting them, loading them.
 
-They aren't in the PyPI package, so a printer only carries what it uses.
+They aren't in the PyPI package, so a printer only carries what it uses
+(but for the Moonraker connector, which every printer uses: OWN_DIR).
 The official ones live in pushraker's repository (harnesses/<id>/,
 plugins/<id>/); extensions.json, built into each release
 (tools/catalog.py), lists them with what they match and their files'
@@ -48,7 +49,7 @@ import urllib.request
 import zipfile
 from types import ModuleType
 from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
-                    Sequence, Tuple)
+                    Sequence, Set, Tuple)
 
 from . import __version__, i18n
 
@@ -66,6 +67,9 @@ MANIFESTS = {"harness": "harness.json", "plugin": "plugin.json"}
 SYSTEM_DIRS = ("/usr/local/share/pushraker/extensions",
                "/usr/share/pushraker/extensions",
                os.path.join(os.path.dirname(HERE), "pushraker_extensions"))
+# In the package itself: the Moonraker connector (pyproject.toml). Without
+# it an update left Pushraker waiting for a download
+OWN_DIR = os.path.join(HERE, "connectors")
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 RAW_URL = ("https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
            "{folder}/{id}/{file}")
@@ -312,9 +316,10 @@ class Registry:
         self.ref = catalog_ref() if catalog is None else ""
         self._modules: Dict[str, ModuleType] = {}
         self._failed: Dict[str, str] = {}
-        # Installed for an earlier version, and this version's copy
-        # couldn't be downloaded (offline after an upgrade): used anyway
+        # Installed for an earlier version, and this version's copy isn't
+        # here yet (offline after an upgrade): used meanwhile
         self._stale: Dict[str, bool] = {}
+        self._stale_said: Set[str] = set()
         # One install at a time (standalone: several printers at once)
         self._lock = threading.RLock()
         # Packages that failed to install: not tried again before this
@@ -418,14 +423,20 @@ class Registry:
                 d = os.path.join(root, folder, ext_id)
                 if os.path.isdir(d):
                     return d
-            for base in SYSTEM_DIRS:
+            for base in SYSTEM_DIRS + (OWN_DIR,):
                 d = os.path.join(base, ext_id)
                 if os.path.isdir(d) and self._verified(entry, d):
                     return d
             d = self._official_dir(ext_id)
-            if d and (self._verified(entry, d) or (
-                    self._stale.get(ext_id) and os.path.isfile(
-                        os.path.join(d, "__init__.py")))):
+            if d and self._verified(entry, d):
+                return d
+            # The package's own, whatever the catalogue says: it came with
+            # this very version. Then an earlier version's copy
+            own = os.path.join(OWN_DIR, ext_id)
+            if os.path.isfile(os.path.join(own, "__init__.py")):
+                return own
+            if d and self._stale.get(ext_id) and os.path.isfile(
+                    os.path.join(d, "__init__.py")):
                 return d
             return None
         d = self._third_dir(ext_id)
@@ -567,6 +578,16 @@ class Registry:
         """Running an earlier version's copy, this version's not
         downloaded yet (it works; it's tried again)."""
         return bool(self._stale.get(ext_id))
+
+    def use_earlier(self, ext_id: str) -> bool:
+        """An earlier version's copy, where there is one, used until this
+        version's is here. Whether there is one."""
+        if not self._had(ext_id):
+            return False
+        if not self._stale.get(ext_id):
+            self._stale[ext_id] = True
+            self.forget(ext_id)
+        return True
 
     def _had(self, ext_id: str) -> bool:
         """An earlier version of this official extension is here (the user
@@ -877,19 +898,22 @@ class Registry:
                     ] + [
                 i for i in extra if i in self.catalog
                 and not self.installed(i)]
-            for ext_id in list(dict.fromkeys(todo)):
+            todo = list(dict.fromkeys(todo))
+            # (an earlier version's copy: used from now on, not only once
+            # the download failed, which can take minutes)
+            for ext_id in todo:
+                self.use_earlier(ext_id)
+            for ext_id in todo:
                 lines: List[str] = []
                 try:
                     self._install(ext_id, lines)
                     done.append(ext_id)
                 except Exception as e:
-                    d = self._official_dir(ext_id)
-                    if d and os.path.isfile(os.path.join(d, "__init__.py")):
+                    if self._stale.get(ext_id):
                         # An earlier version's copy: better than none
-                        # (said and loaded once, not at every retry)
-                        if not self._stale.get(ext_id):
-                            self._stale[ext_id] = True
-                            self.forget(ext_id)
+                        # (said once, not at every retry)
+                        if ext_id not in self._stale_said:
+                            self._stale_said.add(ext_id)
                             log.warning(
                                 "[pushraker] %s: this version's copy "
                                 "couldn't be downloaded (%s); using the "

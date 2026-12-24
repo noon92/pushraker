@@ -1900,8 +1900,8 @@ msgstr "pat ghuHmoHwI'mey: {error}"
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.history.keep"
-msgid "Notification history: keep {number} or {size} MB."
-msgstr "ghuHmoHwI' qun: {number} ghuHmoHwI' {size} MB ghap pollu'."
+msgid "Notification history: the newest {number} are kept, up to {size} MB."
+msgstr "ghuHmoHwI' qun: {number} ghuHmoHwI' chu' pollu', {size} MB 'aqroS."
 
 #. Save & Apply's window: no notifications are kept.
 # Machine translated.
@@ -20483,6 +20483,13 @@ msgctxt "srv.hist.keep"
 msgid "Notifications kept: 0 (off) or more"
 msgstr "ghuHmoHwI'mey lupollu'bogh: rav 0 (chu'Ha'lu')"
 
+#. An error when saving how much Notification history is kept (Pushraker > General). {why} is the computer's own reason, in English, such as No space left on device.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.hist.keep_unsaved"
+msgid "Not saved: {why}"
+msgstr "pollu'be': {why}"
+
 #. An error when saving how much Notification history is kept (Pushraker > General).
 # Machine translated.
 #, fuzzy
@@ -21346,6 +21353,13 @@ msgstr "{printer}Daq 'elmoHlu'."
 msgctxt "import.js2.failed.this"
 msgid "⚠️ Can't import this notification: {error}"
 msgstr "⚠️ ghuHmoHwI'vam 'elmoHlaHbe': {error}"
+
+#. Beside Restore / Import: the imported notification is the same as the one already here, so there is nothing to save.
+# Machine translated.
+#, fuzzy
+msgctxt "import.js2.same"
+msgid "✓ The same as the one here"
+msgstr "✓ naDev ghuHmoHwI' rap"
 
 #. Beside Restore / Import. Save & Apply is a button.
 # Machine translated.

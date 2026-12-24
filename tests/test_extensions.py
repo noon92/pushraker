@@ -903,6 +903,42 @@ def run_tests():
     return _failures
 
 
+def test_earlier_copy():
+    """After an update, a harness's earlier copy is in use while this
+    version's downloads (minutes, on a slow or dead network)."""
+    print("an earlier version's copy, while the new one downloads")
+    with tempfile.TemporaryDirectory() as d:
+        reg = ex.Registry(d, dev=False)
+        folder = os.path.join(d, "creality")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "__init__.py"), "w") as f:
+            f.write("PRINTER = None\n")
+        check("(not this version's)", not reg.installed("creality"))
+        seen = []
+
+        def opener(url, timeout=0):
+            seen.append(reg.location("creality"))
+            raise OSError("no network")
+        reg.opener = opener
+        reg.ensure([], True, None, ["creality"])
+        check("in use from before the download ends, and after it failed",
+              seen and set(seen) == {folder}
+              and reg.location("creality") == folder
+              and reg.stale("creality"), seen)
+        own = ex.OWN_DIR
+        try:
+            ex.OWN_DIR = os.path.join(d, "own")
+            os.makedirs(os.path.join(ex.OWN_DIR, "moonraker"))
+            with open(os.path.join(ex.OWN_DIR, "moonraker",
+                                   "__init__.py"), "w") as f:
+                f.write("")
+            check("the package's own connector is used, whatever the "
+                  "catalogue's checksums say", reg.location("moonraker")
+                  == os.path.join(ex.OWN_DIR, "moonraker"))
+        finally:
+            ex.OWN_DIR = own
+
+
 def test_plugin_options():
     """A plugin's own settings (its manifest's "options"): their
     defaults, one chosen, one it doesn't declare refused."""
@@ -1220,5 +1256,6 @@ if __name__ == "__main__":
     test_odd_manifests()
     test_build_keys()
     test_plugin_options()
+    test_earlier_copy()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

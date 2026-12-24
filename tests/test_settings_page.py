@@ -1968,7 +1968,7 @@ def test_mac_findings(p):
     try:
         url = srv.stdout.readline().strip()
         pg = b.new_page(viewport={"width": 1280, "height": 900},
-                        timezone_id="Asia/Jerusalem")
+                        timezone_id="Europe/Athens")
         errors = []
         pg.on("pageerror", lambda e: errors.append((e.stack or str(e))[:400]))
 
@@ -2489,6 +2489,287 @@ def test_mac_cycle3(p):
         srv.kill()
 
 
+def test_two_pages(p):
+    """The same settings open in two browsers: what one adds isn't
+    deleted by the other's save (its page never had it)."""
+    print("Two pages of the same install")
+    srv = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "--standalone"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    b = browser(p)
+    try:
+        url = srv.stdout.readline().strip()
+        errors = []
+
+        def ask(pg, pid, body=None):
+            return pg.evaluate("""([pid, body]) => fetch(
+                `/p/${pid}/server/pushraker/config`, body ? {method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(body)} : {}).then(r => r.json())
+                .then(d => d.result)""", [pid, body])
+
+        def opened():
+            pg = b.new_context(viewport={"width": 1280, "height": 900}
+                               ).new_page()
+            pg.on("pageerror", lambda e: errors.append(
+                (e.stack or str(e))[:400]))
+            pg.goto(url + "p/alpha/")
+            pg.wait_for_timeout(2500)
+            if pg.locator("[data-a=agree]").count():
+                pg.click("[data-a=agree]")
+                pg.wait_for_timeout(600)
+            return pg
+
+        def save(pg):
+            pg.click("#pr-save")
+            pg.wait_for_selector("#pr-run-close:not([disabled])")
+            pg.wait_for_timeout(1500)
+            close(pg)
+
+        def close(pg):
+            pg.click("#pr-run-close")
+            pg.wait_for_timeout(600)
+            no = pg.locator("#en-modal button", has_text="Continue without "
+                            "enabling")
+            if no.count() and no.first.is_visible():
+                no.first.click()
+
+        def add(pg, name):
+            pg.evaluate("document.getElementById('ds-add-first').click()")
+            pg.wait_for_timeout(300)
+            pg.select_option("#ds-type", "ntfy")
+            pg.fill("#ds-name", name)
+            pg.fill("#nt-server", "https://ntfy.example.com")
+            pg.wait_for_timeout(200)
+
+        def names(pg, pid="alpha"):
+            return sorted(d["name"] for d in ask(pg, pid)["destinations"])
+        one, two = opened(), opened()
+        add(two, "Phone")
+        save(two)
+        got = ask(two, "alpha")
+        did = got["destinations"][0]["id"]
+        custom = dict(got["meta"]["custom_default"], name="made", when="1",
+                      title="T", to=[did])
+        ask(two, "alpha", {"custom": [custom], "dest_channels": {
+            did: "phone-topic"}, "rows": {"started": {"to": [did]}}})
+        # The first page, from before all that, with a change of its own
+        # and a destination of its own
+        add(one, "Tablet")
+        one.evaluate("""() => { const e = document.getElementById(
+            'nt-name'); e.value = 'Alpha 2'; e.dispatchEvent(
+            new Event('input', {bubbles: true})); }""")
+        save(one)
+        got = ask(one, "alpha")
+        check("the other page's destination and custom notification are "
+              "still there, and this page's changes are saved",
+              names(one) == ["Phone", "Tablet"] and got["name"] == "Alpha 2"
+              and [c["name"] for c in got["custom"]] == ["made"],
+              (names(one), got["name"], got["custom"]))
+        check("...with what goes to it",
+              got["dest_channels"].get(did) == "phone-topic"
+              and did in got["rows"]["started"]["to"]
+              and did in got["custom"][0]["to"], got["dest_channels"])
+        check("...and on this page now", one.locator(
+            "#ds-body", has_text="Phone").count() == 1)
+        # Removed here, now that it's on the page: gone
+        one.evaluate("[...document.querySelectorAll('#ds-body *')].find("
+                     "e => e.textContent.trim() === 'Phone').click()")
+        one.wait_for_timeout(400)
+        one.click("#ds-remove")
+        one.click("#pr-save")
+        one.click("#pr-danger-yes")        # (waits for the countdown)
+        one.wait_for_selector("#pr-run-close:not([disabled])")
+        one.wait_for_timeout(1500)
+        check("removed on a page that has it: gone",
+              names(one) == ["Tablet"], names(one))
+        close(one)
+        # Another printer's page, opened after the other browser added one
+        add(two, "Watch")
+        save(two)
+        one.wait_for_timeout(300)
+        one.click("[data-printer-dot='beta']")
+        one.wait_for_timeout(1200)
+        one.evaluate("""() => { const e = document.getElementById(
+            'nt-name'); e.value = 'Beta 2'; e.dispatchEvent(
+            new Event('input', {bubbles: true})); }""")
+        save(one)
+        check("added while this page was open, then another printer opened "
+              "and saved: still there",
+              "Watch" in names(one, "beta")
+              and ask(one, "beta")["name"] == "Beta 2", names(one, "beta"))
+        check("two pages: no script error", not errors, errors)
+    finally:
+        b.close()
+        srv.kill()
+
+
+def test_mac_cycle4(p):
+    """What the fourth round on the Mac found, the page's part."""
+    print("Standalone: found on the Mac, fourth round")
+    srv = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "--standalone"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    b = browser(p)
+    try:
+        url = srv.stdout.readline().strip()
+        pg = b.new_page(viewport={"width": 1280, "height": 900})
+        errors = []
+        pg.on("pageerror", lambda e: errors.append((e.stack or str(e))[:400]))
+
+        def ask(path, body=None):
+            return pg.evaluate("""([path, body]) => fetch(path, body ? {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(body)} : {}).then(r => r.json())
+                .then(d => d.result)""", ["/p/alpha/server/pushraker/" + path,
+                                          body])
+
+        def tab(name):
+            pg.evaluate("t => document.querySelector(`button[data-tab='${t}"
+                        "']`).click()", name)
+            pg.wait_for_timeout(300)
+
+        def save():
+            pg.click("#pr-save")
+            pg.wait_for_timeout(2500)
+            pg.click("#pr-run-close")
+            pg.wait_for_timeout(700)
+            if pg.locator("#en-modal.open").count():
+                pg.click("#en-no")
+
+        def ui():
+            s = ask("config")
+            return ((s["buttons"].get("urls") or {}).get("ui"),
+                    s["printer_url"])
+
+        def outlined():
+            return pg.evaluate("[...document.querySelectorAll('#dp-table "
+                               "input.nt-live-bad')].map(i => i.dataset"
+                               ".chanOf)")
+        pg.goto(url + "p/alpha/")
+        pg.wait_for_timeout(2500)
+        if pg.locator("[data-a=agree]").count():
+            pg.click("[data-a=agree]")
+            pg.wait_for_timeout(1000)
+        # A save that doesn't touch Buttons/links
+        pg.fill("#nt-remote-host", "192.168.7.7")
+        pg.fill("#nt-name", "Alpha 1")
+        save()
+        first = ui()
+        pg.fill("#nt-name", "Alpha")
+        save()
+        check("saving something else: the Web UI's default address isn't "
+              "written as one that was chosen", first[0] is None
+              and ui()[0] is None and "192.168.7.7" in first[1],
+              (first, ui()))
+        tab("buttons")
+        shown = pg.input_value("#bu-ui")
+        pg.fill("#bu-ui", ":8123/x")
+        save()
+        check("...one typed is, and is used", ui() == (
+            ":8123/x", "http://192.168.7.7:8123/x"), ui())
+        pg.reload()
+        pg.wait_for_timeout(2000)
+        tab("buttons")
+        check("...and is there after a reload",
+              pg.input_value("#bu-ui") == ":8123/x")
+        pg.click("[data-reset='ui']")
+        save()
+        check("...its default again: nothing chosen is left",
+              ui()[0] is None and ":8123" not in ui()[1]
+              and pg.input_value("#bu-ui") == shown, (ui(), shown))
+        # Two printers and the System notifications without a topic
+        pg.click(".ds-add")
+        pg.wait_for_timeout(300)
+        pg.select_option("#ds-type", "ntfy")
+        pg.fill("#nt-server", "https://ntfy.example.com")
+        for i in range(2):
+            pg.locator("#dp-table .st-btn").nth(i).click()
+            pg.locator("text=Add to all").locator("visible=true").first\
+                .click()
+            pg.keyboard.press("Escape")
+            pg.wait_for_timeout(200)
+        save()
+        pg.click("[data-dest]")
+        pg.wait_for_timeout(1200)
+        got = outlined()
+        check("no topic for either printer: both are outlined",
+              {"Alpha", "Beta"} <= set(got), got)
+        pg.fill("#dp-table input[data-chan-of='Beta']", "topicb")
+        save()
+        pg.goto(url + "p/beta/")
+        pg.wait_for_timeout(2500)
+        pg.click("[data-dest]")
+        pg.wait_for_timeout(1200)
+        got = outlined()
+        check("...one of them, seen from the other printer's page after a "
+              "reload: outlined, the other not", "Alpha" in got
+              and "Beta" not in got, got)
+        pg.fill("#dp-table input[data-chan-of='Alpha']", "topica")
+        check("...typed: its outline goes", "Alpha" not in outlined())
+        save()
+        # A notification exported and imported as it is
+        pg.goto(url + "p/alpha/")
+        pg.wait_for_timeout(2500)
+        pg.evaluate("""() => { document.querySelector(
+            '[data-tpl="complete"]').click(); }""")
+        pg.wait_for_timeout(1500)
+        # (below the window's edge: scrolling to it, the mouse can miss)
+        with pg.expect_download() as d:
+            pg.evaluate("document.getElementById('nx-send').click()")
+        with open(d.value.path(), "rb") as f:
+            file = f.read()
+        pg.evaluate("document.getElementById('pr-data-cancel').click()")
+        pg.wait_for_timeout(500)
+        tab("backup")
+        pg.set_input_files("#bk-file", {
+            "name": "n.json", "mimeType": "application/json",
+            "buffer": file})
+        pg.wait_for_selector("#nx-modal.open")
+        pg.wait_for_function("!document.getElementById('nx-yes').disabled",
+                             timeout=9000)
+        pg.click("#nx-yes")
+        pg.wait_for_timeout(900)
+        said = pg.inner_text("#bk-status")
+        check("the same notification imported over itself: nothing to save, "
+              "and it says so", not pg.is_visible("#pr-unsaved")
+              and "The same" in said and "Save & Apply" not in said, said)
+        tab("general")
+        pg.fill("#nt-name", "Alpha 3")
+        check("...gone with the next change",
+              pg.evaluate("document.getElementById('bk-status').textContent")
+              == "")
+        pg.fill("#nt-name", "Alpha")
+        # Restore: what worked is green, as every other result
+        with open(os.path.join(HERE, "..", "src", "pushraker", "web",
+                               "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        body = page[page.index("function showConsole(lines) {"):]
+        body = body[:body.index("\n    }\n") + 7]
+        got = pg.evaluate("""body => { const box = document.createElement(
+            'div'), el = () => box, esc = x => x;
+            new Function('el', 'esc', body + ';showConsole(["✓ Restored", '
+                + '"++ Saved", "!! No", "Restoring"])')(el, esc);
+            return [...box.children].map(x => x.className); }""", body)
+        check("Restore's \"✓\" lines are green in the console",
+              got == ["ok", "ok", "err", ""], got)
+        # A wrong number of notifications kept: why, once
+        tab("history")
+        if not pg.is_visible("#hk-keep"):
+            tab("backup")
+        pg.fill("#hk-keep", "x")
+        pg.click("#pr-save")
+        pg.wait_for_timeout(500)
+        why = pg.inner_text("#hk-err")
+        check("a wrong number of notifications kept: said once", why
+              and pg.inner_text("#pr-error") and pg.inner_text("#pr-error")
+              != why, (why, pg.inner_text("#pr-error")))
+        check("no script error", not errors, errors)
+    finally:
+        b.close()
+        srv.kill()
+
+
 def must_run():
     """In CI (Python 3.10+, where Playwright is installed) a skip is a
     failure: the page would go untested without anyone noticing."""
@@ -2527,6 +2808,8 @@ def main():
             test_two_printers(p)
             test_mac_findings(p)
             test_mac_cycle3(p)
+            test_two_pages(p)
+            test_mac_cycle4(p)
     finally:
         srv.terminate()
         srv.wait(10)

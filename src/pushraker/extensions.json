@@ -8,8 +8,8 @@
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
     "client.py": "d052c5b3c360eafc641900354e4cb9fe8fc1e3f70bd356d3c0d23f8c06086d21",
-    "diagnostics.py": "7a79acceb23c55be53dbcdec89e329986382349e0706f86eedce245ea10eef4d",
-    "harness.json": "75c1fad7c73fb953f2921a5f47a63e4ce1e8011cf7aee6305f029908323a16d5",
+    "diagnostics.py": "f88b2c1a47f745e8dab3a78d685e874a9420f93f5ed038519b00342bd317551f",
+    "harness.json": "b3c900ba90395cf8c2df97b39e654530384040ae6bc8659812dbf0c2685ed83e",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "locales/tlh.po": "73ab540efdbd919ae829a4cb9965a5ad949c8598fdb4786b81b1748499dfcd14",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
@@ -21,7 +21,7 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 230808,
+   "size": 230936,
    "standalone_requires": [
     {
      "import": "paho",
@@ -33,7 +33,7 @@
      "bambu.manifest.description": "Bambu Lab chenmoHwI'mey, De'wI' mIrDaq APIchaj lo'taHvIS (MQTT, FTPS, mIllogh qonwI'): rarwI'vam lulo' Bambu chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.7.5"
+   "version": "1.7.6"
   },
   {
    "connector": "bambu",
@@ -256,9 +256,9 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "674e027be5b3f74a8c42df26c8bf0acdef9a6501c10a9fdd5d1cec13d8d89b25",
-    "harness.json": "34d30d2ef5498cc001aeedf17c44d991a0515a4c0feeabf97fd23957d58c1bbd",
-    "locales/tlh.po": "39460ef50a5e7534c4e4c936aaa296f6cffabd6e3a5876c12f3f8ffc36b4b107"
+    "__init__.py": "31da2803dedfc726c0345dd6c51d161ef6e2eda633fd4270c34f7c0ea14bcc3f",
+    "harness.json": "d1aa9260c24641aa771d7c05e019cd1cac74e87210c62cfcff5dbf4d6472fe9a",
+    "locales/tlh.po": "000e3f3b62640fc19c2bef8a54a3bb6b59c0b68cd3003d392203f3d28641a8ae"
    },
    "id": "creality",
    "kind": "harness",
@@ -274,7 +274,7 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 39585,
+   "size": 40993,
    "standalone_requires": [
     {
      "import": "aiortc",
@@ -286,7 +286,7 @@
      "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
     }
    },
-   "version": "1.0.11"
+   "version": "1.0.12"
   },
   {
    "connector": "moonraker",
@@ -419,9 +419,9 @@
    "files": {
     "__init__.py": "b0f29c6820059b46e7cf1071195e9b65de6cf30b7f2ebaf9ec55b732531e34ce",
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
-    "client.py": "a798707f3affebff3e7e396debb72938c3aa57dab5ee9f4e860814e0348532f9",
-    "diagnostics.py": "a62eda81f0eda38cf0f0bcc5c1d026ececae0565382ba3b053b5fc2aba86b89f",
-    "harness.json": "d3b5ca6ed3873e83a83432b2f49209bca6a0d9519b7e920b3bb0058ec04ec8e1",
+    "client.py": "5626abb8e7cf7eed7c3842ef1d602f7eb3819c2bdf60370d592fff57ef6f9344",
+    "diagnostics.py": "9d7e8f5cd10bef68c564fd2726433977a689384eca3c85987deb004666d39473",
+    "harness.json": "3920d34c3d31870da4f5784364ca0fdb42d365aaca5bfc244e8a2f5e20046e90",
     "locales/tlh.po": "5926929ca634a437ab2e8c55a21da4e2e60a6e138041920e03a54ae357848920",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
     "shim.py": "7c2eed2b76d114fcd2b0a4fa88863e391bda7d2f0f124d524e88543d582efbe6",
@@ -432,7 +432,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 129414,
+   "size": 130328,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -440,7 +440,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.19"
+   "version": "1.6.20"
   },
   {
    "connector": "moonraker",
@@ -482,9 +482,9 @@
     "snapmaker:exception_notification"
    ],
    "files": {
-    "__init__.py": "9e53f365dc681e3c83f8bf2666e8a75a350c4dab28ffd56b61b01a59da83142e",
+    "__init__.py": "d066127066eff862503b5c42a646cb30db0c6297bb3a132026939721341f75c0",
     "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
-    "harness.json": "08a39f3266cea9476601a90a47088ecd88670d6c7699af8e69ef46e106a7b62f",
+    "harness.json": "93bea38ead950cd92ba1ea3d9e5d073be71688a7ae47095f6d927a5cc4a17e9a",
     "locales/tlh.po": "84638fcb4ce2f3b06a10d55bf9c113a176df2349649bbc5299c38c5a83a64c48"
    },
    "id": "snapmaker_u1",
@@ -508,13 +508,13 @@
     "spool_switch",
     "warning"
    ],
-   "size": 100010,
+   "size": 99972,
    "translations": {
     "tlh": {
      "snapmaker_u1.manifest.description": "Snapmaker U1, extended firmware lo'bogh."
     }
    },
-   "version": "1.0.6"
+   "version": "1.0.7"
   },
   {
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",

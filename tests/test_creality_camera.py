@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -669,6 +670,45 @@ time.sleep(3)
     check("the live page's H264 answer: its profile set to the one offered, "
           "the rest as it was", "profile-level-id=42e01f" in fixed
           and fixed.replace("42e01f", "640c1f") == ans, fixed)
+    # An answer aiortc can't use, now and then: asked once more
+    class OperationError(Exception):
+        pass
+    asked = []
+
+    async def flaky(host, *a):
+        asked.append(host)
+        if len(asked) < 2:
+            raise OperationError("Failed to set remote video description")
+        return b"\xff\xd8jpg"
+    real, sleep = creality.webrtc_frame, creality.time.sleep
+    had = sys.modules.get("aiortc")
+    sys.modules["aiortc"] = types.ModuleType("aiortc")
+    h = creality.Creality.__new__(creality.Creality)
+    h.remote_host = "192.168.1.9"
+    try:
+        creality.webrtc_frame = flaky
+        creality.time.sleep = lambda s: None
+        got = h.webrtc_snapshot()
+        check("the live page's answer unusable once: asked again, a picture",
+              got == (b"\xff\xd8jpg", "") and len(asked) == 2, (got, asked))
+
+        async def never(host, *a):
+            asked.append(host)
+            raise OperationError("Failed to set remote video description")
+        limit, creality.WEBRTC_LIMIT = creality.WEBRTC_LIMIT, 4.5
+        creality.time.sleep = lambda s: sleep(0.3)
+        creality.webrtc_frame = never
+        got = h.webrtc_snapshot()
+        creality.WEBRTC_LIMIT = limit
+        check("...and never usable: it ends, with a reason an owner can use",
+              got[0] is None and "may work again" in got[1]
+              and "OperationError" not in got[1], got)
+    finally:
+        creality.webrtc_frame, creality.time.sleep = real, sleep
+        if had is None:
+            sys.modules.pop("aiortc", None)
+        else:
+            sys.modules["aiortc"] = had
     left = [n for n in os.listdir(tempfile.gettempdir())
             if n.startswith("pushraker_cam_")]
     check("no decoded pictures left behind", not left, left)

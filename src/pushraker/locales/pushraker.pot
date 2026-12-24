@@ -1348,7 +1348,7 @@ msgstr ""
 
 #. Save & Apply's window: how many notifications the history keeps ({number}), or how many MB ({size}).
 msgctxt "save.js2.history.keep"
-msgid "Notification history: keep {number} or {size} MB."
+msgid "Notification history: the newest {number} are kept, up to {size} MB."
 msgstr ""
 
 #. Save & Apply's window: no notifications are kept.
@@ -14824,6 +14824,11 @@ msgctxt "srv.paused.key"
 msgid "Moonraker needs an API key"
 msgstr ""
 
+#. An error when saving how much Notification history is kept (Pushraker > General). {why} is the computer's own reason, in English, such as No space left on device.
+msgctxt "srv.hist.keep_unsaved"
+msgid "Not saved: {why}"
+msgstr ""
+
 #. The page that shows a printer's camera, live: in place of the picture, when the reason isn't known.
 msgctxt "live.none"
 msgid "No picture from the camera"
@@ -15308,6 +15313,11 @@ msgstr ""
 #. Beside Restore / Import. {error} is why.
 msgctxt "import.js2.failed.this"
 msgid "⚠️ Can't import this notification: {error}"
+msgstr ""
+
+#. Beside Restore / Import: the imported notification is the same as the one already here, so there is nothing to save.
+msgctxt "import.js2.same"
+msgid "✓ The same as the one here"
 msgstr ""
 
 #. Beside Restore / Import. Save & Apply is a button.

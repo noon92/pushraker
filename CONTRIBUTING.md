@@ -40,6 +40,11 @@ under it. Write the subject as what changed for the user, and the body as
 the details they'd want; attribution lines (`Co-Authored-By:`) are left
 out of the notes.
 
+## Translations
+
+[docs/translating.md](docs/translating.md) is the guide for translators.
+Its last section is for anyone who adds or changes a text.
+
 ## Releasing
 
 Create a GitHub release with a `vX.Y.Z` tag (and the same version in

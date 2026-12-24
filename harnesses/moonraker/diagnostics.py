@@ -41,7 +41,7 @@ import time
 import urllib.parse
 import zipfile
 import zlib
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from pushraker.scrub import literals_from, scrub_text
 
@@ -312,7 +312,8 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
                   printer: str, run_in_thread: Callable[..., Any],
                   progress: Optional[Callable[..., None]] = None,
                   out_path: str = "",
-                  now: Optional[datetime.datetime] = None
+                  now: Optional[datetime.datetime] = None,
+                  literals: Sequence[str] = ()
                   ) -> Tuple[str, Any]:
     """(file name, the .zip): with `out_path`, the .zip written there, a
     piece at a time, and that path given back (never all of it in memory);
@@ -322,7 +323,8 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
     (unzipping, scrubbing, zipping) at the lowest priority; `progress`:
     told how far along it is (0 to 100) and the stage, "gathering" then
     "anonymizing" (the page's progress bar); `now`: when it was asked for,
-    in the settings' time zone (its name)."""
+    in the settings' time zone (its name); `literals`: more to remove
+    wherever it is (the settings' own names)."""
     on_printer = bool(extra.get("on_printer"))
     # (on a printer beside the .zip, on the disk Pushraker found the room
     # on: its /tmp is often memory. One left by a power cut goes first)
@@ -470,7 +472,8 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
         dest = out_path or os.path.join(tmp, "out.zip")
         await run_in_thread(_zip, state, logs, configs, gcode, api,
                             extra, notes, made, version, printer,
-                            lambda pct: at(pct, "anonymizing"), dest, tmp)
+                            lambda pct: at(pct, "anonymizing"), dest, tmp,
+                            literals)
         at(100, "anonymizing")
         fname = f"pushraker-diagnostics-{name}-{stamp}.zip"
         if out_path:
@@ -569,11 +572,12 @@ def _zip(state: Dict[str, Any], logs: List[Tuple[str, str]],
          configs: List[Tuple[str, str]], gcode: Any, api: str,
          extra: Dict[str, Any], notes: List[str], made: str, version: str,
          printer: str, say: Optional[Callable[[int], None]] = None,
-         dest: str = "", tmp: str = "") -> Any:
+         dest: str = "", tmp: str = "",
+         more: Sequence[str] = ()) -> Any:
     """The .zip, written to `dest` a piece at a time (bytes when there's
     no `dest`: an older caller). Compressed at the lightest level: logs
     shrink nearly as much, for a fraction of a small printer's CPU."""
-    literals = literals_from(state)
+    literals = literals_from(state) + list(more)
     buf: Any = dest or io.BytesIO()
     gcode_note = ""
     # Progress by how much text is anonymized, of about how much there is

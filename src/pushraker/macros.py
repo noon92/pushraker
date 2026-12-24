@@ -73,6 +73,25 @@ def _body(text: str) -> str:
                      if not line.startswith(MACRO_HEAD)).strip()
 
 
+async def _printer_cfg(client: Any) -> Optional[str]:
+    """printer.cfg as text, None when it can't be read. Bytes that aren't
+    UTF-8 (a ° typed in Latin-1, a maker's comments in GBK) are kept as
+    they are (_write_cfg puts them back)."""
+    path = "/server/files/config/printer.cfg"
+    if hasattr(client, "fetch_bytes"):
+        raw = await client.fetch_bytes(path)
+        return None if raw is None else raw.decode("utf-8",
+                                                   "surrogateescape")
+    # An earlier version's connector: only as text, which has lost them
+    text = await client.fetch_text(path)
+    return None if text is None or "\ufffd" in text else text
+
+
+async def _write_cfg(client: Any, text: str) -> None:
+    await client.upload("config", "printer.cfg",
+                        text.encode("utf-8", "surrogateescape"))
+
+
 async def status(client: Any, objects: Sequence[str] = (),
                  model: str = "", own_only: bool = False
                  ) -> Dict[str, Any]:
@@ -92,7 +111,7 @@ async def status(client: Any, objects: Sequence[str] = (),
     stub = is_stub(theirs)
     if stub:
         theirs = None           # removed: nothing of Pushraker's to keep
-    cfg = await client.fetch_text("/server/files/config/printer.cfg")
+    cfg = await _printer_cfg(client)
     included = not stub and bool(cfg) and any(
         line.strip().startswith(INCLUDES)
         for line in cfg.splitlines())
@@ -156,7 +175,7 @@ async def install(client: Any, objects: Sequence[str] = (),
         raise RuntimeError("This printer already has Pushraker's macros "
                            "(its firmware's, or Pushraker installed on "
                            "it): nothing added")
-    cfg = await client.fetch_text("/server/files/config/printer.cfg")
+    cfg = await _printer_cfg(client)
     if cfg is None:
         raise RuntimeError("Couldn't read printer.cfg")
     # An older copy is replaced whole; the header says what added it
@@ -169,7 +188,7 @@ async def install(client: Any, objects: Sequence[str] = (),
         # The plain include from before: the pattern instead
         cfg = "".join(INCLUDE + "\n" if line.strip().startswith(OLD_INCLUDE)
                       else line for line in cfg.splitlines(keepends=True))
-        await client.upload("config", "printer.cfg", cfg.encode())
+        await _write_cfg(client, cfg)
     if not any(line.strip().startswith(INCLUDES)
                for line in cfg.splitlines()):
         i = cfg.find(SAVE_CONFIG)
@@ -177,7 +196,7 @@ async def install(client: Any, objects: Sequence[str] = (),
               f"{time.strftime('%Y-%m-%d')})\n{INCLUDE}\n"
         cfg = (cfg[:i].rstrip("\n") + "\n" + add + "\n" + cfg[i:]) \
             if i >= 0 else cfg.rstrip("\n") + "\n" + add
-        await client.upload("config", "printer.cfg", cfg.encode())
+        await _write_cfg(client, cfg)
     return await status(client, objects, model, own_only)
 
 
@@ -187,7 +206,7 @@ async def remove(client: Any, objects: Sequence[str] = (),
     (STUB), still included (by the pattern), so a PRINT_END or
     CANCEL_PRINT that still calls them keeps working. Only from the
     user's button."""
-    cfg = await client.fetch_text("/server/files/config/printer.cfg")
+    cfg = await _printer_cfg(client)
     if cfg is None:
         raise RuntimeError("Couldn't read printer.cfg")
     await client.upload("config", MACRO_FILE, STUB.encode())
@@ -201,7 +220,7 @@ async def remove(client: Any, objects: Sequence[str] = (),
            for line in cfg.splitlines()):
         cfg = "".join(INCLUDE + "\n" if line.strip().startswith(OLD_INCLUDE)
                       else line for line in cfg.splitlines(keepends=True))
-        await client.upload("config", "printer.cfg", cfg.encode())
+        await _write_cfg(client, cfg)
     return await status(client, objects, model, own_only)
 
 

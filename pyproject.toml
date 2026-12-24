@@ -35,8 +35,17 @@ standalone = ["aiohttp>=3.8", "tornado>=6.4.2"]
 Homepage = "https://github.com/noon92/pushraker"
 Issues = "https://github.com/noon92/pushraker/issues"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+# The Moonraker connector comes in the package too (extensions.py,
+# OWN_DIR): every printer needs it, and an update must work at once, also
+# with no network
+[tool.setuptools]
+packages = ["pushraker", "pushraker.printers", "pushraker.standalone",
+            "pushraker.connectors.moonraker"]
+
+[tool.setuptools.package-dir]
+"" = "src"
+"pushraker.connectors.moonraker" = "harnesses/moonraker"
 
 [tool.setuptools.package-data]
+"pushraker.connectors.moonraker" = ["*.json", "*.cfg", "locales/*"]
 pushraker = ["web/*", "templates/*", "extensions.json", "standalone/*.html", "locales/*"]

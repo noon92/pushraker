@@ -512,7 +512,9 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
     except (webpage.PageError, OSError) as e:
         print(f"WARNING: settings page server: {e}")
     if a.purge:
-        for path in (p["store"].settings_path, p["store"].secrets_path):
+        # (and the copies kept beside them: one holds tokens)
+        for path in [p["store"].settings_path, p["store"].secrets_path,
+                     *p["store"].copies()]:
             if remove(path):
                 removed.append(path)
     for path in removed:

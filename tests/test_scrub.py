@@ -41,6 +41,105 @@ def kept(name, text):
     check(name, out == text, out)
 
 
+def run_settings_scrub_tests():
+    """Pushraker's own settings, as a diagnostics file has them: the file
+    itself, and as JSON."""
+    import json
+    from pushraker import settings as st
+    s = st.defaults("U1")
+    private = {
+        "server": "https://ntfy.myhome.net", "topic": "johnstopic",
+        "username": "johnny", "pushover_user": "uQiRzpo4DXghDmr9QzzfQu27cmV",
+        "pushover_device": "johnsphone", "telegram_chat": "-1001234567",
+        "gotify_server": "https://g.myhome.net:8443",
+        "discord_user": "123456789012345678",
+        "discord_mention": "role:223456789012345678",
+        "email_host": "mail.myhome.net", "email_username": "johnny",
+        "email_from": "john@example.net", "email_to": "jane@example.net",
+        "secret": "s3cr3t!pw", "email_password": "hunter2 pw",
+        "webhook_url": "https://hooks.myhome.net/in?key=wk1234"}
+    for i, kind in enumerate(st.DEST_TYPES):
+        s["destinations"].append(dict(st.new_destination(kind, f"d{i}",
+                                                         f"N{i}"), **private))
+    s.update(remote_host="u1.tail12ab.ts.net",
+             printer_url="http://u1.tail12ab.ts.net:8080/",
+             dest_channels={"d0": "johnstopic", "d3": "-1001234567"},
+             system_channels={"d0": "johnssystem"},
+             plugin_links={"ace": "http://10.0.0.3:80/a?pw9x"},
+             hooks=[{"name": "ha", "key": "hk" * 20}])
+    s["buttons"]["custom"] = [{"id": "c1", "name": "Bed", "url":
+                               "http://10.0.0.2/x?pw=hunter2&k=abc123#t=zz9"}]
+    s["templates"] = {"complete": {
+        "topic": "johnother", "contents": "At u1.tail12ab.ts.net now"}}
+    words = ("john", "jane", "tail12ab", "myhome", "1001234567",
+             "3456789012", "hunter2", "abc123", "zz9", "pw9x", "s3cr3t",
+             "uQiRzpo", "hkhk", "10.0.0.")
+    conf = "".join(st.section_lines(s))
+    as_json = json.dumps({"settings": st.backup(s, "1", "")["settings"]},
+                         indent=1)
+    rec = "2026-12-24 REC " + json.dumps(
+        [1.5, "settings", dict(json.loads(as_json)["settings"],
+                               pad="x " * 300)])
+    for name, text in (("pushraker.conf", conf), ("as JSON", as_json),
+                       ("as one line", json.dumps(json.loads(as_json))),
+                       ("as Python prints it", str(json.loads(as_json))),
+                       ("in the recording", rec)):
+        out = S.scrub_text(text)
+        check(f"the settings, {name}: nothing private left",
+              not [w for w in words if w in out],
+              [(w, out[max(0, out.index(w) - 60):][:90])
+               for w in words if w in out])
+        check("...and what helps is", all(w in out for w in (
+            "ntfy", "telegram", "gotify", "reconnect_minutes", "camera",
+            "started", "Bed", "complete")))
+    # The same words where nothing says what they are
+    log = ("Reached u1.tail12ab.ts.net in 5 ms; topic is johnstopic, chat "
+           "-1001234567; server ntfy.myhome.net answered johnny: s3cr3t!pw "
+           "refused; hook " + "hk" * 20)
+    out = S.scrub_text(log, S.settings_literals(s))
+    check("in a log line, by the settings", not [w for w in words
+                                                 if w in out], out)
+    s2 = st.defaults("U1")
+    s2["destinations"] = [dict(
+        st.new_destination("ntfy", "d1"), topic="printer",
+        server="https://ntfy.sh", username="admin", email_host="smtp.gmail.com")]
+    s2["dest_channels"] = {"d1": "notifications", "d2": "u1"}
+    check("...a common word isn't removed everywhere, nor a public server",
+          S.settings_literals(s2) == [], S.settings_literals(s2))
+    check("...no settings: none", S.settings_literals(None) == []
+          and S.settings_literals({}) == [])
+    for name, text, private_part in (
+            ("an address's values", "http://10.1.1.1/x?q=abc&n=5#z", "abc"),
+            ("a value with no name", "http://a.b.cd/x?Hunter", "Hunter"),
+            ("behind a login", "http://me:pw@h.example.net/x?k=abc", "abc"),
+            ("a webhook's id", "http://ha.lan/api/webhook/my-hook-id?a=zz1",
+             "my-hook-id"),
+            ("...with no host", "POST /api/webhook/my-hook-id", "my-hook-id"),
+            ("...and what follows it", "http://ha.lan/api/webhook/x?a=zz1",
+             "zz1"),
+            ("a token in a path",
+             "https://maker.ifttt.com/trigger/p/with/key/"
+             "aB3dE5fG7hI9jK1lM3nO5pQ7", "aB3dE5"),
+            ("a fragment's token", "https://h.example.net/#access=t0k", "t0k"),
+            ("a list of names", '"recipients": ["bob", "al"], "x": ["y"]',
+             "bob"),
+            ("a dynamic DNS name", "ping johnhome.duckdns.org: ok",
+             "johnhome")):
+        gone(name, text, private_part)
+    for name, text in (
+            ("a camera's address", "http://127.0.0.1/webcam/?action=snapshot"
+             "&width=640"),
+            ("the printer's API", "http://127.0.0.1:7125/printer/objects/"
+             "query?extruder1=temperature&print_stats"),
+            ("a page's place", "http://localhost/#/settings"),
+            ("a public page", "https://github.com/noon92/pushraker/blob/main/"
+             "a.md#L120?x=1"),
+            ("settings that are empty", '"topic": "", "username": ""'),
+            ("a list of numbers", '"mesh": [[0.1, 0.2]], "names": ["a"]'),
+            ("webhooks.py", 'File "klippy/webhooks.py", line 20')):
+        kept(name, text)
+
+
 def run_scrub_tests():
     # ---- removed: what it looks like, whatever it's called ----
     gone("IPv4 anywhere", "connected to 192.168.0.199:4665 from 10.6.9.107",
@@ -184,8 +283,8 @@ def run_scrub_tests():
     gone("MCU id in a serial path",
          "serial: /dev/serial/by-id/usb-Klipper_rp2040_5044466778B83A1C-if00",
          "5044466778B83A1C")
-    gone("notification address", "ntfys://ntfy.027240.xyz/u1-martha",
-         "027240", "u1-martha")
+    gone("notification address", "ntfys://ntfy.home-1234.example/u1-martha",
+         "home-1234", "u1-martha")
     gone("a self-hosted server's name in a URL",
          "Spoolman at http://spoolman.robin-home.net:7912/api",
          "robin-home")
@@ -400,6 +499,7 @@ def run_scrub_tests():
     check("a Discord webhook as a log's request line (no host)",
           "abcDEF" not in out and "123456789012345678" not in out
           and out.endswith("HTTP/1.1"), out)
+    run_settings_scrub_tests()
     own = S._OWN_VERSION
     out = S.scrub_text('{"pushraker": "%s+arch1", "host": "192.168.0.9"}'
                        % own)
