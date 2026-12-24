@@ -382,7 +382,7 @@ Apprise 1.2.x works, with two quirks Pushraker handles (§8). Verify with `check
 | Found | Then |
 |---|---|
 | any printer | the page is served by Moonraker: `http://<printer>:<Moonraker's port>/server/pushraker/page` (7125 unless `moonraker.conf` sets another; install.py prints it). Nothing to build |
-| nginx serving Fluidd/Mainsail, and you may edit its config (your own setup) | optionally `location /notifications/ { alias <…>/pushraker/web/; }` (README) |
+| nginx serving Fluidd/Mainsail, and you may edit its config (your own setup) | optionally `location = /notifications/ { proxy_pass http://127.0.0.1:7125/server/pushraker/page; }`, with the `proxy_set_header` lines that server's `/server/` has. Never an `alias` to the package's `web/` folder: Pushraker fills in the page's texts when it serves it |
 | vendor nginx in the firmware | don't edit it; use Moonraker's route |
 | the web UI's address is fixed for the model | harness: `web_page` + `web_page_name` (§5.6). It becomes the UI link's default and first Fill-in choice |
 | the printer spends minutes preparing before it prints (heating, homing, calibrations) | harness: `prep_minutes` (Snapmaker U1: 5.0, Creality Hi: 8), and `prep_steps` for each calibration the job can choose (§5.8.1). Added to the ETA until printing begins; *Print started* shows that ETA with "~". 0 (the default) when not known |

@@ -154,7 +154,7 @@ printer's **General** tab. This changes two things on the printer:
 
 - It adds a file named `pushraker.cfg` to the printer's configuration
   folder.
-- It adds one line, `[include pushraker.cf[g]]`, to `printer.cfg`. The
+- It adds one line, `[include pushraker.cf?]`, to `printer.cfg`. The
   line is written this way so that Klipper still starts if
   `pushraker.cfg` is ever missing.
 
@@ -187,7 +187,7 @@ yourself, in the configuration files shown by Mainsail or Fluidd:
 
 - **Macros.** First take the `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`
   lines out of your own macros. Then delete the file `pushraker.cfg`,
-  and delete the line `[include pushraker.cf[g]]` (or
+  and delete the line `[include pushraker.cf?]` (or
   `[include pushraker.cfg]`) from `printer.cfg`. Then restart Klipper.
 - **Mainsail sidebar link.** In the file `.theme/navi.json`, delete the
   entry titled "Push notifications".

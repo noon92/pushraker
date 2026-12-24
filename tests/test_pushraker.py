@@ -3830,6 +3830,8 @@ async def test_file_mode():
                  webhook_url="https://hook.example.com/abc789",
                  enabled=False)])
         c.settings = saved_s
+        # (a save goes by what is stored)
+        c.store.save(json.loads(json.dumps(saved_s)))
         c.store.changed = lambda: False
         bk = await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "download"}))
@@ -6541,8 +6543,11 @@ async def test_incoming_webhooks():
                               os.path.join(work, "data"), "U1")
     c.settings = c.store.load()
     # Made and deleted from the page; kept in pushraker.secrets
+    as_made = dict(vars(c))
     r = await c._ep_hooks(WebRequest("POST", {"add": "Obico"}))
     hook = r["hooks"][0]
+    # (applied as any save is: the stand-in's services and texts again)
+    vars(c).update(as_made, settings=c.settings)
     conf = open(c.store.settings_path).read() \
         if os.path.exists(c.store.settings_path) else ""
     secrets_text = open(c.store.secrets_path).read()

@@ -11,9 +11,21 @@ __version__ = "0.5.0b2"
 # is imported (start.py). Never a reason not to load
 try:
     import sys as _sys
-    if any(_n.split(".")[-2:] in (["components", "pushraker"],
-                                  ["components", "push_notifications"])
-           for _n in list(_sys.modules)):
+
+    def _loading():
+        """By that file's place, whatever name a firmware's Moonraker
+        gives its module."""
+        f = _sys._getframe(1)
+        while f is not None:
+            if f.f_code.co_filename.replace("\\", "/").split("/")[-2:] in (
+                    ["components", "pushraker.py"],
+                    ["components", "push_notifications.py"]):
+                return True
+            f = f.f_back
+        return any(n.split(".")[-2:] in (["components", "pushraker"],
+                                         ["components", "push_notifications"])
+                   for n in list(_sys.modules))
+    if _loading():
         from . import start as _start
         _start.stand_in()
 except Exception:

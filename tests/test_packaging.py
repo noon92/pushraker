@@ -66,7 +66,8 @@ def includes(cp):
 def optional(out, inc):
     """An include Klipper skips when nothing matches (a pattern), whose
     file is in the plugin."""
-    return glob.has_magic(inc) and [
+    # (no "]" in it: Klipper on Python 3.9 or older cuts the name there)
+    return glob.has_magic(inc) and "]" not in inc and [
         os.path.relpath(f, out) for f in glob.glob(os.path.join(out, inc))
     ] == ["python/pushraker_extensions/moonraker/pushraker.cfg"]
 

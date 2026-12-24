@@ -37,7 +37,7 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   run isn't counted: that corrects itself. No SSH. Nothing
   at start may wait on the network for long.
 - **What's left on the printer never breaks it.** The macros are
-  included by a pattern (`[include pushraker.cf[g]]`) that Klipper skips
+  included by a pattern (`[include pushraker.cf?]`) that Klipper skips
   when the file is missing; removing them (the button or uninstall)
   leaves do-nothing stand-ins, so a PRINT_END that still calls them runs
   to the end.

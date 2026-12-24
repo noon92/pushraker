@@ -2584,9 +2584,13 @@ def test_two_pages(p):
         check("removed on a page that has it: gone",
               names(one) == ["Tablet"], names(one))
         close(one)
-        # Another printer's page, opened after the other browser added one
+        # The second browser still shows it
         add(two, "Watch")
         save(two)
+        check("...and stays gone when a page that still shows it saves",
+              names(two) == ["Tablet", "Watch"] and two.locator(
+                  "#ds-body", has_text="Phone").count() == 0, names(two))
+        # Another printer's page, opened after the other browser added one
         one.wait_for_timeout(300)
         one.click("[data-printer-dot='beta']")
         one.wait_for_timeout(1200)
@@ -2598,6 +2602,47 @@ def test_two_pages(p):
               "and saved: still there",
               "Watch" in names(one, "beta")
               and ask(one, "beta")["name"] == "Beta 2", names(one, "beta"))
+        # What was changed on the other page and not on this one
+        two.goto(url + "p/alpha/")
+        two.wait_for_timeout(2000)
+        one.goto(url + "p/alpha/")
+        one.wait_for_timeout(2000)
+
+        def put(pg, box, value):
+            pg.evaluate("""([b, v]) => { const e = document.getElementById(b);
+                e.value = v; e.dispatchEvent(new Event('input',
+                {bubbles: true})); }""", [box, value])
+        put(one, "nt-name", "Renamed")
+        save(one)
+        put(two, "nt-report-interval", "45")
+        save(two)
+        got = ask(two, "alpha")
+        check("a printer renamed on one page, another setting saved on the "
+              "other: both stay", (got["name"], got["report_interval"])
+              == ("Renamed", 45), (got["name"], got["report_interval"]))
+        check("...and the page shows the new name",
+              two.input_value("#nt-name") == "Renamed")
+        # A destination added on one page, on the other after its save: as
+        # it is for the other printer too
+        two.evaluate("document.querySelector('[data-dest]').click()")
+        two.wait_for_timeout(1200)
+        ask(one, "alpha", {"destinations": [
+            {k: d[k] for k in ("id", "type", "name", "enabled", "server",
+                               "topic")} for d in got["destinations"]] + [
+            {"id": "zz9", "type": "ntfy", "name": "Later", "enabled": True,
+             "server": "https://ntfy.example.com"}]})
+        ask(one, "beta", {"rows": {"started": {"to": ["zz9"]}}})
+        put(two, "nt-report-interval", "50")
+        save(two)
+        two.evaluate("[...document.querySelectorAll('#ds-body *')].find("
+                     "e => e.textContent.trim() === 'Later').click()")
+        two.wait_for_timeout(1500)
+        shown = two.evaluate("[...document.querySelectorAll('#dp-table tr')]"
+                             ".find(r => r.textContent.includes('Beta'))"
+                             ".querySelector('.st-btn').textContent")
+        check("a destination added on another page: how many of the other "
+              "printer's notifications go there", shown.startswith("1 of"),
+              shown)
         check("two pages: no script error", not errors, errors)
     finally:
         b.close()
@@ -2749,10 +2794,11 @@ def test_mac_cycle4(p):
         got = pg.evaluate("""body => { const box = document.createElement(
             'div'), el = () => box, esc = x => x;
             new Function('el', 'esc', body + ';showConsole(["✓ Restored", '
-                + '"++ Saved", "!! No", "Restoring"])')(el, esc);
+                + '"++ Saved", "!! No", "Restoring",'
+                + '"\u26a0\ufe0f Failed"])')(el, esc);
             return [...box.children].map(x => x.className); }""", body)
         check("Restore's \"✓\" lines are green in the console",
-              got == ["ok", "ok", "err", ""], got)
+              got == ["ok", "ok", "err", "", "err"], got)
         # A wrong number of notifications kept: why, once
         tab("history")
         if not pg.is_visible("#hk-keep"):
@@ -2761,9 +2807,19 @@ def test_mac_cycle4(p):
         pg.click("#pr-save")
         pg.wait_for_timeout(500)
         why = pg.inner_text("#hk-err")
+        ring = pg.evaluate("""() => { const e = document.getElementById(
+            'hk-keep'); e.focus(); const s = getComputedStyle(e),
+            x = document.createElement('i'); x.style.color = 'var(--error)';
+            document.body.append(x); const c = getComputedStyle(x).color;
+            x.remove(); return [s.outlineStyle, s.outlineColor === c]; }""")
+        check("...outlined in red with the focus in it too",
+              ring == ["solid", True], ring)
         check("a wrong number of notifications kept: said once", why
               and pg.inner_text("#pr-error") and pg.inner_text("#pr-error")
               != why, (why, pg.inner_text("#pr-error")))
+        pg.fill("#hk-keep", "27")
+        check("...put right: no longer said",
+              not pg.is_visible("#pr-error"))
         check("no script error", not errors, errors)
     finally:
         b.close()
