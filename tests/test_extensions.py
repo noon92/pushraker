@@ -1176,6 +1176,22 @@ def test_builds():
                 except RuntimeError as e:
                     return str(e)
                 return ""
+            # A damaged first frame: FFmpeg says so, and calls it a success
+            def picture(second):
+                with open(fake, "w") as f:
+                    f.write("#!/bin/sh\necho start \"$*\" >> " + log_path
+                            + "\ncase \"$*\" in *nokey*) " + second
+                            + ";; esac\necho '[h264 @ 0x1] error while "
+                            "decoding MB 61 31, bytestream -9' >&2\n"
+                            "printf '\\377\\330smeared'\n")
+                open(log_path, "w").close()
+                got = mod.snapshot("rtsp://cam/x", 10)
+                return got[2:], open(log_path).read().count("start")
+            check("a damaged frame: another one is taken",
+                  picture("printf '\\377\\330whole'; exit 0")
+                  == (b"whole", 2))
+            check("...the damaged one when there's no other",
+                  picture("exit 1") == (b"smeared", 2))
             said = why(b"#!/bin/sh\nkill -ILL $$\n")
             check("a program the system stops (illegal instruction): "
                   "said plainly, not 'no picture'",
