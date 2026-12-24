@@ -17,6 +17,22 @@ jobs:
       - run: python3 tools/locales.py sync
       - name: What to correct
         run: python3 tools/locales.py check
+  # Pushraker runs with the Jinja a printer already has: a template must
+  # not get out of its sandbox on an older one either (3.1.2 is the
+  # Creality Hi's)
+  old-jinja:
+    name: Templates on an older Jinja
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        jinja: ["3.0.0", "3.1.2", "3.1.5"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install . "jinja2==${{ matrix.jinja }}"
+      - run: python3 tests/test_template_sandbox.py
   test:
     runs-on: ubuntu-24.04
     strategy:
