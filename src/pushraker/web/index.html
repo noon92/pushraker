@@ -1194,6 +1194,7 @@
         <div id="mx-wrap" style="display:none">
         <div class="nt-section">[[t:gen.macros]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">[[t:gen.macros.more]]</a></div>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="mx-btn" style="display:none"></button><span class="bk-status" id="mx-status"></span></div>
+        <div class="nt-hist-field" id="mx-keep-field" style="margin-top:10px"><label class="nt-hist-on" style="display:inline-flex"><input type="checkbox" id="mx-keep"> [[t:gen.macros.keep]]</label> <button type="button" class="nt-i pr-info" id="mx-keep-info" data-info="" aria-label="[[t:gen.macros.keep.about]]">?</button></div>
         </div>
         <div id="hx-wrap" style="display:none">
         <div class="nt-section">[[t:gen.screen]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.screen.tip]]" aria-label="[[t:gen.screen.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md#helixscreen" target="_blank" rel="noopener">[[t:gen.screen.more]]</a></div>
@@ -3283,6 +3284,8 @@ window.Restore = {
         el('mx-wrap').style.display = (pfView && pfView.needed) ? 'none' : '';
         const on = m.file && m.included;
         const b = el('mx-btn');
+        // (the firmware's own macros: the firmware keeps them up)
+        el('mx-keep-field').style.display = m.elsewhere ? 'none' : '';
         if (m.elsewhere) {
             // The printer's own (its firmware's): nothing to add or remove.
             // On the printer itself, not even a section
@@ -7219,6 +7222,8 @@ window.Restore = {
         el('nt-ext-gcode').checked = data.external_gcode !== false;
         el('nt-history-on').checked = data.history_enabled !== false;
         histSavedOn = data.history_enabled !== false;
+        el('mx-keep').checked = data.macros_update !== false;
+        el('mx-keep-info').dataset.info = T('gen.macros.keep.tip', { printer: data.name || data.meta.default_name || '' });
         el('nt-history-warn').hidden = el('nt-history-on').checked || !histSavedOn;
         el('nt-ext-row').onclick = e => { e.preventDefault(); goToRow('macro'); };
         if (!hooksWired) { hooksWired = true; wireHooks(); }
@@ -7355,6 +7360,7 @@ window.Restore = {
             filament_unknown: el('nt-fl-unknown').checked,
             external_gcode: el('nt-ext-gcode').checked,
             history_enabled: el('nt-history-on').checked,
+            macros_update: el('mx-keep').checked,
             time_left: timeMethod(),
             progress_marks: (state.meta.progress_marks || [25, 50, 75]).some(m => el('nt-pm-' + m))
                 ? (state.meta.progress_marks || [25, 50, 75]).filter(m => el('nt-pm-' + m) && el('nt-pm-' + m).checked).join(',')

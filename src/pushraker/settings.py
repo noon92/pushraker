@@ -655,7 +655,7 @@ INT_FIELDS = ("layers_complete", "filament_low_percent",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
               "reconnect_minutes", "countdown")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode",
-               "picture_light",
+               "picture_light", "macros_update",
                "history_enabled")
 # Destinations: where notifications go, each its own section
 # ([pushraker destination <id>]): a push service, an email account or a
@@ -921,6 +921,9 @@ def _defaults(name: str) -> Dict[str, Any]:
         # (off: deleted, and none kept; the system notifications are kept
         # whatever it says)
         "history_enabled": True,
+        # Pushraker's macros on this printer, an earlier version of them:
+        # brought up to date when Pushraker starts
+        "macros_update": True,
         "hooks": [],
         # The Progress row: which of 25, 50, 75 % it reports
         "progress_marks": "25,50,75",

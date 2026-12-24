@@ -4488,6 +4488,27 @@ msgctxt "gen.macros.more"
 msgid "Learn more"
 msgstr "latlh yIghoj"
 
+#. A printer's General tab, Macros: a check box.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.macros.keep"
+msgid "Keep macros up to date"
+msgstr "reH macros chu'moH"
+
+#. The tooltip of the ? beside "Keep macros up to date". {printer}: the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.macros.keep.tip"
+msgid "When Pushraker starts, check {printer}'s macros and update them if needed."
+msgstr "taghDI' Pushraker, {printer} macros nuD 'ej poQlu'chugh chu'moH."
+
+#. Read out by screen readers: the round ? button beside "Keep macros up to date".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.macros.keep.about"
+msgid "About keeping macros up to date"
+msgstr "macros chu'moHghach De'"
+
 #. A printer's General tab: section heading: Pushraker's settings on the printer's own touch screen.
 # Machine translated.
 #, fuzzy

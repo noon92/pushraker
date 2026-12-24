@@ -761,6 +761,9 @@ JOB_FILE_PAUSED = 60.
 # (seconds), and off again when the print goes on longer than that by far
 LIGHT_AHEAD = 30.
 LIGHT_AHEAD_MAX = 180.
+# Macros to bring up to date wait for the end of a print: looked at this
+# often
+MACROS_EVERY = 30.
 # Whether a camera's name is the printer's: a picture waits this long for DNS
 HOST_WAIT = 1.
 # An update that waited for a print's end: Moonraker restarts once nothing is
@@ -3653,6 +3656,48 @@ class PushNotifications:
         except RuntimeError as e:
             raise self.server.error(str(e), 400)
         raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
+
+    # Pushraker's macros here have been looked at since it started
+    _macros_looked = False
+
+    def _macros_look(self) -> None:
+        """Klipper's first ready since Pushraker started: its macros,
+        brought up to date where they are an earlier version."""
+        if self._macros_looked or getattr(
+                self.server, "client", None) is None or \
+                self._on_printer and selfupdate.method() == "firmware":
+            return
+        self._macros_looked = True
+        self._spawn(self._macros_keep_up())
+
+    async def _macros_keep_up(self) -> None:
+        client = self.server.client
+        own = self._on_printer
+        try:
+            # (never under a print: the file isn't touched before its end)
+            while not getattr(self, "_closed", False) and \
+                    (self.settings or {}).get("macros_update", True):
+                if await macros.idle(client):
+                    st = await macros.status(
+                        client, list(self.printer.objects), own_only=own)
+                    if not st["outdated"]:
+                        return
+                    await macros.install(
+                        client, list(self.printer.objects), own_only=own)
+                    logging.info(
+                        "[pushraker] %s: macros updated from version %s to "
+                        "%s", self.name, st["printer_version"] or "0",
+                        st["version"])
+                    await macros.restart_if_idle(client)
+                    return
+                await asyncio.sleep(MACROS_EVERY)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            # (tried again when Klipper is ready next)
+            self._macros_looked = False
+            logging.info("[pushraker] %s: macros not looked at: %s",
+                         self.name, i18n.in_english(e))
 
     async def _ep_selfupdate(self, web_request: Any) -> Dict[str, Any]:
         """Updating pushraker itself (pushraker.selfupdate), on the
@@ -11668,6 +11713,8 @@ class PushNotifications:
                 await self._reload("klippy ready")
             except Exception as e:
                 logging.error("[pushraker] settings: %s", i18n.in_english(e))
+        # (its setting is read by now)
+        self._macros_look()
         for obj in list(self.printer.drivers) + self.printer.extruders:
             self._status.setdefault(obj, {})
         # multiACE: its plugin (plugins/ace) reads it

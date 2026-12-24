@@ -109,6 +109,7 @@ printer_url: http://100.64.0.10:8123/   # made from remote_host and the Web UI b
 camera: case                 # a camera name from the page; none: no camera; empty: the printer's own, if it has one
 name: U1
 # picture_light: false         # the printer's light at 100% while a picture is taken, then back as it was: true | false
+# macros_update: true          # Pushraker's macros on this printer brought up to date when Pushraker starts: true | false
 # layers_complete: 2
 # driver_temp: 105             # °C, X or Y stepper driver
 # bed_cool_temp: 40            # °C, the bed after a print (Bed cooled)
