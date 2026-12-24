@@ -209,6 +209,23 @@ async def test_needed():
         "{{ job.time.remaining[x] }}", "a pause, no job")]
         == [set(), {"pauses"}, {"pauses"}, {"pauses"}, {"m73"},
             {"m73", "pauses"}, {"pauses"}, {"m73"}, set()])
+    check("...the time left, used in a way that hides which", [
+        needs([t]) for t in (
+            "{% set r = job.time.remaining %}{{ r['m'~'73'] }}",
+            "{% for k, v in job.time.remaining.items() %}{{ v }}{% endfor %}",
+            "{% set t = job.time %}{{ t.remaining['x'] }}",
+            "{{ job.time['rem' ~ 'aining'].slicer }}",
+            "{% set r = job.time.remaining or 1 %}{{ r['m' ~ '73'] }}",
+            "{{ job.time.remaining|attr('m' ~ '73') }}")]
+        == [{"m73"}] * 6)
+    check("...and one that doesn't", [needs([t]) for t in (
+        "{% if job.time.remaining %}{{ job.time.remaining|duration }}"
+        "{% endif %}", "{{ job.time.remaining.slicer }} {{ job.time.eta }}",
+        "{% set e = job.time.eta %}{{ e }}",
+        "{% if job.time.remaining < 600 %}x{% endif %}")] == [set()] * 4)
+    whole = [k for k in pn.cfgmod.TEMPLATE if pn.dflt.default(k)
+             and "m73" in needs(pn.dflt.default(k))]
+    check("no default text needs the markers", whole == [], whole)
     text_file("Need.gcode")
     ntfy = tp.FakeService([], "ntfy")
     for name, method, rows, want in (
@@ -245,6 +262,13 @@ async def test_changed_mid_print():
         got = await c._render_template("{{ job.pauses.count }}")
         check("a template that reads the pauses: read then", got == "1"
               and s.asked == [["pauses"]], (got, s.asked))
+        got = await c._render_template(
+            "{% set r = job.time.remaining %}{{ r['m' ~ '73'] }}")
+        check("the M73 time left by a key worked out: read then",
+              s.asked[1:] == [["m73"]] and len(c._job_m73) == 60, s.asked)
+        del s.asked[1:]
+        c._job_read.pop("m73")
+        c._job_m73 = []
         await c._render_template("{{ job.pauses.count }}")
         check("...once", s.asked == [["pauses"]], s.asked)
         c._apply_options({"time_left": "m73"})

@@ -418,6 +418,138 @@ def test_web_ui():
           got["printer_url"] == "http://u1.lan:4408/")
 
 
+def test_web_ui_unknown():
+    print("The Web UI's address while the printer's default isn't known")
+    parts = list(st.BACKUP_PARTS)
+
+    def look(s):
+        return ((s["buttons"].get("urls") or {}).get("ui"), s["printer_url"])
+
+    def store(url, text="", shared=None):
+        d = tempfile.mkdtemp(prefix="ui_")
+        x = st.Store(d, d, "U1", shared)
+        with open(x.settings_path, "w") as f:
+            f.write(text or "[pushraker]\nformat: 2\nenabled: false\n"
+                    f"remote_host: u1.lan\nprinter_url: {url}\n"
+                    'dest_channels: {"gone": "topic"}\n')
+        return x
+
+    def text(x):
+        with open(x.settings_path) as f:
+            return f.read()
+
+    def unknown(x, env=None):
+        for n in range(3):
+            now = st.usable(x.now(), env or st.Env())[0]
+            x.save(st.validate({"driver_temp": 90 + n}, now,
+                               env or st.Env()))
+
+    def forget(x):
+        assert x.forget_destinations({"gone"})
+
+    def both(x):
+        forget(x)
+        unknown(x)
+        x.forget_destinations({"gone"})
+
+    def restored(x):
+        # A backup of it, restored on a printer not known either
+        p = st.backup_printer(st.usable(x.now(), st.Env())[0], "1", "U1",
+                              parts, env=st.Env())
+        assert "printer_url" not in p["at_default"], p["at_default"]
+        p = st.backup_read(json.loads(json.dumps(st.backup_file(
+            [p], None, "1", ""))))["printers"][0]["settings"]
+        # ("/", or the same address, which was the default's there)
+        for here in ("http://u1.lan/", x.now()["printer_url"]):
+            y = store("", "[pushraker]\nformat: 3\nenabled: false\n"
+                      f"remote_host: u1.lan\nprinter_url: {here}\n")
+            y.save(st.validate(st.whole_buttons(p), st.usable(
+                y.now(), st.Env())[0], st.Env()))
+            x.save(y.now())
+            assert look(x.now())[1] == look(y.now())[1]
+    for url, ui, default in (
+            ("http://u1.lan:8080/", ":8080/", "/"),
+            ("https://u1.lan/u1/", "/u1/", "/"),
+            ("http://u1.lan/", "/", ":4408/")):
+        for name, do in (("a destination removed on another printer's page",
+                          forget), ("saves and restarts", unknown),
+                         ("both", both), ("a restore", restored)):
+            x = store(url)
+            do(x)
+            env = st.Env(ui_path=default)
+            got = st.usable(x.now(), env)[0]
+            x.save(got)
+            again = st.usable(x.now(), env)[0]
+            check(f"{url}, {name}: the user's own, and no mark once known",
+                  look(got) == look(again) == (ui, url)
+                  and st.UI_UNKNOWN not in text(x), (look(got), look(again)))
+    # The default, from before: it follows still
+    x = store("http://u1.lan:4408/")
+    both(x)
+    check("the mark is in the file while it isn't known",
+          f"{st.UI_UNKNOWN}: unknown\n" in text(x))
+    x.save(st.usable(x.now(), st.Env(ui_path=":4408/"))[0])
+    check("the default, after the same: follows a later one", look(st.usable(
+        x.now(), st.Env(ui_path=":5000/"))[0])
+        == (None, "http://u1.lan:5000/"))
+    x = store("http://u1.lan/", "[pushraker]\nformat: 3\nenabled: false\n"
+              "remote_host: u1.lan\nprinter_url: http://u1.lan/\n")
+    x.save(st.validate({"printer_url": "http://u1.lan:81/"}, st.usable(
+        x.now(), st.Env())[0], st.Env()))
+    check("typed by a program while it isn't known: the user's", look(
+        st.usable(x.now(), st.Env(ui_path="/"))[0])
+        == (":81/", "http://u1.lan:81/"))
+    # Resets while it isn't known
+    for section, want in (("stock", (":8080/", "http://u1.lan:8080/")),
+                          ("buttons", (None, "http://u1.lan:4408/"))):
+        x = store("http://u1.lan:8080/")
+        now = st.usable(x.now(), st.Env())[0]
+        out = st.reset(now, st.defaults("U1"), [section])[0]
+        x.save(st.validate(st.whole_buttons(out), now, st.Env()))
+        got = look(st.usable(x.now(), st.Env(ui_path=":4408/"))[0])
+        check(f"Reset {section}: the address "
+              + ("stays" if want[0] else "goes to the default"),
+              got == want, got)
+    x = store("", "[pushraker]\nformat: 3\nenabled: false\n"
+              "remote_host: u1.lan\nprinter_url: http://u1.lan/\n")
+    now = st.usable(x.now(), st.Env())[0]
+    out = st.reset(now, st.defaults("U1"), ["stock"])[0]
+    x.save(st.validate(st.whole_buttons(out), now, st.Env()))
+    got = look(st.usable(x.now(), st.Env(ui_path=":4408/"))[0])
+    check("...one never chosen isn't taken for chosen by a Reset",
+          got == (None, "http://u1.lan:4408/"), got)
+    # The settings moved over from the U1 firmware's own form
+    x = store("http://u1.lan:8080/")
+    y = store("")
+    y.save(st.import_ini(x.settings_path, "pushraker"))
+    got = look(st.usable(y.now(), st.Env(ui_path="/"))[0])
+    check("moved over from an older setup: the user's own",
+          got == (":8080/", "http://u1.lan:8080/"), got)
+    # What a backup says
+    s = dict(st.defaults("U1"), remote_host="u1.lan",
+             printer_url="http://u1.lan:4408/")
+    said = [("printer_url" in st.backup(s, "1", "", env=e)["at_default"])
+            for e in (None, st.Env(), st.Env(ui_path="/"),
+                      st.Env(ui_path=":4408/"))]
+    check("a backup says \"at default\" only where that is known and so",
+          said == [False, False, False, True], said)
+    # ...restored where the default is known, over the same address
+    here = dict(st.defaults("U1"), enabled=False, remote_host="u1.lan",
+                printer_url="http://u1.lan:8080/", buttons=dict(
+                    copy.deepcopy(st.DEFAULT_BUTTONS), urls={"ui": ":8080/"}))
+    x = store("http://u1.lan:8080/")
+    b = st.backup(st.usable(x.now(), st.Env())[0], "1", "", env=st.Env())
+    got = look(st.validate(st.whole_buttons(st.backup_settings(b)), here,
+                           st.Env(ui_path="/")))
+    check("a backup from where it wasn't known, over the same address: kept",
+          got == (":8080/", "http://u1.lan:8080/"), got)
+    # Buttons/links alone take "at default" along; General alone doesn't
+    b = st.backup_settings(st.backup(s, "1", "", env=st.Env(ui_path=":4408/")))
+    check("the parts of a backup: it goes with Buttons/links",
+          st.UI_DEFAULT in st.part_keys(b, "buttons")
+          and st.UI_DEFAULT not in st.part_keys(b, "general"))
+
+
 def test_backup():
     print("A backup, restored by a later version")
     s = st.defaults("U1")
@@ -427,7 +559,8 @@ def test_backup():
     s["rows"]["complete"]["priority"] = "max"
     s.update(remote_host="u1.lan", printer_url="http://u1.lan:4408/")
     parts = list(st.BACKUP_PARTS)
-    new = st.backup_file([st.backup_printer(s, "1", "U1", parts)],
+    new = st.backup_file([st.backup_printer(s, "1", "U1", parts, env=st.Env(
+                             ui_path=":4408/"))],
                          st.backup_destinations(s), "1", "",
                          {"history": {"keep": history.KEEP_DEFAULT, "mb": 9},
                           "logging": {"debug": True, "mb": 150},
@@ -600,7 +733,8 @@ def test_languages():
 def main():
     logging.disable(logging.CRITICAL)
     for t in (test_every_setting, test_every_notification, test_parts,
-              test_web_ui, test_backup, test_own_files, test_languages):
+              test_web_ui, test_web_ui_unknown, test_backup, test_own_files,
+              test_languages):
         t()
 
 
