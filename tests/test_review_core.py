@@ -99,6 +99,224 @@ async def test_full_temp_folder():
     check("a picture that raises: the text still sent",
           ok and len(titles(log)) == 1, (ok, log))
 
+GAP_ROWS = ["started", "layer_started", "first_layer", "progress_25",
+            "progress_50", "progress_75", "complete", "cancelled", "paused",
+            "resumed", "error"]
+
+
+class Hist:
+    """The printer's job history: jobs = [(id, file, status, seconds of
+    printing, ended this long ago)], oldest first."""
+
+    def __init__(self, jobs):
+        self.jobs = jobs
+        self.cached_job_ids = [j[0] for j in jobs]
+        cur = [j[0] for j in jobs if j[2] == "in_progress"]
+        self.current_job_id = cur[-1] if cur else None
+
+    async def get_job(self, job_id):
+        for i, fn, status, pd, ago in self.jobs:
+            if i == job_id:
+                return dict(job_id=i, filename=fn, status=status,
+                            print_duration=pd, total_duration=pd,
+                            end_time=time.time() - ago if ago else None)
+        return None
+
+
+async def at(c, pct, layer, td):
+    await status(c, virtual_sdcard={"file_position": 1000 + int(100 * pct),
+                                    "progress": pct / 100.},
+                 print_stats={"print_duration": td, "total_duration": td,
+                              "info": {"current_layer": layer,
+                                       "total_layer": 100}})
+    await asyncio.sleep(.15)
+
+
+async def gone(server, state, pct, layer, td, filename="Benchy.gcode",
+               jobs=None):
+    """The printer can't be reached; when it can again, its print is
+    like this."""
+    if jobs is not None:
+        server.extra_components = {"history": Hist(jobs)}
+    tp.STATE["print_stats"] = tp.ps(
+        state, filename, print_duration=td, total_duration=td,
+        info={"current_layer": layer, "total_layer": 100})
+    tp.STATE["virtual_sdcard"] = {"file_position": 1000 + int(100 * pct),
+                                  "progress": pct / 100.}
+    server.same_klipper = True
+    try:
+        await server.handlers["server:klippy_ready"]()
+    finally:
+        server.same_klipper = False
+
+
+async def begin(jobs=None, layer=0, td=5):
+    server, c, log = mk(GAP_ROWS)
+    if jobs is not None:
+        server.extra_components = {"history": Hist(jobs)}
+    tp.STATE["print_stats"] = tp.ps(
+        "printing", print_duration=td, total_duration=td,
+        info={"current_layer": layer, "total_layer": 100})
+    tp.STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
+    await server.handlers["server:klippy_ready"]()
+    await server.handlers["job_state:state_changed"](
+        JobEvent.STARTED, {}, tp.STATE["print_stats"])
+    await asyncio.sleep(.2)
+    return server, c, log
+
+
+async def test_paused_while_unreachable():
+    print("The print paused, or resumed, while the printer couldn't be "
+          "reached")
+    server, c, log = await begin()
+    await at(c, 30, 30, 1000)
+    log.clear()
+    await gone(server, "paused", 30, 31, 1010)
+    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + 1)
+    check("Print paused is sent", [t for t in titles(log) if "paused" in t]
+          and len(log) == 1, titles(log))
+    check("job.pause is set", c._pause_now is not None, c._pause_now)
+    log.clear()
+    await gone(server, "paused", 30, 31, 1020)
+    await asyncio.sleep(.3)
+    check("still paused at the next reconnect: not again", not log,
+          titles(log))
+    await gone(server, "printing", 31, 32, 1100)
+    await asyncio.sleep(.3)
+    check("resumed meanwhile: Print resumed, once",
+          len(log) == 1 and "resumed" in log[0]["title"], titles(log))
+    log.clear()
+    await gone(server, "printing", 32, 33, 1110)
+    await asyncio.sleep(.3)
+    check("printing as before: nothing", not log, titles(log))
+
+
+async def test_passed_while_unreachable():
+    print("Layers and progress marks passed while the printer couldn't be "
+          "reached")
+    server, c, log = await begin()
+    await at(c, 1, 0, 60)
+    log.clear()
+    await gone(server, "printing", 70, 60, 3000)
+    await at(c, 71, 61, 3010)
+    await asyncio.sleep(.3)
+    check("nothing for layers and marks long over", not log, titles(log))
+    check("time left doesn't start over at the reconnect",
+          c._layer1_pd == 0., c._layer1_pd)
+    await at(c, 76, 66, 3200)
+    await asyncio.sleep(.3)
+    check("the next mark is sent", len(log) == 1 and "75" in log[0]["title"],
+          titles(log))
+
+    # A short drop: what the print reaches right then is still told
+    server, c, log = await begin()
+    await at(c, 1, 0, 60)
+    log.clear()
+    await gone(server, "printing", 2, 1, 70)
+    await at(c, 2, 1, 71)
+    await asyncio.sleep(.3)
+    check("a drop of seconds: First layer started still sent",
+          len(log) == 1, titles(log))
+
+
+async def test_next_print_while_unreachable():
+    print("The print ended and the next one began while the printer "
+          "couldn't be reached")
+    # The same file again (a job queue), the print time back at the start
+    done = [("000001", "Benchy.gcode", "in_progress", 0, 0)]
+    server, c, log = await begin(done)
+    await at(c, 80, 80, 3000)
+    log.clear()
+    n = c._job_number
+    await gone(server, "printing", 0, 0, 30, jobs=[
+        ("000001", "Benchy.gcode", "completed", 3600, 600),
+        ("000002", "Benchy.gcode", "in_progress", 0, 0)])
+    await asyncio.sleep(.4)
+    check("the first print's end is told, with how long ago",
+          len(log) == 1 and "complete" in log[0]["title"]
+          and "10m ago" in log[0]["body"] and "1h" in log[0]["body"]
+          and not log[0]["attach"], log)
+    check("the next print is a new job", c._job_number == n + 1
+          and c._job_active and not c._milestones_sent
+          and not c._first_layer_sent, (c._job_number, c._milestones_sent))
+    log.clear()
+    await at(c, 5, 1, 200)
+    await at(c, 26, 26, 900)
+    await asyncio.sleep(.3)
+    got = " ".join(titles(log))
+    check("and gets its first layer and progress notifications",
+          len(log) == 3 and "25" in got, titles(log))
+    await gone(server, "printing", 27, 27, 1000)
+    await asyncio.sleep(.3)
+    check("a later reconnect in the same print: nothing again",
+          len(log) == 3, titles(log))
+
+    # No job history: the print time gone back says it
+    server, c, log = await begin()
+    await at(c, 80, 80, 3000)
+    log.clear()
+    n = c._job_number
+    await gone(server, "printing", 0, 0, 30)
+    await asyncio.sleep(.3)
+    check("without a job history: a new job, nothing invented about the "
+          "old one's end", c._job_number == n + 1 and not log
+          and not c._milestones_sent, titles(log))
+
+    # Another file, cancelled, and the next one paused by now
+    server, c, log = await begin([("000001", "Benchy.gcode", "in_progress",
+                                   0, 0)])
+    await at(c, 80, 80, 3000)
+    log.clear()
+    await gone(server, "paused", 10, 10, 500, filename="Cube.gcode", jobs=[
+        ("000001", "Benchy.gcode", "cancelled", 3100, 400),
+        ("000002", "Cube.gcode", "in_progress", 0, 0)])
+    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + 1)
+    got = titles(log)
+    check("cancelled is told, then that the next print is paused",
+          len(got) == 2 and "cancelled" in got[0] and "paused" in got[1]
+          and "Benchy" in log[0]["body"], log)
+
+    # Both over by now: each end once
+    server, c, log = await begin([("000001", "Benchy.gcode", "in_progress",
+                                   0, 0)])
+    await at(c, 80, 80, 3000)
+    log.clear()
+    await gone(server, "complete", 100, 100, 900, filename="Cube.gcode",
+               jobs=[("000001", "Benchy.gcode", "completed", 3600, 4000),
+                     ("000002", "Cube.gcode", "completed", 900, 60)])
+    await asyncio.sleep(.5)
+    got = [(e["title"], e["body"].split("\n")[0]) for e in log]
+    check("two prints over: both ends, each once",
+          len(got) == 2 and "Benchy" in got[0][1] and "Cube" in got[1][1],
+          got)
+
+    # The same print, by its id, though another reader would doubt
+    server, c, log = await begin([("000001", "Benchy.gcode", "in_progress",
+                                   0, 0)])
+    await at(c, 80, 80, 3000)
+    log.clear()
+    n = c._job_number
+    await gone(server, "printing", 81, 81, 3050)
+    await asyncio.sleep(.3)
+    check("the same print: still tracked, nothing sent",
+          c._job_number == n and not log, titles(log))
+
+
+async def test_restart_mid_print_time_left():
+    print("Pushraker restarted in mid-print: the time left")
+    tp.reset_world()
+    tp.STATE["print_stats"] = tp.ps(
+        "printing", print_duration=1020,
+        info={"current_layer": 28, "total_layer": 100})
+    tp.STATE["virtual_sdcard"] = {"file_position": 3800, "progress": .28}
+    server, c = tp.make({}, {"progress_50": [
+        ("ntfy", tp.FakeService([], "ntfy"), False)]})
+    await server.handlers["server:klippy_ready"]()
+    await status(c, print_stats={"print_duration": 1030})
+    left = c._time_left("blend")
+    check("about 43 minutes of the hour, not the hour again",
+          "1h" not in left and "4" in left, left)
+
 
 class NoPictures(tp.FakeService):
     """A destination that refuses attachments (ntfy as it is installed)."""
