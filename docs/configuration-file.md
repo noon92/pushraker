@@ -19,6 +19,9 @@ aren't on the settings page.
   settings page offers to save the corrected number.
 - Tokens and passwords are never in this file. They are kept in
   `printer_data/pushraker.secrets`.
+- A line that starts with `#` is a comment. A setting you have never
+  changed is written as a comment, with its default as the value. See
+  [Defaults](#defaults).
 - A setting that is on or off can be written as `true` or `false`, `yes` or
   `no`, `on` or `off`, `1` or `0`.
 - A destination or custom notification that Pushraker can't read (for
@@ -40,6 +43,46 @@ folder (written `<data>` below):
   `<data>/pushraker.conf`. See
   [Settings set by hand](install-standalone.md#settings-set-by-hand).
 
+## Defaults
+
+A setting you have never changed stays at its default. If a later version of
+Pushraker has another default for that setting, your install follows it. A
+setting you have changed keeps the value you chose.
+
+The file shows which is which:
+
+```ini
+# driver_temp: 105
+bed_cool_temp: 45
+```
+
+Here `driver_temp` is at its default, 105, and `bed_cool_temp` was changed to
+45. To change a setting that is at its default, delete the `#` and the space
+after it, and write another value. To put a setting back to its
+default, delete its line. The next save writes the line again as a comment.
+
+A setting whose value is the same as its default counts as one that was never
+changed. The next save turns its line into a comment.
+
+Some lines hold more than one setting:
+
+- At the end of a notification's line, `unchanged=` lists the parts of the
+  line that are at their defaults. For example, in
+  `started: on, high, no_email, to=push, unchanged=on` the priority was
+  changed to `high`, and `on` is the default. You don't need to edit
+  `unchanged=` when you change a line by hand: a part you change no longer
+  matches it, and counts as changed.
+- In `buttons`, a button whose `kind` is `auto` opens its default.
+
+A few settings have no default to follow, because they describe your own
+install: whether notifications are enabled, the printer's name, the time
+zone, and the addresses. They are always written.
+
+Older versions of Pushraker (up to 0.5.0b2) wrote every setting into the
+file. In such a file, a value that was the default at the time counts as
+never changed. The line `format: 3` says that a file was written the new way.
+Leave that line as it is.
+
 ## An example
 
 The comments after `#` explain each setting. The names of the printer,
@@ -51,33 +94,35 @@ comment after it: a `#` in it is part of the text.
 
 ```ini
 [pushraker]
+format: 3
 enabled: true
 remote_host: 100.64.0.10      # Remote access IP or hostname: the Web UI and Live Camera buttons open http://<it><the button's own port and path>
-printer_url: http://100.64.0.10/   # made from remote_host and the Web UI button (kept for templates and webhooks)
+printer_url: http://100.64.0.10:8123/   # made from remote_host and the Web UI button (kept for templates and webhooks)
 camera: case                 # a camera name from the page; none: no camera; empty: the printer's own, if it has one
 name: U1
-layers_complete: 2
-driver_temp: 105             # °C, X or Y stepper driver
-bed_cool_temp: 40            # °C, the bed after a print (Bed cooled)
-dryer_humidity: 40           # %, a dryer chamber that isn't drying (Dryer humidity high)
-upcoming_pause_layers: 3     # layers before each pause in the file (Upcoming pause)
-update_times: 09:00          # Software updates: when to check (HH:MM, comma-separated)
-update_days: daily           # daily, weekdays, weekends, or days: mon, wed, fri
-update_notify: changes       # changes: only when something new turns up; always
-update_ignore:               # update manager entries left out, e.g. system, mainsail
+# layers_complete: 2
+# driver_temp: 105             # °C, X or Y stepper driver
+# bed_cool_temp: 40            # °C, the bed after a print (Bed cooled)
+# dryer_humidity: 40           # %, a dryer chamber that isn't drying (Dryer humidity high)
+# upcoming_pause_layers: 3     # layers before each pause in the file (Upcoming pause)
+# update_times: 09:00          # Software updates: when to check (HH:MM, comma-separated)
+# update_days: daily           # daily, weekdays, weekends, or days: mon, wed, fri
+# update_notify: changes       # changes: only when something new turns up; always
+# update_ignore:               # update manager entries left out, e.g. system, mainsail
 # When printing by object: each | once
-first_layer_objects: each
-complete_objects: each
-progress_marks: 25,50,75     # the Progress row's ticked marks (its three slots, named 25, 50, 75)
-progress_values: 25,50,75    # each slot's percentage, 1 to 99
-time_left:                   # time-left method; empty for the printer's default
-console: all                 # Klipper console lines about sends: all | failures | none
-mainsail_link: hidden        # "Push notifications" in Mainsail's sidebar: shown | hidden
-countdown: 3                 # seconds before a confirmation's red button works (Reset, Remove, Restore...); 0: none. Only here
+# first_layer_objects: each
+# complete_objects: each
+# progress_marks: 25,50,75     # the Progress row's ticked marks (its three slots, named 25, 50, 75)
+# progress_values: 25,50,75    # each slot's percentage, 1 to 99
+# time_left:                   # time-left method; empty for the printer's default
+# console: all                 # Klipper console lines about sends: all | failures | none
+# mainsail_link: hidden        # "Push notifications" in Mainsail's sidebar: shown | hidden
+# countdown: 3                 # seconds before a confirmation's red button works (Reset, Remove, Restore...); 0: none. Only here
 # <notification>: on|off, <priority>, email|no_email, to=<destination ids, joined by +>
-started: on, default, no_email, to=push
-paused: on, default, no_email, to=push
-error: on, max, email, to=push+d2
+# unchanged=<what in the line is at its default>
+started: on, high, no_email, to=push, unchanged=on
+paused: on, default, no_email, to=push, unchanged=on+default
+error: on, max, email, to=push+d2, unchanged=on+max
 ...
 # Each destination's channel for this printer: the ntfy topic, the email
 # recipients, another Telegram chat or Discord user
@@ -87,7 +132,7 @@ dest_channels: {"push": "u1-printer", "d2": "me@gmail.com"}
 system_channels: {"push": "pushraker-system"}
 # The buttons on each notification (Buttons/links)
 # "urls": each button's address (the Web UI's and Live Camera's port and path, Spoolman's whole address); "custom": your own buttons, chosen in a place by their id
-buttons: {"slots": [{"kind": "ui"}, {"kind": "camera"}, {"kind": "custom", "id": "c1"}], "fault": {"kind": "error"}, "urls": {"ui": ":4408/"}, "custom": [{"id": "c1", "name": "Bed camera", "url": "http://100.64.0.10:8081/"}]}
+buttons: {"slots": [{"kind": "auto"}, {"kind": "auto"}, {"kind": "custom", "id": "c1"}], "fault": {"kind": "auto"}, "urls": {"ui": ":8123/"}, "custom": [{"id": "c1", "name": "Bed camera", "url": "http://100.64.0.10:8081/"}]}
 # Templates and images, where they differ from the defaults (\n for a line break):
 # <notification>_title, _contents, _image (none|render|camera|graphic),
 # _camera (a camera name from the page), _remaining (true|false: filament
@@ -110,16 +155,18 @@ name: ntfy
 enabled: true
 server: https://ntfy.example.com
 auth: token
+format: 3
 
 [pushraker destination d2]
 type: email
 name: Email
 enabled: true
 email_host: smtp.gmail.com
-email_port: 587
-email_security: starttls
+# email_port: 587
+# email_security: starttls
 email_username: me@gmail.com
 email_from: me@gmail.com
+format: 3
 ```
 
 ## Notifications
@@ -127,11 +174,12 @@ email_from: me@gmail.com
 Each stock notification has one line in the `[pushraker]` section:
 
 ```
-<notification>: on|off, <priority>, email|no_email, to=<destination ids, joined by +>
+<notification>: on|off, <priority>, email|no_email, to=<destination ids, joined by +>, unchanged=<parts at their defaults, joined by +>
 ```
 
 - A notification set to `off` isn't sent, whatever its list of
   destinations says.
+- `unchanged=` is explained under [Defaults](#defaults). Pushraker writes it.
 - The notifications' names are listed in
   [Notification files](notification-files.md#a-stock-notifications-settings).
 - A notification that the settings page doesn't show for your printer
@@ -160,13 +208,13 @@ section of its own, named `[pushraker custom <name>]`:
 
 ```ini
 [pushraker custom bed_cool]
-notification: on, default, no_email
-evaluate: poll
+notification: on, default, no_email, unchanged=on+default+no_email
 when: printer.heater_bed.temperature < 40
-title: 🔔 {{ machine.name }} {{ event.name }}
+# evaluate: poll
+# title: 🔔 {{ machine.name }} {{ event.name }}
 contents: Bed {{ printer.heater_bed.temperature|round|int }}°C
-image: camera
-repeat: change
+# image: camera
+# repeat: change
 ```
 
 - `evaluate` says when the condition in `when` is checked: `poll`

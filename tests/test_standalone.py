@@ -1368,7 +1368,7 @@ async def run_tests():
             with open(host.hand_path, "w") as f:
                 f.write(text.replace("allowed_hosts:",
                                      "allowed_hosts: evil.example, x.ts.net")
-                        .replace("countdown: 3", "countdown: 0"))
+                        .replace("# countdown: 3", "countdown: 0"))
             os.utime(host.hand_path, (time.time() + 5, time.time() + 5))
             r = await client.get("/api/printers",
                                  headers={"Host": "evil.example"})

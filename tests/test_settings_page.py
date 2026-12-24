@@ -2826,6 +2826,69 @@ def test_mac_cycle4(p):
         srv.kill()
 
 
+def test_language_texts(p):
+    """A page opened in another language than Pushraker's: the default
+    texts in it, and nothing of it stored but what is typed."""
+    print("Standalone: the notifications' texts, a page in Klingon")
+    srv = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "--standalone"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    b = browser(p)
+    try:
+        url = srv.stdout.readline().strip()
+        pg = b.new_page(viewport={"width": 1280, "height": 1400})
+        errors = []
+        pg.on("pageerror", lambda e: errors.append((e.stack or str(e))[:400]))
+
+        def stored():
+            return pg.evaluate("""() => fetch(
+                '/p/alpha/server/pushraker/config').then(r => r.json())
+                .then(d => [d.result.templates, d.result.name])""")
+
+        def save():
+            pg.evaluate("document.getElementById('pr-save').click()")
+            pg.wait_for_timeout(2500)
+            pg.click("#pr-run-close")
+            pg.wait_for_timeout(700)
+
+        def edit():
+            pg.evaluate("""() => { document.querySelector(
+                '[data-tpl="complete"]').click(); }""")
+            pg.wait_for_timeout(1800)
+        pg.goto(url + "p/alpha/?klingon")
+        pg.wait_for_timeout(2500)
+        if pg.locator("[data-a=agree]").count():
+            pg.click("[data-a=agree]")
+            pg.wait_for_timeout(1000)
+        edit()
+        title = pg.input_value("#pr-t-title")
+        seen = pg.inner_text("#pr-data")
+        check("the editor: the default title in the page's language, and "
+              "the preview's too", "rInta'" in title
+              and "\u2705 rInta'" in seen, (title, seen[:300]))
+        pg.evaluate("document.getElementById('pr-data-cancel').click()")
+        pg.wait_for_timeout(500)
+        pg.fill("#nt-name", "Alpha 9")
+        save()
+        got = stored()
+        check("another setting saved: no text stored",
+              got == [{}, "Alpha 9"], got)
+        edit()
+        pg.fill("#pr-t-title", "Mine {{ job.file }}")
+        pg.evaluate("document.getElementById('pr-data-ok').click()")
+        pg.wait_for_timeout(1200)
+        save()
+        got = stored()[0]
+        check("one title edited and saved: that, as typed, and nothing else",
+              {k: v for k, v in got.get("complete", {}).items()
+               if k != "title_language"} == {"title": "Mine {{ job.file }}"}
+              and list(got) == ["complete"], got)
+        check("no script error", not errors, errors)
+    finally:
+        b.close()
+        srv.kill()
+
+
 def test_added_on_page(p):
     """Two new printers, one Save & Apply: a destination added on the page
     goes where it was ticked, on both; and what one printer's save stored
@@ -2970,6 +3033,7 @@ def main():
             test_two_pages(p)
             test_mac_cycle4(p)
             test_added_on_page(p)
+            test_language_texts(p)
     finally:
         srv.terminate()
         srv.wait(10)

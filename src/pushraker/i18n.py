@@ -26,9 +26,12 @@ flagged translation is still shown: only a missing one falls back to
 English, key by key.
 
 A language file's header says what the language is called in itself
-(X-Language-Name), which way it reads (X-Text-Direction: ltr or rtl) and
-how it counts (X-Plural-Rule, one of PLURALS below; Plural-Forms is there
-too, for the tools).
+(X-Language-Name) and in English (X-Language-Name-English), which way it
+reads (X-Text-Direction: ltr or rtl) and how it counts (X-Plural-Rule, one
+of PLURALS below; Plural-Forms is there too, for the tools). A file as a
+translator makes it, in Poedit from the source file, has no direction and
+no rule: they are worked out (RIGHT_TO_LEFT, counting()) until
+tools/locales.py sync writes them.
 
 A language whose header has X-Url-Argument (Klingon's: klingon) isn't in
 the language list and can't be made Pushraker's language. A page opened
@@ -127,6 +130,9 @@ PLURAL_FORMS: Dict[str, Tuple[int, str]] = {
     "arabic": (6, "n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 "
                   "? 3 : n%100>=11 && n%100<=99 ? 4 : 5"),
 }
+
+# The languages written right to left, for a file that doesn't say
+RIGHT_TO_LEFT = "ar arc ckb dv fa he ps sd ug ur yi".split()
 
 # More forms than any language has
 FORMS_MAX = 10
@@ -270,17 +276,49 @@ def _entries(lines: Iterable[str]) -> Iterator[Entry]:
         yield cur
 
 
+def counting(header: Dict[str, str]) -> Tuple[str, List[int]]:
+    """How a language file counts: its rule (PLURALS) and, for each of the
+    rule's forms, its place in the file. A file with no X-Plural-Rule goes
+    by its Plural-Forms, as Poedit writes it: for some languages Poedit has
+    the same forms in the other order. ("", []): no rule there is."""
+    rule = header.get("X-Plural-Rule", "")
+    if rule in PLURALS:
+        return rule, list(range(PLURAL_FORMS[rule][0]))
+    m = re.match(r"\s*nplurals\s*=\s*(\d+)\s*;\s*plural\s*=([^;]+)",
+                 header.get("Plural-Forms", ""))
+    if rule or not m:
+        return "", []
+    import gettext      # (only for a file fresh from its translator)
+    try:
+        theirs = gettext.c2py(m.group(2).strip())
+        said = [int(theirs(n)) for n in range(200)]
+    except Exception:   # (whatever is wrong with it: no rule)
+        return "", []
+    for name, (count, _which) in PLURAL_FORMS.items():
+        places: Dict[int, int] = {}
+        if count == int(m.group(1)) and all(
+                places.setdefault(PLURALS[name](n), at) == at
+                for n, at in enumerate(said)) \
+                and sorted(places.values()) == list(range(count)):
+            return name, [places[form] for form in range(count)]
+    return "", []
+
+
 class Language:
-    """A language's file, read: its name, direction, counting and texts."""
+    """A language's file, read: its names, direction, counting and
+    texts."""
 
     def __init__(self, code: str, header: Dict[str, str],
                  entries: Iterable[Entry]) -> None:
         self.code = code
         self.name = header.get("X-Language-Name") or code
-        self.direction = "rtl" if header.get(
-            "X-Text-Direction", "").lower() == "rtl" else "ltr"
-        rule = header.get("X-Plural-Rule", "one-other")
-        self.plural_rule = rule if rule in PLURALS else "one-other"
+        # (nothing shows this one yet)
+        self.english_name = header.get("X-Language-Name-English") or self.name
+        self.direction = "rtl" if (header.get("X-Text-Direction") or (
+            "rtl" if code.split("-")[0] in RIGHT_TO_LEFT else "ltr")
+            ).lower() == "rtl" else "ltr"
+        rule, order = counting(header)
+        self.plural_rule = rule or "one-other"
         # Not listed: only for a page asked for with ?<this> in its address
         arg = header.get("X-Url-Argument", "").strip().lower()
         self.url_argument = arg if re.fullmatch(r"[a-z][a-z0-9-]*",
@@ -294,7 +332,8 @@ class Language:
                 forms = e.text if code != ENGLISH else [e.source,
                                                         e.source_plural]
                 if forms and all(forms):
-                    self.texts[e.key] = list(forms)
+                    self.texts[e.key] = [forms[at] for at in order] if len(
+                        order) == len(forms) else list(forms)
             else:
                 text = e.text[0] if e.text and code != ENGLISH else (
                     e.source if code == ENGLISH else "")
@@ -343,9 +382,6 @@ def _read(code: str, path: str) -> Optional[Language]:
     try:
         with open(path, encoding="utf-8") as f:
             header, entries = read_po(f)
-            if code == ENGLISH:
-                header = dict(header, **{"X-Language-Name": "English",
-                                         "X-Plural-Rule": "one-other"})
             return Language(code, header, entries)
     except ValueError as e:
         logging.warning("[pushraker] %s can't be read, English is used: %s",
@@ -419,11 +455,14 @@ def by_argument(args: Any) -> str:
 
 def languages() -> List[Dict[str, str]]:
     """Every language in the language list, English first, the rest by
-    their own names: [{"code", "name", "dir"}]."""
-    out = [{"code": lang.code, "name": lang.name, "dir": lang.direction}
-           for lang in _all() if not lang.url_argument]
-    out.sort(key=lambda x: x["name"].lower())
-    return [{"code": ENGLISH, "name": "English", "dir": "ltr"}] + out
+    their own names: [{"code", "name", "english", "dir"}]. "english": the
+    language's name in English."""
+    listing = [lang for lang in _all() if not lang.url_argument]
+    listing.sort(key=lambda lang: lang.name.lower())
+    listing.insert(0, _head(ENGLISH) or Language(ENGLISH, {}, []))
+    return [{"code": lang.code, "name": lang.name,
+             "english": lang.english_name, "dir": lang.direction}
+            for lang in listing]
 
 
 def known(code: Any) -> str:

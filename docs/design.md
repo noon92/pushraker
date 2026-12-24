@@ -239,6 +239,27 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - Many screenshots/mockups (desktop and phone) before anything is
   published; check every page as a user would, clicking through it.
 
+## Defaults (decided 24 Dec)
+
+- **What is at its default stays at the default after an upgrade.** A
+  setting of any kind that nobody changed (a number, a switch, a text, a
+  button, a notification's priority) follows a later version's default. A
+  value somebody chose never changes.
+- So a file holds only what was chosen. A setting at its default is a
+  comment with its value (`# driver_temp: 105`); a line that mixes both says
+  which parts are the default's (`unchanged=`), and a backup says it too.
+  Value for value: one that equals the default counts as the default.
+- Not settings with a default, so always written: whether notifications are
+  enabled at all, and the facts of an install (its name, time zone,
+  addresses, ids).
+- A new setting gets this by itself in `settings.py`; one kept anywhere else
+  has to do it too. `tests/test_defaults_follow.py` changes the default of
+  every setting there is, and fails for one that breaks the rule.
+- `old_defaults.py` is what the versions that wrote everything out had as
+  defaults. It never changes. A changed default is said in the release notes.
+- An exported notification is the exception: its file has every setting
+  written out, so that it means the same wherever it is imported.
+
 ## Saving and destroying
 
 - **Nothing changes until Save & Apply.** (Exception, decided 20 Dec:

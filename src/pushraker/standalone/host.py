@@ -46,7 +46,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
-from .. import debuglog, diagsend, i18n, livepage, resources
+from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
 from . import tailscale
 from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
@@ -91,9 +91,11 @@ HAND_CONF_TEXT = """\
 # Pushraker's own settings, for every printer (each printer's are in
 # printers/<id>/config/pushraker.conf). Read when they're used: no restart.
 [pushraker]
+format: 3
 # Seconds before a confirmation's red button works (Reset, Remove,
-# Restore, Discard changes); 0: no countdown
-countdown: 3
+# Restore, Discard changes); 0: no countdown. Without the # before it, the
+# number written here is used; with it, Pushraker's default
+# countdown: 3
 # Names besides the local ones that may open Pushraker (a reverse
 # proxy's), comma-separated
 allowed_hosts:
@@ -455,6 +457,11 @@ class Host:
         conf.setdefault("printers", [])
         conf.setdefault("password", None)
         conf.setdefault("secret", secrets.token_hex(32))
+        u = conf.get("universal")
+        if isinstance(u, dict) and isinstance(u.get("rows"), dict):
+            # The System notifications: what was never changed is at
+            # today's default (save)
+            u["rows"] = cfgmod.follow_rows(u["rows"])
         return conf
 
     def hand(self) -> Dict[str, str]:
@@ -481,12 +488,16 @@ class Host:
         """Seconds before a confirmation's red button works (Reset,
         Remove, Restore, Discard changes...): pushraker.conf's countdown
         (an older standalone.json's "countdown" too), 0 to 60; 0: no
-        countdown. The default 3."""
-        v = self.hand().get("countdown") or self.conf.get("countdown", 3)
+        countdown. Not there (or the old default, from when that was
+        written out): the default."""
+        hand, default = self.hand(), cfgmod.defaults()["countdown"]
+        v = hand.get("countdown") or self.conf.get("countdown", default)
         try:
             n = int(v)
         except (TypeError, ValueError):
-            return 3
+            return default
+        if n == old_defaults.COUNTDOWN and "format" not in hand:
+            return default
         return min(max(n, 0), 60)
 
     def allowed_hosts(self) -> List[str]:
@@ -501,7 +512,12 @@ class Host:
         tmp = self.path + ".part"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(self.conf, f, indent=1)
+            conf = self.conf
+            u = conf.get("universal")
+            if isinstance(u, dict) and isinstance(u.get("rows"), dict):
+                conf = dict(conf, universal=dict(
+                    u, rows=cfgmod.mark_rows(u["rows"])))
+            json.dump(conf, f, indent=1)
             # On the disk before it takes the old file's place: a power
             # cut otherwise left an empty file on some file systems, and
             # Pushraker didn't start again

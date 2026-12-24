@@ -39,7 +39,7 @@ import time
 import weakref
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import i18n
+from . import i18n, old_defaults
 
 # How many each printer keeps (0: none), and at most how many MB (each
 # printer's, pictures included), whichever is less. On a printer: at
@@ -62,6 +62,11 @@ def uncapped() -> None:
     _cap = None
     KEEP_DEFAULT, MB_DEFAULT = STANDALONE_DEFAULT
     KEEP, MB = KEEP_DEFAULT, MB_DEFAULT
+
+
+def old_keep() -> int:
+    """How many the versions before kept by default, here."""
+    return old_defaults.HISTORY["printer" if _cap else "standalone"]
 
 
 def cap() -> Optional[tuple]:
@@ -124,8 +129,14 @@ def load_keep(folder: str) -> int:
         # "<how many>" (before the size limit), or "<how many> <MB>"
         with open(_keep_file, encoding="utf-8") as f:
             parts = [int(x) for x in f.read().split()]
-        KEEP = clamp_keep(parts[0])
-        if len(parts) > 1:
+        # (the third: which of the two were at their default, 1 the first,
+        # 2 the second. Without it, from before: the default's value)
+        same = parts[2] if len(parts) > 2 else \
+            (parts[0] == old_keep()) \
+            + 2 * (parts[1:2] == [old_defaults.HISTORY_MB])
+        if not same & 1:
+            KEEP = clamp_keep(parts[0])
+        if len(parts) > 1 and not same & 2:
             MB = clamp_mb(parts[1])
     except FileNotFoundError:
         pass
@@ -155,7 +166,8 @@ def set_keep_all(n: Any, mb: Any = None, clamp: bool = False) -> int:
         # (whole or not at all: a full disk or a power cut left it empty)
         tmp = _keep_file + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            f.write(f"{n} {mb}\n")
+            f.write(f"{n} {mb} {(n == KEEP_DEFAULT) + 2 * (mb == MB_DEFAULT)}"
+                    "\n")
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, _keep_file)

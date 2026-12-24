@@ -458,7 +458,8 @@ def run_settings_tests():
           "tk_secret123" not in cfg_text and "tk_secret123" in sec_text
           and oct(os.stat(store.secrets_path).st_mode & 0o777) == "0o600"
           and cfg_text.startswith("[pushraker]\n")
-          and "\nstarted: on, default, no_email\n" in cfg_text,
+          and "\nstarted: on, default, no_email, unchanged=on+default+no_email\n"
+          in cfg_text,
           cfg_text[:300])
     back = store.load()
     check("everything comes back", D(back)["secret"] == "tk_secret123"
@@ -778,10 +779,10 @@ def run_hidden_rows_tests():
     store.save(store.load())
     text = open(store.settings_path).read()
     check("the settings file lists them, off",
-          "\nwarning: off, max, no_email\n" in text, text[-400:])
+          "\nwarning: off, max, no_email, unchanged=max\n" in text, text[-400:])
     with open(store.settings_path, "w") as f:
-        f.write(text.replace("\nwarning: off, max, no_email\n",
-                             "\nwarning: on, max, no_email\n"))
+        f.write(text.replace("\nwarning: off, max, no_email, unchanged=max\n",
+                             "\nwarning: on, max, no_email, unchanged=max\n"))
     edited = store.load()
     meta = {m["id"]: m for m in st.public_view(edited, env, False, "0")
             ["meta"]["rows"]}
@@ -1223,8 +1224,8 @@ def run_routing_tests():
     # The countdown (only in the file for now): 0 is none, kept within
     # 0 to 60, and a request may set it
     cs = st.defaults("U1")
-    check("countdown: 3 by default, written to the file",
-          cs["countdown"] == 3 and "countdown: 3\n" in st.section_lines(cs))
+    check("countdown: 3 by default, a comment in the file",
+          cs["countdown"] == 3 and "# countdown: 3\n" in st.section_lines(cs))
     try:
         st.validate({"countdown": 61}, cs, ENV)
         refused = False
@@ -1235,7 +1236,8 @@ def run_routing_tests():
           and refused)
     # Old shapes: "off" typed over "on" in the file; a request or backup
     # from before destinations (push on/off)
-    row = st._parse_row(dict(enabled=True, to=None), "off, high, to=a+b")
+    row = dict(enabled=True, to=None)
+    st._parse_row(row, "off, high, to=a+b")
     check("a row typed \"off\" with a list: off, sent nowhere",
           not row["enabled"] and row["to"] == [], row)
     cur = json.loads(json.dumps(s))
@@ -3140,7 +3142,7 @@ def run_comment_tests():
     print("Comments after a value, and other ways to write one")
     doc = open(os.path.join(HERE, "..", "docs", "configuration-file.md"),
                encoding="utf-8").read()
-    example = doc.split("```ini\n")[1].split("```")[0]
+    example = doc.split("## An example")[1].split("```ini\n")[1].split("```")[0]
     with tempfile.TemporaryDirectory() as d:
         store = st.Store(d, d, "Printer")
         _put(store.settings_path, example)
@@ -3319,7 +3321,7 @@ def run_going_back_tests():
     with tempfile.TemporaryDirectory() as d:
         store = _full(d)
         check("a new install makes none", store.copies() == [])
-        old = _get(store.settings_path).replace(b"format: 2\n",
+        old = _get(store.settings_path).replace(b"format: 3\n",
                                                 b"format: 1\n")
         _put(store.settings_path, old)
         os.chmod(store.settings_path, 0o640)
@@ -3340,7 +3342,7 @@ def run_going_back_tests():
     with tempfile.TemporaryDirectory() as d:
         store = _full(d)
         s = store.load()
-        old = _get(store.settings_path).replace(b"format: 2\n", b"")
+        old = _get(store.settings_path).replace(b"format: 3\n", b"")
         _put(store.settings_path, old)
         copy, st._keep_copy = st._keep_copy, None
         try:
@@ -3545,7 +3547,7 @@ def run_last_review_tests():
     with tempfile.TemporaryDirectory() as d:
         store = _full(d)
         _put(store.settings_path, _get(store.settings_path).replace(
-            b"format: 2\n", b""))
+            b"format: 3\n", b""))
         os.chmod(store.secrets_path, 0o644)
         store.save(store.load())
         os.chmod(store.secrets_path, 0o644)

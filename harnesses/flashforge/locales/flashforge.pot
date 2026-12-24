@@ -1,5 +1,7 @@
 msgid ""
 msgstr ""
+"X-Language-Name: English\n"
+"X-Language-Name-English: English\n"
 "Project-Id-Version: pushraker flashforge\n"
 "Language: en\n"
 "MIME-Version: 1.0\n"
