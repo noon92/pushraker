@@ -3175,7 +3175,7 @@
    "version": "1.0.10"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "connector": "bambu",
    "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
@@ -3214,7 +3214,7 @@
    "version": "1.0.4"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "connector": "bambu",
    "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
@@ -3250,7 +3250,7 @@
    "version": "1.0.4"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
@@ -3288,7 +3288,7 @@
    "version": "1.0.11"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "connector": "moonraker",
    "description": "Elegoo Neptune 4 Pro, Plus and Max, with Elegoo's image or OpenNept4une: the model (by bed size), the bed's outer zone (not a chamber heater) and Fluidd as the Web UI. Experimental on the Plus and Max (the same board and bed zones, not yet tested).",
    "experimental": [
@@ -3343,7 +3343,7 @@
    "version": "1.1.1"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "connector": "moonraker",
    "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
    "files": {
@@ -3380,7 +3380,7 @@
    "version": "1.0.2"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "connector": "moonraker",
    "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
    "files": {
@@ -3413,7 +3413,7 @@
    "version": "1.0.3"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "connector": "moonraker",
    "description": "Snapmaker U1 with the extended firmware.",
    "events": [
@@ -3456,7 +3456,7 @@
    "version": "1.0.6"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
    "docs": "plugins.md#multiace",
    "files": {
@@ -3485,7 +3485,7 @@
    "version": "1.2.2"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
    "docs": "plugins.md#afc",
    "files": {
@@ -3517,7 +3517,7 @@
    "version": "1.2.1"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
    "docs": "plugins.md#bmcu-klipper",
    "experimental": true,
@@ -3547,7 +3547,7 @@
    "version": "1.2.5"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "description": "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high.",
    "docs": "plugins.md#flashforge-vds",
    "files": {
@@ -3632,7 +3632,7 @@
      "size": 1624805
     }
    },
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "description": "Pictures and live video from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
@@ -3663,7 +3663,7 @@
    "version": "1.2.6"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "docs": "plugins.md#happy-hare",
    "files": {
@@ -3693,7 +3693,7 @@
    "version": "1.3.1"
   },
   {
-   "commit": "a9f979ee8137979a72f3cc39039f944b2d6c597c",
+   "commit": "ae854b83fae2372f7726f0c0fd766d435189a6fd",
    "description": "Pushraker's settings on the printer's screen, for printers with HelixScreen.",
    "docs": "plugins.md#helixscreen",
    "files": {
