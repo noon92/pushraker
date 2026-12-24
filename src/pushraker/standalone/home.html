@@ -998,7 +998,11 @@ function addrCheck() {
     el('hm-own-addr').classList.toggle('bad', !!e);
     return !e;
 }
-el('hm-own-addr').addEventListener('input', () => { addrCheck(); dirty(); });
+el('hm-own-addr').addEventListener('input', () => {
+    addrCheck(); dirty();
+    // (the Live Camera's address on Buttons/links goes by it)
+    if (window.PushrakerPage) window.PushrakerPage.addressTyped();
+});
 // The port: what the server takes (h_port), outlined and said as it's typed
 function portCheck() {
     const v = el('hm-port').value.trim(), n = Number(v);
@@ -2174,6 +2178,8 @@ async function ready(why, warned) {
 }
 window.PushrakerHome = {anyChange, apply, fieldsOk, ready, warnings, discard, loadPlugins, unhookSteps,
     removing: () => new Set(removing), printers: () => state.printers,
+    // The address as typed ("" none), null while it isn't one (or not read)
+    ownAddress: () => !state || !('address' in state) || addrError(el('hm-own-addr').value) ? null : el('hm-own-addr').value.trim(),
     reload: () => load().then(() => { fillPick(); loadPlugins(); })};
 // The page opened on the Plugins tab: its list (the tab's click never came)
 if (document.querySelector('.tb-tab.on[data-tab="hm-plugins"]')) loadPlugins();

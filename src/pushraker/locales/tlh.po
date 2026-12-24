@@ -9228,6 +9228,13 @@ msgctxt "plug.js1.banner.go_add"
 msgid "Add it in Plugins"
 msgstr "chelwI'meyDaq yIchel"
 
+#. The banner at the top of the page: its link, after "Voron macros v2 is available". It opens the Macros section of that printer.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.js1.banner.go_macros"
+msgid "Show macros"
+msgstr "macros yI'ang"
+
 #. The banner at the top of the page: its link, after "… is available". Plugins and harnesses is a tab.
 # Machine translated.
 #, fuzzy
@@ -14371,6 +14378,20 @@ msgctxt "srv.tpl.pushraker_update.title"
 msgid "⬆️ {what} {version} available"
 msgstr "⬆️ {what} {version} tu'lu'"
 
+#. Default text of the notification "Pushraker updates": its title once it was updated by itself. {what}: for example "Voron macros".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.pushraker_update.title_updated"
+msgid "⬆️ {what} updated to {version}"
+msgstr "⬆️ {what} chu'moHlu'pu': {version}"
+
+#. Default text of the notification "Pushraker updates", once it was updated by itself. {what}: for example "Voron macros". {current}: the version before.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.pushraker_update.updated"
+msgid "{what} updated from {current} to {version}."
+msgstr "{what} chu'moHlu'pu': {current} → {version}."
+
 #. Default text of the notification "Pushraker updates": {what} is Pushraker or a plugin's name, {current} the version installed.
 # Machine translated.
 #, fuzzy
@@ -19109,6 +19130,20 @@ msgstr "(mIllogh chellaHbe')"
 msgctxt "srv.cmp.pause.runout"
 msgid "Filament ran out"
 msgstr "Dorpu' SIrgh"
+
+#. What was updated, or can be, in the notification "Pushraker updates" and the banner at the top of the page: Pushraker's macros on a printer. A version follows: "Voron macros v2".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.macros.what"
+msgid "{printer} macros"
+msgstr "{printer} macros"
+
+#. The last line of the notification that a printer's macros have an update; the words after the colon are the page's tab and section.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.macros.how"
+msgid "Replace them: the printer's General tab › Macros."
+msgstr "tamey: De'wI' General › Macros."
 
 #. The last line of the notification that a plugin has an update; the words after the colon are the page's menu and button.
 # Machine translated.

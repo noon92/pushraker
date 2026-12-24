@@ -863,6 +863,7 @@ class Host:
         r = await macros.install(p.client, p.component.printer.objects,
                                  p.model())
         self.record_added(p, "macros", True)
+        p.component.macros_old = None
         if restart:
             r["restarted"] = await macros.restart_if_idle(p.client)
         return r
@@ -871,6 +872,7 @@ class Host:
         r = await macros.remove(p.client, p.component.printer.objects,
                                 p.model())
         self.record_added(p, "macros", False)
+        p.component.macros_old = None
         return r
 
     # -- what pushraker added to a printer (kept, so removing a printer
@@ -3159,6 +3161,13 @@ class Host:
                                   # whether Pushraker checks by itself
                                   "checked": extensions.REGISTRY.checked(),
                                   "auto_global": bool(selfupdate.auto),
+                                  # Older macros left to the user
+                                  "macros": [
+                                      dict(p.component.macros_old, id=i,
+                                           name=p.display_name())
+                                      for i, p in self.printers.items()
+                                      if getattr(p.component, "macros_old",
+                                                 None)],
                                   "lines": lines or ([done] if done else []),
                                   "error": error})
 
@@ -3195,10 +3204,15 @@ class Host:
         return f"http://{addr}:{port}/p/{printer_id}/"
 
     async def _relink(self) -> None:
-        """The address or port changed: each printer's sidebar link is
-        written again."""
+        """The address or port changed: each printer's camera bridge is
+        there (its notifications' Live Camera), its sidebar link written
+        again."""
         for p in list(self.printers.values()):
             c = p.component
+            try:
+                await c._reload("Pushraker's address")
+            except Exception as e:
+                log.info("[pushraker] %s: address: %s", p.id, e)
             if c._sidebar_want:
                 c._sidebar_want = None
                 try:

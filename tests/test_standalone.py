@@ -989,6 +989,35 @@ async def run_tests():
                 check("...replaced once the print is over",
                       _hm.macro_version(fake.files["config/pushraker.cfg"]
                                         .decode()) == v)
+                # What is said about it
+                told, real_send = [], comp._send
+
+                async def noted(rid, title, body, **kw):
+                    told.append((rid, title, kw["event"]["updated"]))
+                    return True
+                comp._send = noted
+                real_rows, comp.rows = comp.rows, dict(
+                    comp.rows, pushraker_update=("none", []))
+                await looked(old)
+                check("...Pushraker updates says it was updated",
+                      [(r, u) for r, _t, u in told]
+                      == [("pushraker_update", True)]
+                      and comp.macros_old is None, told)
+                told.clear()
+                await looked(old, on=False)
+                await looked(old, on=False)
+                d = await (await client.get("/api/plugins")).json()
+                check("...turned off: that newer ones are available, once "
+                      "for each version, and the banner's list",
+                      [(r, u) for r, _t, u in told]
+                      == [("pushraker_update", False)]
+                      and [(m["id"], m["latest"]) for m in d["macros"]]
+                      == [("u1-martha", v)], (told, d["macros"]))
+                await client.post("/api/printers/u1-martha/macros")
+                d = await (await client.get("/api/plugins")).json()
+                check("...replaced with the button: gone from it",
+                      d["macros"] == [])
+                comp._send, comp.rows = real_send, real_rows
             finally:
                 _km.KNOWN, _kc.MACROS_EVERY = seen_known, real_every
             r = await client.delete("/api/printers/u1-martha/macros")

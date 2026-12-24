@@ -6615,6 +6615,11 @@ msgctxt "plug.js1.banner.go_add"
 msgid "Add it in Plugins"
 msgstr ""
 
+#. The banner at the top of the page: its link, after "Voron macros v2 is available". It opens the Macros section of that printer.
+msgctxt "plug.js1.banner.go_macros"
+msgid "Show macros"
+msgstr ""
+
 #. The banner at the top of the page: its link, after "… is available". Plugins and harnesses is a tab.
 msgctxt "plug.js1.banner.go_update"
 msgid "Update in Plugins and harnesses"
@@ -10313,6 +10318,16 @@ msgctxt "srv.tpl.pushraker_update.title"
 msgid "⬆️ {what} {version} available"
 msgstr ""
 
+#. Default text of the notification "Pushraker updates": its title once it was updated by itself. {what}: for example "Voron macros".
+msgctxt "srv.tpl.pushraker_update.title_updated"
+msgid "⬆️ {what} updated to {version}"
+msgstr ""
+
+#. Default text of the notification "Pushraker updates", once it was updated by itself. {what}: for example "Voron macros". {current}: the version before.
+msgctxt "srv.tpl.pushraker_update.updated"
+msgid "{what} updated from {current} to {version}."
+msgstr ""
+
 #. Default text of the notification "Pushraker updates": {what} is Pushraker or a plugin's name, {current} the version installed.
 msgctxt "srv.tpl.pushraker_update.available"
 msgid "{what} {version} is available. You have {current}."
@@ -13705,6 +13720,16 @@ msgstr ""
 #. Why a print paused, in the notification "Print paused": after "Why: ".
 msgctxt "srv.cmp.pause.runout"
 msgid "Filament ran out"
+msgstr ""
+
+#. What was updated, or can be, in the notification "Pushraker updates" and the banner at the top of the page: Pushraker's macros on a printer. A version follows: "Voron macros v2".
+msgctxt "srv.cmp.macros.what"
+msgid "{printer} macros"
+msgstr ""
+
+#. The last line of the notification that a printer's macros have an update; the words after the colon are the page's tab and section.
+msgctxt "srv.cmp.macros.how"
+msgid "Replace them: the printer's General tab › Macros."
 msgstr ""
 
 #. The last line of the notification that a plugin has an update; the words after the colon are the page's menu and button.

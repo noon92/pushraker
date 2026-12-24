@@ -209,8 +209,13 @@ macros, the tab shows which version the printer has and offers
 
 With **Keep macros up to date** on, Pushraker checks the macros each time
 it starts and replaces an older version by itself, then restarts Klipper.
-If the printer is printing or paused, Pushraker waits until it's done.
-Macros that you edited are never replaced.
+If the printer is busy, Pushraker tries again an hour later. Macros that
+you edited are never replaced.
+
+The **Pushraker updates** notification says when macros were updated. If
+you turn **Keep macros up to date** off, or edited the macros, it says
+that newer ones are available, and so does the banner at the top of the
+page.
 
 When Pushraker comes as part of a printer's firmware, its macros are
 built in. Bambu Lab printers don't use macros.

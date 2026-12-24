@@ -761,9 +761,9 @@ JOB_FILE_PAUSED = 60.
 # (seconds), and off again when the print goes on longer than that by far
 LIGHT_AHEAD = 30.
 LIGHT_AHEAD_MAX = 180.
-# Macros to bring up to date wait for the end of a print: looked at this
-# often
-MACROS_EVERY = 30.
+# Macros to bring up to date, with the printer printing: looked at again
+# this often
+MACROS_EVERY = 3600.
 # Whether a camera's name is the printer's: a picture waits this long for DNS
 HOST_WAIT = 1.
 # An update that waited for a print's end: Moonraker restarts once nothing is
@@ -3643,6 +3643,7 @@ class PushNotifications:
         try:
             if action == "add":
                 out = await macros.install(client, objs, own_only=own)
+                self.macros_old = None
                 # In effect at once: Klipper restarted unless it prints
                 # (restart false: the caller restarts later, action
                 # restart)
@@ -3652,6 +3653,7 @@ class PushNotifications:
             if action == "restart":
                 return {"restarted": await macros.restart_if_idle(client)}
             if action == "remove":
+                self.macros_old = None
                 return await macros.remove(client, objs, own_only=own)
         except RuntimeError as e:
             raise self.server.error(str(e), 400)
@@ -3659,6 +3661,41 @@ class PushNotifications:
 
     # Pushraker's macros here have been looked at since it started
     _macros_looked = False
+    # An older version of them that is left to the user: {"current",
+    # "latest"} (the page's banner)
+    macros_old: Optional[Dict[str, Any]] = None
+
+    async def _macros_told(self, was: int, now: int) -> None:
+        """New macros available: one notification for each version."""
+        reg = extensions.REGISTRY
+        key = str(getattr(self, "printer_key", "printer"))
+        told = await self.eventloop.run_in_thread(
+            reg._read_json, "macros.json", {})
+        if told.get(key) == now or not await self.macros_update(
+                was, now, False):
+            return
+        await self.eventloop.run_in_thread(
+            reg._write_json, "macros.json", dict(told, **{key: now}))
+
+    async def macros_update(self, was: int, now: int, done: bool) -> bool:
+        """Pushraker updates, for this printer's macros: updated (done),
+        or a newer version available. True when it went out."""
+        if "pushraker_update" not in self.rows:
+            return False
+        how = "" if done else self._with_page(i18n.t("srv.cmp.macros.how"))
+        event = {"what": i18n.t("srv.cmp.macros.what", printer=self.name),
+                 "version": f"v{now}", "current": f"v{was}", "date": "",
+                 "security": False, "updated": done, "how": how}
+        return await self._send(
+            "pushraker_update",
+            self._title("pushraker_update", what=event["what"],
+                        version=event["version"]),
+            self._lines(
+                f"{event['what']} updated from {event['current']} to "
+                f"{event['version']}." if done else
+                f"{event['what']} {event['version']} is available. You "
+                f"have {event['current']}.", how),
+            event=event)
 
     def _macros_look(self) -> None:
         """Klipper's first ready since Pushraker started: its macros,
@@ -3675,19 +3712,28 @@ class PushNotifications:
         own = self._on_printer
         try:
             # (never under a print: the file isn't touched before its end)
-            while not getattr(self, "_closed", False) and \
-                    (self.settings or {}).get("macros_update", True):
+            while not getattr(self, "_closed", False):
+                st = await macros.status(
+                    client, list(self.printer.objects), own_only=own)
+                was, now = st["printer_version"], st["version"]
+                if not st["included"] or st["elsewhere"] or \
+                        st["compare"] != "older" and not st["outdated"]:
+                    self.macros_old = None
+                    return
+                if not st["outdated"] or not (self.settings or {}).get(
+                        "macros_update", True):
+                    # Left to the user (turned off, or edited by them):
+                    # said, on the page and once by a notification
+                    self.macros_old = {"current": was, "latest": now}
+                    await self._macros_told(was, now)
+                    return
                 if await macros.idle(client):
-                    st = await macros.status(
-                        client, list(self.printer.objects), own_only=own)
-                    if not st["outdated"]:
-                        return
                     await macros.install(
                         client, list(self.printer.objects), own_only=own)
-                    logging.info(
-                        "[pushraker] %s: macros updated from version %s to "
-                        "%s", self.name, st["printer_version"] or "0",
-                        st["version"])
+                    logging.info("[pushraker] %s: macros updated from "
+                                 "version %s to %s", self.name, was, now)
+                    self.macros_old = None
+                    await self.macros_update(was, now, True)
                     await macros.restart_if_idle(client)
                     return
                 await asyncio.sleep(MACROS_EVERY)
@@ -7161,6 +7207,7 @@ class PushNotifications:
             return {"what": "Pushraker", "version": "0.5.1",
                     "current": "0.5.0",
                     "date": "2026-12-20", "security": False,
+                    "updated": False,
                     "how": i18n.t(selfupdate.HOW["pip"])}
         if key == "updates":
             return {"count": 2, "updates": [
@@ -7604,6 +7651,9 @@ class PushNotifications:
                 "extensions": reg.overview(objs, self._on_printer),
                 # Plugin updates: what's newer, and when that was read;
                 # each one's own automatic check, and the one for all
+                # Older macros left to the user
+                "macros": [dict(self.macros_old, id="", name=self.name)]
+                if self.macros_old else [],
                 "updates": reg.updates(), "checked": reg.checked(),
                 "auto": {x["id"]: reg.auto(x["id"])
                          for x in reg.overview(objs, self._on_printer)},
@@ -13306,7 +13356,7 @@ class PushNotifications:
         event = {"what": "Pushraker", "version": new,
                  "current": __version__.split("+")[0],
                  "date": str(info.get("date") or ""),
-                 "security": bool(info.get("security")),
+                 "security": bool(info.get("security")), "updated": False,
                  "how": i18n.t(selfupdate.HOW[how])
                  if how in selfupdate.HOW else ""}
         event["how"] = self._with_page(event["how"])
@@ -13346,7 +13396,7 @@ class PushNotifications:
         how = self._with_page(how)
         event = {"what": str(u["name"]), "version": str(u["latest"]),
                  "current": str(u["current"]), "date": "",
-                 "security": False, "how": how}
+                 "security": False, "updated": False, "how": how}
         return await self._send(
             "pushraker_update",
             self._title("pushraker_update", what=event["what"],

@@ -2829,7 +2829,8 @@ window.Restore = {
         // miss: hardware whose plugin isn't installed; off: installed, but
         // not added to that printer (standalone)
         // screen: HelixScreen on a printer without Pushraker's settings
-        let miss = [], off = [], ups = [], screen = [];
+        // macs: older macros on a printer, left to the user
+        let miss = [], off = [], ups = [], screen = [], macs = [];
         // The found-and-closed list, kept by Pushraker
         const banner = async body => {
             body = Object.assign({ action: 'banner' }, body);
@@ -2851,11 +2852,13 @@ window.Restore = {
                 screen = hx ? (hx.printers || []).filter(p => p.fits && !p.on && !p.taken).map(p => p.name) : [];
                 ups = [...(d.plugins || []), ...(d.harness_list || [])].filter(x => x.installed && x.update && x.update.ok && !x.update.held)
                     .map(x => ({ id: x.id, name: x.name, latest: x.update.latest }));
+                macs = d.macros || [];
             } else {
                 const d = await api('/server/pushraker/extensions');
                 miss = (d.extensions || []).filter(x => x.kind === 'plugin' && !x.installed && x.needed)
                     .map(x => ({ id: x.id, name: x.name, printers: [(state && state.name) || 'This printer'] }));
                 ups = (d.updates || []).filter(u => u.ok && !u.held).map(u => ({ id: u.id, name: u.name, latest: u.latest }));
+                macs = d.macros || [];
                 try {
                     const st = await api('/server/pushraker/screen');
                     if (st.helixscreen && !st.added && !st.other && !st.by_hand) screen = [(state && state.name) || 'This printer'];
@@ -2865,19 +2868,21 @@ window.Restore = {
                 .concat(off.flatMap(m => m.printers.map(p => 'add:' + m.id + '@' + p)))
                 .concat(screen.map(p => 'screen:helixscreen@' + p));
             const upKey = u => 'update:' + u.id + '@' + u.latest;
-            keys = hw.concat(ups.map(upKey));
+            const macKey = m => 'macros:' + m.id + '@' + m.latest;
+            keys = hw.concat(ups.map(upKey), macs.map(macKey));
             // Check for updates: everything closed shows again (updates
             // and hardware found)
             if (checked) await banner({ current: [] });
             const closed = new Set((await banner({ current: keys })).closed || []);
             ups = ups.filter(u => !closed.has(upKey(u)));
+            macs = macs.filter(m => !closed.has(macKey(m)));
             miss = miss.map(m => Object.assign(m, { printers: m.printers.filter(p => !closed.has(m.id + '@' + p)) }))
                 .filter(m => m.printers.length);
             off = off.map(m => Object.assign(m, { printers: m.printers.filter(p => !closed.has('add:' + m.id + '@' + p)) }))
                 .filter(m => m.printers.length);
             screen = screen.filter(p => !closed.has('screen:helixscreen@' + p));
-        } catch (e) { miss = []; off = []; ups = []; screen = []; }
-        if (!miss.length && !off.length && !ups.length && !screen.length) { b.hidden = true; return; }
+        } catch (e) { miss = []; off = []; ups = []; screen = []; macs = []; }
+        if (!miss.length && !off.length && !ups.length && !screen.length && !macs.length) { b.hidden = true; return; }
         // (what is kept as closed goes by 'This printer', in any language)
         const shown = names => esc(names.map(p => p === 'This printer' ? T('plug.js1.banner.here') : p).join(', '));
         // The link: what the lines ask (one kind: said; mixed: the tab)
@@ -2885,9 +2890,19 @@ window.Restore = {
         el('px-banner-text').innerHTML = miss.map(m => slots(TH('plug.js1.banner.missing', { n: m.printers.length }), { printers: shown(m.printers), plugin: esc(m.name) }))
             .concat(off.map(m => slots(TH('plug.js1.banner.not_added', { n: m.printers.length }), { printers: shown(m.printers), plugin: esc(m.name) })))
             .concat(screen.length ? [slots(TH('plug.js1.banner.screen', { n: screen.length }), { printers: shown(screen) })] : [])
-            .concat(ups.map(u => slots(TH('plug.js1.banner.update'), { name: esc(u.name), version: esc(u.latest) }))).join('<br>')
-            + ` <a href="#" id="px-banner-go">${kinds > 1 ? TH('plug.js1.banner.go_tab') : miss.length ? TH('plug.js1.banner.go_install') : (off.length || screen.length) ? TH('plug.js1.banner.go_add') : TH('plug.js1.banner.go_update')}</a>`;
-        el('px-banner-go').onclick = e => {
+            .concat(ups.map(u => slots(TH('plug.js1.banner.update'), { name: esc(u.name), version: esc(u.latest) })))
+            .concat(macs.map((m, i) => slots(TH('plug.js1.banner.update'), { name: esc(T('srv.cmp.macros.what', { printer: m.name })), version: 'v' + esc(m.latest) })
+                + ` <a href="#" data-mac="${i}">${TH('plug.js1.banner.go_macros')}</a>`)).join('<br>')
+            + (!kinds ? '' : ` <a href="#" id="px-banner-go">${kinds > 1 ? TH('plug.js1.banner.go_tab') : miss.length ? TH('plug.js1.banner.go_install') : (off.length || screen.length) ? TH('plug.js1.banner.go_add') : TH('plug.js1.banner.go_update')}</a>`);
+        el('px-banner-text').querySelectorAll('[data-mac]').forEach(a => {
+            a.onclick = async e => {
+                e.preventDefault();
+                const m = macs[+a.dataset.mac];
+                if (m.id && m.id !== window.PUSHRAKER_PRINTER) await switchPrinter(m.id);
+                goToSetting('general', '#mx-btn');
+            };
+        });
+        if (kinds) el('px-banner-go').onclick = e => {
             e.preventDefault();
             const t = document.querySelector('.tb-tab[data-tab="hm-plugins"]') || document.querySelector('.tb-tab[data-tab="plugins"]');
             if (t) { const acc = t.closest('.tb-acc'); if (acc) acc.classList.add('open'); t.click(); }
@@ -5770,7 +5785,7 @@ window.Restore = {
         if (kind === 'ui') { const app = (btMeta.app_urls || []).find(a => a.default); return app ? app.url : (bu.ui ? root + bu.ui : ''); }
         if (kind === 'camera') {
             const ck = buCamKind();
-            return ck === 'bridge' ? (btMeta.bridge_url || '') : ck === 'custom' ? buCamOut() : (bu.camPath ? root + bu.camPath : '');
+            return ck === 'bridge' ? btBridgeUrl() : ck === 'custom' ? buCamOut() : (bu.camPath ? root + bu.camPath : '');
         }
         if (kind === 'mmu') return !btMeta.mmu_link ? '' : buMmuHere() ? (/^https:/.test(bu.mmu) ? 'https://' : 'http://') + root.replace(/^https?:\/\//, '') + afterHost(bu.mmu) : bu.mmu;
         if (kind === 'spoolman') return btHasSpoolman() ? bu.spoolman : '';
@@ -5859,6 +5874,17 @@ window.Restore = {
     // The MMU's panel at this printer's own address (the remote access IP
     // or hostname, shown fixed), or typed at another
     const buMmuHere = () => !!buMmuDef() && uptoHost(bu.mmu).toLowerCase() === uptoHost(buMmuDef()).toLowerCase();
+    // The camera bridge's address: Pushraker's own (Pushraker › General),
+    // as typed there, saved or not
+    function btBridgeUrl() {
+        const u = btMeta.bridge_url || '', own = window.PushrakerHome && window.PushrakerHome.ownAddress;
+        if (!own) return u;
+        const a = own();
+        if (a === null) return u;
+        const host = a.includes(':') && !a.startsWith('[') ? `[${a}]` : a;
+        return !a ? '' : u ? u.replace(/^(https?:\/\/)(\[[^\]]*\]|[^/:]*)/, (m, s) => s + host)
+            : `http://${host}:${location.port || 80}/p/${encodeURIComponent(window.PUSHRAKER_PRINTER)}/live`;
+    }
     // The Live Camera's row: the bridge's drop-down, a Custom URL in
     // place of it, the camera's own port and path, or an address
     // (a whole address saved is a Custom URL whatever the printer has now:
@@ -5900,7 +5926,7 @@ window.Restore = {
             ck === 'bridge' ? `<select class="nt-input" id="bu-cam-mode" aria-label="${TH('btn.js2.url.camera.mode')}">${camPick('bridge')}</select>`
             : ck === 'custom' ? all('bu-cam-url', bu.camUrl, root + '/example', btMeta.bridge ? `<span class="bu-chev">▾<select id="bu-cam-back" aria-label="${TH('btn.js2.url.camera.back')}">${camPick('custom')}</select></span>` : '')
             : pre('bu-cam', bu.camPath, btMeta.camera_rtsp ? T('btn.js2.url.camera.rtsp') : T('btn.js2.url.camera.none'), '', true),
-            ck === 'bridge' && !btMeta.bridge_url ? '<div class="bu-note bu-err">' + TH('btn.js2.url.camera.needs') + '</div>'
+            ck === 'bridge' && !btBridgeUrl() ? '<div class="bu-note bu-err">' + TH('btn.js2.url.camera.needs') + '</div>'
             : ck === 'custom' && isLanOnly(bu.camUrl) ? LOCAL_NOTE : ''));
         if (btMeta.mmu_link) {
             rows.push(row('mmu', btMmuName(), buMmuHere()
@@ -7587,7 +7613,7 @@ window.Restore = {
         return false;
     }
     // For the Pushraker panels (standalone/home.html, embedded)
-    window.PushrakerPage = { goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), afterClose: f => afterClose.push(f), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
+    window.PushrakerPage = { addressTyped: () => { if (typeof btRender === 'function' && state) { btRender(); buRender(); } }, goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), afterClose: f => afterClose.push(f), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
     // First launch: pushraker comes with no warranty; Agree (kept by the
     // server) or Exit (closes the tab). Self-contained: it runs on the
     // printer's page and on standalone's own.

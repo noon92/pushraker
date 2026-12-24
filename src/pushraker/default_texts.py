@@ -450,10 +450,16 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
          ("[[srv.tpl.pushraker_hardware.one]]",
           dict(_NAME, plugin="{{ event.plugins[0] }}"))]),
     "pushraker_update": (
-        [("[[srv.tpl.pushraker_update.title]]",
+        [("{% if event.updated %}[[srv.tpl.pushraker_update.title_updated]]"
+          "{% else %}[[srv.tpl.pushraker_update.title]]{% endif %}",
           {"what": '{{ event.what or "Pushraker" }}',
-           "version": "{{ event.version }}"})],
-        [("[[srv.tpl.pushraker_update.available]]",
+           "version": "{{ event.version }}"},
+          '⬆️ {{ event.what or "Pushraker" }} {% if event.updated %}updated to {{ event.version }}{% else %}{{ event.version }} available{% endif %}')],
+        [("[[srv.tpl.pushraker_update.updated]]",
+          {"what": '{{ event.what or "Pushraker" }}',
+           "version": "{{ event.version }}",
+           "current": "{{ event.current }}"}),
+         ("[[srv.tpl.pushraker_update.available]]",
           {"what": '{{ event.what or "Pushraker" }}',
            "version": "{{ event.version }}{% if event.date %} "
                       "({{ event.date }}){% endif %}",
