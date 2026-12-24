@@ -1,0 +1,207 @@
+{
+ "pushraker_backup": 1,
+ "version": "0.3.7.1",
+ "printer": "Tank 3.1",
+ "created": "2026-12-01T10:00:00",
+ "settings": {
+  "format": 1,
+  "enabled": true,
+  "push_enabled": true,
+  "provider": "ntfy",
+  "server": "https://ntfy.example.com:8443",
+  "topic": "tank",
+  "auth": "token",
+  "username": "",
+  "pushover_user": "",
+  "pushover_device": "",
+  "gotify_server": "",
+  "telegram_chat": "",
+  "discord_user": "",
+  "discord_mention": "",
+  "printer_url": "https://u1.tail.example.com:8443/ui",
+  "camera": "",
+  "name": "Tank 3.1",
+  "timezone": "Europe/Berlin",
+  "browser_timezone": "",
+  "layers_complete": 3,
+  "first_layer_objects": "each",
+  "filament_change_events": "loaded,unloaded",
+  "complete_objects": "once",
+  "filament_low_percent": 20,
+  "filament_low_grams": 50,
+  "filament_unknown": true,
+  "progress_marks": "25,75",
+  "time_left": "",
+  "driver_temp": 90,
+  "bed_cool_temp": 40,
+  "report_interval": 15,
+  "email_enabled": true,
+  "webhook_enabled": true,
+  "email_host": "smtp.example.com",
+  "email_port": 465,
+  "email_security": "ssl",
+  "email_username": "me@example.com",
+  "email_from": "me@example.com",
+  "email_to": "a@example.com, b@example.com",
+  "rows": {
+   "started": {
+    "enabled": false,
+    "priority": "default",
+    "email": false
+   },
+   "preprint_done": {
+    "enabled": true,
+    "priority": "default",
+    "email": false
+   },
+   "paused": {
+    "enabled": false,
+    "priority": "high",
+    "email": true
+   },
+   "resumed": {
+    "enabled": true,
+    "priority": "low",
+    "email": true
+   },
+   "layer_started": {
+    "enabled": false,
+    "priority": "default",
+    "email": false
+   },
+   "first_layer": {
+    "enabled": false,
+    "priority": "default",
+    "email": false
+   },
+   "progress": {
+    "enabled": true,
+    "priority": "min",
+    "email": false
+   },
+   "status_report": {
+    "enabled": false,
+    "priority": "low",
+    "email": false
+   },
+   "complete": {
+    "enabled": true,
+    "priority": "high",
+    "email": true
+   },
+   "cancelled": {
+    "enabled": true,
+    "priority": "default",
+    "email": false
+   },
+   "bed_cooled": {
+    "enabled": true,
+    "priority": "default",
+    "email": false
+   },
+   "macro": {
+    "enabled": true,
+    "priority": "default",
+    "email": false
+   },
+   "calibration": {
+    "enabled": true,
+    "priority": "high",
+    "email": false
+   },
+   "filament_change": {
+    "enabled": false,
+    "priority": "low",
+    "email": false
+   },
+   "filament_short": {
+    "enabled": true,
+    "priority": "high",
+    "email": true
+   },
+   "filament_low": {
+    "enabled": true,
+    "priority": "default",
+    "email": false
+   },
+   "spool_switch": {
+    "enabled": true,
+    "priority": "default",
+    "email": false
+   },
+   "slot_empty": {
+    "enabled": true,
+    "priority": "default",
+    "email": false
+   },
+   "chamber_waiting": {
+    "enabled": true,
+    "priority": "default",
+    "email": false
+   },
+   "chamber_reached": {
+    "enabled": true,
+    "priority": "default",
+    "email": false
+   },
+   "chamber_fault": {
+    "enabled": true,
+    "priority": "high",
+    "email": true
+   },
+   "error": {
+    "enabled": true,
+    "priority": "max",
+    "email": true
+   },
+   "warning": {
+    "enabled": true,
+    "priority": "max",
+    "email": true
+   },
+   "shutdown": {
+    "enabled": true,
+    "priority": "max",
+    "email": true
+   },
+   "power_loss": {
+    "enabled": true,
+    "priority": "max",
+    "email": true
+   },
+   "driver_hot": {
+    "enabled": true,
+    "priority": "max",
+    "email": true
+   }
+  },
+  "templates": {
+   "started": {
+    "image": "none",
+    "camera": "case"
+   },
+   "complete": {
+    "title": "Fertig {{ machine.name }}",
+    "contents": "a\\b # c; d\nzwei: {{ job.file }}",
+    "image": "render"
+   }
+  },
+  "custom": [
+   {
+    "enabled": true,
+    "priority": "max",
+    "email": true,
+    "when": "printer.extruder.temperature > 200",
+    "title": "T # {{ machine.name }}",
+    "contents": "x\ny",
+    "image": "camera",
+    "camera": "",
+    "topic": "",
+    "repeat": "job",
+    "repeat_minutes": 10,
+    "evaluate": "poll",
+    "name": "Hot"
+   }
+  ]
+ }
+}

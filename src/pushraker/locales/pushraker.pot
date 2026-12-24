@@ -14182,6 +14182,11 @@ msgctxt "srv.set.import.buttons"
 msgid "No custom button here named {names}: default used."
 msgstr ""
 
+#. A line in the window Import, about the file of one notification (Progress): the file doesn't say at which percentages it is sent, so the printer's own are kept.
+msgctxt "srv.set.import.marks"
+msgid "The file doesn't have its percentages: the ones set here stay."
+msgstr ""
+
 #. A line in the window Import, about the file of one notification: {name} is a notification's name.
 msgctxt "srv.set.import.hidden"
 msgid "Not available on this printer: {name}."

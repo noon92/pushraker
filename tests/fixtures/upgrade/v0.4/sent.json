@@ -1,0 +1,118 @@
+{
+ "to": {
+  "started": [
+   "webhook"
+  ],
+  "preprint_done": [
+   "push",
+   "webhook"
+  ],
+  "paused": [
+   "email",
+   "webhook"
+  ],
+  "resumed": [
+   "push",
+   "email",
+   "webhook"
+  ],
+  "layer_started": [
+   "webhook"
+  ],
+  "first_layer": [
+   "webhook"
+  ],
+  "progress": [
+   "push",
+   "webhook"
+  ],
+  "status_report": [
+   "webhook"
+  ],
+  "complete": [
+   "push",
+   "email",
+   "webhook"
+  ],
+  "cancelled": [
+   "push",
+   "webhook"
+  ],
+  "bed_cooled": [
+   "push",
+   "webhook"
+  ],
+  "macro": [
+   "push",
+   "webhook"
+  ],
+  "calibration": [
+   "push",
+   "webhook"
+  ],
+  "filament_change": [
+   "webhook"
+  ],
+  "filament_short": [
+   "push",
+   "email",
+   "webhook"
+  ],
+  "filament_low": [
+   "push",
+   "webhook"
+  ],
+  "spool_switch": [
+   "push",
+   "webhook"
+  ],
+  "slot_empty": [
+   "push",
+   "webhook"
+  ],
+  "chamber_waiting": [
+   "push",
+   "webhook"
+  ],
+  "chamber_reached": [
+   "push",
+   "webhook"
+  ],
+  "chamber_fault": [
+   "push",
+   "email",
+   "webhook"
+  ],
+  "error": [
+   "push",
+   "email",
+   "webhook"
+  ],
+  "warning": [
+   "push",
+   "email",
+   "webhook"
+  ],
+  "shutdown": [
+   "push",
+   "email",
+   "webhook"
+  ],
+  "power_loss": [
+   "push",
+   "email",
+   "webhook"
+  ],
+  "driver_hot": [
+   "push",
+   "email",
+   "webhook"
+  ],
+  "custom_Hot": [
+   "push",
+   "email",
+   "webhook"
+  ]
+ },
+ "printer_url": "https://u1.tail.example.com:8443/ui"
+}

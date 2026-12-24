@@ -4395,10 +4395,14 @@ def dest_ready(s: Dict[str, Any], d: Dict[str, Any]) -> bool:
         email_configured(v) if kind == "email" else webhook_configured(v)
 
 
-def migrate_destinations(legacy: Dict[str, Any]) -> List[Dict[str, Any]]:
+def migrate_destinations(legacy: Dict[str, Any], backup: bool = False
+                         ) -> List[Dict[str, Any]]:
     """The settings from before destinations (one push service, one email
     account, one webhook, in [pushraker] and pushraker.secrets) as
-    destinations: those that were filled in, on or off as they were."""
+    destinations: those that were filled in, on or off as they were.
+    backup: from a backup, which leaves the secrets out. One that is
+    nothing but its secret is known by being chosen, and one that only
+    lacks its secret stays on (marked on the page, as any restored one)."""
     out: List[Dict[str, Any]] = []
     provider = str(legacy.get("provider") or "ntfy")
     if provider == "none":
@@ -4408,7 +4412,8 @@ def migrate_destinations(legacy: Dict[str, Any]) -> List[Dict[str, Any]]:
     push = any(legacy.get(k) for k in (
         "server", "pushover_user", "gotify_server", "telegram_chat",
         "discord_user", "secret"))
-    if push:
+    if push or (backup and provider in ("telegram", "discord",
+                                        "discord_dm")):
         d = new_destination(provider, "push")
         d["topic"] = OLD_TOPIC
         for key in DEST_PUSH_FIELDS + ("secret", "secret_for"):
@@ -4424,15 +4429,17 @@ def migrate_destinations(legacy: Dict[str, Any]) -> List[Dict[str, Any]]:
                 d[key] = legacy[key]
         d["enabled"] = bool(legacy.get("email_enabled", False))
         out.append(d)
-    if legacy.get("webhook_url"):
+    if legacy.get("webhook_url") or (backup
+                                     and legacy.get("webhook_enabled")):
         d = new_destination("webhook", "webhook")
-        d["webhook_url"] = legacy["webhook_url"]
+        d["webhook_url"] = legacy.get("webhook_url") or ""
         d["enabled"] = bool(legacy.get("webhook_enabled", False))
         out.append(d)
     # One left half filled in (notifications were off, so it was never
     # checked) starts off, not as a problem to fix
+    left_out = {k: "x" for k in SECRET_FIELDS} if backup else {}
     for d in out:
-        if d["enabled"] and not dest_ready({}, d):
+        if d["enabled"] and not dest_ready({}, dict(d, **left_out)):
             d["enabled"] = False
     return out
 
@@ -5955,6 +5962,7 @@ IMPORT_NOTES = {
     "unknown": "srv.set.import.unknown",
     "unused": "srv.set.import.unused",
     "buttons": "srv.set.import.buttons",
+    "marks": "srv.set.import.marks",
 }
 
 
@@ -5999,7 +6007,20 @@ def notification_read(data: Any) -> Tuple[str, str, Dict[str, Any],
     else:
         raise ConfigError(i18n.t("srv.set.file.kind"))
     unused = sorted(k for k in n if k not in allowed)
-    return kind, ident, {k: v for k, v in n.items() if k in allowed}, unused
+    n = {k: v for k, v in n.items() if k in allowed}
+    if marks_left_out(data):
+        n["progress_values"] = None     # (the ones here: notification_values)
+    return kind, ident, n, unused
+
+
+def marks_left_out(data: Any) -> bool:
+    """A Progress file from 0.5's betas, where its three percentages could
+    be changed but weren't put in the file: not known, so not the default
+    (before them there were only 25, 50 and 75, which are)."""
+    frm, n = data.get("from"), data.get("notification")
+    return data.get("id") == "progress" and isinstance(n, dict) \
+        and "progress_values" not in n and isinstance(frm, dict) \
+        and bool(re.match(r"0\.5\.0b\d", str(frm.get("pushraker") or "")))
 
 
 def file_buttons(raw: Any, s: Dict[str, Any]
@@ -6067,6 +6088,8 @@ def notification_values(s: Dict[str, Any], kind: str, ident: str,
     data: Dict[str, Any] = {"rows": {rid: row}, "templates": {rid: tpl}}
     for opt in ROW_OPTIONS.get(rid, ()):
         data[opt] = n.get(opt, fresh[opt])
+    if "progress_values" in n and n["progress_values"] is None:
+        data["progress_values"] = s["progress_values"]  # (marks_left_out)
     base = json.loads(json.dumps(s))
     base.setdefault("templates", {}).pop(rid, None)
     checked = validate(data, base, env)
@@ -6127,6 +6150,8 @@ def import_notes(data: Any, version: str, model: str) -> List[str]:
     other = str(frm.get("printer") or "").strip()
     if other and model and other.lower() != model.lower():
         out.append(i18n.t(IMPORT_NOTES["model" + _an(other)], model=other))
+    if marks_left_out(data):
+        out.append(i18n.t(IMPORT_NOTES["marks"]))
     return out
 
 
@@ -6209,8 +6234,41 @@ def backup_settings(data: Any) -> Dict[str, Any]:
         legacy = {k: out.pop(k) for k in list(out) if k in (
             LEGACY_STRING_FIELDS + LEGACY_BOOL_FIELDS + SECRET_FIELDS
             + SECRET_SCOPES + ("email_port",))}
-        out["destinations"] = migrate_destinations(legacy)
+        out["destinations"] = migrate_destinations(legacy, backup=True)
+        # Its notifications went by push and email being on: said, or the
+        # lists here would stay. Its topic and recipients were the
+        # printer's: said too, or the ones here would be used
+        for r in list((out.get("rows") or {}).values()) + list(
+                out.get("custom") or []):
+            if isinstance(r, dict):
+                r.setdefault("to", None)
+        out["dest_channels"] = {
+            d["id"]: d[CHANNEL_FIELD[d["type"]]] for d in out["destinations"]
+            if d["type"] in CHANNEL_FIELD and d[CHANNEL_FIELD[d["type"]]]}
     return out
+
+
+def old_links(src: Dict[str, Any], here: Dict[str, Any]) -> None:
+    """A backup from before the remote access IP or hostname, which had
+    whole addresses for the Web UI and the Live Camera: them as they are
+    kept now, the buttons here otherwise as they are. Without it the page
+    put this printer's name before the backup's port and path."""
+    pu = str(src.get("printer_url") or "")
+    if "remote_host" in src or "buttons" in src or is_app_url(pu) \
+            or not _hostname(pu):
+        return
+    bt = json.loads(json.dumps(here.get("buttons") or DEFAULT_BUTTONS))
+    urls = {k: v for k, v in (bt.get("urls") or {}).items() if k != "ui"
+            and not (k == "camera" and src.get("live_camera"))}
+    bt["urls"] = urls
+    for slot, b in _slots(bt):
+        if isinstance(b, dict) and (button_kind(b, slot) == "ui" or (
+                button_kind(b, slot) == "camera" and src.get("live_camera"))):
+            b.pop("path", None)
+    old = {"printer_url": pu, "live_camera": src.get("live_camera") or "",
+           "buttons": bt}
+    migrate_remote(old)
+    src.update(old)
 
 
 def available_rows(env: Env) -> List[str]:
