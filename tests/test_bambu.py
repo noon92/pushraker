@@ -15,6 +15,7 @@ recorded Dec 2026, serial number replaced) and the job's real
 """
 
 import asyncio
+import datetime
 import json
 import os
 import shutil
@@ -658,7 +659,10 @@ async def test_host(bp, tmp):
             p.client, {"x": 1}, "test", "A1",
             lambda fn, *a: asyncio.get_event_loop().run_in_executor(
                 None, fn, *a), lambda pct, stage: stages.append(
-                    (stage, pct)))
+                    (stage, pct)),
+            now=datetime.datetime(2026, 12, 24, 3, 5))
+        check("diagnostics: named by the time it's given (the settings' "
+              "time zone)", name.endswith("-20261224-0305.zip"), name)
         check("diagnostics progress: gathering up to 100%, then "
               "anonymizing up to 100%",
               stages and stages[0][0] == "gathering"

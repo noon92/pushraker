@@ -11,6 +11,7 @@ files), the Klipper macros installed only on request, the password.
 """
 
 import asyncio
+import datetime
 import types
 import json
 import logging
@@ -877,6 +878,25 @@ async def run_tests():
                   "the new printer", "bmcu" not in host.conf["plugins_off"]
                   ["apply-one"] and any("added to" in l for l in said),
                   (host.conf["plugins_off"], said))
+            # The printer prints: said, and handed to _repick all the
+            # same, which waits for the print to end (nothing did, so the
+            # plugin stayed off until Klipper restarted)
+            calls, busy, said2 = [], pa.component._busy, []
+            pa.component._repick = lambda: calls.append(1) \
+                or asyncio.sleep(0)
+            pa.component._busy = lambda: True
+            hostmod.extensions.REGISTRY.installed = lambda i: i == "bmcu" \
+                or was_inst(i)
+            try:
+                await host._onboard(pa, {"plugins": ["bmcu"]}, said2.append,
+                                    {})
+            finally:
+                hostmod.extensions.REGISTRY.installed = was_inst
+                pa.component._busy = busy
+                del pa.component._repick
+            check("...while it prints: takes effect when the print is over",
+                  calls == [1] and any("print is over" in x for x in said2),
+                  (calls, said2))
             # Onboarding asked before: nothing said yes to, nothing done
             check("...onboarding: nothing installed unasked",
                   rep_[0].get("errors") == [] and not any(
@@ -2166,6 +2186,11 @@ async def test_diagnostics():
             p = host.printers[pid]
             await wait_for(lambda: p.client.connected.is_set(), 10)
             await asyncio.sleep(1)
+            # The files' names in the settings' time zone, not this
+            # computer's (a container's is UTC)
+            far = datetime.timezone(datetime.timedelta(hours=13, minutes=45))
+            p.component.tz = far
+            stamps = [datetime.datetime.now(far)]
             # A kept notification, with a photo and an address in it
             hid = "1797600000000-001"
             hdir = os.path.join(p.component.history.folder, hid)
@@ -2198,6 +2223,10 @@ async def test_diagnostics():
             check("diagnostics: a zip for the page to download",
                   r.status == 200 and d.get("name", "").endswith(".zip"),
                   (r.status, list(d)))
+            stamps.append(datetime.datetime.now(far))
+            check("...named by the settings' time zone",
+                  any(t.strftime("-%Y-%m-%d-%H%M.zip") in d["name"]
+                      for t in stamps), (d.get("name"), stamps))
             z = zipfile.ZipFile(io.BytesIO(base64.b64decode(d["data"])))
             names = z.namelist()
             check("...with every log, the rotated ones too, and the config",
@@ -2270,6 +2299,11 @@ async def test_diagnostics():
                                        "until", "code", "can_send", "upload", "issue"}
                   and j["result"]["code"] == ""
                   and j["result"]["can_send"] is False, j["result"])
+            now = datetime.datetime.now(far)
+            check("...it too named by the settings' time zone",
+                  any((now - datetime.timedelta(minutes=m)).strftime(
+                      "-%Y%m%d-%H%M-") in j["result"]["name"]
+                      for m in range(3)), (j["result"]["name"], now))
             info = await (await client.get("/api/diagnostics/info")).json()
             check("...none named as running once it's done",
                   info.get("job") == "", info.get("job"))
