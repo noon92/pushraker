@@ -487,6 +487,8 @@ def run_install_tests():
         for state, answer in (("printing", "echo printing"),
                               ("paused", "echo paused"),
                               ("standby", "echo standby"),
+                              ("complete", "echo complete"),
+                              ("something new", "echo purging"),
                               ("no answer", "exit 1")):
             py = os.path.join(work, "py")
             with open(py, "w") as f:
@@ -502,9 +504,12 @@ def run_install_tests():
                      '[ -x "$PY" ] || PY=python3\n', "")],
                 capture_output=True, universal_newlines=True)
             asks[state] = (r.returncode, os.path.exists(ask))
-        check(f"Zmod, {name}.sh: no reboot asked for while printing",
+        check(f"Zmod, {name}.sh: a reboot asked for only when it's known "
+              "that nothing prints",
               asks == {"printing": (0, False), "paused": (0, False),
-                       "standby": (0, True), "no answer": (0, True)}, asks)
+                       "standby": (0, True), "complete": (0, True),
+                       "something new": (0, False),
+                       "no answer": (0, False)}, asks)
 
     # With the macros (--klipper): Klipper restarted to load them, and the
     # settings page's short address printed when it answers
