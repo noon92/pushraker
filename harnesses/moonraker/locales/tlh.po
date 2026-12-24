@@ -1,0 +1,88 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tlh\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Language-Name: tlhIngan Hol\n"
+"X-Text-Direction: ltr\n"
+"X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "moonraker.manifest.description"
+msgid "Klipper printers, through Moonraker: the connector the printer harnesses run on."
+msgstr "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
+
+#. Plugins and harnesses, the list of supported printers: any printer with unmodified Klipper.
+# Machine translated.
+#, fuzzy
+msgctxt "moonraker.manifest.covers.name"
+msgid "Stock Klipper"
+msgstr "Klipper motlh"
+
+#. The line under Stock Klipper in the list of supported printers.
+# Machine translated.
+#, fuzzy
+msgctxt "moonraker.manifest.covers.models.1"
+msgid "Any printer with Klipper and Moonraker"
+msgstr "Klipper Moonraker je ghajbogh Hoch chenmoHwI'"
+
+#. Why the printer isn't connected, on its page and when it is added.
+# Machine translated.
+#, fuzzy
+msgctxt "moonraker.not_connected"
+msgid "not connected to Moonraker"
+msgstr "MoonrakervaD rarlu'be'"
+
+#. Why the printer isn't connected, on its page and when it is added. {code} is the HTTP code.
+# Machine translated.
+#, fuzzy
+msgctxt "moonraker.login_refused"
+msgid "login refused (HTTP {code})"
+msgstr "'eltaHghach lajQo'lu' (HTTP {code})"
+
+#. Why the printer isn't connected, on its page and when it is added. The connection ended while waiting for an answer.
+# Machine translated.
+#, fuzzy
+msgctxt "moonraker.disconnected"
+msgid "disconnected"
+msgstr "rarbe'choH"
+
+#. Why the printer isn't connected, on its page and when it is added.
+# Machine translated.
+#, fuzzy
+msgctxt "moonraker.why.timeout"
+msgid "No answer: timed out"
+msgstr "jangbe': tlhoy nI'pu' loSmeH poH"
+
+#. Why the printer isn't connected, on its page and when it is added.
+# Machine translated.
+#, fuzzy
+msgctxt "moonraker.why.name"
+msgid "Unknown name: use the IP address"
+msgstr "pong Sovlu'be': IP Daq yIlo'"
+
+#. Why the printer isn't connected, on its page and when it is added.
+# Machine translated.
+#, fuzzy
+msgctxt "moonraker.why.refused"
+msgid "Connection refused"
+msgstr "rartaHghach lajQo'lu'"
+
+#. Why the printer isn't connected, on its page and when it is added.
+# Machine translated.
+#, fuzzy
+msgctxt "moonraker.why.login"
+msgid "Moonraker wants a login (API key, or user name and password)"
+msgstr "'olmeH De' poQ Moonraker (API ngaQHa'moHwI', pagh lo'wI' pong pegh mu' je)"
+
+#. Why the printer isn't connected, on its page and when it is added.
+# Machine translated.
+#, fuzzy
+msgctxt "moonraker.why.lost"
+msgid "Connection lost"
+msgstr "rarbe'choH"

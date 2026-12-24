@@ -48,8 +48,8 @@ def run_scrub_tests():
     gone("IPv6", "addr fe80::1c2b:3ff:fe4a:b2c1 up", "fe80::1c2b")
     gone("MAC", "ether 2c:cf:67:12:ab:9e", "2c:cf:67:12:ab:9e")
     gone("NFC tag id", 'last_uid: "04:A3:5B:22:7F:61:80"', "04:A3:5B")
-    gone("e-mail, even unlabelled", "sent to paula.k+print@example.co.il ok",
-         "paula.k+print@example.co.il")
+    gone("e-mail, even unlabelled", "sent to robin.k+print@example.com ok",
+         "robin.k+print@example.com")
     gone("phone: international", "call +972 54-123-4567 now", "54-123-4567")
     gone("phone: US", "(555) 123-4567", "123-4567")
     gone("phone: local with dashes", "054-1234567", "054-1234567")
@@ -62,7 +62,7 @@ def run_scrub_tests():
          "POST https://api.telegram.org/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs"
          "0K5PALDsaw/sendMessage", "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw")
     gone("an ntfy.sh topic in a web address",
-         "POST https://ntfy.sh/paula_printer HTTP/1.1", "paula_printer")
+         "POST https://ntfy.sh/robin_printer HTTP/1.1", "robin_printer")
     kept("...not ntfy's documentation", "see https://ntfy.sh/docs/publish/")
     gone("a Pushover user key in a web address",
          "https://api.pushover.net/1/messages.json?token=azGDORePK8gMaC0QOYAM"
@@ -76,9 +76,9 @@ def run_scrub_tests():
     gone("a Wi-Fi name by its label", 'ssid="CohenFamily"\nESSID: Cohen5G\n',
          "CohenFamily", "Cohen5G")
     gone("a Windows user name with a space",
-         "; file = C:\\Users\\Paula Cohen\\Desktop\\Benchy.3mf",
-         "Paula", "Cohen")
-    gone("...and a Mac's", "/Users/Paula Cohen/Documents/x.gcode", "Cohen")
+         "; file = C:\\Users\\Robin Smith\\Desktop\\Benchy.3mf",
+         "Robin", "Smith")
+    gone("...and a Mac's", "/Users/Robin Smith/Documents/x.gcode", "Smith")
     kept("...not the words after a maker's user name",
          "copied /home/pi to the stick and /home/mks too")
     gone("password = in a config", "password = hunter2\n", "hunter2")
@@ -92,8 +92,8 @@ def run_scrub_tests():
     gone("Telegram chat id and Pushover user key",
          '{"chat_id": "-1001234567890", "user_key": "uQiRzpo4DXghDmr9Q"}',
          "1001234567890", "uQiRzpo4DXghDmr9Q")
-    gone("ntfy topic in JSON", '{"topic": "paula-martha-3x9"}',
-         "paula-martha-3x9")
+    gone("ntfy topic in JSON", '{"topic": "robin-shop-3x9"}',
+         "robin-shop-3x9")
     gone("secret in a URL query", "GET /hook?key=AbC123xyz&x=1", "AbC123xyz")
     gone("credentials in a URL", "rtsp://admin:pa55@cam.local/stream",
          "admin:pa55")
@@ -105,7 +105,7 @@ def run_scrub_tests():
         "filename": "benchy.gcode", "print_duration": 1797894061.603},
         "configfile": {"settings": {"mcu": {"serial":
             "/dev/serial/by-id/usb-Klipper_stm32_3A0041000B504B4633373520"}},
-            "note": "ask paula@example.org, server 192.168.7.31"},
+            "note": "ask robin@example.org, server 192.168.7.31"},
         "ntfy": {"token": "tk_AbCdEf0123456789xyzQ", "topic": "u1-martha",
                  "api_key": 123456789},
         "host": "http://user:pw@printer.lan:7125/x", "pad": [0.5] * 200}
@@ -117,7 +117,7 @@ def run_scrub_tests():
     back = _json.loads(line[line.index("] [") + 2:])
     check("a recording line: everything private gone",
           not any(p in out for p in (
-              "192.168.7.3", "paula@", "3A0041000B504B4633373520",
+              "192.168.7.3", "robin@", "3A0041000B504B4633373520",
               "tk_AbCdEf", "u1-martha", "123456789", "user:pw")),
           line[:400])
     check("...still JSON, its numbers and plain values as they were",
@@ -132,7 +132,7 @@ def run_scrub_tests():
     cut = rec[:rec.index('"pad"') + 30]
     done = S.scrub_text(cut)
     check("...a recording line cut short: scrubbed as plain text",
-          not any(p in done for p in ("192.168.7.3", "paula@", "tk_AbCdEf",
+          not any(p in done for p in ("192.168.7.3", "robin@", "tk_AbCdEf",
                                       "u1-martha", "user:pw")), done[-300:])
     gone("the topic in Apprise's own line, on one's own ntfy server",
          "apprise: Sent ntfy notification to "
@@ -141,8 +141,8 @@ def run_scrub_tests():
          "https://discord.com/api/v10/webhooks/123456789012345678/"
          "AbC-dEf_GhIjKlMnOpQrStUvWxYz0123456789", "AbC-dEf_GhIjK")
     gone("...the other private words too, and their plurals",
-         '{"mqttUsername": "paulaUser77", "userTokens": "zzPluralTok88", '
-         '"accessCode": "12ab34cd"}', "paulaUser77", "zzPluralTok88",
+         '{"mqttUsername": "robinUser77", "userTokens": "zzPluralTok88", '
+         '"accessCode": "12ab34cd"}', "robinUser77", "zzPluralTok88",
          "12ab34cd")
     gone("...a camelCase name with no other private word near it",
          '{"userToken": "zzAloneSecret55", "wifiPassword": "hunter2wifi"}',
@@ -187,18 +187,18 @@ def run_scrub_tests():
     gone("notification address", "ntfys://ntfy.027240.xyz/u1-martha",
          "027240", "u1-martha")
     gone("a self-hosted server's name in a URL",
-         "Spoolman at http://spoolman.paula-home.net:7912/api",
-         "paula-home")
-    gone("a user name in a home folder", "/home/paulak/printer_data/logs",
-         "paulak")
-    out = S.scrub_text("ssid MyHomeWiFi and host paulas-u1",
-                       ["MyHomeWiFi", "paulas-u1"])
+         "Spoolman at http://spoolman.robin-home.net:7912/api",
+         "robin-home")
+    gone("a user name in a home folder", "/home/robink/printer_data/logs",
+         "robink")
+    out = S.scrub_text("ssid MyHomeWiFi and host robins-u1",
+                       ["MyHomeWiFi", "robins-u1"])
     check("exact strings given (Wi-Fi name, host name)",
-          "MyHomeWiFi" not in out and "paulas-u1" not in out, out)
+          "MyHomeWiFi" not in out and "robins-u1" not in out, out)
     check("Wi-Fi and host names found in the printer's answers",
           S.literals_from({"network": {"wlan0": {"ssid": "MyHomeWiFi"}},
-                           "system_info": {"hostname": "paulas-u1"}})
-          == ["MyHomeWiFi", "paulas-u1"]
+                           "system_info": {"hostname": "robins-u1"}})
+          == ["MyHomeWiFi", "robins-u1"]
           and S.literals_from({"hostname": "mks"}) == [])
 
     # ---- kept: what a port needs ----
@@ -223,13 +223,13 @@ def run_scrub_tests():
          "clock_avg=217264091037.890(70855471552.594)")
     kept("columns of numbers", "Swap:        4194300           0     4194300")
     kept("an nginx upstream name", "proxy_pass http://apiserver/websocket;")
-    gone("a single-label host with no port", "http://paulas-voron/ and "
-         "ws://paulas-voron/websocket", "paulas-voron")
+    gone("a single-label host with no port", "http://robins-voron/ and "
+         "ws://robins-voron/websocket", "robins-voron")
     kept("an upstream named in the same file",
          "upstream myprinter {\n  server 127.0.0.1:7125;\n}\n"
          "proxy_pass http://myprinter/;")
-    gone("a single-label host with a port", "http://paulas-pi:7125/x",
-         "paulas-pi")
+    gone("a single-label host with a port", "http://robins-pi:7125/x",
+         "robins-pi")
     kept("Bambu firmware versions", '"sw_ver": "00.00.06.40", "01.02.00.00"')
     gone("a module's serial number", '{"name": "ams/0", "sn": "19C06A4B1200214"}',
          "19C06A4B1200214")

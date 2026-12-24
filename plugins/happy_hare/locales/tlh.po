@@ -1,0 +1,25 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tlh\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Language-Name: tlhIngan Hol\n"
+"X-Text-Direction: ltr\n"
+"X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "happy_hare.manifest.description"
+msgid "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications."
+msgstr "MMUmey SeHbogh Happy Hare (Qidi Box, ERCF, Tradrack, latlh je): ghuHmoHwI'meyDaq lanmeH Daqmeychaj, QaDmoHwI'meychaj je (rInpu' QaDmoHghach, yIQqu' muD)."
+
+#. What Happy Hare calls one place for a spool, before its number: "QIDI-0 gate 2".
+# Machine translated.
+#, fuzzy
+msgctxt "happy_hare.gate"
+msgid "gate"
+msgstr "lojmIt"

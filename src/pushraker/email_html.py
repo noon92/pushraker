@@ -30,6 +30,20 @@ def _esc(text: str) -> str:
     return html.escape(text, quote=True)
 
 
+# In a language written right to left, the email reads that way, and what
+# isn't in the language (a title someone wrote in another, a file's name,
+# a temperature) its own way. Otherwise the email is as it always was
+def _own_way() -> str:
+    """The attribute for a part that reads its own way ("" when the
+    language reads left to right)."""
+    return ' dir="auto"' if i18n.direction() == "rtl" else ""
+
+
+def _value(text: str) -> str:
+    own = _own_way()
+    return f"<span{own}>{_esc(text)}</span>" if own else _esc(text)
+
+
 def _date(when: datetime.datetime) -> str:
     """The date over the title: Thu 24 Dec 2026 · 09:15."""
     days = i18n.t("srv.email.date.days").split()
@@ -50,8 +64,8 @@ def _paragraphs(body: str) -> str:
         lines = [_esc(x) for x in block.strip().split("\n")]
         if len(lines) > 1:
             lines[0] = f'<b style="color:#202226">{lines[0]}</b>'
-        out.append('<p style="margin:0 0 12px 0">' + "<br>".join(lines)
-                   + "</p>")
+        out.append(f'<p{_own_way()} style="margin:0 0 12px 0">'
+                   + "<br>".join(lines) + "</p>")
     return "".join(out)
 
 
@@ -95,7 +109,7 @@ def _cell(label: str, value: str) -> str:
     return (f'<td style="padding:6px 8px;vertical-align:top;width:33%">'
             f'<div style="{_LABEL}">{_esc(label)}</div>'
             f'<div style="font-size:14px;color:#202226;margin-top:2px;'
-            f'white-space:nowrap">{_esc(value)}</div></td>')
+            f'white-space:nowrap">{_value(value)}</div></td>')
 
 
 def _row(cells: List[Tuple[str, str]]) -> str:
@@ -158,7 +172,7 @@ def card_html(card: Dict[str, Any]) -> str:
                     f'<div style="{_LABEL}">'
                     + _esc(i18n.t("srv.email.card.file")) + '</div>'
                     f'<div style="font-size:14px;color:#202226;'
-                    f'margin-top:2px;word-break:break-all">{_esc(file)}'
+                    f'margin-top:2px;word-break:break-all">{_value(file)}'
                     f'</div></td></tr>')
     if not rows:
         return ""
@@ -203,12 +217,14 @@ def render(title: str, body: str, links: Sequence[Tuple[str, str]],
     sent = f"{when:%Y-%m-%d %H:%M:%S}"
     footer = _esc(i18n.t("srv.email.sent.by", time=sent, sender=sender)
                   if sender else i18n.t("srv.email.sent", time=sent))
+    # (on the outer table too: some mail apps drop the page around it)
+    way = ' dir="rtl"' if i18n.direction() == "rtl" else ""
     return (
-        '<!doctype html><html><head><meta charset="utf-8">'
+        f'<!doctype html><html{way}><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width">'
         '<meta name="color-scheme" content="light"></head>'
         f'<body style="margin:0;padding:0;background:#f2f3f5">'
-        f'<table role="presentation" width="100%" cellpadding="0" '
+        f'<table{way} role="presentation" width="100%" cellpadding="0" '
         f'cellspacing="0" style="background:#f2f3f5"><tr><td align="center" '
         f'style="padding:24px 12px">'
         f'<table role="presentation" width="100%" cellpadding="0" '
@@ -220,8 +236,8 @@ def render(title: str, body: str, links: Sequence[Tuple[str, str]],
         f'<tr><td style="padding:18px 24px 0 24px;font-size:12px;'
         f'color:#8a8f98;letter-spacing:.02em">'
         f'{_esc(_date(when))}</td></tr>'
-        f'<tr><td style="padding:4px 24px 12px 24px;font-size:21px;'
-        f'line-height:1.3;font-weight:700;color:#202226">{_esc(title)}'
+        f'<tr><td{_own_way()} style="padding:4px 24px 12px 24px;'
+        f'font-size:21px;line-height:1.3;font-weight:700;color:#202226">{_esc(title)}'
         f'</td></tr>'
         f'<tr><td style="padding:0 24px 4px 24px;font-size:15px;'
         f'line-height:1.5;color:#3a3d42">{_paragraphs(body)}</td></tr>'

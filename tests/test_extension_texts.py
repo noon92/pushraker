@@ -240,9 +240,11 @@ def test_built_in(tmp):
               and not any(f.endswith(".pot") for f in e["files"])
               for e in built.values()), sorted(built["bmcu"]["files"]))
     check("...with the description in each language, and nothing else of "
-          "the file's", built["bmcu"]["translations"] == {"zxx": {
-              "bmcu.manifest.description": mirror(
-                  built["bmcu"]["description"])}},
+          "the file's", {
+              k: v for k, v in built["bmcu"]["translations"].items()
+              if k != "tlh"} == {"zxx": {
+                  "bmcu.manifest.description": mirror(
+                      built["bmcu"]["description"])}},
           built["bmcu"].get("translations"))
     # Installed as a printer has them: from the catalogue's files
     home = os.path.join(tmp, "home")

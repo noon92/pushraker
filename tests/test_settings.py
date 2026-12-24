@@ -273,14 +273,14 @@ def run_settings_tests():
                                             enabled=False))), pp))
     m = st.parse_section({"started": "on, high, email",
                           "preprint_done": "true",
-                          "timezone": "Asia/Jerusalem"}, st.defaults("U1"))
+                          "timezone": "Europe/Athens"}, st.defaults("U1"))
     check("before its row: preprint_done: true takes Print started's "
           "settings; the saved time zone was the browser's",
           m["rows"]["preprint_done"] == dict(enabled=True, priority="high",
                                              email=True, to=None)
           and m["timezone"] == "browser"
-          and m["browser_timezone"] == "Asia/Jerusalem"
-          and st.time_zone(m) == "Asia/Jerusalem",
+          and m["browser_timezone"] == "Europe/Athens"
+          and st.time_zone(m) == "Europe/Athens",
           (m["rows"]["preprint_done"], m["timezone"], m["browser_timezone"]))
     m = st.parse_section({"preprint_done": "false"}, st.defaults("U1"))
     check("...and false turns it off",
@@ -293,7 +293,7 @@ def run_settings_tests():
           st.topics_not_for(t) == ["Error"], st.topics_not_for(t))
     check("...none on ntfy", st.topics_not_for(dict(t, provider="ntfy")) == [])
     m = st.parse_section({"timezone": "Europe/London",
-                          "browser_timezone": "Asia/Jerusalem"},
+                          "browser_timezone": "Europe/Athens"},
                          st.defaults("U1"))
     check("a time zone of its own wins over the browser's",
           st.time_zone(m) == "Europe/London")
@@ -1080,7 +1080,9 @@ def run_restore_notes_tests():
     check("settings this version doesn't know: named, ignored",
           st.restore_notes(newer, "0.3.7.1", "Creality Hi")
           == ["Not used by this version: sound, door_open notification."])
-    words = " ".join(st.RESTORE_NOTES.values()).lower()
+    words = " ".join(st.i18n.t(k) for k in st.RESTORE_NOTES.values()).lower()
+    check("...each one's text is there", "backup from pushraker" in words
+          and "srv." not in words, words)
     check("the wording never asks the user to set something up",
           not any(w in words for w in ("set up", "configure", "you need",
                                        "you must", "please")))
@@ -1313,6 +1315,13 @@ def run_routing_tests():
           and len(own["plugins"]["plugins"]) == 1
           and own["plugins"]["harnesses"] == []
           and st._backup_own({"tailscale": "x"}) is None, own)
+    check("backup: Pushraker's language is kept, a code only (the page "
+          "passes over one it doesn't have)",
+          st._backup_own({"language": "pt-BR"}) == {"language": "pt-BR"}
+          and st._backup_own({"language": "../etc"}) is None
+          and st._backup_own({"language": 5}) is None
+          and st.backup_read(st.backup_file([], None, "1", "now", {
+              "language": "xx"}))["pushraker"] == {"language": "xx"})
     own = st._backup_own({"plugins": {"plugins": [{
         "id": "ffmpeg", "options": {"all_cores": True, "bad": {"x": 1}}}]}})
     check("backup: a plugin's own settings kept (plain values only)",

@@ -27,6 +27,7 @@ from typing import (Any, Callable, Dict, List, Optional, Sequence, Set,
                     Tuple)
 from urllib.parse import quote, urlparse
 
+from . import i18n
 from . import updates as updmod
 
 PROVIDERS = ["ntfy", "gotify", "pushover", "telegram", "discord",
@@ -270,6 +271,12 @@ TEMPLATE_KEYS = [t[0] for t in TEMPLATES]
 TEMPLATE = {t[0]: t for t in TEMPLATES}
 TEMPLATE_FIELDS = ("title", "contents", "image", "camera", "remaining",
                    "card", "topic", "limit", "buttons")
+# An edited title or contents: which language's default it was written in
+# place of (left out for English). It is only ever compared with that
+# default: a text the same as another language's default is still the
+# user's own, whatever Pushraker's language becomes
+WORD_FIELDS = ("title", "contents")
+WORD_LANGUAGE = {f: f + "_language" for f in WORD_FIELDS}
 # "At most one every" (minutes; 0: no limit), a notification's choices
 LIMITS = (0, 1, 2, 3, 5, 10, 20, 30, 60)
 
@@ -296,7 +303,7 @@ def topics_not_for(s: Dict[str, Any]) -> List[str]:
     (Telegram: a topic ID, a number)."""
     if s.get("provider") != "telegram":
         return []
-    bad = [TEMPLATE[key][2] for key, t in (s.get("templates") or {}).items()
+    bad = [row_label(key) for key, t in (s.get("templates") or {}).items()
            if key in TEMPLATE and (t or {}).get("topic")
            and not str(t["topic"]).isdigit()]
     bad += [c["name"] for c in s.get("custom") or []
@@ -324,6 +331,57 @@ OPTION_KEYS = dict({f"progress_{m}": "progress" for m in (25, 50, 75)},
                    **{f"macro_{p}": "macro" for p in
                       ("min", "low", "default", "high", "max")})
 ROW = {r[0]: r for r in ROWS}
+# Each notification's name on the page: its text's key (i18n.py). The names
+# in ROWS and TEMPLATES are the same in English, for what isn't shown
+ROW_LABELS = {
+    "started": "srv.row.started",
+    "preprint_done": "srv.row.preprint_done",
+    "paused": "srv.row.paused",
+    "upcoming_pause": "srv.row.upcoming_pause",
+    "resumed": "srv.row.resumed",
+    "layer_started": "srv.row.layer_started",
+    "first_layer": "srv.row.first_layer",
+    "progress": "srv.row.progress",
+    "status_report": "srv.row.status_report",
+    "complete": "srv.row.complete",
+    "cancelled": "srv.row.cancelled",
+    "bed_cooled": "srv.row.bed_cooled",
+    "calibration": "srv.row.calibration",
+    "filament_change": "srv.row.filament_change",
+    "mmu_change": "srv.row.mmu_change",
+    "filament_short": "srv.row.filament_short",
+    "filament_low": "srv.row.filament_low",
+    "spool_switch": "srv.row.spool_switch",
+    "slot_empty": "srv.row.slot_empty",
+    "printer_on": "srv.row.printer_on",
+    "klipper_restart": "srv.row.klipper_restart",
+    "updates": "srv.row.updates",
+    "dryer_done": "srv.row.dryer_done",
+    "dryer_fault": "srv.row.dryer_fault",
+    "dryer_lost": "srv.row.dryer_lost",
+    "dryer_humid": "srv.row.dryer_humid",
+    "chamber_waiting": "srv.row.chamber_waiting",
+    "chamber_reached": "srv.row.chamber_reached",
+    "chamber_fault": "srv.row.chamber_fault",
+    "error": "srv.row.error",
+    "warning": "srv.row.warning",
+    "shutdown": "srv.row.shutdown",
+    "power_loss": "srv.row.power_loss",
+    "driver_hot": "srv.row.driver_hot",
+    "reconnected": "srv.row.reconnected",
+    "pushraker_error": "srv.row.pushraker_error",
+    "pushraker_update": "srv.row.pushraker_update",
+    "pushraker_hardware": "srv.row.pushraker_hardware",
+    "pushraker_diagnostics": "srv.row.pushraker_diagnostics",
+    "macro": "srv.row.macro",
+}
+
+
+def row_label(rid: str) -> str:
+    """A notification's name, in Pushraker's language."""
+    return i18n.t(ROW_LABELS[rid])
+
+
 # Pre-print calibrations done (printers that have them)
 PREPRINT_ROW = "preprint_done"
 # The Progress row's marks, and the component's row for each
@@ -549,6 +607,10 @@ CUSTOM_BUTTONS = 4
 RX_CUSTOM_ID = re.compile(r"c[0-9a-z]{1,8}")
 BUTTON_TITLES = {"ui": "Web UI", "camera": "Live Camera",
                  "error": "Error page", "spoolman": "Spoolman"}
+# (the texts shown; the names above are what a webhook's fields are
+# called, in every language)
+BUTTON_KEYS = {"ui": "srv.set.title.ui", "camera": "srv.set.title.camera",
+               "error": "srv.set.title.error"}
 RX_CAMERA = re.compile(r"[^\x00-\x1f\x7f]{0,64}")   # a Moonraker webcam name
 RX_TIMEZONE = re.compile(r"[A-Za-z0-9_+\-/]{0,64}")
 RX_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -617,8 +679,6 @@ MAX_DESTINATIONS = 20
 # printer (dest_channels); the kinds not here have none of their own
 CHANNEL_FIELD = {"ntfy": "topic", "telegram": "telegram_chat",
                  "discord_dm": "discord_user", "email": "email_to"}
-CHANNEL_LABEL = {"ntfy": "Topic", "telegram": "Chat ID",
-                 "discord_dm": "User ID", "email": "Recipients"}
 CHANNEL_MAX = 600
 # Those a notification can't go without (Telegram finds its chat, and a
 # Discord bot messages its owner, when left empty)
@@ -924,7 +984,7 @@ def clean_to(raw: Any) -> Optional[List[str]]:
     if raw is None:
         return None
     if not isinstance(raw, list):
-        raise ConfigError("Invalid request")
+        raise ConfigError(i18n.t("srv.set.invalid_request"))
     out: List[str] = []
     for x in raw:
         x = str(x)
@@ -953,7 +1013,7 @@ def when_error(message: str, when: str = "") -> str:
                  r"got 'end of statement block'", message):
         head = re.match(r"(line \d+: )", message)
         return (head.group(1) if head else "") + \
-            "the condition isn't finished (something is missing at its end)"
+            i18n.t("srv.set.custom.when_unfinished")
     return message
 
 
@@ -964,28 +1024,26 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
     from . import engine
     if not isinstance(items, list):
         if strict:
-            raise ConfigError("Invalid request")
+            raise ConfigError(i18n.t("srv.set.invalid_request"))
         return []
     out: List[Dict[str, Any]] = []
     seen: Set[str] = set()
     for raw in items[:CUSTOM_MAX] if not strict else items:
         try:
             if not isinstance(raw, dict):
-                raise ConfigError("Invalid request")
+                raise ConfigError(i18n.t("srv.set.invalid_request"))
             c = dict(CUSTOM_DEFAULT)
             name = str(raw.get("name") or "").strip()
             if not RX_CUSTOM_NAME.fullmatch(name):
                 raise ConfigError(
-                    f'Custom notification "{name}": the name is up to 32 '
-                    "letters, digits and _, starting with a letter")
+                    i18n.t("srv.set.custom.name_bad", name=name))
             if name.lower() in seen:
-                raise ConfigError(f'Two custom notifications are named '
-                                  f'"{name}"')
+                raise ConfigError(i18n.t("srv.set.custom.name_twice",
+                                         name=name))
             if strict and name.lower() in {r[0] for r in ROWS} | set(
                     PUSHRAKER_NAMES):
                 raise ConfigError(
-                    f'Custom notification "{name}": pushraker.{name} is '
-                    "taken by Pushraker; choose another name")
+                    i18n.t("srv.set.custom.name_taken", name=name))
             c["name"] = name
             c["enabled"] = bool(raw.get("enabled", c["enabled"]))
             c["email"] = bool(raw.get("email", c["email"]))
@@ -1000,40 +1058,41 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
                                        CONTENTS_MAX)
             image = str(raw.get("image") or c["image"])
             if image not in CUSTOM_IMAGES:
-                raise ConfigError(f"{name}: no such image")
+                raise ConfigError(i18n.t("srv.set.custom.no_image", name=name))
             c["image"] = image
             cam = str(raw.get("camera") or "")
             if not RX_CAMERA.fullmatch(cam):
-                raise ConfigError("Invalid camera")
+                raise ConfigError(i18n.t("srv.set.custom.camera_bad"))
             c["camera"] = cam
             topic = str(raw.get("topic") or "").strip()
             if topic and not RX_TOPIC.fullmatch(topic):
-                raise ConfigError(f"{name}: a topic is up to 64 letters, "
-                                  "digits, - and _")
+                raise ConfigError(i18n.t("srv.set.custom.topic_bad", name=name))
             c["topic"] = topic
             c["card"] = bool(raw.get("card", c["card"]))
             limit = clean_limit(raw.get("limit", 0))
             if limit is None:
-                raise ConfigError(f"{name}: no such limit")
+                raise ConfigError(i18n.t("srv.set.custom.no_limit", name=name))
             c["limit"] = limit
             own = clean_note_buttons(raw.get("buttons"))
             if own is None:
-                raise ConfigError(f"{name}: no such button")
+                raise ConfigError(i18n.t("srv.set.custom.no_button", name=name))
             c["buttons"] = own
             repeat = str(raw.get("repeat") or "change")
             if repeat not in CUSTOM_REPEATS:
-                raise ConfigError(f"{name}: no such repeat")
+                raise ConfigError(i18n.t("srv.set.custom.no_repeat", name=name))
             c["repeat"] = repeat
             try:
                 minutes = int(raw.get("repeat_minutes", 10))
             except (TypeError, ValueError):
                 minutes = 0
             if not 1 <= minutes <= 1440:
-                raise ConfigError(f"{name}: repeat every 1 to 1440 minutes")
+                raise ConfigError(i18n.t("srv.set.custom.repeat_range",
+                                         name=name))
             c["repeat_minutes"] = minutes
             evaluate = str(raw.get("evaluate") or "poll")
             if evaluate not in CUSTOM_EVALUATES:
-                raise ConfigError(f"{name}: no such evaluate")
+                raise ConfigError(i18n.t("srv.set.custom.no_evaluate",
+                                         name=name))
             c["evaluate"] = evaluate
             for field, text in (("When", when_template(c["when"])),
                                 ("title", c["title"]),
@@ -1046,13 +1105,18 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
                     engine.placeholders(text) if field != "When" else []),
                     None)
                 if left:
-                    raise ConfigError(f"{name}: replace # in "
-                                      f"{left} with a number")
+                    raise ConfigError(i18n.t("srv.set.custom.number",
+                                             name=name,
+                                             value=left))
                 bad = engine.check(text)
                 if bad:
                     if field == "When":
                         bad = when_error(bad, c["when"])
-                    raise ConfigError(f"{name}, {field}: {bad}")
+                    raise ConfigError(i18n.t(
+                        {"When": "srv.set.custom.bad_when",
+                         "title": "srv.set.custom.bad_title",
+                         "contents": "srv.set.custom.bad_contents"}[field],
+                        name=name, why=bad))
         except ConfigError:
             if strict:
                 raise
@@ -1060,7 +1124,7 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
         seen.add(name.lower())
         out.append(c)
     if strict and len(out) > CUSTOM_MAX:
-        raise ConfigError(f"Up to {CUSTOM_MAX} custom notifications")
+        raise ConfigError(i18n.t("srv.set.custom.max", max=CUSTOM_MAX))
     return out
 
 
@@ -1228,6 +1292,9 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
             v = ("true" if v else "false") if field in BOOL_TEMPLATE_FIELDS else \
                 escape_text(v) if field in ("title", "contents") else v
             lines.append(f"{key}_{field}: {v}")
+        for field in WORD_LANGUAGE.values():
+            if t.get(field):
+                lines.append(f"{key}_{field}: {t[field]}")
     lines += custom_lines(s)
     if not s.get("_shared_destinations"):
         lines += destination_lines(s.get("destinations") or [])
@@ -1485,6 +1552,9 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
                 t[field] = unescape_text(raw)
             else:
                 t[field] = raw
+        for field in WORD_LANGUAGE.values():
+            if sec.get(f"{key}_{field}"):
+                t[field] = sec.get(f"{key}_{field}").strip()
         if t:
             s["templates"].setdefault(key, {}).update(t)
     s["templates"] = clean_templates(s["templates"])
@@ -1774,20 +1844,21 @@ def check_updates(s: Dict[str, Any]) -> None:
         s["update_times"] = updmod.times_text(
             updmod.parse_times(s["update_times"]))
     except ValueError as e:
-        raise ConfigError(f"Software updates: {e}", "update_times")
+        raise ConfigError(i18n.t("srv.set.updates.bad", why=e),
+                          "update_times")
     try:
         s["update_days"] = updmod.days_text(
             updmod.parse_days(s["update_days"]))
     except ValueError as e:
-        raise ConfigError(f"Software updates: {e}", "update_days")
+        raise ConfigError(i18n.t("srv.set.updates.bad", why=e),
+                          "update_days")
     s["update_notify"] = s["update_notify"].lower() or updmod.DEFAULT_NOTIFY
     if s["update_notify"] not in updmod.NOTIFY:
-        raise ConfigError("Software updates: notify on changes or always",
+        raise ConfigError(i18n.t("srv.set.updates.notify"),
                           "update_notify")
     names = updmod.ignore_list(s["update_ignore"])
     if any(not updmod.RX_ENTRY.fullmatch(n) for n in names):
-        raise ConfigError("Software updates: left out entries are update "
-                          "manager names, comma-separated", "update_ignore")
+        raise ConfigError(i18n.t("srv.set.updates.ignore"), "update_ignore")
     s["update_ignore"] = ", ".join(names)
 
 
@@ -2071,7 +2142,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
              env: Optional[Env] = None) -> Dict[str, Any]:
     """Merge submitted JSON over current settings and validate."""
     if not isinstance(data, dict):
-        raise ConfigError("Invalid request")
+        raise ConfigError(i18n.t("srv.set.invalid_request"))
     data = _legacy_data(data, current)
     s = json.loads(json.dumps(current))
     for key in BOOL_FIELDS:
@@ -2089,70 +2160,69 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             try:
                 s[key] = int(data[key] or 0)
             except (TypeError, ValueError):
-                raise ConfigError("Filament alert values must be numbers", "filament_low_percent")
+                raise ConfigError(i18n.t("srv.set.filament_numbers"), "filament_low_percent")
         if not lo <= s[key] <= hi:
-            raise ConfigError("Filament alert: 0-90 % and 0-5000 g", "filament_low_percent")
+            raise ConfigError(i18n.t("srv.set.filament_range"), "filament_low_percent")
     if "layers_complete" in data:
         try:
             s["layers_complete"] = int(data["layers_complete"])
         except (TypeError, ValueError):
-            raise ConfigError("Layer must be 1, 2 or 3", "layers_complete")
+            raise ConfigError(i18n.t("srv.set.layer"), "layers_complete")
     if "driver_temp" in data:
         try:
             s["driver_temp"] = int(data["driver_temp"])
         except (TypeError, ValueError):
-            raise ConfigError("Driver temperature must be a number", "driver_temp")
+            raise ConfigError(i18n.t("srv.set.driver_number"), "driver_temp")
     if not 40 <= s["driver_temp"] <= 150:
-        raise ConfigError("Driver running hot: the temperature must be 40 to 150 °C", "driver_temp")
+        raise ConfigError(i18n.t("srv.set.driver_range"), "driver_temp")
     if "bed_cool_temp" in data:
         try:
             s["bed_cool_temp"] = int(data["bed_cool_temp"])
         except (TypeError, ValueError):
-            raise ConfigError("Bed temperature must be a number", "bed_cool_temp")
+            raise ConfigError(i18n.t("srv.set.bed_number"), "bed_cool_temp")
     if not 20 <= s["bed_cool_temp"] <= 100:
-        raise ConfigError("Bed cooled: the temperature must be 20 to 100 °C", "bed_cool_temp")
+        raise ConfigError(i18n.t("srv.set.bed_range"), "bed_cool_temp")
     if "reconnect_minutes" in data:
         try:
             s["reconnect_minutes"] = int(data["reconnect_minutes"])
         except (TypeError, ValueError):
-            raise ConfigError("Connection lost / restored: minutes must be a "
-                              "number", "reconnect_minutes")
+            raise ConfigError(i18n.t("srv.set.reconnect_number"), "reconnect_minutes")
     if not 1 <= s["reconnect_minutes"] <= 1440:
-        raise ConfigError("Connection lost / restored: 1 to 1440 minutes",
+        raise ConfigError(i18n.t("srv.set.reconnect_range"),
                           "reconnect_minutes")
     if "countdown" in data:
         try:
             s["countdown"] = int(data["countdown"])
         except (TypeError, ValueError):
-            raise ConfigError("Countdown must be a number", "countdown")
+            raise ConfigError(i18n.t("srv.set.countdown_number"), "countdown")
     if not 0 <= s["countdown"] <= 60:
-        raise ConfigError("Countdown: 0 to 60 seconds", "countdown")
+        raise ConfigError(i18n.t("srv.set.countdown_range"), "countdown")
     if "dryer_humidity" in data:
         try:
             s["dryer_humidity"] = int(data["dryer_humidity"])
         except (TypeError, ValueError):
-            raise ConfigError("Dryer humidity must be a number", "dryer_humidity")
+            raise ConfigError(i18n.t("srv.set.humidity_number"), "dryer_humidity")
     if not 10 <= s["dryer_humidity"] <= 90:
-        raise ConfigError("Dryer humidity high: the limit must be 10 to 90 %", "dryer_humidity")
+        raise ConfigError(i18n.t("srv.set.humidity_range"), "dryer_humidity")
     if "upcoming_pause_layers" in data:
         try:
             s["upcoming_pause_layers"] = int(data["upcoming_pause_layers"])
         except (TypeError, ValueError):
-            raise ConfigError("Upcoming pause: layers must be a number",
+            raise ConfigError(i18n.t("srv.set.pause_number"),
                               "upcoming_pause_layers")
     if not 1 <= s["upcoming_pause_layers"] <= 10:
-        raise ConfigError("Upcoming pause: layers must be 1 to 10",
+        raise ConfigError(i18n.t("srv.set.pause_range"),
                           "upcoming_pause_layers")
     if "report_interval" in data:
         try:
             s["report_interval"] = int(data["report_interval"])
         except (TypeError, ValueError):
-            raise ConfigError("Status report interval must be a number", "report_interval")
+            raise ConfigError(i18n.t("srv.set.report_number"), "report_interval")
     if not 5 <= s["report_interval"] <= 720:
-        raise ConfigError("Status report: every 5 to 720 minutes of print time", "report_interval")
+        raise ConfigError(i18n.t("srv.set.report_range"), "report_interval")
     rows = data.get("rows") or {}
     if not isinstance(rows, dict):
-        raise ConfigError("Invalid request")
+        raise ConfigError(i18n.t("srv.set.invalid_request"))
     for rid, row in rows.items():
         if rid not in s["rows"] or not isinstance(row, dict):
             continue
@@ -2213,17 +2283,28 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if "templates" in data:
         tpls = data["templates"]
         if not isinstance(tpls, dict):
-            raise ConfigError("Invalid request")
+            raise ConfigError(i18n.t("srv.set.invalid_request"))
         for key, t in tpls.items():
             if key not in TEMPLATE or not isinstance(t, (dict, type(None))):
                 continue
             if not t:
                 s["templates"].pop(key, None)        # reset to the default
                 continue
-            new = dict(s["templates"].get(key) or {})
+            had = s["templates"].get(key) or {}
+            new = dict(had)
             for field in TEMPLATE_FIELDS:
                 if field in t:
                     new[field] = t[field]
+            for field, lang in WORD_LANGUAGE.items():
+                # (the page sends the whole of an edited notification:
+                # an edit it didn't change stays as it was made; what
+                # it did is in place of the default the page showed)
+                if field not in t or (field in had
+                                      and t[field] == had[field]):
+                    continue
+                new.pop(lang, None)
+                new[lang] = str(t.get(lang) or data.get("texts_language")
+                                or "")
             s["templates"][key] = new
         s["templates"] = clean_templates(s["templates"], strict=True)
     if "custom" in data:
@@ -2235,76 +2316,71 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         s["custom_kept"] = []
     bad = topics_not_for(s)
     if bad:
-        raise ConfigError("Telegram topics are IDs (numbers): change or "
-                          "clear the topic of " + ", ".join(bad), "topic")
+        raise ConfigError(i18n.t("srv.set.telegram_topics",
+                                 names=", ".join(bad)), "topic")
     check_updates(s)
     if s["time_left"] == "first_layer":       # 0.3.1's name
         s["time_left"] = "slicer_first_layer"
     if s["time_left"] and env is not None and env.time_methods and \
             s["time_left"] not in {m["id"] for m in env.time_methods}:
-        raise ConfigError("Unknown time-left method")
+        raise ConfigError(i18n.t("srv.set.time_left"))
     if env is not None and s["time_left"] == env.time_default:
         s["time_left"] = ""          # the printer's default: follow it
     marks = [m.strip() for m in s["progress_marks"].split(",") if m.strip()]
     if any(m not in ("25", "50", "75") for m in marks):
-        raise ConfigError("Progress: 25, 50 and/or 75 %")
+        raise ConfigError(i18n.t("srv.set.progress_marks"))
     s["progress_marks"] = ",".join(
         str(m) for m in PROGRESS_MARKS if str(m) in marks)
     vals = [v.strip() for v in str(s.get("progress_values") or
                                     "25,50,75").split(",")]
     if len(vals) != 3 or not all(v.isdigit() and 1 <= int(v) <= 99
                                  for v in vals):
-        raise ConfigError("Progress: three percentages, 1 to 99",
+        raise ConfigError(i18n.t("srv.set.progress_values"),
                           "progress_values")
     s["progress_values"] = ",".join(str(int(v)) for v in vals)
 
     for key in STRING_FIELDS:
         if RX_CONTROL.search(s[key]):
-            raise ConfigError(f"{key}: control characters are not allowed")
+            raise ConfigError(i18n.t("srv.set.control", setting=key))
     if not RX_CAMERA.fullmatch(s["camera"]):
-        raise ConfigError("Invalid camera")
+        raise ConfigError(i18n.t("srv.set.camera"))
     if s["layers_complete"] not in (1, 2, 3):
-        raise ConfigError("Layer must be 1, 2 or 3", "layers_complete")
+        raise ConfigError(i18n.t("srv.set.layer"), "layers_complete")
     s["console"] = s["console"].lower() or "all"
     if s["console"] not in CONSOLE_MODES:
-        raise ConfigError("Klipper console: all, failures or none",
+        raise ConfigError(i18n.t("srv.set.console"),
                           "console")
     for key in ("first_layer_objects", "complete_objects"):
         if s[key] not in ("each", "once"):
-            raise ConfigError("When printing by object: once per object "
-                              "or once per print job")
+            raise ConfigError(i18n.t("srv.set.by_object"))
     if not s["mainsail_link"]:
         s["mainsail_link"] = "hidden"
     if s["mainsail_link"] not in ("shown", "hidden"):
-        raise ConfigError("Mainsail sidebar link: shown or hidden",
+        raise ConfigError(i18n.t("srv.set.mainsail"),
                           "mainsail_link")
     events = [e for e in s["filament_change_events"].split(",") if e]
     if any(e not in ("loaded", "unloaded") for e in events):
-        raise ConfigError("Filament loaded / unloaded: loaded, unloaded")
+        raise ConfigError(i18n.t("srv.set.filament_events"))
     s["filament_change_events"] = ",".join(events)
     if not RX_NAME.fullmatch(s["name"]):
-        raise ConfigError("Printer name: up to 32 letters, digits, spaces "
-                          "and . _ - ( )", "name")
+        raise ConfigError(i18n.t("srv.set.name"), "name")
     if not s["timezone"]:
         s["timezone"] = "browser"
     if not RX_TIMEZONE.fullmatch(s["timezone"]) or \
             not RX_TIMEZONE.fullmatch(s["browser_timezone"]):
-        raise ConfigError("Invalid time zone")
+        raise ConfigError(i18n.t("srv.set.timezone"))
     s["remote_host"] = (s.get("remote_host") or "").strip()
     if s["remote_host"] and not remote_host_ok(s["remote_host"]):
-        raise ConfigError("Remote access IP or hostname: a name or address "
-                          "only, like 192.168.1.20 or u1.home (a port goes "
-                          "on the button, in Buttons/links)", "remote_host")
+        raise ConfigError(i18n.t("srv.set.remote_host"), "remote_host")
     derive_links(s, env)
     s["plugin_links"] = clean_plugin_links(s.get("plugin_links") or {})
     if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
             and not is_app_url(s["printer_url"]):
-        raise ConfigError("UI link must look like http://100.64.0.1")
+        raise ConfigError(i18n.t("srv.set.ui_link"))
     lc = s.get("live_camera") or ""
     if lc and lc != "bridge" and not (RX_PRINTER_URL.fullmatch(lc)
                                       and _port_ok(lc)):
-        raise ConfigError("Live Camera link must look like "
-                          "http://100.64.0.1:8080/ (port 1 to 65535)",
+        raise ConfigError(i18n.t("srv.set.live_camera"),
                           "live_camera")
     if s["printer_url"] and not is_app_url(s["printer_url"]):
         try:
@@ -2313,7 +2389,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                                   and not 0 < u.port < 65536):
                 raise ValueError("host or port")
         except ValueError:
-            raise ConfigError("UI link must look like http://100.64.0.1")
+            raise ConfigError(i18n.t("srv.set.ui_link"))
     if not data.get(WHOLE):
         _follow_ui_host(current.get("printer_url") or "", s, current)
     if "destinations" in data:
@@ -2351,22 +2427,26 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                           and rid not in env.rows_missing))]
         own = [r for r in users if r not in UNIVERSAL_ROWS]
         if own and not str(view(s, d).get(field) or "").strip():
-            _mark(d, f"{CHANNEL_LABEL[d['type']]} for {s['name']} is "
-                     "missing", field)
+            _mark(d, i18n.t(
+                {"ntfy": "srv.set.missing.topic",
+                 "email": "srv.set.missing.recipients"}[d["type"]],
+                printer=s["name"]), field)
             continue
         # By a system notification: theirs, or with none set the
         # printer's (the page is shown that one, and asks for one)
         system = [r for r in users if r in UNIVERSAL_ROWS]
         theirs = str(view(ss, d).get(field) or "").strip()
         if (system or (users and not own)) and not theirs:
-            _mark(d, f"{CHANNEL_LABEL[d['type']]} for System "
-                     "notifications is missing", "system_channels")
+            _mark(d, i18n.t(
+                {"ntfy": "srv.set.missing.system_topic",
+                 "email": "srv.set.missing.system_recipients"}[d["type"]]),
+                "system_channels")
     # (with a destination that has a problem, the page says that instead)
     if s["enabled"] and not configured(s) \
             and not any(d.get("problem") for d in s["destinations"]):
-        raise ConfigError("No destinations enabled"
+        raise ConfigError(i18n.t("srv.set.no_dest_enabled")
                           if s["destinations"] else
-                          "No destinations set up", "destinations")
+                          i18n.t("srv.set.no_dest"), "destinations")
     return s
 
 
@@ -2440,17 +2520,17 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
     """The page's destinations over the stored ones (by id): a secret left
     empty keeps the stored one, for the same service and server."""
     if not isinstance(raw, list) or len(raw) > MAX_DESTINATIONS:
-        raise ConfigError(f"Up to {MAX_DESTINATIONS} destinations")
+        raise ConfigError(i18n.t("srv.set.dest.max", max=MAX_DESTINATIONS))
     cur = {d["id"]: d for d in current}
     out: List[Dict[str, Any]] = []
     names: Set[str] = set()
     for item in raw:
         if not isinstance(item, dict):
-            raise ConfigError("Invalid destination")
+            raise ConfigError(i18n.t("srv.set.dest.invalid"))
         ident, dtype = str(item.get("id") or ""), str(item.get("type") or "")
         if not RX_DEST_ID.fullmatch(ident) or dtype not in DEST_TYPES or \
                 any(d["id"] == ident for d in out):
-            raise ConfigError("Invalid destination")
+            raise ConfigError(i18n.t("srv.set.dest.invalid"))
         old = cur.get(ident)
         d = json.loads(json.dumps(old)) if old else \
             new_destination(dtype, ident)
@@ -2458,11 +2538,10 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
         name = str(item.get("name") or "").strip() or \
             new_destination(dtype, ident)["name"]
         if not RX_DEST_NAME.fullmatch(name):
-            raise _dest_error(d, "Destination name: up to 32 letters, "
-                              "digits, spaces and . _ - ( ) @ +", "name",
+            raise _dest_error(d, i18n.t("srv.set.dest.name"), "name",
                               named=False)
         if name.lower() in names:
-            raise _dest_error(d, f"Two destinations are named {name}",
+            raise _dest_error(d, i18n.t("srv.set.dest.name_twice", name=name),
                               "name", named=False)
         names.add(name.lower())
         d["name"] = name
@@ -2474,7 +2553,7 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
             try:
                 d["email_port"] = int(item["email_port"])
             except (TypeError, ValueError):
-                raise _dest_error(d, "Email port must be a number",
+                raise _dest_error(d, i18n.t("srv.set.dest.port_number"),
                                   "email_port")
         # A reset: the stored token, password or webhook URL dropped (one
         # typed is kept)
@@ -2525,7 +2604,7 @@ def mark_problems(s: Dict[str, Any], env: Optional[Env] = None
                 d.pop(key, None)
         # A lookup that failed (kept across restarts): still marked
         if d.get("lookup_failed") and not d.get("problem"):
-            d["problem"] = str(d["lookup_failed"])
+            d["problem"] = lookup_text(str(d["lookup_failed"]))
             d["problem_field"] = "telegram_chat" \
                 if d.get("type") == "telegram" else "discord_user"
     return s
@@ -2535,7 +2614,7 @@ def _dest_error(d: Dict[str, Any], message: str, field: str = "",
                 named: bool = True) -> "ConfigError":
     """An error about one destination: its name first (named); the page
     opens its tab (dest)."""
-    e = ConfigError(f"{d.get('name') or 'Destination'}: {message}"
+    e = ConfigError(f"{d.get('name') or i18n.t("srv.set.dest.unnamed")}: {message}"
                     if named else message, field)
     e.dest = d.get("id", "")       # type: ignore[attr-defined]
     return e
@@ -2633,7 +2712,7 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
     cv: as it was saved). What it fixes goes back into d."""
     for key in DEST_STRING_FIELDS + SECRET_FIELDS:
         if RX_CONTROL.search(str(v[key])):
-            e = ConfigError(f"{key}: control characters are not allowed")
+            e = ConfigError(i18n.t("srv.set.dest.control", setting=key))
             e.hard = True       # type: ignore[attr-defined]
             raise e
     v["server"] = v["server"].rstrip("/")
@@ -2653,11 +2732,10 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         v["secret"] = ""
         if v["push_enabled"]:
             raise ConfigError(
-                "The saved token or password was entered for another "
-                "service or server. Enter the one for this one.", "secret")
+                i18n.t("srv.set.dest.secret_other"), "secret")
     v["secret_for"] = scope if v["secret"] else ""
     if v["auth"] not in AUTH_MODES:
-        raise ConfigError("Invalid authentication mode", "auth")
+        raise ConfigError(i18n.t("srv.set.dest.auth"), "auth")
     validate_email(v)
     if v["webhook_enabled"]:
         try:
@@ -2667,30 +2745,26 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         except ValueError:
             ok = False
         if not ok:
-            raise ConfigError("Webhook URL must look like "
-                              "https://example.com/hook", "webhook_url")
+            raise ConfigError(i18n.t("srv.set.dest.webhook"), "webhook_url")
     if not v["push_enabled"]:
         pass
     elif v["provider"] == "ntfy":
         if v["enabled"] or v["server"]:
             if not RX_SERVER.fullmatch(v["server"]):
                 raise ConfigError(
-                    "Server must look like https://ntfy.example.com or "
-                    "http://192.168.1.10:8080 (no path)", "server")
+                    i18n.t("srv.set.dest.ntfy_server"), "server")
             if not RX_TOPIC.fullmatch(v["topic"]):
-                raise ConfigError("Topic: 1-64 letters, digits, - or _", "topic")
+                raise ConfigError(i18n.t("srv.set.dest.ntfy_topic"), "topic")
             if is_public(v["server"]) and len(v["topic"]) < 16:
-                raise ConfigError("On the public ntfy.sh server use a topic "
-                                  "of at least 16 characters", "topic")
+                raise ConfigError(i18n.t("srv.set.dest.ntfy_public"), "topic")
         if v["auth"] == "token":
             if not RX_TOKEN.fullmatch(v["secret"]):
-                raise ConfigError("Access token is missing or invalid", "secret")
+                raise ConfigError(i18n.t("srv.set.dest.ntfy_token"), "secret")
         elif v["auth"] == "basic":
             if not RX_USER.fullmatch(v["username"]):
-                raise ConfigError("Username is missing or invalid", "username")
+                raise ConfigError(i18n.t("srv.set.dest.ntfy_user"), "username")
             if not v["secret"] or v["secret"] != v["secret"].strip():
-                raise ConfigError("Password is missing or has leading or "
-                                  "trailing spaces", "secret")
+                raise ConfigError(i18n.t("srv.set.dest.ntfy_password"), "secret")
         if v["auth"] != "basic":
             v["username"] = ""
         if v["auth"] == "none":
@@ -2698,52 +2772,42 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
     elif v["provider"] == "gotify":
         if v["enabled"] or v["gotify_server"]:
             if not RX_GOTIFY_SERVER.fullmatch(v["gotify_server"]):
-                raise ConfigError("Gotify server must look like "
-                                  "https://gotify.example.com", "gotify_server")
+                raise ConfigError(i18n.t("srv.set.dest.gotify_server"), "gotify_server")
             try:
                 urlparse(v["gotify_server"]).port
             except ValueError:
-                raise ConfigError("Gotify server: port out of range", "gotify_server")
+                raise ConfigError(i18n.t("srv.set.dest.gotify_port"), "gotify_server")
         if v["enabled"] or v["secret"]:
             if not RX_GOTIFY_TOKEN.fullmatch(v["secret"]):
-                raise ConfigError("Gotify app token is missing or invalid "
-                                  "(Gotify web UI > Apps > Create "
-                                  "Application)", "secret")
+                raise ConfigError(i18n.t("srv.set.dest.gotify_token"), "secret")
     elif v["provider"] == "telegram":
         if v["enabled"] or v["secret"]:
             if not RX_TELEGRAM_TOKEN.fullmatch(v["secret"]):
-                raise ConfigError("Telegram bot token is missing or invalid "
-                                  "(from @BotFather, like 123456789:ABC...)", "secret")
+                raise ConfigError(i18n.t("srv.set.dest.telegram_token"), "secret")
         if v["telegram_chat"] and \
                 not RX_TELEGRAM_CHAT.fullmatch(v["telegram_chat"]):
-            raise ConfigError("Telegram chat ID: a number like 123456789 "
-                              "(or -100... for a group), or @channelname", "telegram_chat")
+            raise ConfigError(i18n.t("srv.set.dest.telegram_chat"), "telegram_chat")
     elif v["provider"] == "discord":
         if v["enabled"] or v["secret"]:
             if not RX_DISCORD_WEBHOOK.fullmatch(v["secret"]):
-                raise ConfigError("Discord webhook URL is missing or invalid "
-                                  "(https://discord.com/api/webhooks/...)", "secret")
+                raise ConfigError(i18n.t("srv.set.dest.discord_webhook"), "secret")
         if not RX_DISCORD_MENTION.fullmatch(v["discord_mention"]):
-            raise ConfigError("Discord mention: a user ID, role:<role ID>, "
-                              "everyone or here (or empty)", "discord_mention")
+            raise ConfigError(i18n.t("srv.set.dest.discord_mention"), "discord_mention")
     elif v["provider"] == "discord_dm":
         if v["enabled"] or v["secret"]:
             if not RX_DISCORD_TOKEN.fullmatch(v["secret"]):
-                raise ConfigError("Discord bot token is missing or invalid "
-                                  "(Developer Portal > your app > Bot > "
-                                  "Reset Token)", "secret")
+                raise ConfigError(i18n.t("srv.set.dest.discord_token"), "secret")
         if v["discord_user"] and not RX_DISCORD_ID.fullmatch(
                 v["discord_user"]):
-            raise ConfigError("Discord user ID: digits only", "discord_user")
+            raise ConfigError(i18n.t("srv.set.dest.discord_user"), "discord_user")
     else:
         if v["enabled"] or v["pushover_user"]:
             if not RX_PUSHOVER_KEY.fullmatch(v["pushover_user"]):
-                raise ConfigError("Pushover user key is missing or invalid", "pushover_user")
+                raise ConfigError(i18n.t("srv.set.dest.pushover_user"), "pushover_user")
             if not RX_PUSHOVER_KEY.fullmatch(v["secret"]):
-                raise ConfigError("Pushover API token is missing or invalid", "secret")
+                raise ConfigError(i18n.t("srv.set.dest.pushover_token"), "secret")
         if not RX_PUSHOVER_DEVICE.fullmatch(v["pushover_device"]):
-            raise ConfigError("Pushover device: up to 25 letters, digits, "
-                              "- or _", "pushover_device")
+            raise ConfigError(i18n.t("srv.set.dest.pushover_device"), "pushover_device")
     for key in DEST_FIELDS:
         d[key] = v[key]
 
@@ -2754,14 +2818,16 @@ def clean_text(value: Any, cap: int) -> str:
     text = str(value or "").replace("\r\n", "\n").replace("\r", "\n")
     text = "".join(c for c in text if c in "\n\t" or not RX_CONTROL.match(c))
     if len(text) > cap:
-        raise ConfigError(f"Templates: up to {cap} characters")
+        raise ConfigError(i18n.t("srv.set.tpl.long", max=cap))
     return text.rstrip()
 
 
-def template_default(key: str) -> Dict[str, Any]:
-    """A notification's default template, image and options."""
+def template_default(key: str, language: Optional[str] = None
+                     ) -> Dict[str, Any]:
+    """A notification's default template, image and options, in
+    Pushraker's language (or the one said)."""
     from . import defaults
-    title, contents = defaults.default(key) or ("", "")
+    title, contents = defaults.default(key, language) or ("", "")
     return {"title": title, "contents": contents,
             "image": TEMPLATE[key][3], "camera": "", "remaining": True,
             "card": True, "topic": "", "limit": 0,
@@ -2800,37 +2866,36 @@ def clean_templates(tpls: Dict[str, Any],
                 v = str(v)
                 if v not in TEMPLATE[key][4]:
                     if strict:
-                        raise ConfigError(f"{TEMPLATE[key][2]}: no such "
-                                          "image")
+                        raise ConfigError(i18n.t("srv.set.tpl.no_image",
+                                                 notification=row_label(key)))
                     continue
             elif field == "camera":
                 v = str(v or "")
                 if not RX_CAMERA.fullmatch(v):
                     if strict:
-                        raise ConfigError("Invalid camera")
+                        raise ConfigError(i18n.t("srv.set.tpl.camera"))
                     continue
             elif field == "topic":
                 v = str(v or "").strip()
                 if v and not RX_TOPIC.fullmatch(v):
                     if strict:
-                        raise ConfigError(f"{TEMPLATE[key][2]}: a topic is "
-                                          "up to 64 letters, digits, - "
-                                          "and _")
+                        raise ConfigError(i18n.t("srv.set.tpl.topic",
+                                                 notification=row_label(key)))
                     continue
             elif field == "limit":
                 n = clean_limit(v)
                 if n is None:
                     if strict:
-                        raise ConfigError(f"{TEMPLATE[key][2]}: no such "
-                                          "limit")
+                        raise ConfigError(i18n.t("srv.set.tpl.no_limit",
+                                                 notification=row_label(key)))
                     continue
                 v = n
             elif field == "buttons":
                 own = clean_note_buttons(v)
                 if own is None:
                     if strict:
-                        raise ConfigError(f"{TEMPLATE[key][2]}: no such "
-                                          "button")
+                        raise ConfigError(i18n.t("srv.set.tpl.no_button",
+                                                 notification=row_label(key)))
                     continue
                 v = own
             else:
@@ -2838,13 +2903,25 @@ def clean_templates(tpls: Dict[str, Any],
             if field in ("title", "contents") and strict:
                 left = engine.placeholders(v)
                 if left:
-                    raise ConfigError(f"{TEMPLATE[key][2]}: replace # in "
-                                      f"{left[0]} with a number")
+                    raise ConfigError(i18n.t("srv.set.tpl.number",
+                                             notification=row_label(key),
+                                             value=left[0]))
                 bad = engine.check(v)
                 if bad:
-                    raise ConfigError(f"{TEMPLATE[key][2]}, "
-                                      f"{field}: {bad}")
-            if v != d[field]:
+                    raise ConfigError(i18n.t(
+                        {"title": "srv.set.tpl.bad_title",
+                         "contents": "srv.set.tpl.bad_contents"}[field],
+                        notification=row_label(key), why=bad))
+            if field in WORD_FIELDS:
+                # (one written in place of another language's default)
+                lang = str(t.get(WORD_LANGUAGE[field]) or "")
+                if not i18n.RX_CODE.fullmatch(lang):
+                    lang = i18n.ENGLISH
+                if v != template_default(key, lang)[field]:
+                    kept[field] = v
+                    if lang != i18n.ENGLISH:
+                        kept[WORD_LANGUAGE[field]] = lang
+            elif v != d[field]:
                 kept[field] = v
         if kept:
             out[key] = kept
@@ -2888,32 +2965,29 @@ def validate_email(s: Dict[str, Any]) -> None:
     if not s["email_enabled"]:
         return
     if s["email_security"] not in EMAIL_SECURITY:
-        raise ConfigError("Invalid email security", "email_security")
+        raise ConfigError(i18n.t("srv.set.mail.security"), "email_security")
     if not 1 <= s["email_port"] <= 65535:
-        raise ConfigError("Email port must be 1-65535", "email_port")
+        raise ConfigError(i18n.t("srv.set.mail.port"), "email_port")
     if not RX_HOST.fullmatch(s["email_host"]):
-        raise ConfigError("SMTP server must be a host name like "
-                          "smtp.example.com", "email_host")
+        raise ConfigError(i18n.t("srv.set.mail.host"), "email_host")
     if s["email_username"] and not RX_EMAIL_USER.fullmatch(
             s["email_username"]):
-        raise ConfigError("Email username must not contain spaces", "email_username")
+        raise ConfigError(i18n.t("srv.set.mail.user"), "email_username")
     scope = email_scope(s)
     if s["email_password"] and s.get("email_password_for", "") \
             not in ("", scope):
         s["email_password"] = ""
         raise ConfigError(
-            "The saved email password was entered for another server or "
-            "account. Enter it again.", "email_password")
+            i18n.t("srv.set.mail.password_other"), "email_password")
     s["email_password_for"] = scope if s["email_password"] else ""
     if s["email_username"] and not s["email_password"]:
-        raise ConfigError("Email password is missing", "email_password")
+        raise ConfigError(i18n.t("srv.set.mail.password"), "email_password")
     if not RX_EMAIL.fullmatch(s["email_from"]):
-        raise ConfigError("From must be an email address", "email_from")
+        raise ConfigError(i18n.t("srv.set.mail.from"), "email_from")
     to = recipients(s)
     if not to or len(to) > MAX_RECIPIENTS or \
             not all(RX_EMAIL.fullmatch(a) for a in to):
-        raise ConfigError(f"To: 1 to {MAX_RECIPIENTS} email addresses, "
-                          "separated by commas", "email_to")
+        raise ConfigError(i18n.t("srv.set.mail.to", max=MAX_RECIPIENTS), "email_to")
     s["email_to"] = ", ".join(to)
     if not s["email_username"]:
         s["email_password"] = ""
@@ -2972,7 +3046,16 @@ def dest_kind(dtype: str) -> str:
 
 
 def dest_label(dtype: str) -> str:
-    """A destination type's name, as the page lists it."""
+    """A destination type's name in the page's list of them."""
+    keys = {"email": "srv.set.type.email", "webhook": "srv.set.type.webhook",
+            "discord": "srv.set.type.discord",
+            "discord_dm": "srv.set.type.discord_dm"}
+    return i18n.t(keys[dtype]) if dtype in keys else type_name(dtype)
+
+
+def type_name(dtype: str) -> str:
+    """A destination type's name in English: a new destination's, which
+    is stored."""
     return {"email": "Email", "webhook": "Webhook",
             "discord": "Discord (server channel)",
             "discord_dm": "Discord (direct message)"}.get(
@@ -2982,7 +3065,7 @@ def dest_label(dtype: str) -> str:
 def new_destination(dtype: str, ident: str, name: str = "") -> Dict[str, Any]:
     d: Dict[str, Any] = {"id": ident, "type": dtype,
                          "name": name or PROVIDER_LABELS.get(
-                             dtype, dest_label(dtype)),
+                             dtype, type_name(dtype)),
                          "enabled": True}
     d.update(json.loads(json.dumps(DEST_DEFAULTS)))
     return d
@@ -2992,25 +3075,24 @@ def clean_channels(raw: Any) -> Dict[str, str]:
     """Each destination's channel for this printer, checked lightly (the
     destination's checks say what's wrong with one)."""
     if not isinstance(raw, dict):
-        raise ConfigError("Invalid request")
+        raise ConfigError(i18n.t("srv.set.invalid_request"))
     out: Dict[str, str] = {}
     for k, v in raw.items():
         k, v = str(k), str(v if v is not None else "").strip()
         if not RX_DEST_ID.fullmatch(k):
             continue
         if RX_CONTROL.search(v) or len(v) > CHANNEL_MAX:
-            raise ConfigError("Destinations: a channel is too long or has "
-                              "control characters", "destinations")
+            raise ConfigError(i18n.t("srv.set.channel"), "destinations")
         out[k] = v
     return out
 
 
 def _clean_button(raw: Any) -> Dict[str, str]:
     if not isinstance(raw, dict):
-        raise ConfigError("Invalid request")
+        raise ConfigError(i18n.t("srv.set.invalid_request"))
     kind = str(raw.get("kind") or "none")
     if kind not in BUTTON_KINDS:
-        raise ConfigError("Invalid request")
+        raise ConfigError(i18n.t("srv.set.invalid_request"))
     out = {"kind": kind}
     # (Automatic keeps one too: the first two stand for these)
     if kind in ("ui", "camera", "auto"):
@@ -3019,16 +3101,14 @@ def _clean_button(raw: Any) -> Dict[str, str]:
             m = re.match(r":(\d+)", path)
             if not RX_LINK_PATH.fullmatch(path) or (
                     m and not 1 <= int(m.group(1)) <= 65535):
-                raise ConfigError("Button address after the IP or hostname: "
-                                  "a port (1 to 65535) and/or path, like "
-                                  ":4408/ or /webcam/?action=stream",
+                raise ConfigError(i18n.t("srv.set.button.path"),
                                   "buttons")
             out["path"] = path
     if kind == "custom" and raw.get("id") is not None:
         # One of the user's own buttons (Button/link URLs), by its id
         cid = str(raw.get("id"))
         if not RX_CUSTOM_ID.fullmatch(cid):
-            raise ConfigError("Invalid request")
+            raise ConfigError(i18n.t("srv.set.invalid_request"))
         return {"kind": "custom", "id": cid}
     if kind == "custom":
         name = str(raw.get("name") or "").strip()
@@ -3037,13 +3117,11 @@ def _clean_button(raw: Any) -> Dict[str, str]:
             # A Custom URL left empty: no button
             return {"kind": "none"}
         if not RX_BUTTON_NAME.fullmatch(name):
-            raise ConfigError("Button name: up to 24 letters, digits, "
-                              "spaces and . ( ) - & ' ! / + # (no commas)",
+            raise ConfigError(i18n.t("srv.set.button.name"),
                               "buttons")
         if not ((RX_PRINTER_URL.fullmatch(url) and _port_ok(url))
                 or is_app_url(url)):
-            raise ConfigError("Button address must look like "
-                              "http://100.64.0.1 (a port 1 to 65535)",
+            raise ConfigError(i18n.t("srv.set.button.address"),
                               "buttons")
         out.update(name=name, url=url)
     return out
@@ -3055,17 +3133,16 @@ RX_PLUGIN_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 def clean_plugin_links(raw: Any) -> Dict[str, str]:
     """{plugin id: an http(s) address} typed in plugins' Settings."""
     if not isinstance(raw, dict):
-        raise ConfigError("Plugin links: a list of plugin: address")
+        raise ConfigError(i18n.t("srv.set.plugin.links"))
     out: Dict[str, str] = {}
     for k, v in raw.items():
         k, v = str(k), str(v or "").strip()
         if not v:
             continue
         if not RX_PLUGIN_ID.fullmatch(k):
-            raise ConfigError(f"Plugin link: unknown plugin {k[:64]}")
+            raise ConfigError(i18n.t("srv.set.plugin.unknown", plugin=k[:64]))
         if len(v) > 500 or not RX_PRINTER_URL.fullmatch(v):
-            raise ConfigError(f"{k}'s link must look like "
-                              "http://192.168.1.20:8291/")
+            raise ConfigError(i18n.t("srv.set.plugin.address", plugin=k))
         out[k] = v
     return out
 
@@ -3076,21 +3153,21 @@ def _clean_custom(raw: Any) -> List[Dict[str, str]]:
     if raw is None:
         return []
     if not isinstance(raw, list):
-        raise ConfigError("Invalid request")
+        raise ConfigError(i18n.t("srv.set.invalid_request"))
     out: List[Dict[str, str]] = []
     for c in raw:
         if not isinstance(c, dict):
-            raise ConfigError("Invalid request")
+            raise ConfigError(i18n.t("srv.set.invalid_request"))
         cid = str(c.get("id") or "")
         if not RX_CUSTOM_ID.fullmatch(cid) or any(
                 x["id"] == cid for x in out):
-            raise ConfigError("Invalid request")
+            raise ConfigError(i18n.t("srv.set.invalid_request"))
         b = _clean_button({"kind": "custom", "name": c.get("name"),
                            "url": c.get("url")})
         if b["kind"] == "custom":
             out.append({"id": cid, "name": b["name"], "url": b["url"]})
     if len(out) > CUSTOM_BUTTONS:
-        raise ConfigError(f"Custom buttons: up to {CUSTOM_BUTTONS}",
+        raise ConfigError(i18n.t("srv.set.button.max", max=CUSTOM_BUTTONS),
                           "buttons")
     return out
 
@@ -3100,7 +3177,7 @@ def _clean_urls(raw: Any) -> Dict[str, str]:
     if raw is None:
         return {}
     if not isinstance(raw, dict):
-        raise ConfigError("Invalid request")
+        raise ConfigError(i18n.t("srv.set.invalid_request"))
     out: Dict[str, str] = {}
     for kind in BUTTON_URL_KINDS:
         v = str(raw.get(kind) or "").strip()
@@ -3108,25 +3185,21 @@ def _clean_urls(raw: Any) -> Dict[str, str]:
             continue
         whole = "://" in v
         if kind == "ui" and whole:
-            raise ConfigError("Invalid request")
+            raise ConfigError(i18n.t("srv.set.invalid_request"))
         if whole:
             # (Spoolman's, or the Live Camera's in place of the bridge)
             if len(v) > 500 or not (RX_PRINTER_URL.fullmatch(v)
                                     and _port_ok(v)):
-                raise ConfigError(
-                    f"{BUTTON_TITLES[kind]}'s address must look like "
-                    "http://100.64.0.1:7912/ (a port 1 to 65535)",
-                    "buttons")
+                raise ConfigError(i18n.t(
+                    "srv.set.button.spoolman_url" if kind == "spoolman"
+                    else "srv.set.button.camera_url"), "buttons")
         elif kind == "spoolman":
-            raise ConfigError("Spoolman's address must look like "
-                              "http://100.64.0.1:7912/", "buttons")
+            raise ConfigError(i18n.t("srv.set.button.spoolman"), "buttons")
         else:
             m = re.match(r":(\d+)", v)
             if not RX_LINK_PATH.fullmatch(v) or (
                     m and not 1 <= int(m.group(1)) <= 65535):
-                raise ConfigError("Button address after the IP or hostname: "
-                                  "a port (1 to 65535) and/or path, like "
-                                  ":4408/ or /webcam/?action=stream",
+                raise ConfigError(i18n.t("srv.set.button.url_path"),
                                   "buttons")
         out[kind] = v
     return out
@@ -3189,7 +3262,7 @@ def clean_buttons(raw: Any) -> Dict[str, Any]:
     button, Button/link URLs' addresses, the user's own buttons."""
     if not isinstance(raw, dict) or not isinstance(raw.get("slots"), list) \
             or len(raw["slots"]) != BUTTON_SLOTS:
-        raise ConfigError("Invalid request")
+        raise ConfigError(i18n.t("srv.set.invalid_request"))
     return normal_buttons({
         "slots": [_clean_button(b) for b in raw["slots"]],
         "fault": _clean_button(raw.get("fault") or {"kind": "none"}),
@@ -3474,8 +3547,8 @@ def app_button(s: Dict[str, Any], env: Optional[Env]) -> str:
     for it ("Handy app"), else "App"."""
     for app in getattr(env, "app_urls", None) or []:
         if app.get("url") == s["printer_url"]:
-            return str(app.get("button") or "App")
-    return "App"
+            return str(app.get("button") or i18n.t("srv.set.title.app"))
+    return i18n.t("srv.set.title.app")
 
 
 def printer_root(s: Dict[str, Any], env: Optional[Env]) -> str:
@@ -3520,19 +3593,19 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
         app = next((a for a in getattr(env, "app_urls", None) or []
                     if a.get("default") and a.get("url")), None)
         if app:
-            return ("ui", str(app.get("button") or "App"), str(app["url"]))
+            return ("ui", str(app.get("button") or i18n.t("srv.set.title.app")), str(app["url"]))
         if s["printer_url"] and is_app_url(s["printer_url"]):
             return ("ui", app_button(s, env), s["printer_url"])
         if s["printer_url"]:
-            return ("ui", "Web UI", printer_root(s, env) + "/")
+            return ("ui", i18n.t("srv.set.title.ui"), printer_root(s, env) + "/")
     elif kind == "camera":
         live = live_link(s, env)
         if live:
-            return ("camera", "Live Camera", live)
+            return ("camera", i18n.t("srv.set.title.camera"), live)
     elif kind == "error":
         url = getattr(env, "error_index_url", "") or ""
         if url:
-            return ("error", "Error page", url)
+            return ("error", i18n.t("srv.set.title.error"), url)
     elif kind == "spoolman":
         url = spoolman_link(s, env)
         if url:
@@ -3548,9 +3621,9 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
     elif kind == "custom" and b.get("id"):
         own = custom_button(s, b.get("id"))
         if own and own.get("url"):
-            return ("custom", own.get("name") or "Link", own["url"])
+            return ("custom", own.get("name") or i18n.t("srv.set.title.link"), own["url"])
     elif kind == "custom" and b.get("url"):
-        return ("custom", b.get("name") or "Link", b["url"])
+        return ("custom", b.get("name") or i18n.t("srv.set.title.link"), b["url"])
     return None
 
 
@@ -3830,6 +3903,13 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
     def field(kind: str, t: str) -> str:
         if kind == "mmu":
             t = mmu_place(s, env)[1] or t
+        # (a field's name is the same in every language)
+        if kind in BUTTON_KEYS and t == i18n.t(BUTTON_KEYS[kind]):
+            t = BUTTON_TITLES[kind]
+        elif kind == "ui" and t == i18n.t("srv.set.title.app"):
+            t = "App"
+        elif kind == "custom" and t == i18n.t("srv.set.title.link"):
+            t = "Link"
         return names.get(t) or re.sub(r"[^a-z0-9]+", "_", t.lower())
     params += [f":{field(k, t)}={quote(url, safe='')}"
                for k, t, url in button_items(s, rid, env)]
@@ -3900,7 +3980,7 @@ def reset(s: Dict[str, Any], fresh: Dict[str, Any],
     if not isinstance(sections, list) or not sections or any(
             x not in ("all", "general") and x not in RESET_SECTIONS
             for x in sections):
-        raise ConfigError("Choose what to reset")
+        raise ConfigError(i18n.t("srv.set.reset_none"))
     out = json.loads(json.dumps(s))
     fresh = json.loads(json.dumps(fresh))
     if "all" in sections:
@@ -4015,7 +4095,7 @@ def restore_destinations(theirs: Any, here: List[Dict[str, Any]]
     id nothing here has. A destination here that the backup doesn't have
     stays as it is: a restore adds and overwrites, it never deletes."""
     if not isinstance(theirs, list):
-        raise ConfigError("The backup is damaged")
+        raise ConfigError(i18n.t("srv.set.backup.dest_damaged"))
     ids = dest_map(theirs, here)
     used = set(ids.values()) | {h["id"] for h in here}
     new: Dict[str, Dict[str, Any]] = {}
@@ -4073,7 +4153,7 @@ def backup_printer(s: Dict[str, Any], version: str, model: str,
     nor this printer's topics and recipients."""
     if not isinstance(parts, list) or any(x not in BACKUP_PARTS
                                           for x in parts):
-        raise ConfigError("Choose what to back up")
+        raise ConfigError(i18n.t("srv.set.backup.none"))
     out = backup(s, version, "", model)["settings"]
     keep = {k for x in parts for k in part_keys(out, x)}
     kept = {k: v for k, v in out.items() if k in keep}
@@ -4163,9 +4243,9 @@ def backup_file(printers: Any, destinations: Any, version: str,
     destinations."""
     if not isinstance(printers, list) or not all(
             isinstance(p, dict) for p in printers):
-        raise ConfigError("Choose what to back up")
+        raise ConfigError(i18n.t("srv.set.backup.none"))
     if not printers and not isinstance(destinations, list) and not own:
-        raise ConfigError("Choose what to back up")
+        raise ConfigError(i18n.t("srv.set.backup.none"))
     data: Dict[str, Any] = {
         "pushraker_backup": BACKUP_FORMAT, "version": version,
         "created": created, "from": {"pushraker": version},
@@ -4193,7 +4273,7 @@ def backup_read(data: Any) -> Dict[str, Any]:
         raise
     except (TypeError, ValueError, OverflowError, AttributeError,
             KeyError, IndexError):
-        raise ConfigError("The backup is damaged") from None
+        raise ConfigError(i18n.t("srv.set.backup.damaged")) from None
 
 
 def _backup_read(data: Any) -> Dict[str, Any]:
@@ -4201,14 +4281,13 @@ def _backup_read(data: Any) -> Dict[str, Any]:
     settings) and destinations (None: not in it). A format 1 file is one
     printer with every part, its destinations alongside."""
     if not isinstance(data, dict) or "pushraker_backup" not in data:
-        raise ConfigError("Not a Pushraker backup")
+        raise ConfigError(i18n.t("srv.set.backup.not_one"))
     try:
         fmt = int(data["pushraker_backup"])
     except (TypeError, ValueError):
-        raise ConfigError("Not a Pushraker backup")
+        raise ConfigError(i18n.t("srv.set.backup.not_one"))
     if fmt > BACKUP_FORMAT:
-        raise ConfigError("The backup is from a newer Pushraker; "
-                          "update this one first")
+        raise ConfigError(i18n.t("srv.set.backup.newer"))
     frm = data.get("from") if isinstance(data.get("from"), dict) else {}
     out: Dict[str, Any] = {
         "version": str(data.get("version") or frm.get("pushraker") or ""),
@@ -4227,7 +4306,7 @@ def _backup_read(data: Any) -> Dict[str, Any]:
     for p in data.get("printers") or []:
         if not isinstance(p, dict) or not isinstance(p.get("settings"),
                                                      dict):
-            raise ConfigError("The backup is damaged")
+            raise ConfigError(i18n.t("srv.set.backup.damaged"))
         parts = list(p.get("parts") or [])
         if "general" in parts and any(
                 k in p["settings"] for k in RESET_SECTIONS["buttons"][0]
@@ -4257,7 +4336,7 @@ def _backup_read(data: Any) -> Dict[str, Any]:
     out["pushraker"] = _backup_own(data.get("pushraker"))
     if not printers and out["destinations"] is None \
             and out["pushraker"] is None:
-        raise ConfigError("The backup has no settings")
+        raise ConfigError(i18n.t("srv.set.backup.empty"))
     return out
 def _backup_own(own: Any) -> Optional[Dict[str, Any]]:
     """A backup's "pushraker" section (Pushraker's own settings, gathered
@@ -4274,6 +4353,10 @@ def _backup_own(own: Any) -> Optional[Dict[str, Any]]:
         if isinstance(own.get(key), dict):
             out[key] = {k: v for k, v in own[key].items()
                         if isinstance(v, (bool, int))}
+    # Pushraker's language, a code (the page passes over one it lacks)
+    if isinstance(own.get("language"), str) and re.fullmatch(
+            r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})?", own["language"]):
+        out["language"] = own["language"]
     sysn = own.get("system")
     if isinstance(sysn, dict):
         out["system"] = {
@@ -4329,8 +4412,8 @@ def _backup_own(own: Any) -> Optional[Dict[str, Any]]:
 
 # Push services that can carry a backup file, and why the others can't
 BACKUP_PUSH = {"ntfy": "", "telegram": "", "discord": "", "discord_dm": "",
-               "pushover": "Pushover can only send pictures",
-               "gotify": "Gotify can't send files"}
+               "pushover": "srv.set.backup.pushover",
+               "gotify": "srv.set.backup.gotify"}
 
 
 def backup(s: Dict[str, Any], version: str, created: str,
@@ -4357,16 +4440,22 @@ def backup(s: Dict[str, Any], version: str, created: str,
 # What the Restore dialog says about a backup before it is restored: only
 # the lines that apply, never asking the user to set anything up (noon
 # checks this wording; it lives here alone)
+# (each one's text by its key: i18n.py)
 RESTORE_NOTES = {
-    "older": "Backup from Pushraker {version} (older).",
-    "newer": "Backup from Pushraker {version} (newer).",
-    "unknown": "Backup from an older Pushraker.",
-    "model": "Backup from {article} {model}. Some settings may not apply "
-             "here.",
-    "hidden": "Not available on this printer: {rows}.",
-    "unused": "Not used by this version: {keys}.",
-    "secrets": "Not used by this version: tokens and passwords.",
+    "older": "srv.set.restore.older",
+    "newer": "srv.set.restore.newer",
+    "unknown": "srv.set.restore.unknown",
+    "model": "srv.set.restore.model",
+    "model_an": "srv.set.restore.model_an",
+    "hidden": "srv.set.restore.hidden",
+    "unused": "srv.set.restore.unused",
+    "secrets": "srv.set.restore.secrets",
 }
+
+
+def _an(word: str) -> str:
+    """"_an" for a name English puts "an" before."""
+    return "_an" if word[:1].lower() in "aeiou" else ""
 
 
 def _version_key(v: str) -> Tuple[int, ...]:
@@ -4385,31 +4474,30 @@ def restore_notes(data: Any, version: str, model: str,
     out: List[str] = []
     frm = data.get("from") if isinstance(data.get("from"), dict) else None
     if frm is None:
-        out.append(RESTORE_NOTES["unknown"])
+        out.append(i18n.t(RESTORE_NOTES["unknown"]))
     else:
         theirs = str(frm.get("pushraker") or "")
         a, b = _version_key(theirs), _version_key(version)
         if theirs and a != b:
-            out.append(RESTORE_NOTES["older" if a < b else "newer"]
-                       .format(version=theirs.split("+")[0]))
+            out.append(i18n.t(RESTORE_NOTES["older" if a < b else "newer"],
+                              version=theirs.split("+")[0]))
         other = str(frm.get("printer") or "").strip()
         if other and model and other.lower() != model.lower():
-            out.append(RESTORE_NOTES["model"].format(
-                model=other, article="an" if other[:1].lower() in "aeiou"
-                else "a"))
+            out.append(i18n.t(RESTORE_NOTES["model" + _an(other)],
+                              model=other))
     if "secrets" in data:
-        out.append(RESTORE_NOTES["secrets"])    # from an earlier build
+        out.append(i18n.t(RESTORE_NOTES["secrets"]))    # from an earlier build
     settings = data.get("settings")
     if not isinstance(settings, dict):
         return out
     rows = settings.get("rows") if isinstance(settings.get("rows"),
                                               dict) else {}
-    labels = {r[0]: r[1] for r in ROWS}
+    labels = {r: row_label(r) for r in ROW_IDS}
     hidden = [labels[r] for r in labels if r in hidden_rows
               and isinstance(rows.get(r), dict)
               and (rows[r].get("enabled") or rows[r].get("email"))]
     if hidden:
-        out.append(RESTORE_NOTES["hidden"].format(rows=", ".join(hidden)))
+        out.append(i18n.t(RESTORE_NOTES["hidden"], rows=", ".join(hidden)))
     fresh = _defaults("Printer")
     # From before destinations: made destinations on restore
     known = set(fresh) | set(SECRET_FIELDS) | set(SECRET_SCOPES) | set(
@@ -4418,10 +4506,11 @@ def restore_notes(data: Any, version: str, model: str,
     unused = sorted(k for k in settings
                     if k not in known and not k.startswith("has_"))
     # A row this version doesn't have: a notification of a newer one
-    unused += sorted(f"{r} notification" for r in rows
+    unused += sorted(i18n.t("srv.set.restore.unknown_row", id=r)
+                     for r in rows
                      if r not in fresh["rows"] and r not in labels)
     if unused:
-        out.append(RESTORE_NOTES["unused"].format(keys=", ".join(unused)))
+        out.append(i18n.t(RESTORE_NOTES["unused"], keys=", ".join(unused)))
     return out
 
 
@@ -4455,15 +4544,15 @@ FILE_CUSTOM_FIELDS = tuple(k for k in CUSTOM_DEFAULT
 # What the Import dialog says, only the lines that apply (noon checks this
 # wording; it lives here alone)
 IMPORT_NOTES = {
-    "older": "From Pushraker {version} (older).",
-    "newer": "From Pushraker {version} (newer).",
-    "model": "From {article} {model}. Some settings may not apply here.",
-    "hidden": "Not available on this printer: {name}.",
-    "missing": "Uses values this printer doesn't have: {values}.",
-    "unknown": "Uses values this version doesn't know: {values}.",
-    "unused": "Not used by this version: {keys}.",
-    "replaces": 'Replaces "{name}".',
-    "buttons": "No custom button here named {names}: default used.",
+    "older": "srv.set.import.older",
+    "newer": "srv.set.import.newer",
+    "model": "srv.set.import.model",
+    "model_an": "srv.set.import.model_an",
+    "hidden": "srv.set.import.hidden",
+    "missing": "srv.set.import.missing",
+    "unknown": "srv.set.import.unknown",
+    "unused": "srv.set.import.unused",
+    "buttons": "srv.set.import.buttons",
 }
 
 
@@ -4482,34 +4571,31 @@ def notification_read(data: Any) -> Tuple[str, str, Dict[str, Any],
     them this version doesn't use). A file that isn't one, or names no
     notification this version has, is refused with why."""
     if not isinstance(data, dict) or "pushraker_notification" not in data:
-        raise ConfigError("Not a Pushraker notification file")
+        raise ConfigError(i18n.t("srv.set.file.not_one"))
     try:
         fmt = int(data["pushraker_notification"])
     except (TypeError, ValueError):
-        raise ConfigError("Not a Pushraker notification file")
+        raise ConfigError(i18n.t("srv.set.file.not_one"))
     if fmt > NOTIFICATION_FORMAT:
-        raise ConfigError("The file is from a newer Pushraker; update this "
-                          "one first")
+        raise ConfigError(i18n.t("srv.set.file.newer"))
     kind = data.get("kind")
     n = data.get("notification")
     if not isinstance(n, dict):
-        raise ConfigError("The file has no notification settings")
+        raise ConfigError(i18n.t("srv.set.file.empty"))
     if kind == "stock":
         ident = str(data.get("id") or "")
         if ident not in TEMPLATE:
-            raise ConfigError(f'No stock notification "{ident}" in this '
-                              "version")
+            raise ConfigError(i18n.t("srv.set.file.unknown", id=ident))
         allowed = set(ROW_KEYS) | set(FILE_TEMPLATE_FIELDS) | set(
-            ROW_OPTIONS.get(ident, ()))
+            ROW_OPTIONS.get(ident, ())) | set(WORD_LANGUAGE.values())
     elif kind == "custom":
         ident = str(data.get("name") or n.get("name") or "").strip()
         if not RX_CUSTOM_NAME.fullmatch(ident):
             raise ConfigError(
-                f'Custom notification "{ident}": the name is up to 32 '
-                "letters, digits and _, starting with a letter")
+                i18n.t("srv.set.file.name", name=ident))
         allowed = set(FILE_CUSTOM_FIELDS) | {"name"}
     else:
-        raise ConfigError('"kind" is "stock" or "custom"')
+        raise ConfigError(i18n.t("srv.set.file.kind"))
     unused = sorted(k for k in n if k not in allowed)
     return kind, ident, {k: v for k, v in n.items() if k in allowed}, unused
 
@@ -4560,12 +4646,14 @@ def notification_values(s: Dict[str, Any], kind: str, ident: str,
             row[k] = n[k]
     if not isinstance(row["enabled"], bool) or \
             not isinstance(row["email"], bool):
-        raise ConfigError(f"{TEMPLATE[rid][2]}: enabled and email are "
-                          "true or false")
+        raise ConfigError(i18n.t("srv.set.file.true_false",
+                                 notification=row_label(rid)))
     if row["priority"] not in PRIORITIES:
-        raise ConfigError(f"{TEMPLATE[rid][2]}: no such priority")
+        raise ConfigError(i18n.t("srv.set.file.priority",
+                                 notification=row_label(rid)))
     here_tpl = (s.get("templates") or {}).get(rid) or {}
-    tpl = {f: n[f] for f in FILE_TEMPLATE_FIELDS if f in n}
+    tpl = {f: n[f] for f in FILE_TEMPLATE_FIELDS
+           + tuple(WORD_LANGUAGE.values()) if f in n}
     if tpl.get("camera") and tpl["camera"] not in cams:
         tpl["camera"] = here_tpl.get("camera", "")
     if here_tpl.get("topic"):
@@ -4599,8 +4687,15 @@ def notification_export(values: Dict[str, Any], kind: str, ident: str,
         n = dict(values["row"])
         # Destinations are each install's own: push and email on or off
         n.pop("to", None)
-        tpl = dict(template_default(ident), **(values["template"] or {}))
+        mine = values["template"] or {}
+        tpl = dict(template_default(ident), **mine)
         n.update({k: tpl[k] for k in FILE_TEMPLATE_FIELDS})
+        for field, key in WORD_LANGUAGE.items():
+            # (which default it is, or is in place of: one left as it is
+            # follows the language of whoever imports it)
+            lang = mine.get(key) if field in mine else i18n.language()
+            if lang and lang != i18n.ENGLISH:
+                n[key] = lang
         n.update(values["options"])
         head = {"kind": "stock", "id": ident}
     if given:
@@ -4621,13 +4716,11 @@ def import_notes(data: Any, version: str, model: str) -> List[str]:
     theirs = str(frm.get("pushraker") or "")
     a, b = _version_key(theirs), _version_key(version)
     if theirs and a != b:
-        out.append(IMPORT_NOTES["older" if a < b else "newer"]
-                   .format(version=theirs.split("+")[0]))
+        out.append(i18n.t(IMPORT_NOTES["older" if a < b else "newer"],
+                          version=theirs.split("+")[0]))
     other = str(frm.get("printer") or "").strip()
     if other and model and other.lower() != model.lower():
-        out.append(IMPORT_NOTES["model"].format(
-            model=other, article="an" if other[:1].lower() in "aeiou"
-            else "a"))
+        out.append(i18n.t(IMPORT_NOTES["model" + _an(other)], model=other))
     return out
 
 
@@ -4652,15 +4745,16 @@ def backup_targets(s: Dict[str, Any]) -> Dict[str, Any]:
     v = next((v for v in pv if not BACKUP_PUSH.get(v["provider"], "x")),
              pv[0] if pv else None)
     if v is None:
-        push, label, dest = "Set up a push destination first", "", ""
+        push, label, dest = i18n.t("srv.set.backup.no_push"), "", ""
     else:
         label, dest = v["dest_name"], v["dest_id"]
-        push = BACKUP_PUSH.get(v["provider"], "This service can't send files")
+        push = BACKUP_PUSH.get(v["provider"], "srv.set.backup.no_files")
+        push = i18n.t(push) if push else ""
     ev = [view(on, d) for d in s.get("destinations") or []
           if d["type"] == "email" and d["email_host"] and d["email_from"]
           and not d.get("problem")]
     return {"push": push, "push_label": label, "push_dest": dest,
-            "email": "" if ev else "Set up an email destination first",
+            "email": "" if ev else i18n.t("srv.set.backup.no_email"),
             "email_dest": ev[0]["dest_id"] if ev else "",
             "email_to": (recipients(ev[0]) or [""])[0] if ev else ""}
 
@@ -4693,16 +4787,15 @@ def backup_settings(data: Any) -> Dict[str, Any]:
     """A backup file's settings, checked enough for the page to load
     them (Save & Apply validates them as any other)."""
     if not isinstance(data, dict) or "pushraker_backup" not in data:
-        raise ConfigError("Not a Pushraker backup")
+        raise ConfigError(i18n.t("srv.set.backup.not_one"))
     if not isinstance(data.get("settings"), dict):
-        raise ConfigError("The backup has no settings")
+        raise ConfigError(i18n.t("srv.set.backup.empty"))
     try:
         fmt = int(data["pushraker_backup"])
     except (TypeError, ValueError):
-        raise ConfigError("Not a Pushraker backup")
+        raise ConfigError(i18n.t("srv.set.backup.not_one"))
     if fmt > 1:
-        raise ConfigError("The backup is from a newer Pushraker; "
-                          "update this one first")
+        raise ConfigError(i18n.t("srv.set.backup.newer"))
     out = dict(data["settings"])
     if "destinations" not in out:
         # From before destinations: its push service, email account and
@@ -5047,6 +5140,26 @@ def hook_values(s: Dict[str, Any], env: Env) -> Dict[str, int]:
 
 # ---- lookups the page asks for at save time ------------------------------
 
+# What a lookup that failed says (kept in English in "lookup_failed")
+LOOKUP_TEXTS = (
+    "srv.set.lookup.telegram_token", "srv.set.lookup.telegram_lost",
+    "srv.set.lookup.telegram_start", "srv.set.lookup.discord_owner",
+    "srv.set.lookup.discord_server")
+
+
+def lookup_text(stored: str) -> str:
+    """A stored lookup's error in Pushraker's language; one that isn't
+    known (or came in the service's own words) as it is."""
+    if i18n.language() != i18n.ENGLISH:
+        for key in LOOKUP_TEXTS:
+            m = re.fullmatch(re.sub(
+                r"\\\{(\w+)\\\}", r"(?P<\1>.*)",
+                re.escape(i18n.t(key, i18n.ENGLISH))), stored, re.S)
+            if m:
+                return i18n.t(key, **m.groupdict())
+    return stored
+
+
 def telegram_find_chat(s: Dict[str, Any]) -> str:
     """Fill in an empty Telegram chat ID from the bot's recent messages:
     the chat of the latest message sent to the bot (a private chat, or a
@@ -5061,25 +5174,23 @@ def telegram_find_chat(s: Dict[str, Any]) -> str:
             data = json.load(resp)
     except urllib.error.HTTPError as e:
         if e.code in (401, 404):
-            raise ConfigError("Telegram doesn't accept this bot token; copy "
-                              "it again from @BotFather")
-        raise ConfigError(f"Could not reach Telegram ({e})")
+            raise ConfigError(i18n.t("srv.set.lookup.telegram_token"))
+        raise ConfigError(i18n.t("srv.set.lookup.telegram_lost", why=e))
     except Exception as e:
-        raise ConfigError(f"Could not reach Telegram ({e})")
+        raise ConfigError(i18n.t("srv.set.lookup.telegram_lost", why=e))
     chat = None
     for upd in data.get("result") or []:
         msg = (upd.get("message") or upd.get("my_chat_member")
                or upd.get("channel_post") or {})
         chat = msg.get("chat") or chat
     if not chat or "id" not in chat:
-        raise ConfigError("Open your bot in Telegram and press Start (or "
-                          "send it any message), then try again. To use a "
-                          "group, add the bot to it and send a message there.")
+        raise ConfigError(i18n.t("srv.set.lookup.telegram_start"))
     s["telegram_chat"] = str(chat["id"])
     name = chat.get("title") or " ".join(
         x for x in (chat.get("first_name"), chat.get("last_name")) if x) \
         or chat.get("username") or ""
-    return f"Telegram chat found: {name} ({s['telegram_chat']})"
+    return i18n.t("srv.set.lookup.telegram_found", name=name,
+                  id=s["telegram_chat"])
 
 
 def discord_find_user(s: Dict[str, Any]) -> str:
@@ -5092,20 +5203,17 @@ def discord_find_user(s: Dict[str, Any]) -> str:
     from . import discord as d
     app, why = d.bot_info(s["secret"])
     if app is None:
-        raise ConfigError(why + " (Developer Portal > your app > Bot > "
-                          "Reset Token, then copy it)")
+        raise ConfigError(i18n.t("srv.set.lookup.discord_token", why=why))
     line = ""
     if not s["discord_user"]:
         s["discord_user"] = d.owner_id(app)
         if not s["discord_user"]:
-            raise ConfigError("Could not find who owns the bot; enter your "
-                              "Discord user ID")
-        line = (f"Discord: messages go to the bot's owner "
-                f"({(app.get('owner') or {}).get('username') or s['discord_user']})")
+            raise ConfigError(i18n.t("srv.set.lookup.discord_owner"))
+        line = i18n.t("srv.set.lookup.discord_found", name=(
+            app.get("owner") or {}).get("username") or s["discord_user"])
     if d.bot_servers(s["secret"]) == 0:
-        raise ConfigError("Add the bot to a server you are in (Discord only "
-                          "lets a bot message people it shares a server "
-                          f"with): {d.invite_url(app['id'])}")
+        raise ConfigError(i18n.t("srv.set.lookup.discord_server",
+                                 address=d.invite_url(app["id"])))
     return line
 
 
@@ -5130,7 +5238,8 @@ def dest_lookups(s: Dict[str, Any]) -> List[str]:
             _mark(d, msg, getattr(e, "field", "") or (
                 "telegram_chat" if d["type"] == "telegram"
                 else "discord_user"))
-            d["lookup_failed"] = msg
+            # (stored: in English, said in the language of the moment)
+            d["lookup_failed"] = i18n.in_english(e)
             continue
         d["lookup_failed"] = ""
         d.pop("problem", None)
@@ -5147,12 +5256,14 @@ def dest_lookups(s: Dict[str, Any]) -> List[str]:
 def summary(s: Dict[str, Any], env: Optional[Env] = None) -> str:
     """One line: what's on."""
     if stored_error(s, env):
-        return "Needs attention"
+        return i18n.t("srv.set.summary.problem")
     if not s["enabled"]:
-        return "Notifications disabled"
+        return i18n.t("srv.set.summary.off")
     on = [v["dest_name"] for v in push_views(s) + email_views(s)
           + webhook_views(s)]
-    return "Enabled: " + ", ".join(on) if on else "Enabled (not set up)"
+    return i18n.t("srv.set.summary.on",
+                  destinations=", ".join(on)) if on \
+        else i18n.t("srv.set.summary.not_set_up")
 
 
 def public_view(s: Dict[str, Any], env: Env, busy: bool,
@@ -5201,7 +5312,7 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "version": version,
         # A stock notification's own settings, for its file (Export)
         "row_options": {k: list(v) for k, v in ROW_OPTIONS.items()},
-        "rows": [{"id": r[0], "label": r[1], "icon": r[2],
+        "rows": [{"id": r[0], "label": row_label(r[0]), "icon": r[2],
                   "image": r[5], "group": r[6],
                   # A new install's push, priority and email (the
                   # editor's Reset)
@@ -5225,7 +5336,10 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "progress_marks": list(PROGRESS_MARKS),
         "time_methods": env.time_methods,
         "time_default": env.time_default,
-        "templates": [{"key": t[0], "row": t[1], "label": t[2],
+        # The language of the default texts below: said again when the
+        # page saves, as it may have changed meanwhile
+        "texts_language": i18n.language(),
+        "templates": [{"key": t[0], "row": t[1], "label": row_label(t[0]),
                        "images": list(t[4]),
                        "default": template_default(t[0])}
                       for t in TEMPLATES],
@@ -5241,7 +5355,11 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
                         "kind": dest_kind(t)} for t in DEST_TYPES],
         "dest_defaults": dict(DEST_DEFAULTS, **{k: "" for k in SECRET_FIELDS}),
         "max_destinations": MAX_DESTINATIONS,
-        "channel_labels": CHANNEL_LABEL,
+        "channel_labels": {
+            "ntfy": i18n.t("srv.set.channel.topic"),
+            "telegram": i18n.t("srv.set.channel.chat"),
+            "discord_dm": i18n.t("srv.set.channel.user"),
+            "email": i18n.t("srv.set.channel.recipients")},
         "cameras": {name: {"snapshot": bool(c.get("snapshot")),
                            "stream": bool(c.get("stream"))}
                     for name, c in env.cameras.items()},

@@ -1,0 +1,25 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tlh\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Language-Name: tlhIngan Hol\n"
+"X-Text-Direction: ltr\n"
+"X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "flsun_t1.manifest.description"
+msgid "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically."
+msgstr "FLSUN T1, T1 Pro je (delta): chenmoHwI' Segh; HoS chIlmeH qun, A, B, C QuQ SeHwI'mey je Qorgh mIw motlh."
+
+#. Power loss recovery notification: how to go on with the print.
+# Machine translated.
+#, fuzzy
+msgctxt "flsun_t1.resume"
+msgid "The printer's screen offers to resume it."
+msgstr "DataHqa'moHmeH chenmoHwI' HaStaDaq yIwIv."

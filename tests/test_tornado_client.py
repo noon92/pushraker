@@ -90,7 +90,7 @@ async def run():
               list(fake.files))
         fake.login = True
         c2 = cl.MoonrakerClient(f"http://127.0.0.1:{srv.port}",
-                                username="paula", password="pw")
+                                username="robin", password="pw")
         c2.start()
         await asyncio.wait_for(c2.connected.wait(), 10)
         check("a user login, then the websocket with a one-shot token",

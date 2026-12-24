@@ -175,7 +175,7 @@ PUBLIC_HOSTS = (
     "anthropic.com", "ellis3dp.com", "wikipedia.org", "kiauh.dev",
     "launchpad.net", "raspberrypi.com", "raspberrypi.org", "kernel.org",
     "nginx.org", "gnu.org", "freedesktop.org", "mozilla.org")
-# A name with spaces ("C:\Users\Paula Cohen\") only up to a next folder
+# A name with spaces ("C:\Users\Robin Smith\") only up to a next folder
 HOME_USER = re.compile(r"(/home/|/Users/|\\Users\\)"
                        r"([^/\\\s\"']+(?: [^/\\\s\"']+){1,3}(?=[/\\])"
                        r"|[^/\\\s\"']+)")

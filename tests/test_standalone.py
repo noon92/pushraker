@@ -116,7 +116,7 @@ class FakeMoonraker:
 
     async def h_login(self, request):
         body = await request.json()
-        if body.get("username") == "paula" and body.get("password") == "pw":
+        if body.get("username") == "robin" and body.get("password") == "pw":
             return web.json_response({"result": {"token": "TOKEN"}})
         return web.json_response({"error": {"message": "Invalid"}},
                                  status=401)
@@ -1243,11 +1243,11 @@ async def run_tests():
             check("...the right one: found", d["found"]
                   and not d["login"], d)
             r = await client.post("/api/probe", json={
-                "address": maddr, "username": "paula", "password": "bad"})
+                "address": maddr, "username": "robin", "password": "bad"})
             d = await r.json()
             check("...a wrong password: says so", "wrong" in d["error"], d)
             st, j = await add_printer(client, name="Locked", address=maddr4,
-                                      username="paula", password="pw")
+                                      username="robin", password="pw")
             ok = await wait_for(lambda: "locked" in host.printers
                                 and host.printers["locked"].client
                                 .connected.is_set(), 8)

@@ -37,7 +37,7 @@
 #   name: U1
 #   snapshot_url: http://127.0.0.1/webcam/snapshot.jpg
 #   layers_complete: 2               # first-layer row: after layer 1, 2 or 3
-#   timezone: Asia/Jerusalem         # for ETA clock times (printer runs UTC)
+#   timezone: Europe/Athens         # for ETA clock times (printer runs UTC)
 #   web_ui_url: http://u1/           # links in the text (optional)
 #   camera_url: http://u1/webcam/webrtc
 #   started: render, ntfys://ntfy.example.com/u1?priority=default
@@ -184,20 +184,15 @@ ROW_IDS = (
 SPOOLMAN_ROWS = ("filament_short", "filament_low", "spool_switch")
 DATA_QUERY_TIMEOUT = 5.
 # Time-left methods, id -> (label, help); see _left_seconds
+# (their texts by key: i18n.py)
 TIME_METHODS = {
-    "blend": ("Blend", "Slicer estimate until 30 % of the file, then mixed "
-              "with the pace so far, more so as the print goes on "
-              "(KlipperScreen's auto). The most accurate on tested prints."),
-    "slicer": ("Slicer", "Slicer estimate minus time printed. Early by the "
-               "start routine's length."),
-    "slicer_first_layer": ("Slicer from first layer", "Slicer estimate "
-                           "minus time printed since layer 1, so the "
-                           "start routine doesn't count."),
-    "file": ("File", "Pace so far: time printed ÷ file progress. Wild "
-             "early, good late."),
-    "filament": ("Filament", "Pace so far by filament used."),
-    "m73": ("M73", "The slicer's own M73 R markers at the current point "
-            "of the file; Blend if it has none."),
+    "blend": ("srv.cmp.left.blend", "srv.cmp.left.blend.tip"),
+    "slicer": ("srv.cmp.left.slicer", "srv.cmp.left.slicer.tip"),
+    "slicer_first_layer": ("srv.cmp.left.first_layer",
+                           "srv.cmp.left.first_layer.tip"),
+    "file": ("srv.cmp.left.file", "srv.cmp.left.file.tip"),
+    "filament": ("srv.cmp.left.filament", "srv.cmp.left.filament.tip"),
+    "m73": ("srv.cmp.left.m73", "srv.cmp.left.m73.tip"),
 }
 # (see _left_seconds); the printer harness may add its
 # own and picks the default. KlipperScreen's blend hands over from the
@@ -227,8 +222,7 @@ RX_EXTRUDER = re.compile(r"extruder(\d*)")
 # toolhead_labels: "Right nozzle"; else "Toolhead 2")
 EXTRUDER_ADDED = ("filament", "slot", "label")
 # A camera that's RTSP only, with no FFmpeg plugin to read it
-NO_FFMPEG = ("pictures from this camera need the FFmpeg plugin "
-             "(Pushraker › Plugins and harnesses)")
+NO_FFMPEG = "srv.cmp.cam.ffmpeg"
 class _Request:
     """A request to one of this component's own endpoints, made by
     Pushraker itself (Moonraker's WebRequest: its action and args)."""
@@ -847,7 +841,7 @@ def exception_text(paths: Sequence[str] = ()) -> Dict[str, str]:
                     break
             except Exception as e:
                 logging.info("[pushraker] no exception texts in "
-                             "%s: %s", path, e)
+                             "%s: %s", path, i18n.in_english(e))
         _EXCEPTION_TEXTS[key] = texts
     return _EXCEPTION_TEXTS[key]
 
@@ -1143,6 +1137,21 @@ def short_cause(messages: List[str]) -> str:
     return "failed"
 
 
+# short_cause()'s words in Pushraker's language, for what is read (its
+# English is what is compared, logged and kept in the history)
+CAUSE_KEYS = {
+    "timed out": "srv.cmp.cause.timeout", "SSL error": "srv.cmp.cause.ssl",
+    "server not found": "srv.cmp.cause.not_found",
+    "connection refused": "srv.cmp.cause.refused",
+    "could not connect": "srv.cmp.cause.unreachable",
+    "failed": "srv.cmp.cause.failed", "too old": "srv.cmp.cause.old",
+    "see the log": "srv.cmp.cause.log"}
+
+
+def cause_text(cause: str) -> str:
+    return i18n.t(CAUSE_KEYS[cause]) if cause in CAUSE_KEYS else cause
+
+
 def jpeg_end(data: bytes, start: int) -> Optional[int]:
     """Where the JPEG at `start` really ends, walking its segments: an
     EXIF thumbnail inside APP1 has an end marker of its own. None while
@@ -1189,11 +1198,10 @@ class SnapshotProblem(str):
         return obj
 
 
-CAMERA_ERROR = "Error sending camera image: {why}"
+CAMERA_ERROR = "srv.cmp.cam.error"
 # A picture older than this says how old (a printer's camera that only
 # takes its own pictures now and then: the Creality Hi, one per layer)
 CAMERA_OLD = 60.
-CAMERA_AGE = "Camera image from {age} ago"
 
 
 class SnapshotPath(str):
@@ -1219,8 +1227,9 @@ def camera_age_line(age: Optional[float], why: str = "") -> str:
     ""."""
     if age is None or age <= CAMERA_OLD:
         return ""
-    line = CAMERA_AGE.format(age=age_text(age))
-    return f"{line}: {why}." if why else f"{line}."
+    if why:
+        return i18n.t("srv.cmp.cam.old_why", age=age_text(age), why=why)
+    return i18n.t("srv.cmp.cam.old", age=age_text(age))
 
 
 def camera_line(path: Any) -> str:
@@ -1228,7 +1237,7 @@ def camera_line(path: Any) -> str:
     the picture's age (a SnapshotPath of an old picture); else ""."""
     why = getattr(path, "why", "")
     if why:
-        return CAMERA_ERROR.format(why=why)
+        return i18n.t(CAMERA_ERROR, why=why)
     return getattr(path, "note", "") or ""
 
 
@@ -1652,7 +1661,8 @@ class PushNotifications:
                             self._own_errors(handler))
                     except Exception as e:
                         logging.error("[pushraker] endpoint "
-                                      "%s/%s: %s", base, path, e)
+                                      "%s/%s: %s", base, path,
+                                      i18n.in_english(e))
             # The camera bridge on the printer itself: its page, its video
             # (a stream, where this Moonraker can serve one) and the
             # reason when there's none. No pictures to fall back on here:
@@ -1672,7 +1682,8 @@ class PushNotifications:
                                          self._ep_live_why)
                     self._live_routes = True
             except Exception as e:
-                logging.info("[pushraker] no camera bridge here: %s", e)
+                logging.info("[pushraker] no camera bridge here: %s",
+                             i18n.in_english(e))
             # The settings page itself, for printers without an nginx of
             # their own to serve it from (open http://<printer>:7125/server/
             # pushraker/page)
@@ -1680,12 +1691,13 @@ class PushNotifications:
                 compat.register_page(self.server, PAGE_ENDPOINT,
                                      self._ep_page)
             except Exception as e:
-                logging.error("[pushraker] page endpoint: %s", e)
+                logging.error("[pushraker] page endpoint: %s",
+                              i18n.in_english(e))
             try:
                 compat.register_page(self.server, PAGE_SHORT, self._ep_page)
             except Exception as e:
                 logging.info("[pushraker] short page address %s: %s",
-                             PAGE_SHORT, e)
+                             PAGE_SHORT, i18n.in_english(e))
             # Incoming webhooks: other programs send notifications with a
             # URL of their own; its key is the only lock (no Moonraker
             # login, so a program outside the network can use it)
@@ -1694,7 +1706,7 @@ class PushNotifications:
                                      self._ep_hook)
             except Exception as e:
                 logging.error("[pushraker] incoming webhook endpoint: %s",
-                              e)
+                              i18n.in_english(e))
             self._spawn(self._watch_settings())
             self._spawn(self._custom_watch())
             self._spawn(self._update_watch())
@@ -1709,24 +1721,23 @@ class PushNotifications:
         """Why the camera bridge has no video (for its page)."""
         cam = self.bridge()
         if cam is None:
-            return "No picture from the camera: it has no RTSP stream " \
-                "for Pushraker to pass on"
+            return i18n.t("srv.cmp.live.no_rtsp")
         why = str(getattr(cam, "video_error", "") or "")
         return ("No picture from the camera: " + why) if why else \
-            "No picture from the camera: this browser can't play its video"
+            i18n.t("srv.cmp.live.browser")
 
     async def _live_video_open(self) -> Any:
         """The camera's video for the bridge's page: its type and its
         pieces as they come. LookupError with the reason when none."""
         cam = self.bridge()
         if cam is None:
-            raise LookupError("No video for this printer")
+            raise LookupError(i18n.t("srv.cmp.live.none"))
         gen = cam.live_video()
         try:
             mime, header = await gen.__anext__()
         except StopAsyncIteration:
             raise LookupError(str(getattr(cam, "video_error", "")
-                                  or "No video"))
+                                  or i18n.t("srv.cmp.live.no_video")))
 
         async def parts() -> Any:
             try:
@@ -1784,7 +1795,7 @@ class PushNotifications:
                 await lowprio.run(i18n.write_file, self._lang_dir, code)
             except OSError as e:
                 raise self.server.error(
-                    f"The language couldn't be saved: {e.strerror or e}",
+                    i18n.t("srv.cmp.language_unsaved", why=e.strerror or e),
                     500)
             i18n.set_language(code)
         return {"language": i18n.language()}
@@ -1829,6 +1840,7 @@ class PushNotifications:
         if self._on_printer and getattr(self.server, "host", None):
             self.server.client.start()
         if self._on_printer:
+            self._spawn(lowprio.run(i18n.warm))
             # (debug logging: the memory in use every 30 s)
             debuglog.start_memory_log("Moonraker, Pushraker in it")
             # A diagnostics download from before a restart: kept for the
@@ -1972,7 +1984,7 @@ class PushNotifications:
             except Exception as e:
                 logging.warning("[pushraker] time zone %s "
                                 "unavailable, ETA shown as time left only: %s",
-                                tz_name, e)
+                                tz_name, i18n.in_english(e))
         self.min_level: int = int(num("min_level", 1, 1, 9))
         self.settle_time: float = num("settle_time", 3., 0., 3600.)
         self.repeat_interval: float = num("repeat_interval", 60., 0., 1e9)
@@ -2003,7 +2015,8 @@ class PushNotifications:
         self.report_interval: float = num("report_interval", 30., 1., 720.)
         self.web_ui_url: str = get("web_ui_url", "")
         # The link's name: "Web UI", or the printer's app ("Handy app")
-        self.web_ui_label: str = get("web_ui_label", "") or "Web UI"
+        self.web_ui_label: str = get("web_ui_label", "") \
+            or i18n.t("srv.set.title.ui")
         self.camera_url: str = get("camera_url", "")
         # The Buttons/links tab, for links in the text: {"slots": [[kind,
         # title, url]], "fault": [kind, title, url] or None}
@@ -2034,13 +2047,13 @@ class PushNotifications:
             self.update_times = updmod.parse_times(
                 get("update_times", updmod.DEFAULT_TIMES))
         except ValueError as e:
-            logging.warning("[pushraker] update_times: %s", e)
+            logging.warning("[pushraker] update_times: %s", i18n.in_english(e))
             self.update_times = updmod.parse_times(updmod.DEFAULT_TIMES)
         try:
             self.update_days = updmod.parse_days(
                 get("update_days", updmod.DEFAULT_DAYS))
         except ValueError as e:
-            logging.warning("[pushraker] update_days: %s", e)
+            logging.warning("[pushraker] update_days: %s", i18n.in_english(e))
             self.update_days = updmod.parse_days(updmod.DEFAULT_DAYS)
         notify = get("update_notify", updmod.DEFAULT_NOTIFY).strip().lower()
         self.update_notify = notify if notify in updmod.NOTIFY \
@@ -2272,7 +2285,7 @@ class PushNotifications:
                     return s
             except Exception as e:
                 logging.warning("[pushraker] older settings not "
-                                "read: %s", e)
+                                "read: %s", i18n.in_english(e))
         return self.store.load()
 
     def _retire(self) -> None:
@@ -2284,7 +2297,8 @@ class PushNotifications:
                                  "(an older setup's; Pushraker replaces it)",
                                  path, path)
                 except OSError as e:
-                    logging.warning("[pushraker] %s: %s", path, e)
+                    logging.warning("[pushraker] %s: %s", path,
+                                    i18n.in_english(e))
 
     async def _env(self) -> cfgmod.Env:
         """What the printer offers right now."""
@@ -2343,13 +2357,14 @@ class PushNotifications:
                                                   "stream": stream,
                                                   "also": "rtsp"}
         except Exception as e:
-            logging.warning("[pushraker] webcams: %s", e)
+            logging.warning("[pushraker] webcams: %s", i18n.in_english(e))
         # The printer's own, then camera servers Moonraker doesn't know
         # (found at Klippy ready): never one Moonraker already has
         try:
             extra = dict(self.printer.cameras())
         except Exception as e:
-            logging.warning("[pushraker] printer cameras: %s", e)
+            logging.warning("[pushraker] printer cameras: %s",
+                            i18n.in_english(e))
             extra = {}
         extra.update(self._found_cams)
         for name, cam in extra.items():
@@ -2390,11 +2405,16 @@ class PushNotifications:
                               for m, (l, h) in self._time_methods().items()],
                           time_default=self.printer.time_default)
 
+    # The language the settings were last applied in: some of what is made
+    # of them is text (the buttons' names, a destination's problem)
+    _applied_in = ""
+
     async def _reload(self, why: str) -> None:
         """Read pushraker.conf and apply it. Settings that don't pass
         validation keep the last applied ones (the page shows why)."""
         if self.store is None:
             return
+        self._applied_in = i18n.language()
         # (the maker's error page: by the model as it is now)
         self._error_index_for = (None, "")
         self.env = await self._env()
@@ -2414,7 +2434,8 @@ class PushNotifications:
             err = f"unreadable ({e})"
         if err and self.rows:
             logging.warning("[pushraker] settings need attention "
-                            "(%s); keeping the last applied ones", err)
+                            "(%s); keeping the last applied ones",
+                            i18n.in_english(err))
             return
         # At a start there are no last applied ones: what's stored is
         # applied as far as it can be, never nothing
@@ -2422,7 +2443,8 @@ class PushNotifications:
             opts = cfgmod.render_options(self.settings, self.env)
             self._apply_options(opts)
         except Exception as e:
-            logging.error("[pushraker] settings not applied: %s", e)
+            logging.error("[pushraker] settings not applied: %s",
+                          i18n.in_english(e))
             return
         said = "; ".join(
             f"{f['field']} can't be {f['was']!r} ({f['why']}): using "
@@ -2430,11 +2452,11 @@ class PushNotifications:
         said = "; ".join(x for x in (said, err) if x)
         if said and said != self._stored_said:
             logging.error("[pushraker] pushraker.conf needs attention: %s",
-                          said)
+                          i18n.in_english(said))
         self._stored_said = said
         self._stored_fixes = (fixes, getattr(self.store, "saves", 0))
         await self._history_own()
-        logging.info("[pushraker] settings applied (%s)", why)
+        logging.info("[pushraker] settings applied (%s)", i18n.in_english(why))
         await self._push_hooks()
 
     async def _history_own(self) -> None:
@@ -2461,7 +2483,7 @@ class PushNotifications:
             msg = await self._sidebar_remote(want)
             self._sidebar_want = want
             if msg:
-                logging.info("[pushraker] %s", msg)
+                logging.info("[pushraker] %s", i18n.in_english(msg))
             return
         root = ""
         try:
@@ -2477,7 +2499,7 @@ class PushNotifications:
             msg = f"Mainsail sidebar link not changed: {e}"
         self._sidebar_want = want
         if msg:
-            logging.info("[pushraker] %s", msg)
+            logging.info("[pushraker] %s", i18n.in_english(msg))
 
     # Standalone: the plugins the user turned off for this printer
     # (Pushraker › Plugins and harnesses › Settings), from the host
@@ -2586,7 +2608,8 @@ class PushNotifications:
                     await self._reload("MMU panel found")
                     return
         except Exception as e:
-            logging.info("[pushraker] MMU panel not looked for: %s", e)
+            logging.info("[pushraker] MMU panel not looked for: %s",
+                         i18n.in_english(e))
 
     def _mmu_ui(self, s: Optional[Dict[str, Any]] = None
                 ) -> List[Dict[str, Any]]:
@@ -2658,9 +2681,11 @@ class PushNotifications:
         if not isinstance(rows, dict) or not isinstance(tpls, dict) or \
                 any(k not in cfgmod.UNIVERSAL_ROWS
                     for k in list(rows) + list(tpls)):
-            raise self.server.error("Invalid request", 400)
+            raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
         try:
-            data2: Dict[str, Any] = {"rows": rows, "templates": tpls}
+            data2: Dict[str, Any] = {
+                "rows": rows, "templates": tpls,
+                "texts_language": data.get("texts_language")}
             if chans is not None:
                 # Checked as a printer's own channels are
                 data2["system_channels"] = chans
@@ -2767,7 +2792,7 @@ class PushNotifications:
             self._apply_options(opts)
         except Exception as e:
             logging.info("[pushraker] looking up a destination again: %s",
-                         e)
+                         i18n.in_english(e))
         finally:
             self._lookups_busy = False
 
@@ -2835,7 +2860,8 @@ class PushNotifications:
             except asyncio.CancelledError:
                 return
             except Exception as e:
-                logging.error("[pushraker] settings watch: %s", e)
+                logging.error("[pushraker] settings watch: %s",
+                              i18n.in_english(e))
 
     async def _push_hooks(self) -> None:
         """Tell the Klipper print hooks what to do (SET_GCODE_VARIABLE on
@@ -2910,7 +2936,8 @@ class PushNotifications:
                         f"VARIABLE={key} VALUE={value}")
             self.hook_values = values
         except Exception as e:
-            logging.warning("[pushraker] print hooks not set: %s", e)
+            logging.warning("[pushraker] print hooks not set: %s",
+                            i18n.in_english(e))
 
     async def _other_pushrakers(self) -> List[str]:
         """Other pushrakers connected to this printer's Moonraker (its own,
@@ -3050,7 +3077,8 @@ class PushNotifications:
         """Before answering the page: pick up a hand edit (and apply it,
         like the watcher would) and the printer's current webcams."""
         assert self.store is not None
-        if self.store.changed() or not self.settings:
+        if self.store.changed() or not self.settings or \
+                self._applied_in not in ("", i18n.language()):
             if self._ready_once:
                 await self._reload("file changed")
             else:
@@ -3155,7 +3183,7 @@ class PushNotifications:
         try:
             opts = cfgmod.render_options(s, self.env)
         except ValueError as e:
-            raise cfgmod.ConfigError(f"Invalid settings: {e}")
+            raise cfgmod.ConfigError(i18n.t("srv.cmp.save.invalid", why=e))
         for key, value in opts.items():
             if "," not in value or not value.split(",", 1)[1].strip():
                 continue
@@ -3164,20 +3192,18 @@ class PushNotifications:
                 if all(apprise.Apprise().add(line.split(",", 1)[1].strip())
                        for line in value.split("\n") if "," in line):
                     continue
-                what = ("email" if key.endswith("_email") else
-                        "webhook" if key.endswith("_webhook") else
-                        "push service")
-                raise cfgmod.ConfigError(
-                    f"The {what} settings don't make a valid address; "
-                    "check them (server, user name, addresses)")
+                raise cfgmod.ConfigError(i18n.t(
+                    "srv.cmp.save.address_email" if key.endswith("_email")
+                    else "srv.cmp.save.address_webhook"
+                    if key.endswith("_webhook")
+                    else "srv.cmp.save.address_push"))
         try:
             self.store.save(s)
         except cfgmod.SecretsNotRestored as e:
-            raise cfgmod.ConfigError(f"Could not write the settings: {e}.")
+            raise cfgmod.ConfigError(i18n.t("srv.cmp.save.unwritten", why=e))
         except OSError as e:
             # Either file failing leaves both as they were
-            raise cfgmod.ConfigError(f"Could not write the settings: {e}. "
-                                     "Nothing was saved.")
+            raise cfgmod.ConfigError(i18n.t("srv.cmp.save.nothing", why=e))
         self._applied = s
         self.settings = self._own_camera(s)
         self._apply_options(opts)
@@ -3186,12 +3212,11 @@ class PushNotifications:
         await self._history_own()
         for v in cfgmod.push_views(s):
             if v["provider"] == "gotify":
-                notes.append(f"{v['dest_name']}: text only (Gotify doesn't "
-                             "take pictures).")
+                notes.append(i18n.t("srv.cmp.save.gotify",
+                                    destination=v['dest_name']))
         if cfgmod.configured(s) and s["camera"] and \
                 not cfgmod.camera(s, self.env):
-            notes.append(f'No webcam named "{s["camera"]}" in Moonraker; '
-                         "notifications are sent without camera images.")
+            notes.append(i18n.t("srv.cmp.save.no_webcam", camera=s['camera']))
         return notes
 
     async def _ep_status(self, web_request: Any) -> Dict[str, Any]:
@@ -3251,11 +3276,10 @@ class PushNotifications:
                 if via == "download":
                     return {"name": name, "backup": data}
                 if via not in ("push", "email"):
-                    raise cfgmod.ConfigError("Invalid request")
+                    raise cfgmod.ConfigError(i18n.t("srv.cmp.invalid_request"))
                 return await self._send_file(
-                    via, name, data, "💾 Pushraker settings backup",
-                    "Pushraker settings backup. Not included: tokens, "
-                    "passwords, webhook URLs.",
+                    via, name, data, i18n.t("srv.cmp.backup.title"),
+                    i18n.t("srv.cmp.backup.body"),
                     str(args.get("to") or "").strip(), "backup")
             if how == "read":
                 return cfgmod.backup_read(args.get("backup"))
@@ -3298,7 +3322,7 @@ class PushNotifications:
                         self.store.save(gone)
                     except (OSError, cfgmod.SecretsNotRestored) as e:
                         raise self.server.error(
-                            f"Could not remove the incoming webhooks: {e}",
+                            i18n.t("srv.cmp.backup.hooks_left", why=e),
                             500)
                     self.settings = gone
                 return {"notes": notes}
@@ -3310,7 +3334,7 @@ class PushNotifications:
             # A file with the wrong shape inside: refused, not a crash
             logging.exception("pushraker: backup not readable")
             raise self.server.error(
-                "This file can't be read as a Pushraker backup", 400)
+                i18n.t("srv.cmp.backup.unreadable"), 400)
         if how == "restore":
             return await self._restore_view(args.get("backup"))
         if how == "inspect":
@@ -3342,11 +3366,11 @@ class PushNotifications:
                    "notification_import"):
             return await self._ep_notification(how, args)
         if how not in ("push", "email"):
-            raise self.server.error("Invalid request", 400)
+            raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
         return await self._send_file(
-            how, name, data, f"💾 {s['name']} settings backup",
-            "Pushraker settings backup. Not included: tokens, passwords, "
-            "webhook URLs.", str(args.get("to") or "").strip(), "backup")
+            how, name, data, i18n.t("srv.cmp.backup.title_printer",
+                                    printer=s['name']),
+            i18n.t("srv.cmp.backup.body"), str(args.get("to") or "").strip(), "backup")
 
     async def _ep_macros(self, web_request: Any) -> Dict[str, Any]:
         """The print-end macros on this printer (pushraker.macros): where
@@ -3355,8 +3379,7 @@ class PushNotifications:
         printer's firmware read as "elsewhere": nothing to add or remove."""
         client = getattr(self.server, "client", None)
         if client is None:
-            raise self.server.error("The macros need the Moonraker "
-                                    "connector, which isn't here", 400)
+            raise self.server.error(i18n.t("srv.cmp.macros_connector"), 400)
         objs = list(self.printer.objects)
         # Installed on the printer, not by its firmware: any macros Klipper
         # has are this Pushraker's own (removed ones until Klipper restarts)
@@ -3379,7 +3402,7 @@ class PushNotifications:
                 return await macros.remove(client, objs, own_only=own)
         except RuntimeError as e:
             raise self.server.error(str(e), 400)
-        raise self.server.error("Invalid request", 400)
+        raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
 
     async def _ep_selfupdate(self, web_request: Any) -> Dict[str, Any]:
         """Updating pushraker itself (pushraker.selfupdate), on the
@@ -3387,7 +3410,7 @@ class PushNotifications:
         update (POST), only from the user's button, never while printing.
         Standalone, the host does this (/api/selfupdate)."""
         if not self._on_printer:
-            raise self.server.error("Updated by standalone pushraker", 400)
+            raise self.server.error(i18n.t("srv.cmp.upd.standalone"), 400)
         # Never looked up unasked: GET says how it's updated; POST
         # action=check asks PyPI; action=update updates
         if web_request.get_action() == "GET":
@@ -3405,11 +3428,11 @@ class PushNotifications:
             return selfupdate.status()
         if how not in selfupdate.CHECKABLE or \
                 action not in ("check", "update"):
-            raise self.server.error("Invalid request", 400)
+            raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
         try:
             new, err = (await selfupdate.check())["latest"], ""
         except Exception as e:
-            new, err = "", f"Couldn't reach PyPI: {e}"
+            new, err = "", i18n.t("srv.cmp.upd.lost", why=e)
         if action == "check":
             # Asked for: a version skipped with the banner's ✕ shows again
             selfupdate.close_banner("")
@@ -3417,11 +3440,11 @@ class PushNotifications:
             out["plugins"] = await self._plugin_updates_now()
             return out
         if how not in ("pip", "installer"):
-            raise self.server.error("Not updated from here", 400)
+            raise self.server.error(i18n.t("srv.cmp.upd.not_here"), 400)
         if not new or not selfupdate.newer(new):
-            raise self.server.error(err or "Already up to date", 400)
+            raise self.server.error(err or i18n.t("srv.cmp.upd.current"), 400)
         if self._busy():
-            raise self.server.error("Not while printing", 409)
+            raise self.server.error(i18n.t("srv.cmp.upd.printing"), 409)
         if how == "installer":
             await selfupdate.start_installer(new)
             return {"version": new, "restarting": True}
@@ -3439,7 +3462,8 @@ class PushNotifications:
         try:
             await client.call("server.restart")
         except Exception as e:
-            logging.info("[pushraker] restarting Moonraker: %s", e)
+            logging.info("[pushraker] restarting Moonraker: %s",
+                         i18n.in_english(e))
 
     async def _ep_resources(self, web_request: Any) -> Dict[str, Any]:
         """About: the storage Pushraker's own files take (on a printer:
@@ -3521,19 +3545,17 @@ class PushNotifications:
         st = await state()
         if action == "add":
             if not st["helixscreen"]:
-                raise self.server.error("This printer has no HelixScreen", 400)
+                raise self.server.error(i18n.t("srv.cmp.helix.none"), 400)
             if st["by_hand"]:
                 raise self.server.error(
-                    "HelixScreen already has a Pushraker plugin put there by "
-                    "hand: remove it first", 400)
+                    i18n.t("srv.cmp.helix.by_hand"), 400)
             reg = extensions.REGISTRY
             if not reg.installed("helixscreen"):
                 await self.eventloop.run_in_thread(reg.install,
                                                    "helixscreen", [])
             mod = reg.module("helixscreen")
             if mod is None:
-                raise self.server.error("The HelixScreen plugin couldn't be "
-                                        "downloaded", 500)
+                raise self.server.error(i18n.t("srv.cmp.helix.download"), 500)
             try:
                 data_files = mod.files(me)
             except TypeError:
@@ -3549,14 +3571,14 @@ class PushNotifications:
             self.on_added("helixscreen", True)
         elif action == "remove":
             if not st["added"]:
-                raise self.server.error("Nothing of Pushraker's to remove",
+                raise self.server.error(i18n.t("srv.cmp.helix.nothing"),
                                         400)
             await client.http_json(
                 "DELETE", "/server/files/directory?path=config/helixscreen/"
                 "plugins/pushraker&force=true")
             self.on_added("helixscreen", False)
         else:
-            raise self.server.error("Invalid request", 400)
+            raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
         return await state()
 
     async def screen_follow(self, why: str, log: List[str]) -> None:
@@ -3570,9 +3592,9 @@ class PushNotifications:
             act = ""
             if why == "update" and st.get("added") \
                     and not st.get("current"):
-                act, said = "add", "HelixScreen plugin updated"
+                act, said = "add", i18n.t("srv.cmp.helix.updated")
             elif why == "remove" and st.get("added"):
-                act, said = "remove", "removed from HelixScreen"
+                act, said = "remove", i18n.t("srv.cmp.helix.removed")
             if act:
                 await self._ep_screen(_Request("POST", {"action": act}))
                 log.append(f"{self.name}: {said}")
@@ -3630,14 +3652,12 @@ class PushNotifications:
         only = "pushraker" if args.get("only") == "pushraker" else ""
         if action == "start":
             if not self._on_printer:
-                raise self.server.error("Standalone: Pushraker's own "
-                                        "download (/api/diagnostics)", 400)
+                raise self.server.error(i18n.t("srv.cmp.diag.standalone"), 400)
             # (said now, not when the task first runs: a second press in
             # the same moment started a second one, which failed and
             # deleted the first one's file)
             if self._diag_pending:
-                raise self.server.error("Diagnostics are already being "
-                                        "gathered", 409)
+                raise self.server.error(i18n.t("srv.cmp.diag.busy"), 409)
             # A new one replaces the last once it's done (_diag_background):
             # a run that's refused or fails leaves the last file. Only
             # without room for both does it go first (note: said)
@@ -3669,18 +3689,15 @@ class PushNotifications:
         never while printing."""
         f = self._diag_file
         if not f or not os.path.isfile(f["path"]):
-            raise self.server.error("There's no diagnostics file to send: "
-                                    "download diagnostics first", 404)
+            raise self.server.error(i18n.t("srv.cmp.diag.none"), 404)
         if f.get("code"):
             # (sent already: the same code, not a second upload)
             return {"code": f["code"]}
         if self._on_printer and self._ps_state() in ("printing", "paused"):
-            raise self.server.error("Not while printing: send the "
-                                    "diagnostics when the print is done",
+            raise self.server.error(i18n.t("srv.cmp.diag.send_later"),
                                     409)
         if not diagsend.available():
-            raise self.server.error("Not sent: this Pushraker has no "
-                                    "relay to send to", 502)
+            raise self.server.error(i18n.t("srv.cmp.diag.no_relay"), 502)
         up = f.setdefault("up", diagsend.Upload())
         if not up.running:
             # In the background: the page follows its percent (the file
@@ -3712,8 +3729,7 @@ class PushNotifications:
     async def _diag_upload(self, f: Dict[str, Any], up: Any) -> None:
         def printing() -> str:
             # (a print started meanwhile: the printer's, not the send's)
-            return ("Stopped: a print started. Send the diagnostics when "
-                    "the print is done"
+            return (i18n.t("srv.cmp.diag.send_stopped")
                     if self._on_printer and self._ps_state() in (
                         "printing", "paused") else "")
         got = await lowprio.run(up.run, f["path"], printing)
@@ -3732,19 +3748,16 @@ class PushNotifications:
         if self._on_printer and self._ps_state() in ("printing", "paused"):
             # Inside Moonraker, on the printer's own small computer: never
             # while a print could be hurt by the load
-            raise self.server.error("Not while printing: download the "
-                                    "diagnostics when the print is done",
+            raise self.server.error(i18n.t("srv.cmp.diag.later"),
                                     409)
         if self._diag_running:
             # One at a time (a second press, the page trying again)
-            raise self.server.error("Diagnostics are already being "
-                                    "gathered", 409)
+            raise self.server.error(i18n.t("srv.cmp.diag.busy"), 409)
         if self._on_printer:
             free = bootguard.free_mb()
             if 0 <= free < bootguard.MIN_FREE_MB:
                 raise self.server.error(
-                    f"Not now: the printer has only {free} MB of memory "
-                    "free", 409)
+                    i18n.t("srv.cmp.diag.memory", free=free), 409)
             try:
                 disk = shutil.disk_usage(self._logs_dir).free // (1 << 20)
             except OSError:
@@ -3756,10 +3769,10 @@ class PushNotifications:
                     logging.info("[pushraker] diagnostics: only %d MB of "
                                  "disk free, the last file deleted first",
                                  disk)
-                    return "Low disk space: the last file was deleted first"
+                    return i18n.t("srv.cmp.diag.disk_freed")
                 raise self.server.error(
-                    f"Not now: the printer has only {disk} MB of disk "
-                    f"free (diagnostics need {self.DIAG_DISK_MB})", 409)
+                    i18n.t("srv.cmp.diag.disk", free=disk,
+                           need=self.DIAG_DISK_MB), 409)
         return ""
 
     async def diag_to_file(self, dest: str, only: str = "",
@@ -3779,8 +3792,7 @@ class PushNotifications:
         mod = extensions.REGISTRY.module(
             getattr(client, "CONNECTOR", "") or CONNECTOR)
         if client is None or mod is None:
-            raise self.server.error("Diagnostics need the printer's "
-                                    "connector, which isn't here", 400)
+            raise self.server.error(i18n.t("srv.cmp.diag.connector"), 400)
         import importlib
         diag = importlib.import_module(mod.__name__ + ".diagnostics")
         s = self.settings or {}
@@ -3804,7 +3816,7 @@ class PushNotifications:
 
         def progress(pct: int, stage: str = "gathering") -> None:
             if getattr(self, "_diag_cancel", False):
-                raise RuntimeError("Cancelled")
+                raise RuntimeError(i18n.t("srv.cmp.diag.cancelled"))
             self._diag_percent = pct
             self._diag_stage = stage
             if budget is not None:
@@ -3812,7 +3824,7 @@ class PushNotifications:
             if self._on_printer and self._ps_state() in ("printing",
                                                           "paused"):
                 # A print started meanwhile: the rest left undone
-                raise bootguard.TooHeavy("stopped: a print started")
+                raise bootguard.TooHeavy(i18n.t("srv.cmp.diag.stopped"))
         self._diag_running = True
         try:
             if not bundled:
@@ -3850,7 +3862,7 @@ class PushNotifications:
                     await lowprio.run(write)
                     del data
             if self._diag_cancel:
-                raise RuntimeError("Cancelled")
+                raise RuntimeError(i18n.t("srv.cmp.diag.cancelled"))
             if history:
                 # This printer's notification history, with its photos
                 self._diag_room(budget)
@@ -3862,15 +3874,15 @@ class PushNotifications:
                 from .standalone import hostlog
                 await lowprio.run(hostlog.add_to_file, dest)
         except bootguard.TooHeavy as e:
-            logging.error("[pushraker] diagnostics: %s", e)
-            raise self.server.error(f"Diagnostics failed: {e}", 500)
+            logging.error("[pushraker] diagnostics: %s", i18n.in_english(e))
+            raise self.server.error(i18n.t("srv.cmp.diag.failed", why=e), 500)
         except Exception as e:
             # Cancel is the user's own doing: not an error to report
             if self._diag_cancel:
                 logging.info("[pushraker] diagnostics cancelled")
             else:
                 logging.exception("[pushraker] diagnostics")
-            raise self.server.error(f"Diagnostics failed: {e}", 500)
+            raise self.server.error(i18n.t("srv.cmp.diag.failed", why=e), 500)
         finally:
             self._diag_running = False
         return name
@@ -3916,7 +3928,7 @@ class PushNotifications:
                     diagsend.stamp, part))
             except Exception as e:
                 logging.info("[pushraker] diagnostics: no identifier "
-                             "(%s)", e)
+                             "(%s)", i18n.in_english(e))
         if self._diag_cancel:
             # Cancelled in the last stretch (history, photos): no file,
             # no notification
@@ -3929,7 +3941,7 @@ class PushNotifications:
         try:
             os.replace(part, final)
         except OSError as e:
-            self._diag_error = f"Diagnostics failed: {e}"
+            self._diag_error = i18n.t("srv.cmp.diag.failed", why=e)
             return False
         if (self._diag_file or {}).get("path") != final:
             self._diag_drop()
@@ -4106,7 +4118,7 @@ class PushNotifications:
                         log = ""
                 except Exception as e:
                     logging.info("[pushraker] diagnostics: Moonraker's "
-                                 "log: %s", e)
+                                 "log: %s", i18n.in_english(e))
                     log = ""
             self._diag_percent, self._diag_stage = 50, "anonymizing"
 
@@ -4123,11 +4135,11 @@ class PushNotifications:
                         # (each piece of the log: Cancel and a print
                         # starting stop this one too)
                         if self._diag_cancel:
-                            raise RuntimeError("Cancelled")
+                            raise RuntimeError(i18n.t("srv.cmp.diag.cancelled"))
                         if self._on_printer and self._ps_state() in (
                                 "printing", "paused"):
                             raise bootguard.TooHeavy(
-                                "stopped: a print started")
+                                i18n.t("srv.cmp.diag.stopped"))
                         self._diag_percent = 50 + int(
                             49 * min(done, size) / max(1, size))
                     if log:
@@ -4238,7 +4250,7 @@ class PushNotifications:
         free = bootguard.free_mb()
         if 0 <= free < bootguard.MIN_FREE_MB:
             raise bootguard.TooHeavy(
-                f"stopped: the printer has only {free} MB of memory free")
+                i18n.t("srv.cmp.diag.stopped_memory", free=free))
 
     def _add_history(self, path: str) -> None:
         """The diagnostics .zip at `path` with this printer's notification
@@ -4300,14 +4312,14 @@ class PushNotifications:
         lost = cfgmod.file_buttons(n.get("buttons"), s)[1]
         if how == "notification_import":
             return dict(values, kind=kind, id=ident)
-        label = cfgmod.TEMPLATE[ident][2] if kind == "stock" else ident
+        label = cfgmod.row_label(ident) if kind == "stock" else ident
         if how == "notification_inspect":
             notes = cfgmod.import_notes(file, __version__, model)
             if kind == "stock" and ident in (
                     set(self.printer.rows_unavailable)
                     | self.printer.missing_rows()):
-                notes.append(cfgmod.IMPORT_NOTES["hidden"].format(
-                    name=label))
+                notes.append(i18n.t(cfgmod.IMPORT_NOTES["hidden"],
+                                    name=label))
             texts = [n.get("title", ""), n.get("contents", "")]
             if kind == "custom" and n.get("when"):
                 texts.append("{{ " + str(n["when"]) + " }}")
@@ -4316,17 +4328,17 @@ class PushNotifications:
                 getattr(self.printer, "key", "generic"),
                 self.printer.objects)
             if missing:
-                notes.append(cfgmod.IMPORT_NOTES["missing"].format(
-                    values=", ".join(missing)))
+                notes.append(i18n.t(cfgmod.IMPORT_NOTES["missing"],
+                                    values=", ".join(missing)))
             if unknown:
-                notes.append(cfgmod.IMPORT_NOTES["unknown"].format(
-                    values=", ".join(unknown)))
+                notes.append(i18n.t(cfgmod.IMPORT_NOTES["unknown"],
+                                    values=", ".join(unknown)))
             if lost:
-                notes.append(cfgmod.IMPORT_NOTES["buttons"].format(
-                    names=", ".join(lost)))
+                notes.append(i18n.t(cfgmod.IMPORT_NOTES["buttons"],
+                                    names=", ".join(lost)))
             if unused:
-                notes.append(cfgmod.IMPORT_NOTES["unused"].format(
-                    keys=", ".join(unused)))
+                notes.append(i18n.t(cfgmod.IMPORT_NOTES["unused"],
+                                    keys=", ".join(unused)))
             return {"kind": kind, "id": ident, "label": label,
                     "notes": notes}
         data = cfgmod.notification_export(values, kind, ident, __version__,
@@ -4336,11 +4348,11 @@ class PushNotifications:
         if via == "download":
             return {"name": name, "file": data}
         if via not in ("push", "email"):
-            raise self.server.error("Invalid request", 400)
+            raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
         return await self._send_file(
-            via, name, data, f"🔔 {s['name']} notification: {label}",
-            f"Pushraker notification \"{label}\". Import it on the "
-            "settings page (Backup: Restore / Import…).",
+            via, name, data, i18n.t("srv.cmp.file.title", printer=s['name'],
+                                    notification=label),
+            i18n.t("srv.cmp.file.body", notification=label),
             str(args.get("to") or "").strip(), "notification")
 
     async def _send_file(self, how: str, name: str, data: Any, title: str,
@@ -4365,8 +4377,10 @@ class PushNotifications:
             on = cfgmod.view(dict(s, enabled=True),
                              dict(dest[targets["email_dest"]], enabled=True))
             if not cfgmod.RX_EMAIL.fullmatch(to):
-                raise self.server.error("Enter an email address to send "
-                                        f"the {what_kind} to", 400)
+                raise self.server.error(i18n.t(
+                    "srv.cmp.file.to_notification"
+                    if what_kind == "notification"
+                    else "srv.cmp.file.to_backup"), 400)
             url = cfgmod.email_url(dict(on, email_to=to), inline=False)
             what = to
             if email_html is not None:
@@ -4374,8 +4388,7 @@ class PushNotifications:
                                          now, s["name"])
         ap = apprise.Apprise()
         if not ap.add(url):
-            raise self.server.error("Could not build an address from the "
-                                    "saved settings", 400)
+            raise self.server.error(i18n.t("srv.cmp.file.address"), 400)
         for srv in ap:
             srv.socket_connect_timeout = max(
                 srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
@@ -4394,8 +4407,8 @@ class PushNotifications:
             shutil.rmtree(tmp, ignore_errors=True)
         if not ok:
             why = short_cause(self.apprise_log.take(channel, mine))
-            raise self.server.error(f"Not sent to {what}"
-                                    + (f" ({why})" if why else ""), 502)
+            raise self.server.error(i18n.t(
+                "srv.cmp.file.unsent", to=what, why=cause_text(why)), 502)
         return {"name": name, "sent": what}
 
     async def _restore_view(self, backup: Any) -> Dict[str, Any]:
@@ -4439,7 +4452,7 @@ class PushNotifications:
             assert s is not None
             s["enabled"] = bool(data.get("enabled", s["enabled"]))
         except cfgmod.ConfigError as e:
-            raise self.server.error(f"Can't restore this backup: {e}", 400)
+            raise self.server.error(i18n.t("srv.cmp.restore.bad", why=e), 400)
         out = cfgmod.public_view(s, self.env, self._busy(), __version__)
         out["meta"]["sending"] = (await self._view())["meta"]["sending"]
         self._page_meta(out)
@@ -4513,7 +4526,7 @@ class PushNotifications:
                     printer.get("settings"), dict) or not isinstance(
                     parts, list) or not parts or any(
                     x not in cfgmod.BACKUP_PARTS for x in parts):
-                raise cfgmod.ConfigError("Choose what to restore")
+                raise cfgmod.ConfigError(i18n.t("srv.cmp.restore.none"))
             src = {k: v for k, v in printer["settings"].items()
                    if k not in cfgmod.SECRET_FIELDS + (
                        "secret_for", "email_password_for", "meta",
@@ -4523,8 +4536,7 @@ class PushNotifications:
             if printer.get("assignments") is False:
                 # Nothing about destinations in the file: as here
                 cfgmod.keep_assignments(src, self.settings)
-                notes.append("The backup has no destinations: each "
-                             "notification goes where it went here.")
+                notes.append(i18n.t("srv.cmp.restore.no_dests"))
             elif ids is not None:
                 # A destination of the backup's with no match here: said
                 # (its notifications would go nowhere, silently)
@@ -4538,11 +4550,9 @@ class PushNotifications:
                     names = {str(d.get("id")): str(d.get("name") or "")
                              for d in (known if isinstance(known, list)
                                        else []) if isinstance(d, dict)}
-                    notes.append(
-                        "No destination here matches "
-                        + ", ".join(names.get(x) or x for x in lost)
-                        + ": the notifications that went there are "
-                        "sent nowhere until you choose a destination.")
+                    notes.append(i18n.t(
+                        "srv.cmp.restore.no_match",
+                        names=", ".join(names.get(x) or x for x in lost)))
                 cfgmod.remap_destinations(src, ids)
                 # A destination here that the backup doesn't know (added
                 # since): its topic or recipient here stays
@@ -4583,8 +4593,8 @@ class PushNotifications:
                 else cfgmod.button_names(src.get("buttons")),
                 cfgmod.button_names(self.settings.get("buttons")))
             if gone:
-                notes.append(cfgmod.IMPORT_NOTES["buttons"].format(
-                    names=", ".join(gone)))
+                notes.append(i18n.t(cfgmod.IMPORT_NOTES["buttons"],
+                                    names=", ".join(gone)))
             here = self.printer.model(self._hostname)
             theirs = str(printer.get("model") or "")
             data = self._restore_clean(data, bool(
@@ -4647,19 +4657,18 @@ class PushNotifications:
                     try:
                         self.store.save(made)
                         self.settings = made
-                        notes.append("Incoming webhooks made again with "
-                                     "new URLs (update whatever calls "
-                                     "them): " + ", ".join(new_hooks) + ".")
+                        notes.append(i18n.t("srv.cmp.restore.hooks",
+                                            names=", ".join(new_hooks)))
                     except (OSError, cfgmod.SecretsNotRestored) as e:
-                        notes.append("Incoming webhooks not restored: "
-                                     f"{e}")
+                        notes.append(i18n.t("srv.cmp.restore.hooks_lost",
+                                            why=e))
         # (one restored without what it needs is saved with its problem:
         # not sent to until that's entered)
         restored = {str(x.get("id")) for x in data.get("destinations") or []
                     if isinstance(x, dict)} if dests is not None else set()
         if off:
-            notes.append("Restored switched off (enter its token, password "
-                         "or webhook URL): " + ", ".join(off) + ".")
+            notes.append(i18n.t("srv.cmp.restore.dest_off",
+                                names=", ".join(off)))
         # Kept with a problem (not sent to until it's fixed): any problem
         # but a secret to enter, named as it is
         probs = [x for x in (self.settings or {}).get("destinations") or []
@@ -4671,11 +4680,10 @@ class PushNotifications:
                for x in probs
                if x.get("problem_field") not in cfgmod.SECRET_FIELDS]
         if bad:
-            notes.append("Restored, not sent to until set up: "
-                         + "; ".join(bad) + ".")
+            notes.append(i18n.t("srv.cmp.restore.dest_bad",
+                                names="; ".join(bad)))
         if all_off:
-            notes.append("Notifications restored switched off: a setting "
-                         "needs attention.")
+            notes.append(i18n.t("srv.cmp.restore.off"))
         return notes
 
     def _printer_chosen(self) -> bool:
@@ -4725,18 +4733,19 @@ class PushNotifications:
         "moonraker" for none), kept here and used at once (POST, on Save &
         Apply)."""
         if not self._on_printer:
-            raise self.server.error("Standalone: Add a printer instead", 400)
+            raise self.server.error(i18n.t("srv.cmp.printer.standalone"), 400)
         args = web_request.get_args()
         if web_request.get_action() != "POST" and args.get("job"):
             # The Save & Apply job's progress: its lines so far, live
             return dict(self._pf_job or {"done": True, "lines": []})
         if web_request.get_action() == "POST":
             if self._busy():
-                raise self.server.error("Not while printing", 409)
+                raise self.server.error(i18n.t("srv.cmp.printer.printing"), 409)
             harness = str(args.get("harness") or "").strip()
             known = {h["id"] for h in self._printer_view()["harnesses"]}
             if harness and harness not in known | set(printers.NO_HARNESS):
-                raise self.server.error(f"No harness {harness}", 400)
+                raise self.server.error(i18n.t("srv.cmp.printer.no_harness",
+                                               harness=harness), 400)
             os.makedirs(os.path.dirname(self._harness_path), exist_ok=True)
             with open(self._harness_path, "w", encoding="utf-8") as f:
                 f.write(harness + "\n")
@@ -4770,13 +4779,13 @@ class PushNotifications:
         try:
             if key and key not in printers.NO_HARNESS \
                     and key in reg.catalog and not reg.installed(key):
-                lines.append(f"Downloading the {key} harness"
-                             f"{extensions.download_size(key)}…")
+                lines.append(i18n.t("srv.cmp.printer.download", harness=key,
+                                    size=extensions.download_size(key)))
                 await asyncio.get_event_loop().run_in_executor(
                     lowprio.POOL, reg.install, key, lines)
             if self._busy():        # (a print started meanwhile)
                 self._repick_later()
-                lines.append("Takes effect when the print is over")
+                lines.append(i18n.t("srv.cmp.printer.later"))
                 return
             await self._on_klippy_ready()
             lines.append(extensions.harness_line(
@@ -4823,7 +4832,7 @@ class PushNotifications:
                 path = h.picture_path(str(args.get("id") or ""),
                                       str(args.get("name") or ""))
                 if path is None:
-                    raise self.server.error("No such picture", 404)
+                    raise self.server.error(i18n.t("srv.cmp.no_picture"), 404)
 
                 def read() -> str:
                     with open(path, "rb") as f:
@@ -4864,7 +4873,7 @@ class PushNotifications:
                 except ValueError as e:
                     raise self.server.error(str(e), 400)
             else:
-                raise self.server.error("Invalid request", 400)
+                raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
         args = web_request.get_args()
         whose = str(args.get("filter") or "")
 
@@ -4949,8 +4958,8 @@ class PushNotifications:
     async def _run_test(self, s: Dict[str, Any]) -> Dict[str, Any]:
         env = self.env
         lines: List[str] = []
-        title = f"🔔 {s['name']} test"
-        body = "Test notification from Pushraker."
+        title = i18n.t("srv.cmp.test.title", printer=s['name'])
+        body = i18n.t("srv.cmp.test.body")
         dests: List[Tuple[str, str, Optional[str]]] = []
         who: List[Tuple[str, str]] = []     # each one's name and type
         btns = cfgmod.links(s, "test", env)
@@ -4958,9 +4967,11 @@ class PushNotifications:
             target = {"ntfy": f"{v['server']}/{v['topic']}",
                       "gotify": v["gotify_server"],
                       "pushover": "Pushover",
-                      "telegram": f"Telegram chat {v['telegram_chat']}",
-                      "discord": "the Discord channel",
-                      "discord_dm": f"Discord user {v['discord_user']}"}[
+                      "telegram": i18n.t("srv.cmp.test.telegram",
+                                         id=v['telegram_chat']),
+                      "discord": i18n.t("srv.cmp.test.discord"),
+                      "discord_dm": i18n.t("srv.cmp.test.discord_user",
+                                           id=v['discord_user'])}[
                           v["provider"]]
             if target != v["dest_name"]:
                 target = f"{v['dest_name']} ({target})"
@@ -4975,23 +4986,25 @@ class PushNotifications:
             elif v["provider"] == "gotify":
                 text = body + "\n\n" + " · ".join(
                     f"[{t}]({u})" for t, u in btns)
-                lines.append(f"{v['dest_name']}: text only (Gotify doesn't "
-                             "take pictures).")
+                lines.append(i18n.t("srv.cmp.test.gotify",
+                                    destination=v['dest_name']))
             # Max priority: the test must come through however the phone's
             # notification settings treat lower priorities
             dests.append((target, cfgmod.row_url(v, "test", "max", env),
                           text.strip()))
             who.append((v["dest_name"], v["provider"]))
         for v in cfgmod.email_views(s):
-            dests.append((f"{v['dest_name']} ({v['email_to']}) via "
-                          f"{v['email_host']}", cfgmod.email_url(v), None))
+            dests.append((i18n.t("srv.cmp.test.email",
+                                 destination=v['dest_name'],
+                                 address=v['email_to'],
+                                 server=v['email_host']), cfgmod.email_url(v), None))
             who.append((v["dest_name"], "email"))
         for v in cfgmod.webhook_views(s):
             dests.append((v["dest_name"], cfgmod.webhook_url(v, "test", env),
                           body))
             who.append((v["dest_name"], "webhook"))
         if not dests:
-            raise cfgmod.ConfigError("No destinations set up")
+            raise cfgmod.ConfigError(i18n.t("srv.cmp.test.no_dest"))
         cam = cfgmod.camera(s, env)
         path = None
         problem: Optional[str] = None     # the camera's line (error, age)
@@ -4999,14 +5012,13 @@ class PushNotifications:
             path = await self.eventloop.run_in_thread(
                 self._fetch_snapshot_sync, True, cam["snapshot"])
             if getattr(path, "why", ""):
-                lines.append(CAMERA_ERROR.format(why=path.why))
+                lines.append(i18n.t(CAMERA_ERROR, why=path.why))
                 body = with_camera_error(body, path)
                 problem = path
                 path = path or None
             else:
-                lines.append("Attaching a camera snapshot" if path else
-                             "Camera snapshot unavailable; sending "
-                             "without an image")
+                lines.append(i18n.t("srv.cmp.test.picture") if path else
+                             i18n.t("srv.cmp.test.no_picture"))
                 if getattr(path, "note", ""):
                     # An old picture: how old, in the text and the console
                     lines.append(path.note)
@@ -5017,10 +5029,11 @@ class PushNotifications:
             # reaching the printer at all, or no camera of that name
             conn = getattr(getattr(self.server, "client", None),
                            "connected", None)
-            why = "not connected to printer" if conn is not None and \
-                not conn.is_set() else f'no camera named "{s["camera"]}"'
+            why = i18n.t("srv.cmp.test.offline") if conn is not None and \
+                not conn.is_set() else i18n.t("srv.cmp.test.no_camera",
+                                              camera=s['camera'])
             problem = SnapshotProblem("", why)
-            lines.append(CAMERA_ERROR.format(why=why))
+            lines.append(i18n.t(CAMERA_ERROR, why=why))
             body = with_camera_error(body, problem)
         failed = 0
         t0 = time.monotonic()
@@ -5042,8 +5055,8 @@ class PushNotifications:
                         datetime.datetime.now(self.tz), s["name"])
                 ap = apprise.Apprise()
                 if not ap.add(url):
-                    lines.append(f"!! Could not build a notification "
-                                 f"address for {target}")
+                    lines.append("!! " + i18n.t(
+                        "srv.cmp.test.address", destination=target))
                     failed += 1
                     continue
                 for srv in ap:
@@ -5057,7 +5070,7 @@ class PushNotifications:
                         url.split(":", 1)[0], url.split(":", 1)[0]))
                 mine = AppriseLog.tag(ap)
                 self.apprise_log.take(channel, mine)
-                lines.append(f"Sending to {target}...")
+                lines.append(i18n.t("srv.cmp.test.sending", destination=target))
                 pictured = bool(path) and not url.startswith("gotify")
                 ok = await ap.async_notify(
                     title=title, body=text or body,
@@ -5067,16 +5080,18 @@ class PushNotifications:
                     why = short_cause(self.apprise_log.take(channel, mine))
                     tlog.append([time.time(), "Attempt 1: "
                                  + (why or "failed")])
-                    lines.append("Sending failed; retrying without the image")
+                    lines.append(i18n.t("srv.cmp.test.retry"))
                     retry = (email_html.without_image(text)
                              if text and text.startswith("<!doctype html>")
                              and email_html else
-                             (text or body) + "\n(image could not be attached)")
+                             (text or body) + "\n" + i18n.t(
+                                 "srv.cmp.no_image"))
                     ok = await ap.async_notify(title=title, body=retry)
                     tries, pictured = 2, False
                 if ok:
-                    lines.append(f"Sent to {target} "
-                                 f"({time.monotonic() - t0:.0f} s).")
+                    lines.append("++ " + i18n.t(
+                        "srv.cmp.test.sent", destination=target,
+                        seconds=f"{time.monotonic() - t0:.0f}"))
                     tlog.append([time.time(), f"Attempt {tries}: sent"])
                 else:
                     failed += 1
@@ -5084,8 +5099,9 @@ class PushNotifications:
                         self.apprise_log.take(channel, mine)) or why
                     tlog.append([time.time(), f"Attempt {tries}: "
                                  + (why or "failed")])
-                    lines.append(f"!! Not delivered to {target}"
-                                 + (f" ({why})" if why else "") + ".")
+                    lines.append("!! " + i18n.t(
+                        "srv.cmp.test.undelivered", destination=target,
+                        why=cause_text(why)))
                     if url.startswith("mailto"):
                         lines.extend(self._email_hint(why))
                 if hist is not None:
@@ -5102,10 +5118,11 @@ class PushNotifications:
             if path:
                 shutil.rmtree(os.path.dirname(path), ignore_errors=True)
         if failed:
-            lines.append(f"!! {failed} of {len(dests)} test notifications "
-                         "were not delivered.")
+            lines.append("!! " + i18n.t(
+                "srv.cmp.test.failed", failed=failed, count=len(dests)))
         else:
-            lines.append("Test notification sent.")
+            lines.append("++ " + i18n.t(
+                "srv.cmp.test.done"))
         return {"ok": failed == 0, "lines": lines}
 
 
@@ -5188,7 +5205,8 @@ class PushNotifications:
                 state = await asyncio.wait_for(self._query(need),
                                                DATA_QUERY_TIMEOUT)
             except Exception as e:
-                logging.warning("[pushraker] template query: %s", e)
+                logging.warning("[pushraker] template query: %s",
+                                i18n.in_english(e))
         resolve = await self._resolver(tokens, state, sample)
         # event.time: when the notification was set off (_send marks it)
         ev = dict(event or {})
@@ -5622,7 +5640,8 @@ class PushNotifications:
         try:
             return self.printer.extruder_values(ch, self._printer_context())
         except Exception as e:
-            logging.warning("[pushraker] extruder values: %s", e)
+            logging.warning("[pushraker] extruder values: %s",
+                            i18n.in_english(e))
             return {}
 
     def _extruder_values(self, ch: int, spool: Optional[Dict[str, Any]],
@@ -6225,7 +6244,7 @@ class PushNotifications:
             for f, h, i, frac in spec:
                 if st.get(f) is None and st:
                     continue
-                node = tp.node(f, hint=h, info=i, token=f"{obj}.{f}",
+                node = tp.node(f, hint=tp.said(h), info=tp.said(i), token=f"{obj}.{f}",
                                formats=None if f in tp.NO_FORMATS
                                else tp.format_options(st.get(f), frac))
                 if f in tp.DEGREE_FIELDS:
@@ -6239,12 +6258,14 @@ class PushNotifications:
             kind = obj.partition(" ")[0]
             if kind in tp.THERMAL_TYPES and not tp.hidden(obj, extra_hidden):
                 thermals.append(tp.node(
-                    obj, hint=hint(obj) or tp.GENERIC_HINTS.get(obj, ""),
+                    obj, hint=hint(obj) or tp.said(
+                        tp.GENERIC_HINTS.get(obj, "")),
                     children=fields(obj, tp.THERMAL_TYPES[kind])))
                 placed.add(obj)
         for obj, axis in self.printer.drivers.items():
-            thermals.append(tp.node(obj, hint=f"{axis} driver", children=fields(
-                obj, [("temperature", "now", "", False)])))
+            thermals.append(tp.node(
+                obj, hint=i18n.t("srv.tree.object.driver", axis=axis),
+                children=fields(obj, tp.SENSOR_FIELDS)))
             placed.add(obj)
         # Toolheads: Klipper's extruders, and what pushraker adds to them
         heads = []
@@ -6257,16 +6278,16 @@ class PushNotifications:
                 kids += self.printer.extruder_catalogue(
                     obj, bool(self.spoolman_url))
             except Exception as e:
-                logging.warning("[pushraker] harness catalogue: %s", e)
+                logging.warning("[pushraker] harness catalogue: %s",
+                                i18n.in_english(e))
             # Its name as the printer gives it (toolhead_labels)
             kids.append(tp.node("label",
-                                info="As the printer names it (Right "
-                                "nozzle on a Bambu Lab H2D), else "
-                                "Toolhead 1, 2…",
+                                info=i18n.t("srv.tree.toolhead.label"),
                                 token=f"{obj}.label"))
             heads.append(tp.node(obj, hint=self._toolhead(ch).lower()
                                  if getattr(self.printer, "toolhead_labels",
-                                            ()) else f"toolhead {ch + 1}",
+                                            ()) else i18n.t("srv.tree.toolhead.number",
+                                                            number=ch + 1),
                                  children=kids))
             placed.add(obj)
         if heads:
@@ -6278,7 +6299,8 @@ class PushNotifications:
             kind = obj.partition(" ")[0]
             if kind in tp.FAN_TYPES and not tp.hidden(obj, extra_hidden):
                 fans.append(tp.node(
-                    obj, hint=hint(obj) or tp.GENERIC_HINTS.get(obj, ""),
+                    obj, hint=hint(obj) or tp.said(
+                        tp.GENERIC_HINTS.get(obj, "")),
                     children=fields(obj, tp.FAN_TYPES[kind])))
                 placed.add(obj)
         try:
@@ -6286,7 +6308,8 @@ class PushNotifications:
                 fans.append(n)
                 placed.add(n["name"])
         except Exception as e:
-            logging.warning("[pushraker] harness catalogue: %s", e)
+            logging.warning("[pushraker] harness catalogue: %s",
+                            i18n.in_english(e))
         # Other: everything else, as Klipper names it
         other = []
         for obj in objs:
@@ -6297,15 +6320,18 @@ class PushNotifications:
                 other.append(tp.node(obj, hint=hint(obj) or "",
                                      children=kids))
         cats = [
-            {"id": "thermals", "label": "🌡️ Thermals", "children": thermals},
-            {"id": "toolheads", "label": "🔧 Toolheads",
-             "info": "Klipper calls toolheads extruder, extruder1, "
-             "extruder2…", "children": heads},
-            {"id": "fans", "label": "🌀 Fans", "children": fans},
-            {"id": "job", "label": "🖨️ Print job",
-             "info": "Generated by Pushraker, not Klipper values.",
+            {"id": "thermals", "label": "🌡️ " + i18n.t(
+                "srv.tree.cat.thermals"), "children": thermals},
+            {"id": "toolheads",
+             "label": "🔧 " + i18n.t("srv.tree.cat.toolheads"),
+             "info": i18n.t("srv.tree.toolheads.tip"), "children": heads},
+            {"id": "fans", "label": "🌀 " + i18n.t("srv.tree.cat.fans"),
+             "children": fans},
+            {"id": "job", "label": "🖨️ " + i18n.t("srv.tree.cat.job"),
+             "info": i18n.t("srv.tree.job.tip"),
              "guide": "print-job-values", "children": self._job_tree()},
-            {"id": "other", "label": "❔ Other", "children": other},
+            {"id": "other", "label": "❔ " + i18n.t("srv.tree.cat.other"),
+             "children": other},
         ]
         key = str(dict(web_request.get_args()).get("key") or "")
         if key in cfgmod.TEMPLATE or key.startswith("custom"):
@@ -6323,35 +6349,33 @@ class PushNotifications:
             tv = self._time_values()
             parts = self._value_tree("event.time", {
                 k: v for k, v in tv.items() if k != "clock"})
-            cats.insert(0, {"id": "event", "label": "⚡ This notification",
-                            "hint": "event", "info": "What this notification is about. The "
-                            "preview shows a sample.", "guide": "event",
+            cats.insert(0, {"id": "event", "label": "⚡ " + i18n.t(
+                "srv.tree.cat.event"),
+                            "hint": "event", "info": i18n.t("srv.tree.event.tip"), "guide": "event",
                             "children": self._value_tree("event", event) + [{
                                 "name": "time", "expr": "event.time",
-                                "hint": "🕐 when it was set off",
-                                "info": "{{ event.time }}: the clock time, in "
-                                "its time zone. weekday_number: 1 Monday to "
-                                "7 Sunday; timestamp: Unix seconds.",
+                                "hint": i18n.t("srv.tree.event.time"),
+                                "info": i18n.t("srv.tree.event.time.tip",
+                                               code="{{ event.time }}"),
                                 "formats": tp.format_options(tv["clock"]),
                                 "children": parts}, {
                                 "name": "card", "expr": "event.card",
-                                "hint": "yes / no",
-                                "info": "Yes in the version sent with the "
-                                "status card (Discord, email), so the text "
-                                "can leave out what the card shows: {% if "
-                                "not event.card %}, ETA {{ job.time.eta }}"
-                                "{% endif %}."}]})
+                                "hint": i18n.t("srv.tree.yes_no"),
+                                "info": i18n.t(
+                                    "srv.tree.event.card.tip",
+                                    code="{% if not event.card %}, ETA "
+                                    "{{ job.time.eta }}{% endif %}")}]})
         cats.insert(len(cats) - 1, {
             "id": "pushraker", "label": "📣 pushraker",
-            "info": "pushraker's settings, and what each notification sent "
-            "since Pushraker started (Moonraker restarting resets them).",
+            "info": i18n.t("srv.tree.pushraker.tip"),
             "guide": "pushraker-values", "children": self._pushraker_tree()})
         mm = self._mmus()
         if mm["count"]:
             cats.insert(len(cats) - 1, {
                 "id": "mmu", "label": "🎛️ MMU", "guide": "mmu",
                 "children": self._value_tree("mmu", jj.prune(mm))})
-        cats.insert(len(cats) - 1, {"id": "machine", "label": "🖥️ Machine",
+        cats.insert(len(cats) - 1, {"id": "machine", "label": "🖥️ " + i18n.t(
+            "srv.tree.cat.machine"),
                      "children": self._value_tree(
                          "machine", jj.prune(self._machine()))})
         return {"categories": [c for c in cats if c["children"]]}
@@ -6373,67 +6397,64 @@ class PushNotifications:
 
         def fired(p: str) -> List[Dict[str, Any]]:
             return [
-                leaf(f"{p}.fired", "yes / no", "Sent since Pushraker "
-                     "started.", [
-                         leaf(f"{p}.fired.time", "🕐 when",
-                              "The last time it was sent; .hour, .date… "
-                              "as in event.time."),
-                         leaf(f"{p}.fired.ago", "seconds since")]),
-                leaf(f"{p}.count", "times sent"),
-                leaf(f"{p}.failed", "yes / no",
-                     "The last one didn't get through.", [
-                         leaf(f"{p}.failed.count", "times it didn't")])]
+                leaf(f"{p}.fired", i18n.t("srv.tree.yes_no"), i18n.t("srv.tree.fired"), [
+                         leaf(f"{p}.fired.time", i18n.t("srv.tree.fired.time"),
+                              i18n.t("srv.tree.fired.time.tip")),
+                         leaf(f"{p}.fired.ago", i18n.t("srv.tree.fired.ago"))]),
+                leaf(f"{p}.count", i18n.t("srv.tree.count")),
+                leaf(f"{p}.failed", i18n.t("srv.tree.yes_no"),
+                     i18n.t("srv.tree.failed"), [
+                         leaf(f"{p}.failed.count", i18n.t("srv.tree.failed.count"))])]
 
         def one(p: str, hint: str, custom: bool = False
                 ) -> Dict[str, Any]:
-            kids = [leaf(f"{p}.enabled", "push or email on"),
-                    leaf(f"{p}.push", "yes / no"),
-                    leaf(f"{p}.email", "yes / no"),
+            kids = [leaf(f"{p}.enabled", i18n.t("srv.tree.enabled")),
+                    leaf(f"{p}.push", i18n.t("srv.tree.yes_no")),
+                    leaf(f"{p}.email", i18n.t("srv.tree.yes_no")),
                     leaf(f"{p}.priority"),
-                    leaf(f"{p}.image", "render, camera, graphic, none"),
+                    leaf(f"{p}.image", i18n.t("srv.tree.image")),
                     leaf(f"{p}.camera")] + fired(p) + [
-                leaf(f"{p}.job_count", "times sent this print job")]
+                leaf(f"{p}.job_count", i18n.t("srv.tree.job_count"))]
             if custom:
-                kids += [leaf(f"{p}.when", "the condition", "", [
-                    leaf(f"{p}.when.state", "yes / no",
-                         "True or False when last evaluated.")]),
-                    leaf(f"{p}.evaluate", "poll, layer, tool…")]
+                kids += [leaf(f"{p}.when", i18n.t("srv.tree.when"), "", [
+                    leaf(f"{p}.when.state", i18n.t("srv.tree.yes_no"),
+                         i18n.t("srv.tree.when.state"))]),
+                    leaf(f"{p}.evaluate", i18n.t("srv.tree.evaluate"))]
             return leaf(p, hint, "", kids)
 
         s = self.settings or {}
-        labels = {r[0]: r[1] for r in cfgmod.ROWS}
+        labels = {r: cfgmod.row_label(r) for r in cfgmod.ROW_IDS}
         rows = [one(f"pushraker.{r}", labels.get(r, ""))
                 for r in s.get("rows") or {}]
-        custom = [one(f"pushraker.{c['name']}", "custom", True)
-                  for c in s.get("custom") or []]
+        custom = [one(f"pushraker.{c['name']}", i18n.t("srv.tree.custom"), True)
+                  for c in s.get(i18n.t("srv.tree.custom")) or []]
         return [
-            leaf("pushraker.enabled", "yes / no", "The main switch."),
+            leaf("pushraker.enabled", i18n.t("srv.tree.yes_no"), i18n.t("srv.tree.main")),
             leaf("pushraker.version"),
-            leaf("pushraker.started", "🕐 when it started", "", [
-                leaf("pushraker.started.ago", "seconds since")]),
+            leaf("pushraker.started", i18n.t("srv.tree.started"), "", [
+                leaf("pushraker.started.ago", i18n.t("srv.tree.fired.ago"))]),
             leaf("pushraker.push", "", "", [
-                leaf("pushraker.push.enabled", "yes / no"),
-                leaf("pushraker.push.service", "ntfy, Telegram…"),
+                leaf("pushraker.push.enabled", i18n.t("srv.tree.yes_no")),
+                leaf("pushraker.push.service", i18n.t("srv.tree.service")),
                 leaf("pushraker.push.server"),
                 leaf("pushraker.push.topic")]),
             leaf("pushraker.email", "", "", [
-                leaf("pushraker.email.enabled", "yes / no"),
-                leaf("pushraker.email.to", "addresses")]),
-            leaf("pushraker.last", "the last notification sent",
-                 "Its name, and the same as any notification's: "
-                 ".fired.time, .fired.ago, .failed…",
+                leaf("pushraker.email.enabled", i18n.t("srv.tree.yes_no")),
+                leaf("pushraker.email.to", i18n.t("srv.tree.addresses"))]),
+            leaf("pushraker.last", i18n.t("srv.tree.last"),
+                 i18n.t("srv.tree.last.tip"),
                  [leaf("pushraker.last.name"),
-                  leaf("pushraker.last.fired", "yes / no", "", [
-                      leaf("pushraker.last.fired.time", "🕐 when"),
-                      leaf("pushraker.last.fired.ago", "seconds since")]),
-                  leaf("pushraker.last.failed", "yes / no")]),
-            leaf("pushraker.failed", "yes / no",
-                 "The last notification sent didn't get through.", [
+                  leaf("pushraker.last.fired", i18n.t("srv.tree.yes_no"), "", [
+                      leaf("pushraker.last.fired.time", i18n.t("srv.tree.fired.time")),
+                      leaf("pushraker.last.fired.ago", i18n.t("srv.tree.fired.ago"))]),
+                  leaf("pushraker.last.failed", i18n.t("srv.tree.yes_no"))]),
+            leaf("pushraker.failed", i18n.t("srv.tree.yes_no"),
+                 i18n.t("srv.tree.any_failed"), [
                      leaf("pushraker.failed.count",
-                          "all that didn't")]),
-            {"name": "notifications", "hint": "by name",
+                          i18n.t("srv.tree.any_failed.count"))]),
+            {"name": i18n.t("srv.tree.stock"), "hint": i18n.t("srv.tree.by_name"),
              "children": rows},
-        ] + ([{"name": "custom notifications", "hint": "by name",
+        ] + ([{"name": i18n.t("srv.tree.customs"), "hint": i18n.t("srv.tree.by_name"),
                "children": custom}] if custom else [])
 
     def _value_tree(self, prefix: str, value: Dict[str, Any]
@@ -6452,7 +6473,7 @@ class PushNotifications:
                 continue
             node: Dict[str, Any] = {"name": k, "expr": expr}
             if isinstance(v, list) and v and isinstance(v[0], dict):
-                node["hint"] = "list: use for each"
+                node["hint"] = i18n.t("srv.tree.list")
                 node["item"] = self._item_fields(v[0])
             else:
                 fmts = tp.format_options(v)
@@ -6490,9 +6511,7 @@ class PushNotifications:
                 out["children"] = [rename(c) for c in out["children"]]
             return out
         return tp.node("current",
-                       info="The toolhead in use, with all its values: "
-                       "extruders.current.filament.material is the "
-                       "material in whichever toolhead is printing.",
+                       info=i18n.t("srv.tree.current"),
                        children=[rename(c) for c in
                                  src.get("children") or []])
 
@@ -6519,9 +6538,9 @@ class PushNotifications:
             if path[0] == "filament" and path[1] not in fil or \
                     path[0] == "slot" and "slot" not in offered:
                 continue
-            kids.append(n(key, hint="loaded" if key == "filaments" else "",
+            kids.append(n(key, hint=i18n.t("srv.tree.loaded") if key == "filaments" else "",
                           token=f"extruders.{key}"))
-        return n("extruders", hint="all toolheads", children=kids)
+        return n("extruders", hint=i18n.t("srv.tree.all_toolheads"), children=kids)
 
     def _job_tree(self) -> List[Dict[str, Any]]:
         """job.*, with format examples from the current print job, or the
@@ -6545,138 +6564,105 @@ class PushNotifications:
 
         default_label = methods[self._time_method()][0]
         remaining = [leaf("time.remaining.default", hint=default_label,
-                          info="The method selected in Print time remaining "
-                          f"estimation method (now: {default_label}).")]
+                          info=i18n.t("srv.tree.remaining",
+                                      method=default_label))]
         remaining += [leaf(f"time.remaining.{m}", info=methods[m][1])
                       for m in sorted(methods)]
         fil = [
             leaf("filament#.name"), leaf("filament#.material"),
             leaf("filament#.color"), leaf("filament#.vendor"),
-            leaf("filament#.grams", info="As sliced."),
-            leaf("filament#.extruder", info="The toolhead it prints with."),
-        ] + ([leaf("filament#.slot", info="multiACE slot feeding it.")]
+            leaf("filament#.grams", info=i18n.t("srv.tree.sliced")),
+            leaf("filament#.extruder", info=i18n.t("srv.tree.filament.toolhead")),
+        ] + ([leaf("filament#.slot", info=i18n.t("srv.tree.filament.slot"))]
              if self._ace_on else []) + [
-            leaf("filament#.nozzle_temperature", info="As sliced; the "
-                 "G-code sets what's in effect.", degree=True),
-            leaf("filament#.nozzle_diameter", info="As sliced."),
-            leaf("filament#.bed_temperature", info="As sliced for the "
-                 "plate type. In a multi-material print one filament's bed "
-                 "temperature wins, so the heated bed may run at another.",
+            leaf("filament#.nozzle_temperature", info=i18n.t("srv.tree.filament.nozzle"), degree=True),
+            leaf("filament#.nozzle_diameter", info=i18n.t("srv.tree.sliced")),
+            leaf("filament#.bed_temperature", info=i18n.t("srv.tree.filament.bed"),
                  degree=True),
         ]
         queued = [leaf("queue.#.name"),
-                  leaf("queue.#.time", info="Slicer estimate."),
-                  leaf("queue.#.eta", info="If printed one after another."),
+                  leaf("queue.#.time", info=i18n.t("srv.tree.queue.time")),
+                  leaf("queue.#.eta", info=i18n.t("srv.tree.queue.eta")),
                   leaf("queue.#.grams"), leaf("queue.#.meters"),
                   leaf("queue.#.materials")]
         nxt = [leaf("queue.next.name"),
-               leaf("queue.next.time", info="Slicer estimate."),
-               leaf("queue.next.eta", info="When it should finish, after "
-                    "this print job."),
+               leaf("queue.next.time", info=i18n.t("srv.tree.queue.time")),
+               leaf("queue.next.eta", info=i18n.t("srv.tree.queue.next_eta")),
                leaf("queue.next.grams"), leaf("queue.next.meters"),
                leaf("queue.next.materials")]
         return [
             leaf("file"),
-            leaf("progress", info="Through the file, 0-100."),
+            leaf("progress", info=i18n.t("srv.tree.job.progress")),
             leaf("layer"), leaf("layers"),
-            leaf("plate", hint="plate type", info="Bambu Studio and "
-                 "OrcaSlicer (and its forks) only; other slicers have no "
-                 "plate types."),
+            leaf("plate", hint=i18n.t("srv.tree.job.plate"), info=i18n.t("srv.tree.job.plate.tip")),
             n("time", children=[
                 n("remaining", children=remaining),
-                leaf("time.elapsed", info="Print time; stops while "
-                     "paused."),
-                leaf("time.eta", info="Your time zone; +1d tomorrow. "
-                     "Before printing begins it allows for time.prep."),
-                *([leaf("time.prep", info="The printer's usual "
-                        "preparation still to come (heating, homing, "
-                        "calibrations), before printing begins: a rough "
-                        "figure, added to the ETA. Empty once printing.")]
+                leaf("time.elapsed", info=i18n.t("srv.tree.job.elapsed")),
+                leaf("time.eta", info=i18n.t("srv.tree.job.eta")),
+                *([leaf("time.prep", info=i18n.t("srv.tree.job.prep"))]
                   if self.printer.prep_minutes else []),
-                *([leaf("time.first_layer", info="Print started: how long "
-                        "until the first layer starts, when every part of "
-                        "the preparation can be estimated (each pre-print "
-                        "calibration chosen timed). Empty otherwise.")]
+                *([leaf("time.first_layer", info=i18n.t("srv.tree.job.first_layer"))]
                   # (a printer that can't tell which calibrations a job
                   # chose never has it: the Creality Hi)
                   if self.printer.prep_minutes
                   and self.printer.preprint_calibrations else []),
-                leaf("time.started", info="When it was sent to print; "
-                     "the date when that was another day."),
-                leaf("time.sliced", info="When the slicer made the file "
-                     "(from its header; PrusaSlicer's in your time zone, "
-                     "Orca's as the slicer wrote it)."),
+                leaf("time.started", info=i18n.t("srv.tree.job.started")),
+                leaf("time.sliced", info=i18n.t("srv.tree.job.sliced_at")),
             ]),
-            n("filaments", hint="all filaments", children=[
+            n("filaments", hint=i18n.t("srv.tree.filaments"), children=[
                 leaf("filaments.names"), leaf("filaments.materials"),
                 leaf("filaments.colors"), leaf("filaments.count"),
                 leaf("filaments.grams"),
                 leaf("filaments.total_grams")]),
-            n("filament#", hint="specific filament",
-              info="Replace # with the slicer's number.", children=fil),
-            n("extruders", hint="toolheads used", children=[
+            n("filament#", hint=i18n.t("srv.tree.filament"),
+              info=i18n.t("srv.tree.filament.tip"), children=fil),
+            n("extruders", hint=i18n.t("srv.tree.toolheads_used"), children=[
                 leaf("extruders.names"), leaf("extruders.count")]),
-            n("queue", hint="Moonraker's job queue", children=[
-                leaf("queue.remaining", info="Print jobs waiting after "
-                     "this one."),
+            n("queue", hint=i18n.t("srv.tree.queue"), children=[
+                leaf("queue.remaining", info=i18n.t("srv.tree.queue.remaining")),
                 leaf("queue.list"),
                 n("next", children=nxt),
-                n("#", hint="by position", info="Replace # with the "
-                  "position in the queue (1 = next).", children=queued),
-                leaf("queue.time", info="All waiting print jobs, slicer "
-                     "estimates."),
-                leaf("queue.eta", info="When the last one should finish."),
-                leaf("queue.materials", info="All waiting print jobs, "
-                     "each material once."),
-                leaf("queue.grams", info="All waiting print jobs."),
-                leaf("queue.meters", info="All waiting print jobs."),
+                n("#", hint=i18n.t("srv.tree.queue.position"), info=i18n.t("srv.tree.queue.position.tip"), children=queued),
+                leaf("queue.time", info=i18n.t("srv.tree.queue.total")),
+                leaf("queue.eta", info=i18n.t("srv.tree.queue.total_eta")),
+                leaf("queue.materials", info=i18n.t("srv.tree.queue.materials")),
+                leaf("queue.grams", info=i18n.t("srv.tree.queue.amount")),
+                leaf("queue.meters", info=i18n.t("srv.tree.queue.amount")),
             ]),
-            n("objects", hint="exclude-object objects", children=[
+            n("objects", hint=i18n.t("srv.tree.objects"), children=[
                 leaf("objects.count"), leaf("objects.names"),
-                leaf("objects.current", info="The one printing now."),
-                leaf("objects.excluded", info="How many were excluded in "
-                     "this print job."),
-                leaf("objects.by_object", info="True when printing by "
-                     "object (Orca's Print sequence: By object).")]),
-            n("pauses", hint="pauses in the file", info="M600, PAUSE, "
-              "M601… written into the print job. Loop over job.pauses for "
-              "each.", children=[
+                leaf("objects.current", info=i18n.t("srv.tree.objects.current")),
+                leaf("objects.excluded", info=i18n.t("srv.tree.objects.excluded")),
+                leaf("objects.by_object", info=i18n.t("srv.tree.objects.by_object"))]),
+            n("pauses", hint=i18n.t("srv.tree.pauses"), info=i18n.t("srv.tree.pauses.tip"), children=[
                   leaf("pauses.count"),
-                  leaf("pauses.layers", info="When every pause's layer is "
-                       "known.")]),
-            n("pause#", hint="a pause by number", info="Replace # with "
-              "the pause's number (1 = first).", children=[
+                  leaf("pauses.layers", info=i18n.t("srv.tree.pauses.layers"))]),
+            n("pause#", hint=i18n.t("srv.tree.pause_number"), info=i18n.t("srv.tree.pause_number.tip"), children=[
                   leaf("pause#.layer"), leaf("pause#.message",
-                                             info="Any message the slicer "
-                                             "put with it."),
+                                             info=i18n.t("srv.tree.pause.message")),
                   leaf("pause#.kind")]),
             n("preprint", token="job.preprint",
-              hint="Bed levelling, Flow calibration",
-              info="Pre-print calibrations chosen (printers that report "
-              "them, like the Snapmaker U1). Each by its id: "
-              ".enabled, .time (its estimate, a duration), .toolheads.",
+              hint=i18n.t("srv.tree.preprint"),
+              info=i18n.t("srv.tree.preprint.tip"),
               children=[n(cid, children=[
-                  leaf(f"preprint.{cid}.enabled", hint="yes / no",
-                       info="Chosen for this print."),
-                  *([leaf(f"preprint.{cid}.time", info="Its estimated "
-                          "time, as counted in the ETA (10% more; per "
-                          "toolhead).")]
+                  leaf(f"preprint.{cid}.enabled", hint=i18n.t("srv.tree.yes_no"),
+                       info=i18n.t("srv.tree.preprint.enabled")),
+                  *([leaf(f"preprint.{cid}.time", info=i18n.t("srv.tree.preprint.time"))]
                     if (getattr(self.printer, "prep_steps", None) or {})
                     .get(flag) else []),
                   *([leaf(f"preprint.{cid}.toolheads", hint="T2, T3",
-                          info="The toolheads it runs on.")]
+                          info=i18n.t("srv.tree.preprint.toolheads"))]
                     if flag in self._preprint_per_tool() else [])])
                   for flag, cid in (getattr(self.printer, "preprint_ids",
                                             None) or {}).items()]),
-            n("state", hint="printing, paused…", token="job.state",
-              info="Klipper's: standby, printing, paused, complete, "
-              "cancelled, error."),
-            n("pause", hint="the pause now", info="While paused.",
+            n("state", hint=i18n.t("srv.tree.state"), token="job.state",
+              info=i18n.t("srv.tree.state.tip")),
+            n("pause", hint=i18n.t("srv.tree.pause"), info=i18n.t("srv.tree.pause.tip"),
               children=[
-                  n("planned", token="job.pause.planned", hint="yes / no",
-                    info="Written into the file (M600, PAUSE, M601…)."),
+                  n("planned", token="job.pause.planned", hint=i18n.t("srv.tree.yes_no"),
+                    info=i18n.t("srv.tree.pause.planned")),
                   n("number", token="job.pause.number",
-                    info="Planned: which of the file's pauses."),
+                    info=i18n.t("srv.tree.pause.number")),
                   n("layer", token="job.pause.layer"),
                   n("kind", token="job.pause.kind"),
                   n("message", token="job.pause.message")]),
@@ -6773,11 +6759,13 @@ class PushNotifications:
                     "down_minutes": 42,
                     "lost_priority": "high"}
         if key == ERROR_ROW:
-            return {"what": "Couldn't send 'Print started' to ntfy",
-                    "cause": "connection refused", "count": 3}
+            return {"what": i18n.t(
+                "srv.cmp.unsent", title=repr(cfgmod.row_label("started")),
+                destination="ntfy"),
+                "cause": cause_text("connection refused"), "count": 3}
         if key == "pushraker_hardware":
             return {"plugins": ["BMCU-Klipper"],
-                    "how": "Install it: Pushraker › Plugins and harnesses."}
+                    "how": i18n.t("srv.cmp.hardware.how_sample")}
         if key == "pushraker_diagnostics":
             return {"file": "pushraker-diagnostics-Voron-2026-12-21-1430.zip",
                     "size_mb": 48.0,
@@ -6788,19 +6776,21 @@ class PushNotifications:
             return {"what": "Pushraker", "version": "0.5.1",
                     "current": "0.5.0",
                     "date": "2026-12-20", "security": False,
-                    "how": "Update: Pushraker › About › Update."}
+                    "how": i18n.t(selfupdate.HOW["pip"])}
         if key == "updates":
             return {"count": 2, "updates": [
                 {"name": "klipper", "kind": "git_repo",
-                 "text": "v0.13.0-120 → v0.13.0-131 (+11 commits)",
+                 "text": "v0.13.0-120 → v0.13.0-131 ("
+                         + i18n.t("srv.upd.commits", n=11) + ")",
                  "version": "v0.13.0-120", "remote": "v0.13.0-131"},
                 {"name": "moonraker", "kind": "git_repo",
-                 "text": "v0.9.3-40 → v0.9.3-44 (+4 commits)",
+                 "text": "v0.9.3-40 → v0.9.3-44 ("
+                         + i18n.t("srv.upd.commits", n=4) + ")",
                  "version": "v0.9.3-40", "remote": "v0.9.3-44"}],
                 "problems": [
                 {"name": "mainsail", "kind": "web",
                  "text": "v2.14.0 → v2.15.0", "version": "v2.14.0",
-                 "remote": "v2.15.0", "why": "has local changes"}]}
+                 "remote": "v2.15.0", "why": i18n.t("srv.upd.changed")}]}
         if key == "resumed":
             return {"recovered": False}
         if key == "first_layer":
@@ -6808,7 +6798,8 @@ class PushNotifications:
         if key == "progress":
             return {"progress": 50}
         if key == "paused":
-            return {"planned": False, "reason": "Filament ran out",
+            return {"planned": False,
+                    "reason": i18n.t("srv.cmp.pause.runout"),
                     "reason_source": "runout_sensor",
                     "reason_detail": "filament_sensor"}
         if key == "upcoming_pause":
@@ -6919,7 +6910,7 @@ class PushNotifications:
                              toolhead="ACE 1 slot 4", remaining=None,
                              full=None, colour=col,
                              name="Elegoo PETG HF Black", status="ink",
-                             match="Exact match")])]
+                             match=i18n.t("srv.pic.exact"))])]
         return []
 
     def _loaded_status(self, remaining: Optional[float],
@@ -6980,29 +6971,28 @@ class PushNotifications:
         data = b""
         for ref in cm_refs(__version__):
             url = CODEMIRROR["url"].format(ref=ref, file=CODEMIRROR["file"])
-            log.append(f"Downloading {url}")
+            log.append(i18n.t("srv.cmp.cm.downloading", address=url))
             try:
                 with urllib.request.urlopen(
                         url, timeout=CODEMIRROR_TIMEOUT) as resp:
                     data = resp.read(CODEMIRROR["size"] * 2 + 1)
             except urllib.error.HTTPError as e:
                 if e.code == 404:
-                    log.append("Not there (404)")
+                    log.append(i18n.t("srv.cmp.cm.not_there"))
                     continue
-                raise RuntimeError(f"Download failed: {e}") from None
+                raise RuntimeError(i18n.t("srv.cmp.cm.failed", why=e)) from None
             except Exception as e:
-                raise RuntimeError(f"Download failed: {e}") from None
+                raise RuntimeError(i18n.t("srv.cmp.cm.failed", why=e)) from None
             if hashlib.sha256(data).hexdigest() == CODEMIRROR["sha256"]:
                 break
         if not data:
-            raise RuntimeError("Download failed: not found on GitHub")
-        log.append(f"Downloaded {len(data)} bytes")
+            raise RuntimeError(i18n.t("srv.cmp.cm.not_found"))
+        log.append(i18n.t("srv.cmp.cm.downloaded", size=len(data)))
         digest = hashlib.sha256(data).hexdigest()
         if digest != CODEMIRROR["sha256"]:
-            raise RuntimeError(f"Checksum {digest} doesn't match the "
-                               f"expected {CODEMIRROR['sha256']}; not "
-                               "installed")
-        log.append(f"Checksum OK (sha256 {digest[:16]}…)")
+            raise RuntimeError(i18n.t("srv.cmp.cm.checksum_bad", got=digest,
+                                      want=CODEMIRROR['sha256']))
+        log.append(i18n.t("srv.cmp.cm.checksum_ok", got=digest[:16]))
         js, info = self._cm_paths()
         os.makedirs(self._cm_dir, exist_ok=True)
         tmp = js + ".part"
@@ -7013,7 +7003,7 @@ class PushNotifications:
             json.dump({"version": CODEMIRROR["version"],
                        "sha256": CODEMIRROR["sha256"],
                        "pushraker": __version__}, f)
-        log.append(f"Written to {js}")
+        log.append(i18n.t("srv.cmp.cm.written", file=js))
 
     async def _cm_follow(self) -> None:
         """After an upgrade: an installed CodeMirror that isn't the build
@@ -7025,7 +7015,8 @@ class PushNotifications:
                 logging.info("[pushraker] CodeMirror updated to %s",
                              CODEMIRROR["version"])
             except Exception as e:
-                logging.warning("[pushraker] CodeMirror update: %s", e)
+                logging.warning("[pushraker] CodeMirror update: %s",
+                                i18n.in_english(e))
 
     async def _ep_codemirror(self, web_request: Any) -> Dict[str, Any]:
         """GET: whether CodeMirror is installed, its size, the printer's
@@ -7044,14 +7035,15 @@ class PushNotifications:
                         await self.eventloop.run_in_thread(
                             self._cm_download_sync, log)
                     else:
-                        log.append(f"CodeMirror {CODEMIRROR['version']} is "
-                                   f"the build Pushraker {__version__} "
-                                   "expects: up to date")
+                        log.append(i18n.t("srv.cmp.cm.current",
+                                          version=CODEMIRROR['version'],
+                                          pushraker=__version__))
                 elif action == "remove":
                     shutil.rmtree(self._cm_dir, ignore_errors=True)
-                    log.append(f"Removed {self._cm_dir}")
+                    log.append(i18n.t("srv.cmp.cm.removed",
+                                      folder=self._cm_dir))
                 else:
-                    raise RuntimeError("Unknown action")
+                    raise RuntimeError(i18n.t("srv.cmp.unknown_action"))
             except Exception as e:
                 out = self._cm_status()
                 out["error"] = str(e)
@@ -7097,7 +7089,7 @@ class PushNotifications:
                 # rest; as standalone's)
                 if self._on_printer and self._busy() and \
                         action not in ("auto", "link", "option"):
-                    raise RuntimeError("Not while printing")
+                    raise RuntimeError(i18n.t("srv.cmp.ext.printing"))
                 if action == "ready":
                     # Asked before a download is announced
                     return {"ready": True}
@@ -7113,7 +7105,8 @@ class PushNotifications:
                 elif action == "remove":
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():
-                        raise RuntimeError(f"Not installed: {ext_id}")
+                        raise RuntimeError(i18n.t("srv.cmp.ext.not_installed",
+                                                  plugin=ext_id))
                     # (named as the page names it, before it's gone)
                     shown = str((reg.manifest(ext_id) or {}).get("name")
                                 or ext_id)
@@ -7128,19 +7121,21 @@ class PushNotifications:
                     # (removed on purpose: its hardware coming back isn't
                     # reported as new)
                     await low(reg.hardware_decline, "printer", ext_id, True)
-                    log.append(f"Removed {shown}")
+                    log.append(i18n.t("srv.cmp.ext.removed", plugin=shown))
                 elif action == "repo":
                     got = await low(reg.install_repo,
                                     str(args.get("url") or ""), None,
                                     bool(args.get("replace")))
-                    log.append("Installed " + ", ".join(got))
+                    log.append(i18n.t("srv.cmp.ext.installed",
+                                      names=", ".join(got)))
                 elif action == "upload":
                     # A .zip the user chose (base64 in the request)
                     blob = await low(_b64_file, str(args.get("data") or ""))
                     got = await low(reg.install_upload, blob,
                                     str(args.get("name") or ""),
                                     bool(args.get("replace")))
-                    log.append("Installed " + ", ".join(got))
+                    log.append(i18n.t("srv.cmp.ext.installed",
+                                      names=", ".join(got)))
                 elif action == "versions":
                     # Settings › Install another version: the list only
                     versions = await low(reg.versions, ext_id)
@@ -7156,9 +7151,10 @@ class PushNotifications:
                 elif action == "revert":
                     # Someone else's version gone, Pushraker's own back
                     if not reg.custom(ext_id):
-                        raise RuntimeError(f"{ext_id} is Pushraker's own")
+                        raise RuntimeError(i18n.t("srv.cmp.ext.own",
+                                                  plugin=ext_id))
                     await low(reg.remove, ext_id)
-                    log.append(f"{ext_id}: back to Pushraker's release")
+                    log.append(i18n.t("srv.cmp.ext.back", plugin=ext_id))
                     if ext_id == "helixscreen" and reg.installed(ext_id):
                         await self.screen_follow("update", log)
                 elif action == "link":
@@ -7169,26 +7165,31 @@ class PushNotifications:
                             ext_id, str(args.get("url") or ""))
                     except cfgmod.ConfigError as e:
                         raise RuntimeError(str(e))
-                    log.append(str((reg.manifest(ext_id) or {}).get("name")
-                                   or ext_id) + ": link "
-                               + ("set" if args.get("url") else
-                                  "back to the default"))
+                    log.append(i18n.t(
+                        "srv.cmp.ext.link" if args.get("url")
+                        else "srv.cmp.ext.link_default",
+                        plugin=(reg.manifest(ext_id) or {}).get("name")
+                        or ext_id))
                 elif action == "option":
                     # Settings › one of the plugin's own settings (its
                     # manifest's "options"), as standalone's
                     await low(reg.set_option, ext_id,
                               str(args.get("key") or ""), args.get("value"))
-                    log.append(str((reg.manifest(ext_id) or {}).get("name")
-                                   or ext_id) + ": setting saved")
+                    log.append(i18n.t(
+                        "srv.cmp.ext.saved",
+                        plugin=(reg.manifest(ext_id) or {}).get("name")
+                        or ext_id))
                 elif action == "auto":
                     # Settings › Automatically check for updates (this
                     # plugin's own), as standalone's
                     await low(reg.set_auto, ext_id, bool(args.get("on")))
-                    log.append(str((reg.manifest(ext_id) or {}).get("name")
-                                   or ext_id) + ": automatic update check "
-                               + ("on" if args.get("on") else "off"))
+                    log.append(i18n.t(
+                        "srv.cmp.ext.auto_on" if args.get("on")
+                        else "srv.cmp.ext.auto_off",
+                        plugin=(reg.manifest(ext_id) or {}).get("name")
+                        or ext_id))
                 else:
-                    raise RuntimeError("Unknown action")
+                    raise RuntimeError(i18n.t("srv.cmp.unknown_action"))
             except extensions.Replaces as e:
                 error = str(e)
                 replaces = {"id": e.ext_id, "name": e.name,
@@ -7279,12 +7280,12 @@ class PushNotifications:
                 self.snapshot_url
             if not url:
                 return {"image": None, "error": (
-                    f"no camera named {name}" if name else "no camera set")}
+                    i18n.t("srv.cmp.preview.no_camera", camera=name) if name else i18n.t("srv.cmp.preview.none"))}
             tmp, why = await self.eventloop.run_in_thread(
                 self._snapshot_why, url)
             if tmp is None:
                 logging.info("[pushraker] editor snapshot from %s: %s",
-                             cam_shown(url), why)
+                             cam_shown(url), i18n.in_english(why))
                 # The picture a notification would carry instead
                 tmp = await self.eventloop.run_in_thread(
                     self._problem_picture, why)
@@ -7314,13 +7315,9 @@ class PushNotifications:
     def _email_hint(why: str) -> List[str]:
         text = why or ""
         if "Unauthorized IP" in text or "Unauthorised IP" in text:
-            return ["The mail server doesn't accept connections from this "
-                    "network's IP address. On Brevo, allow it, or turn off "
-                    "IP blocking, under Security > Authorised IPs."]
+            return [i18n.t("srv.cmp.mail.ip")]
         if "535" in text or "534" in text or "authentication" in text.lower():
-            return ["The mail server rejected the username or password. "
-                    "Gmail needs an app password; Brevo needs an SMTP key "
-                    "(not your account password)."]
+            return [i18n.t("srv.cmp.mail.login")]
         return []
 
     # ---- helpers -------------------------------------------------------
@@ -7354,7 +7351,8 @@ class PushNotifications:
         try:
             return await kapis.query_objects(objects, default={})
         except Exception as e:
-            logging.error("[pushraker] state query failed: %s", e)
+            logging.error("[pushraker] state query failed: %s",
+                          i18n.in_english(e))
             return {}
 
     def _with_printer_fields(self, objects: Dict[str, Any]
@@ -7411,7 +7409,8 @@ class PushNotifications:
                 # (named: on standalone this runs in a thread, where the
                 # log line has no printer of its own)
                 logging.warning("[pushraker] %s: no snapshot from %s: %s",
-                                self.name, cam_shown(url), why)
+                                self.name, cam_shown(url),
+                                i18n.in_english(why))
             # No stand-in picture: the notification says why in its text
             return SnapshotProblem("", why)
         tmpdir = tempfile.mkdtemp(prefix="pushraker_")
@@ -7421,7 +7420,8 @@ class PushNotifications:
                 f.write(data)
         except OSError as e:
             shutil.rmtree(tmpdir, ignore_errors=True)
-            logging.warning("[pushraker] snapshot not saved: %s", e)
+            logging.warning("[pushraker] snapshot not saved: %s",
+                            i18n.in_english(e))
             return None
         # A printer's own picture taken earlier (printers.Frame): how old
         taken = getattr(data, "taken", None)
@@ -7444,15 +7444,14 @@ class PushNotifications:
             try:
                 return self.printer.snapshot(url[len("printer:"):], ctx)
             except Exception as e:
-                return None, f"the printer's camera failed ({e})"
+                return None, i18n.t("srv.cmp.cam.failed", why=e)
         if self._on_printer and url.lower().startswith(("rtsp://",
                                                         "rtsps://")):
             # FFmpeg decoding a 1080p picture takes about 23 MB more:
             # never when the printer is short of it
             free = bootguard.free_mb()
             if 0 <= free < bootguard.MIN_FREE_MB + FFMPEG_MB:
-                return None, (f"not taken: the printer has only {free} MB "
-                              "of memory free")
+                return None, (i18n.t("srv.cmp.cam.memory", free=free))
         return self._read_picture(url)
 
     @staticmethod
@@ -7467,22 +7466,22 @@ class PushNotifications:
             reg = extensions.REGISTRY
             mod = reg.module("ffmpeg") if reg.installed("ffmpeg") else None
             if mod is None or not mod.program():
-                return None, NO_FFMPEG
+                return None, i18n.t(NO_FFMPEG)
             try:
                 return mod.snapshot(url, secret=parts.password or ""), ""
             except Exception as e:
                 why = str(e)
                 # (FFmpeg's own trouble, not the camera's: as it says)
-                if "FFmpeg" in why:
+                if "FFmpeg" in i18n.in_english(e):
                     return None, why
-                return None, f"the camera didn't answer ({why})"
+                return None, i18n.t("srv.cmp.cam.silent", why=why)
         # Video streams need a decoder or a live connection
         kind = "WebRTC" if scheme.startswith(("webrtc", "ws")) else \
             "HLS" if parts.path.lower().endswith(".m3u8") else ""
         if kind:
-            return None, f"Error: {kind} stream snapshots unsupported."
+            return None, i18n.t("srv.cmp.cam.stream", kind=kind)
         if scheme not in ("http", "https"):
-            return None, "only http and https camera addresses are read"
+            return None, i18n.t("srv.cmp.cam.scheme")
         deadline = time.monotonic() + SNAPSHOT_TOTAL
         # A user name and password in the address (http://user:pw@cam/…):
         # sent as the login they are (urllib takes them for a port, and
@@ -7510,8 +7509,8 @@ class PushNotifications:
                 buf = b""
                 while len(buf) <= SNAPSHOT_MAX:
                     if time.monotonic() > deadline:
-                        return None, ("the camera took longer than "
-                                      f"{SNAPSHOT_TOTAL:.0f} seconds")
+                        return None, (i18n.t("srv.cmp.cam.slow",
+                                             seconds=f'{SNAPSHOT_TOTAL:.0f}'))
                     # What has arrived (read() waits for all 64 kB)
                     chunk = resp.read1(65536) if hasattr(resp, "read1") \
                         else resp.read(65536)
@@ -7527,9 +7526,9 @@ class PushNotifications:
             why = str(e)
             if secret:
                 why = why.replace(secret, "…")
-            return None, f"the camera didn't answer ({why})"
+            return None, i18n.t("srv.cmp.cam.silent", why=why)
         if len(buf) > SNAPSHOT_MAX:
-            return None, "no picture in the first 5 MB the camera sent"
+            return None, i18n.t("srv.cmp.cam.none")
         start = buf.find(b"\xff\xd8")
         if start >= 0:
             return buf[start:], ""
@@ -7541,9 +7540,8 @@ class PushNotifications:
             return out.getvalue(), ""
         except Exception:
             head = buf[:40].decode("latin-1", "replace").strip()
-            return None, ("the camera sent something that isn't a picture"
-                          + (f" (it starts: {head!r})" if head else
-                             " (nothing)"))
+            return None, i18n.t("srv.cmp.cam.not_picture", start=repr(head)) \
+                if head else i18n.t("srv.cmp.cam.nothing")
 
     @staticmethod
     def _problem_picture(why: str) -> Optional[str]:
@@ -7553,10 +7551,11 @@ class PushNotifications:
             return None
         tmpdir = tempfile.mkdtemp(prefix="pushraker_")
         try:
-            return images.problem("No camera picture", why,
+            return images.problem(i18n.t("srv.cmp.cam.title"), why,
                                   os.path.join(tmpdir, "snapshot.jpg"))
         except Exception as e:
-            logging.warning("[pushraker] problem picture: %s", e)
+            logging.warning("[pushraker] problem picture: %s",
+                            i18n.in_english(e))
             shutil.rmtree(tmpdir, ignore_errors=True)
             return None
 
@@ -7624,7 +7623,7 @@ class PushNotifications:
             root = fm.get_directory("gcodes")
         except Exception as e:
             logging.warning("[pushraker] metadata lookup failed: %s",
-                            e)
+                            i18n.in_english(e))
             return None
         thumbs = [t for t in meta.get("thumbnails") or []
                   if t.get("relative_path")]
@@ -7668,7 +7667,7 @@ class PushNotifications:
             for old in kept[30:]:
                 os.remove(old)
         except OSError as e:
-            logging.warning("[pushraker] thumbnail: %s", e)
+            logging.warning("[pushraker] thumbnail: %s", i18n.in_english(e))
             return None
         return path
 
@@ -7699,6 +7698,12 @@ class PushNotifications:
         if any(d.get("lookup_failed") and d.get("enabled") for d in
                (self.settings or {}).get("destinations") or []):
             self._spawn(self._retry_lookups())
+        if self._applied_in not in ("", i18n.language()):
+            try:
+                await self._reload("language changed")
+            except Exception as e:
+                logging.warning("[pushraker] settings not applied again: %s",
+                                i18n.in_english(e))
         row = self.rows.get(rid)
         if row is None:
             return False
@@ -8019,7 +8024,7 @@ class PushNotifications:
             shutil.copyfile(path, dest)
             return dest
         except Exception as e:
-            logging.warning("[pushraker] image name: %s", e)
+            logging.warning("[pushraker] image name: %s", i18n.in_english(e))
             return path
 
     def _reserve(self, channel: str, rid: str) -> Ticket:
@@ -8248,15 +8253,18 @@ class PushNotifications:
             if self.web_ui_url:
                 out.append((self.web_ui_label, self.web_ui_url))
             if self.camera_url:
-                out.append(("Live Camera", self.camera_url))
+                out.append((i18n.t("srv.set.title.camera"),
+                            self.camera_url))
             if rid in FAULT_ROWS and self.error_index_url:
-                out.append(("Error page", self.error_index_url))
+                out.append((i18n.t("srv.set.title.error"),
+                            self.error_index_url))
         swap = ERROR_PAGE.get()
         if swap and rid in FAULT_ROWS:
             out = [(t, swap[1] if u == swap[0] else u) for t, u in out]
         if rid == "updates" and changes:
             # What each update changes (on GitHub), as Mainsail links it
-            out.extend((f"{u['name']} changes", u["url"])
+            out.extend((i18n.t("srv.cmp.updates.changes", name=u["name"]),
+                        u["url"])
                        for u in self._update_links if u.get("url"))
         return out
 
@@ -8351,7 +8359,8 @@ class PushNotifications:
                 result.get("ok") else "",
                 "at": time.time(), "log": list(result.get("log") or [])})
         except Exception as e:
-            logging.warning("[pushraker] notification history: %s", e)
+            logging.warning("[pushraker] notification history: %s",
+                            i18n.in_english(e))
 
     @staticmethod
     def _hist_received(rid: str, event: Dict[str, Any]
@@ -8388,7 +8397,8 @@ class PushNotifications:
         try:
             await self.eventloop.run_in_thread(self.history.finish, hist)
         except Exception as e:
-            logging.warning("[pushraker] notification history: %s", e)
+            logging.warning("[pushraker] notification history: %s",
+                            i18n.in_english(e))
 
     @staticmethod
     def _takes_card(dest: Destination) -> bool:
@@ -8455,7 +8465,7 @@ class PushNotifications:
                 card["total_time"] = format_duration(total)
             return card
         except Exception as e:
-            logging.warning("[pushraker] status card: %s", e)
+            logging.warning("[pushraker] status card: %s", i18n.in_english(e))
             return None
 
     # -- console --
@@ -8473,7 +8483,7 @@ class PushNotifications:
         try:
             self.server.send_event("server:gcode_response", line)
         except Exception as e:
-            logging.debug("[pushraker] console: %s", e)
+            logging.debug("[pushraker] console: %s", i18n.in_english(e))
 
     @staticmethod
     def _services(channels: List[str]) -> str:
@@ -8596,7 +8606,7 @@ class PushNotifications:
                     if email_html is not None and email_html.is_page(body):
                         last = email_html.without_image(body)
                     else:
-                        last = body + "\n(image could not be attached)"
+                        last = body + "\n" + i18n.t("srv.cmp.no_image")
                     ok = await ap.async_notify(
                         body=last, title=title, notify_type=kind)
             finally:
@@ -8649,8 +8659,8 @@ class PushNotifications:
                               "attempts", what, attempts, extra=REPORTED)
             if rid != ERROR_ROW:
                 self._pushraker_error(
-                    f"Couldn't send {shown_title!r} to "
-                    f"{dest.name or dest.channel}",
+                    i18n.t("srv.cmp.unsent", title=repr(shown_title),
+                           destination=dest.name or dest.channel),
                     result.get("cause") or "failed", dest, mine=True)
         return bool(ok)
 
@@ -8672,7 +8682,8 @@ class PushNotifications:
 
     @staticmethod
     def _skip(what: str, why: str) -> None:
-        logging.info("[pushraker] %s: not sent, %s", what, why)
+        logging.info("[pushraker] %s: not sent, %s", what,
+                     i18n.in_english(why))
 
     def _clock(self, seconds_from_now: float) -> str:
         tz = self._zone()
@@ -8694,7 +8705,8 @@ class PushNotifications:
 
     def _time_methods(self) -> Dict[str, Tuple[str, str]]:
         """id -> (label, help), the generic ones and the printer's own."""
-        out = dict(TIME_METHODS)
+        out = {k: (i18n.t(label), i18n.t(tip))
+               for k, (label, tip) in TIME_METHODS.items()}
         out.update(self.printer.time_methods)
         return out
 
@@ -8772,7 +8784,8 @@ class PushNotifications:
                     self._status["virtual_sdcard"].get("progress") or 0.),
                 "layer1_pd": self._layer1_pd})
         except Exception as e:
-            logging.warning("[pushraker] time left (%s): %s", method, e)
+            logging.warning("[pushraker] time left (%s): %s", method,
+                            i18n.in_english(e))
             return None
 
     def _m73_left(self) -> Optional[float]:
@@ -8878,24 +8891,31 @@ class PushNotifications:
             return await self._render_pair(tpl["title"], tpl["contents"],
                                            ctx)
         except jj.TemplateError as e:
+            if d is None and not key.startswith("custom_"):
+                return title, body, {}
             edited = d is None or (tpl["title"], tpl["contents"]) != d
-            logging.warning("[pushraker] %s template: %s", key, e)
+            logging.warning("[pushraker] %s template: %s", key,
+                            i18n.in_english(e))
             if key != ERROR_ROW:
-                self._pushraker_error(f"The {key} template", str(e),
-                                      mine=True)
+                self._pushraker_error(
+                    i18n.t("srv.cmp.template", notification=key),
+                    e.args[0] if e.args else str(e), mine=True)
             if not edited:
                 return title, body, {}
             if d is None:       # a custom notification: no default
                 return title, self._lines(
-                    body, f"⚠️ Template error: {e}"), {}
+                    body, "⚠️ " + i18n.t("srv.cmp.template_error",
+                                         why=e)), {}
             try:
                 ctx = await self._template_context(list(d), False, event)
                 t, c, sets = await self._render_pair(d[0], d[1], ctx)
-                return t, self._lines(c, f"⚠️ Template error (sent the default): {e}"), \
+                return t, self._lines(c, "⚠️ " + i18n.t(
+                    "srv.cmp.template_default", why=e)), \
                     sets
             except jj.TemplateError:
                 return title, self._lines(
-                    body, f"⚠️ Template error (sent the default): {e}"), {}
+                    body, "⚠️ " + i18n.t("srv.cmp.template_default",
+                                         why=e)), {}
 
     async def _parity(self, key: str, title: str, body: str,
                       event: Optional[Dict[str, Any]]) -> None:
@@ -8911,6 +8931,13 @@ class PushNotifications:
         try:
             ctx = await self._template_context(list(d), False, event)
             got = (await self._render_pair(d[0], d[1], ctx))[:2]
+            # (and put together as in another language: the same words)
+            pieces = dflt.translated(key, "en")
+            again = (await self._render_pair(pieces[0], pieces[1], ctx))[:2]
+            if again != got:
+                PARITY_LOG.append((key, "pieces differ", "\n".join(got),
+                                   "\n".join(again)))
+                return
         except Exception as e:
             PARITY_LOG.append((key, "error", f"{title}\n{body}", str(e)))
             return
@@ -9069,7 +9096,8 @@ class PushNotifications:
         try:
             await self.eventloop.run_in_thread(self._meta, filename)
         except Exception as e:
-            logging.warning("[pushraker] file metadata: %s", e)
+            logging.warning("[pushraker] file metadata: %s",
+                            i18n.in_english(e))
         self._gcode_bytes = self._get_gcode_bytes(filename)
         self._job_filename = filename
         layer = ((self._status["print_stats"].get("info") or {})
@@ -9184,7 +9212,8 @@ class PushNotifications:
                         event)
                 return
         except Exception as e:
-            logging.debug("[pushraker] print hook check: %s", e)
+            logging.debug("[pushraker] print hook check: %s",
+                          i18n.in_english(e))
 
     async def _report_unseen_end(self, ps: Dict[str, Any]) -> None:
         """A print job that ended while the printer couldn't be reached:
@@ -9200,7 +9229,7 @@ class PushNotifications:
                     str(ps.get("filename") or ""):
                 ago = max(0., time.time() - float(job["end_time"]))
         except Exception as e:
-            logging.debug("[pushraker] job history: %s", e)
+            logging.debug("[pushraker] job history: %s", i18n.in_english(e))
         logging.info("[pushraker] %s ended (%s) while the printer couldn't "
                      "be reached", ps.get("filename"), ps.get("state"))
         gen = self._job_gen
@@ -9326,7 +9355,8 @@ class PushNotifications:
         try:
             err = mod.mmu_error(self._status)
         except Exception as e:
-            logging.debug("[pushraker] %s: mmu_error: %s", name, e)
+            logging.debug("[pushraker] %s: mmu_error: %s", name,
+                          i18n.in_english(e))
             return
         key = err.get("key") if isinstance(err, dict) else None
         if self._mmu_err is PushNotifications._mmu_err:
@@ -9502,7 +9532,8 @@ class PushNotifications:
             ids = list(getattr(hist, "cached_job_ids", None) or [])
             job = await hist.get_job(ids[-1]) if ids else None
         except Exception as e:
-            logging.debug("[pushraker] bed_cooled resume: %s", e)
+            logging.debug("[pushraker] bed_cooled resume: %s",
+                          i18n.in_english(e))
             job = None
         if not isinstance(job, dict) or not job.get("end_time"):
             return
@@ -9530,7 +9561,7 @@ class PushNotifications:
             try:
                 state = await self._query({"heater_bed": ["temperature"]})
             except Exception as e:
-                logging.info("[pushraker] bed_cooled: %s", e)
+                logging.info("[pushraker] bed_cooled: %s", i18n.in_english(e))
                 state = {}
             bed = state.get("heater_bed")
             if first and not bed:
@@ -9783,7 +9814,7 @@ class PushNotifications:
                 self._custom_stuck[name] = c["when"]
                 logging.warning("[pushraker] ⚠️ custom notification %s, "
                                 "When: %s; not checked again until its When "
-                                "is changed", name, e)
+                                "is changed", name, i18n.in_english(e))
                 continue
             except jj.TemplateError as e:
                 if isinstance(e, jj.TemplateBusy):
@@ -9796,7 +9827,7 @@ class PushNotifications:
                         c["when"], time.monotonic() + wait, wait)
                 if self._custom_err.get(name) != str(e):
                     logging.warning("[pushraker] custom notification %s, "
-                                    "When: %s", name, e)
+                                    "When: %s", name, i18n.in_english(e))
                     self._custom_err[name] = str(e)
                 continue
             self._custom_err.pop(name, None)
@@ -10041,12 +10072,14 @@ class PushNotifications:
                     self._custom_stuck[name] = c["when"]
                     logging.warning("[pushraker] ⚠️ custom notification "
                                     "%s, When: %s; not evaluated again "
-                                    "until its When is changed", name, e)
+                                    "until its When is changed", name,
+                                    i18n.in_english(e))
                     continue
                 except jj.TemplateError as e:
                     if self._custom_err.get(name) != str(e):
                         logging.warning("[pushraker] custom notification "
-                                        "%s, When: %s", name, e)
+                                        "%s, When: %s", name,
+                                        i18n.in_english(e))
                         self._custom_err[name] = str(e)
                     continue
                 self._custom_err.pop(name, None)
@@ -10072,7 +10105,8 @@ class PushNotifications:
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                logging.warning("[pushraker] custom notifications: %s", e)
+                logging.warning("[pushraker] custom notifications: %s",
+                                i18n.in_english(e))
 
     async def _gcode_values(self, text: str,
                             event: Optional[Dict[str, Any]] = None) -> str:
@@ -10320,7 +10354,7 @@ class PushNotifications:
             return str(p.calibrations[state])
         if p.msm_other and state is not None and state not in (
                 p.msm_idle, p.msm_abnormal) + tuple(p.msm_other):
-            return "Calibration"
+            return i18n.t("srv.cmp.calibration")
         return ""
 
     def _track_calibration(self) -> None:
@@ -10373,7 +10407,7 @@ class PushNotifications:
             return
         self._cal_action = action
         self._cal_hold += 1
-        what = self._cal_name(state) or "Calibration"
+        what = self._cal_name(state) or i18n.t("srv.cmp.calibration")
         if action in self.printer.manual_clean:
             self._spawn(self._send(
                 "calibration", self._title("intervention"),
@@ -10921,7 +10955,8 @@ class PushNotifications:
                     extensions.REGISTRY.ensure_requirements, objs, False,
                     extra))
         except Exception as e:
-            logging.error("[pushraker] harnesses and plugins: %s", e)
+            logging.error("[pushraker] harnesses and plugins: %s",
+                          i18n.in_english(e))
         with extensions.excluding(self._plugins_off()):
             self.printer = printers.detect(objs, self._on_printer,
                                            self._harness if chosen
@@ -10966,7 +11001,7 @@ class PushNotifications:
                                  self.store.settings_path)
                 await self._reload("klippy ready")
             except Exception as e:
-                logging.error("[pushraker] settings: %s", e)
+                logging.error("[pushraker] settings: %s", i18n.in_english(e))
         for obj in list(self.printer.drivers) + self.printer.extruders:
             self._status.setdefault(obj, {})
         # multiACE: its plugin (plugins/ace) reads it
@@ -11058,7 +11093,8 @@ class PushNotifications:
                 *((self._on_status_update,) if self._status_cb else ()),
                 default={})
         except Exception as e:
-            logging.error("[pushraker] subscribe failed: %s", e)
+            logging.error("[pushraker] subscribe failed: %s",
+                          i18n.in_english(e))
             status = {}
         for obj in self._status:
             self._status[obj].update(status.get(obj) or {})
@@ -11170,7 +11206,7 @@ class PushNotifications:
         try:
             await self._on_klippy_ready()
         except Exception as e:
-            logging.warning("[pushraker] plugins: %s", e)
+            logging.warning("[pushraker] plugins: %s", i18n.in_english(e))
             return False
         finally:
             self._quiet_ready = False
@@ -11240,8 +11276,9 @@ class PushNotifications:
                 if n == 0 and left:
                     # Still not here a minute on (not just a slow boot)
                     self._pushraker_error(
-                        "Couldn't download " + ", ".join(left),
-                        "Pushraker keeps trying", key="ext:" + ",".join(left))
+                        i18n.t("srv.cmp.undownloaded",
+                               names=", ".join(left)),
+                        i18n.t("srv.cmp.undownloaded.why"), key="ext:" + ",".join(left))
                 if done and not compat.klippy_shutdown(self.server):
                     logging.info("[pushraker] downloaded %s: picking the "
                                  "printer again", ", ".join(done))
@@ -11288,7 +11325,7 @@ class PushNotifications:
                 if not await self.eventloop.run_in_thread(PROBE_IMAGE, url):
                     bad.add(str(name))
         except Exception as e:
-            logging.warning("[pushraker] webcam check: %s", e)
+            logging.warning("[pushraker] webcam check: %s", i18n.in_english(e))
             return
         self._bad_webcams = bad
         if bad:
@@ -11310,7 +11347,8 @@ class PushNotifications:
                 await self.eventloop.run_in_thread(
                     functools.partial(FIND_CAMERAS, known, host=self._host))
         except Exception as e:
-            logging.warning("[pushraker] camera discovery: %s", e)
+            logging.warning("[pushraker] camera discovery: %s",
+                            i18n.in_english(e))
             found = {}
         self._found_cams = found
         if found:
@@ -11341,7 +11379,8 @@ class PushNotifications:
                 await self.eventloop.run_in_thread(functools.partial(
                     FIND_WEB_PAGES, sorted(skip), host=self._host))
         except Exception as e:
-            logging.warning("[pushraker] web page discovery: %s", e)
+            logging.warning("[pushraker] web page discovery: %s",
+                            i18n.in_english(e))
             return
         if self._web_pages:
             logging.info("[pushraker] web pages: %s", ", ".join(
@@ -11528,7 +11567,7 @@ class PushNotifications:
                 if m.group(3) else at
         except Exception as e:
             logging.warning("[pushraker] could not read %s: %s",
-                            shown(filename), e)
+                            shown(filename), i18n.in_english(e))
             return None
 
     async def _scan_job_file(self, filename: str, layer: int) -> None:
@@ -11579,7 +11618,8 @@ class PushNotifications:
             logging.info("[pushraker] %s read after its download",
                          shown(filename))
         except Exception as e:
-            logging.warning("[pushraker] reading %s: %s", shown(filename), e)
+            logging.warning("[pushraker] reading %s: %s", shown(filename),
+                            i18n.in_english(e))
 
     def _is_by_object(self, filename: str) -> bool:
         """Whether the slicer's config block (at the end of the file) says
@@ -11594,7 +11634,7 @@ class PushNotifications:
                 return RX_BY_OBJECT.search(f.read()) is not None
         except Exception as e:
             logging.warning("[pushraker] could not read %s: %s",
-                            shown(filename), e)
+                            shown(filename), i18n.in_english(e))
             return False
 
     def _scan_m73(self, filename: str) -> List[Tuple[int, float]]:
@@ -11624,7 +11664,7 @@ class PushNotifications:
             return out
         except Exception as e:
             logging.warning("[pushraker] could not read %s: %s",
-                            shown(filename), e)
+                            shown(filename), i18n.in_english(e))
             return []
 
     def _slicer_settings(self, filename: str) -> Dict[str, str]:
@@ -11640,7 +11680,7 @@ class PushNotifications:
                 return tp.slicer_settings(f.read())
         except Exception as e:
             logging.warning("[pushraker] could not read %s: %s",
-                            shown(filename), e)
+                            shown(filename), i18n.in_english(e))
             return {}
 
     def _scan_pauses(self, filename: str) -> List[Dict[str, Any]]:
@@ -11698,7 +11738,7 @@ class PushNotifications:
                                     message=text))
         except Exception as e:
             logging.warning("[pushraker] could not read %s: %s",
-                            shown(filename), e)
+                            shown(filename), i18n.in_english(e))
         if out:
             logging.info("[pushraker] %s has %d pause(s) in the "
                          "file: %s", shown(filename), len(out),
@@ -11976,7 +12016,7 @@ class PushNotifications:
             if now - at <= RUNOUT_PAUSE_WINDOW and \
                     st.get("enabled", True) and \
                     st.get("filament_detected") is False:
-                return found("Filament ran out", "runout_sensor",
+                return found(i18n.t("srv.cmp.pause.runout"), "runout_sensor",
                              s.split(" ", 1)[1])
         for at, line in reversed(self._console_errors):
             if now - at <= PAUSE_CONSOLE_WAIT and line:
@@ -12133,7 +12173,7 @@ class PushNotifications:
             return (meta.get("gcode_start_byte"), meta.get("gcode_end_byte"))
         except Exception as e:
             logging.warning("[pushraker] metadata lookup failed: %s",
-                            e)
+                            i18n.in_english(e))
             return (None, None)
 
     def _progress(self) -> float:
@@ -12192,7 +12232,8 @@ class PushNotifications:
             except asyncio.CancelledError:
                 return
             except Exception as e:
-                logging.error("[pushraker] update check: %s", e)
+                logging.error("[pushraker] update check: %s",
+                              i18n.in_english(e))
                 last = clock()
                 await asyncio.sleep(UPDATE_WAKE)
 
@@ -12354,10 +12395,12 @@ class PushNotifications:
         its notifications or templates), so the text starts with its
         name (the title is Pushraker's, no printer's: an error that's
         Pushraker's alone names none). On the event loop."""
+        plain = i18n.in_english(what)       # (the log's, in English)
         if mine and self.name:
-            what = f"{self.name}: {what}"
-        logging.error("[pushraker] pushraker error: %s: %s", what, cause,
-                      extra=REPORTED)
+            what, plain = f"{self.name}: {what}", f"{self.name}: {plain}"
+        logging.error("[pushraker] pushraker error: %s: %s", plain,
+                      i18n.in_english(cause), extra=REPORTED)
+        cause = cause_text(cause)
         if ERROR_ROW not in self.rows or _NO_ERROR_REPORT.get():
             return
         if ErrorLog.installed is not None:
@@ -12398,7 +12441,7 @@ class PushNotifications:
             os.replace(tmp, self._updates_path)
         except Exception as e:
             logging.warning("[pushraker] can't save %s: %s",
-                            self._updates_path, e)
+                            self._updates_path, i18n.in_english(e))
 
     async def _check_updates(self) -> bool:
         """Look for updates and send what there is: with notify on
@@ -12415,22 +12458,24 @@ class PushNotifications:
                                "reason": ""}
         vinfo = await compat.update_status(self.server, refresh=True)
         if vinfo is None:
-            out["reason"] = "Moonraker has no [update_manager]"
-            self._skip("updates", out["reason"])
+            out["reason"] = i18n.t("srv.cmp.updates.none")
+            self._skip("updates", i18n.in_english(out["reason"]))
             return out
         ups, problems = updmod.pending(vinfo, self.update_ignore)
         out["updates"], out["problems"] = ups, problems
-        sig = updmod.signature(ups, problems)
+        # (stored: in English, so a change of language isn't an update)
+        sig = updmod.signature(*updmod.pending(
+            vinfo, self.update_ignore, i18n.ENGLISH))
         last = self._updates_load()
         if not sig:
             if last:
                 self._updates_save([])
-            out["reason"] = "everything is up to date"
-            self._skip("updates", out["reason"])
+            out["reason"] = i18n.t("srv.cmp.updates.current")
+            self._skip("updates", i18n.in_english(out["reason"]))
             return out
         if not manual and self.update_notify == "changes" and sig == last:
-            out["reason"] = "nothing new since the last notification"
-            self._skip("updates", out["reason"])
+            out["reason"] = i18n.t("srv.cmp.updates.same")
+            self._skip("updates", i18n.in_english(out["reason"]))
             return out
         self._update_links = ups
         try:
@@ -12444,7 +12489,7 @@ class PushNotifications:
         if sent:
             self._updates_save(sig)
         else:
-            out["reason"] = "not sent (see the Klipper console)"
+            out["reason"] = i18n.t("srv.cmp.updates.unsent")
         out["sent"] = bool(sent)
         return out
 
@@ -12462,12 +12507,14 @@ class PushNotifications:
                     if selfupdate.checks_itself():
                         await self.pushraker_update(await selfupdate.check())
                 except Exception as e:
-                    logging.info("[pushraker] update check: %s", e)
+                    logging.info("[pushraker] update check: %s",
+                                 i18n.in_english(e))
                 try:
                     if not self._busy():
                         await self.plugin_updates_check()
                 except Exception as e:
-                    logging.info("[pushraker] plugin update check: %s", e)
+                    logging.info("[pushraker] plugin update check: %s",
+                                 i18n.in_english(e))
             await asyncio.sleep(selfupdate.AUTO_EVERY)
 
     async def pushraker_update(self, info: Dict[str, Any]) -> bool:
@@ -12484,7 +12531,8 @@ class PushNotifications:
                  "current": __version__.split("+")[0],
                  "date": str(info.get("date") or ""),
                  "security": bool(info.get("security")),
-                 "how": selfupdate.HOW.get(how, "")}
+                 "how": i18n.t(selfupdate.HOW[how])
+                 if how in selfupdate.HOW else ""}
         event["how"] = self._with_page(event["how"])
         sent = await self._send(
             "pushraker_update",
@@ -12517,8 +12565,8 @@ class PushNotifications:
         when it went out."""
         if "pushraker_update" not in self.rows:
             return False
-        how = "Update: Pushraker › Plugins and harnesses › Update." if u.get("ok") else \
-            f"It needs Pushraker {u.get('requires')} or newer."
+        how = i18n.t("srv.cmp.plugin.how") if u.get("ok") else \
+            i18n.t("srv.cmp.plugin.needs", version=u.get("requires"))
         how = self._with_page(how)
         event = {"what": str(u["name"]), "version": str(u["latest"]),
                  "current": str(u["current"]), "date": "",
@@ -12581,7 +12629,8 @@ class PushNotifications:
         try:
             found, new_ids = await self.eventloop.run_in_thread(look)
         except Exception as e:
-            logging.info("[pushraker] new hardware check: %s", e)
+            logging.info("[pushraker] new hardware check: %s",
+                         i18n.in_english(e))
             return
         new = set(new_ids)
         # Never one removed from this printer on purpose: standalone, off
@@ -12599,9 +12648,9 @@ class PushNotifications:
         text not editable): the plugins that support it, together."""
         if "pushraker_hardware" not in self.rows:
             return False
-        how = self._with_page("Install or add "
-                              + ("them" if len(names) > 1 else "it")
-                              + ": Pushraker › Plugins and harnesses.")
+        how = self._with_page(i18n.t("srv.cmp.hardware.how_several"
+                                     if len(names) > 1
+                                     else "srv.cmp.hardware.how_one"))
         event = {"plugins": names, "how": how}
         which = " and ".join([", ".join(names[:-1]), names[-1]]
                              if len(names) > 1 else names)
@@ -12621,7 +12670,8 @@ class PushNotifications:
                 extensions.REGISTRY.check_updates)
             return [f"{u['name']} {u['latest']}" for u in ups or []]
         except Exception as e:
-            logging.info("[pushraker] plugin update check: %s", e)
+            logging.info("[pushraker] plugin update check: %s",
+                         i18n.in_english(e))
             return []
 
     async def plugin_updates_check(self) -> None:
@@ -12645,11 +12695,10 @@ class PushNotifications:
         when nothing changed since the last notification."""
         if "updates" not in self.rows:
             raise self.server.error(
-                "Software updates is off: turn it on and save first", 400)
+                i18n.t("srv.cmp.updates.off"), 400)
         if self._busy():
             raise self.server.error(
-                "Not while printing: Moonraker's update check waits until "
-                "the print job is over", 409)
+                i18n.t("srv.cmp.updates.printing"), 409)
         return await self._update_check(manual=True)
 
     @staticmethod
@@ -12717,7 +12766,7 @@ class PushNotifications:
                         json.load(f).get("file_path") or "")
             except Exception as e:
                 logging.warning("[pushraker] power-loss file "
-                                "unreadable: %s", e)
+                                "unreadable: %s", i18n.in_english(e))
         if not filename and not self._on_printer:
             # Standalone: a record in Moonraker's config folder through its
             # file API; otherwise the print job its history last started
@@ -12750,7 +12799,8 @@ class PushNotifications:
                     return os.path.basename(
                         json.loads(text).get("file_path") or "")
             except Exception as e:
-                logging.info("[pushraker] power-loss record: %s", e)
+                logging.info("[pushraker] power-loss record: %s",
+                             i18n.in_english(e))
         return ""
 
     async def _last_job_file(self) -> str:
@@ -12763,7 +12813,7 @@ class PushNotifications:
             job = await hist.get_job(ids[-1])
             return os.path.basename(str((job or {}).get("filename") or ""))
         except Exception as e:
-            logging.info("[pushraker] job history: %s", e)
+            logging.info("[pushraker] job history: %s", i18n.in_english(e))
             return ""
 
     async def _check_interrupted(self) -> None:
@@ -12774,7 +12824,7 @@ class PushNotifications:
             info = await self.printer.interrupted_print(self._query)
         except Exception as e:
             logging.warning("[pushraker] print recovery record "
-                            "unreadable: %s", e)
+                            "unreadable: %s", i18n.in_english(e))
             return
         if not info:
             return
@@ -12870,7 +12920,7 @@ class PushNotifications:
                             "%s", spool_id, resp.status_code)
         except Exception as e:
             logging.warning("[pushraker] Spoolman spool %d: %s",
-                            spool_id, e)
+                            spool_id, i18n.in_english(e))
         return None
 
     @staticmethod
@@ -12896,7 +12946,7 @@ class PushNotifications:
                                "toolhead_labels", ()) or ())
         if 0 <= channel < len(labels) and labels[channel]:
             return str(labels[channel])
-        return f"Toolhead {channel + 1}"
+        return i18n.t("srv.cmp.toolhead", number=channel + 1)
 
     @staticmethod
     def _spool_name(spool: Optional[Dict[str, Any]]) -> str:
@@ -13005,16 +13055,19 @@ class PushNotifications:
         if not f or not f.get("slot"):
             return self._desc(ch, name, sid, cap)
         inner = ", ".join(x for x in (self._cap(name, cap),
-                                      f"spool #{sid}" if sid else "") if x)
+                                      i18n.t("srv.cmp.spool", id=sid)
+                                      if sid else "") if x)
         where = f["slot"]["label"]
         if len(self.printer.extruders) > 1:
-            where += f" on {self._toolhead(ch)}"
+            where = i18n.t("srv.cmp.slot_on", slot=where,
+                           toolhead=self._toolhead(ch))
         return f"{where} ({inner})" if inner else where
 
     def _desc(self, ch: int, name: str, sid: int,
               cap: Optional[int] = None) -> str:
         inner = ", ".join(x for x in (self._cap(name, cap),
-                                      f"spool #{sid}" if sid else "") if x)
+                                      i18n.t("srv.cmp.spool", id=sid)
+                                      if sid else "") if x)
         return f"{self._toolhead(ch)} ({inner})" if inner \
             else self._toolhead(ch)
 
@@ -13068,22 +13121,28 @@ class PushNotifications:
         nd, nv = self._nozzle(ch)
         cd, cv = self._nozzle(c)
         if nd is not None and cd is not None and (nd != cd or nv != cv):
-            return False, (f"nozzle {cd} vs {nd} mm" if nd != cd
-                           else f"{cv or 'other'} nozzle vs {nv or 'other'}"
-                           ) if same_type else ""
+            if not same_type:
+                return False, ""
+            return False, i18n.t(
+                "srv.cmp.refill.nozzle_size", theirs=cd, own=nd) \
+                if nd != cd else i18n.t(
+                    "srv.cmp.refill.nozzle_kind",
+                    theirs=cv or i18n.t("srv.cmp.refill.nozzle_other"),
+                    own=nv or i18n.t("srv.cmp.refill.nozzle_other"))
         if field(ptc, "filament_vendor", c).upper() in ("", "NONE"):
-            return False, ("no filament info set on the printer (vendor "
-                           "NONE)" if same_type else "")
-        for k, what in (("filament_vendor", "vendor"),
-                        ("filament_type", "type"),
-                        ("filament_sub_type", "sub-type")):
+            return False, (i18n.t("srv.cmp.refill.no_info")
+                           if same_type else "")
+        for k, what in (("filament_vendor", "srv.cmp.refill.vendor"),
+                        ("filament_type", "srv.cmp.refill.type"),
+                        ("filament_sub_type", "srv.cmp.refill.sub_type")):
             if field(ptc, k, c).lower() != field(src, k, ch).lower():
-                return False, (f"different {what} ({field(ptc, k, c) or 'none'}"
-                               f" vs {field(src, k, ch) or 'none'})"
+                none = i18n.t("srv.cmp.refill.none")
+                return False, (i18n.t(what, theirs=field(ptc, k, c) or none,
+                                      own=field(src, k, ch) or none)
                                if same_type else "")
         if not ptc.get("replenish_ignore_color") and \
                 self._colour_multi(ptc, c) != self._colour_multi(src, ch):
-            return False, "colour differs (refill needs an exact match)"
+            return False, i18n.t("srv.cmp.refill.colour")
         return True, ""
 
     def _backups(self, ptc: Dict[str, Any], ch: int,
@@ -13243,7 +13302,7 @@ class PushNotifications:
             os.replace(tmp, self._low_path)
         except Exception as e:
             logging.warning("[pushraker] can't save %s: %s",
-                            self._low_path, e)
+                            self._low_path, i18n.in_english(e))
 
     def _low_threshold(self, full: Optional[float]) -> float:
         """Whichever comes first: % of a full spool, or grams."""
@@ -13339,10 +13398,10 @@ class PushNotifications:
         that there is none), worded as running low."""
         row = self._issue_row(dict(it, status="orange"))
         row.update(word="Running low.",
-                   needs=((f"Needs ~{it['need']:.0f} g, "
-                           + ("enough left." if self._enough(it)
-                              else "more than left."))
-                          if it["need"] else ""))
+                   needs=i18n.t("srv.pic.needs_enough" if self._enough(it)
+                                else "srv.pic.needs_more",
+                                grams=f"{it['need']:.0f}")
+                   if it["need"] else "")
         for r in row.get("refills") or []:
             r["status"] = "ink" if not it["need"] else r["status"]
         return row
@@ -13497,7 +13556,8 @@ class PushNotifications:
         row = dict(toolhead=self._toolhead(it["ch"]),
                    word={"red": "Not enough.", "orange": "May be insufficient.",
                          "unknown": "Amount unknown."}[it["status"]],
-                   status=it["status"], needs=f"Needs ~{it['need']:.0f} g.",
+                   status=it["status"],
+                   needs=i18n.t("srv.pic.needs", grams=f"{it['need']:.0f}"),
                    remaining=it["rem"], full=it["full"], colour=it["colour"],
                    name=it["name"], unknown=it["status"] == "unknown")
         if it["backups"]:
@@ -13507,19 +13567,21 @@ class PushNotifications:
                 full=b["full"], colour=b["colour"], name=b["name"],
                 status=it["together"],
                 unknown=b["rem"] is not None and b["rem"] <= 0,
-                match="Exact match" if b.get("exact") else "Inexact match")
+                match=i18n.t("srv.pic.exact" if b.get("exact")
+                             else "srv.pic.inexact"),
+                inexact=not b.get("exact"))
                 for b in it["backups"]]
         elif it["refill_on"]:
             blockers = it.get("blockers") or []
             if blockers:
                 c, why = blockers[0]
-                row["note"] = ["Refill is on.", f"Won't refill from "
-                               f"{self._toolhead(c)}:", why]
+                row["note"] = [i18n.t("srv.pic.refill_on"),
+                               i18n.t("srv.pic.wont",
+                                      toolhead=self._toolhead(c)), why]
             else:
-                row["note"] = ["Refill is on.",
-                               "No exact match spool for" if it["exact"]
-                               else "No compatible spool for",
-                               "refill found on printer."]
+                row["note"] = [i18n.t("srv.pic.refill_on"),
+                               *i18n.t("srv.pic.no_exact" if it["exact"]
+                                       else "srv.pic.no_match").split("\n")]
         elif self._ace_head(it["ch"]) is not None:
             row["note"] = self._ace_none_lines(it["ch"])
         return row
@@ -13921,8 +13983,9 @@ class PushNotifications:
         if qr is None:
             return []
         if not qr["on"]:
-            return ["Quad Replenish is off."]
-        return ["Quad Replenish is on.", f"No matching slot on {qr['where']}."]
+            return [i18n.t("srv.pic.quad_off")]
+        return [i18n.t("srv.pic.quad_on"),
+                i18n.t("srv.pic.no_slot", where=qr["where"])]
 
     def _qr_event(self, ch: int) -> Optional[Dict[str, Any]]:
         """event.*.quad_replenish for an ACE-fed head: on, and where it
@@ -14099,7 +14162,7 @@ class PushNotifications:
             row["refills"] = [dict(
                 toolhead=self._blabel(b), remaining=None, full=None,
                 colour=b["colour"], name=b["name"], status="ink",
-                match="Exact match") for b in refills]
+                match=i18n.t("srv.pic.exact")) for b in refills]
         elif self._ace_none_lines(ch):
             row["note"] = self._ace_none_lines(ch)
         return row
@@ -14407,7 +14470,8 @@ class PushNotifications:
         def desc(obj: str, sp: Dict[str, Any]) -> str:
             label = afc.label(self._status, obj) if obj else "a lane"
             inner = ", ".join(x for x in (
-                sp["name"], f"spool #{sp['sid']}" if sp["sid"] else "") if x)
+                sp["name"], i18n.t("srv.cmp.spool", id=sp["sid"])
+                if sp["sid"] else "") if x)
             return f"{label} ({inner})" if inner else label
         t_rem = t_sp["remaining"]
         body = self._lines(
@@ -14518,7 +14582,8 @@ class PushNotifications:
             return images.render(rows, os.path.join(tmpdir, "spools.jpg"))
         except Exception as e:
             shutil.rmtree(tmpdir, ignore_errors=True)
-            logging.warning("[pushraker] spool image failed: %s", e)
+            logging.warning("[pushraker] spool image failed: %s",
+                            i18n.in_english(e))
             return None
 
     async def _send_parts(self, rid: str, *args: Any, **kw: Any) -> bool:
@@ -14738,11 +14803,11 @@ class _HostedConfig:
 def _b64_file(data: str) -> bytes:
     """An uploaded file sent as base64, at most extensions' size limit."""
     if len(data) > extensions.MAX_REPO_BYTES * 4 // 3 + 8:
-        raise RuntimeError("The file is over 5 MB")
+        raise RuntimeError(i18n.t("srv.ext.file_big"))
     try:
         return base64.b64decode(data, validate=True)
     except ValueError:
-        raise RuntimeError("Not a file") from None
+        raise RuntimeError(i18n.t("srv.ext.file_none")) from None
 
 
 class Paused:
@@ -14751,24 +14816,32 @@ class Paused:
     connected, downloaded or run; only a page that says so, and a way
     to turn Pushraker back on."""
 
-    def __init__(self, config: Any, guard: Any, why: str) -> None:
+    def __init__(self, config: Any, guard: Any, why: str,
+                 key: str = "srv.paused.starts", lang_dir: str = "") -> None:
         self.server = config.get_server()
         self.guard = guard
-        self.why = why
-        logging.warning("[pushraker] paused: %s", why)
+        # (why, in English: what the log says; key: the same on the page,
+        # in the language Pushraker was in)
+        self.why, self.key, self.lang_dir = why, key, lang_dir
+        logging.warning("[pushraker] paused: %s", i18n.in_english(why))
         for path in (PAGE_ENDPOINT, PAGE_SHORT):
             try:
                 compat.register_page(self.server, path, self._ep_page)
             except Exception as e:
-                logging.info("[pushraker] paused page %s: %s", path, e)
+                logging.info("[pushraker] paused page %s: %s", path,
+                             i18n.in_english(e))
         try:
             self.server.register_endpoint(
                 "/server/pushraker/resume", ["POST"], self._ep_resume)
         except Exception as e:
-            logging.info("[pushraker] resume endpoint: %s", e)
+            logging.info("[pushraker] resume endpoint: %s", i18n.in_english(e))
 
     async def _ep_page(self, web_request: Any) -> str:
-        return PAUSED_PAGE.replace("{why}", html.escape(self.why))
+        code = i18n.read_file(self.lang_dir)
+        why = self.why if code == i18n.ENGLISH else i18n.t(
+            self.key, code, times=bootguard.TRIPS)
+        return i18n.localize(PAUSED_PAGE, code, only="").replace(
+            "{why}", html.escape(why))
 
     async def _ep_resume(self, web_request: Any) -> Dict[str, Any]:
         self.guard.resume()
@@ -14780,27 +14853,27 @@ class Paused:
 
 
 # The page while paused: plain, nothing loaded from anywhere
-PAUSED_PAGE = """<!doctype html><html><head><meta charset="utf-8">
+PAUSED_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pushraker paused</title><style>
+<title>[[t:srv.paused.title]]</title><style>
 body{background:#1a1a1a;color:#e0e0e0;font:15px system-ui,sans-serif;
 margin:0;padding:24px 16px}main{max-width:560px;margin:0 auto}
 h1{font-size:20px;color:#fff}button{background:#4fc3f7;color:#000;border:0;
 border-radius:8px;padding:10px 16px;font-size:15px;cursor:pointer}
-p.m{color:#888}</style></head><body><main><h1>Pushraker paused itself</h1>
-<p>{why}</p><p>Your printer works as usual: Pushraker isn't running, so
-no notifications are sent.</p>
-<p><button id="go">Turn Pushraker back on</button></p>
-<p class="m" id="msg"></p></main><script>
+p.m{color:#888}</style></head><body><main><h1>[[t:srv.paused.heading]]</h1>
+<p>{why}</p><p>[[t:srv.paused.printer]]</p>
+<p><button id="go">[[t:srv.paused.go]]</button></p>
+<p class="m" id="msg" data-going="[[t:srv.paused.going]]"
+data-done="[[t:srv.paused.done]]" data-failed="[[t:srv.paused.failed]]"></p></main><script>
 document.getElementById('go').onclick = async () => {
   const m = document.getElementById('msg');
-  m.textContent = 'Turning Pushraker back on…';
+  m.textContent = m.dataset.going;
   try {
     await fetch('/server/pushraker/resume', {method: 'POST'});
     await fetch('/server/restart', {method: 'POST'});
-    m.textContent = 'Moonraker is restarting with Pushraker. This page reloads in 30 seconds.';
+    m.textContent = m.dataset.done;
     setTimeout(() => location.reload(), 30000);
-  } catch (e) { m.textContent = 'Not turned on: ' + e; }
+  } catch (e) { m.textContent = m.dataset.failed + ' ' + e; }
 };
 </script></body></html>"""
 
@@ -14809,7 +14882,8 @@ def _fetch_quietly(reg: Any, ext_id: str) -> None:
         lowprio.lower_this_thread()
         reg.install(ext_id, [])
     except Exception as e:
-        logging.warning("[pushraker] downloading %s: %s", ext_id, e)
+        logging.warning("[pushraker] downloading %s: %s", ext_id,
+                        i18n.in_english(e))
 
 
 def load_component(config: ConfigHelper) -> Any:
@@ -14832,7 +14906,8 @@ def load_component(config: ConfigHelper) -> Any:
     if guard.paused():
         why = guard.why()
         guard.pause()
-        return Paused(config, guard, why)
+        return Paused(config, guard, why,
+                      lang_dir=data_path)
     try:
         return _load(config, server, app_args, data_path, guard)
     except Exception:
@@ -14876,7 +14951,8 @@ def _load(config: ConfigHelper, server: Any, app_args: Dict[str, Any],
         return Paused(config, guard,
                       "Pushraker is downloading what it needs (it needs "
                       "the internet once). When that's done, turn it back "
-                      "on.")
+                      "on.", key="srv.paused.download",
+                      lang_dir=data_path)
     mr = reg.module(CONNECTOR)
     if mr is None:
         raise config.error(

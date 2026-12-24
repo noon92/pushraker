@@ -381,6 +381,142 @@ def test_buttons_tab(pg, errors, url):
     test_note_buttons(pg, errors)
     test_small_fixes(pg, errors)
     test_language(pg, errors, url)
+    test_script_texts(pg, errors)
+
+
+def test_script_texts(pg, errors):
+    """The page's script in a made-up language (every text starts with ¤):
+    it goes by codes, never by a text's words; nothing translated is
+    saved; and Pushraker's language in Backup and Restore."""
+    before = len(errors)
+    here = pg.url.split("#")[0].split("?")[0]
+
+    def page(route):
+        r = route.fetch()
+        body = r.text().replace(
+            '"languages": [', '"languages": [{"code": "zz", "name": "Zz", '
+            '"dir": "ltr"}, ', 1).replace('"chosen": "en"',
+                                          '"chosen": "zz"', 1)
+        at = body.rindex("<script>")
+        route.fulfill(response=r, body=body[:at] + """<script>
+            for (const [k, v] of Object.entries(PUSHRAKER_I18N.texts))
+                PUSHRAKER_I18N.texts[k] = Array.isArray(v)
+                    ? v.map(x => '¤' + x) : '¤' + v;</script>""" + body[at:])
+
+    def is_page(u):
+        return u.split("#")[0].split("?")[0] == here
+    posts, sent = [], []
+
+    def lang(route):
+        posts.append(json.loads(route.request.post_data or "{}"))
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps({"result": {"language": "zz"}}))
+
+    def is_lang(u):
+        return u.endswith("/server/pushraker/language")
+
+    def note(r):
+        if r.method == "POST" and r.url.endswith(
+                "/server/pushraker/config"):
+            sent.append(json.loads(r.post_data))
+    pg.route(is_page, page)
+    pg.route(is_lang, lang)
+    pg.on("request", note)
+    try:
+        pg.goto(here + "?words#general")
+        pg.wait_for_timeout(2500)
+        pg.click("button[data-tab='general']")
+        was = pg.input_value("#nt-name")
+        pg.fill("#nt-name", "Words")
+        got = pg.evaluate("document.querySelector('#pr-unsaved')"
+                          ".textContent")
+        check("the script's texts in another language: an unsaved change "
+              "said in it", got == "¤Unsaved changes", got)
+        pg.click("#pr-save")
+        pg.wait_for_function("!document.querySelector('#pr-run-close')"
+                             ".disabled")
+        got = pg.evaluate("""() => ({ok: [...document.querySelectorAll('#pr-console .ok')].map(x => x.textContent),
+            top: document.querySelector('#pr-run-msg').textContent, said: document.querySelector('#pr-status').textContent})""")
+        check("...Save & Apply works in it: its last line green, the end "
+              "said", got == {"ok": ["¤Settings saved and applied."],
+                              "top": "¤Done",
+                              "said": "¤Saved and applied"}, got)
+        check("...nothing of the language is in what is saved",
+              sent and "¤" not in json.dumps(sent, ensure_ascii=False),
+              [k for k, v in (sent[-1] if sent else {}).items()
+               if "¤" in json.dumps(v, ensure_ascii=False)])
+        pg.click("#pr-run-close")
+        pg.fill("#nt-name", was)
+        got = pg.evaluate("document.querySelector('#pr-status')"
+                          ".textContent")
+        check("...\"Saved and applied\" goes with the next change",
+              got == "", got)
+        # A restore with that change unsaved: refused, and what it said
+        # goes once there's nothing unsaved
+        pg.evaluate("document.querySelector('#bk-restore').click()")
+        a = pg.evaluate("document.querySelector('#bk-status').textContent")
+        pg.fill("#nt-name", "Words")
+        b = pg.evaluate("document.querySelector('#bk-status').textContent")
+        check("...\"Save or discard your changes first\" goes once nothing "
+              "is unsaved", a == "¤⚠️ Save or discard your changes first"
+              and b == "", (a, b))
+        pg.fill("#nt-name", was)
+        pg.click("#pr-save")
+        pg.wait_for_function("!document.querySelector('#pr-run-close')"
+                             ".disabled")
+        pg.click("#pr-run-close")
+        # Backup: the language is in it
+        pg.evaluate("""() => { document.querySelector('#bk-send').click();
+            document.querySelector('[data-bk="download"]').click(); }""")
+        own = pg.evaluate("document.querySelector('#bk-what')"
+                          ".textContent")
+        with pg.expect_download() as d:
+            pg.evaluate("document.querySelector('#bk-go').click()")
+        with open(d.value.path(), encoding="utf-8") as f:
+            data = json.load(f)
+        check("Backup: Pushraker's language is in it, named under General "
+              "once there are languages to choose from; nothing else in "
+              "the file is translated",
+              data["pushraker"].get("language") == "zz"
+              and "¤Language, notification history size" in own
+              and "¤" not in json.dumps(data, ensure_ascii=False),
+              (data["pushraker"].get("language"), own[:200]))
+
+        def restore(code):
+            """What a backup of Pushraker's own settings with this
+            language did: the console, what was sent to /language."""
+            del posts[:]
+            pg.goto(here + "?words=" + code + "#backup")
+            pg.wait_for_timeout(2000)
+            mine = {"language": code, "updates":
+                    data["pushraker"].get("updates") or {"auto": True}}
+            pg.set_input_files("#bk-file", {
+                "name": "b.json", "mimeType": "application/json",
+                "buffer": json.dumps(dict(data, printers=[],
+                                          destinations=None,
+                                          pushraker=mine)).encode()})
+            pg.wait_for_function("(b => b && b.offsetParent && !b.disabled)"
+                                 "(document.querySelector('#bk-yes'))")
+            pg.click("#bk-yes")
+            pg.wait_for_function("document.querySelector('#pr-run')"
+                                 ".classList.contains('open') && !document"
+                                 ".querySelector('#pr-run-close').disabled")
+            return pg.evaluate("[...document.querySelectorAll('#pr-console "
+                               "div')].map(x => x.textContent)")
+        lines = restore("zz")
+        check("Restore: the language is Pushraker's again, last",
+              posts == [{"language": "zz"}]
+              and lines[-1:] == ["✓ ¤¤Language: restored"], (posts, lines))
+        lines = restore("qq")
+        check("...one this Pushraker doesn't have is passed over",
+              posts == [] and not any("Language" in x for x in lines),
+              (posts, lines))
+        check("...with no script error", len(errors) == before,
+              errors[before:])
+    finally:
+        pg.remove_listener("request", note)
+        pg.unroute(is_page)
+        pg.unroute(is_lang)
 
 
 def test_language(pg, errors, url):
@@ -433,8 +569,8 @@ def test_language(pg, errors, url):
         check(f"the page opened at the tab {tab}: no script error",
               len(errors) == n, errors[n:])
     # Klingon isn't in the list: a page opened with ?klingon is in it,
-    # translated where there is a translation, English where there is
-    # none, and the script's texts too
+    # the script's texts too (English where a language has no translation:
+    # tests/test_i18n.py)
     here = pg.url.split("#")[0].split("?")[0]
     pg.goto(here + "?klingon")
     pg.wait_for_timeout(2500)
@@ -449,12 +585,12 @@ def test_language(pg, errors, url):
         raw: document.body.innerHTML.includes('[[t:')})""")
     check("the page opened with ?klingon: translated texts (markup and "
           "script), the list still showing Pushraker's own language, "
-          "English where Klingon has none, bold kept, nothing unfilled",
+          "bold kept, nothing unfilled",
           got["lang"] == "tlh" and got["pick"] == "en"
           and got["label"] == "🌐 Hol"
           and got["send"] == "Pushraker ghomvaD yIngeH"
           and got["del"] == "yIQaw'"
-          and got["ask"].startswith("Diagnostics and logs are anonymized")
+          and got["ask"].startswith("pojmeH De' QonoS je")
           and got["logs"] == "<b>QonoS:</b> wej jaj Qav"
           and got["wait"] == "yIngeH (3)"
           and got["th"] == "<b>QonoS:</b> wej jaj Qav"

@@ -95,6 +95,12 @@ set its header:
   `polish`, or `other` (one form for every number). Ask for a new rule if
   your language needs one.
 
+In a language written right to left, the whole page turns round by itself.
+Addresses, templates and console text stay left to right, and a value in
+braces keeps its own order inside your sentence. A unit you write yourself
+after a number, such as `°C` or `MB`, can end up on the wrong side of the
+number: put Unicode's left-to-right mark (U+200E) before the unit.
+
 A harness's or plugin's language file has the same header, without
 `X-Url-Argument`. The language is offered to users only when it has a file
 in `src/pushraker/locales/`.
@@ -112,6 +118,16 @@ in `src/pushraker/locales/`.
   the code as well as in the `.pot` file, because the harness or plugin may
   run on a Pushraker that doesn't have languages yet. See
   [Writing a plugin](writing-plugins.md#other-languages).
+- In a page's styles, write start and end instead of left and right
+  (`margin-inline-start`, `text-align: start`, `inset-inline-end`), so
+  that the page turns round in a language written right to left. The few
+  rules that need more than that are together near the end of the styles in
+  `web/index.html`. A name or an address shown outside `T()` goes through
+  `T.apart()`.
+- Words in another language can be much longer than in English. A line of
+  text and buttons must be able to continue on the next line on a phone.
+  `tests/test_page_languages.py` opens the pages in made-up languages, one
+  right to left and one with longer words, and finds both kinds of mistake.
 - After changing a harness's or plugin's `.po` file, raise its version: the
   file is part of what is downloaded.
 - The default notification texts are in English in

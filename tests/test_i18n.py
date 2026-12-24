@@ -10,7 +10,9 @@
 
 from __future__ import annotations
 
+import html
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -114,6 +116,43 @@ msgstr "evaS"
 '''
 
 
+# What the settings page's markup may hold in English: names, addresses,
+# code, symbols. Every other text has a key
+NOT_TEXT = {
+    "Pushraker", "GitHub", "Gotify", "ntfy", "Pushover", "Telegram",
+    "Gmail", "Brevo", "@BotFather", "codemirror.net", "192.168.1.50",
+    "http://u1.home", "https://gotify.example.com", "123456789:ABC...",
+    "https://discord.com/api/webhooks/...", "https://ntfy.example.com",
+    "https://example.com/hook", "smtp.example.com", "printer@example.com",
+    "you@example.com", "https://github.com/someone/their-plugin",
+    # (values in what a webhook is sent; a topic's and a name's example)
+    "title", "message", "type", "(info, success, warning, failure),",
+    "event", "printer", "attachments", "(base64).", "pushraker.",
+    "benchy_detected", "MIT (",
+    # (a template's own words)
+    "if", "elif", "else", "for each", "set", "{# comment #}", "not", "and",
+    "or", "in", "is defined", '"string"'}
+
+
+def untranslated(page):
+    """The markup's texts (tooltips, placeholders and labels too) that
+    aren't keys and aren't in NOT_TEXT."""
+    page = page[page.index("<body>"):page.index("<!--onboard-->")]
+    page = re.sub(r"<!--.*?-->|<svg.*?</svg>", "", page, flags=re.S)
+    tag = r"<[a-zA-Z/](?:[^>\"']|\"[^\"]*\"|'[^']*')*>"
+    found = re.split(tag, page)
+    for m in re.finditer(tag, page):
+        found += [a or b for a, b in re.findall(
+            r"\s(?:data-info|title|placeholder|aria-label|alt)="
+            r"(?:\"([^\"]*)\"|'([^']*)')", m.group(0))]
+    out = []
+    for text in found:
+        text = " ".join(html.unescape(i18n.RX_TOKEN.sub("", text)).split())
+        if re.search(r"[A-Za-z]", text) and text not in NOT_TEXT:
+            out.append(text)
+    return out
+
+
 def main():
     real_dir = i18n.LOCALES_DIR
     tmp = tempfile.mkdtemp()
@@ -122,6 +161,13 @@ def main():
         check("the language files that ship: every key the code uses is "
               "in the English source, every source key is used, every "
               "language file matches the source", wrong == [], wrong[:6])
+        with open(os.path.join(locales.SRC, "web", "index.html"),
+                  encoding="utf-8") as f:
+            page = f.read()
+        check("the settings page's markup: every text, tooltip, "
+              "placeholder and label is a key", untranslated(page) == []
+              and untranslated('<body><b title="Go">Hi</b><!--onboard-->')
+              == ["Hi", "Go"], untranslated(page)[:8])
         langs = i18n.languages()
         check("the language list that ships: English (Klingon isn't in "
               "it)", langs == [{"code": "en", "name": "English",
@@ -139,12 +185,12 @@ def main():
                   e.fuzzy and locales.MACHINE in e.comment
                   for e in tlh if any(e.text)),
               [e.key for e in tlh if any(e.text) and not e.fuzzy][:5])
-        check("a flagged translation is still shown; a key with none "
-              "falls back to English, key by key",
+        check("a flagged translation is still shown",
               i18n.t("send.send", "tlh") == "yIngeH"
-              and i18n.t("send.ask.text", "tlh").startswith(
-                  "Diagnostics and logs")
               and "chenmoHwI'" in i18n.t("about.diag.intro", "tlh"))
+        check("Klingon, the test language, has every text",
+              not [e.key for e in tlh if not any(e.text)],
+              [e.key for e in tlh if not any(e.text)][:5])
 
         i18n.LOCALES_DIR = locales.i18n.LOCALES_DIR = tmp
         i18n._cache.clear()
@@ -191,6 +237,20 @@ def main():
               and '"language": "pl"' in out and '"Zapisz"' in out
               and '"a.files": "polish"' in out
               and out.index("PUSHRAKER_I18N") < out.index("<title>"), "")
+        small = i18n.localize(page, only="a.f")
+        none = i18n.localize(page, only="")
+        check("a small page (the login, the camera's): its script gets "
+              "its own texts only and no list of languages, or nothing "
+              "at all", '"a.files"' in small and '"a.save"' not in small
+              and '"languages": []' in small and "<p>Zapisz</p>" in small
+              and "<p>Zapisz</p>" in none and "PUSHRAKER_I18N" not in none
+              and '<html lang="pl" dir="ltr">' in none, none[:200])
+        before = i18n.state()
+        i18n.set_language("en")
+        check("what a page was made from: another language is another "
+              "page, the same one again isn't", i18n.state() != before
+              and i18n.set_language("pl") == "pl"
+              and i18n.state() == before, before)
         out = i18n.localize(page, "zxx")
         check("a right-to-left language's page says so (dir=rtl), and "
               "shows English for what it lacks",
@@ -200,6 +260,18 @@ def main():
             "code": "zxx", "name": "Mirror", "dir": "rtl"}
             in i18n.languages())
         i18n.set_language("en")
+
+        i18n._cache.clear()
+        i18n._merged.clear()
+        i18n.warm()
+        check("warm() reads the texts, so the first message doesn't on "
+              "Moonraker's event loop", "en" in i18n._cache)
+        with open(os.path.join(os.path.dirname(i18n.__file__),
+                               "component.py"), encoding="utf-8") as f:
+            start = f.read().split("async def component_init", 1)[1]
+        check("...and a printer's Pushraker does it as it starts, on a "
+              "low-priority thread",
+              "lowprio.run(i18n.warm)" in start.split("async def ", 1)[0])
 
         # tools/locales.py
         src_root = os.path.join(tmp, "src")

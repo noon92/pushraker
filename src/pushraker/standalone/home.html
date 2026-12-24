@@ -19,12 +19,12 @@
     .hm-rm-steps .todo { color: var(--muted); }
     .hm-rm-steps .fail { color: var(--error); }
     #hm-rm-body p { font-size: 14px; line-height: 1.45; margin: 0 0 10px; }
-    #hm-rm-body ul { font-size: 14px; line-height: 1.6; margin: 0 0 12px 20px; padding: 0; }
+    #hm-rm-body ul { font-size: 14px; line-height: 1.6; margin-block: 0 12px; margin-inline: 20px 0; padding: 0; }
     #hm-rm-body .small { font-size: 12px; color: var(--muted); }
     #hm-rm-bar { width: 100%; height: 8px; }
     .hm-rm-times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
     .hm-rm-btns { justify-content: flex-end; margin-top: 16px; }
-    .hm-busy { width: 120px; height: 8px; vertical-align: middle; margin-right: 10px; }
+    .hm-busy { width: 120px; height: 8px; vertical-align: middle; margin-inline-end: 10px; }
     .hm-found { font-size: 14px; margin-bottom: 8px; }
     .hm-found .hm-exp { color: var(--warn, #e0a030); }
     .hm-bad { color: var(--error); }
@@ -58,31 +58,31 @@
     .hm-sec { margin-top: 24px; }
     .ts-status { color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
     .ts-intro { font-size: 14px; margin: 4px 0 6px; max-width: 640px; }
-    .hm-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+    .hm-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 8px; vertical-align: 1px; }
     .hm-dot.on { background: var(--success); }
     .hm-dot.off { background: var(--error); }
     .hm-dot.mute { background: #e5b300; }
-    .hm-perr { color: var(--error); font-size: 13px; margin-left: 10px; }
+    .hm-perr { color: var(--error); font-size: 13px; margin-inline-start: 10px; }
     .ts-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
     .ts-site { width: 110px; }
     .ts-site.bad { outline: 2px solid var(--error); }
     .ts-site-err { color: var(--error); font-size: 13px; }
     @media (max-width: 600px) { .ts-site-err:not(:empty) { flex-basis: 100%; } }
     .ts-table { border-collapse: collapse; font-size: 13px; margin: 6px 0; width: 100%; max-width: 560px; }
-    .ts-table th { text-align: left; color: var(--muted); font-weight: normal; padding: 4px 8px 4px 0; }
-    .ts-table td { padding: 4px 8px 4px 0; vertical-align: top; }
+    .ts-table th { text-align: start; color: var(--muted); font-weight: normal; padding-block: 4px; padding-inline: 0 8px; }
+    .ts-table td { padding-block: 4px; padding-inline: 0 8px; vertical-align: top; }
     .ts-table td code { font-size: 12px; white-space: nowrap; }
     .ts-table td:first-child { width: 22px; }
     .ts-test { padding: 4px 10px; font-size: 13px; }
     .ts-res { font-size: 12px; }
     .ts-res.ok { color: var(--success); }
     .ts-res.bad { color: var(--error); }
-    .ts-steps { margin: 10px 0 0; padding-left: 22px; max-width: 640px; }
+    .ts-steps { margin: 10px 0 0; padding-inline-start: 22px; max-width: 640px; }
     .ts-steps > li { margin: 0 0 14px; line-height: 1.5; }
     .ts-steps pre { margin: 8px 0; }
     .ts-approve { margin: 6px 0 0; border-collapse: collapse; font-size: 13px; }
-    .ts-approve th { text-align: left; color: var(--muted); font-weight: normal; padding: 2px 16px 2px 0; }
-    .ts-approve td { padding: 2px 16px 2px 0; }
+    .ts-approve th { text-align: start; color: var(--muted); font-weight: normal; padding-block: 2px; padding-inline: 0 16px; }
+    .ts-approve td { padding-block: 2px; padding-inline: 0 16px; }
     .ts-approve code { font-size: 12px; }
     .ts-table th.ts-rc, .ts-table td.ts-rc { width: 260px; }
     .ts-rrow { display: none; }
@@ -96,10 +96,14 @@
     .tb-panel { padding-bottom: 16px; }
     .hm-third { margin-top: 26px; }
     .hm-third .px-warn { margin: 10px 0 0; }
-    .hm-rep { font-size: 14px; margin: 4px 0; }
+    .hm-rep { font-size: 14px; margin: 4px 0; overflow-wrap: anywhere; }
     .hm-rep.ok { color: var(--success); } .hm-rep.err { color: var(--error); } .hm-rep.warn { color: var(--warning); }
     details.hm-auth { margin-top: 10px; } details.hm-auth summary { cursor: pointer; color: var(--accent); font-size: 13px; }
     .hm-chk { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 8px; cursor: pointer; }
+    /* Right to left (the rest is in the printer page's styles): an address,
+       the colon and its port stay in that order */
+    [dir=rtl] .hm-addrport { direction: ltr; justify-content: flex-end; }
+    [dir=rtl] .hm-addrport .nt-section { direction: rtl; }
 </style>
 </head>
 <body>
@@ -275,7 +279,7 @@
         <h3 id="hm-mq-title"></h3>
         <p id="hm-mq-text"></p>
         <div class="pr-buttons">
-            <button type="button" class="btn btn-save" id="hm-mq-yes" style="margin-left:0">[[t:home.macros.yes]]</button>
+            <button type="button" class="btn btn-save" id="hm-mq-yes" style="margin-inline-start:0">[[t:home.macros.yes]]</button>
             <button type="button" class="btn btn-secondary" id="hm-mq-no">[[t:home.macros.no]]</button>
         </div>
     </div>
@@ -351,7 +355,7 @@ const el = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // A text's {link} and the like: HTML put in where the text has it (T and TH
 // leave a {name} they weren't given as it is)
-const put = (html, parts) => html.replace(/\{([a-z_]+)\}/g, (m, k) => k in parts ? parts[k] : m);
+const put = (html, parts) => html.replace(/\{([a-z_]+)\}/g, (m, k) => k in parts ? (/</.test(parts[k]) ? parts[k] : T.apart(parts[k])) : m);
 const anchor = (href, label) => `<a href="${href}" target="_blank" rel="noopener">${label}</a>`;
 // The page's own texts that hold a link or a button
 if (el('hm-license')) el('hm-license').innerHTML = put(TH('home.license.text'), {link: anchor('https://github.com/noon92/pushraker/blob/main/LICENSE', TH('home.license.link'))});
@@ -521,7 +525,7 @@ if (!EMBED) document.addEventListener('click', e => {
     tip.textContent = b.dataset.info;
     tip.style.display = 'block';
     const r = b.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
-    tip.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    tip.style.left = Math.max(8, Math.min(document.documentElement.dir === 'rtl' ? r.right - w : r.left, innerWidth - w - 8)) + 'px';
     tip.style.top = (r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
     tipOn = b;
 });
