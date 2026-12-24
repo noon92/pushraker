@@ -7860,16 +7860,20 @@ class PushNotifications:
                                 i18n.in_english(why))
             # No stand-in picture: the notification says why in its text
             return SnapshotProblem("", why)
-        tmpdir = tempfile.mkdtemp(prefix="pushraker_")
-        path = os.path.join(tmpdir, "snapshot.jpg")
+        # (the folder too: with the temp folder full, on a printer its
+        # memory, the notification goes out without its picture)
+        tmpdir = ""
         try:
+            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            path = os.path.join(tmpdir, "snapshot.jpg")
             with open(path, "wb") as f:
                 f.write(data)
         except OSError as e:
-            shutil.rmtree(tmpdir, ignore_errors=True)
+            if tmpdir:
+                shutil.rmtree(tmpdir, ignore_errors=True)
             logging.warning("[pushraker] snapshot not saved: %s",
                             i18n.in_english(e))
-            return None
+            return SnapshotProblem("", e.strerror or str(e))
         # A printer's own picture taken earlier (printers.Frame): how old
         taken = getattr(data, "taken", None)
         note = camera_age_line(
@@ -8031,9 +8035,16 @@ class PushNotifications:
         or the printer's; `url`: another camera's (one a template chose).
         `rush`: the printer is about to park (_lit)."""
         url = url if url is not None else self.snapshot_urls.get(key)
-        async with self._lit(url or self.snapshot_url, rush):
-            return await self.eventloop.run_in_thread(
-                self._fetch_snapshot_sync, quiet, url)
+        try:
+            async with self._lit(url or self.snapshot_url, rush):
+                return await self.eventloop.run_in_thread(
+                    self._fetch_snapshot_sync, quiet, url)
+        except Exception as e:
+            # Whatever a picture fails with, its notification is sent
+            logging.warning("[pushraker] %s: no snapshot: %s", self.name,
+                            i18n.in_english(e))
+            return SnapshotProblem("", str(e)) if url or self.snapshot_url \
+                else None
 
     # ---- the light on for pictures (lights.py) --------------------------
 
@@ -8529,23 +8540,30 @@ class PushNotifications:
             chosen = str(((self.env.cameras or {}).get(sets["camera"])
                           or {}).get("snapshot") or "") \
                 if sets.get("camera") and self.env else ""
-            if chosen and image == "snapshot" and \
-                    chosen != (self.snapshot_urls.get(key)
-                               or self.snapshot_url or ""):
-                # The camera the template chose (another than the
-                # notification's own): its picture, with the same wait for
-                # a camera coming up; one already taken dropped
-                self._drop_picture(snapshot if snapshot_ready else None)
-                snapshot, snapshot_ready = None, False
-                path = await self._wait_for_snapshot(camera_wait, key,
-                                                     chosen) \
-                    if camera_wait else await self._fetch_snapshot(
-                        key=key, url=chosen)
-            elif camera_wait and image == "snapshot" and not snapshot_ready:
-                path = await self._wait_for_snapshot(camera_wait, key)
-            else:
-                path = await self._image(image, filename, snapshot,
-                                         snapshot_ready, key)
+            path: Optional[str] = None
+            try:
+                if chosen and image == "snapshot" and \
+                        chosen != (self.snapshot_urls.get(key)
+                                   or self.snapshot_url or ""):
+                    # The camera the template chose (another than the
+                    # notification's own): its picture, with the same wait
+                    # for a camera coming up; one already taken dropped
+                    self._drop_picture(snapshot if snapshot_ready else None)
+                    snapshot, snapshot_ready = None, False
+                    path = await self._wait_for_snapshot(camera_wait, key,
+                                                         chosen) \
+                        if camera_wait else await self._fetch_snapshot(
+                            key=key, url=chosen)
+                elif camera_wait and image == "snapshot" and \
+                        not snapshot_ready:
+                    path = await self._wait_for_snapshot(camera_wait, key)
+                else:
+                    path = await self._image(image, filename, snapshot,
+                                             snapshot_ready, key)
+            except Exception as e:
+                # Pictures never block a notification: the text goes out
+                logging.warning("[pushraker] %s: sent without its picture: "
+                                "%s", key, i18n.in_english(e))
             # A camera picture that was asked for and failed: sent all the
             # same, with the print's render if it has one, the text saying
             # why
@@ -8553,9 +8571,15 @@ class PushNotifications:
             cbody = with_camera_error(cbody, path)
             attach = path or None
             run = self.eventloop.run_in_thread
-            if getattr(path, "why", "") and filename:
-                attach = await run(self._thumbnail, filename)
-            named = await run(self._named_copy, attach, title, filename)
+            named = None
+            try:
+                if getattr(path, "why", "") and filename:
+                    attach = await run(self._thumbnail, filename)
+                named = await run(self._named_copy, attach, title, filename)
+            except Exception as e:
+                logging.warning("[pushraker] %s: sent without its picture: "
+                                "%s", key, i18n.in_english(e))
+                attach = None
             report: List[Dict[str, Any]] = []
             hist = self.history.start(rid, key, self._hist_label(rid, key),
                                       title, body, self._links(rid))
