@@ -1124,6 +1124,20 @@ def test_builds():
                                         for x in lines), lines)
         check("installed (one for every printer): not offered again",
               reg.suggestions(["rtsp_camera"], False) == [])
+        # Pushraker updated, with a newer version of it: brought up to that
+        # one too, though nothing Klipper has asks for it
+        check("up to date: nothing to get", reg.missing([], False) == [])
+        reg.catalog = {"ffmpeg": dict(entry, files=dict(
+            entry["files"], **{"__init__.py": "0" * 64}))}
+        check("a newer version came with Pushraker: to get",
+              reg.missing([], False) == ["ffmpeg"])
+        reg.ensure([], False)
+        check("...the copy that's here used while that fails",
+              reg.location("ffmpeg") and reg.installed("ffmpeg")
+              and reg.missing([], False) == ["ffmpeg"])
+        reg.catalog = {"ffmpeg": entry}
+        reg._stale.clear()
+        reg.forget("ffmpeg")
         row = [x for x in reg.overview([], False) if x["id"] == "ffmpeg"]
         check("its build named by its version (\"Installed 1.0.0 64-bit "
               "ARM\")", row and row[0]["build"] == ex.build_name(key), row)

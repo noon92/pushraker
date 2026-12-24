@@ -564,7 +564,11 @@ class Registry:
         page suggests it instead."""
         no = self.declined()
         out = []
-        for i in self.wanted(objects, on_printer):
+        # (one for every printer, such as FFmpeg, goes by a camera, not by
+        # what Klipper has: one that's installed is kept up all the same)
+        shared = [i for i, e in self.catalog.items()
+                  if e.get("global") and self._had(i)]
+        for i in dict.fromkeys(self.wanted(objects, on_printer) + shared):
             # (an earlier version's copy, used because this version's
             # couldn't be downloaded, is still to get: tried again)
             if (self.installed(i) and not self._stale.get(i)) or i in no:
