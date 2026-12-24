@@ -394,11 +394,86 @@ def run_packaging_tests():
         check("the workflow: skipped without the plugin repo, one commit "
               "and a lightweight vX.Y.Z tag per release, never a rewrite",
               "if: vars.PLUGIN_REPO != ''" in wf
-              and re.search(r'git tag "\$TAG"\n', wf) is not None
+              and re.search(r'git tag "\$TAG" "\$commit"\n', wf) is not None
               and "--force" not in wf and "push -f" not in wf)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return _failures
+
+
+def run_plugin_repo_tests():
+    """platforms.yml's steps on the plugin repo, against a local one."""
+    wf = read(ROOT, ".github", "workflows", "platforms.yml")
+    steps = [re.sub(r"(?m)^ {10}", "", m) for m in re.findall(
+        r"        run: \|\n((?:          .*\n|\n)+)",
+        wf[wf.index("- name: The plugin repo"):])]
+    work = tempfile.mkdtemp(prefix="pushraker_plugin_repo_")
+    bare = os.path.join(work, "bare.git")
+    env = dict(os.environ, TOKEN="T", PLUGIN_REPO="o/r",
+               GITHUB_REPOSITORY="o/p", GIT_CONFIG_COUNT="1",
+               GIT_CONFIG_KEY_0=f"url.{bare}.insteadOf",
+               GIT_CONFIG_VALUE_0="https://x-access-token:T@github.com/"
+                                  "o/r.git")
+
+    def git(*a):
+        return subprocess.run(["git", "-C", bare] + list(a), text=True,
+                              capture_output=True).stdout.strip()
+
+    def release(tag):
+        for d in ("plugin", "plugin-repo"):
+            shutil.rmtree(os.path.join(work, d), ignore_errors=True)
+        os.makedirs(os.path.join(work, "plugin"))
+        for name in ("VERSION", "only-" + tag):
+            with open(os.path.join(work, "plugin", name), "w") as f:
+                f.write(tag[1:])
+        for step in steps:
+            r = subprocess.run(["bash", "-e", "-c", step], cwd=work,
+                               env=dict(env, TAG=tag), text=True,
+                               capture_output=True)
+            if r.returncode:
+                return r.stderr
+        return ""
+
+    def at(branch):
+        return git("show", f"{branch}:VERSION")
+
+    def has(old, new):
+        return subprocess.run(["git", "-C", bare, "merge-base",
+                               "--is-ancestor", old, new]).returncode == 0
+    try:
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", bare],
+                       check=True)
+        # As the repo is today: one line of commits, a beta its last
+        seed = os.path.join(work, "seed")
+        subprocess.run(
+            ["bash", "-ec", f"git init -q -b main {seed}; cd {seed}; "
+             "git config user.name x; git config user.email x@example.com; "
+             "for v in 0.4.8 0.5.0b2; do echo -n $v >VERSION; "
+             "git add -A; git commit -qm $v; git tag v$v; done; "
+             f"git push -q {bare} main --tags"], check=True)
+        said = [release("v0.5.0b3")]
+        check("a pre-release: on the branch beta only; a new install (the "
+              "branch main) doesn't get it", said == [""]
+              and at("beta") == "0.5.0b3" and at("main") == "0.5.0b2"
+              and has("v0.5.0b2", "v0.5.0b3"),
+              (said, at("beta"), at("main")))
+        said = [release("v0.5.0"), release("v0.5.1b1"), release("v0.5.1b2"),
+                release("v0.5.1b2")]
+        check("a release: on both; the betas after it on beta only",
+              said == [""] * 4 and at("main") == "0.5.0"
+              and at("beta") == "0.5.1b2"
+              and git("ls-tree", "--name-only", "main").split()
+              == ["VERSION", "only-v0.5.0"],
+              (said, at("main"), at("beta")))
+        said = [release("v0.5.1")]
+        check("...and every printer can go on to the next release, from "
+              "any version, a beta too, with nothing rewritten",
+              said == [""] and at("main") == at("beta") == "0.5.1"
+              and all(has(v, "main") for v in (
+                  "v0.4.8", "v0.5.0b2", "v0.5.0b3", "v0.5.0", "v0.5.1b2")),
+              said)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def run_publish_tests():
@@ -447,6 +522,7 @@ def run_publish_tests():
 
 if __name__ == "__main__":
     run_publish_tests()
+    run_plugin_repo_tests()
     run_packaging_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

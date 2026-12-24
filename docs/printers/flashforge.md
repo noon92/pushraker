@@ -38,8 +38,9 @@ your computer, and the console in Mainsail or Fluidd.
    is_system_service: False
    ```
 
-   To try beta versions of Pushraker, write `channel: beta` instead of
-   `channel: stable`.
+   To try beta versions of Pushraker, write `channel: beta` and
+   `primary_branch: beta` instead, and over SSH run:
+   `git -C /opt/config/mod_data/plugins/pushraker checkout beta`
 
 - After updating Pushraker, enter `REBOOT` in the console. On Zmod,
   `RESTART` doesn't load the new version.
