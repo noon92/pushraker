@@ -7145,9 +7145,7 @@ class PushNotifications:
             except jj.TemplateError as e:
                 out["error"] = {"field": "when",
                                 "message": cfgmod.when_error(str(e), when)}
-            left = jj.RX_PLACEHOLDER.search(when)
-            if left:
-                out["placeholders"].append(left.group(0))
+            out["placeholders"] += jj.unfilled(when)[:1]
         # What the template set its buttons to, for the preview's (""
         # nothing): by name, as the page may have buttons not saved yet
         btns = out["buttons"] = [""] * cfgmod.BUTTON_SLOTS

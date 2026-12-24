@@ -285,7 +285,7 @@ def clean_limit(v: Any) -> Optional[int]:
     """A notification's limit as one of LIMITS, or None."""
     try:
         n = int(v or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return n if n in LIMITS else None
 # Template fields that are yes/no (true|false in pushraker.conf)
@@ -1254,7 +1254,7 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
             c["repeat"] = repeat
             try:
                 minutes = int(raw.get("repeat_minutes", c["repeat_minutes"]))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 minutes = 0
             if not 1 <= minutes <= 1440:
                 raise ConfigError(i18n.t("srv.set.custom.repeat_range",
@@ -1270,11 +1270,9 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
                                 ("contents", c["contents"])):
                 # (a When is all expression; a title or a message only
                 # inside its {{ }} and {% %})
-                m = engine.RX_PLACEHOLDER.search(c["when"]) \
-                    if field == "When" else None
-                left = m.group(0) if m else next(iter(
-                    engine.placeholders(text) if field != "When" else []),
-                    None)
+                left = next(iter(
+                    engine.unfilled(c["when"]) if field == "When"
+                    else engine.placeholders(text)), None)
                 if left:
                     raise ConfigError(i18n.t("srv.set.custom.number",
                                              name=name,
@@ -2896,33 +2894,33 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         if key in data:
             try:
                 s[key] = int(data[key] or 0)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 raise ConfigError(i18n.t("srv.set.filament_numbers"), "filament_low_percent")
         if not lo <= s[key] <= hi:
             raise ConfigError(i18n.t("srv.set.filament_range"), "filament_low_percent")
     if "layers_complete" in data:
         try:
             s["layers_complete"] = int(data["layers_complete"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.layer"), "layers_complete")
     if "driver_temp" in data:
         try:
             s["driver_temp"] = int(data["driver_temp"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.driver_number"), "driver_temp")
     if not 40 <= s["driver_temp"] <= 150:
         raise ConfigError(i18n.t("srv.set.driver_range"), "driver_temp")
     if "bed_cool_temp" in data:
         try:
             s["bed_cool_temp"] = int(data["bed_cool_temp"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.bed_number"), "bed_cool_temp")
     if not 20 <= s["bed_cool_temp"] <= 100:
         raise ConfigError(i18n.t("srv.set.bed_range"), "bed_cool_temp")
     if "reconnect_minutes" in data:
         try:
             s["reconnect_minutes"] = int(data["reconnect_minutes"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.reconnect_number"), "reconnect_minutes")
     if not 1 <= s["reconnect_minutes"] <= 1440:
         raise ConfigError(i18n.t("srv.set.reconnect_range"),
@@ -2930,21 +2928,21 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if "countdown" in data:
         try:
             s["countdown"] = int(data["countdown"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.countdown_number"), "countdown")
     if not 0 <= s["countdown"] <= 60:
         raise ConfigError(i18n.t("srv.set.countdown_range"), "countdown")
     if "dryer_humidity" in data:
         try:
             s["dryer_humidity"] = int(data["dryer_humidity"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.humidity_number"), "dryer_humidity")
     if not 10 <= s["dryer_humidity"] <= 90:
         raise ConfigError(i18n.t("srv.set.humidity_range"), "dryer_humidity")
     if "upcoming_pause_layers" in data:
         try:
             s["upcoming_pause_layers"] = int(data["upcoming_pause_layers"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.pause_number"),
                               "upcoming_pause_layers")
     if not 1 <= s["upcoming_pause_layers"] <= 10:
@@ -2953,7 +2951,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if "report_interval" in data:
         try:
             s["report_interval"] = int(data["report_interval"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.report_number"), "report_interval")
     if not 5 <= s["report_interval"] <= 720:
         raise ConfigError(i18n.t("srv.set.report_range"), "report_interval")
@@ -3565,7 +3563,7 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
         if "email_port" in item:
             try:
                 d["email_port"] = int(item["email_port"])
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 raise _dest_error(d, i18n.t("srv.set.dest.port_number"),
                                   "email_port")
         # A reset: the stored token, password or webhook URL dropped (one
@@ -3810,6 +3808,8 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
             if not RX_SERVER.fullmatch(v["server"]):
                 raise ConfigError(
                     i18n.t("srv.set.dest.ntfy_server"), "server")
+            if not _port_ok(v["server"]):
+                raise ConfigError(i18n.t("srv.set.dest.ntfy_port"), "server")
             if not RX_TOPIC.fullmatch(v["topic"]):
                 raise ConfigError(i18n.t("srv.set.dest.ntfy_topic"), "topic")
             if is_public(v["server"]) and len(v["topic"]) < 16:
@@ -4774,7 +4774,7 @@ def mmu_place(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
             or str(getattr(env, "printer_host", "") or "")
         try:
             port = int(ui.get("port") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             port = 0
         if host and 0 < port < 65536:
             return (f"http://{_host_in_url(host)}:{port}{path}", name)
@@ -5563,7 +5563,7 @@ def _backup_read(data: Any) -> Dict[str, Any]:
         raise ConfigError(i18n.t("srv.set.backup.not_one"))
     try:
         fmt = int(data["pushraker_backup"])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ConfigError(i18n.t("srv.set.backup.not_one"))
     if fmt > BACKUP_FORMAT:
         raise ConfigError(i18n.t("srv.set.backup.newer"))
@@ -5984,7 +5984,7 @@ def notification_read(data: Any) -> Tuple[str, str, Dict[str, Any],
         raise ConfigError(i18n.t("srv.set.file.not_one"))
     try:
         fmt = int(data["pushraker_notification"])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ConfigError(i18n.t("srv.set.file.not_one"))
     if fmt > NOTIFICATION_FORMAT:
         raise ConfigError(i18n.t("srv.set.file.newer"))
@@ -6223,7 +6223,7 @@ def backup_settings(data: Any) -> Dict[str, Any]:
         raise ConfigError(i18n.t("srv.set.backup.empty"))
     try:
         fmt = int(data["pushraker_backup"])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ConfigError(i18n.t("srv.set.backup.not_one"))
     if fmt > 1:
         raise ConfigError(i18n.t("srv.set.backup.newer"))
