@@ -542,6 +542,12 @@ must make sense to them on its own.
   except the HelixScreen plugin's copy on each printer it was added to,
   which is updated with it (see Architecture). One notification for each
   update, for Pushraker and for plugins.
+- **Updating Pushraker updates everything** (24 Dec): every installed
+  harness and plugin, those shared by every printer (FFmpeg) too, and the
+  macros on the connected printers. What couldn't be brought up yet keeps
+  working in the version that's there, and is tried again: an older
+  version is never a reason to refuse one. Refused is only a copy whose
+  files changed since it was installed.
 - **Another version** (decided 17 Dec): `extensions-history.json` (kept by
   tools/catalog.py, added to and never rewritten) lists every version of
   every harness and plugin with the commit its files are at and the
