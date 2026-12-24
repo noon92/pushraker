@@ -14,7 +14,8 @@ same template language that Klipper macros use. You don't need to know
 Jinja to make small changes: the editor inserts the pieces for you.
 
 [The editor](#the-editor) · [Writing one](#writing-one) ·
-[Priority, topic, image](#priority-topic-image) · [Filters](#filters) ·
+[Priority, topic, image](#priority-topic-image) ·
+[Buttons](#buttons) · [Filters](#filters) ·
 [Custom notifications](#custom-notifications)
 
 The values a template can show are listed on three pages:
@@ -30,8 +31,9 @@ which values.
 
 Press **Edit** next to a notification to open its editor. The editor
 has the notification's **Title**, **Contents** and **Image**, and a
-**Preview** that shows the notification as it would be sent, updated as
-you type.
+**Preview** that shows the notification as it would be sent, with its
+buttons, updated as you type. Under the preview you choose what each
+[button](#buttons) opens.
 
 - **Objects** lists the values you can use. Click a value to insert it
   where the cursor is. **Simple** groups the values by what they are
@@ -110,6 +112,7 @@ the file:
 | `image` | `none`, `render` (the model preview), `camera` or `graphic` (the spool picture) |
 | `camera` | The name of a camera, from `machine.cameras`. For example: `{% if event.kind == "first_layer" %}{% set camera = "Nozzle" %}{% endif %}`. If the printer has no camera of that name, the notification's own camera is used |
 | `topic` | For ntfy, another topic. For Telegram, a topic of the chat, by the topic's ID |
+| `button1`, `button2`, `button3` | What that button opens: `ui`, `camera`, `error`, `spoolman`, `mmu`, `none`, or the name of a custom button. See [Buttons](#buttons) |
 | `timezone` | A time zone for this notification's ETA, for example `"Europe/Warsaw"` |
 | `card` | `false` leaves out the [status card](destinations.md#status-card) |
 | `destinations` | The only destinations to send to, by name: `["ntfy", "Email"]` |
@@ -143,6 +146,58 @@ destination.
 
 <img width="760" alt="The editor for Spool in MMU ran out, with Graphic chosen as its image" src="screenshots/editor-spool-in-ace-slot-ran-out.png" /><br>
 <sub>The spool drawing chosen as a notification's image</sub>
+
+### Buttons
+
+A notification has up to three buttons that open something when you tap
+them, such as the printer's web page. Every notification starts with the
+buttons chosen on the printer's
+[Buttons/links tab](buttons-links.md). In the editor, you can choose
+other buttons for one notification.
+
+The buttons are shown in the **Preview**, and the three drop-downs under
+the preview, on the line **Buttons**, set what each one opens:
+
+- **Default** is the button from the **Buttons/links** tab. On an error,
+  a warning or a shutdown, the default for button 3 is the **Fault**
+  button from that tab, which is the printer maker's error page unless
+  you change it.
+- The other choices are the ones the **Buttons/links** tab has, with
+  your custom buttons by their names. Custom buttons are added on that
+  tab.
+- **None** leaves the button out.
+
+A button in the preview can be clicked: it opens, in a new tab, what the
+button on the notification will open. An empty button with a dotted
+outline is one the notification won't have, for example the Live Camera
+on a printer without a camera.
+
+A template can set the buttons too, and what the template sets is used
+instead of the choice in the drop-down. For example, this line in a
+filament notification makes button 3 open the web page of the printer's
+MMU (multi-material unit):
+
+```jinja
+{% set button3 = "mmu" %}
+```
+
+| Value | What the button opens |
+|---|---|
+| `ui` | The printer's web page, or the maker's app on printers that use one |
+| `camera` | The live camera |
+| `error` | The printer maker's error page |
+| `spoolman` | Spoolman |
+| `mmu` | The web page of the printer's MMU |
+| `none` | Nothing: the button is left out |
+| A custom button's name | That button, for example `{% set button1 = "Bed camera" %}`. Capital letters don't matter |
+
+If the printer has nothing for the value (`mmu` on a printer without an
+MMU, for example), or no custom button has that name, the line changes
+nothing.
+
+Telegram, Discord and Gotify show the buttons as links in the text, and
+Pushover shows only the first one. A webhook's fields follow the
+drop-downs, but not a button set by a template.
 
 ## Filters
 

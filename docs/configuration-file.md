@@ -77,7 +77,8 @@ buttons: {"slots": [{"kind": "ui"}, {"kind": "camera"}, {"kind": "custom", "id":
 # <notification>_title, _contents, _image (none|render|camera|graphic),
 # _camera (a camera name from the page), _remaining (true|false: filament
 # left on the graphic), _card (true|false: the status card on Discord and
-# email), _topic (ntfy, Telegram), _limit (at most one every N minutes)
+# email), _topic (ntfy, Telegram), _limit (at most one every N minutes),
+# _buttons (what its three buttons open, where not as in buttons above)
 started_contents: {{ job.file }}\nToolheads: {{ job.extruders.names|toolhead }}
 paused_image: none
 error_card: false
@@ -134,6 +135,7 @@ notification's name followed by one of these endings:
 | `_card` | `true` or `false`: whether Discord and email show the [status card](destinations.md#status-card) |
 | `_topic` | Another ntfy topic, or a Telegram topic, for this notification |
 | `_limit` | **At most one every**, in minutes: 1, 2, 3, 5, 10, 20, 30 or 60. 0 means no limit |
+| `_buttons` | What the notification's three [buttons](templates.md#buttons) open, separated by commas: `ui`, `camera`, `error`, `spoolman`, `mmu`, `none`, or `custom:` and the `id` of one of your own buttons. Empty means the button from the Buttons/links tab. For example, `,,mmu` changes only the third button |
 
 ## Custom notifications
 

@@ -49,6 +49,11 @@ is private to you). When you import a file, the notification keeps the
 topic it already has in your install, if it has one. A topic in a file
 is ignored, and the import window lists it under "Not used".
 
+A custom button is in the file by its name only, without its address.
+When you import the file, the button of the same name on your printer is
+used. If your printer has no custom button of that name, the import
+window says so and that button is the default.
+
 ## The format
 
 A notification file is one JSON object. This example is a file for the
@@ -88,6 +93,7 @@ stock notification Print complete, with a title of its own:
 | `remaining` | `true` / `false`: the spool picture shows what's left (with `graphic`) | `true` |
 | `card` | `true` / `false`: the status card on Discord and in email | `true` |
 | `limit` | at most one every N minutes: `0` (no limit), `1`, `2`, `3`, `5`, `10`, `20`, `30`, `60` | `0` |
+| `buttons` | what each of the three buttons opens, separated by commas: `ui`, `camera`, `error`, `spoolman`, `mmu`, `none`, or `custom:` and the name of a custom button. Empty: the button from the Buttons/links tab. For example, `",,mmu"` changes only the third | `",,"` |
 | *the row's own settings* | see below | |
 
 | `id` | Notification | Its own settings |
@@ -143,7 +149,7 @@ Which of these a printer can send: [values by printer](values-by-printer.md).
 | `title`, `contents` | Jinja templates | `🔔 {{ machine.name }} {{ event.name }}`, `""` |
 | `image` | `none`, `render`, `camera` | `camera` |
 | `camera` | as above | `""` |
-| `card`, `limit` | as above | `true`, `0` |
+| `card`, `limit`, `buttons` | as above | `true`, `0`, `",,"` |
 | `repeat` | `change` (each time; at most once a minute, at an event once in 10 s), `job` (once per print job), `job_pause` (once per print job, again after a pause), `minutes` | `change` |
 | `repeat_minutes` | 1 to 1440, with `minutes` | `10` |
 
@@ -171,8 +177,9 @@ is a summary.
   `{% if %}`.
 - Pushraker adds filters of its own: `|duration` (shows `1h 12m`),
   `|clock` (shows `09:05`), `|toolhead` (shows `Toolhead 2`) and `|pct`.
-- A template can set the image or the priority for one notification:
-  `{% set image = "render" %}`, `{% set priority = "high" %}`.
+- A template can set the image, the priority or a button for one
+  notification: `{% set image = "render" %}`,
+  `{% set priority = "high" %}`, `{% set button3 = "mmu" %}`.
 
 ## Examples
 

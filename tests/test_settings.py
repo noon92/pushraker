@@ -2194,7 +2194,137 @@ def run_buttons_roundtrip_tests():
           and back["plugin_links"] == {"bmcu": "http://10.0.0.5:8291/"}, back["plugin_links"])
 
 
+def run_note_buttons_tests():
+    """A notification's own buttons: kept, checked, and in the addresses."""
+    print("A notification's own buttons")
+    env = st.Env(cameras=ENV.cameras, error_index_url="https://w.example/e",
+                 spoolman_url="http://192.168.1.20:7912")
+    shop = {"id": "c1", "name": "Shop cam",
+            "url": "http://10.0.0.7/a;b"}
+    base = dict(server="https://ntfy.example.com", topic="u1",
+                printer_url="http://192.168.1.5/", enabled=True,
+                live_camera="http://192.168.1.5:8080/", provider="ntfy",
+                buttons={"slots": [{"kind": "ui"}, {"kind": "camera"},
+                                   {"kind": "auto"}],
+                         "fault": {"kind": "error"}, "custom": [shop]})
+    door = {"name": "door", "title": "Door", "buttons": "none,,custom:c1"}
+    v = st.validate(dict(base, templates={
+        "complete": {"buttons": ["", "", "custom:c1"]},
+        "paused": {"buttons": ",,"}}, custom=[door]), fresh(), env)
+    check("kept as three choices; all at the default: nothing kept",
+          v["templates"] == {"complete": {"buttons": ",,custom:c1"}}
+          and v["custom"][0]["buttons"] == "none,,custom:c1",
+          v["templates"])
+    with tempfile.TemporaryDirectory() as d:
+        store = st.Store(d, d, "Martha")
+        store.save(v)
+        back = st.Store(d, d, "Martha").load()
+    check("written to pushraker.conf and read back",
+          back["templates"].get("complete") == {"buttons": ",,custom:c1"}
+          and back["custom"][0]["buttons"] == "none,,custom:c1",
+          (back["templates"], back["custom"]))
+    old = st.validate({"custom": [{"name": "old", "title": "x"}]}, v, env)
+    check("a custom notification from before: the default",
+          old["custom"][0]["buttons"] == ",,")
+    for raw in ("ui", "ui,,,", "ui,toaster,", "custom:../x,,"):
+        for data in ({"templates": {"complete": {"buttons": raw}}},
+                     {"custom": [dict(door, buttons=raw)]}):
+            try:
+                st.validate(data, v, env)
+                ok = False
+            except st.ConfigError:
+                ok = True
+            check(f"refused: {raw} ({list(data)[0]})", ok)
+    hand = st.parse_section({"complete_buttons": "ui,toaster,"}, fresh())
+    check("...typed so in pushraker.conf: the default, the rest loads",
+          "buttons" not in (hand["templates"].get("complete") or {}))
+    gone = st.validate({"buttons": dict(v["buttons"], custom=[])}, v, env)
+    check("its custom button deleted: the default again",
+          gone["templates"] == {} and gone["custom"][0]["buttons"]
+          == "none,,", (gone["templates"], gone["custom"][0]["buttons"]))
+    stale = dict(v, buttons=dict(v["buttons"], custom=[]))
+    check("...gone from the file by hand: the default is sent",
+          [t for _, t, _ in st.button_items(stale, "complete", env)]
+          == ["Web UI", "Live Camera", "Spoolman"])
+    # The address with other buttons: written as row_url writes it
+    plain = dict(v, templates={})
+    items = st.button_items(v, "complete", env)
+    for name, kw in {
+            "ntfy": {}, "ntfy with a token": {"auth": "token",
+                                              "secret": "tk_x"},
+            "ntfy with a name and password": {
+                "auth": "basic", "username": "me", "secret": "p&w"},
+            "Pushover": {"provider": "pushover", "pushover_user": "u" * 30,
+                         "secret": "s" * 30, "pushover_device": ""},
+            "Telegram (its links are in the text)": {
+                "provider": "telegram", "secret": "1:a",
+                "telegram_chat": "5"}}.items():
+        for e, how in ((env, ""), (st.Env(
+                cameras=ENV.cameras, error_index_url="https://w.example/e",
+                spoolman_url="http://192.168.1.20:7912", ntfy_token=False),
+                ", an old Apprise")):
+            one = dict(st.defaults("U1"), auth="none", username="",
+                       secret="", **{k: x for k, x in plain.items()})
+            one.update(auth="none", username="", secret="",
+                       server="https://ntfy.example.com", topic="u1",
+                       provider="ntfy")
+            one.update(kw)
+
+            def parts(u):
+                a, _, q = u.partition("?")
+                return a, sorted(q.split("&"))
+            want = st.row_url(dict(one, templates=v["templates"]),
+                              "complete", "high", e)
+            got = st.with_buttons(st.row_url(one, "complete", "high", e),
+                                  items)
+            check(f"{name}{how}: the address as if the editor had chosen "
+                  "them", parts(got) == parts(want), (got, want))
+            none = st.row_url(dict(one, templates={"complete": {
+                "buttons": "none,none,none"}}), "complete", "high", e)
+            check("...and with none", parts(st.with_buttons(want, []))
+                  == parts(none), none)
+    # A fault's third button: kept under its own drop-down
+    err = ("error", "Error page", "https://w.example/e")
+
+    def kinds(slots, own=",,"):
+        s = dict(v, buttons=dict(v["buttons"], slots=[
+            {"kind": k} for k in slots]),
+            templates={"error": {"buttons": own}})
+        return [x and x[0] for x in st.button_slots(s, "error", env)]
+    check("a fault: the error page is the third, also after an empty one",
+          kinds(["ui", "camera", "spoolman"]) == ["ui", "camera", "error"]
+          and kinds(["ui", "none", "none"]) == ["ui", None, "error"]
+          and st.button_slots(v, "error", env)[2] == err)
+    check("...with room before the third, none is lost (as before)",
+          kinds(["none", "camera", "spoolman"])
+          == ["camera", "spoolman", "error"])
+    check("...the third chosen, none too: that",
+          kinds(["ui", "camera", "none"], ",,none") == ["ui", "camera", None]
+          and kinds(["ui", "camera", "none"], ",,spoolman")
+          == ["ui", "camera", "spoolman"])
+    check("...the error page on the first: not twice",
+          kinds(["ui", "camera", "spoolman"], "error,,")
+          == ["error", "camera", "spoolman"])
+    # A camera bridge is on for a notification's own button too
+    off = {"buttons": {"slots": [{"kind": "none"}] * 3, "fault": {}}}
+    check("the camera bridge: on when a notification's button is the Live "
+          "Camera", st.bridge_in_use(dict(off))["live_camera"] == ""
+          and st.bridge_in_use(dict(off, templates={"paused": {
+              "buttons": ",camera,"}}))["live_camera"] == "bridge")
+    # Pushraker's own notifications, set for every printer
+    dst = json.loads(json.dumps(v))
+    st.copy_universal({"templates": {"pushraker_error": {
+        "buttons": "ui,,custom:c1"}, "pushraker_update": {
+            "buttons": ",,custom:c1"}}}, dst)
+    check("a system notification copied to every printer: without one "
+          "printer's custom button", dst["templates"].get(
+              "pushraker_error") == {"buttons": "ui,,"}
+          and not dst["templates"].get("pushraker_update"),
+          dst["templates"])
+
+
 if __name__ == "__main__":
+    run_note_buttons_tests()
     run_plugin_link_tests()
     run_button_url_tests()
     run_odd_file_tests()

@@ -302,6 +302,15 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   sit together on one line down to an iPhone SE. On a phone the objects
   (and if / elif / else / for each / set) open in a pop-up from
   **{ } Objects** on the Contents line.
+- **A notification's own buttons** (decided 24 Dec): directly under the
+  preview's black box, one line: **Buttons** and its **?** at the left
+  (Image's text size) and one drawn arrow over the middle drop-down;
+  then three drop-downs, each exactly under its button inside the box.
+  No numbers. The preview shows the buttons the notification will have,
+  each opening its address in a new tab. Default: as Buttons/links has
+  that button; on an error the third is the maker's error page, neither
+  red nor locked. **A template wins over the editor**
+  (`{% set button3 = "mmu" %}`), as it does for the priority.
 - Removing a printer (its box at Save & Apply): offer to download a backup of its settings;
   say plainly what goes with it (its settings, and its harness when no
   other printer uses it).

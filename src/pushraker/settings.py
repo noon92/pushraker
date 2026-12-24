@@ -269,7 +269,7 @@ TEMPLATES = [
 TEMPLATE_KEYS = [t[0] for t in TEMPLATES]
 TEMPLATE = {t[0]: t for t in TEMPLATES}
 TEMPLATE_FIELDS = ("title", "contents", "image", "camera", "remaining",
-                   "card", "topic", "limit")
+                   "card", "topic", "limit", "buttons")
 # "At most one every" (minutes; 0: no limit), a notification's choices
 LIMITS = (0, 1, 2, 3, 5, 10, 20, 30, 60)
 
@@ -386,6 +386,149 @@ RX_NAME = re.compile(r"[\w .()\-]{1,32}")     # \w: letters in any script
 BUTTON_KINDS = ("none", "ui", "camera", "error", "spoolman", "custom",
                 "mmu", "auto")
 BUTTON_SLOTS = 3
+# A notification's own buttons (its editor, under the preview): one choice
+# a slot, kept as "first,second,third". Empty: as the Buttons/links tab
+# has that slot. Else what the button opens: one of these, or one of the
+# user's own buttons ("custom:<id>").
+NOTE_BUTTON_KINDS = ("ui", "camera", "error", "spoolman", "mmu", "none")
+NOTE_BUTTONS_DEFAULT = "," * (BUTTON_SLOTS - 1)
+RX_NOTE_BUTTON_OWN = re.compile(r"custom:[A-Za-z0-9_-]{1,16}")
+
+
+def clean_note_buttons(raw: Any) -> Optional[str]:
+    """A notification's own buttons as they are kept ("ui,,custom:c1"),
+    from that or a list; None when it isn't one."""
+    if raw is None or raw == "":
+        return NOTE_BUTTONS_DEFAULT
+    parts = [str(x or "").strip() for x in raw] \
+        if isinstance(raw, (list, tuple)) else str(raw).split(",")
+    parts = [x.strip() for x in parts]
+    if len(parts) != BUTTON_SLOTS or any(
+            x and x not in NOTE_BUTTON_KINDS
+            and not RX_NOTE_BUTTON_OWN.fullmatch(x) for x in parts):
+        return None
+    return ",".join(parts)
+
+
+def note_buttons(s: Dict[str, Any], rid: str) -> List[str]:
+    """A notification's own choice for each button ("": the Buttons/links
+    tab's), by the component's name for it (a custom one: custom_<name>)."""
+    raw = None
+    if rid in TEMPLATE:
+        raw = ((s.get("templates") or {}).get(rid) or {}).get("buttons")
+    else:
+        for c in s.get("custom") or []:
+            if isinstance(c, dict) and custom_rid(str(c.get("name"))) == rid:
+                raw = c.get("buttons")
+                break
+    got = clean_note_buttons(raw) or NOTE_BUTTONS_DEFAULT
+    return got.split(",")
+
+
+def note_button(token: str) -> Dict[str, str]:
+    """A notification's own choice as a button (settings.button reads it)."""
+    if token.startswith("custom:"):
+        return {"kind": "custom", "id": token[len("custom:"):]}
+    return {"kind": token}
+
+
+def note_button_named(s: Dict[str, Any], value: Any) -> str:
+    """What a template's {% set button3 = "..." %} says, as a choice: one
+    of NOTE_BUTTON_KINDS, or one of the user's own buttons by its name
+    (any case); "" when it's neither."""
+    want = str(value if value is not None else "none").strip()
+    if want.lower() in NOTE_BUTTON_KINDS:
+        return want.lower()
+    for c in (s.get("buttons") or {}).get("custom") or []:
+        if want and str(c.get("name") or "").casefold() == want.casefold():
+            return f"custom:{c['id']}"
+    return ""
+
+
+def _note_holders(s: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Everything that holds a notification's own buttons."""
+    return [t for t in list((s.get("templates") or {}).values())
+            + list(s.get("custom") or [])
+            if isinstance(t, dict) and t.get("buttons")]
+
+
+def map_note_buttons(raw: Any, move: Callable[[str], Optional[str]]) -> Any:
+    """A notification's own buttons with each custom one's id (or, in a
+    file, its name) changed by `move`; None: that button is the default
+    again. What isn't buttons is left for the check to refuse."""
+    if isinstance(raw, (list, tuple)):
+        raw = ",".join(str(x or "") for x in raw)
+    if not isinstance(raw, str):
+        return raw
+    out = []
+    for x in raw.split(","):
+        x = x.strip()
+        if x.startswith("custom:"):
+            got = move(x[len("custom:"):].strip())
+            x = f"custom:{got}" if got else ""
+        out.append(x)
+    return ",".join(out)
+
+
+def drop_lost_note_buttons(s: Dict[str, Any]) -> None:
+    """A notification whose button was one of the user's own, deleted
+    since: that button is the default again."""
+    ids = {c.get("id") for c in (s.get("buttons") or {}).get("custom") or []}
+    for t in _note_holders(s):
+        t["buttons"] = map_note_buttons(
+            t["buttons"], lambda i: i if i in ids else None)
+    for key, t in list((s.get("templates") or {}).items()):
+        if isinstance(t, dict) and t.get("buttons") == NOTE_BUTTONS_DEFAULT:
+            t.pop("buttons")
+            if not t:
+                s["templates"].pop(key)
+
+
+def button_names(bt: Any) -> Dict[str, str]:
+    """The user's own buttons: {id: name}."""
+    items = bt.get("custom") if isinstance(bt, dict) else None
+    return {str(c.get("id")): str(c.get("name") or "")
+            for c in (items if isinstance(items, list) else [])
+            if isinstance(c, dict) and c.get("id")}
+
+
+def move_note_buttons(holders: Any, theirs: Dict[str, str],
+                      here: Dict[str, str]) -> List[str]:
+    """Notifications from one list of custom buttons pointed at another's
+    (a backup's at the ones here), by the buttons' names: ids are c1,
+    c2... everywhere, so the same id says nothing. One with no button of
+    that name here: the default again. Returns those names."""
+    ids = {n.casefold(): i for i, n in here.items() if n}
+    lost: List[str] = []
+
+    def move(i: str) -> Optional[str]:
+        name = (theirs.get(i) or "").casefold()
+        got = i if name and (here.get(i) or "").casefold() == name \
+            else ids.get(name)
+        if not got and name and theirs[i] not in lost:
+            lost.append(theirs[i])
+        return got
+    for t in holders:
+        if isinstance(t, dict) and t.get("buttons"):
+            t["buttons"] = map_note_buttons(t["buttons"], move)
+    return lost
+
+
+def restore_note_buttons(data: Dict[str, Any], parts: Sequence[str],
+                         theirs: Dict[str, str],
+                         was: Dict[str, str]) -> List[str]:
+    """Settings put together from a backup's parts and the ones here: each
+    notification's custom buttons found by name among those the printer
+    will have. theirs: the backup's custom buttons' names; was: the ones
+    here before. Returns the names not found."""
+    now = button_names(data.get("buttons"))
+    lost: List[str] = []
+    for part, holders in (
+            ("stock", list((data.get("templates") or {}).values())),
+            ("custom", list(data.get("custom") or []))):
+        lost += move_note_buttons(holders, theirs if part in parts else was,
+                                  now)
+    return list(dict.fromkeys(lost))
 # A custom button's name: ntfy's actions are split on , and ;
 RX_BUTTON_NAME = re.compile(r"[\w .()\-&'!/+#]{1,24}")
 # The first is the Web UI (or the maker's app), the second the Live
@@ -765,6 +908,7 @@ CUSTOM_DEFAULT = {
     # Empty: the editor shows an example; sent empty, the title stands alone
     "contents": "",
     "image": "camera", "camera": "", "topic": "", "card": True, "limit": 0,
+    "buttons": NOTE_BUTTONS_DEFAULT,
     "repeat": "change", "repeat_minutes": 10, "evaluate": "poll",
 }
 
@@ -872,6 +1016,10 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
             if limit is None:
                 raise ConfigError(f"{name}: no such limit")
             c["limit"] = limit
+            own = clean_note_buttons(raw.get("buttons"))
+            if own is None:
+                raise ConfigError(f"{name}: no such button")
+            c["buttons"] = own
             repeat = str(raw.get("repeat") or "change")
             if repeat not in CUSTOM_REPEATS:
                 raise ConfigError(f"{name}: no such repeat")
@@ -933,6 +1081,7 @@ def custom_lines(s: Dict[str, Any]) -> List[str]:
                   f"topic: {c['topic']}",
                   f"card: {'true' if c['card'] else 'false'}",
                   f"limit: {c['limit']}",
+                  f"buttons: {c.get('buttons') or NOTE_BUTTONS_DEFAULT}",
                   "repeat: " + (str(c["repeat_minutes"])
                                 if c["repeat"] == "minutes"
                                 else c["repeat"])]
@@ -997,6 +1146,8 @@ def parse_custom(cfg: Any) -> List[Dict[str, Any]]:
             c["card"] = sec.get("card").strip().lower() == "true"
         if "limit" in sec:
             c["limit"] = sec.get("limit").strip()
+        if "buttons" in sec:
+            c["buttons"] = sec.get("buttons").strip()
         if "evaluate" in sec:
             c["evaluate"] = sec.get("evaluate").strip().lower()
         repeat = (sec.get("repeat") or "change").strip().lower()
@@ -1064,7 +1215,10 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
                  "(true|false: the status card on Discord and email), _topic "
                  "(ntfy, Telegram),")
     lines.append("# _limit (at most one every N minutes: 1, 2, 3, 5, 10, 20, "
-                 "30 or 60; 0: no limit)")
+                 "30 or 60; 0: no limit), _buttons (what its three "
+                 "buttons open: ui, camera, error,")
+    lines.append("# spoolman, mmu, none or custom:<id>, comma-separated; "
+                 "empty: as in buttons above)")
     for key in TEMPLATE_KEYS:
         t = s["templates"].get(key) or {}
         for field in TEMPLATE_FIELDS:
@@ -1323,6 +1477,10 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
                 n = clean_limit(raw)
                 if n is not None:
                     t[field] = n
+            elif field == "buttons":
+                own = clean_note_buttons(raw)
+                if own is not None:
+                    t[field] = own
             elif field in ("title", "contents"):
                 t[field] = unescape_text(raw)
             else:
@@ -1674,11 +1832,12 @@ def button_kind(b: Any, slot: Any) -> str:
 def bridge_in_use(s: Dict[str, Any]) -> Dict[str, Any]:
     """A printer whose Live Camera is pushraker's own camera bridge
     (standalone, a Bambu Lab printer): the bridge is on while a button
-    is the Live Camera, as the second is on a new printer, and off when
-    none is. The same rule the page saves by, so that a printer added
+    (a notification's own too) is the Live Camera, as the second is on a
+    new printer, and off when none is. The same rule the page saves by, so that a printer added
     and never opened has its bridge too."""
     on = any(button_kind(b, slot) == "camera"
-             for slot, b in _slots(s.get("buttons") or {}))
+             for slot, b in _slots(s.get("buttons") or {})) or any(
+        "camera" in str(t["buttons"]).split(",") for t in _note_holders(s))
     # (a Custom URL chosen in place of the bridge: that address)
     own = button_url(s, "camera")
     s["live_camera"] = own if "://" in own else "bridge" if on else ""
@@ -1742,7 +1901,15 @@ def copy_universal(src: Dict[str, Any], dst: Dict[str, Any]) -> bool:
         if tpl is None:
             dst["templates"].pop(rid, None)
         else:
-            dst["templates"][rid] = json.loads(json.dumps(tpl))
+            tpl = json.loads(json.dumps(tpl))
+            if isinstance(tpl, dict) and tpl.get("buttons"):
+                # (custom buttons are each printer's own: another's
+                # would be a button of the same id, not the same one)
+                tpl["buttons"] = map_note_buttons(tpl["buttons"],
+                                                  lambda i: None)
+                if tpl["buttons"] == NOTE_BUTTONS_DEFAULT:
+                    tpl.pop("buttons")
+            dst["templates"][rid] = tpl
     after = json.dumps([dst["rows"].get(r) for r in UNIVERSAL_ROWS]
                        + [(dst.get("templates") or {}).get(r)
                           for r in UNIVERSAL_ROWS]
@@ -2061,6 +2228,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         s["templates"] = clean_templates(s["templates"], strict=True)
     if "custom" in data:
         s["custom"] = clean_custom(data["custom"], strict=True)
+    drop_lost_note_buttons(s)
     if data.get("custom_kept") == [] and "custom_kept" in data:
         # (a reset of the custom notifications: the ones kept in the file
         # because they couldn't be loaded go too; never set from a page)
@@ -2596,7 +2764,8 @@ def template_default(key: str) -> Dict[str, Any]:
     title, contents = defaults.default(key) or ("", "")
     return {"title": title, "contents": contents,
             "image": TEMPLATE[key][3], "camera": "", "remaining": True,
-            "card": True, "topic": "", "limit": 0}
+            "card": True, "topic": "", "limit": 0,
+            "buttons": NOTE_BUTTONS_DEFAULT}
 
 
 def clean_templates(tpls: Dict[str, Any],
@@ -2656,6 +2825,14 @@ def clean_templates(tpls: Dict[str, Any],
                                           "limit")
                     continue
                 v = n
+            elif field == "buttons":
+                own = clean_note_buttons(v)
+                if own is None:
+                    if strict:
+                        raise ConfigError(f"{TEMPLATE[key][2]}: no such "
+                                          "button")
+                    continue
+                v = own
             else:
                 v = bool(v)
             if field in ("title", "contents") and strict:
@@ -3465,25 +3642,88 @@ def spoolman_link(s: Dict[str, Any], env: Optional[Env]) -> str:
     return url.rstrip("/") + "/"
 
 
+def button_slots(s: Dict[str, Any], rid: str, env: Optional[Env],
+                 picks: Optional[Dict[int, str]] = None
+                 ) -> List[Optional[Tuple[str, str, str]]]:
+    """A notification's three buttons, each (kind, title, url) or None
+    (nothing there): what its template set for that button (picks: {0:
+    "mmu"}), else the notification's own choice, else the Buttons/links
+    tab's. On a fault the fault button takes the third's place, unless
+    the third was chosen."""
+    cfg = s.get("buttons") or DEFAULT_BUTTONS
+    own = note_buttons(s, OPTION_KEYS.get(rid, rid))
+    for i, token in enumerate(own):
+        if token.startswith("custom:") and not custom_button(
+                s, token[len("custom:"):]):
+            own[i] = ""         # (deleted: the default)
+    for i, token in (picks or {}).items():
+        # (one this printer has nothing for, an MMU's panel without an
+        # MMU: as without the template)
+        if token == "none" or button(s, note_button(token), env):
+            own[i] = token
+    slots = cfg.get("slots") or []
+    out: List[Optional[Tuple[str, str, str]]] = []
+    for i in range(BUTTON_SLOTS):
+        if own[i]:
+            out.append(None if own[i] == "none"
+                       else button(s, note_button(own[i]), env))
+        else:
+            out.append(button(s, slots[i], env, i) if i < len(slots)
+                       else None)
+    last = BUTTON_SLOTS - 1
+    if rid in ERROR_ROWS and not own[last]:
+        f = button(s, cfg.get("fault") or {}, env, "fault")
+        if f and f[2] not in (x[2] for x in out if x):
+            if out[last] and None in out and not any(own):
+                # (a place free before the third: the others move up, and
+                # none is lost)
+                out.remove(None)
+                out.append(f)
+            else:
+                out[last] = f
+    return out
+
+
 def button_items(s: Dict[str, Any], rid: str, env: Optional[Env]
                  ) -> List[Tuple[str, str, str]]:
     """(kind, title, url) of a notification's buttons, in order: the
-    slots, and on a fault the fault button after them, or in place of the
-    third."""
-    cfg = s.get("buttons") or DEFAULT_BUTTONS
-    out = [x for x in (button(s, b, env, i)
-                       for i, b in enumerate(cfg["slots"])) if x]
-    if rid in ERROR_ROWS:
-        f = button(s, cfg.get("fault") or {}, env, "fault")
-        if f and f[2] not in (u for _, _, u in out):
-            out = out[:BUTTON_SLOTS - 1] + [f] if len(out) >= BUTTON_SLOTS \
-                else out + [f]
-    return out
+    slots (each the notification's own choice, else the Buttons/links
+    tab's), and on a fault the fault button after them, or in place of
+    the third."""
+    return [x for x in button_slots(s, rid, env) if x]
 
 
 def links(s: Dict[str, Any], rid: str, env: Env) -> List[Tuple[str, str]]:
     """(title, url) buttons for a notification."""
     return [(t, u) for _, t, u in button_items(s, rid, env)]
+
+
+def ntfy_actions(items: Sequence[Tuple[str, str, str]]) -> str:
+    """Buttons as ntfy's actions (it takes at most three)."""
+    return "; ".join(
+        f"view, {t}, " + (f'"{url}"' if any(c in url for c in ",;")
+                          else url)
+        + (", clear=true" if k == "ui" else "")
+        for k, t, url in items[:BUTTON_SLOTS])
+
+
+def with_buttons(url: str, items: Sequence[Tuple[str, str, str]]) -> str:
+    """A push address with these buttons in place of its own (row_url's:
+    ntfy's actions, Pushover's one link). The others have their links in
+    the text, which isn't in the address."""
+    scheme = url.split("://", 1)[0]
+    if scheme in ("ntfy", "ntfys", "pntfy"):
+        names, new = ("actions",), {"actions": ntfy_actions(items)} \
+            if items else {}
+    elif scheme == "pover":
+        names, new = ("url", "url_title"), {
+            "url": items[0][2], "url_title": items[0][1]} if items else {}
+    else:
+        return url
+    base, _, q = url.partition("?")
+    kept = [x for x in q.split("&")
+            if x and x.split("=", 1)[0] not in names]
+    return base + "?" + "&".join(kept + ([query(new)] if new else []))
 
 
 def query(params: Dict[str, Any]) -> str:
@@ -3541,12 +3781,7 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
     params = {"image": "no", "priority": priority}
     items = button_items(s, rid, env)
     if items:
-        # ntfy takes at most three action buttons: the first three
-        params["actions"] = "; ".join(
-            f"view, {t}, " + (f'"{url}"' if any(c in url for c in ",;")
-                              else url)
-            + (", clear=true" if k == "ui" else "")
-            for k, t, url in items)
+        params["actions"] = ntfy_actions(items)
     if not (env.ntfy_token if env is not None else True):
         # An Apprise whose ntfy can't authenticate (1.2.0): pushraker's own
         # sender (pushraker.ntfy), every auth mode alike
@@ -3850,6 +4085,11 @@ def backup_printer(s: Dict[str, Any], version: str, model: str,
         # part of their URLs)
         data["hooks"] = [str(h.get("name") or "") for h in s["hooks"]
                          if isinstance(h, dict) and h.get("name")]
+    if "buttons" not in parts and any("custom:" in str(t["buttons"])
+                                      for t in _note_holders(kept)):
+        # The names of the custom buttons its notifications open: how a
+        # restore finds them again
+        data["button_names"] = button_names(s.get("buttons"))
     if not assignments:
         strip_assignments(kept)
         data["assignments"] = False
@@ -4004,6 +4244,9 @@ def _backup_read(data: Any) -> Dict[str, Any]:
             **({"hooks": [str(h) for h in p["hooks"] if isinstance(h, str)
                           and RX_HOOK_NAME.fullmatch(h)]}
                if isinstance(p.get("hooks"), list) else {}),
+            **({"button_names": {str(k): str(v) for k, v in
+                                 p["button_names"].items()}}
+               if isinstance(p.get("button_names"), dict) else {}),
             # Where the printer is (standalone adds it again from this)
             **{k: str(p[k])[:200] for k in ("address", "harness",
                                            "connector", "serial")
@@ -4220,6 +4463,7 @@ IMPORT_NOTES = {
     "unknown": "Uses values this version doesn't know: {values}.",
     "unused": "Not used by this version: {keys}.",
     "replaces": 'Replaces "{name}".',
+    "buttons": "No custom button here named {names}: default used.",
 }
 
 
@@ -4270,6 +4514,24 @@ def notification_read(data: Any) -> Tuple[str, str, Dict[str, Any],
     return kind, ident, {k: v for k, v in n.items() if k in allowed}, unused
 
 
+def file_buttons(raw: Any, s: Dict[str, Any]
+                 ) -> Tuple[Any, List[str]]:
+    """A notification file's buttons as they are kept here: a custom
+    button is in a file by its name ("custom:Grafana"), as its id is each
+    install's own. Returns them, and the names no custom button here
+    has (those are the default)."""
+    ids = {n.casefold(): i for i, n in
+           button_names(s.get("buttons")).items() if n}
+    lost: List[str] = []
+
+    def find(name: str) -> Optional[str]:
+        got = ids.get(name.casefold())
+        if not got and name not in lost:
+            lost.append(name)
+        return got
+    return map_note_buttons(raw, find), lost
+
+
 def notification_values(s: Dict[str, Any], kind: str, ident: str,
                         n: Dict[str, Any], env: Optional[Env] = None,
                         cams: Optional[Set[str]] = None
@@ -4280,6 +4542,8 @@ def notification_values(s: Dict[str, Any], kind: str, ident: str,
     {"row", "template" (the edits over the default, None for none),
     "options"} for a stock one; {"custom"} for a custom one."""
     cams = set(cams or ())
+    if "buttons" in n:
+        n = dict(n, buttons=file_buttons(n["buttons"], s)[0])
     if kind == "custom":
         here = next((c for c in s.get("custom") or []
                      if c["name"].lower() == ident.lower()), None)
@@ -4319,11 +4583,14 @@ def notification_values(s: Dict[str, Any], kind: str, ident: str,
 
 
 def notification_export(values: Dict[str, Any], kind: str, ident: str,
-                        version: str, model: str) -> Dict[str, Any]:
+                        version: str, model: str, given: Any = None
+                        ) -> Dict[str, Any]:
     """The file for one notification, from notification_values' result:
     complete, every setting written out even when it equals today's
     default (a default can change in a later version); no addresses,
-    tokens or server settings (and no topic)."""
+    tokens or server settings (and no topic). given: its buttons as the
+    editor sent them, custom ones by name (one added on the page and not
+    saved yet has no other)."""
     if kind == "custom":
         c = values["custom"]
         n = {k: c[k] for k in FILE_CUSTOM_FIELDS if k in c}
@@ -4336,6 +4603,9 @@ def notification_export(values: Dict[str, Any], kind: str, ident: str,
         n.update({k: tpl[k] for k in FILE_TEMPLATE_FIELDS})
         n.update(values["options"])
         head = {"kind": "stock", "id": ident}
+    if given:
+        n["buttons"] = map_note_buttons(
+            given, lambda x: x if RX_BUTTON_NAME.fullmatch(x) else None)
     return dict({"pushraker_notification": NOTIFICATION_FORMAT,
                  "from": {"pushraker": version, "printer": model}},
                 **head, notification=n)

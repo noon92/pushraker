@@ -43,6 +43,9 @@ The **Fault** button is shown only on errors, warnings and shutdowns. It
 comes after your other buttons. When all three buttons are in use, it
 takes the place of button 3.
 
+A notification can also have buttons of its own, chosen
+[in its editor](templates.md#buttons).
+
 ## Button/link URLs
 
 **Button/link URLs** lists the buttons this printer can have, with the
@@ -90,7 +93,8 @@ buttons/links**, by its name. A printer can have up to four custom
 buttons.
 
 The red **✕** deletes a custom button. A place that showed the button
-is then set to None.
+is then set to None. A notification that opened the button from one of
+its own buttons goes back to the default for that button.
 
 ## Away from the printer's network
 

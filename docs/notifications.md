@@ -10,8 +10,8 @@ printer's **Stock notifications** tab. You can also
 
 Each notification has its own
 [destinations](destinations.md#which-notifications-go-where), its own
-priority and picture, and a title and text that you can
-[edit](templates.md).
+priority, picture and [buttons](templates.md#buttons), and a title and
+text that you can [edit](templates.md).
 
 - A printer's **Stock notifications** tab only lists the notifications
   that printer can send. [Features by printer](printers.md) shows which
