@@ -341,6 +341,90 @@ async def test_nothing_waits():
         pn.JOB_FILE_WAIT = was
 
 
+async def test_pause_meanwhile():
+    print("A pause while the file is still being searched")
+    import threading
+    text_file("Early.gcode")
+    was = pn.PAUSE_CONSOLE_WAIT, pn.PAUSE_SNAPSHOT_DELAY
+    pn.PAUSE_CONSOLE_WAIT, pn.PAUSE_SNAPSHOT_DELAY = .3, 0.
+    try:
+        for said in (True, False):
+            tp.reset_world()
+            log = []
+            ntfy = tp.FakeService(log, "ntfy")
+            with Slow() as s:
+                s.gate = threading.Event()
+                server, c = tp.make({}, {k: [("ntfy", ntfy, False)]
+                                         for k in ("paused", "resumed")})
+                in_threads(c)
+                await tp.start_job(server, "Early.gcode")
+                if said:
+                    c._console_errors.append((time.monotonic(),
+                                              "Filament missing"))
+                tp.STATE["print_stats"] = tp.ps("paused", "Early.gcode")
+                await server.handlers["job_state:state_changed"](
+                    JobEvent.PAUSED, {}, tp.STATE["print_stats"])
+                await asyncio.sleep(.6)
+                tp.STATE["print_stats"] = tp.ps("printing", "Early.gcode")
+                await server.handlers["job_state:state_changed"](
+                    JobEvent.RESUMED, {}, tp.STATE["print_stats"])
+                await asyncio.sleep(.3)
+                s.gate.set()
+                await asyncio.sleep(.8)
+                titles = [e["title"] for e in log]
+                if said:
+                    check("with a reason: told at once, before Resumed",
+                          len(log) == 2 and "paused" in titles[0]
+                          and "Filament missing" in log[0]["body"]
+                          and "resumed" in titles[1], log)
+                else:
+                    check("without one, resumed before it is known: no "
+                          "Paused after Resumed", len(log) == 1
+                          and "resumed" in titles[0], titles)
+                await c.close()
+    finally:
+        pn.PAUSE_CONSOLE_WAIT, pn.PAUSE_SNAPSHOT_DELAY = was
+
+
+async def test_parsed_once():
+    print("Texts are parsed once, off Moonraker's event loop")
+    text_file("Once.gcode")
+    tp.reset_world()
+    ntfy = tp.FakeService([], "ntfy")
+    server, c = tp.make({}, {k: [("ntfy", ntfy, False)] for k in
+                             ("started", "complete", "paused")})
+    in_threads(c)
+    import threading
+    env, where = pn.jj.ENV, []
+    real = type(env).parse
+
+    def parse(self, *a, **k):
+        where.append(threading.get_ident())
+        return real(self, *a, **k)
+    needs = pn.PushNotifications._file_needs
+    for cached in ("_chains", "_open_ended"):
+        if hasattr(pn.jj, cached):
+            getattr(pn.jj, cached).cache_clear()
+    type(env).parse = parse
+    try:
+        texts = c._file_texts() if hasattr(c, "_file_texts") else []
+        await c._scan_job_file("Once.gcode", 0)
+        check("at a print's start: in a thread", where
+              and threading.get_ident() not in where, len(where))
+        where.clear()
+        await c._scan_job_file("Once.gcode", 0)
+        needs(texts)
+        check("...and not again at the next", texts and not where,
+              len(where))
+        ask = "{% if job.layer and 'unusual' %}1{% endif %}"
+        needs([ask])
+        needs([ask])
+        check("a condition: once", len(where) == 1, len(where))
+    finally:
+        type(env).parse = real
+    await c.close()
+
+
 async def main():
     for t in [v for k, v in globals().items() if k.startswith("test_")
               and callable(v)]:

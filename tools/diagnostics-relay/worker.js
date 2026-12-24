@@ -46,7 +46,7 @@
 const PART_MAX = 75 * 1024 * 1024;
 const PARTS_MAX = 8;
 const DAILY = 6;
-// (R2's free 10 GB, less room for uploads that arrive at the same moment)
+// (R2's free 10 GB, with some to spare)
 const TOTAL_MAX = Math.floor(9.7 * 1024 * 1024 * 1024);
 const ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
 const RX_CODE = /^[A-HJKMNP-TV-Z2-9]{6}$/;
@@ -74,9 +74,31 @@ async function held(bucket) {
   return total;
 }
 
-async function count(bucket, prefix, limit) {
-  const got = await bucket.list({ prefix, limit });
-  return got.objects.length;
+// Stored only if nothing is there yet, decided by the bucket in one step:
+// of requests that arrive at the same moment, one gets it
+async function claim(bucket, key, value) {
+  return (await bucket.put(key, value, { onlyIf: new Headers({ "If-None-Match": "*" }) })) !== null;
+}
+
+// One of an address's DAILY places for today ("" when all are taken)
+async function place(bucket, prefix) {
+  if ((await bucket.list({ prefix, limit: DAILY })).objects.length >= DAILY) return "";
+  for (let n = 1; n <= DAILY; n++)
+    if (await claim(bucket, `${prefix}${n}`, "")) return `${prefix}${n}`;
+  return "";
+}
+
+// Bytes on their way: each part is written down here before the bucket's
+// total is asked, so parts that arrive together count for each other. The
+// size is in the key: reserved/<code>.<part>.<random>.<bytes>
+async function reserved(bucket) {
+  let total = 0, cursor;
+  do {
+    const got = await bucket.list({ prefix: "reserved/", cursor });
+    for (const o of got.objects) total += parseInt(o.key.split(".").pop(), 10) || 0;
+    cursor = got.truncated ? got.cursor : undefined;
+  } while (cursor);
+  return total;
 }
 
 // A package that never became whole (a send that failed partway and was
@@ -110,6 +132,12 @@ async function sweep(bucket, now) {
     const got = await bucket.list({ prefix: "tokens/", cursor });
     for (const o of got.objects)
       if (!groups.has(o.key.split("/")[1]) && now - new Date(o.uploaded).getTime() > STALE) await bucket.delete(o.key);
+    cursor = got.truncated ? got.cursor : undefined;
+  } while (cursor);
+  // (of a request that was cut off)
+  do {
+    const got = await bucket.list({ prefix: "reserved/", cursor });
+    for (const o of got.objects) if (now - new Date(o.uploaded).getTime() > 3600 * 1000) await bucket.delete(o.key);
     cursor = got.truncated ? got.cursor : undefined;
   } while (cursor);
   // Who sent how many, of the days before (who is a hash; only today's
@@ -160,7 +188,7 @@ async function upload(request, env, url) {
   // keeps anyone else from adding to the package
   const token = request.headers.get("X-Upload-Token") || "";
   if (!/^[a-f0-9]{64}$/.test(token)) return json({ error: "this Pushraker is too old to send to the relay: update it" }, 400);
-  const kept = await registered(env.BUCKET, code);
+  let kept = await registered(env.BUCKET, code);
   const other = () => json({ error: "another file has this identifier: download diagnostics again, then send" }, 409);
   if (kept && kept.token !== (await sha(token))) return other();
   // What of it is here already, asked before sending (nothing stored)
@@ -178,17 +206,27 @@ async function upload(request, env, url) {
   // (a part that is here already: said, not stored twice)
   if (kept && await env.BUCKET.head(key)) return json({ code, have: await partsHeld(env.BUCKET, code) });
   // The bucket takes no more once it holds TOTAL_MAX (asked for every part)
-  if ((await held(env.BUCKET)) + length > TOTAL_MAX)
-    return json({ error: "the relay is full: tell the Pushraker team in your issue" }, 507);
-  if (!kept) {
-    // A new package: one address may start only so many a day
-    if (await count(env.BUCKET, `limits/${day}/${who}/`, DAILY + 1) >= DAILY)
-      return json({ error: "too many sent from here today: try again tomorrow" }, 429);
-    await env.BUCKET.put(`limits/${day}/${who}/${code}`, "");
+  const space = `reserved/${code}.${part}.${crypto.randomUUID()}.${length}`;
+  await env.BUCKET.put(space, "");
+  try {
+    if ((await reserved(env.BUCKET)) + (await held(env.BUCKET)) > TOTAL_MAX)
+      return json({ error: "the relay is full: tell the Pushraker team in your issue" }, 507);
+    const mine = JSON.stringify({ token: await sha(token), name, parts });
+    if (!kept) {
+      // A new package: one address may start only so many a day
+      const taken = await place(env.BUCKET, `limits/${day}/${who}/`);
+      if (!taken) return json({ error: "too many sent from here today: try again tomorrow" }, 429);
+      if (!(await claim(env.BUCKET, `tokens/${code}`, mine))) {
+        // Another request was first: only the same file goes on
+        await env.BUCKET.delete(taken);
+        kept = await registered(env.BUCKET, code);
+        if (!kept || kept.token !== (await sha(token)) || kept.name !== name || kept.parts !== parts) return other();
+      }
+    } else if (kept.name === undefined) await env.BUCKET.put(`tokens/${code}`, mine);
+    await env.BUCKET.put(key, request.body, { customMetadata: meta });
+  } finally {
+    await env.BUCKET.delete(space);
   }
-  if (!kept || kept.name === undefined)
-    await env.BUCKET.put(`tokens/${code}`, JSON.stringify({ token: await sha(token), name, parts }));
-  await env.BUCKET.put(key, request.body, { customMetadata: meta });
   const have = await partsHeld(env.BUCKET, code);
   // (the whole package here, whichever part came last)
   if (have.length === parts && env.NTFY_URL) {

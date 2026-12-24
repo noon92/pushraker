@@ -50,6 +50,15 @@ def check(name, ok, detail=""):
         print(f"  FAIL  {name}" + (f": {detail}" if detail else ""))
 
 
+def skip(what):
+    """Not tested here. On GitHub, whose workflow brings all it needs: a
+    failure."""
+    if os.environ.get("CI"):
+        check(f"nothing is left out on GitHub: {what}", False)
+    else:
+        print(f"  skip  {what}")
+
+
 # ---- the printer's Moonraker: a process that loads the component ----------
 
 def moonraker(work, data, port):
@@ -220,7 +229,7 @@ def package(dest):
              "'.'))"], cwd=build, capture_output=True, text=True)
         if "No module named 'setuptools'" in r.stderr:
             # (Python 3.12 and newer come without it: by hand, then)
-            print("  skip  building the wheel: no setuptools here")
+            skip("building the wheel: no setuptools here")
             shutil.copytree(os.path.join(build, "src"), dest,
                             dirs_exist_ok=True)
             shutil.copytree(os.path.join(build, "harnesses", "moonraker"),
@@ -605,8 +614,8 @@ async def main():
                            "v0.5.0b2"], capture_output=True).returncode == 0:
             await updated(site, "v0.5.0b2", no_own=True)
         else:
-            print("  skip  the earlier version's own connector (no tags "
-                  "in this checkout)")
+            skip("the earlier version's own connector (no tags in this "
+                 "checkout)")
         await counted(site)
         await record(site)
         await in_process(site)

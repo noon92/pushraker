@@ -500,6 +500,13 @@ def run_scrub_tests():
           "abcDEF" not in out and "123456789012345678" not in out
           and out.endswith("HTTP/1.1"), out)
     run_settings_scrub_tests()
+    import time
+    began = time.monotonic()
+    line = "x http://10.0.0.1/ " + "a." * 20000
+    S.scrub_text(line)
+    took = time.monotonic() - began
+    check("one long line of dotted text: no address looked for at each dot",
+          took < 3, took)
     own = S._OWN_VERSION
     out = S.scrub_text('{"pushraker": "%s+arch1", "host": "192.168.0.9"}'
                        % own)

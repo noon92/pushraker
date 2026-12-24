@@ -31,6 +31,7 @@ entry.json:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -45,6 +46,7 @@ from . import i18n, old_defaults
 # printer's, pictures included), whichever is less. On a printer: at
 # most CAP; standalone (uncapped()): any number, a larger default count
 CAP = (500, 200)
+NO_LIMIT = (10 ** 6, 10 ** 6)
 KEEP_DEFAULT = 27
 MB_DEFAULT = 5
 STANDALONE_DEFAULT = (50, 5)
@@ -142,8 +144,13 @@ def load_keep(folder: str) -> int:
         pass
     except (OSError, ValueError, IndexError):
         # There, but what it says is lost: the most that can be kept, so
-        # nothing saved is deleted for it
-        KEEP, MB = _cap or CAP
+        # nothing saved is deleted for it (standalone, with no ceiling:
+        # more than there can be), until Keep is saved again
+        KEEP, MB = _cap or NO_LIMIT
+        logging.warning(
+            "[pushraker] %s can't be read: up to %d notifications and %d MB "
+            "are kept for each printer until Keep is saved again on "
+            "Pushraker > General", _keep_file, KEEP, MB)
     for h in list(INSTANCES):
         h.set_keep(KEEP)
     return KEEP

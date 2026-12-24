@@ -461,8 +461,15 @@ class Host:
         if isinstance(u, dict) and isinstance(u.get("rows"), dict):
             # The System notifications: what was never changed is at
             # today's default (save)
-            u["rows"] = cfgmod.follow_rows(u["rows"])
+            u["rows"] = cfgmod.follow_rows(u["rows"], self._dests())
         return conf
+
+    def _dests(self) -> Optional[List[Dict[str, Any]]]:
+        """The destinations every printer shares, None: not readable."""
+        try:
+            return cfgmod.DestinationStore(self.data_dir).load()
+        except OSError:
+            return None
 
     def hand(self) -> Dict[str, str]:
         """pushraker.conf's [pushraker] (the settings edited by hand), read
@@ -516,7 +523,8 @@ class Host:
             u = conf.get("universal")
             if isinstance(u, dict) and isinstance(u.get("rows"), dict):
                 conf = dict(conf, universal=dict(
-                    u, rows=cfgmod.mark_rows(u["rows"])))
+                    u, rows=cfgmod.mark_rows(
+                        u["rows"], self._dests())))
             json.dump(conf, f, indent=1)
             # On the disk before it takes the old file's place: a power
             # cut otherwise left an empty file on some file systems, and

@@ -71,7 +71,10 @@ Some lines hold more than one setting:
   `started: on, high, no_email, to=push, unchanged=on` the priority was
   changed to `high`, and `on` is the default. You don't need to edit
   `unchanged=` when you change a line by hand: a part you change no longer
-  matches it, and counts as changed.
+  matches it, and counts as changed. `on` or `off` there means that you
+  never changed which destinations the notification goes to. A notification
+  that is off by default still goes to a webhook, so its line can start with
+  `on` and have `unchanged=off`.
 - In `buttons`, a button whose `kind` is `auto` opens its default.
 
 A few settings have no default to follow, because they describe your own

@@ -30,7 +30,7 @@ settled() works them out. check goes by that, and sync writes it.
 check finds: a key the code uses that the source file doesn't have; a key
 in the source file nothing uses; a key twice; a language file with a key
 the source doesn't have, or whose {names} aren't the source's (one that
-is missing too); a default notification text that couldn't be used
+is missing too), or whose <b> and </b> aren't; a default notification text that couldn't be used
 (defaults.py); a translation with no "fuzzy" flag whose English has changed
 since; a text that counts with more or fewer forms than the language has;
 an X-Url-Argument two languages share; a file without the language's name
@@ -127,7 +127,8 @@ def used_keys(root: str = SRC) -> Set[str]:
 
 
 def read(path: str) -> Tuple[Dict[str, str], List[i18n.Entry]]:
-    with open(path, encoding="utf-8") as f:
+    # (some text editors put a byte order mark at the start)
+    with open(path, encoding="utf-8-sig") as f:
         return i18n.parse_po(f.read())
 
 
@@ -233,6 +234,14 @@ def names_of(code: str, folder: str) -> Dict[str, str]:
         return {}
 
 
+def bold(text: str) -> int:
+    """How many pairs of <b> and </b> a text has; -1: one isn't opened,
+    or isn't closed (the rest of the page would be bold)."""
+    tags = re.findall(r"</?b>", text)
+    pairs = len(tags) // 2
+    return pairs if tags == ["<b>", "</b>"] * pairs else -1
+
+
 def _check_source(name: str, header: Dict[str, str]) -> List[str]:
     return [f"{name}: its header has no {want}"
             for want in NAMES if not header.get(want)]
@@ -325,6 +334,9 @@ def _check_languages(folder: str, by_key: Dict[str, i18n.Entry],
                         {"n"} if src.source_plural else set()):
                     wrong.append(f"{name}: {e.key}: a {{name}} of the "
                                  "English is missing")
+                if form and bold(form) != bold(src.source):
+                    wrong.append(f"{name}: {e.key}: its <b> and </b> aren't "
+                                 "as in the English")
                 if form and e.key.startswith("srv.tpl."):
                     bad = defaults.problem(
                         form + (" {n}" if src.source_plural else ""),
@@ -524,7 +536,10 @@ def sync(folder: str = i18n.LOCALES_DIR,
             elif (e.source, e.source_plural) != (src.source,
                                                  src.source_plural):
                 if any(e.text):
-                    e.previous = e.source
+                    # (changed again before it was looked at: still made
+                    # from the first)
+                    if not (e.fuzzy and e.previous):
+                        e.previous = e.source
                     e.fuzzy = True
                     said.append(f"{name}: ~ {src.key} (English changed)")
             e.source, e.source_plural = src.source, src.source_plural

@@ -383,7 +383,7 @@ def load(code: str) -> Optional[Language]:
 def _read(code: str, path: str) -> Optional[Language]:
     """A language's file, line by line into its keys and texts."""
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:
             header, entries = read_po(f)
             return Language(code, header, entries)
     except ValueError as e:
@@ -409,12 +409,12 @@ def _head(code: str) -> Optional[Language]:
         if had is not None and had[0] == stamp:
             return had[1]
         lines: List[str] = []
-        with open(path, encoding="utf-8") as f:
+        said = False        # (a comment above the header isn't it yet)
+        with open(path, encoding="utf-8-sig") as f:
             for line in f:
-                if not line.strip():
-                    if lines:
-                        break
-                    continue
+                if said and not line.strip():
+                    break
+                said = said or line.startswith("msgstr")
                 lines.append(line)
         header, _none = parse_po("".join(lines))
         lang: Optional[Language] = Language(code, header, [])
@@ -819,7 +819,7 @@ def _extension_language(ext_id: str, code: str) -> Optional[Language]:
     lang = None
     try:
         if st.st_size <= EXTENSION_MAX:
-            with open(path, encoding="utf-8") as f:
+            with open(path, encoding="utf-8-sig") as f:
                 lang = Language(code, *read_po(f))
     except Exception:
         # (someone else's file: whatever is wrong with it, English)

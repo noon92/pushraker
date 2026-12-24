@@ -259,6 +259,101 @@ def test_every_notification():
           "typed", (r["enabled"], r["priority"]) == (False, "high"), r)
 
 
+def test_where_it_goes():
+    """On or off with a list of destinations: the list is what was chosen
+    or not."""
+    print("Which destinations a notification goes to, its default changed")
+    dests = [st.new_destination(t, i) for t, i in (
+        ("ntfy", "a"), ("ntfy", "b"), ("email", "e"), ("webhook", "w"))]
+
+    def after(rid, to, old, **new):
+        """The list, as saved from the page, read with another default."""
+        s = st.defaults("U1")
+        s["destinations"] = copy.deepcopy(dests)
+        # (as the page sends every one: shown, then validate)
+        rows = st.shown(s)["rows"]
+        if to is not None:
+            rows[rid] = dict(rows[rid], to=to, enabled=bool(to))
+        s = st.validate({"rows": rows}, s)
+        files = Files(s, old=old)
+        file = st.backup_file([st.backup_printer(
+            files.store.load(), "1", "", list(st.BACKUP_PARTS))],
+            st.backup_destinations(s), "1", "", {"system": {"rows": rows}})
+        same = [files.store.load()["rows"][rid]["to"]]
+        with row_default_of(rid, **new):
+            x, y = files.later()
+            p = st.backup_read(json.loads(json.dumps(file)))["printers"][0]
+            return same + [st.row_to(dict(s, rows=r), r[rid], rid) for r in (
+                x["rows"], y["rows"], p["settings"]["rows"])]
+    for old in (False, True):
+        when = ", a file from before" if old else ""
+        # (Print started: on. Resumed: off, so only the webhook gets it)
+        got = after("started", ["a"], old, enabled=False)
+        check(f"one of three chosen, off by default since{when}: stays",
+              got == [["a"]] * 4, got)
+        got = after("started", None, old, enabled=False)
+        check(f"none chosen{when}: follows", got[1:] == [["w"]] * 3, got)
+        got = after("resumed", None, old, enabled=True)
+        check(f"off by default, with a webhook; on since{when}: follows",
+              got[0] == ["w"] and got[1:] == [["a", "b", "w"]] * 3, got)
+        got = after("resumed", ["a", "w"], old, enabled=True)
+        check(f"...one chosen for it{when}: stays",
+              got == [["a", "w"]] * 4, got)
+        got = after("resumed", None, old, priority="min")
+        check(f"...its on or off not changed{when}: the list stays",
+              got == [["w"]] * 4, got)
+    # Pushraker's own, in a backup and standalone's file
+    rows = {"pushraker_error": {"enabled": True, "priority": "high",
+                                "email": True, "to": ["a", "b", "e", "w"]},
+            "pushraker_update": {"enabled": True, "priority": "default",
+                                 "email": False, "to": ["b"]}}
+    file = st.backup_file([], dests, "1", "", {"system": {"rows": rows}})
+    kept = st.mark_rows(rows, dests)
+    with row_default_of("pushraker_error", enabled=False), \
+            row_default_of("pushraker_update", enabled=False):
+        own = st.backup_read(file)["pushraker"]["system"]["rows"]
+        back = st.follow_rows(json.loads(json.dumps(kept)), dests)
+        got = [own["pushraker_error"]["to"], own["pushraker_update"]["to"],
+               back["pushraker_error"]["to"], back["pushraker_update"]["to"]]
+    check("the System notifications: one left alone follows, with a list "
+          "for the page; one with a destination chosen stays",
+          got[1] == got[3] == ["b"] and got[0] == ["e", "w"]
+          and got[2] is None, got)
+
+
+def test_system_texts():
+    print("A System notification with one edit, in a backup")
+    whole = dict(st.template_default("pushraker_update"), limit=30)
+    for name, sent in (("only the edit sent", {
+            f: 30 if f == "limit" else None for f in st.TEMPLATE_FIELDS}),
+                       ("the whole of it sent", whole)):
+        file = st.backup_file([], None, "1", "", {"system": {
+            "rows": {}, "texts_language": "en",
+            "templates": {"pushraker_update": sent}}})
+        file = json.loads(json.dumps(file))
+        check(f"{name}: the file has the edit alone", file["pushraker"][
+            "system"]["templates"] == {"pushraker_update": {"limit": 30}},
+            file["pushraker"]["system"]["templates"])
+        here = st.defaults("U1")
+        here["templates"] = {"pushraker_update": {"title": "Since"}}
+        got = st.validate({"templates": st.backup_read(file)["pushraker"][
+            "system"]["templates"]}, here)["templates"]
+        check("...restored over another edit: the backup's, whole",
+              got == {"pushraker_update": {"limit": 30}}, got)
+    # In Klingon: the default there isn't an edit, an edit keeps its language
+    tlh = st.template_default("pushraker_update", "tlh")
+    for title, want in ((tlh["title"], {"limit": 5}),
+                        ("Mine", {"title": "Mine", "title_language": "tlh",
+                                  "limit": 5})):
+        file = st.backup_file([], None, "1", "", {"system": {
+            "rows": {}, "texts_language": "tlh", "templates": {
+                "pushraker_update": dict(tlh, title=title, limit=5)}}})
+        got = st.validate({"templates": st.backup_read(file)["pushraker"][
+            "system"]["templates"]}, st.defaults("U1"))["templates"]
+        check(f"another language's page, title {title[:12]!r}",
+              got == {"pushraker_update": want}, got)
+
+
 def test_parts():
     print("Buttons, texts, custom notifications, destinations")
     slots = {"slots": [{"kind": "camera"}, {"kind": "ui"},
@@ -733,7 +828,7 @@ def test_languages():
 def main():
     logging.disable(logging.CRITICAL)
     for t in (test_every_setting, test_every_notification, test_parts,
-              test_web_ui, test_web_ui_unknown, test_backup, test_own_files,
+              test_where_it_goes, test_system_texts, test_web_ui, test_web_ui_unknown, test_backup, test_own_files,
               test_languages):
         t()
 

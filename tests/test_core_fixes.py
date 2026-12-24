@@ -565,6 +565,45 @@ async def test_bridge_memory():
                   c._rtsp_live.video_error)
 
 
+async def test_restart_after_sends():
+    print("An update that waited for a print: Moonraker restarts after what "
+          "is sent about its end")
+    if not hasattr(pn, "SENDS_WAIT"):
+        pn.SENDS_WAIT = pn.SENDS_POLL = 1.
+    for held, limit in ((.5, 5.), (5., .3)):
+        tp.reset_world()
+        server, c = tp.make({}, {})
+        asked = []
+
+        class Client:
+            async def call(self, method, *_a, **_k):
+                asked.append((method, time.monotonic()))
+        c._status["print_stats"]["state"] = "printing"
+        with patched(pn, REPICK_POLL=.05, SENDS_POLL=.05, SENDS_WAIT=limit):
+            t = asyncio.ensure_future(c._restart_moonraker(Client()))
+            await asyncio.sleep(.1)
+            sending = c._reserve("ntfy:x", "complete")
+            c._status["print_stats"]["state"] = "complete"
+            over = time.monotonic()
+            await asyncio.sleep(.25)
+            early = bool(asked)
+            if held < limit:
+                await asyncio.sleep(held)
+                still = bool(asked)
+                await sending.gate.done(sending.ticket)
+                ok = not early and not still
+            else:
+                ok = not early
+            await asyncio.wait_for(t, 3)
+            took = asked[0][1] - over
+            check("a send in flight: " + ("waited for" if held < limit else
+                                          "for so long, no longer"),
+                  ok and asked[0][0] == "server.restart" and took < 2,
+                  (early, asked, took))
+        if held > limit:
+            await sending.gate.done(sending.ticket)
+
+
 async def test_long_line():
     print("A G-code file with no line ends")
     tp.reset_world()
@@ -874,6 +913,14 @@ async def test_unreadable_settings():
           e.settings["driver_temp"] == 77)
 
 
+# A backup's part, what is in it instead, and the answers: to Restore (400:
+# refused in words), and to the window before it (what doesn't fit here)
+DAMAGED = (("templates", [1], 400, "taken"),
+           ("templates", {"started": "x"}, 400, "taken"),
+           ("custom", 5, 400, "taken"), ("buttons", {"slots": 5}, 400, "taken"),
+           ("rows", 3, 400, "taken"))
+
+
 async def test_damaged_backup():
     print("A damaged backup file")
     tp.reset_world()
@@ -882,22 +929,136 @@ async def test_damaged_backup():
         name="A", config_dir=d, data_dir=d)))
     await c._ep_config(Request("GET"))
     whole = (await c._ep_backup(Request("POST", {})))["backup"]
-    out = {}
-    for name, bad in (("templates", [1]), ("templates", {"started": "x"}),
-                      ("custom", 5), ("buttons", {"slots": 5}),
-                      ("rows", 3)):
+    out, want = {}, {}
+    before = json.dumps(c.store.load(), sort_keys=True)
+    opened = (await c._ep_backup(Request("POST", {
+        "how": "restore", "backup": whole})))["view"]
+    for n, (name, bad, *answers) in enumerate(DAMAGED):
         b = json.loads(json.dumps(whole))
         b["settings"][name] = bad
         for how in ("restore", "inspect"):
             try:
-                await c._ep_backup(Request("POST", {"how": how,
-                                                    "backup": b}))
-                out[f"{how} {name}"] = "taken"
+                got = await c._ep_backup(Request("POST", {"how": how,
+                                                          "backup": b}))
+                # (taken: without the damaged part, which stays as here)
+                out[n, how, name] = "taken" if how == "inspect" or got[
+                    "view"][name] == opened[name] else got["view"][name]
             except Exception as e:
-                out[f"{how} {name}"] = getattr(e, "status_code", repr(e))
-    check("is refused in words, or taken; never an internal error",
-          all(v in (400, "taken") for v in out.values())
-          and 400 in out.values(), out)
+                out[n, how, name] = getattr(e, "status_code", repr(e))
+        want.update({(n, how, name): x for how, x in zip(
+            ("restore", "inspect"), answers)})
+    check("each damaged part: refused in words, or left out",
+          out == want, {k: v for k, v in out.items() if want[k] != v})
+    check("...and nothing is stored by looking at one",
+          json.dumps(c.store.load(), sort_keys=True) == before)
+
+
+async def test_backup_as_stored():
+    print("A backup of a printer whose camera nobody chose")
+    from pushraker import settings as st
+    tp.reset_world()
+    d = tempfile.mkdtemp(prefix="camera_", dir=tp.WORK)
+    c = pn.PushNotifications(tp.Config(tp.Server(), dict(
+        name="A", config_dir=d, data_dir=d)))
+    await c._ep_config(Request("GET"))
+    c.printer.cameras = lambda: ["case"]
+    c.env.cameras = {"case": {}, "other": {}}
+
+    async def as_it_is():
+        pass
+    c._refresh = as_it_is
+    c._put(c._now())
+    check("(the one in use is the printer's own)",
+          c.settings["camera"] == "case", c.settings["camera"])
+    one = (await c._ep_backup(Request("POST", {})))["backup"]
+    part = (await c._ep_backup(Request("POST", {
+        "how": "export", "parts": ["general"]})))["printer"]
+    check("it says the default, not the printer's own as if chosen", all(
+        x["settings"]["camera"] == "" and x["at_default"].get("camera") == ""
+        for x in (one, part)), (one["settings"]["camera"], part["at_default"]))
+    file = (await c._ep_backup(Request("POST", {
+        "how": "bundle", "printers": [part]})))["backup"]
+    p = st.backup_read(file)["printers"][0]
+    for name, had in (("untouched", {"camera": "", "camera_none": False}),
+                      ("another chosen since", {"camera": "other"}),
+                      ("none chosen since", {"camera_none": True})):
+        c._put(dict(c._now(), **had))
+        view = (await c._ep_backup(Request("POST", {
+            "how": "restore", "backup": one})))["view"]
+        await c._ep_backup(Request("POST", {
+            "how": "apply", "printer": p, "parts": ["general"]}))
+        s = c.store.load()
+        check(f"...restored, {name}: the printer's own again",
+              (s["camera"], s["camera_none"], c.settings["camera"],
+               view["camera"]) == ("", False, "case", "case"),
+              (s["camera"], s["camera_none"], view["camera"]))
+
+
+async def test_bridge_after_a_write():
+    print("A camera bridge's Live Camera, after a write not from the page")
+    tp.reset_world()
+    d = tempfile.mkdtemp(prefix="bridge_", dir=tp.WORK)
+    c = pn.PushNotifications(tp.Config(tp.Server(), dict(
+        name="A", config_dir=d, data_dir=d)))
+    await c._ep_config(Request("GET"))
+    c._on_printer = False
+    c.server.client = types.SimpleNamespace(live=None)
+    c.printer.cameras = lambda: ["case"]
+    s = c.store.load()
+    s["live_camera"] = ""
+    c.store.save(s)
+
+    def now():
+        return c.settings["live_camera"], c.settings["camera"]
+    await c._reload("test")
+    check("(read at the start: on)", now() == ("bridge", "case"), now())
+    await c._ep_hooks(Request("POST", {"add": "Door"}))
+    check("a webhook added: still on", now() == ("bridge", "case"), now())
+    await c.take_universal({"rows": {}, "templates": {}})
+    check("the System notifications saved: still on",
+          now() == ("bridge", "case"), now())
+    check("...and neither is stored as chosen", (
+        c.store.load()["live_camera"], c.store.load()["camera"]) == ("", ""))
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                           "src", "pushraker", "component.py"),
+              encoding="utf-8") as f:
+        src = f.read()
+    # (each place that sets them: with _in_use, or from what it gave)
+    made = set(re.findall(r"self\.settings = (.{0,40})", src))
+    odd = [m for m in made if "_in_use(" not in m]
+    check("nothing else makes the settings in use", odd == ["live"],
+          odd)
+
+
+async def test_half_character():
+    print("Half an emoji in a text, which no file can hold")
+    from pushraker import settings as st
+    tp.reset_world()
+    d = tempfile.mkdtemp(prefix="half_", dir=tp.WORK)
+    c = pn.PushNotifications(tp.Config(tp.Server(), dict(
+        name="A", config_dir=d, data_dir=d)))
+    await c._ep_config(Request("GET"))
+    await c._ep_config(Request("POST", {"templates": {
+        "complete": {"title": "Done \ud83d!"}}}))
+    got = c.store.load()["templates"]["complete"]
+    check("saved without it", got == {"title": "Done !"}, got)
+    s = c.store.load()
+    s["destinations"] = [dict(st.new_destination("ntfy", "n"),
+                              secret="tk_new")]
+    s["templates"]["complete"]["title"] = "Half \ud83d"
+
+    def files():
+        return {n: open(os.path.join(d, n), "rb").read()
+                for n in sorted(os.listdir(d))
+                if os.path.isfile(os.path.join(d, n))}
+    was = files()
+    try:
+        c.store.save(s)
+        said = ""
+    except OSError as e:
+        said = str(e)
+    check("...one that gets as far as the files: neither is written",
+          said and files() == was, (said, sorted(files())))
 
 
 async def test_macro_bytes():
@@ -993,10 +1154,29 @@ def test_history_keep():
         for odd in ("", "\0\0\0", "120 9x"):
             with open(path, "w") as f:
                 f.write(odd)
-            hm.load_keep(d)
+            said = []
+            with patched(hm.logging, warning=lambda m, *a: said.append(
+                    m % a)):
+                hm.load_keep(d)
             h.prune()
+            check("...said in the log, with how many are kept now",
+                  len(said) == 1 and "500 notifications" in said[0], said)
             check(f"{odd!r} in the file: nothing is deleted at a start",
                   len(h._ids()) == 100, (hm.KEEP, len(h._ids())))
+        # Standalone, with no ceiling: more than a printer may keep
+        cap, hm._cap = hm._cap, None
+        try:
+            hm.set_keep_all(2000, 900)
+            for n in range(100, 700):
+                os.makedirs(os.path.join(h.folder, "%013d-000" % (
+                    1700000000000 + n)))
+            open(path, "w").close()
+            hm.load_keep(d)
+            h.prune()
+            check("...standalone, 700 kept there: none is deleted",
+                  len(h._ids()) == 700, (hm.KEEP, len(h._ids())))
+        finally:
+            hm._cap = cap
         os.remove(path)
         check("no file: the default", hm.load_keep(d) == hm.KEEP_DEFAULT)
     finally:

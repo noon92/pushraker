@@ -30,7 +30,7 @@ from pushraker import settings as st  # noqa: E402
 pn = tp.pn
 JobEvent = tp.JobEvent
 _passes = _failures = 0
-OFF, WHITE, FULL = (0., 0., 0., 0.), (0., 0., 0., 1.), lights.FULL
+OFF, WHITE, FULL = (0., 0., 0., 0.), (0., 0., 0., 1.), (.01, 0., 0., 1.)
 WORK = tempfile.mkdtemp(prefix="lights_")
 
 
@@ -99,7 +99,8 @@ class Kept:
     rec = None
 
 
-def light(k, direct=False, kept=None):
+def light(k, direct=False, kept=None, name="led chamber_led",
+          section={"white_pin": "PA10"}):
     kept = kept or Kept()
 
     async def ask(name):
@@ -115,12 +116,18 @@ def light(k, direct=False, kept=None):
             return
         await k.queue(lights.script(name, want))
 
+    async def config(name):
+        if isinstance(section, Exception):
+            raise section
+        return section
+
     async def store(rec):
         kept.rec = json.loads(json.dumps(rec))
     x = lights.PictureLight(
-        lambda: "led chamber_led", ask, send, lambda: direct, k.free,
+        lambda: name, ask, send, lambda: direct, k.free,
         lambda: k.up,
-        lambda co: asyncio.ensure_future(co), store, lambda: kept.rec)
+        lambda co: asyncio.ensure_future(co), store, lambda: kept.rec,
+        config)
     x.kept = kept
     return x
 
@@ -160,7 +167,7 @@ async def test_names():
         ["print_task_config", "led cavity_led"])
     check("the Snapmaker U1: its own, by its own request", u1.light()
           == "led cavity_led" and u1.light_direct and u1.light_requests(
-              "led cavity_led", [FULL]) == [("/printer/control/led", {
+              "led cavity_led", [(1.,) * 4]) == [("/printer/control/led", {
                   "led": "cavity_led", "red": 1., "green": 1., "blue": 1.,
                   "white": 1., "index": 1, "transmit": 1, "SYNC": 0})])
     p = printers.Printer(["led chamber_led"])
@@ -215,6 +222,104 @@ async def test_plain():
     t.cancel()
     await asyncio.sleep(.5)
     check("...or is given up", k.now == [OFF] and len(k.log) == 2, k.log)
+
+
+async def test_colours():
+    print("Never all four colours")
+    rgb, both = (1., 1., 1., .01), (0., 0., 0., .99)
+    for name, section, want in (
+            ("led x_light", {"white_pin": "PA1"}, FULL),
+            ("led x_light", {"red_pin": "PA1", "green_pin": "PA2",
+                             "blue_pin": "PA3"}, rgb),
+            ("led x_light", {"red_pin": "PA1", "white_pin": "PA2"},
+             (0., .01, 0., 1.)),
+            ("led x_light", {"red_pin": "PA1", "green_pin": "PA2",
+                             "blue_pin": "PA3", "white_pin": "PA4"}, both),
+            ("neopixel light", {}, rgb),
+            ("neopixel light", {"color_order": ["GRB"]}, rgb),
+            ("neopixel light", {"color_order": "GRBW"}, both),
+            ("neopixel light", {"color_order": ["GRBW"]}, both),
+            ("dotstar light", {}, rgb),
+            ("pca9533 light", {}, both),
+            ("pca9632 light", {"color_order": "RGBW"}, both),
+            ("neopixel light", None, rgb),
+            ("neopixel light", OSError("no answer"), rgb)):
+        k = Klipper(OFF, leds=1 if name[:3] in ("led", "pca") else 2)
+        x = light(k, name=name, section=section)
+        x._send = lambda n, w, real=x._send: real("led chamber_led", w)
+        lit, _ = await picture(x)
+        await asyncio.sleep(.4)
+        n = len(k.now)
+        check(f"{name} {section!r}", lit and k.log == [[want] * n, [OFF] * n],
+              k.log)
+    got = lights.on_from([OFF, OFF], lights.channels(
+        "neopixel light", {"color_order": ["GRB", "GRBW"]}, 2))
+    check("a chain of two kinds: each its own", got == [rgb, both], got)
+    k = Klipper(WHITE, 2)
+    await picture(light(k, name="neopixel light", section=None))
+    check("not known, white shining: left as bright as it is", k.log == [])
+    k = Klipper((0., 0., 0., .5), 2)
+    x = light(k, name="neopixel light", section=None)
+    await picture(x)
+    check("...or white turned up", k.log == [[both] * 2], k.log)
+    await asyncio.sleep(.4)
+    # Somebody sets the same light to full meanwhile
+    for section, by in (({"color_order": "GRBW"}, WHITE),
+                        ({}, (1., 1., 1., 0.))):
+        k = Klipper()
+        x = light(k, name="neopixel light", section=section)
+        async with x.on():
+            k.now = [by]
+        await asyncio.sleep(.5)
+        check(f"set to full by another, {by}: left", k.now == [by], k.log)
+    kept = Kept()
+    kept.rec = {"light": "led chamber_led", "before": [list(OFF)],
+                "sure": True}
+    k = Klipper((1., 1., 1., 1.))
+    await light(k, kept=kept).recover()
+    check("left on by a build that set all four: put back", k.now == [OFF])
+
+
+async def test_long_soak():
+    print("Klipper busy for longer than anything waits")
+    k = Klipper()
+    x = light(k)
+
+    async def free():
+        await asyncio.wait_for(k.free(), .1)
+    x._free = free
+    old = lights.LATE_MAX, getattr(lights, "LATE_SURE", 0)
+    lights.LATE_MAX, lights.LATE_SURE = .3, .1
+    try:
+        async with x.on():
+            k.gate.clear()
+        await asyncio.sleep(1.2)
+        on = k.now == [FULL]
+        k.gate.set()
+        await asyncio.sleep(.4)
+        check("put back all the same", on and k.now == [OFF]
+              and x.kept.rec is None, k.log)
+    finally:
+        lights.LATE_MAX, lights.LATE_SURE = old
+
+
+async def test_between():
+    print("The printer sets it just before Pushraker does")
+    for by, last in ((WHITE, WHITE), ((0., 0., 0., .4), (0., 0., 0., .4))):
+        k = Klipper()
+        x = light(k)
+        real, n = x._store, [0]
+
+        async def store(rec):
+            await real(rec)
+            n[0] += 1
+            if n[0] == 1:
+                k.now = [by]
+        x._store = store
+        lit, _ = await picture(x)
+        await asyncio.sleep(.5)
+        check(f"to {by[3]:g}: so again after the picture", lit
+              and k.now == [last] and x.kept.rec is None, (k.now, k.log))
 
 
 async def test_several():
@@ -413,17 +518,17 @@ async def test_restart():
              OFF)):
         kept = Kept()
         kept.rec = {"light": "led chamber_led", "before": [list(OFF)],
-                    "sure": sure}
+                    "set": [list(FULL)], "sure": sure}
         k = Klipper(now)
         await light(k, kept=kept).recover()
         check(name, k.now == [want] and kept.rec is None, (k.now, kept.rec))
     kept = Kept()
     kept.rec = {"light": "led chamber_led", "before": [list(OFF)],
-                "sure": False}
+                "set": [list(FULL)], "sure": False}
     k = Klipper(OFF)
     await light(k, kept=kept).recover()
     await asyncio.sleep(.2)
-    k.run("SET_LED LED=chamber_led RED=1 GREEN=1 BLUE=1 WHITE=1 SYNC=0 "
+    k.run("SET_LED LED=chamber_led RED=0.01 GREEN=0 BLUE=0 WHITE=1 SYNC=0 "
           "TRANSMIT=1")
     await asyncio.sleep(.4)
     check("a command from before the restart that runs only now: put back",
@@ -499,6 +604,8 @@ async def world(on=True, has=False, rows=("complete",)):
     tp.Klippy.run_gcode = run_gcode
     log = []
     tp.STATE["led cavity_led"] = {"color_data": [list(OFF)]}
+    tp.STATE["configfile"] = {"settings": {"led cavity_led": {
+        "white_pin": "PA10", "cycle_time": .003333}}}
     server, c = tp.make({}, {r: [("ntfy", tp.FakeService(log, "ntfy"),
                                   False)] for r in rows})
     del c._fetch_snapshot               # the real one
@@ -572,7 +679,7 @@ async def test_component():
     await asyncio.sleep(.5)
     check("...SET_LED, on and off", c.seen == [FULL]
           and [x.split(" SYNC")[0] for x in tp.GCODE if x] == [
-              "SET_LED LED=cavity_led RED=1 GREEN=1 BLUE=1 WHITE=1",
+              "SET_LED LED=cavity_led RED=0.01 GREEN=0 BLUE=0 WHITE=1",
               "SET_LED LED=cavity_led RED=0 GREEN=0 BLUE=0 WHITE=0"]
           and not server.client.sent, tp.GCODE)
     await c.close()
@@ -710,6 +817,57 @@ async def test_closing():
     os.remove(c._light_path)
 
 
+async def test_exit():
+    print("Moonraker closing, on the printer: its API goes first")
+    led = lambda: tuple(tp.STATE["led cavity_led"]["color_data"][0])
+    server, c, log = await world()
+    await c._fetch_snapshot()
+    was = led()
+    # As Moonraker does: on_exit, its connections, then close
+    exits = getattr(c, "on_exit", None)
+    began = time.monotonic()
+    if exits is not None:
+        await exits()
+    server.client.connected.clear()
+    await c.close()
+    check("put back before it is gone", c._on_printer and was == FULL
+          and led() == OFF and not os.path.exists(c._light_path)
+          and time.monotonic() - began < .5, (was, led()))
+    server, c, log = await world()
+    await c._fetch_snapshot()
+    c.k.gate.clear()
+    began = time.monotonic()
+    await c.on_exit()
+    check("Klipper busy: Moonraker isn't held up", os.path.exists(
+        c._light_path) and time.monotonic() - began < .4)
+    c.k.gate.set()
+    await c.close()
+    with contextlib.suppress(OSError):
+        os.remove(c._light_path)
+
+
+async def test_camera_wait():
+    print("A camera that isn't up yet")
+    real, pn.PL_CAMERA_POLL = pn.PL_CAMERA_POLL, .4
+    try:
+        server, c, log = await world()
+        n = [0]
+
+        def shot(quiet=False, url=None):
+            n[0] += 1
+            return tp.snapshot_file() if n[0] == 4 else                 pn.SnapshotProblem("", "not up")
+        c._fetch_snapshot_sync = shot
+        path = await c._wait_for_snapshot(5.)
+        await asyncio.sleep(.5)
+        sent = [x for x in tp.GCODE if x]
+        check("the light on once for all the tries, then off", path
+              and n[0] == 4 and len(sent) == 2 and "WHITE=1" in sent[0]
+              and "WHITE=0" in sent[1], (n, sent))
+        await c.close()
+    finally:
+        pn.PL_CAMERA_POLL = real
+
+
 async def test_print_start():
     print("A print's start is not its end")
     led = lambda: tuple(tp.STATE["led cavity_led"]["color_data"][0])
@@ -765,7 +923,8 @@ async def test_restart_picture():
         tp.STATE["led cavity_led"] = {"color_data": [list(FULL)]}
         c.k.now = [FULL]
         lights.save(c._light_path, {"light": "led cavity_led",
-                                    "before": [list(OFF)], "sure": True})
+                                    "before": [list(OFF)],
+                                    "set": [list(FULL)], "sure": True})
 
         def shot(quiet=False, url=None):
             time.sleep(.2)
@@ -824,6 +983,31 @@ async def test_camera_name():
         check("...once it is known: with the light, asked once",
               c.seen[-1] == FULL and asked == ["u1.local"], asked)
         await asyncio.sleep(.5)
+        # DNS without an answer: asked again for the next picture
+        c._same_host = {}
+        pn.discover.same_host = lambda a, b: None
+        await c._fetch_snapshot()
+        none = c.seen[-1]
+        pn.discover.same_host = lambda a, b: True
+        await c._fetch_snapshot()
+        check("no answer: without the light, and asked again", none == OFF
+              and c.seen[-1] == FULL, c.seen)
+        await asyncio.sleep(.5)
+        real_ips = pn.discover.socket.getaddrinfo
+
+        def dns(host, *_a):
+            if host == "u1.local":
+                raise OSError("no DNS")
+            return [(0, 0, 0, "", (host, 0))]
+        pn.discover.socket.getaddrinfo = dns
+        try:
+            check("a failed lookup is no answer, another address is one",
+                  real("u1.local", "192.0.2.5") is None
+                  and real("192.0.2.7", "192.0.2.5") is False
+                  and real("192.0.2.5", "192.0.2.5") is True)
+        finally:
+            pn.discover.socket.getaddrinfo = real_ips
+        pn.discover.same_host = slow
         c._same_host = {}
         c._light_look()
         await asyncio.sleep(.02)
