@@ -1,1 +1,1 @@
-⬆️ {{ event.what or "Pushraker" }} {{ event.version }} available
+⬆️ {{ event.what or "Pushraker" }} {% if event.updated %}updated to {{ event.version }}{% else %}{{ event.version }} available{% endif %}

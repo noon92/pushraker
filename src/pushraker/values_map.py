@@ -116,6 +116,7 @@ VALUES: Dict[str, Tuple[str, ...]] = {
     'event.toolhead': ('creality', 'generic', 'snapmaker_u1'),
     'event.total': ('creality', 'generic', 'snapmaker_u1'),
     'event.trigger': ('creality', 'generic', 'snapmaker_u1'),
+    'event.updated': ('creality', 'generic', 'snapmaker_u1'),
     'event.updates': ('creality', 'generic', 'snapmaker_u1'),
     'event.uptime': ('creality', 'generic', 'snapmaker_u1'),
     'event.url': ('creality', 'generic', 'snapmaker_u1'),

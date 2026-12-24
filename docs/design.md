@@ -550,8 +550,10 @@ must make sense to them on its own.
   files changed since it was installed.
   Macros: at the first look at each printer after Pushraker starts, with
   **Keep macros up to date** on (each printer's, on by default); never
-  under a print, never ones their owner edited (`macros.KNOWN`), and not
-  where the firmware brings them.
+  under a print (tried again an hour later), never ones their owner
+  edited (`macros.KNOWN`), and not where the firmware brings them. Said by
+  Pushraker updates; what is left to the user is said by it once for each
+  version, and by the same banner as plugin updates.
 - **Another version** (decided 17 Dec): `extensions-history.json` (kept by
   tools/catalog.py, added to and never rewritten) lists every version of
   every harness and plugin with the commit its files are at and the

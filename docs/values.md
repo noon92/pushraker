@@ -207,6 +207,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.toolhead` |  | `extruder1` | In: custom (evaluate `tool`). |
 | `event.total` |  | `8` | In: `mmu_change`. |
 | `event.trigger` |  | `condition` | In: `custom`, custom (evaluate `console`), custom (evaluate `excluded`), custom (evaluate `layer`), custom (evaluate `object`), custom (evaluate `progress`), custom (evaluate `tool`). |
+| `event.updated` |  | `no` | In: `pushraker_update`. |
 | `event.updates` | list |  | list: use for each Each item has: `name`, `kind`, `text`, `version`, `remote`. In: `updates`. |
 | `event.uptime` |  | `1 min 12 s` | In: `printer_on`. |
 | `event.url` |  |  | In: `pushraker_diagnostics`. |
