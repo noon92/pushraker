@@ -16,6 +16,7 @@ lines written in the template stay.
 """
 
 import functools
+import inspect
 import re
 import string
 import sys
@@ -516,10 +517,28 @@ def _join_ok(sep: Any, items: Any) -> None:
         raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
 
 
+def _bare_format(value: Any) -> bool:
+    """A text's own format or format_map, as Python has it: it reads any
+    attribute of what it's given (_private ones too). Jinja's sandbox puts
+    its own in its place when a template calls it; one handed on to be
+    called by something else (list.sort(key=...)) was never replaced on a
+    Jinja older than 3.1.5."""
+    return isinstance(value, types.BuiltinMethodType) and \
+        isinstance(getattr(value, "__self__", None), str) and \
+        getattr(value, "__name__", "") in ("format", "format_map")
+
+
+def _no_bare_format(values: Any) -> None:
+    for v in values:
+        if _bare_format(v):
+            raise _limit(i18n.t("srv.tmpl.not_here", name=v.__name__))
+
+
 def _call_ok(obj: Any, args: List[Any], kwargs: List[Any]) -> None:
     """Only what can blow up is bounded: not every number passed."""
     name = getattr(obj, "__name__", "")
     owner = getattr(obj, "__self__", None)
+    _no_bare_format(args + kwargs)
     if isinstance(owner, (bytes, bytearray)) or name in REFUSED_METHODS:
         raise _limit(i18n.t("srv.tmpl.not_here", name=name or 'this'))
     if isinstance(owner, str):
@@ -948,6 +967,7 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
     def run(*args: Any, **kwargs: Any) -> Any:
         _tick()
         rest = [raw(v) for v in args[skip:]]
+        _no_bare_format(rest + list(kwargs.values()))
         if name in SIZE_FILTERS:
             for v in rest + [raw(v) for v in kwargs.values()]:
                 _arg(v)
@@ -1079,6 +1099,31 @@ def _tag_lines(text: str) -> str:
         else:
             out.append(line + ("" if last else "\n"))
     return "".join(out)
+@jinja2.pass_environment
+def _attr(environment: Any, obj: Any, name: Any) -> Any:
+    """|attr("name"): the value's attribute, through the sandbox like
+    value.name. Jinja's own filter, before 3.1.6, handed a text's format
+    out as Python has it, and that reads any attribute of what it is given:
+    a template read the program's own values with it (CVE-2025-27516).
+    Pushraker runs with the Jinja a printer already has, so its own."""
+    name = str(name)
+    try:
+        # (as Jinja 3.1.6: getattr of the sandbox falls back to obj[name],
+        # which |attr never did; so whether it has one is looked at first)
+        inspect.getattr_static(obj, name)
+    except AttributeError:
+        if not hasattr(obj, name):
+            return environment.undefined(obj=obj, name=name)
+    value = environment.getattr(obj, name)
+    if _bare_format(value):
+        # (a Jinja older than 3.1.5 replaces it only where it's called)
+        return functools.partial(environment.call, None, value)
+    return value
+
+
+FILTERS["attr"] = _attr
+
+
 def _ticked(f: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(f)
     def run(*args: Any, **kwargs: Any) -> Any:
