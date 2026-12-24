@@ -798,6 +798,18 @@ async def run_tests():
                   "complete", ok and [n.rsplit(":", 1)[-1].lower().replace(
                       "jobevent.", "") for n in names]
                   == ["paused", "resumed", "complete"], names)
+            # Pushraker started since the file was printed: its name is
+            # known from the printer's status, its metadata isn't
+            p.shim.files.meta.clear()
+            await fake.push("notify_status_update", [{
+                "print_stats": {"state": "printing",
+                                "filename": "benchy.gcode"}}, 5.2])
+            ok = await wait_for(lambda: p.shim.files.meta.get(
+                "benchy.gcode", {}).get("estimated_time") == 600)
+            check("the last file printed again after a restart: its "
+                  "metadata is read", ok, dict(p.shim.files.meta))
+            await fake.push("notify_status_update", [{
+                "print_stats": {"state": "complete"}}, 5.4])
             # Updates in order, even when a new job's metadata is slow
             fake.meta_delay = 0.5
             await fake.push("notify_status_update", [{

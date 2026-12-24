@@ -894,11 +894,13 @@ class Shim:
         new_file = str(ps.get("filename") or "") if "filename" in ps \
             else None
         # (the same file printed again, sliced again under the same name
-        # or not: the name doesn't change then, only the state)
+        # or not: only the state changes then, or the printer gives the
+        # name it gave before, as it did to a Pushraker that has started
+        # since and never read this file's metadata)
         again = ps.get("state") == "printing" and \
-            self._state not in ("printing", "paused") and not new_file
+            self._state not in ("printing", "paused")
         if again:
-            new_file = self._filename or None
+            new_file = new_file or self._filename or None
         if new_file and (again or new_file != self._filename):
             # A new print job: its metadata and thumbnails before the
             # component sees it (its Print started uses them), the file
