@@ -2994,6 +2994,11 @@ msgctxt "gen.light.no"
 msgid "No"
 msgstr ""
 
+#. Under "Turn on light for pictures", in red, on a printer with an MMU: the light may do something unexpected while the MMU changes filament. Short: one line on a phone.
+msgctxt "gen.light.mmu"
+msgid "Unpredictable during MMU filament changes"
+msgstr ""
+
 #. A printer's General tab: label of a list: what Pushraker writes in the console of Klipper (the printer's firmware: don't translate).
 msgctxt "gen.console"
 msgid "Reports to Klipper console"

@@ -2490,7 +2490,8 @@ class PushNotifications:
                               {"id": m, "label": l, "help": h}
                               for m, (l, h) in self._time_methods().items()],
                           time_default=self.printer.time_default,
-                          picture_light=bool(self.printer.light()))
+                          picture_light=bool(self.printer.light()),
+                          mmu=bool(getattr(self.printer, "mmu_mods", None)))
 
     # The language the settings were last applied in: some of what is made
     # of them is text (the buttons' names, a destination's problem)

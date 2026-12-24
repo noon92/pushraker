@@ -1027,6 +1027,8 @@ async def test_setting():
     view = st.public_view(s, st.Env(picture_light=True), False, "1")
     check("the page: shown where there is a light",
           view["picture_light"] is False and view["meta"]["picture_light"]
+          and not view["meta"]["mmu"]
+          and st.public_view(s, st.Env(mmu=True), False, "1")["meta"]["mmu"]
           and not st.public_view(s, st.Env(), False, "1")[
               "meta"]["picture_light"])
 
