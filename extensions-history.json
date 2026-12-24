@@ -3725,7 +3725,7 @@
    "version": "1.0.6"
   },
   {
-   "commit": "fa0c021097f8be82d44538041380b052616ac109",
+   "commit": "519e85ecb4bf4f2980404534aafb6f0c2b2a7222",
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "docs": "plugins.md#happy-hare",
    "files": {
