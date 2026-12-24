@@ -276,38 +276,77 @@ def run_packaging_tests():
               "diehard-pushraker" in fi
               and 'CONF="pushraker-plugin.conf"' in fi)
 
-        # Klipper restarted only when it says nothing is printing: no
-        # answer (Moonraker still starting, a print job running) never
-        # reads as idle. Each script's own lines, against stand-ins.
+        # Klipper restarted only when the printer says it does nothing,
+        # Moonraker only when it says it isn't printing: no answer
+        # (Moonraker still starting, a printer too busy to answer in
+        # time) never reads as idle. Each script's own lines, against
+        # stand-ins.
         if shutil.which("bash"):
             pre = ('msg() { :; }; warn() { :; }; sleep() { :; }\n'
                    'sudo() { "$@"; }\n'
-                   'systemctl() { echo "RESTARTED $2"; }\n'
-                   'print_state() { printf %s "$STATE"; }\n'
-                   'curl() { [ -z "$STATE" ] || '
-                   'printf \'{"state": "%s"}\' "$STATE"; }\n'
-                   'restart_klipper=1\n')
+                   'wait_update_manager() { :; }\n'
+                   'systemctl() { [ "$1" != is-active ] || '
+                   '[ "$DOWN" != "$3" ] || return 1\n'
+                   '  [ "$1" = is-active ] || echo "RESTARTED $2"; }\n'
+                   'curl() { case "$*" in\n'
+                   '  *server/info*) printf \'{"result": {"klippy_state": '
+                   '"%s"}}\' "${KLIPPY:-ready}" ;;\n'
+                   '  *) [ -z "$STATE" ] || printf \'{"result": {"status": '
+                   '{"print_stats": {"state": "%s"}, "idle_timeout": '
+                   '{"state": "%s"}}}}\' "$STATE" "$IDLE" ;;\n'
+                   '  esac; }\n'
+                   'restart_klipper=1; restart_moonraker=1; sum=new\n'
+                   'STAMP="$WORK/stamp"\n')
             su = read(out, "platform", "flsun", "uninstall.sh")
             sy = read(out, "platform", "flsun", "sync.sh")
             parts = {
-                "uninstall.sh": su[su.index("sudo systemctl restart "
-                                            "moonraker") + 32:
+                "uninstall.sh": su[su.index("doing() {"):
                                    su.index('msg "Done.')],
-                "sync.sh": sy[sy.index('if [ "$restart_klipper" = 1 ]'):
-                              sy.index('msg "pushraker $(')],
+                "sync.sh": sy[sy.index("query() {"):
+                              sy.index("# After an update, Moonraker")]
+                + sy[sy.index('if [ "$restart_moonraker" = 1 ]'):
+                     sy.index('msg "pushraker $(')],
             }
+            both, neither = (True, True), (False, False)
             for name, part in parts.items():
-                got = {}
-                for state in ("", "printing", "paused", "standby"):
+                got, stamp = {}, {}
+                for what, env in (
+                        ("no answer", {"STATE": ""}),
+                        ("printing", {"STATE": "printing"}),
+                        ("paused", {"STATE": "paused"}),
+                        ("busy", {"STATE": "standby", "IDLE": "Printing"}),
+                        ("idle", {"STATE": "standby", "IDLE": "Ready"}),
+                        ("Klipper stopped with an error",
+                         {"STATE": "", "KLIPPY": "error"})):
                     r = subprocess.run(
-                        ["bash", "-c", pre + part], text=True,
-                        capture_output=True, env=dict(os.environ,
-                                                      STATE=state))
-                    got[state] = "RESTARTED klipper" in r.stdout
-                check(f"FLSUN {name}: Klipper restarted when idle, never "
-                      "while printing, paused or not answering",
-                      got == {"": False, "printing": False, "paused": False,
-                              "standby": True}, got)
+                        ["bash", "-ec", pre + part], text=True,
+                        capture_output=True, env=dict(
+                            dict(os.environ, IDLE="Idle", KLIPPY="",
+                                 DOWN="", WORK=work), **env))
+                    got[what] = ("RESTARTED moonraker" in r.stdout,
+                                 "RESTARTED klipper" in r.stdout)
+                    if name == "sync.sh":
+                        stamp[what] = read(work, "stamp").strip()
+                want = {"no answer": neither, "printing": neither,
+                        "paused": neither, "busy": (True, False),
+                        "idle": both, "Klipper stopped with an error":
+                        both if name == "sync.sh" else neither}
+                check(f"FLSUN {name}: Moonraker restarted unless printing, "
+                      "paused or not answering, Klipper only when idle",
+                      got == want, got)
+                if name == "sync.sh":
+                    check("...and a Moonraker that wasn't restarted is at "
+                          "the next run", {k: bool(v) for k, v
+                                           in stamp.items()}
+                          == {k: v[0] for k, v in want.items()}, stamp)
+                    r = subprocess.run(
+                        ["bash", "-ec", pre + part], text=True,
+                        capture_output=True, env=dict(
+                            os.environ, STATE="", IDLE="", KLIPPY="",
+                            DOWN="klipper", WORK=work))
+                    check("...nor is it kept from restarting where Klipper "
+                          "isn't running", "RESTARTED moonraker" in r.stdout
+                          and "RESTARTED klipper" not in r.stdout, r)
 
         # ---- every script ----
         bad = []
