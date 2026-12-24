@@ -2399,6 +2399,47 @@ async def test_diagnostics():
                 r = await client.delete("/api/diagnostics/send")
                 check("...a way to stop a send", r.status == 200
                       and (await r.json()) == {"cancelled": True})
+                # Pushraker's language: one for every printer, applied at
+                # once, kept in standalone.json
+                from pushraker import i18n as i18n_mod
+                r = await client.post("/api/language",
+                                      json={"language": "tlh"})
+                d = await r.json()
+                pid = sorted(host.printers)[0]
+                page = await (await client.get(f"/p/{pid}/")).text()
+                with open(host.path, encoding="utf-8") as f:
+                    kept = json.load(f).get("language")
+                check("Klingon can't be made Pushraker's language (it "
+                      "isn't in the list): English kept, pages in English, "
+                      "no text left raw",
+                      r.status == 200 and d == {"language": "en"}
+                      and kept == "en" and '<html lang="en" dir="ltr">'
+                      in page and "Send to Pushraker team" in page
+                      and "[[t:" not in page and '"tlh"' not in page,
+                      (d, kept))
+                page = await (await client.get(f"/p/{pid}/?klingon")).text()
+                r = await client.get("/?klingon", allow_redirects=False)
+                check("...a page opened with ?klingon is in Klingon, that "
+                      "once (texts filled in, the Pushraker panels' too; "
+                      "the list still says English); the front page "
+                      "passes the argument on",
+                      '<html lang="tlh" dir="ltr">' in page
+                      and "Pushraker ghomvaD yIngeH" in page
+                      and "[[t:" not in page
+                      and '"language": "tlh"' in page
+                      and '"chosen": "en"' in page
+                      and r.headers.get("Location", "").endswith(
+                          "/?klingon#printers")
+                      and i18n_mod.language() == "en", r.headers.get(
+                          "Location"))
+                r = await client.post("/api/language",
+                                      json={"language": "no-such"})
+                page = await (await client.get(f"/p/{pid}/")).text()
+                check("...a language there isn't: English",
+                      (await r.json()) == {"language": "en"}
+                      and '<html lang="en" dir="ltr">' in page
+                      and "Send to Pushraker team" in page
+                      and i18n_mod.language() == "en")
             finally:
                 os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
                 rsrv.shutdown()

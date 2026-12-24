@@ -173,12 +173,12 @@ def test_page(url, p):
             check(f"...and those on one line sit level ({width} px wide)",
                   not uneven, uneven[:12])
         pg.set_viewport_size({"width": 1280, "height": 900})
-        test_buttons_tab(pg, errors)
+        test_buttons_tab(pg, errors, url)
     finally:
         b.close()
 
 
-def test_buttons_tab(pg, errors):
+def test_buttons_tab(pg, errors, url):
     """Buttons/links: the drop-downs in a row under the sample
     notification's buttons, Button/link URLs under them, the user's own
     buttons added, chosen and deleted, and what Save & Apply sends."""
@@ -380,6 +380,86 @@ def test_buttons_tab(pg, errors):
     test_editor_and_save_checks(pg, errors)
     test_note_buttons(pg, errors)
     test_small_fixes(pg, errors)
+    test_language(pg, errors, url)
+
+
+def test_language(pg, errors, url):
+    """Pushraker › General's language list (first in the tab), and the
+    page in another language."""
+    before = len(errors)
+    posts = []
+
+    def lang(route):
+        posts.append(json.loads(route.request.post_data or "{}"))
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps({"result": {"language": "tlh"}}))
+    pg.route(lambda u: u.endswith("/server/pushraker/language"), lang)
+    pg.evaluate("document.querySelector(\"button[data-tab='backup']\")"
+                ".click()")
+    pg.wait_for_timeout(500)
+    got = pg.evaluate("""() => { const p = document.querySelector('.tb-panel[data-panel="backup"]'), s = document.querySelector('#lang-pick');
+        return {first: p.firstElementChild.contains(s), label: document.querySelector('label[for="lang-pick"]').textContent,
+                names: [...s.options].map(o => o.textContent), codes: [...s.options].map(o => o.value), now: s.value,
+                lang: document.documentElement.lang, dir: document.documentElement.dir, raw: document.body.innerHTML.includes('[[t:'), hidden: document.querySelector('#lang-row').hidden}; }""")
+    check("...the language list isn't shown while English is the only one",
+          got["hidden"] or len(got["codes"]) > 1, got)
+    pg.evaluate("document.querySelector('#lang-row').hidden = false")
+    check("Pushraker › General: the language list is first in the tab, "
+          "each language named in itself, English chosen; the page says "
+          "its language and direction; no text left unfilled",
+          got["first"] and got["label"] == "🌐 Language"
+          and got["codes"][0] == "en" and got["names"][0] == "English"
+          and "tlh" not in got["codes"] and got["now"] == "en"
+          and got["lang"] == "en" and got["dir"] == "ltr"
+          and not got["raw"], got)
+    # Choosing one applies at once: saved, and the page opens again
+    # (a second language to choose, put in for the check: the list that
+    # ships has English alone so far)
+    pg.evaluate("""() => { const o = document.createElement('option'); o.value = 'zz'; o.textContent = 'Zz';
+        document.querySelector('#lang-pick').appendChild(o); }""")
+    with pg.expect_navigation():
+        pg.select_option("#lang-pick", "zz")
+    pg.wait_for_timeout(800)
+    check("...choosing a language saves it at once and opens the page "
+          "again (no Save & Apply)", posts == [{"language": "zz"}], posts)
+    pg.unroute(lambda u: u.endswith("/server/pushraker/language"))
+    # The page opened again at each tab: its script runs to the end
+    here = pg.url.split("#")[0].split("?")[0]
+    for tab in ("backup", "general", "stock", "custom", "history",
+                "about", "plugins"):
+        n = len(errors)
+        pg.goto(here + "?again#" + tab)
+        pg.wait_for_timeout(1200)
+        check(f"the page opened at the tab {tab}: no script error",
+              len(errors) == n, errors[n:])
+    # Klingon isn't in the list: a page opened with ?klingon is in it,
+    # translated where there is a translation, English where there is
+    # none, and the script's texts too
+    here = pg.url.split("#")[0].split("?")[0]
+    pg.goto(here + "?klingon")
+    pg.wait_for_timeout(2500)
+    agree = pg.locator("div[role=dialog] button", has_text="Agree")
+    if agree.count() and agree.first.is_visible():
+        agree.first.click()
+    got = pg.evaluate("""() => ({lang: document.documentElement.lang, pick: document.querySelector('#lang-pick').value,
+        label: document.querySelector('label[for="lang-pick"]').textContent,
+        send: document.querySelector('#ab-send').textContent, del: document.querySelector('#ab-file-del').textContent,
+        ask: document.querySelector('#ds-ask').textContent, logs: document.querySelector('.ab-list li').innerHTML,
+        wait: T('send.send_wait', {seconds: 3}), th: TH('about.diag.has.logs'), none: T('no.such'),
+        raw: document.body.innerHTML.includes('[[t:')})""")
+    check("the page opened with ?klingon: translated texts (markup and "
+          "script), the list still showing Pushraker's own language, "
+          "English where Klingon has none, bold kept, nothing unfilled",
+          got["lang"] == "tlh" and got["pick"] == "en"
+          and got["label"] == "🌐 Hol"
+          and got["send"] == "Pushraker ghomvaD yIngeH"
+          and got["del"] == "yIQaw'"
+          and got["ask"].startswith("Diagnostics and logs are anonymized")
+          and got["logs"] == "<b>QonoS:</b> wej jaj Qav"
+          and got["wait"] == "yIngeH (3)"
+          and got["th"] == "<b>QonoS:</b> wej jaj Qav"
+          and got["none"] == "no.such" and not got["raw"], got)
+    check("...with no script error", len(errors) == before, errors[before:])
 
 
 def test_buttons_hardware(pg, errors):
