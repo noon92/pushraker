@@ -49,6 +49,14 @@ is private to you). When you import a file, the notification keeps the
 topic it already has in your install, if it has one. A topic in a file
 is ignored, and the import window lists it under "Not used".
 
+A template can also choose where its notification goes and whether it is
+sent, with the lines `{% set topic = ... %}`, `{% set destinations = ... %}`,
+`{% set skip = ... %}` and `{% set send = ... %}`. A file could use these
+lines to send your notifications to its author. When you import a file,
+Pushraker removes these lines from the title and contents, and the import
+window lists them under "Left out". You can type the lines back into the
+notification after importing it.
+
 A custom button is in the file by its name only, without its address.
 When you import the file, the button of the same name on your printer is
 used. If your printer has no custom button of that name, the import

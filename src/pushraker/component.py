@@ -4671,8 +4671,13 @@ class PushNotifications:
         model = self.printer.model(self._hostname)
         file = args.get("file") if how != "notification" else \
             args.get("notification")
+        left: List[str] = []
         try:
             kind, ident, n, unused = cfgmod.notification_read(file)
+            if how != "notification":
+                # (somebody else's file: it doesn't choose where the
+                # notification goes, or whether it is sent)
+                n, left = cfgmod.notification_foreign(n)
             values = cfgmod.notification_values(
                 s, kind, ident, n, self.env, set(self.env.cameras))
         except cfgmod.ConfigError as e:
@@ -4704,6 +4709,9 @@ class PushNotifications:
             if lost:
                 notes.append(i18n.t(cfgmod.IMPORT_NOTES["buttons"],
                                     names=", ".join(lost)))
+            if left:
+                notes.append(i18n.t(cfgmod.IMPORT_NOTES["left_out"],
+                                    names=", ".join(left)))
             if unused:
                 notes.append(i18n.t(cfgmod.IMPORT_NOTES["unused"],
                                     keys=", ".join(unused)))

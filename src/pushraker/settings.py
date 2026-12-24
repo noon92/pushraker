@@ -5938,6 +5938,7 @@ IMPORT_NOTES = {
     "unknown": "srv.set.import.unknown",
     "unused": "srv.set.import.unused",
     "buttons": "srv.set.import.buttons",
+    "left_out": "srv.set.import.left_out",
 }
 
 
@@ -5983,6 +5984,32 @@ def notification_read(data: Any) -> Tuple[str, str, Dict[str, Any],
         raise ConfigError(i18n.t("srv.set.file.kind"))
     unused = sorted(k for k in n if k not in allowed)
     return kind, ident, {k: v for k, v in n.items() if k in allowed}, unused
+
+
+# What a template sets for its own notification that a file from somebody
+# else may not: where it goes ({% set topic %}: on a public ntfy server,
+# to whoever wrote the file; destinations, skip) and whether it is sent
+FILE_NO_SETS = ("topic", "destinations", "skip", "send")
+
+
+def notification_foreign(n: Dict[str, Any]
+                         ) -> Tuple[Dict[str, Any], List[str]]:
+    """A file's notification as it is imported: its title and contents
+    without their {% set topic %}, destinations, skip and send lines, and
+    which of those they had (the Import window says so). Whoever imports
+    it can type them back in. Not for a backup: that is the user's own."""
+    from . import engine
+    out = dict(n)
+    left: List[str] = []
+    for field in ("title", "contents"):
+        if not isinstance(n.get(field), str):
+            continue
+        try:
+            out[field], had = engine.without_sets(n[field], FILE_NO_SETS)
+        except engine.TemplateError as e:
+            raise ConfigError(str(e)) from None
+        left += [x for x in had if x not in left]
+    return out, [x for x in FILE_NO_SETS if x in left]
 
 
 def file_buttons(raw: Any, s: Dict[str, Any]
