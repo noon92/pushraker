@@ -406,6 +406,7 @@ what to correct, each with the file and the text's key:
 |---|---|
 | `a {name} of the English is missing` | Write the name in braces as it is in the English |
 | `a {name} the English doesn't have` | Correct or remove the name in braces |
+| `its <b> and </b> aren't as in the English` | Write as many `<b>` and `</b>` as the English has, each `<b>` with its `</b>` after it |
 | `1 of its 3 forms are translated` | Fill in every tab of this text in Poedit, or empty them all |
 | `its X-Language-Name is still English` | [Write your language's name](#writing-your-languages-name) in your file |
 | `a file is named for its language's code` | Give the file the name Poedit suggested, such as `pl.po` |

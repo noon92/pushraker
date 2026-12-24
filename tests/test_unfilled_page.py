@@ -64,6 +64,8 @@ def by_b2():
     r = subprocess.run(["git", "-C", ROOT, "archive", "v0.5.0b2", "src"],
                        capture_output=True)
     if r.returncode:
+        if os.environ.get("CI"):    # (its workflow brings the tags)
+            check("0.5.0b2's own code is there on GitHub", False, r.stderr)
         print("  skip  0.5.0b2's own code (no tags in this checkout)")
         return extensions.docs_links(raw())
     with tempfile.TemporaryDirectory() as d:

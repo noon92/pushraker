@@ -2883,6 +2883,32 @@ def test_language_texts(p):
               {k: v for k, v in got.get("complete", {}).items()
                if k != "title_language"} == {"title": "Mine {{ job.file }}"}
               and list(got) == ["complete"], got)
+        # What is sent for an edited one: the edit, not the default texts
+        # the page was opened with (another default since an update)
+        sent = []
+        pg.on("request", lambda r: sent.append(r.post_data_json)
+              if r.method == "POST" and "/pushraker/config" in r.url
+              else None)
+        pg.fill("#nt-name", "Alpha 8")
+        save()
+        tpl = ((sent or [{}])[-1].get("templates") or {}).get("complete") or {}
+        check("the next save sends the title, and nothing for what is at its "
+              "default", {k for k, v in tpl.items() if v is not None}
+              <= {"title", "title_language"} and tpl.get("title")
+              == "Mine {{ job.file }}" and "contents" in tpl, tpl)
+        # To another printer's page and back, something unsaved here
+        pg.fill("#nt-name", "Alpha 7")
+        for who in ("beta", "alpha"):
+            pg.click(f"[data-printer-dot='{who}']")
+            pg.wait_for_timeout(2500)
+        edit()
+        text = pg.evaluate("""() => (document.querySelector(
+            '#pr-data .cm-content') || {}).innerText
+            || document.getElementById('pr-data-text').value""")
+        check("the editor after another printer's page: the title edited, "
+              "the message the default",
+              pg.input_value("#pr-t-title") == "Mine {{ job.file }}"
+              and "{{" in text, (pg.input_value("#pr-t-title"), text[:80]))
         check("no script error", not errors, errors)
     finally:
         b.close()

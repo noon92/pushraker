@@ -1266,10 +1266,17 @@ def chains(text: str) -> List[Tuple[str, List[str]]]:
     "temperature"]); printer["temperature_sensor cavity"].temperature ->
     ("printer", ["temperature_sensor cavity", "temperature"]). A name
     read with a computed key ends where the key is computed."""
+    return [(root, list(path)) for root, path in _chains(text)]
+
+
+# (kept: a condition is looked at every few seconds, every text at a
+# print's start)
+@functools.lru_cache(maxsize=256)
+def _chains(text: str) -> Tuple[Tuple[str, Tuple[str, ...]], ...]:
     try:
         ast = ENV.parse(_tag_lines(text))
     except jinja2.TemplateSyntaxError:
-        return []
+        return ()
     found: List[Tuple[str, List[str]]] = []
     seen: Set[int] = set()
 
@@ -1301,7 +1308,7 @@ def chains(text: str) -> List[Tuple[str, List[str]]]:
             walk(child)
 
     walk(ast)
-    return found
+    return tuple((root, tuple(path)) for root, path in found)
 
 
 # Where a value is only read: written out, compared, reckoned with
@@ -1315,6 +1322,11 @@ def open_ended(text: str, root: str, path: List[str]) -> bool:
     read its value: gives it a name, loops over it, calls a method of it,
     takes a key that is worked out. Which of its fields are read can't be
     told then. When in doubt, True."""
+    return _open_ended(text, root, tuple(path))
+
+
+@functools.lru_cache(maxsize=256)
+def _open_ended(text: str, root: str, path: Tuple[str, ...]) -> bool:
     try:
         ast = ENV.parse(_tag_lines(text))
     except jinja2.TemplateSyntaxError:

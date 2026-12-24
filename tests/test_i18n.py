@@ -494,8 +494,54 @@ def by_hand_tests():
         check("pt_BR.po: said", any("named for its language's code" in w
                                     for w in wrong()), wrong())
         locales.sync(tmp)
+        small_bold, twice = (os.path.join(tmp, x) for x in ("bold", "twice"))
+        os.makedirs(small_bold)
+        os.makedirs(twice)
         check("...and sync names it pt-BR.po", wrong() == []
               and os.path.isfile(os.path.join(tmp, "pt-BR.po")), wrong())
+        # A text editor's byte order mark; a comment above the header
+        put("pt-BR.po", "\ufeff" + named)
+        i18n._heads.clear()
+        check("a file with a byte order mark: read as any other",
+              wrong() == [] and i18n._head("pt-BR").name == "Qish"
+              and i18n.load("pt-BR") is not None, wrong())
+        put("pt-BR.po", "# Translators: x\n\n" + named)
+        i18n._heads.clear()
+        check("a comment and an empty line above the header: its name is "
+              "still found", i18n._head("pt-BR").name == "Qish",
+              i18n._head("pt-BR").name)
+        locales.sync(tmp)
+        for text, ok in (("<b>A</b> b", True), ("<b>A b", False),
+                         ("A</b> <b>b", False), ("A b", False),
+                         ("<b>A</b> <b>b</b>", False)):
+            e = i18n.Entry()
+            e.key, e.source, e.text = "z.bold", "<b>One</b> two", [text]
+            header, entries = locales.read(os.path.join(tmp, "pl.po"))
+            locales.write(os.path.join(small_bold, "pl.po"), header, [e])
+            said_b = locales._check_languages(small_bold, {"z.bold": e}, "x")
+            check(f"<b> in a translation, {text!r}: "
+                  + ("nothing to say" if ok else "said"),
+                  (said_b == []) == ok and all("<b>" in w for w in said_b),
+                  said_b)
+        # The English changed twice before the translator is back
+        path = os.path.join(twice, "pl.po")
+        shutil.copy(os.path.join(tmp, i18n.SOURCE), twice)
+        shutil.copy(os.path.join(tmp, "pl.po"), path)
+        header, entries = locales.read(path)
+        at = next(n for n, e in enumerate(entries) if not e.source_plural)
+        first = entries[at].source
+        entries[at].text, entries[at].fuzzy = ["Q"], False
+        locales.write(path, header, entries)
+        for now in ("Second", "Third"):
+            pot = os.path.join(twice, i18n.SOURCE)
+            head, src = locales.read(pot)
+            src[at].source = now
+            locales.write(pot, head, src, source=True)
+            locales.sync(twice)
+        e = locales.read(path)[1][at]
+        check("the English changed twice: the file says what the translation "
+              "was made from", (e.previous, e.source, e.text, e.fuzzy)
+              == (first, "Third", ["Q"], True), (e.previous, e.source))
         put("it.po", "nonsense\n")
         locales.sync(tmp)
         check("sync passes over a file that can't be read; check says it",

@@ -179,14 +179,18 @@ def local_url(url: str, printer: str = "127.0.0.1") -> str:
                                     p.fragment))
 
 
-def same_host(a: str, b: str) -> bool:
-    """Two names or addresses of one computer. Blocking (it asks DNS)."""
+def same_host(a: str, b: str) -> Optional[bool]:
+    """Two names or addresses of one computer; None when DNS has no answer
+    for one of them. Blocking (it asks DNS)."""
     def ips(host: str) -> Set[str]:
         try:
             return {str(x[4][0]) for x in socket.getaddrinfo(host, None)}
         except OSError:
             return set()
-    return a.lower() == b.lower() or bool(ips(a) & ips(b))
+    if a.lower() == b.lower():
+        return True
+    one, other = ips(a), ips(b)
+    return bool(one & other) if one and other else None
 
 
 # The printer's web pages, for the page's UI link "Fill in" when the

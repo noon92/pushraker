@@ -6,18 +6,27 @@
 // Prints one line per check ("ok ..." / "FAIL ..."), then "N passed, M failed".
 import worker, { sweep } from "./worker.js";
 
+// (each call takes a moment, as R2's do, so requests at once interleave; a
+// conditional put is decided in one step)
+const moment = () => new Promise(ok => setTimeout(ok, Math.random() * 2));
 class Bucket {
-  constructor() { this.objects = new Map(); this.puts = 0; }
+  constructor() { this.objects = new Map(); this.puts = 0; this.most = 0; }
+  held() { let n = 0; for (const [k, o] of this.objects) if (k.startsWith("packages/")) n += o.bytes.length; return n; }
   async put(key, value, opts = {}) {
+    await moment();
     let bytes;
     if (typeof value === "string") bytes = new TextEncoder().encode(value);
     else if (value && typeof value.getReader === "function") bytes = new Uint8Array(await new Response(value).arrayBuffer());
     else bytes = new Uint8Array(value || []);
+    if (opts.onlyIf && opts.onlyIf.get("If-None-Match") === "*" && this.objects.has(key)) return null;
     this.objects.set(key, { bytes, meta: opts.customMetadata || {}, uploaded: new Date() });
+    this.most = Math.max(this.most, this.held());
+    if (!key.startsWith("packages/")) this.puts--;      // (counted: files)
     // (R2's receipt: a version no two puts share)
     return { key, size: bytes.length, version: "v" + (++this.puts) + "-" + Math.random().toString(36).slice(2) };
   }
   async get(key) {
+    await moment();
     const o = this.objects.get(key);
     if (!o) return null;
     return { size: o.bytes.length, body: new Blob([o.bytes]).stream(), text: async () => new TextDecoder().decode(o.bytes) };
@@ -25,6 +34,7 @@ class Bucket {
   async head(key) { const o = this.objects.get(key); return o ? { size: o.bytes.length } : null; }
   async delete(key) { this.objects.delete(key); }
   async list({ prefix = "", limit = 1000 } = {}) {
+    await moment();
     const objects = [...this.objects.entries()].filter(([k]) => k.startsWith(prefix)).slice(0, limit)
       .map(([key, o]) => ({ key, size: o.bytes.length, uploaded: o.uploaded }));
     return { objects, truncated: false };
@@ -64,7 +74,7 @@ check("...the file's token kept only as a hash", !text("tokens/K7M2QX").includes
 r = await call("POST", "/upload?code=K7M2QX&parts=1&check=1");
 check("the same file asked about again (Pushraker restarted, or Send pressed twice): found whole", r.status === 200 && String(r.data.have) === "1", JSON.stringify(r));
 r = await call("POST", `/upload?code=K7M2QX&part=1&parts=1&name=${NAME}`, { body: bytes(1000) });
-check("...and sent again: said to be here, not stored twice", r.status === 200 && String(r.data.have) === "1" && env.BUCKET.puts === 3, String(env.BUCKET.puts));
+check("...and sent again: said to be here, not stored twice", r.status === 200 && String(r.data.have) === "1" && env.BUCKET.puts === 1, String(env.BUCKET.puts));
 r = await call("POST", "/upload?code=K7M2QX&part=1&parts=1&name=other.zip", { body: bytes(10), ip: "203.0.113.77", headers: { "X-Upload-Token": T2 } });
 check("another file under that identifier: refused, with what to do", r.status === 409 && /download diagnostics again/.test(r.data.error) && !env.BUCKET.objects.has("packages/K7M2QX/other.zip"), JSON.stringify(r));
 r = await call("POST", "/upload?code=K7M2QX&parts=1&check=1", { headers: { "X-Upload-Token": T2 } });
@@ -164,6 +174,27 @@ env.BUCKET.objects.delete("packages/PPPPPP/big.zip");
 r = await call("POST", "/upload?code=NNNNNN&part=1&parts=1", { body: bytes(10), ip: "198.51.100.11" });
 check("...files gone from the bucket (its 60-day rule) stop counting: taken again", r.status === 200, JSON.stringify(r));
 
+// Many requests at the same moment
+const files = p => [...env.BUCKET.objects.keys()].filter(k => k.startsWith(p));
+let all = await Promise.all([...Array(20).keys()].map(i => call("POST", `/upload?code=S2S2S2&name=f${i}.zip`, { body: bytes(10), ip: "198.51.100.20" })));
+check("20 names under one identifier at once: one file kept, the others refused", files("packages/S2S2S2/").length === 1 && all.filter(x => x.status === 200).length === 1, files("packages/S2S2S2/").join());
+const today = new Date().toISOString().slice(0, 10);
+check("...and one place of the day used, no more", files(`limits/${today}/`).filter(k => env.BUCKET.objects.get(k)).length > 0 && (await Promise.all([1, 2, 3, 4, 5, 6].map(i => call("POST", `/upload?code=S2${"ABCDEF"[i - 1]}2S2`, { body: bytes(10), ip: "198.51.100.20" })))).filter(x => x.status === 200).length === 5);
+all = await Promise.all(["TTTTTT", "TTTTTA", "TTTTTB", "TTTTTC", "TTTTTD", "TTTTTE", "TTTTTF", "TTTTTG", "TTTTTH", "TTTTTJ", "TTTTTK", "TTTTTM"].map(c => call("POST", `/upload?code=${c}`, { body: bytes(10), ip: "198.51.100.21" })));
+check("12 files from one address at once: six taken, not one more", all.filter(x => x.status === 200).length === 6 && all.filter(x => x.status === 429).length === 6, all.map(x => x.status).join());
+all = await Promise.all([1, 2, 3].map(n => call("POST", `/upload?code=TTTTTN&part=${n}&parts=3&name=p.zip`, { body: bytes(10), ip: "198.51.100.22" })));
+check("one file's parts at once: all taken, as one file of the day", all.every(x => x.status === 200) && files("packages/TTTTTN/").length === 3, all.map(x => x.status).join());
+all = await Promise.all([T1, T2].map(t => call("POST", "/upload?code=TTTTTP&name=p.zip", { body: bytes(10), ip: "198.51.100.23", headers: { "X-Upload-Token": t } })));
+check("two senders, one identifier, at once: one of them has it", all.map(x => x.status).sort().join() === "200,409", all.map(x => x.status).join());
+const total = Math.floor(9.7 * 1024 * 1024 * 1024);
+env.BUCKET.objects.set("packages/PPPPPP/big.zip", { bytes: { length: total - env.BUCKET.held() - 2500 }, meta: {}, uploaded: new Date() });
+env.BUCKET.most = 0;
+all = await Promise.all([...Array(12).keys()].map(i => call("POST", `/upload?code=UUUUU${"ABCDEFGHJKMN"[i]}`.replaceAll("U", "V"), { body: bytes(1000), ip: `198.51.100.${30 + i}` })));
+check("the bucket nearly full, 12 files at once: never more than its limit", env.BUCKET.most <= total && all.every(x => x.status === 200 || x.status === 507) && all.some(x => x.status === 507), `${env.BUCKET.most - total} ` + all.map(x => x.status).join());
+r = await call("POST", "/upload?code=VVVVVP", { body: bytes(100), ip: "198.51.100.50" });
+check("...what is left can still be used; nothing stays reserved", r.status === 200 && files("reserved/").length === 0, JSON.stringify(r));
+env.BUCKET.objects.delete("packages/PPPPPP/big.zip");
+
 // Packages that never became whole
 const at = h => new Date(Date.now() - h * 3600 * 1000);
 const put = (k, h) => env.BUCKET.objects.set(k, { bytes: new Uint8Array(5), meta: {}, uploaded: at(h) });
@@ -173,6 +204,7 @@ put("packages/XXXXXX/x-XXXXXX.zip.part-1-of-2", 30); put("packages/XXXXXX/x-XXXX
 put("packages/YYYYYY/y-YYYYYY.zip", 40); put("tokens/YYYYYY", 40);
 put("packages/ZZZZZZ/z-ZZZZZZ.zip.part-1-of-3", 20); put("packages/ZZZZZZ/z-ZZZZZZ.zip.part-2-of-3", 1); put("tokens/ZZZZZZ", 20);
 put("tokens/AAAAAA", 13); put("tokens/CCCCCC", 2);
+put("reserved/AAAAAA.1.x.5", 2); put("reserved/CCCCCC.1.x.5", 0);
 env.BUCKET.objects.set("limits/2026-01-01/abc/K7M2QX", { bytes: new Uint8Array(0), meta: {}, uploaded: new Date() });
 const todays = [...env.BUCKET.objects.keys()].filter(k => k.startsWith("limits/")).length - 1;
 let waited = null;
@@ -184,6 +216,7 @@ check("...one missing parts for less than that, or whose last part is recent: ke
 check("...whole packages, however old: kept", has("packages/XXXXXX/x-XXXXXX.zip.part-1-of-2") && has("packages/XXXXXX/x-XXXXXX.zip.part-2-of-2") && has("packages/YYYYYY/y-YYYYYY.zip") && has("tokens/YYYYYY"));
 check("...the token of a send that stored nothing, after 12 hours: deleted; a recent one kept", !has("tokens/AAAAAA") && has("tokens/CCCCCC"));
 
+check("space reserved by a request that was cut off: free again after an hour", !has("reserved/AAAAAA.1.x.5") && has("reserved/CCCCCC.1.x.5"));
 check("who sent how many on earlier days: deleted; today's kept", !has("limits/2026-01-01/abc/K7M2QX") && todays > 0 && [...env.BUCKET.objects.keys()].filter(k => k.startsWith("limits/")).length === todays);
 
 console.log(`${passed} passed, ${failed} failed`);

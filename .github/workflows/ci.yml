@@ -23,7 +23,10 @@ jobs:
       matrix:
         python: ["3.9", "3.12"]
     steps:
+      # With the tags: some tests update from earlier versions' own code
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
@@ -31,6 +34,7 @@ jobs:
       # printer) need Python 3.10+; their tests skip on 3.9. Playwright:
       # the settings page in a browser (test_settings_page.py, with the
       # runner's own Chrome)
+      - run: pip install setuptools
       - run: pip install -e ".[standalone]" paho-mqtt && (python -c "import sys; sys.exit(sys.version_info < (3, 10))" && pip install aiortc amqtt playwright && python -m playwright install chromium || true)
       # Every test file, and the Bespok3d package's checks
       - name: Tests

@@ -6,10 +6,15 @@
 pictures"), then as it was.
 
 Klipper's lights (led, neopixel, dotstar...) have a state, color_data: red,
-green, blue and white, 0 to 1, for each LED. Pushraker sets all four to 1,
-also those the light doesn't have: Klipper keeps them and nothing shows, and
-a light somebody else then sets to full (white only, or red, green and blue)
-reads differently. So what isn't Pushraker's any more is left alone.
+green, blue and white, 0 to 1, for each LED. "On" is white where the light has
+it, else red, green and blue: never all four, a strip's power supply may not
+manage that (Klipper has no limit for it). Which it has is in Klipper's
+configuration (channels()).
+
+What Pushraker sets is marked, so that a light somebody else then sets to full
+reads differently and is left alone: a trace (MARK) in a colour the light
+doesn't have, which Klipper keeps and nothing shows, or, where it has all
+four, white at 0.99.
 
 SET_LED is G-code. While printing, Klipper runs it between two lines of the
 file, at once with SYNC=0 (the moves already planned aren't waited for). But
@@ -48,11 +53,14 @@ ASK_WAIT = 2.       # the light's state, asked for
 CLOSE_WAIT = 2.     # Moonraker closing waits this long for the light
 LATE_EVERY = 10.    # a command that may still run: looked at this often
 LATE_MAX = 900.     # ...for this long
+LATE_SURE = 60.     # ...and a light known to be on by Pushraker, this often
 SAME = .004         # a state read back is rounded
+MARK = .01
 
 Color = Tuple[float, float, float, float]
 Colors = List[Color]
-FULL: Color = (1., 1., 1., 1.)
+# What the first builds with the light set, in a file they may have left
+ALL_FOUR: Color = (1., 1., 1., 1.)
 
 KINDS = ("led", "neopixel", "dotstar", "pca9533", "pca9632")
 RX_LIGHT = re.compile(
@@ -83,10 +91,55 @@ def same(a: Optional[Colors], b: Optional[Colors]) -> bool:
         abs(x - y) <= SAME for p, q in zip(a, b) for x, y in zip(p, q))
 
 
-def is_full(now: Colors) -> bool:
-    """At its brightest: white, or red, green and blue, whichever the
-    light has."""
-    return all(c[3] >= .99 or min(c[:3]) >= .99 for c in now)
+def channels(name: str, section: Any, count: int) -> Optional[List[str]]:
+    """The colours each LED of a light has ("w", "rgb", "rgbw"), from its
+    section of Klipper's configuration (configfile.settings), as Klipper's
+    own code reads it; None when that can't be told."""
+    if not isinstance(section, dict):
+        return None
+    kind = name.partition(" ")[0]
+    if kind == "led":
+        has = "".join(k for k, pin in zip("rgbw", (
+            "red_pin", "green_pin", "blue_pin", "white_pin"))
+            if section.get(pin))
+        return [has] * count if has else None
+    if kind == "neopixel":
+        order = section.get("color_order") or "GRB"
+        if isinstance(order, str):
+            order = [x.strip() for x in order.split(",")]
+        each = ["rgbw" if "W" in str(x).upper() else "rgb" for x in order]
+        return each * count if len(each) == 1 else \
+            each if len(each) == count else None
+    if kind == "dotstar":
+        return ["rgb"] * count          # (its driver drops white)
+    if kind in ("pca9533", "pca9632"):
+        return ["rgbw"] * count
+    return None
+
+
+def is_full(now: Colors, has: Optional[List[str]]) -> bool:
+    """At its brightest already: white, or red, green and blue, whichever
+    the light has."""
+    def full(c: Color, h: str) -> bool:
+        rgb = [x for k, x in zip("rgb", c) if k in h]
+        return "w" in h and c[3] >= .99 or bool(rgb) and min(rgb) >= .99
+    return all(full(c, h) for c, h in zip(now, has or ["rgbw"] * len(now)))
+
+
+def on_from(now: Colors, has: Optional[List[str]]) -> Colors:
+    """The state to set for a picture, marked as Pushraker's."""
+    def lit(c: Color, h: Optional[str]) -> Color:
+        # (not known: red, green and blue, unless white is what shines)
+        if h is None:
+            h = "rgbw" if c[3] > 2 * MARK else "rgb"
+        if "w" not in h:
+            return (1., 1., 1., MARK)
+        for i, k in enumerate("rgb"):
+            if k not in h:
+                return (MARK if i == 0 else 0., MARK if i == 1 else 0.,
+                        MARK if i == 2 else 0., 1.)
+        return (0., 0., 0., 1. - MARK)
+    return [lit(c, h) for c, h in zip(now, has or [None] * len(now))]
 
 
 def script(name: str, want: Colors) -> str:
@@ -113,6 +166,7 @@ class PictureLight:
 
     name():         the light's object in Klipper, "" for none
     ask(name):      its color_data now, None when Klipper doesn't answer
+    config(name):   its section of Klipper's configuration, None: not read
     send(name, c):  set it; done when Klipper has run the command
     direct():       send doesn't wait for Klipper's G-code
     free():         done when Klipper has run the G-code before it
@@ -128,15 +182,17 @@ class PictureLight:
                  free: Callable[[], Awaitable[Any]], ready: Callable[[], bool],
                  spawn: Callable[[Any], "asyncio.Task[Any]"],
                  store: Callable[[Optional[Dict[str, Any]]], Awaitable[Any]],
-                 load: Callable[[], Optional[Dict[str, Any]]]) -> None:
+                 load: Callable[[], Optional[Dict[str, Any]]],
+                 config: Callable[[str], Awaitable[Any]]) -> None:
         self.name, self._ask, self._send = name, ask, send
         self.direct, self.ready, self._spawn = direct, ready, spawn
-        self._free = free
+        self._free, self._config = free, config
         self._store, self._load = store, load
         self._holds = 0         # pictures being taken, or about to be
         self._lock: Optional[asyncio.Lock] = None
         # What was there before Pushraker switched it on: {"light",
-        # "before", "sure": the command is known to have run}
+        # "before", "set": as Pushraker set it, "sure": the command is
+        # known to have run}
         self._rec: Optional[Dict[str, Any]] = None
         self._lit_at = 0.
         self._leaving = False   # being put back now
@@ -198,9 +254,12 @@ class PictureLight:
                 return True             # (still on from the last picture)
             name = self.name()
             now = await self._read(name)
-            if now is not None and self._rec is None and is_full(now):
+            if now is None:
+                return False
+            has = await self._channels(name, len(now))
+            if self._rec is None and is_full(now, has):
                 return True             # nothing to do, nothing to undo
-            if now is None or not await self._wait_free():
+            if not await self._wait_free():
                 return False
             if not self._holds:
                 return False            # the picture went without it
@@ -210,19 +269,35 @@ class PictureLight:
                     return False
             if self._rec is not None:
                 # (an earlier command whose end wasn't known)
-                if same(now, [FULL] * len(now)):
+                if same(now, self._rec["set"]):
                     self._rec["sure"] = True
                     await self._keep()
                     return True
                 self._rec = None
-            if is_full(now):
-                return True             # nothing to do, nothing to undo
-            self._rec = {"light": name, "before": now, "sure": False}
-            self._maybe = False
-            # (kept before the command goes out: it runs even if Moonraker
-            # restarts now)
-            await self._keep()
-            if not await self._set(name, [FULL] * len(now)):
+            for _ in range(3):
+                if is_full(now, has):
+                    if self._rec is not None:
+                        self._rec = None
+                        await self._keep()
+                    return True         # nothing to do, nothing to undo
+                self._rec = {"light": name, "before": now,
+                             "set": on_from(now, has), "sure": False}
+                self._maybe = False
+                # (kept before the command goes out: it runs even if
+                # Moonraker restarts now. Looked at once more after that:
+                # the printer may have set the light meanwhile)
+                await self._keep()
+                again = await self._read(name)
+                if again is None:
+                    self._rec = None
+                    await self._keep()
+                    return False
+                if same(again, now):
+                    break
+                now = again
+            if self._rec is None:
+                return False
+            if not await self._set(name, self._rec["set"]):
                 # It failed: it may have run
                 await self._settle(name)
                 return self.is_on
@@ -238,7 +313,7 @@ class PictureLight:
         if self._rec is None:
             return
         now = await self._read(name)
-        if same(now, [FULL] * len(self._rec["before"])):
+        if same(now, self._rec["set"]):
             self._rec["sure"] = True
             self._lit_at = time.monotonic()
             await self._keep()
@@ -282,6 +357,16 @@ class PictureLight:
             raise
         except Exception:
             return False
+
+    async def _channels(self, name: str, count: int
+                        ) -> Optional[List[str]]:
+        try:
+            return channels(name, await asyncio.wait_for(
+                self._config(name), ASK_WAIT), count)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            return None
 
     async def _read(self, name: str) -> Optional[Colors]:
         if not name or not self.ready():
@@ -331,7 +416,7 @@ class PictureLight:
         if now is None:
             self._watch()
             return False
-        full = [FULL] * len(rec["before"])
+        full = rec["set"]
         if same(now, full) and not self.direct():
             # (a print's end: PRINT_END may have the light off by itself)
             if not await self._wait_free():
@@ -356,8 +441,8 @@ class PictureLight:
         return True
 
     def _watch(self) -> None:
-        """A command that may still run, or a light that couldn't be put
-        back: looked at again for a while."""
+        """A command that may still run, looked at again for a while; a
+        light that is on and couldn't be put back, until it is."""
         if self._closed or self._late is not None and \
                 not self._late.done():
             return
@@ -365,8 +450,10 @@ class PictureLight:
 
     async def _watch_late(self) -> None:
         until = time.monotonic() + LATE_MAX
-        while self._rec is not None and time.monotonic() < until:
-            await asyncio.sleep(LATE_EVERY)
+        while self._rec is not None and (
+                self._rec["sure"] or time.monotonic() < until):
+            await asyncio.sleep(LATE_EVERY if time.monotonic() < until
+                                else LATE_SURE)
             if self._holds or self._turn().locked():
                 continue
             async with self._turn():
@@ -376,7 +463,7 @@ class PictureLight:
                 now = await self._read(rec["light"])
                 if now is None:
                     continue
-                if same(now, [FULL] * len(rec["before"])):
+                if same(now, rec["set"]):
                     rec["sure"] = True
                     await self._put_back()
                 elif rec["sure"] or not same(now, rec["before"]):
@@ -410,11 +497,14 @@ class PictureLight:
                 before = colors((rec or {}).get("before"))
                 if not rec or before is None or not rec.get("light"):
                     return
+                set_ = colors(rec.get("set"))
                 self._rec = {"light": str(rec["light"]), "before": before,
+                             "set": set_ if set_ and len(set_) == len(before)
+                             else [ALL_FOUR] * len(before),
                              "sure": bool(rec.get("sure"))}
             rec = self._rec
             now = await self._read(rec["light"])
-            if same(now, [FULL] * len(rec["before"])):
+            if same(now, rec["set"]):
                 rec["sure"] = True
                 await self._put_back()
             elif now is None or not rec["sure"] and same(now, rec["before"]):

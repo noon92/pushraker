@@ -3077,6 +3077,17 @@ OWN = {
     "universal": "system.rows", "language": "language",
     "plugins_off": "plugins.plugins",
 }
+# What on the page puts each part back: its request, with the part's value
+OWN_RESTORED = {
+    "history": r"/history', 'POST', \{ action: 'keep', keep: own\.history\.",
+    "logging": r"/logging', 'POST', \{ debug: !!own\.logging\.debug, mb: own",
+    "updates": r"upCall\(\{ action: 'auto', on: !!own\.updates\.auto",
+    "language": r"setLanguage\(own\.language\)",
+    "system": r"stringify\(own\.system\)[\s\S]{0,1800}/universal', 'POST', sys",
+    "address": r"/api/address', 'POST', \{ address: own\.address\.address",
+    "tailscale": r"bkTsRestore\(own\.tailscale,",
+    "plugins": r"bkPlugRestore\(own\.plugins,",
+}
 OWN_PRINTER = {"name": "name", "url": "address", "harness": "harness",
                "connector": "connector", "id": "address"}
 OWN_LEFT_OUT = {
@@ -3138,7 +3149,17 @@ def test_own_settings_placed():
                "on": ["Alpha"], "known": ["Alpha", "Beta"]}],
                "harnesses": []}}
     got = st.backup_read(st.backup_file([], None, "1", "", own))["pushraker"]
-    check("all of it comes through a backup file unchanged", got == own, got)
+    # (what an edited text has at its default says so: null)
+    sent = got["system"]["templates"]["pushraker_error"]
+    check("all of it comes through a backup file unchanged", dict(
+        got, system=dict(got["system"], templates={"pushraker_error": {
+            k: v for k, v in sent.items() if v is not None}})) == own, got)
+    entry = {k: f"the {k}" for k in set(OWN_PRINTER.values())}
+    mine = st.backup_read(st.backup_file([dict(
+        st.backup_printer(st.defaults("A"), "1", "U1", ["general"]),
+        **entry)], None, "1", ""))["printers"][0]
+    check("...and what standalone keeps of each printer", all(
+        mine.get(k) == v for k, v in entry.items()), mine)
     row = got["plugins"]["plugins"][0]
     check("...where the lists say", all(
         at.split(".")[-1] in (got if "." not in at
@@ -3152,7 +3173,7 @@ def test_own_settings_placed():
     # starts in the Restore handler, above bkOwnRestore)
     gather, put = page[a:a + 6000], page[a + 6000:c]
     miss = [k for k in own if not re.search(rf"own\.{k} = ", gather)
-            or not re.search(rf"own\.{k}\b(?! =)", put)]
+            or not re.search(OWN_RESTORED[k], put)]
     check("...and the page fills in each part and restores it",
           a < b < c and not miss, miss)
 
@@ -3192,6 +3213,30 @@ async def test_everything_back():
             s.pop("system_channels")
             return s
 
+        # Pushraker's own parts, by the addresses the page has them from
+        # and puts them back with (bkOwn, bkOwnRestore: OWN_RESTORED). Not
+        # its language: English is the only one there is to choose yet
+        async def own_parts():
+            h = (await (await client.get(
+                f"/p/{pids[0]}/server/pushraker/history")).json())["result"]
+            g = await call(pids[0], "logging", {})
+            u = await (await client.get("/api/selfupdate")).json()
+            return {"history": {"keep": h["keep"], "mb": h["mb"]},
+                    "logging": {"debug": g["debug"], "mb": g["mb"]},
+                    "updates": {"auto": u["auto"]}}
+
+        async def put_own(own):
+            await call(pids[0], "history", dict(
+                own["history"], action="keep", clamp=True))
+            await call(pids[0], "logging", own["logging"])
+            # (a checkout doesn't check for updates: as one pip installed)
+            os.environ["PUSHRAKER_INSTALLED_BY"] = "pip"
+            try:
+                await client.post("/api/selfupdate", json={
+                    "action": "auto", "on": own["updates"]["auto"]})
+            finally:
+                os.environ.pop("PUSHRAKER_INSTALLED_BY")
+
         def names(pid):
             return [h["name"] for h in host.printers[
                 pid].component.store.load()["hooks"]]
@@ -3227,6 +3272,9 @@ async def test_everything_back():
                    "templates": {r: {"limit": 5} for r in st.UNIVERSAL_ROWS},
                    "channels": {"d1": "sys", "d2": "s@example.com"}}
             await call(pids[0], "universal", uni)
+            await put_own({"history": {"keep": 70, "mb": 9},
+                           "logging": {"debug": True, "mb": 44},
+                           "updates": {"auto": False}})
             was, was_uni = {p: now(p) for p in pids}, json.loads(
                 json.dumps(host.conf["universal"]))
             same = [k for k in was[pids[0]] if k not in (
@@ -3242,7 +3290,16 @@ async def test_everything_back():
                 "how": "export", "destinations": True}))["destinations"]
             file = (await call(pids[0], "backup", {
                 "how": "bundle", "printers": each, "destinations": dests,
-                "pushraker": {"system": was_uni}}))["backup"]
+                "pushraker": dict(await own_parts(), system=was_uni)}))[
+                    "backup"]
+            was_own = await own_parts()
+            await put_own({"history": {"keep": 3, "mb": 1},
+                           "logging": {"debug": False, "mb": 11},
+                           "updates": {"auto": True}})
+            other = await own_parts()
+            check("(Pushraker's own others changed since)", all(
+                other[k] != v for k, v in was_own.items()),
+                (other, was_own))
 
             for p in pids:
                 await call(p, "backup", {"how": "reset_now", "sections": [
@@ -3271,6 +3328,11 @@ async def test_everything_back():
                     "how": "apply", "printer": x, "parts": x["parts"],
                     "ids": ids, "known": rd["destinations"]})
             await call(pids[0], "universal", rd["pushraker"]["system"])
+            await put_own(rd["pushraker"])
+            check("Restore: Pushraker's own others are back",
+                  await own_parts() == was_own, (await own_parts(), was_own))
+            await put_own(dict(was_own, logging={
+                "debug": False, "mb": 150}, updates={"auto": True}))
             lost = [(k, now(p)[k], was[p][k]) for p in pids
                     for k in was[p] if now(p)[k] != was[p][k]]
             check("Restore: every setting of both printers is back",

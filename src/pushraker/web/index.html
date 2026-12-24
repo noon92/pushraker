@@ -2731,6 +2731,13 @@ window.Restore = {
         if (isCustom(key)) return pickCustom(customById(Number(key.slice(7))));
         return Object.assign({}, tplMeta(key).default, tplEdits[key] || {});
     }
+    // An edited notification for a save: what was edited, null for what is at
+    // its default (another by now, on a page opened before an update)
+    function tplSent(key) {
+        const out = {};
+        TPL_FIELDS.forEach(f => { out[f] = null; });
+        return Object.assign(out, tplEdits[key]);
+    }
     function diffFromDefault(key, t) {
         const d = tplMeta(key).default, out = {};
         TPL_FIELDS.forEach(f => { if (t[f] !== d[f]) out[f] = t[f]; });
@@ -2758,7 +2765,7 @@ window.Restore = {
             rows[meta.id] = { enabled: to.length > 0, priority: state.rows[meta.id].priority, email: to.some(x => kindOf[x] === 'email'), to };
         });
         (state.meta.templates || []).forEach(t => {
-            if (UNIVERSAL_ROWS.includes(t.row)) templates[t.key] = isEdited(t.key) ? effective(t.key) : null;
+            if (UNIVERSAL_ROWS.includes(t.row)) templates[t.key] = isEdited(t.key) ? tplSent(t.key) : null;
         });
         return { rows, templates, texts_language: state.meta.texts_language, channels: Object.assign({}, state.system_channels || {}) };
     }
@@ -7087,7 +7094,12 @@ window.Restore = {
         // Without Spoolman: shown, greyed out; its ? says what it needs
         el('nt-filament').classList.toggle('nt-greyed', !data.meta.spoolman);
         el('nt-filament').querySelectorAll('input').forEach(i => { i.disabled = !data.meta.spoolman; });
-        tplEdits = JSON.parse(JSON.stringify(data.templates || {}));
+        // (a page come back to says null for what is at its default)
+        tplEdits = {};
+        Object.entries(data.templates || {}).forEach(([k, t]) => {
+            const mine = Object.entries(t || {}).filter(([, v]) => v !== null);
+            if (mine.length) tplEdits[k] = Object.fromEntries(mine);
+        });
         customs = (data.custom || []).map(c => Object.assign({ _id: ++customSeq, _saved: c.name }, c));
         chan = Object.assign({}, data.dest_channels || {});
         // The other printers' (standalone): the destinations' dots and tabs
@@ -7295,12 +7307,11 @@ window.Restore = {
         // A destination a notification goes to needs each printer's topic
         // (ntfy) or recipients (email), and the System notifications' own
         if (strict) chanMissing();      // (outlined; saved as it is)
-        // Each notification's template: the whole of an edited one (what
-        // equals the default is dropped on save), null for the default
+        // Each notification's template: the edits, null for the default
         const templates = {};
         (state.meta.templates || []).forEach(t => {
             if (SA && UNIVERSAL_ROWS.includes(t.row)) return;
-            templates[t.key] = isEdited(t.key) ? effective(t.key) : null;
+            templates[t.key] = isEdited(t.key) ? tplSent(t.key) : null;
         });
         const payload = {
             enabled,

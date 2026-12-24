@@ -110,6 +110,12 @@ the Snapmaker U1, and other printers with Klipper that have one light named
 as such in Klipper's configuration (for example `[led chamber_led]` or
 `[neopixel caselight]`).
 
+The light's power supply must be able to run the light at full brightness.
+This matters for LED strips that are powered by the printer's control board:
+when a strip draws more than the board can supply, the print can fail. A strip
+with white LEDs shines white only; one without them shines red, green and blue
+together.
+
 The light can't change while the printer is heating up, homing or running a
 macro. A notification sent at such a moment has a picture without the light.
 This includes the picture of a canceled print, unless the light was already

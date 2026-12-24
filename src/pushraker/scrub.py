@@ -71,7 +71,9 @@ UUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}"
 # Credentials inside a URL: scheme://user:pass@ and scheme://token@
 # (a password may itself hold @, / or #: with a user:password, up to the
 # address's last @)
-URL_CRED = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/@\s:\"']+"
+# (no scheme is longer than 21: without a limit, a long line of dotted
+# text took minutes)
+URL_CRED = re.compile(r"(?i)\b([a-z][a-z0-9+.-]{0,20}://)[^/@\s:\"']+"
                       r"(?::[^\s\"'?]*)?@")
 # Also as Telegram's own API has it: ".../bot123456:AA.../sendMessage"
 TELEGRAM_TOKEN = re.compile(r"(?:\b|(?<=bot))\d{6,12}:[A-Za-z0-9_-]{30,}\b")
@@ -159,7 +161,7 @@ NOTIFY_URL = re.compile(r"(?i)\b(ntfys?|gotifys?|pover|tgram|discord|"
 # An address up to its ? or #, and the rest (parts of it may be removed
 # already)
 URL_REST = re.compile(
-    r"(?i)\b([a-z][a-z0-9+.-]*://((?:[^\s\"'<>?#/]|<removed>)*)"
+    r"(?i)\b([a-z][a-z0-9+.-]{0,20}://((?:[^\s\"'<>?#/]|<removed>)*)"
     r"((?:[^\s\"'<>?#]|<removed>)*))([?#](?:[^\s\"'<>]|<removed>)*)?")
 REST_PIECE = re.compile(r"([?&;#])([^?&;#=]*)(=?)([^?&;#]*)")
 # What a camera's or a page's address says that is no one's secret

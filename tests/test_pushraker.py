@@ -4992,6 +4992,7 @@ async def test_restore_enables():
              auth="token", topic="u1", secret="tok123",
              secret_for="ntfy|ntfy.example.com")])
     c.settings = src
+    c.store.save(src)       # (a backup is of what is stored)
     bk = await ep(WebRequest("POST", {"how": "download"}))
     c.settings = fresh
     c.store.save(fresh)

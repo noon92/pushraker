@@ -614,6 +614,7 @@ BUTTON_KEYS = {"ui": "srv.set.title.ui", "camera": "srv.set.title.camera",
 RX_CAMERA = re.compile(r"[^\x00-\x1f\x7f]{0,64}")   # a Moonraker webcam name
 RX_TIMEZONE = re.compile(r"[A-Za-z0-9_+\-/]{0,64}")
 RX_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+RX_HALF = re.compile("[\ud800-\udfff]")
 RX_HOST = re.compile(r"[A-Za-z0-9.\-]{1,253}")
 # The printer's remote access IP or hostname (General): a name or an
 # address, no port (a button's own part after it has the port and path)
@@ -1032,12 +1033,21 @@ def _row_words(r: Dict[str, Any]) -> List[str]:
         if r.get("to") is None else [])
 
 
-def unchanged(r: Dict[str, Any], base: Dict[str, Any]) -> List[str]:
+def unchanged(r: Dict[str, Any], base: Dict[str, Any],
+              s: Optional[Dict[str, Any]] = None, rid: str = "") -> List[str]:
     """The words of a notification that are its default's: written with it
     (unchanged=on+default), so that a version with another default knows
-    that nobody chose them."""
+    that nobody chose them. With a list of destinations it is that list
+    that was chosen or not, by the destinations there are (s; None: not
+    known): "off" with a list that is what a default of off gives (a
+    webhook gets those too)."""
     theirs = _row_words(dict(base, to=None))
-    return [w for w in _row_words(r) if w in theirs]
+    if r.get("to") is None:
+        return [w for w in _row_words(r) if w in theirs]
+    same = s is not None and set(r["to"]) == set(
+        row_to(s, dict(base, to=None), rid))
+    return (theirs[:1] if same else []) + [
+        w for w in _row_words(r)[1:] if w in theirs]
 
 
 def follow_row(r: Dict[str, Any], words: Sequence[str],
@@ -1046,26 +1056,45 @@ def follow_row(r: Dict[str, Any], words: Sequence[str],
     as today's default. One changed by hand since isn't what `words` says,
     and stays. may_start False: never turned on by it (hardware the
     printer doesn't have)."""
-    mine = _row_words(r)
-    if mine[0] in words and bool(base["enabled"]) != bool(r.get("enabled")) \
-            and (may_start or not base["enabled"]):
+    mine, now = _row_words(r), "on" if base["enabled"] else "off"
+    said = [w for w in words if w in ("on", "off")]
+    if said and now not in said and (may_start or not base["enabled"]) and (
+            mine[0] in said if r.get("to") is None
+            else bool(r.get("enabled")) == bool(r["to"])):
         r["enabled"] = bool(base["enabled"])
-        if base["enabled"]:
+        if r.get("to") is not None or base["enabled"]:
+            # (its destinations: the ones the default gives)
             r["to"], r["email"] = None, bool(base["email"])
-        elif r.get("to") is not None:
-            r["to"], r["email"] = [], False
     if mine[1] in words:
         r["priority"] = base["priority"]
     if len(mine) > 2 and mine[2] in words:
         r["email"] = bool(base["email"])
 
 
-def _old_words(r: Dict[str, Any], old: Any) -> List[str]:
+def _old_words(r: Dict[str, Any], old: Any,
+               s: Optional[Dict[str, Any]] = None, rid: str = "") -> List[str]:
     """The same for a notification stored by a version that didn't say:
     what was its default then."""
     if not old:
         return []
-    return unchanged(r, dict(zip(("enabled", "priority", "email"), old)))
+    return unchanged(r, dict(zip(("enabled", "priority", "email"), old)),
+                     s, rid)
+
+
+def _follow_old_lists(s: Dict[str, Any], sec: Any,
+                      fresh: Dict[str, Any]) -> None:
+    """The rest of parse_section for a file from before format 3, once the
+    destinations are read: a notification with a list of them, on or off
+    by a default that is another now. fresh: the rows of a new install."""
+    if _format_of(sec) >= 3:
+        return
+    for rid in ROW_IDS:
+        row = s["rows"][rid]
+        if sec.get(rid) and row.get("to") is not None:
+            words = _old_words(row, old_defaults.ROWS.get(rid), s, rid)
+            follow_row(row, [w for w in words if w in ("on", "off")],
+                       row_default(rid), bool(fresh[rid]["enabled"])
+                       or not ROW[rid][3])
 
 
 def row_default(rid: str) -> Dict[str, Any]:
@@ -1073,23 +1102,32 @@ def row_default(rid: str) -> Dict[str, Any]:
             "email": ROW[rid][7]}
 
 
-def mark_rows(rows: Any) -> Any:
+def _with_dests(dests: Any) -> Optional[Dict[str, Any]]:
+    """Destinations as JSON has them, for unchanged() (None: not there)."""
+    return {"destinations": [
+        d for d in dests if isinstance(d, dict) and isinstance(
+            d.get("id"), str) and isinstance(d.get("type"), str)]} \
+        if isinstance(dests, list) else None
+
+
+def mark_rows(rows: Any, dests: Any = None) -> Any:
     """Notifications to keep as JSON (a backup, standalone's own), each
-    saying what is its default's."""
-    return {rid: dict(r, unchanged=unchanged(r, row_default(rid)))
+    saying what is its default's. dests: the destinations there are."""
+    s = _with_dests(dests)
+    return {rid: dict(r, unchanged=unchanged(r, row_default(rid), s, rid))
             if rid in ROW and isinstance(r, dict) else r
             for rid, r in (rows or {}).items()}
 
 
-def follow_rows(rows: Any) -> Any:
+def follow_rows(rows: Any, dests: Any = None) -> Any:
     """mark_rows read back, or from a version that didn't say."""
-    out = {}
+    out, s = {}, _with_dests(dests)
     for rid, r in (rows or {}).items():
         if rid in ROW and isinstance(r, dict):
             r = dict(r)
             words = r.pop("unchanged", None)
             follow_row(r, words if isinstance(words, list) else _old_words(
-                r, old_defaults.ROWS.get(rid)), row_default(rid))
+                r, old_defaults.ROWS.get(rid), s, rid), row_default(rid))
         out[rid] = r
     return out
 
@@ -1260,8 +1298,9 @@ def _setting(key: str, text: Any, default: bool) -> str:
     return f"{'# ' if default else ''}{key}: {text}".rstrip()
 
 
-def _row_line(r: Dict[str, Any], base: Dict[str, Any]) -> str:
-    same = unchanged(r, base)
+def _row_line(r: Dict[str, Any], base: Dict[str, Any],
+              s: Dict[str, Any], rid: str = "") -> str:
+    same = unchanged(r, base, s, rid)
     return f"{'on' if r['enabled'] else 'off'}, {r['priority']}, " \
         f"{'email' if r['email'] else 'no_email'}" + _to_part(r) + (
             ", unchanged=" + "+".join(same) if same else "")
@@ -1272,7 +1311,7 @@ def custom_lines(s: Dict[str, Any]) -> List[str]:
     lines: List[str] = []
     for c in s.get("custom") or []:
         lines += ["", f"[{CUSTOM_SECTION}{c['name']}]",
-                  "notification: " + _row_line(c, CUSTOM_DEFAULT),
+                  "notification: " + _row_line(c, CUSTOM_DEFAULT, s),
                   f"when: {escape_text(c['when'])}"]
         for key, text in (
                 ("evaluate", c["evaluate"]), ("title", escape_text(c["title"])),
@@ -1445,7 +1484,7 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
               "# unchanged=<what in the line is its default, and follows it>"]
     for rid in ROW_IDS:
         lines.append(f"{rid}: " + _row_line(s["rows"][rid],
-                                            row_default(rid)))
+                                            row_default(rid), s, rid))
     lines.append("# Each destination's channel for this printer (topic, "
                  "recipients, chat), by id")
     lines.append("dest_channels: " + json.dumps(
@@ -1862,10 +1901,18 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
             items = cfg[name]
         odd = True
         lines += [ln + "\n" for ln in _kept_lines(name, dict(items))]
+    text = "".join(lines)
     if odd and not forget:
         # (the tokens of what couldn't be read, by its id)
         secrets.update({k: v for k, v in stored.items() if "." in k and
                         k.split(".")[0] not in ids | set(known)})
+    new_secrets = _secrets_text(secrets)
+    try:
+        for x in (text, new_secrets):
+            x.encode("utf-8", "surrogateescape")
+    except UnicodeEncodeError as e:
+        # (before anything is written: both or neither)
+        raise OSError(f"a character that can't be stored: {e}") from e
     if not whole or not secrets_whole:
         # (both: the tokens of what one lost are in the other, and the
         # next save, of a whole file again, would drop them)
@@ -1877,10 +1924,10 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
         if raw_secrets and not os.path.exists(secrets_path + BEFORE_UPGRADE):
             _keep_copy(secrets_path, secrets_path + BEFORE_UPGRADE, 0o600)
         _keep_copy(settings_path, settings_path + BEFORE_UPGRADE)
-    Store._write(secrets_path, _secrets_text(secrets), 0o600)
+    Store._write(secrets_path, new_secrets, 0o600)
     try:
         os.makedirs(os.path.dirname(settings_path), exist_ok=True)
-        Store._write(settings_path, "".join(lines), 0o644)
+        Store._write(settings_path, text, 0o644)
     except OSError as save_error:
         try:
             Store._write(secrets_path, old_secrets, 0o600)
@@ -2087,6 +2134,7 @@ def _parse_row(row: Dict[str, Any], raw: str
     # "off" (typed by hand over "on"): off, whatever its list says
     if not row["enabled"] and row.get("to"):
         row["to"] = []
+        words = [w for w in words if w not in ("on", "off")]
     return image, words
 
 
@@ -2256,6 +2304,9 @@ class Store:
                 dests = migrate_destinations(legacy)
             fill_secrets(dests, secrets, legacy=old)
             s["destinations"] = dests
+        if cfg.has_section(SECTION):
+            _follow_old_lists(s, cfg[SECTION], defaults(
+                self.default_name, self.unavailable)["rows"])
         s["hooks"] = clean_hooks(secrets.get(HOOKS_KEY))
         return s
 
@@ -2799,12 +2850,22 @@ def _follow_ui_host(old_url: str, s: Dict[str, Any],
             links[pid] = _swap_host(str(links[pid]), old, new)
 
 
+def _encodable(v: Any) -> Any:
+    """A request without half characters (half an emoji, which JSON can
+    hold and no file can): left out, as control characters are."""
+    if isinstance(v, str):
+        return RX_HALF.sub("", v)
+    if isinstance(v, dict):
+        return {_encodable(k): _encodable(x) for k, x in v.items()}
+    return [_encodable(x) for x in v] if isinstance(v, list) else v
+
+
 def validate(data: Dict[str, Any], current: Dict[str, Any],
              env: Optional[Env] = None) -> Dict[str, Any]:
     """Merge submitted JSON over current settings and validate."""
     if not isinstance(data, dict):
         raise ConfigError(i18n.t("srv.set.invalid_request"))
-    data = _legacy_data(merge_page(data, current), current)
+    data = _legacy_data(merge_page(_encodable(data), current), current)
     s = json.loads(json.dumps(current))
     if data.get("destinations_kept") == []:
         s[FORGET] = True
@@ -5395,6 +5456,17 @@ def backup_destinations(s: Dict[str, Any]) -> List[Dict[str, Any]]:
     return backup(s, "", "")["settings"].get("destinations") or []
 
 
+def _in_language(t: Dict[str, Any], language: str) -> Dict[str, Any]:
+    """An edited template's fields, its texts with the language of the
+    defaults they are in place of."""
+    t = {k: v for k, v in t.items() if v is not None}
+    for field, lang in WORD_LANGUAGE.items():
+        if field in t and not t.get(lang) and language not in (
+                "", i18n.ENGLISH):
+            t[lang] = language
+    return t
+
+
 def backup_file(printers: Any, destinations: Any, version: str,
                 created: str, own: Any = None) -> Dict[str, Any]:
     """A backup file: the printers' parts and, if chosen, the
@@ -5418,7 +5490,18 @@ def backup_file(printers: Any, destinations: Any, version: str,
             if isinstance(own.get(part), dict) and own[part].get(k) == v})
         sysn = own.get("system")
         if isinstance(sysn, dict) and isinstance(sysn.get("rows"), dict):
-            own["system"] = dict(sysn, rows=mark_rows(sysn["rows"]))
+            own["system"] = sysn = dict(sysn, rows=mark_rows(
+                sysn["rows"], destinations))
+        if isinstance(sysn, dict) and isinstance(sysn.get("templates"), dict):
+            # Only the edits (a page may send whole texts), each with the
+            # language it is in place of, and which parts there were
+            said = str(sysn.get("texts_language") or "")
+            own["system"] = dict(
+                {k: v for k, v in sysn.items() if k != "texts_language"},
+                knows=list(TEMPLATE_FIELDS), templates=clean_templates({
+                    k: _in_language(t, said)
+                    for k, t in sysn["templates"].items()
+                    if isinstance(t, dict)}))
         data["pushraker"] = own
     return data
 
@@ -5486,7 +5569,8 @@ def _backup_read(data: Any) -> Dict[str, Any]:
             "model": str(p.get("model") or ""),
             "parts": [x for x in BACKUP_PARTS if x in parts],
             "knows": backup_knows(p, out["version"]),
-            "settings": follow_backup(p["settings"], p.get("at_default")),
+            "settings": follow_backup(p["settings"], p.get("at_default"),
+                                      data.get("destinations")),
             **({"assignments": False} if p.get("assignments") is False
                else {}),
             **({"hooks": [str(h) for h in p["hooks"] if isinstance(h, str)
@@ -5503,7 +5587,7 @@ def _backup_read(data: Any) -> Dict[str, Any]:
     out["printers"] = printers
     out["destinations"] = follow_items(dests, "destinations") \
         if isinstance(dests, list) else None
-    out["pushraker"] = _backup_own(data.get("pushraker"))
+    out["pushraker"] = _backup_own(data.get("pushraker"), dests)
     if not printers and out["destinations"] is None \
             and out["pushraker"] is None:
         raise ConfigError(i18n.t("srv.set.backup.empty"))
@@ -5519,7 +5603,7 @@ def _own_defaults() -> List[Tuple[str, str, Any, Tuple[Any, ...]]]:
             ("logging", "mb", debuglog.DEBUG_MB, (old_defaults.DEBUG_MB,))]
 
 
-def _backup_own(own: Any) -> Optional[Dict[str, Any]]:
+def _backup_own(own: Any, dests: Any = None) -> Optional[Dict[str, Any]]:
     """A backup's "pushraker" section (Pushraker's own settings, gathered
     by the page), only in the shapes the page reads: a damaged or made-up
     file says so here, not as a page that stops."""
@@ -5550,12 +5634,24 @@ def _backup_own(own: Any) -> Optional[Dict[str, Any]]:
         out["system"] = {
             "rows": follow_rows({
                 k: v for k, v in (sysn.get("rows") or {}).items()
-                if k in UNIVERSAL_ROWS and isinstance(v, dict)})
+                if k in UNIVERSAL_ROWS and isinstance(v, dict)}, dests)
             if isinstance(sysn.get("rows"), dict) else {},
             "templates": {k: v for k, v in
                           (sysn.get("templates") or {}).items()
                           if k in UNIVERSAL_ROWS}
             if isinstance(sysn.get("templates"), dict) else {}}
+        there = _with_dests(dests)
+        for rid, r in out["system"]["rows"].items():
+            if there and "to" in r and r["to"] is None:
+                # (at another default now: the page goes by a list)
+                r["to"] = row_to(there, r, rid)
+        for k, t in out["system"]["templates"].items():
+            if isinstance(t, dict):
+                # What the backup has at its default says so (whole_notes)
+                out["system"]["templates"][k] = dict(
+                    {f: None for f in strs(sysn.get("knows"))
+                     if f in TEMPLATE_FIELDS},
+                    **_in_language(t, str(sysn.get("texts_language") or "")))
         if isinstance(sysn.get("channels"), dict):
             out["system"]["channels"] = {
                 k: v for k, v in sysn["channels"].items()
@@ -5623,9 +5719,9 @@ def backup(s: Dict[str, Any], version: str, created: str,
     out.pop(OLD_FILE, None)
     # What is at its default says so: restored, it follows it (its value
     # said again: another in the settings was typed into the file since)
-    out["rows"] = mark_rows(out.get("rows"))
+    out["rows"] = mark_rows(out.get("rows"), out.get("destinations"))
     for c in out.get("custom") or []:
-        c["unchanged"] = unchanged(c, CUSTOM_DEFAULT)
+        c["unchanged"] = unchanged(c, CUSTOM_DEFAULT, out)
         c["at_default"] = {k: c[k] for k in CUSTOM_FOLLOW
                            if c.get(k) == CUSTOM_DEFAULT[k]}
     for d in out.get("destinations") or []:
@@ -5650,7 +5746,7 @@ def backup(s: Dict[str, Any], version: str, created: str,
     return data
 
 
-def follow_items(items: Any, kind: str) -> Any:
+def follow_items(items: Any, kind: str, dests: Any = None) -> Any:
     """A backup's destinations or custom notifications: what was at its
     default as today's default."""
     now, old, keys = (DEST_DEFAULTS, old_defaults.DESTINATION, DEST_FOLLOW) \
@@ -5669,16 +5765,21 @@ def follow_items(items: Any, kind: str) -> Any:
             if kind == "custom" and "priority" in x and "enabled" in x:
                 follow_row(x, words if isinstance(words, list) else
                            _old_words(x, [old[k] for k in (
-                               "enabled", "priority", "email")]), now)
+                               "enabled", "priority", "email")],
+                               _with_dests(dests)), now)
         out.append(x)
     return out if isinstance(items, list) else items
 
 
-def follow_backup(settings: Dict[str, Any], said: Any) -> Dict[str, Any]:
+def follow_backup(settings: Dict[str, Any], said: Any,
+                  dests: Any = None) -> Dict[str, Any]:
     """A backup's settings, what was at its default (said: its
     "at_default"; without one, from before, what had the default's value)
-    as today's default."""
+    as today's default. dests: the file's destinations, where they aren't
+    in the settings."""
     out = dict(settings)
+    if isinstance(out.get("destinations"), list):
+        dests = out["destinations"]
     said = said if isinstance(said, dict) else None
     base = _defaults("Printer")
     then = old_defaults.PLAIN if said is None else said
@@ -5691,10 +5792,10 @@ def follow_backup(settings: Dict[str, Any], said: Any) -> Dict[str, Any]:
             said["printer_url"] == out.get("printer_url"):
         out[UI_DEFAULT] = True
     if isinstance(out.get("rows"), dict):
-        out["rows"] = follow_rows(out["rows"])
+        out["rows"] = follow_rows(out["rows"], dests)
     for key in ("custom", "destinations"):
         if key in out:
-            out[key] = follow_items(out[key], key)
+            out[key] = follow_items(out[key], key, dests)
     bt = out.get("buttons")
     if isinstance(bt, dict) and isinstance(bt.get("slots"), list) and \
             len(bt["slots"]) == BUTTON_SLOTS and all(
