@@ -392,9 +392,9 @@ and can't be undone, so consider making a [backup](#backup) first.
 The parts under **Pushraker**:
 
 - **General:** the notification history size, debug logging, update
-  checks and Pushraker's own notifications. The no-warranty notice is
+  checks and the system notifications. The no-warranty notice is
   shown again. Standalone, the address, port and password are reset too.
-  Pushraker's own notifications are turned back on, for every
+  The system notifications are turned back on, for every
   destination, with the topics and recipients of the first printer
   added.
 - **Plugins and harnesses:** every plugin is uninstalled, and harnesses

@@ -257,6 +257,7 @@
     .bk-send-wrap { position: relative; }
     .nt-fill-menu.bk-menu { inset-inline-end: auto; min-width: 260px; top: auto; bottom: calc(100% + 4px); z-index: 20; }
     .bk-status { font-size: 13px; color: #8bc34a; }
+    .bk-status.err { color: var(--error); }
     .bk-file { font-family: monospace; font-size: 13px; color: #ccc; margin: 4px 0 8px; word-break: break-all; }
     .bk-list { margin-block: 0 10px; margin-inline: 18px 0; padding: 0; font-size: 14px; line-height: 1.6; }
     .bk-fit { color: #c9c9c9; }
@@ -558,7 +559,7 @@
     .pr-custom input.pr-code { margin-bottom: 8px; }
     #pr-when { height: auto; min-height: 0; resize: vertical; font-family: monospace; font-size: 13px; margin-bottom: 4px; }
     .pr-whenlbl { display: flex; align-items: center; gap: 0; }
-    .pr-whenlbl select { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 4px; padding: 1px 4px; font-size: 12px; margin: 0 1px; }
+    .pr-whenlbl select { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 0 6px; height: 36px; font-size: 13px; margin: 0 1px; }
     .pr-whenlbl .pr-info { margin-inline-start: 6px; }
     .pr-now { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
     .pr-now b { font-weight: 600; }
@@ -580,7 +581,7 @@
     .pr-block-pop { position: absolute; inset-inline-start: 0; bottom: calc(100% + 8px); max-width: min(460px, 100%); background: var(--item); border: 1px solid var(--error); border-radius: 6px; padding: 8px 10px; font-size: 13px; color: var(--text); box-shadow: 0 4px 16px rgba(0,0,0,.4); z-index: 5; }
     .pr-now code { font-size: 11px; }
     .pr-repeat { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: #ddd; margin-bottom: 10px; }
-    .pr-repeat select, .pr-repeat input { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 4px; padding: 3px 6px; font-size: 13px; }
+    .pr-repeat select, .pr-repeat input { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 0 8px; height: 36px; box-sizing: border-box; font-size: 13px; }
     .pr-repeat input { width: 64px; }
     .nt-x { background: none; border: 1px solid #555; color: #e57373; border-radius: 5px; width: 26px; height: 26px; margin-inline-start: 6px; cursor: pointer; font-size: 13px; vertical-align: middle; }
     /* Left of Edit, outside the flow: Edit stays in line with the other rows' */
@@ -588,6 +589,7 @@
     .nt-x-wrap .nt-x { position: absolute; inset-inline-end: 100%; top: 50%; transform: translateY(-50%); margin-block: 0; margin-inline: 0 6px; }
     .nt-x:hover { border-color: var(--error); background: rgba(229,115,115,.12); }
     .nt-crow code { font-size: 11px; }
+    .nt-gone .nt-name { text-decoration: line-through; opacity: .6; }
     .nt-add td { padding-top: 10px; }
     .nt-add .nt-data-btn { margin-block: 0 6px; margin-inline: 0 6px; }   /* apart, also when they wrap */
     tr.nt-topic-bad, tr.nt-bad { outline: 2px solid var(--error); outline-offset: -2px; }
@@ -613,7 +615,7 @@
     .pr-img.on .pr-th { border-color: var(--success, #4caf50); }
     .pr-img.on { color: #fff; }
     .pr-imgopts { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 13px; color: #ddd; margin: 2px 0 10px; }
-    .pr-imgopts select { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 4px; padding: 3px 6px; font-size: 13px; }
+    .pr-imgopts select { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 0 8px; height: 36px; font-size: 13px; }
     .pr-imgopts input { accent-color: var(--accent); }
     .pr-prev img { display: block; max-width: 100%; max-height: 340px; border-radius: 6px; margin-top: 10px; }
     .pr-jj { background: #1e1e1e; border: 1px solid #444; border-radius: 6px; padding: 8px 10px 6px; margin-bottom: 10px; font-size: 13px; }
@@ -885,7 +887,7 @@
     .hi-n:hover, .hi-n:focus-visible { background: var(--hover); }
     .hi-ts { font-size: 11px; color: var(--muted); padding: 7px 10px 6px; display: flex; justify-content: space-between; gap: 6px; align-items: center; }
     .hi-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #111; }
-    .hi-txt { aspect-ratio: 4 / 3; overflow: hidden; font-size: 12px; color: var(--muted); padding: 12px; line-height: 1.4; background: #262626; white-space: pre-line; }
+    .hi-txt { aspect-ratio: 4 / 3; overflow: hidden; font-size: 12px; color: var(--muted); padding: 12px; line-height: 1.4; background: #262626; white-space: pre-line; overflow-wrap: anywhere; }
     .hi-who { color: var(--accent); font-weight: 600; }
     .hi-who.sys { color: #e5b300; }
     .hi-clr { display: flex; flex-direction: column; gap: 10px; font-size: 15px; margin-top: 6px; }
@@ -977,6 +979,8 @@
         :root:not([lang=en]) .nt-table .nt-add td { flex-wrap: wrap; }
         :root:not([lang=en]) .nt-hook-add .nt-input:placeholder-shown { width: auto; field-sizing: content; min-width: 170px; max-width: 100%; }
     }
+    /* (the narrowest phones: the methods' names wrap) */
+    @media (max-width: 379px) { .nt-eta-opts { grid-template-columns: auto auto; } .nt-eta-opts label { white-space: normal; } .nt-eta-opts :is(input, .nt-i) { flex: none; } }
     @media (max-width: 380px) { :root:not([lang=en]) .dt th { white-space: normal; overflow-wrap: anywhere; } }
     /* ---- Languages written right to left (dir="rtl" on the page) ----
        Everywhere above, "left" and "right" are written as start and end
@@ -1980,7 +1984,7 @@ window.Restore = {
             m.id = 'bk-modal';
             m.setAttribute('role', 'alertdialog');
             m.setAttribute('aria-labelledby', 'bk-title');
-            m.innerHTML = `<div class="pr-modal-box"><h3 id="bk-title">${TH('backup.in.title')}</h3><div class="bk-file" id="bk-in-file"></div><ul class="bk-list" id="bk-in-list"></ul><div id="bk-map"></div><p class="bk-red" id="bk-in-red"></p><div class="pr-buttons"><button type="button" class="btn btn-save" id="bk-yes">${TH('backup.in.yes')}</button><button type="button" class="btn btn-secondary" id="bk-no">${TH('backup.in.cancel')}</button></div></div>`;
+            m.innerHTML = `<div class="pr-modal-box"><h3 id="bk-title">⚠️ ${TH('backup.in.title')}</h3><div class="bk-file" id="bk-in-file"></div><ul class="bk-list" id="bk-in-list"></ul><div id="bk-map"></div><p class="bk-red" id="bk-in-red"></p><div class="pr-buttons"><button type="button" class="btn btn-discard" id="bk-yes">${TH('backup.in.yes')}</button><button type="button" class="btn btn-keep" id="bk-no">${TH('backup.in.cancel')}</button></div></div>`;
             document.body.append(m);
         }
         const el = id => document.getElementById(id);
@@ -2032,7 +2036,7 @@ window.Restore = {
             const ours = all.filter(x => !x.uploaded && !x.third_party);
             // Newest versions, except one the backup has held at a version
             const heldOnes = ours.filter(x => x.held && x.version);
-            h += `<label><input type="checkbox" id="bk-plug" checked> <span><b>${TH('backup.in.plugins')}</b><small>${!ours.length ? TH('backup.in.plugins.none') : heldOnes.length ? TH('backup.in.plugins.held', { names: ours.map(x => x.name).join(', '), held: heldOnes.map(x => x.name + ' ' + x.version).join(', ') }) : TH('backup.in.plugins.newest', { names: ours.map(x => x.name).join(', ') })}</small></span></label>`
+            h += `<label><input type="checkbox" id="bk-plug" checked> <span><b>${TH('backup.in.plugins')}</b><small>${!ours.length ? (third.length || ups.length ? TH('backup.in.plugins.third') : TH('backup.in.plugins.none')) : heldOnes.length ? TH('backup.in.plugins.held', { names: ours.map(x => x.name).join(', '), held: heldOnes.map(x => x.name + ' ' + x.version).join(', ') }) : TH('backup.in.plugins.newest', { names: ours.map(x => x.name).join(', ') })}</small></span></label>`
                 // Someone else's code, from an address the file names: its
                 // own box, unticked, the address shown
                 + (third.length ? `<label><input type="checkbox" id="bk-plug3"> <span><b>${TH('backup.in.third')}</b><small>${third.map(x => esc(x.name) + ': ' + esc(x.source)).join('<br>')}</small></span></label>`
@@ -2124,6 +2128,16 @@ window.Restore = {
         });
     }
 };
+// A page opened in a language of its own (?klingon): what it asks Pushraker
+// for is asked in that language too. Here, as both pages have this block
+// ahead of their own scripts.
+(function () {
+    const I = window.PUSHRAKER_I18N, plain = window.fetch;
+    if (!I || !I.chosen || I.language === I.chosen) return;
+    window.fetch = (url, options) => plain.call(window, typeof url === 'string'
+        && /^(https?:\/\/[^/]+)?((\/p\/[^/?]+)?\/server\/pushraker|\/api)\//.test(url)
+        ? url + (url.includes('?') ? '&' : '?') + 'lang=' + encodeURIComponent(I.language) : url, options);
+})();
 </script>
 <!--/onboard-->
 <script>
@@ -2215,7 +2229,7 @@ window.Restore = {
                     headers,
                     body: body ? JSON.stringify(body) : undefined,
                     credentials: 'same-origin'
-                });
+                }).catch(() => { throw new Error(Array.isArray(window.PUSHRAKER_PRINTERS) ? T('save.js1.noanswer') : T('save.js1.unreachable')); });
                 const text = await r.text();
                 let data;
                 try { data = JSON.parse(text); } catch (e) { data = null; }
@@ -2241,8 +2255,8 @@ window.Restore = {
     }
 
     // ---- small modal ----------------------------------------------------
-    // Anything destructive: ⚠️, and a red button that works after 5
-    // seconds; Keep has the focus (docs/design.md)
+    // Anything destructive: ⚠️, and a red button that works after the
+    // countdown; Keep has the focus (docs/design.md)
     // green: not destructive but not easily undone (an update): a green
     // button, still after 5 seconds, and Cancel
     function confirmDanger(title, text, yesLabel, extra, green, leftLink, noLabel) {
@@ -2284,7 +2298,7 @@ window.Restore = {
     // setting (pushraker.conf; standalone: standalone.json). 0: none
     function countdown() {
         const v = window.PUSHRAKER_COUNTDOWN ?? (state && state.countdown);
-        return Number.isInteger(v) && v >= 0 ? Math.min(v, 60) : 4;
+        return Number.isInteger(v) && v >= 0 ? Math.min(v, 60) : 3;
     }
     function confirmModal(title, text, yesLabel, noLabel) {
         return new Promise(resolve => {
@@ -2558,6 +2572,8 @@ window.Restore = {
         const max = state.meta.custom_max || 20;
         el('nt-crows').innerHTML = customs.map(c => {
             const id = c._id;
+            // Deleted at Save & Apply: struck out, with Undo
+            if (c._removed) return `<tr class="nt-crow nt-gone" data-crow="${id}"><td><div class="nt-cell"><span class="nt-icon">🔔</span><span class="nt-name">${esc(c.name)}</span><span class="nt-sub">${TH('custom.js1.gone')}</span></div></td><td class="nt-data"><button type="button" class="btn btn-undo nt-data-btn" data-cundo="${id}">${TH('custom.js1.undo')}</button></td><td></td></tr>`;
             const when = c.when.trim()
                 ? `<span class="nt-sub">${slots(EVALUATE_WHEN[c.evaluate] || TH('custom.js1.when'), { condition: `<code>${esc(c.when.length > 70 ? c.when.slice(0, 70) + '…' : c.when)}</code>` })}</span>`
                 : `<span class="nt-sub">${EVALUATE_ROW[c.evaluate] || TH('custom.js1.gcode_only')}</span>`;
@@ -2574,6 +2590,13 @@ window.Restore = {
         stFill(rows);
         rows.querySelectorAll('[data-ctpl]').forEach(b => { b.onclick = e => { e.preventDefault(); openEditor('custom:' + b.dataset.ctpl); }; });
         rows.querySelectorAll('[data-cdel]').forEach(b => { b.onclick = async e => { e.preventDefault(); await deleteCustom(customById(Number(b.dataset.cdel))); }; });
+        rows.querySelectorAll('[data-cundo]').forEach(b => { b.onclick = e => {
+            e.preventDefault();
+            customById(Number(b.dataset.cundo))._removed = false;
+            renderCustomRows();
+            stRefresh();
+            setTimeout(markDirty, 0);
+        }; });
         // Import…: a notification file (or a backup), as Restore / Import… on General
         if (el('nt-import-custom')) el('nt-import-custom').onclick = e => { e.preventDefault(); el('bk-restore').click(); };
         if (el('nt-add-custom')) el('nt-add-custom').onclick = e => {
@@ -2635,6 +2658,8 @@ window.Restore = {
     const CUSTOM_FIELDS = ['name', 'enabled', 'priority', 'email', 'to', 'evaluate', 'when', 'title', 'contents', 'image', 'camera', 'topic', 'card', 'limit', 'buttons', 'repeat', 'repeat_minutes'];
     const RX_CUSTOM_NAME = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
     const isCustom = key => String(key).startsWith('custom:');
+    // (without the ones Save & Apply will delete)
+    const customsKept = () => customs.filter(c => !c._removed);
     const customById = id => customs.find(c => c._id === id) || (draft && draft._id === id ? draft : null);
     const pickCustom = c => { const o = {}; CUSTOM_FIELDS.forEach(f => { o[f] = c[f]; }); return o; };
     function tplMeta(key) {
@@ -2959,8 +2984,8 @@ window.Restore = {
         if (k === 'general') enableNudge();
         if (k === 'about' && !upLoaded) upLoad();
         if (k === 'about') abResources();
-        if (k === 'history') hiLoad();
-        // (after the whole script: the page may open at this tab)
+        // (these two after the whole script: the page may open at them)
+        if (k === 'history') setTimeout(() => hiLoad(), 0);
         if (k === 'backup') setTimeout(() => hkLoad(), 0);
         document.querySelectorAll('.tb-tab[data-tab]').forEach(b => {
             const on = b.dataset.tab === k && (k !== 'dest' || b.dataset.dest === curId);
@@ -3200,7 +3225,8 @@ window.Restore = {
             // Older than 0.4.6: they only reach the pushraker on the printer
             if (m.console === false) el('mx-status').textContent = T('gen.js1.macros.old');
             else {
-                el('mx-status').innerHTML = TH('gen.js1.macros.elsewhere') + infoButton(T('gen.js1.macros.elsewhere_tip'));
+                // (the ? never alone on the next line)
+                el('mx-status').innerHTML = TH('gen.js1.macros.elsewhere').replace(/\S+$/, w => `<span class="nt-nw">${w}${infoButton(T('gen.js1.macros.elsewhere_tip'))}</span>`);
                 wireTips(el('mx-status'));
             }
             return;
@@ -3658,7 +3684,11 @@ window.Restore = {
             box.innerHTML += `<label><input type="radio" name="pv" value="${esc(v.version)}"${v.current || !v.ok ? ' disabled' : ''}><span>${esc(v.version)}</span><small>${why}</small></label>`;
         }
         box.innerHTML += '<p class="px-ver-note">' + TH('plug.js1.ver.note') + '</p>';
-        if (!await confirmDanger(T('plug.js1.ver.title', { name: x.name }), '', T('plug.js1.ver.yes'), box, true)) return;
+        const go = confirmDanger(T('plug.js1.ver.title', { name: x.name }), '', T('plug.js1.ver.yes'), box, true);
+        // (nothing chosen: nothing to install)
+        el('pr-danger-yes').disabled = true;
+        box.onchange = () => { el('pr-danger-yes').disabled = false; };
+        if (!await go) return;
         const pick = box.querySelector('input[name="pv"]:checked');
         if (!pick) return;
         // (one version change for it at a time: an earlier one goes)
@@ -3680,7 +3710,7 @@ window.Restore = {
     }
     function pxMsg(text, err) { const m = el('px-msg'); m.textContent = text || ''; m.classList.toggle('err', !!err); }
     async function loadPlugins() {
-        try { pxRender(await api('/server/pushraker/extensions')); } catch (e) { el('px-list').innerHTML = `<div class="hm-msg err">${esc(String(e.message || e))}</div>`; }
+        try { pxRender(await api('/server/pushraker/extensions')); } catch (e) { el('px-list').innerHTML = `<div class="hm-msg err">${esc(String(e.message || e))}</div>`; if (!pxLast) el('hx-list').textContent = ''; }
     }
     el('px-add').onclick = async () => {
         const url = el('px-url').value.trim();
@@ -3797,13 +3827,13 @@ window.Restore = {
         // link asked for another tab
         fresh = !hashTab && firstVisit();
         if (fresh) first = 'general';
-        if (hashTab && document.querySelector(`.tb-panel[data-panel="${hashTab}"]`)) { first = hashTab; history.replaceState(null, '', location.pathname); }
+        if (hashTab && document.querySelector(`.tb-panel[data-panel="${hashTab}"]`)) { first = hashTab; history.replaceState(null, '', location.pathname + location.search); }
         if (first === 'hm-plugins' && window.PushrakerHome) window.PushrakerHome.loadPlugins();
         showTab(first);
         if (first === 'plugins') loadPlugins();
         // Opened on one of Pushraker's tabs (standalone): its accordion
         // open, the printers' closed
-        if (['backup', 'printers', 'hm-plugins', 'hm-tailscale', 'about'].includes(first) && window.PUSHRAKER_PRINTERS) {
+        if (['backup', 'printers', 'hm-plugins', 'hm-tailscale', 'history', 'about'].includes(first) && window.PUSHRAKER_PRINTERS) {
             document.querySelectorAll('#tb-navin > .tb-acc').forEach(a => {
                 if (a.querySelector('.tb-pstat')) a.classList.remove('open');
                 else if (a.querySelector('.tb-tab[data-tab="printers"], .tb-tab[href="/"]')) a.classList.add('open');
@@ -4357,9 +4387,23 @@ window.Restore = {
         err.innerHTML = visible.join('<br>');
         err.style.display = visible.length ? '' : 'none';
     }
+    // What a preview is of, and the last one whose mistakes were read
+    const previewKey = () => JSON.stringify([editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic]);
+    let previewOf = '';
     async function preview() {
-        if (!editing) return;
-        const seq = ++previewSeq;
+        const r = await previewCheck();
+        if (!r) return;
+        const seq = previewSeq;
+        const img = await imageFor(editing);
+        if (seq !== previewSeq || !editing) return;
+        const why = !img && editing.image === 'camera' && camWhy(editing) ? `<div class="pr-now">${slots(TH('edit.js1.prev.no_camera'), { why: esc(camWhy(editing)) })}</div>` : '';
+        el('pr-prev-in').innerHTML = `<div class="pr-pt">${esc(r.title || '')}</div>${esc(r.text || '')}${img ? `<img src="${img}" alt="">` : why}`;
+    }
+    // The preview's text and what's wrong with it (null: another one began
+    // since, or there's no answer)
+    async function previewCheck() {
+        if (!editing) return null;
+        const seq = ++previewSeq, of = previewKey();
         let r = null;
         try {
             const custom = isCustom(editing.key);
@@ -4368,17 +4412,15 @@ window.Restore = {
                 title: editing.title, contents: editing.contents, when: custom ? editing.when : ''
             });
         } catch (e) {
-            if (seq === previewSeq) el('pr-prev-in').textContent = T('edit.js1.prev.failed', { error: e.message });
-            return;
+            if (seq === previewSeq && editing) el('pr-prev-in').textContent = T('edit.js1.prev.failed', { error: e.message });
+            return null;
         }
-        if (seq !== previewSeq || !editing) return;
+        if (seq !== previewSeq || !editing) return null;
+        previewOf = of;
         showErrors(r);
         nbSet = r.buttons || [];
         nbChips();
-        const img = await imageFor(editing);
-        if (seq !== previewSeq || !editing) return;
-        const why = !img && editing.image === 'camera' && camWhy(editing) ? `<div class="pr-now">${slots(TH('edit.js1.prev.no_camera'), { why: esc(camWhy(editing)) })}</div>` : '';
-        el('pr-prev-in').innerHTML = `<div class="pr-pt">${esc(r.title || '')}</div>${esc(r.text || '')}${img ? `<img src="${img}" alt="">` : why}`;
+        return r;
     }
     // ---- the notification's own buttons ----
     // Kept as "first,second,third" (settings.NOTE_BUTTON_KINDS): each
@@ -4540,7 +4582,9 @@ window.Restore = {
         } else if (provider === 'ntfy') {
             el('pr-topic-lbl').textContent = T('edit.js1.topic.label');
             const first = dests.find(d => !d._removed && d.enabled && d.type === 'ntfy');
-            input.placeholder = T('edit.js1.topic.default', { topic: (first && first.topic) || 'printer' });
+            // The one used without it: this printer's, or the System notifications' own
+            const own = first && ((UNIVERSAL_ROWS.includes(editing.key) && (state.system_channels || {})[first.id]) || chan[first.id]);
+            input.placeholder = T('edit.js1.topic.default', { topic: own || (first && first.topic) || 'printer' });
             info.dataset.info = (types.has('telegram') ? T('edit.js1.topic.ntfy_telegram') : T('edit.js1.topic.ntfy')) + set;
         } else {
             el('pr-topic-lbl').textContent = T('edit.js1.topic.label_id');
@@ -4681,6 +4725,7 @@ window.Restore = {
         el('pr-data').classList.add('open', 'pr-ed-loading');
         document.body.classList.add('pr-locked');
         previewError = null;    // (the notification edited before this one's)
+        previewOf = '';
         try {
             await mountEditor();
             fillEditor();
@@ -4694,6 +4739,18 @@ window.Restore = {
         if (isCustom(key) && !editing.name) el('pr-cname').focus({ preventScroll: true });
     }
     async function closeEditor(keep) {
+        if (keep) {
+            // The last words typed are checked first: their preview comes
+            // a moment after typing stops
+            editorChanged();
+            clearTimeout(previewTimer);
+            const ed = editing;
+            for (let i = 0; i < 5 && editing && previewOf !== previewKey(); i++) {
+                const was = previewKey();
+                if (!await previewCheck() && editing === ed && previewKey() === was) break;     // (no answer)
+            }
+            if (!editing || editing !== ed) return;     // (closed meanwhile)
+        }
         if (keep && previewError) {
             // Next to Save: why it can't close (the fields are outlined)
             FIELDS.forEach(f => touched.add(f));
@@ -4759,17 +4816,19 @@ window.Restore = {
         setTimeout(markDirty, 0);
         return true;
     }
-    // Delete a custom notification (from its row's ✕ or the editor),
-    // after the warning
+    // Delete a custom notification (from its row's ✕ or the editor): at
+    // Save & Apply, confirmed there. One never saved goes at once, so it
+    // is asked about here
     async function deleteCustom(c) {
         if (!c) return false;
         if (c !== draft) {
-            const ok = await confirmReset(
-                (c._saved ? T('edit.js1.delete.gcode') + '\n\n' : '') + T('edit.js1.delete.when'),
-                c.name ? T('edit.js1.delete.title', { name: c.name }) : T('edit.js1.delete.title_unnamed'), T('edit.js1.delete.yes'));
-            if (!ok) return false;
-            customs = customs.filter(o => o !== c);
+            if (c._saved) c._removed = true;
+            else {
+                if (!await confirmReset('', c.name ? T('edit.js1.delete.title', { name: c.name }) : T('edit.js1.delete.title_unnamed'), T('edit.js1.delete.yes'))) return false;
+                customs = customs.filter(o => o !== c);
+            }
             renderCustomRows();
+            stRefresh();
             setTimeout(markDirty, 0);
         }
         return true;
@@ -5105,7 +5164,7 @@ window.Restore = {
     }
     // The notifications shown on this printer: stock rows, custom ones
     const shownKeys = () => rowQ('tr[data-row]').map(tr => tr.dataset.row)
-        .concat(customs.map(c => 'c:' + c._id));
+        .concat(customsKept().map(c => 'c:' + c._id));
     // A destination on every notification (a new custom notification
     // starts with these)
     function allTo() {
@@ -5860,7 +5919,7 @@ window.Restore = {
     function btHasCamera() {
         btRead();
         return btAll().some(([b, slot]) => btEff(b, slot) === 'camera')
-            || Object.values(tplEdits).concat(customs).some(x => String(x.buttons || '').split(',').includes('camera'));
+            || Object.values(tplEdits).concat(customsKept()).some(x => String(x.buttons || '').split(',').includes('camera'));
     }
     function btCollect() {
         btRead(); buRead();
@@ -6229,7 +6288,7 @@ window.Restore = {
                 const v = (tplEdits[t.key] || {}).topic;
                 return v && !/^\d+$/.test(v);
             }),
-            customs: customs.filter(c => c.topic && !/^\d+$/.test(c.topic))
+            customs: customsKept().filter(c => c.topic && !/^\d+$/.test(c.topic))
         };
     }
     function badTopics() {
@@ -6344,7 +6403,7 @@ window.Restore = {
     const savedSecret = t => { const d = curDest(); return !!d && !!d.has_secret && !!d._orig && d._orig.type === t && d.type === t; };
     const DEST_NAMES = { ntfy: 'ntfy', gotify: 'Gotify', pushover: 'Pushover', telegram: 'Telegram', discord: 'Discord',
         discord_dm: 'Discord', email: 'Email', webhook: 'Webhook' };
-    const defaultDestName = t => DEST_NAMES[t] || t || 'New destination';
+    const defaultDestName = t => DEST_NAMES[t] || t || T('dest.js2.name.new');
     function uniqueName(base, self) {
         const taken = n => dests.some(d => d.id !== self && !d._removed && (d.name || '').toLowerCase() === n.toLowerCase());
         if (!taken(base)) return base;
@@ -6429,20 +6488,23 @@ window.Restore = {
     function destBadRender() {
         const box = el('pr-dest-bad');
         if (!box) return;
-        const bad = dests.filter(d => !d._removed && (d.problem || chanBadIds(d).length));
+        // (one saved without something it needs, too: a new one still being
+        // typed in isn't told so)
+        const bad = dests.filter(d => !d._removed && (d.problem || chanBadIds(d).length || (d._orig && destMissing(d))));
         box.style.display = bad.length ? '' : 'none';
         box.replaceChildren(...bad.map(d => {
             const line = document.createElement('div');
             // (its own problem: everywhere; a printer's channel: those printers)
-            const whole = d.problem && !chanProblem(d);
+            const missing = d.problem ? '' : destMissing(d);
+            const whole = missing || (d.problem && !chanProblem(d));
             const who = whole ? [] : chanBadIds(d).map(id => id === window.PUSHRAKER_PRINTER ? ((state && state.name) || printerName(id)) : printerName(id));
             const a = document.createElement('a');
             a.role = 'button';
             a.tabIndex = 0;
             a.textContent = T('dest.js2.disabled.check');
-            a.title = d.problem || (who.length ? T('dest.js2.disabled.why', { printers: who.join(', ') }) : '');
+            a.title = d.problem || missing || (who.length ? T('dest.js2.disabled.why', { printers: who.join(', ') }) : '');
             // (another printer's channel: its row's box outlined here)
-            const go = () => { openDest(d.id); if (d.problem) destProblemOutline(d); who.forEach(n => chanBad(d.id, n)); };
+            const go = () => { openDest(d.id); if (d.problem) destProblemOutline(d); else if (missing) destOutline(d); who.forEach(n => chanBad(d.id, n)); };
             a.onclick = go;
             a.onkeydown = e => { if (e.key === 'Enter') go(); };
             const name = d.name || defaultDestName(d.type);
@@ -6967,7 +7029,11 @@ window.Restore = {
         // IP where Pushraker knows it, not the name this page was opened by
         const ownIp = (data.meta && data.meta.own_ip) || '';
         const opened = hostOf(/^https?:/.test(uiLink()) ? uiLink() : '') || hostOf(ownAddress());
-        el('nt-remote-host').value = data.remote_host || (ownIp && !/^\d+\.\d+\.\d+\.\d+$/.test(opened) ? ownIp : opened);
+        // (a name that can't be saved, http://my_printer/, would keep every
+        // other setting from being saved too: left empty)
+        const unset = ownIp && !/^\d+\.\d+\.\d+\.\d+$/.test(opened) ? ownIp : remoteHostOk(opened) ? opened : '';
+        hostUnknown = !data.remote_host && !unset;
+        el('nt-remote-host').value = data.remote_host || unset;
         // Button/link URLs: each button's address as saved, else this
         // printer's own (its web page's and its camera's port and path)
         buInit(data);
@@ -7155,7 +7221,7 @@ window.Restore = {
             browser_timezone: BROWSER_TZ,
             console: el('nt-console').value || 'all',
             rows, templates, texts_language: state.meta.texts_language,
-            custom: customs.map(pickCustom)
+            custom: customsKept().map(pickCustom)
         };
         return payload;
     }
@@ -7215,6 +7281,9 @@ window.Restore = {
         if (what) el('pr-status').textContent = what;
     }
 
+    // No remote access IP or hostname saved, and none known to fill in:
+    // the box may stay empty (render)
+    var hostUnknown = false;
     // The remote access IP or hostname (settings.remote_host_ok)
     function remoteHostOk(h) {
         const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
@@ -7233,9 +7302,15 @@ window.Restore = {
             if (input.value === '' || !Number.isInteger(v) || v < lo || v > hi) bad = T('save.js2.live.range', { low: lo, high: hi });
         } else if (input.id === 'nt-name' || input.id === 'pf-name') {
             if (input.value && !/^[\p{L}\p{N}_ .()\-]{1,32}$/u.test(input.value)) bad = T('save.js2.live.name');
+            // (setting up a printer: the Printer screen asks for it)
+            else if (input.id === 'nt-name' && !input.value.trim() && !(pfView && pfView.needed)) bad = T('save.js2.need.name');
+        } else if (input.id === 'nt-upd-times') {
+            // (updates.parse_times: 09:00, 21:30)
+            const at = input.value.split(/[,\s]+/).filter(Boolean);
+            if (!at.length || !at.every(t => /^([01]?\d|2[0-3]):[0-5]\d$/.test(t))) bad = T('save.js2.live.times');
         } else if (input.id === 'nt-remote-host') {
             const v = input.value.trim();
-            if (!v) bad = T('save.js2.live.host');
+            if (!v) bad = hostUnknown ? '' : T('save.js2.live.host');
             else if (!remoteHostOk(v)) bad = T('save.js2.live.host.bad');
         } else if (['bu-ui', 'bu-cam', 'bu-mmu'].includes(input.id)) {
             const v = input.value.trim();
@@ -7271,9 +7346,14 @@ window.Restore = {
         return !bad;
     }
     // (Not the Pushraker panels' own fields: they check their own)
-    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #nt-remote-host, #bu-list input';
+    let liveSaid = false;
+    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #nt-remote-host, #nt-upd-times, #bu-list input';
     document.addEventListener('input', e => {
-        if (e.target.matches && e.target.matches(LIVE) && !e.target.closest('.pr-modal')) liveCheck(e.target);
+        if (e.target.matches && e.target.matches(LIVE) && !e.target.closest('.pr-modal')) {
+            liveCheck(e.target);
+            // (what said to fix it goes with the last one fixed)
+            if (liveSaid && !document.querySelector('.nt-live-bad')) { liveSaid = false; showError(''); }
+        }
     });
     // Every field of this page that applies, on whichever tab: one hidden
     // only because its tab isn't the open one is checked too (a number
@@ -7291,6 +7371,7 @@ window.Restore = {
     // The first field that can't be saved: its tab opened, the field in
     // view and focused. Nothing is saved until none is left.
     function liveGoToBad() {
+        liveSaid = true;
         const bad = liveFields().find(i => i.classList.contains('nt-live-bad'));
         if (!bad) return false;
         const panel = bad.closest('.tb-panel');
@@ -7337,6 +7418,19 @@ window.Restore = {
         return d ? d.result : null;
     }
     let switching = false;
+    // A page left with a field that can't be saved would be kept with that
+    // field's default (collect), and saved with it unasked: the field first,
+    // as when saving. (One nobody touched, on a page with nothing to save,
+    // keeps no one here.)
+    function leavable() {
+        showError('');
+        if (liveCheckAll()) return true;
+        const typed = liveFields().some(i => i.classList.contains('nt-live-bad') && (!fieldSnap.has(i) || fieldSnap.get(i) !== ctlValue(i)));
+        if (!typed && !queued.length && JSON.stringify(collect(false)) === saved) return true;
+        showError(T('save.js2.switch.outlined'));
+        setTimeout(liveGoToBad, 60);     // (after the message has scrolled into view)
+        return false;
+    }
     // For the Pushraker panels (standalone/home.html, embedded)
     window.PushrakerPage = { goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), afterClose: f => afterClose.push(f), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
     // First launch: pushraker comes with no warranty; Agree (kept by the
@@ -7555,8 +7649,24 @@ window.Restore = {
     async function switchPrinter(id, toTab) {
         if (id === window.PUSHRAKER_PRINTER) { if (toTab) showTab(toTab); return; }
         if (switching || !state) return;
+        if (!leavable()) return;
         switching = true;
         const from = window.PUSHRAKER_PRINTER;
+        const kept = ctxs[id];
+        let data = null;
+        if (!kept) {
+            busy(true, T('save.js2.switch.loading'));
+            try { data = await apiAt(id, '/server/pushraker/config'); }
+            catch (e) { busy(false); switching = false; el('pr-status').textContent = ''; showError(T('save.js2.switch.failed', { printer: printerName(id), error: e.message })); return; }
+            busy(false);
+            // (typed while it loaded: it counts, and a notification opened
+            // meanwhile is this printer's, so its page stays)
+            if (editing || !leavable()) { switching = false; el('pr-status').textContent = ''; return; }
+        }
+        // (everything below reads the page as it is now, after the wait)
+        // (a box still being typed in is done with first: taken off the page
+        // with the rest, it said it had changed while the page was half drawn)
+        if (document.activeElement) document.activeElement.blur();
         const live = dests;
         // Unsaved system notification edits (Pushraker › General) are no
         // printer's: carried over to the page that opens
@@ -7577,17 +7687,9 @@ window.Restore = {
             snap: [...fieldSnap].filter(([c]) => c.isConnected).map(([c, v]) => [nodePath(c), v]).filter(x => x[0]),
             tab: (document.querySelector('.tb-tab.on[data-tab]') || {}).dataset ? document.querySelector('.tb-tab.on[data-tab]').dataset.tab : 'general'
         };
-        const kept = ctxs[id];
-        let data = null;
-        if (!kept) {
-            busy(true, T('save.js2.switch.loading'));
-            try { data = await apiAt(id, '/server/pushraker/config'); }
-            catch (e) { busy(false); delete ctxs[from]; switching = false; showError(T('save.js2.switch.failed', { printer: printerName(id), error: e.message })); return; }
-            busy(false);
-        }
         window.PUSHRAKER_PRINTER = id;
         base = `/p/${encodeURIComponent(id)}`;
-        history.replaceState(null, '', `/p/${encodeURIComponent(id)}/`);
+        history.replaceState(null, '', `/p/${encodeURIComponent(id)}/${location.search}`);
         saPlace(id);
         hooks = null;
         for (const k of Object.keys(imgCache)) delete imgCache[k];
@@ -7622,7 +7724,8 @@ window.Restore = {
             }
             // (Add to all / Remove from all, pressed on a destination's tab
             // meanwhile, changed the kept page's copies: theirs too)
-            (kept.page.custom || []).forEach((c, i) => { if (kept.customs[i] && c && c.to) kept.customs[i].to = c.to; });
+            const left = kept.customs.filter(c => !c._removed);
+            (kept.page.custom || []).forEach((c, i) => { if (left[i] && c && c.to) left[i].to = c.to; });
             customs = kept.customs; renderCustomRows();
             queued = kept.queued;
             fieldSnap = new Map(kept.snap.map(([p, v]) => [nodeAt(p), v]).filter(x => x[0]));
@@ -7639,6 +7742,8 @@ window.Restore = {
                 stRefresh();
             }
         }
+        // (an outline of the page left isn't this one's)
+        document.querySelectorAll(LIVE).forEach(i => { if (i.classList.contains('nt-live-bad')) liveCheck(i); });
         // The destinations are every printer's: as they are on the page
         dests = live;
         if (uniKeep) {
@@ -7666,23 +7771,25 @@ window.Restore = {
         switching = false;
     }
 
+    // One at a time: the button is only greyed once the questions are
+    // answered, and a second click before that started a second save
+    let saving = false;
     async function save() {
+        if (saving) return;
+        saving = true;
+        try { await saveAll(); } finally { saving = false; }
+    }
+    async function saveAll() {
         showError('');
         const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged(), uni = uniChanged();
         if (hk && hkBad()) { showError(hkBad()); el(el('hk-keep').classList.contains('nt-bad') ? 'hk-keep' : 'hk-mb').focus(); return; }
         const uniBody = uni ? uniPayload() : null;
-        if (uniBody) {
-            // (a printer's page checks them with its own; standalone saves
-            // them on their own, so they are checked here)
-            const bad = dests.filter(d => !d._removed && ['ntfy', 'email'].includes(d.type)).find(d =>
-                Object.values(uniBody.rows || {}).some(r => (r.to || []).includes(d.id)) && !String((uniBody.channels || {})[d.id] || '').trim());
-            if (bad) { chanBad(bad.id, '*system'); showError(T('save.js2.system.missing', { destination: bad.name, channel: (state.meta.channel_labels || {})[bad.type] || T('dest.js2.chan.word') })); return; }
-        }
         let payload;
         // Pushraker's own changes (standalone: printers, plugins, port,
         // password), this printer's, and every other printer's kept
         const H = window.PushrakerHome;
         const home = !!(H && H.anyChange());
+        const notReady = t => { el('pr-status').innerHTML = `<span style="color:var(--error)">${slots(TH('save.js2.notready'), { why: esc(t) })}</span>`; };
         const gone = H ? H.removing() : new Set();
         const me = window.PUSHRAKER_PRINTER || '';
         const meDirty = !gone.has(me) && (queued.length > 0 || JSON.stringify(collect(false)) !== saved);
@@ -7691,6 +7798,8 @@ window.Restore = {
             setTimeout(liveGoToBad, 60);     // (after the message has scrolled into view)
             return;
         }
+        // (Pushraker's port and the like, before any question)
+        if (home && H.fieldsOk && !H.fieldsOk(notReady)) return;
         const bad = meDirty ? badTopics() : [];
         if (bad.length) {
             runStart(T('save.js2.topics.title'), TH('save.js2.topics.checking'));
@@ -7730,7 +7839,7 @@ window.Restore = {
         if (!home && !jobs.length && !dbg && !upa && !pf && !hk && !uni) { el('pr-status').textContent = T('save.js2.nothing'); return; }
         // Not ready (a Pushraker setting that can't be used): why, right of
         // Save & Apply
-        if (home && !await H.ready(t => { el('pr-status').innerHTML = `<span style="color:var(--error)">${slots(TH('save.js2.notready'), { why: esc(t) })}</span>`; }, true)) return;
+        if (home && !await H.ready(notReady, true)) return;
         // Setting up the printer: the macros question before anything runs
         const setup = pf && !!(pfView && pfView.needed);
         const pd = (pfView && pfView.detected) || {};
@@ -7767,7 +7876,7 @@ window.Restore = {
                     // asked again)
                     try { sessionStorage.setItem('pushraker-onboarded', '1'); } catch (e) { /* private window */ }
                 }
-                after = after || location.pathname;   // the page again, with it
+                after = after || location.pathname + location.search;   // the page again, with it
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.harness.failed', { error: e.message })); showConsole(lines); }
         }
         if (home) {
@@ -7781,14 +7890,14 @@ window.Restore = {
             // The add job's lines stay in the console, its report after them
             const r = await H.apply(l => { lines.push(l); showConsole(lines); }, repH, l => showConsole(lines.concat(l)));
             // Printers added or removed, or a new port: the page again
-            if (r.moveTo) after = `${location.protocol}//${location.hostname}:${r.moveTo}/`;
-            else if (r.changed) after = gone.has(me) ? '/' : location.pathname;
+            if (r.moveTo) after = `${location.protocol}//${location.hostname}:${r.moveTo}/${location.search}`;
+            else if (r.changed) after = (gone.has(me) ? '/' : location.pathname) + location.search;
         }
         for (const job of jobs) {
             const name = printerName(job.id);
             // A blank line between printers
             if (lines.length && lines[lines.length - 1] !== '') { lines.push(''); showConsole(lines); }
-            const say = l => { lines.push(many && !l.startsWith('!! ') ? T('save.js2.line', { printer: name, line: l.replace(/^\+\+ /, '') }) : l); showConsole(lines); };
+            const say = l => { lines.push(many && !l.startsWith('!! ') ? (l.startsWith('++ ') ? '++ ' : '') + T('save.js2.line', { printer: name, line: l.replace(/^\+\+ /, '') }) : l); showConsole(lines); };
             const address = job.payload._address, harness = job.payload._harness;
             const body = Object.assign({}, job.payload);
             delete body._address;
@@ -7814,7 +7923,7 @@ window.Restore = {
                     if (!r.ok) throw new Error((d.error && d.error.message) || `HTTP ${r.status}`);
                     pr.harness = harness;
                     if (d.line) say(d.line);
-                    after = after || location.pathname;   // the page again, with it
+                    after = after || location.pathname + location.search;   // the page again, with it
                     await new Promise(res => setTimeout(res, 1500));   // reconnecting
                 }
                 const data = await apiAt(job.id, '/server/pushraker/config', 'POST', body);
@@ -7855,7 +7964,7 @@ window.Restore = {
         if (upa) {
             try {
                 upAuto(await upCall({ action: 'auto', on: el('up-auto').checked }));
-                lines.push(upAutoSaved ? T('save.js2.updates.on') : T('save.js2.updates.off'));
+                lines.push('++ ' + (upAutoSaved ? T('save.js2.updates.on') : T('save.js2.updates.off')));
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.updates.failed', { error: e.message })); }
         }
         if (uni) {
@@ -7865,7 +7974,7 @@ window.Restore = {
                 // the System notifications as they were)
                 await api('/server/pushraker/universal', 'POST', uniBody);
                 savedUni = JSON.stringify(uniBody);
-                lines.push(T('save.js2.system.saved'));
+                lines.push('++ ' + T('save.js2.system.saved'));
                 // The page, with them as saved now. Something else failed
                 // (its unsaved edits stay on the page): what the page
                 // shows of them counts as saved, so the next Save & Apply
@@ -7878,13 +7987,13 @@ window.Restore = {
             try {
                 hkShow(await api('/server/pushraker/history', 'POST', { action: 'keep', keep: hkNum('hk-keep'), mb: hkNum('hk-keep') ? hkNum('hk-mb') : (hkMbSaved || 5) }), true);
                 el('hk-warn').style.display = 'none';
-                lines.push(hkSaved ? T('save.js2.history.keep', { number: hkSaved, size: hkMbSaved }) : T('save.js2.history.off'));
+                lines.push('++ ' + (hkSaved ? T('save.js2.history.keep', { number: hkSaved, size: hkMbSaved }) : T('save.js2.history.off')));
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.history.failed', { error: e.message })); }
         }
         if (dbg) {
             try {
                 dbgShow(await api('/server/pushraker/logging', 'POST', { debug: el('ab-debug').checked, mb: String(el('ab-debug-mb').value).trim() }));
-                lines.push(dbgSaved ? T('save.js2.debug.on', { size: dbgMbSaved }) : T('save.js2.debug.off', { size: dbgMbSaved }));
+                lines.push('++ ' + (dbgSaved ? T('save.js2.debug.on', { size: dbgMbSaved }) : T('save.js2.debug.off', { size: dbgMbSaved })));
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.debug.failed', { error: e.message })); }
         }
         showConsole(lines);
@@ -7981,6 +8090,9 @@ window.Restore = {
         const named = xs => xs.map(x => x.at ? T('save.js2.warn.at', { name: x.name, printer: x.at }) : x.name);
         const goneHooks = named(pick(q => q.kind === 'hook-del'));
         if (goneHooks.length) groups.push({ title: T('save.js2.warn.hook', { n: goneHooks.length }), names: goneHooks, note: T('save.js2.warn.hook.note') });
+        const goneCustoms = [[me, customs], ...Object.entries(ctxs).filter(([id]) => id !== me).map(([id, c]) => [id, c.customs])]
+            .filter(([id]) => !gone.has(id)).flatMap(([id, cs]) => cs.filter(c => c._removed).map(c => ({ name: c._saved, at: id !== me ? printerName(id) : '' })));
+        if (goneCustoms.length) groups.push({ title: T('save.js2.warn.custom', { n: goneCustoms.length }), names: named(goneCustoms), note: T('save.js2.warn.custom.note') });
         const pxGone = pick(q => q.kind === 'plugin' && q.action === 'remove');
         if (pxGone.length) groups.push({ title: T('save.js2.warn.plugin', { n: pxGone.length }), names: named(pxGone),
             note: T('save.js2.warn.plugin.data', { n: pxGone.length }) + (pxGone.some(q => q.id === 'helixscreen') ? ' ' + T('save.js2.warn.plugin.helix') : '')
@@ -8110,7 +8222,8 @@ window.Restore = {
     // Reset happen at once, after a countdown
     const bkMenu = el('bk-menu');
     let bkHow = '', bkIn = null;
-    const bkSay = t => { el('bk-status').textContent = t; };
+    // bad: what went wrong (red)
+    const bkSay = (t, bad) => { el('bk-status').textContent = t; el('bk-status').classList.toggle('err', !!bad); };
     const BK_SA = Array.isArray(window.PUSHRAKER_PRINTERS);
     const bkMe = () => BK_SA ? window.PUSHRAKER_PRINTER : '';
     const bkPrinters = () => BK_SA
@@ -8261,7 +8374,7 @@ window.Restore = {
     bkMenu.onclick = e => {
         const b = e.target.closest('[data-bk]');
         if (!b) return;
-        if (b.classList.contains('bk-off')) { e.stopPropagation(); bkSay('⚠️ ' + b.title); return; }
+        if (b.classList.contains('bk-off')) { e.stopPropagation(); bkSay('⚠️ ' + b.title, true); return; }
         bkHow = b.dataset.bk;
         const t = state.meta.backup || {};
         el('bk-out-title').textContent = bkHow === 'download' ? T('backup.js2.title.download') :
@@ -8278,7 +8391,9 @@ window.Restore = {
         if (bkHow === 'email') el('bk-to').focus();
     };
     function bkFile() {
-        const day = new Date().toISOString().slice(0, 10), w = bkWhat(el('bk-what'));
+        // (today here, not in Greenwich)
+        const now = new Date(), day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+        const w = bkWhat(el('bk-what'));
         const one = w.ids.length === 1 ? bkName(w.ids[0]).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'Printer' : '';
         el('bk-out-file').textContent = `📄 pushraker-backup-${one ? one + '-' : ''}${day}.json`;
         el('bk-out-never').textContent = T('backup.js2.never') + (w.ids.length && !w.dest ? ' ' + T('backup.js2.never.dest') : '');
@@ -8538,14 +8653,13 @@ window.Restore = {
             await navigator.share({ files: [file], title: file.name });
         } catch (e) { /* cancelled, or no sharing here */ }
     };
-    // Gathering, then Anonymizing, each with its percent; standalone, the
-    // printer it's on (the bar: all printers together)
+    // Gathering, then Anonymizing, with the percent of it all; standalone,
+    // the printer it's on
     let diagLive = false;
-    function diagShow(pct, stage, own, printer) {
+    function diagShow(percent, stage, printer) {
         if (!diagLive) return;
         const bar = el('ab-bar');
-        bar.value = pct; bar.style.display = '';
-        const percent = own == null ? pct : own;
+        bar.value = percent; bar.style.display = '';
         const status = stage === 'anonymizing' ? T('about.js2.diag.anonymizing', { percent }) : T('about.js2.diag.gathering', { percent });
         el('ab-status').textContent = printer && (window.PUSHRAKER_PRINTERS || []).length > 1 ? T('about.js2.diag.printer', { printer, status }) : status;
     }
@@ -8574,7 +8688,7 @@ window.Restore = {
                     const jr = await fetch(`/api/jobs/${jid}`, { credentials: 'same-origin' });
                     if (!jr.ok) return diagEnd(jr.status === 401 ? T('about.js2.diag.signedout') : '');
                     const j = await jr.json();
-                    if (j.progress) { diagShow(j.progress.done || 0, j.progress.stage, j.progress.percent, j.progress.printer); showFailed(j.progress.failed); }
+                    if (j.progress) { diagShow(j.progress.done || 0, j.progress.stage, j.progress.printer); showFailed(j.progress.failed); }
                     if (j.done) return diagEnd(j.error ? '⚠️ ' + j.error : T('about.js2.diag.ready'));
                 } else {
                     const r = await api('/server/pushraker/diagnostics', 'POST', { action: 'progress' });
@@ -8938,7 +9052,7 @@ window.Restore = {
     };
     el('bk-restore').onclick = () => {
         // (said before a file is picked and its choices made, not after)
-        if (dirtyPrinters().length) { bkSay(T('backup.js2.unsaved')); return; }
+        if (dirtyPrinters().length) { bkSay(T('backup.js2.unsaved'), true); return; }
         if (state) { el('bk-file').value = ''; el('bk-file').click(); }
     };
     el('bk-file').onchange = async () => {
@@ -8949,7 +9063,7 @@ window.Restore = {
             if (f.size > 2000000) throw new Error(T('backup.js2.big'));
             data = JSON.parse(await f.text());
         } catch (e) {
-            bkSay(e instanceof SyntaxError ? T('backup.js2.cant.what', { file: f.name }) : T('backup.js2.cant.open', { file: f.name, why: e.message }));
+            bkSay(e instanceof SyntaxError ? T('backup.js2.cant.what', { file: f.name }) : T('backup.js2.cant.open', { file: f.name, why: e.message }), true);
             return;
         }
         await bkOpen(f, data);
@@ -8970,7 +9084,7 @@ window.Restore = {
                 if (!state) { setTimeout(go, 300); return; }
                 let rd;
                 try { rd = await bkApi(bkMe(), { how: 'read', backup: held.data }); }
-                catch (e) { bkSay(T('backup.js2.cant.restore', { file: held.name || T('backup.js2.cant.file'), error: e.message })); return; }
+                catch (e) { bkSay(T('backup.js2.cant.restore', { file: held.name || T('backup.js2.cant.file'), error: e.message }), true); return; }
                 const here = [];
                 for (const p of bkPrinters()) {
                     let who = { name: p.name, model: '' };
@@ -8994,14 +9108,14 @@ window.Restore = {
             return;
         }
         if (!data || typeof data !== 'object' || !('pushraker_backup' in data)) {
-            bkSay(T('backup.js2.cant.what', { file: f.name }));
+            bkSay(T('backup.js2.cant.what', { file: f.name }), true);
             return;
         }
         let rd;
         try {
             rd = await bkApi(bkMe(), { how: 'read', backup: data });
         } catch (e) {
-            bkSay(T('backup.js2.cant.restore', { file: f.name, error: e.message }));
+            bkSay(T('backup.js2.cant.restore', { file: f.name, error: e.message }), true);
             return;
         }
         // Each printer here: its name and model (to match, and warn)
@@ -9028,7 +9142,7 @@ window.Restore = {
     let bkBusy = false;
     async function bkRun(rd, here, ch, pre) {
         // (a restore reloads the page: what's unsaved would go with it, unasked)
-        if (dirtyPrinters().length) { bkSay(T('backup.js2.unsaved')); return; }
+        if (dirtyPrinters().length) { bkSay(T('backup.js2.unsaved'), true); return; }
         if (bkBusy) return;
         bkBusy = true;
         const lines = (pre || []).slice();
@@ -9313,7 +9427,7 @@ window.Restore = {
     };
     // Import: pick a file, pushraker says what it is and what doesn't fit
     // here (settings.IMPORT_NOTES), then it lands on this page like an
-    // edit; replacing one: Import works 5 seconds after the dialog opens
+    // edit; replacing one: Import works after the countdown
     const NX_TEXT = {
         replaces: name => T('import.js2.replaces', { name }),
         full: n => T('import.js2.full', { n }),
@@ -9327,20 +9441,20 @@ window.Restore = {
     // A notification file picked with Restore / Import…
     async function nxOpen(f, data) {
         if (f.size > 200000) {
-            bkSay(T('import.js2.big', { file: f.name }));
+            bkSay(T('import.js2.big', { file: f.name }), true);
             return;
         }
         let r;
         try {
             r = await api('/server/pushraker/backup', 'POST', { how: 'notification_inspect', file: data });
         } catch (e) {
-            bkSay(T('import.js2.failed', { file: f.name, error: e.message }));
+            bkSay(T('import.js2.failed', { file: f.name, error: e.message }), true);
             return;
         }
-        nxIn = { data, r };
+        // (what doesn't fit, by the printer it goes into: its buttons)
+        nxIn = { data, r, notes: { [bkMe()]: r.notes || [] } };
         el('nx-in-file').textContent = '📄 ' + f.name;
         el('nx-in-list').innerHTML = `<li>${slots(r.kind === 'custom' ? TH('import.js2.custom') : TH('import.js2.stock'), { name: esc(r.label) })}</li>`;
-        el('nx-in-fit').innerHTML = (r.notes || []).map(n => `<li>${esc(n)}</li>`).join('');
         // Which printer (standalone): this one unless another is chosen
         const ps = bkPrinters(), me = bkMe();
         el('nx-where').innerHTML = ps.length > 1
@@ -9366,9 +9480,20 @@ window.Restore = {
         el('nx-in-red').textContent = red;
         el('nx-in-red').style.display = red ? '' : 'none';
         clearTimeout(nxTimer);
-        nxLeft = t.replaces ? 5 : 0;
+        const notes = nxIn.notes[t.pid];
+        el('nx-in-fit').innerHTML = (notes || []).map(n => `<li>${esc(n)}</li>`).join('');
+        nxLeft = t.replaces ? countdown() : 0;
         nxTick();
         if (t.full) el('nx-yes').disabled = true;
+        if (notes) return;
+        // Another printer: asked what doesn't fit there, before Import works
+        clearTimeout(nxTimer);
+        el('nx-yes').disabled = true;
+        const of = nxIn;
+        bkApi(t.pid, { how: 'notification_inspect', file: of.data }).then(r => r.notes || [], e => [e.message]).then(n => {
+            of.notes[t.pid] = n;
+            if (nxIn === of && nxTarget().pid === t.pid) nxShow();
+        });
     }
     el('nx-no').onclick = () => { clearTimeout(nxTimer); el('nx-modal').classList.remove('open'); nxIn = null; };
     el('nx-yes').onclick = async () => {
@@ -9386,14 +9511,14 @@ window.Restore = {
         try {
             p = await api('/server/pushraker/backup', 'POST', { how: 'notification_import', file: data });
         } catch (e) {
-            bkSay(T('import.js2.failed.this', { error: e.message }));
+            bkSay(T('import.js2.failed.this', { error: e.message }), true);
             return;
         }
         if (p.kind === 'custom') {
             const same = customs.find(c => c.name.toLowerCase() === p.custom.name.toLowerCase());
             // Destinations aren't in the file: a replaced one keeps its own
             if (same) p.custom.to = same.to;
-            if (same) Object.assign(same, p.custom);
+            if (same) Object.assign(same, p.custom, { _removed: false });
             else customs.push(Object.assign({ _id: ++customSeq, _saved: null }, p.custom));
             renderCustomRows();
         } else {

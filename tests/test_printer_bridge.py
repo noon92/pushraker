@@ -65,6 +65,8 @@ async def run():
         async def parts():
             try:
                 yield b"HEAD"
+                if state.get("stalled"):
+                    await asyncio.sleep(60)     # (no more comes)
                 while True:
                     state["made"] += 1
                     yield b"x" * 1000
@@ -105,6 +107,27 @@ async def run():
               AuthorizedRequestHandler.asked
               == ["/server/pushraker/live.mp4"],
               AuthorizedRequestHandler.asked)
+        # A camera that stalled: whoever leaves is let go at once, not
+        # when the next piece comes
+        state.update(stalled=True, closed=0)
+        errors = []
+        asyncio.get_running_loop().set_exception_handler(
+            lambda _loop, ctx: errors.append(ctx))
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.write(b"GET /server/pushraker/live.mp4 HTTP/1.1\r\n"
+                     b"Host: x\r\n\r\n")
+        got = b""
+        while b"HEAD" not in got:
+            got += await asyncio.wait_for(reader.read(4096), 5)
+        before = state["closed"]
+        writer.close()
+        await asyncio.sleep(.5)
+        check("a camera that stalled: whoever leaves is let go at once",
+              before == 0 and state["closed"] == 1, (before, state))
+        check("...and nothing is logged as an error", not errors, errors)
+        asyncio.get_running_loop().set_exception_handler(None)
+        state.update(stalled=False, closed=1)
+        AuthorizedRequestHandler.asked.pop()
         cl = tornado.httpclient.AsyncHTTPClient()
         r = await cl.fetch(url, headers={"X-Refuse": "1"},
                            raise_error=False)
@@ -145,6 +168,20 @@ async def run():
         said = str(e)
     check("a Moonraker with no place for a stream: said, not broken",
           "stream" in said, said)
+
+    # Why there's no video: text, where Moonraker takes a content type
+    kinds = {}
+
+    class Pages:
+        def register_endpoint(self, path, methods, callback, transports=None,
+                              wrap_result=True, content_type=None,
+                              auth_required=True):
+            kinds[path] = content_type
+    compat.register_page(Pages(), "/page", None)
+    compat.register_page(Pages(), "/why", None, "text/plain; charset=UTF-8")
+    check("a page is a page, a reason is text",
+          kinds["/page"].startswith("text/html")
+          and kinds["/why"].startswith("text/plain"), kinds)
 
     # The page for a printer: no pictures to fall back on
     from pushraker import livepage

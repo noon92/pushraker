@@ -7,10 +7,12 @@
 own that speaks as the real one does (tools/diagnostics-relay/worker.js),
 and the real relay's own checks where Node is here to run them."""
 
+import http.client
 import http.server
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -229,6 +231,41 @@ def main():
             said = str(e)
         check("a relay that can't be reached: said", "couldn't be reached"
               in said, said)
+        # The relay says no before it has read the part, and closes
+        def early(answer):
+            ours, theirs = socket.socketpair()
+
+            def serve():
+                theirs.recv(65536)
+                theirs.sendall(answer)
+                theirs.shutdown(socket.SHUT_RDWR)
+            conn = http.client.HTTPConnection("127.0.0.1")
+            conn.sock = ours
+            threading.Thread(target=serve, daemon=True).start()
+            real = diagsend._connection
+            diagsend._connection = lambda url: (conn, urllib.parse.urlsplit(url))
+
+            def body(c):
+                for _ in range(200):
+                    c.send(b"x" * 65536)
+            try:
+                diagsend._post("http://127.0.0.1", {"code": "K7M2QX"}, "t",
+                         200 * 65536, body)
+                return ""
+            except diagsend.Refused as e:
+                return str(e)
+            finally:
+                diagsend._connection = real
+                theirs.close()
+        no = b'{"error": "too many sent from here today"}'
+        got = early(b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: "
+                    + str(len(no)).encode() + b"\r\n\r\n" + no)
+        check("the relay answers before the whole part is sent, and closes: "
+              "its reason is said", got == "too many sent from here today",
+              got)
+        got = early(b"")
+        check("...closed without an answer: couldn't be reached",
+              "couldn't be reached" in got, got)
         os.environ["PUSHRAKER_DIAG_RELAY"] = "http://relay.example.com"
         try:
             diagsend.send(path)
@@ -272,6 +309,7 @@ def main():
             _diag_file={"path": path, "name": os.path.basename(path),
                         "size": len(data), "made": 0},
             _on_printer=True, _ps_state=lambda: state[0],
+            _closed=False, _spawn=asyncio.ensure_future,
             server=SimpleNamespace(error=Err))
         os.environ["PUSHRAKER_DIAG_RELAY"] = url
         del Relay.got[:]

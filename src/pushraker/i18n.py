@@ -33,7 +33,8 @@ too, for the tools).
 A language whose header has X-Url-Argument (Klingon's: klingon) isn't in
 the language list and can't be made Pushraker's language. A page opened
 with that argument in its address (.../?klingon) is served in it, that
-once, for that browser only.
+once, for that browser only; what the page then asks the server for is
+said in it too (?lang=<code>; asked(), below).
 
 In a page a text is written [[t:key]]; the page is filled in when it is
 served (localize()), so it never shows empty or half-translated. The
@@ -49,11 +50,19 @@ A harness or plugin brings its own texts, in a locales folder of its own
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import contextvars
 import html
+import io
+import itertools
 import json
+import logging
 import os
 import re
-from typing import Any, Callable, Dict, List, Optional, Tuple
+import threading
+from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
+                    Tuple)
 
 from . import lowprio
 
@@ -97,11 +106,36 @@ class Entry:
         #                                 translated from, since changed
 
 
+# gettext's escapes in a quoted text (\uXXXX is quote()'s own, for the
+# control characters gettext has no letter for)
+RX_ESCAPE = re.compile(r"((?:\\[0-7]{1,3}|\\x[0-9A-Fa-f]{1,2})+)"
+                       r"|((?:\\u[0-9A-Fa-f]{4})+)|\\(.)|(\\|\")", re.S)
+RX_BYTE = re.compile(r"\\(?:x([0-9A-Fa-f]{1,2})|([0-7]{1,3}))")
+ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\",
+           "a": "\a", "b": "\b", "f": "\f", "v": "\v", "/": "/"}
+
+
+def _escape(m: "re.Match[str]") -> str:
+    if m.group(1):          # bytes of the file's UTF-8
+        return bytes(int(x, 16) if x else int(o, 8) & 255 for x, o
+                     in RX_BYTE.findall(m.group(1))).decode("utf-8")
+    if m.group(2):
+        return str(json.loads(f'"{m.group(2)}"'))
+    if m.group(3) in ESCAPES:
+        return ESCAPES[m.group(3)]
+    raise ValueError(f"not an escape: {m.group(0)!r}")
+
+
 def _unquote(s: str) -> str:
     s = s.strip()
     if len(s) < 2 or s[0] != '"' or s[-1] != '"':
         raise ValueError(f"not a quoted text: {s!r}")
-    return json.loads(s)
+    out = s[1:-1]
+    if "\\" in out or '"' in out:
+        out = RX_ESCAPE.sub(_escape, out)
+        # (half of a character: it can't be sent or shown. ValueError)
+        out.encode("utf-8")
+    return out
 
 
 def quote(s: str) -> str:
@@ -111,7 +145,29 @@ def quote(s: str) -> str:
 def parse_po(text: str) -> Tuple[Dict[str, str], List[Entry]]:
     """A .po or .pot file: its header and its entries, in the file's
     order. Raises ValueError on a line that isn't gettext's."""
-    entries: List[Entry] = []
+    header, entries = read_po(io.StringIO(text))
+    return header, list(entries)
+
+
+def read_po(lines: Iterable[str]) -> Tuple[Dict[str, str], Iterator[Entry]]:
+    """The same from a file's lines, one entry at a time as they are asked
+    for: a printer never holds a whole language file (its notes and its
+    English are most of it)."""
+    entries = _entries(lines)
+    header: Dict[str, str] = {}
+    first = next(entries, None)
+    if first is None:
+        return header, iter(())
+    if first.key or first.source:
+        return header, itertools.chain([first], entries)
+    for line in "".join(first.text).splitlines():
+        name, _, value = line.partition(":")
+        if value:
+            header[name.strip()] = value.strip()
+    return header, entries
+
+
+def _entries(lines: Iterable[str]) -> Iterator[Entry]:
     cur, field, index = Entry(), "", 0
 
     def put(value: str, more: bool = False) -> None:
@@ -126,16 +182,13 @@ def parse_po(text: str) -> Tuple[Dict[str, str], List[Entry]]:
                 cur.text.append("")
             cur.text[index] = cur.text[index] + value if more else value
 
-    def close() -> None:
-        nonlocal cur, field
-        if field:
-            entries.append(cur)
-        cur, field = Entry(), ""
-    for n, raw in enumerate(text.splitlines(), 1):
+    for n, raw in enumerate(lines, 1):
         line = raw.strip()
+        done: Optional[Entry] = None
         try:
             if not line:
-                close()
+                done = cur if field else None
+                cur, field = Entry(), ""
             elif line.startswith("#."):
                 cur.note.append(line[2:].strip())
             elif line.startswith("#,"):
@@ -157,7 +210,7 @@ def parse_po(text: str) -> Tuple[Dict[str, str], List[Entry]]:
                 if not m:
                     raise ValueError("not understood")
                 if m.group(1) in ("msgctxt", "msgid") and field == "msgstr":
-                    close()
+                    done, cur = cur, Entry()
                 field, index = m.group(1), int(m.group(2) or 0)
                 if index >= FORMS_MAX:
                     # (each form before it would be made: msgstr[999999999]
@@ -166,22 +219,17 @@ def parse_po(text: str) -> Tuple[Dict[str, str], List[Entry]]:
                 put(_unquote(m.group(3)))
         except ValueError as e:
             raise ValueError(f"line {n}: {e}")
-    close()
-    header: Dict[str, str] = {}
-    if entries and not entries[0].key and not entries[0].source:
-        for line in "".join(entries[0].text).splitlines():
-            name, _, value = line.partition(":")
-            if value:
-                header[name.strip()] = value.strip()
-        entries = entries[1:]
-    return header, entries
+        if done is not None:
+            yield done
+    if field:
+        yield cur
 
 
 class Language:
     """A language's file, read: its name, direction, counting and texts."""
 
     def __init__(self, code: str, header: Dict[str, str],
-                 entries: List[Entry]) -> None:
+                 entries: Iterable[Entry]) -> None:
         self.code = code
         self.name = header.get("X-Language-Name") or code
         self.direction = "rtl" if header.get(
@@ -209,8 +257,13 @@ class Language:
                     self.texts[e.key] = text
 
 
-_cache: Dict[str, Tuple[int, Language]] = {}
+# code -> (its file's time, the language; None: a file that can't be read,
+# not tried again until it changes)
+_cache: Dict[str, Tuple[int, Optional[Language]]] = {}
 _current = ENGLISH
+# One thread reads a language file; another that needs it meanwhile waits
+# for it instead of reading it a second time
+_lock = threading.RLock()
 
 
 def _path(code: str) -> str:
@@ -229,16 +282,30 @@ def load(code: str) -> Optional[Language]:
         had = _cache.get(code)
         if had and had[0] == stamp:
             return had[1]
-        with open(path, encoding="utf-8") as f:
-            header, entries = parse_po(f.read())
-    except (OSError, ValueError):
+        with _lock:
+            had = _cache.get(code)
+            if had and had[0] == stamp:
+                return had[1]
+            lang = _read(code, path)
+            _cache[code] = (stamp, lang)
+            return lang
+    except OSError:
         return None
-    if code == ENGLISH:
-        header = dict(header, **{"X-Language-Name": "English",
-                                 "X-Plural-Rule": "one-other"})
-    lang = Language(code, header, entries)
-    _cache[code] = (stamp, lang)
-    return lang
+
+
+def _read(code: str, path: str) -> Optional[Language]:
+    """A language's file, line by line into its keys and texts."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            header, entries = read_po(f)
+            if code == ENGLISH:
+                header = dict(header, **{"X-Language-Name": "English",
+                                         "X-Plural-Rule": "one-other"})
+            return Language(code, header, entries)
+    except ValueError as e:
+        logging.warning("[pushraker] %s can't be read, English is used: %s",
+                        path, e)
+        return None
 
 
 _heads: Dict[str, Tuple[int, Optional[Language]]] = {}
@@ -249,6 +316,8 @@ def _head(code: str) -> Optional[Language]:
     its texts. The list of languages needs no more, and reading every
     language's thousands of texts for it would cost a printer time and
     memory. None: not a gettext file."""
+    if not RX_CODE.fullmatch(code or ""):
+        return None
     path = _path(code)
     try:
         stamp = os.stat(path).st_mtime_ns
@@ -315,17 +384,28 @@ def languages() -> List[Dict[str, str]]:
 def known(code: Any) -> str:
     """`code` if it is a language there is, else English."""
     code = str(code or "")
-    return code if code != ENGLISH and load(code) is not None else ENGLISH
+    if code == ENGLISH or _head(code) is None:
+        return ENGLISH
+    # (by its header: its texts are read when one is needed. One already
+    # found to be unreadable further down is no language)
+    had = _cache.get(code)
+    return ENGLISH if had and had[1] is None and load(code) is None \
+        else code
+
+
+def listed(code: Any) -> str:
+    """The same, for what can be made Pushraker's own language: never one
+    that is only for ?<argument> pages."""
+    code = known(code)
+    lang = _head(code) if code != ENGLISH else None
+    return ENGLISH if lang is None or lang.url_argument else code
 
 
 def set_language(code: Any) -> str:
     """This Pushraker's language from now on (English if there's no such
     language). What it was set to."""
     global _current
-    code = known(code)
-    lang = _head(code) if code != ENGLISH else None
-    # (a language only for ?<argument> pages is never Pushraker's own)
-    _current = ENGLISH if lang is None or lang.url_argument else code
+    _current = listed(code)
     # Its texts are read on a low-priority thread now, so that the first
     # message or page to need them doesn't read them on Moonraker's event
     # loop
@@ -344,6 +424,123 @@ def direction() -> str:
     """Which way this Pushraker's language reads: "ltr" or "rtl"."""
     lang = _head(_current) if _current != ENGLISH else None
     return lang.direction if lang is not None else "ltr"
+
+
+# ---- a request's own language (?lang=) -------------------------------------
+# A page opened with a language's argument (?klingon) sends lang=<code> with
+# its requests, and the texts of their answers are said in it. It holds for
+# the request's own task and the threads it waits for (carried()), nothing
+# else: a task the request starts, a timer, a notification sent meanwhile
+# all speak Pushraker's own language, as does anything done inside own().
+
+class _Asked:
+    """One request's language, while it is answered."""
+    __slots__ = ("code", "who", "on")
+
+    def __init__(self, code: str, on: bool) -> None:
+        self.code, self.who, self.on = code, _me(), on
+
+
+_asked: "contextvars.ContextVar[Optional[_Asked]]" = contextvars.ContextVar(
+    "pushraker_asked", default=None)
+
+
+def _me() -> Any:
+    """The task running now, else the thread."""
+    try:
+        task = asyncio.current_task()
+    except RuntimeError:
+        task = None
+    return task if task is not None else threading.get_ident()
+
+
+def _asking() -> str:
+    """The language asked for by the request this is part of, "" none."""
+    a = _asked.get()
+    return a.code if a is not None and a.on and a.who == _me() else ""
+
+
+def saying() -> str:
+    """The language texts are said in here and now: the request's, else
+    Pushraker's own (language())."""
+    return _asking() or _current
+
+
+async def prepare(code: Any) -> str:
+    """A request's lang=, ready for asked(): "" for none, and for any that
+    isn't a language with an argument. Its texts are read on a
+    low-priority thread."""
+    return await lowprio.run(_prepare, str(code)) if code else ""
+
+
+def _prepare(code: str) -> str:
+    lang = _head(code)
+    if lang is None or not lang.url_argument or load(code) is None:
+        return ""
+    _texts(code)
+    return code
+
+
+@contextlib.contextmanager
+def asked(code: str, reads: bool = True) -> Iterator[None]:
+    """A request's texts in `code` (prepare()'s answer; "": as always).
+    reads: the request only reads. One that changes something does so in
+    Pushraker's own language, so that nothing in another is kept or sent;
+    only what is made inside answer() is in `code`."""
+    if not code:
+        yield
+        return
+    mine = _Asked(code, reads)
+    token = _asked.set(mine)
+    try:
+        yield
+    finally:
+        _asked.reset(token)
+        # (whatever the request started holds a copy of this)
+        mine.on, mine.who = False, None
+
+
+@contextlib.contextmanager
+def answer() -> Iterator[None]:
+    """In a request that changes something: from here, it only makes its
+    answer."""
+    a = _asked.get()
+    if a is None or a.who != _me():
+        yield
+        return
+    was, a.on = a.on, True
+    try:
+        yield
+    finally:
+        a.on = was
+
+
+@contextlib.contextmanager
+def own() -> Iterator[None]:
+    """Texts that are kept, sent or shown to others: in Pushraker's own
+    language, whatever the request asked for."""
+    token = _asked.set(None)
+    try:
+        yield
+    finally:
+        _asked.reset(token)
+
+
+def carried(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """fn for a thread the request waits for: its texts are the request's
+    too."""
+    code = _asking()
+    if not code:
+        return fn
+
+    def run(*args: Any, **kwargs: Any) -> Any:
+        with asked(code):
+            return fn(*args, **kwargs)
+    return run
+
+
+# (lowprio.py's own ways into a thread take it along)
+lowprio.carry = carried     # type: ignore[attr-defined]
 
 
 # Every key's text in a language, English where it has none, as long as
@@ -365,9 +562,12 @@ def _texts(code: str) -> Dict[str, Any]:
     had = _merged.get(code)
     if had is not None and had[0] is english and had[1] is lang:
         return had[2]
-    out = dict(english.texts) if english is not None else {}
-    if lang is not None and lang.code != ENGLISH:
-        out.update(lang.texts)
+    if english is not None and (lang is None or lang is english):
+        out = english.texts
+    else:
+        out = dict(english.texts) if english is not None else {}
+        if lang is not None:
+            out.update(lang.texts)
     _merged[code] = (english, lang, out)
     return out
 
@@ -403,7 +603,7 @@ def t(key: str, _lang: Optional[str] = None, **values: Any) -> str:
     """The text for `key`, with {name} filled in from `values`. A text
     that counts takes n=. A key nothing has a text for comes back as the
     key (tools/locales.py check keeps that from shipping)."""
-    code = known(_lang if _lang is not None else _current)
+    code = known(_lang if _lang is not None else saying())
     text = _texts(code).get(key, key)
     if isinstance(text, list):
         lang = load(code)
@@ -450,6 +650,8 @@ _folders: Dict[str, str] = {}
 # id -> (language, file's time, its texts): the language in use, no other
 # is kept. None: a file that can't be read (not tried again at every text)
 _extension_cache: Dict[str, Tuple[str, int, Optional[Language]]] = {}
+# The same for the language a request asked for (?lang=)
+_extension_asked: Dict[str, Tuple[str, int, Optional[Language]]] = {}
 
 
 class Text(str):
@@ -470,7 +672,7 @@ def register(ext_id: str, folder: str) -> None:
     """Where a harness or plugin is, whose texts are in its locales
     folder (extensions.py, before its code is loaded)."""
     if _folders.get(ext_id) != folder:
-        _extension_cache.pop(ext_id, None)
+        release(ext_id)
         _folders[ext_id] = folder
 
 
@@ -478,30 +680,32 @@ def release(ext_id: str) -> None:
     """A harness or plugin removed or replaced: its texts let go."""
     _folders.pop(ext_id, None)
     _extension_cache.pop(ext_id, None)
+    _extension_asked.pop(ext_id, None)
 
 
 def _extension_language(ext_id: str, code: str) -> Optional[Language]:
     folder = _folders.get(ext_id)
     if not folder:
         return None
+    cache = _extension_cache if code == _current else _extension_asked
     path = os.path.join(folder, "locales", code + ".po")
     try:
         st = os.stat(path)
     except OSError:
-        _extension_cache.pop(ext_id, None)
+        cache.pop(ext_id, None)
         return None
-    had = _extension_cache.get(ext_id)
+    had = cache.get(ext_id)
     if had and had[:2] == (code, st.st_mtime_ns):
         return had[2]
     lang = None
     try:
         if st.st_size <= EXTENSION_MAX:
             with open(path, encoding="utf-8") as f:
-                lang = Language(code, *parse_po(f.read()))
+                lang = Language(code, *read_po(f))
     except Exception:
         # (someone else's file: whatever is wrong with it, English)
         lang = None
-    _extension_cache[ext_id] = (code, st.st_mtime_ns, lang)
+    cache[ext_id] = (code, st.st_mtime_ns, lang)
     return lang
 
 
@@ -513,11 +717,12 @@ def extension(ext_id: str) -> Callable[..., str]:
              **values: Any) -> str:
         said = _counted([_english, _many], "one-other", values) \
             if _many else _english
-        if _current == ENGLISH:
+        code = saying()
+        if code == ENGLISH:
             return _fill(said, values)
         english = _fill(said, {k: in_english(v) for k, v in values.items()})
         try:
-            lang = _extension_language(ext_id, _current)
+            lang = _extension_language(ext_id, code)
             got = lang.texts.get(_key) if lang is not None else None
             if lang is None or not got:
                 return _fill(said, values)
@@ -641,7 +846,7 @@ def read_file(folder: str) -> str:
     try:
         with open(os.path.join(folder, FILE), encoding="utf-8") as f:
             return known(f.read(32).strip())
-    except OSError:
+    except (OSError, ValueError):   # (ValueError: a damaged file)
         return ENGLISH
 
 
@@ -649,4 +854,6 @@ def write_file(folder: str, code: str) -> None:
     tmp = os.path.join(folder, FILE + ".part")
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(known(code) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, os.path.join(folder, FILE))

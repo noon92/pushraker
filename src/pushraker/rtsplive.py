@@ -46,6 +46,8 @@ def plugin(needs: str) -> Any:
 # A camera's address differing from the one being read ends its bridge
 # after this long (seconds): another camera chosen, or none listed at all
 MOVED_AFTER, GONE_AFTER = 3, 60
+# How often a running video looks at the memory left (seconds)
+MEMORY_EVERY = 2.
 
 # A host as it may be written: a name or an IP, a port of digits
 RX_HOST = re.compile(r"(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:\d{1,5})?")
@@ -119,10 +121,14 @@ class _Notes(list):
 
 class RtspLive:
     """One RTSP camera's live view. address(): its rtsp:// or rtsps://
-    address now ("" when the camera chosen isn't one any more)."""
+    address now ("" when the camera chosen isn't one any more).
+    short(running): why there isn't the memory to start its video, or
+    (running) to go on with it ("": there is); on a printer."""
 
-    def __init__(self, address: Callable[[], str]) -> None:
+    def __init__(self, address: Callable[[], str],
+                 short: Callable[[bool], str] = lambda running: "") -> None:
         self.address = address
+        self.short = short
         self._closing = False
         self._viewers = 0
         self._task: Optional[asyncio.Task] = None
@@ -191,6 +197,10 @@ class RtspLive:
         try:
             await self._ended(self._vtask, "video")
             if self._vtask is None or self._vtask.done():
+                why = self.short(False)
+                if why:
+                    self.video_error = why
+                    return
                 self._vstart, self._vparts = None, []
                 self._begin("video")
                 self._vtask = asyncio.ensure_future(self._run(
@@ -253,6 +263,7 @@ class RtspLive:
         url, stopping = self._run_url[what], self._stopping[what]
         gone = [False]          # this coroutine ended (cancelled too)
         other = [0.]            # since when the camera's address differs
+        memory = [time.monotonic(), ""]     # last looked at, why it's short
 
         def moved() -> bool:
             # Another camera chosen: only once it has stayed so a few
@@ -269,11 +280,18 @@ class RtspLive:
             return time.monotonic() - since > (MOVED_AFTER if now
                                                else GONE_AFTER)
 
+        def low() -> bool:
+            # The printer short of memory: looked at every 2 seconds
+            if what == "video" and \
+                    time.monotonic() - float(memory[0]) >= MEMORY_EVERY:
+                memory[:] = [time.monotonic(), self.short(True)]
+            return bool(memory[1])
+
         def stop() -> bool:
             # Once it's to stop it stays so (someone back a moment later
             # gets a new run; FFmpeg's end isn't taken for a failure)
             if not stopping[0] and (idle() or self._closing or gone[0]
-                                    or moved()):
+                                    or moved() or low()):
                 stopping[0] = True
             return stopping[0]
 
@@ -309,7 +327,7 @@ class RtspLive:
                 logging.info("[pushraker] camera bridge (%s): %s", what,
                              why)
             if what == "video":
-                self.video_error = why
+                self.video_error = why = str(memory[1]) or why
                 if self.video_notes:
                     logging.info("[pushraker] camera bridge: FFmpeg said: "
                                  "%s", " | ".join(self.video_notes[-8:]))

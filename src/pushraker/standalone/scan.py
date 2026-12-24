@@ -18,7 +18,7 @@ import asyncio
 import ipaddress
 import socket
 import urllib.parse
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import aiohttp
 
@@ -504,7 +504,6 @@ def check_network(network: str) -> "ipaddress.IPv4Network":
 
 
 async def scan(session: aiohttp.ClientSession, network: str,
-               log: Optional[Callable[[str], None]] = None,
                timeout: float = SCAN_TIMEOUT,
                progress: Optional[Dict[str, int]] = None
                ) -> List[Dict[str, Any]]:
@@ -512,11 +511,9 @@ async def scan(session: aiohttp.ClientSession, network: str,
     sorted by address. progress, when given, is kept up to date as
     {"done": addresses checked, "total": addresses} for the page's bar."""
     net = check_network(network)
-    say = log or (lambda _s: None)
     hosts = [str(h) for h in net.hosts()]
     prog = progress if progress is not None else {}
     prog.update(done=0, total=len(hosts))
-    say(f"Scanning {len(hosts)} addresses on {net}…")
     started = asyncio.get_running_loop().time()
     sem = asyncio.Semaphore(SCAN_PARALLEL)
     found: List[Dict[str, Any]] = []
@@ -539,8 +536,6 @@ async def scan(session: aiohttp.ClientSession, network: str,
                 if r.get("found"):
                     r["address"] = ip
                     found.append(r)
-                    what = r.get("model") or "a printer"
-                    say(f"Found {what} ({r['protocol']}) at {ip}")
                     return
     try:
         await asyncio.gather(*(one(h) for h in hosts))
@@ -563,7 +558,6 @@ async def scan(session: aiohttp.ClientSession, network: str,
                     by_ip[ip][k] = entry[k]
         elif ip not in by_ip and entry["serial"]:
             found.append(entry)
-            say(f"Found {entry['model']} (announced) at {ip}")
     def order(r: Dict[str, Any]) -> Tuple[int, int]:
         # (an IPv6 address among IPv4 ones can't be compared: by kind,
         # then address; one that isn't an address at all, last)
@@ -573,7 +567,6 @@ async def scan(session: aiohttp.ClientSession, network: str,
         except ValueError:
             return (9, 0)
     found.sort(key=order)
-    say(f"Done: {len(found)} found")
     return found
 
 

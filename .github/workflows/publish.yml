@@ -3,7 +3,37 @@ on:
   push:
     tags: ["v*"]
 jobs:
+  # Never a test build: its catalogue downloads harnesses and plugins
+  # from a branch ("ref": where they stop matching once it moves on;
+  # only a pre-release, v0.5.0b1, may), its version has a "+", or its
+  # catalogue doesn't match the files
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # (catalog.py loads every harness, as in ci.yml)
+      - run: pip install -e ".[standalone]" paho-mqtt
+      - name: Refuse a test build
+        run: |
+          case "$GITHUB_REF_NAME" in
+            *[0-9]a[0-9]*|*[0-9]b[0-9]*|*[0-9]rc[0-9]*) pre=1;;
+            *) pre=;;
+          esac
+          ref=$(python3 -c 'import json; print(json.load(open("src/pushraker/extensions.json", encoding="utf-8")).get("ref") or "")')
+          if [ -n "$ref" ] && [ -z "$pre" ]; then
+            echo "::error::extensions.json is for the branch $ref: run tools/catalog.py without --ref"
+            exit 1
+          fi
+          if grep -Eq '^(__version__|version) = .*[+]' src/pushraker/__init__.py pyproject.toml; then
+            echo "::error::the version is a test build's (+)"
+            exit 1
+          fi
+          python3 tools/catalog.py --check
   build:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

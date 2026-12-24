@@ -155,6 +155,26 @@ def _swap(path: str, text: Optional[str], test: str, reload: str,
         before = None
     if before == text:
         return False
+
+    def back() -> None:
+        if before is None:
+            if os.path.exists(path):
+                os.remove(path)
+        else:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(before)
+
+    def tried(cmd: str) -> "Optional[subprocess.CompletedProcess[str]]":
+        try:
+            return run(cmd)
+        except (OSError, ValueError) as e:
+            if text is None:
+                # (no nginx here any more: the file is gone from it)
+                return None
+            # (never a file nginx hasn't tested, nor one with no record)
+            back()
+            raise PageError(f"`{cmd}` can't be run ({e}): {path} put back "
+                            "as it was")
     if text is None:
         os.remove(path)
     else:
@@ -165,19 +185,14 @@ def _swap(path: str, text: Optional[str], test: str, reload: str,
         os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     if test:
-        r = run(test)
-        if r.returncode != 0:
-            if before is None:
-                if os.path.exists(path):
-                    os.remove(path)
-            else:
-                with open(path, "w", encoding="utf-8") as f:
-                    f.write(before)
+        r = tried(test)
+        if r is not None and r.returncode != 0:
+            back()
             raise PageError(f"nginx refused {path} (`{test}`), put back as "
                             f"it was:\n{(r.stdout or '').strip()}")
     if reload:
-        r = run(reload)
-        if r.returncode != 0:
+        r = tried(reload)
+        if r is not None and r.returncode != 0:
             raise PageError(f"nginx didn't reload (`{reload}`): "
                             f"{(r.stdout or '').strip()}")
     return True

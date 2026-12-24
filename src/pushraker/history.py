@@ -206,7 +206,7 @@ def shown(entry: Dict[str, Any]) -> Dict[str, Any]:
     """An entry for the page: the notification's name, kept in English, in
     Pushraker's language now. (What set it off, "received", stays as it is
     kept: the page goes by it.)"""
-    if i18n.language() == i18n.ENGLISH:
+    if i18n.saying() == i18n.ENGLISH:
         return entry
     from . import settings
     rid, key = str(entry.get("rid") or ""), str(entry.get("key") or "")

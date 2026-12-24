@@ -3602,7 +3602,7 @@ async def test_file_mode():
                 pn.cfgmod.SecretsNotRestored("Settings save failed and the "
                                              "previous secrets could not be "
                                              "restored: disk full")):
-        def failing(_s, err=err):
+        def failing(_s, err=err, own_only=False):
             raise err
         c.store.save = failing
         try:
@@ -3812,10 +3812,11 @@ async def test_file_mode():
                                     topic="u1", camera="")))
         check("test endpoint: sends to the push service, reports lines",
               res["ok"] and sent and sent[0][0] == "🔔 Edited2 test"
-              and any(l.startswith("++ Sent to ")
+              # (not the page's own request: without its marks)
+              and any(l.startswith("Sent to ")
                       and "https://ntfy.example.com/u1" in l
                       for l in res["lines"])
-              and res["lines"][-1] == "++ Test notification sent.", res)
+              and res["lines"][-1] == "Test notification sent.", res)
         # Backup: the saved settings, no secrets; downloaded or sent
         nd = pn.cfgmod.new_destination
         saved_s = dict(c.settings, destinations=[
@@ -5796,6 +5797,7 @@ async def test_file_metadata():
     META.update(slicer="Unknown", gcode_start_byte=1000,
                 gcode_end_byte=11000)
     server, c = make({}, {})
+    c._read_meta("benchy_orca.gcode")       # (as at the job's start)
     check("Moonraker's metadata empty: the file's estimate is used",
           c._estimated_time("benchy_orca.gcode") == 2461.0
           and c._filament_total("benchy_orca.gcode") == 3583.01)

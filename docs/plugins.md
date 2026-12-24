@@ -48,7 +48,7 @@ at the top of the settings page says so, with a link to install it.
 Plugins and harnesses can't be installed, updated or removed while a
 printer that uses them is printing.
 
-To uninstall a plugin, press **Settings** next to it, then **Remove**,
+To uninstall a plugin, press **Settings** next to it, then **Uninstall**,
 then **Save & Apply**. Its settings are removed with it.
 
 ### A plugin with its own web page

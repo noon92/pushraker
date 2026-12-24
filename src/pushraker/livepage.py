@@ -126,33 +126,47 @@ LIVE_JS = r"""
 """
 
 
+HEAD = (
+    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+    "<meta name=\"viewport\" content=\"width=device-width, "
+    "initial-scale=1\"><title>__NAME__</title><style>"
+    "html,body{margin:0;height:100%;background:#000}"
+    "img,video{width:100%;height:100%;object-fit:contain;"
+    "display:block}"
+    # (hidden means hidden: display:block above would show it,
+    # an empty picture filling the page with the video under it)
+    "[hidden]{display:none!important}"
+    "p{color:#ddd;font:16px sans-serif;padding:24px;margin:0}"
+    # (the wheel while the camera loads)
+    "#wait{position:fixed;left:50%;top:50%;width:36px;height:36px;"
+    "margin:-21px 0 0 -21px;border:3px solid #555;"
+    "border-top-color:#ddd;border-radius:50%;"
+    "animation:turn 1s linear infinite}"
+    "@keyframes turn{to{transform:rotate(360deg)}}"
+    "</style></head><body>")
+
+
+def _made(html: str, title: str) -> str:
+    # (served apart from the settings page: with its own texts only. The
+    # name goes in last: it is the user's, never a text's key)
+    return i18n.localize(html, only="live.").replace(
+        "{name}", "__NAME__").replace("__NAME__", html_escape(title))
+
+
+def nothing(title: str, why: str) -> str:
+    """The page for a printer with no live view: only the reason."""
+    return _made(HEAD + "<p>__WHY__</p></body></html>", title).replace(
+        "__WHY__", html_escape(why))
+
+
 def page(title: str, pictures: bool = True) -> str:
     """The page, for a printer named `title`. pictures: whether there are
     pictures (live.mjpeg) to fall back on when the video can't be played;
     without them (a printer's own Pushraker, where decoding every picture
     would take a processor core) the reason is said instead."""
     js = LIVE_JS.replace("__PICTURES__", "true" if pictures else "false")
-    # (served apart from the settings page: with its own texts only. The
-    # name goes in last: it is the user's, never a text's key)
-    return i18n.localize(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width, "
-        "initial-scale=1\"><title>__NAME__</title><style>"
-        "html,body{margin:0;height:100%;background:#000}"
-        "img,video{width:100%;height:100%;object-fit:contain;"
-        "display:block}"
-        # (hidden means hidden: display:block above would show it,
-        # an empty picture filling the page with the video under it)
-        "[hidden]{display:none!important}"
-        "p{color:#ddd;font:16px sans-serif;padding:24px;margin:0}"
-        # (the wheel while the camera loads)
-        "#wait{position:fixed;left:50%;top:50%;width:36px;height:36px;"
-        "margin:-21px 0 0 -21px;border:3px solid #555;"
-        "border-top-color:#ddd;border-radius:50%;"
-        "animation:turn 1s linear infinite}"
-        "@keyframes turn{to{transform:rotate(360deg)}}"
-        "</style></head><body><div id=\"wait\" role=\"status\" "
+    return _made(
+        HEAD + "<div id=\"wait\" role=\"status\" "
         "aria-label=\"[[t:livepage.loading]]\"></div>"
         "<img hidden alt=\"[[t:livepage.picture]]\"><script>" + js +
-        "</script></body></html>", only="live.").replace(
-            "{name}", "__NAME__").replace("__NAME__", html_escape(title))
+        "</script></body></html>", title)

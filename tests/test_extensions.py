@@ -17,6 +17,7 @@ import io
 import zipfile
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -948,6 +949,50 @@ def test_build_keys():
         sys.platform, platform.machine = real
 
 
+def test_odd_manifests():
+    """Someone else's manifest, every field of the wrong kind."""
+    print("odd manifests")
+    objs = ["mmu", "toolhead"]
+    for match in ({"objects_any": 5}, {"objects_all": [["mmu"]]},
+                  {"object_prefixes_any": {"a": 1}}, {"paths_any": [3.5]},
+                  {"objects_any": "mmu"}, {"any": "yes",
+                                           "objects_any": [None]}):
+        man = ex._shaped({"id": "odd", "match": dict(match)})
+        check(f"match {match}: not needed, never an error",
+              ex.matches(man, objs) is False
+              and ex.matches({"match": match}, objs) is False, man)
+    man = ex._shaped({"id": "odd", "events": 3, "match": {
+        "objects_any": ["mmu", 7], "any": True}, "standalone_requires": [
+            "somepackage", {"pip": "x", "import": "json"}]})
+    check("...what is right in it stays", ex.matches(man, objs)
+          and man["events"] == [] and man["standalone_requires"]
+          == [{"pip": "x", "import": "json"}], man)
+    tmp = tempfile.mkdtemp()
+    try:
+        d = os.path.join(tmp, "third_party", "odd")
+        os.makedirs(d)
+        with open(os.path.join(d, "harness.json"), "w") as f:
+            json.dump({"id": "odd", "name": "Odd", "events": [
+                "acme:fault"], "standalone_requires": ["somepackage"]}, f)
+        open(os.path.join(d, "__init__.py"), "w").close()
+        reg = ex.Registry(tmp, dev=False, catalog={})
+        real, ex.REGISTRY = ex.REGISTRY, reg
+        try:
+            got = printers.exception_events()
+        finally:
+            ex.REGISTRY = real
+        check("a third-party harness's events are listened for",
+              got == ("acme:fault",), got)
+        check("...its packages given as plain text: passed over",
+              reg.requirements_for("odd") == [])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    hh = ex.REGISTRY.module("happy_hare")
+    check("Happy Hare's reason with a line of dots: still in plain words",
+          hh.pause_text("gate empty\n...\nload it") == "Gate empty. Load it."
+          and hh.pause_text(" . \n..") is None)
+
+
 def test_harnesses_other():
     """Under the harness list: the official harnesses not here (what's
     supported out of the box) and stock Klipper; never a connector, never
@@ -1172,6 +1217,7 @@ if __name__ == "__main__":
     run_tests()
     test_builds()
     test_harnesses_other()
+    test_odd_manifests()
     test_build_keys()
     test_plugin_options()
     print(f"{_passes} passed, {_failures} failed")

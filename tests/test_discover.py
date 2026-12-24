@@ -124,6 +124,29 @@ def run_discover_tests():
           and not d.same_url("http://127.0.0.1:8080/?action=snapshot",
                              "http://127.0.0.1:8081/?action=snapshot"))
     srv.shutdown()
+    # Something there that isn't a web server (it says something of its own)
+    odd = socket.socket()
+    odd.bind(("127.0.0.1", 0))
+    odd.listen(5)
+
+    def talk():
+        while True:
+            try:
+                conn, _ = odd.accept()
+            except OSError:
+                return
+            with conn:
+                conn.sendall(b"SSH-2.0-dropbear\r\n")
+    threading.Thread(target=talk, daemon=True).start()
+    port = odd.getsockname()[1]
+    try:
+        got = (d.probe(f"http://127.0.0.1:{port}/"), d.page_title(port),
+               d.web_pages(ports=[port], nginx=()))
+    except Exception as e:
+        got = repr(e)
+    check("a port that isn't a web server's: no camera, no page, and the "
+          "search goes on", got == (False, None, []), got)
+    odd.close()
 
     # The Live Camera link of a camera on its own port
     s0 = st.defaults("Hi")

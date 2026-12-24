@@ -3723,6 +3723,36 @@
    "type": "software",
    "url": "https://github.com/prestonbrown/helixscreen",
    "version": "1.0.6"
+  },
+  {
+   "commit": "fa0c021097f8be82d44538041380b052616ac109",
+   "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
+   "docs": "plugins.md#happy-hare",
+   "files": {
+    "__init__.py": "7d0c0bca8c1a25666863e7e3ce8c56e9f01c17a156481e91f56bde3e07ff53ec",
+    "locales/tlh.po": "821e96c7278e58818148e0641980dc39906626a9dfe503e4e15e7ec9d46dbead",
+    "plugin.json": "26004efaa492c693ba92aeb0b628aaccf952b9dbdf65c570793e19596551460c"
+   },
+   "id": "happy_hare",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {
+    "objects_all": [
+     "mmu",
+     "mmu_machine"
+    ]
+   },
+   "name": "Happy Hare",
+   "rows": [],
+   "size": 12141,
+   "translations": {
+    "tlh": {
+     "happy_hare.manifest.description": "MMUmey SeHbogh Happy Hare (Qidi Box, ERCF, Tradrack, latlh je): ghuHmoHwI'meyDaq lanmeH Daqmeychaj, QaDmoHwI'meychaj je (rInpu' QaDmoHghach, yIQqu' muD)."
+    }
+   },
+   "type": "hardware",
+   "url": "https://github.com/moggieuk/Happy-Hare",
+   "version": "1.3.2"
   }
  ]
 }

@@ -24,7 +24,9 @@
 // diagnostics file is made (six letters and digits, from a checksum of
 // what is in the file) and writes it into the file and its name, so a
 // file here says which GitHub issue it belongs to. A package is kept as
-// packages/<code>/<file name> (in parts: <file name>.part-1-of-2).
+// packages/<code>/<file name> (in parts: <file name>.part-1-of-2). The
+// first request that stores something under a code fixes the file's name
+// and number of parts with its token; nothing else is taken under it.
 //
 //   GET    /admin/list                      (X-Admin-Key)  -> [{key,size,uploaded}]
 //   GET    /admin/get?key=<key>             (X-Admin-Key)  -> the object
@@ -35,7 +37,9 @@
 // a day from one address, and TOTAL_MAX in the bucket at once. The bucket
 // itself deletes everything 60 days after it arrived (a lifecycle rule set
 // on the bucket, not here), and a package that never became whole 12
-// hours after its last part (the Worker's hourly schedule). NTFY_TOKEN (optional secret): the access
+// hours after its last part (the Worker's hourly schedule). SALT (a
+// secret, required): mixed into the addresses' hashes that DAILY is
+// counted by, which are deleted once their day is over. NTFY_TOKEN (optional secret): the access
 // token of an ntfy server that asks for one. NTFY_URL
 // (optional secret): a line posted there when a package is complete.
 
@@ -108,7 +112,30 @@ async function sweep(bucket, now) {
       if (!groups.has(o.key.split("/")[1]) && now - new Date(o.uploaded).getTime() > STALE) await bucket.delete(o.key);
     cursor = got.truncated ? got.cursor : undefined;
   } while (cursor);
+  // Who sent how many, of the days before (who is a hash; only today's
+  // counts)
+  const today = new Date(now).toISOString().slice(0, 10);
+  do {
+    const got = await bucket.list({ prefix: "limits/", cursor });
+    for (const o of got.objects) if (o.key.split("/")[1] < today) await bucket.delete(o.key);
+    cursor = got.truncated ? got.cursor : undefined;
+  } while (cursor);
   return gone;
+}
+
+// What was fixed with a package's token: {token: its hash, name, parts}.
+// null: no such package yet
+async function registered(bucket, code) {
+  const got = await bucket.get(`tokens/${code}`);
+  if (!got) return null;
+  const said = await got.text();
+  if (said.startsWith("{")) return JSON.parse(said);
+  // (one from before the name and parts were kept: the file's stored part
+  // says them; nothing stored, and the next request does)
+  const first = (await bucket.list({ prefix: `packages/${code}/`, limit: 1 })).objects[0];
+  if (!first) return { token: said };
+  const m = /^(.*?)(?:\.part-\d+-of-(\d+))?$/.exec(first.key.split("/")[2]);
+  return { token: said, name: m[1], parts: parseInt(m[2] || "1", 10) };
 }
 
 // The parts of a package the bucket holds (a file sent whole: [1])
@@ -118,6 +145,8 @@ async function partsHeld(bucket, code) {
 }
 
 async function upload(request, env, url) {
+  // (without it an address could be worked out from its hash)
+  if (!env.SALT) return json({ error: "the relay isn't set up: tell the Pushraker team in your issue" }, 503);
   const q = url.searchParams;
   const part = parseInt(q.get("part") || "1", 10);
   const parts = parseInt(q.get("parts") || "1", 10);
@@ -131,18 +160,21 @@ async function upload(request, env, url) {
   // keeps anyone else from adding to the package
   const token = request.headers.get("X-Upload-Token") || "";
   if (!/^[a-f0-9]{64}$/.test(token)) return json({ error: "this Pushraker is too old to send to the relay: update it" }, 400);
-  const kept = await env.BUCKET.get(`tokens/${code}`);
-  if (kept && (await kept.text()) !== (await sha(token)))
-    return json({ error: "another file has this identifier: download diagnostics again, then send" }, 409);
+  const kept = await registered(env.BUCKET, code);
+  const other = () => json({ error: "another file has this identifier: download diagnostics again, then send" }, 409);
+  if (kept && kept.token !== (await sha(token))) return other();
   // What of it is here already, asked before sending (nothing stored)
   if (q.get("check")) return json({ code, have: kept ? await partsHeld(env.BUCKET, code) : [] });
   if (!(length > 0)) return json({ error: "nothing was sent" }, 400);
   if (length > PART_MAX) return json({ error: "the file is too large for the relay" }, 413);
   const day = new Date().toISOString().slice(0, 10);
-  const who = (await sha((request.headers.get("CF-Connecting-IP") || "") + day + (env.SALT || ""))).slice(0, 16);
+  const who = (await sha((request.headers.get("CF-Connecting-IP") || "") + day + env.SALT)).slice(0, 16);
   const name = (q.get("name") || `pushraker-diagnostics-${code}.zip`).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
   const key = `packages/${code}/${name}` + (parts > 1 ? `.part-${part}-of-${parts}` : "");
   const meta = { name, day, version: (request.headers.get("User-Agent") || "").slice(0, 40) };
+  // One file under one code: the same token with another name or number of
+  // parts would store any number of files past the daily limit
+  if (kept && kept.name !== undefined && (kept.name !== name || kept.parts !== parts)) return other();
   // (a part that is here already: said, not stored twice)
   if (kept && await env.BUCKET.head(key)) return json({ code, have: await partsHeld(env.BUCKET, code) });
   // The bucket takes no more once it holds TOTAL_MAX (asked for every part)
@@ -152,9 +184,10 @@ async function upload(request, env, url) {
     // A new package: one address may start only so many a day
     if (await count(env.BUCKET, `limits/${day}/${who}/`, DAILY + 1) >= DAILY)
       return json({ error: "too many sent from here today: try again tomorrow" }, 429);
-    await env.BUCKET.put(`tokens/${code}`, await sha(token));
     await env.BUCKET.put(`limits/${day}/${who}/${code}`, "");
   }
+  if (!kept || kept.name === undefined)
+    await env.BUCKET.put(`tokens/${code}`, JSON.stringify({ token: await sha(token), name, parts }));
   await env.BUCKET.put(key, request.body, { customMetadata: meta });
   const have = await partsHeld(env.BUCKET, code);
   // (the whole package here, whichever part came last)

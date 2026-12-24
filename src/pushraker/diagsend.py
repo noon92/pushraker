@@ -262,10 +262,25 @@ def _post(base: str, query: Dict[str, Any], token: str, size: int,
         conn.putheader("User-Agent", f"pushraker/{__version__}")
         conn.putheader("X-Upload-Token", token)
         conn.endheaders()
+        cut: Optional[OSError] = None
         if body is not None:
-            body(conn)
-        resp = conn.getresponse()
-        out = resp.read(65536)
+            try:
+                body(conn)
+            except (ConnectionError, ssl.SSLError) as e:
+                # (the relay may have said no before it had the whole
+                # part, and closed: its reason is there to read)
+                cut = e
+                if conn.sock is not None:
+                    conn.sock.settimeout(10)
+        try:
+            resp = conn.getresponse()
+            out = resp.read(65536)
+        except (OSError, http.client.HTTPException):
+            if cut is not None:
+                raise cut
+            raise
+        if cut is not None and resp.status == 200:
+            raise cut           # (it can't have the whole part)
     except Refused:
         raise
     except (OSError, http.client.HTTPException) as e:

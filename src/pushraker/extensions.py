@@ -232,7 +232,17 @@ def matches(manifest: Dict[str, Any], objects: Sequence[str],
     """Whether a manifest's "match" says it's needed: objects_any (one of
     these Klipper objects), objects_all (all of them), paths_any (one of
     these files or folders exists: only on the printer itself). Several
-    keys must all hold; no keys: never (installed by hand only)."""
+    keys must all hold; no keys: never (installed by hand only), nor one
+    that can't be read (someone else's manifest: it must not stop
+    Pushraker from loading, or the page it's removed on)."""
+    try:
+        return _matches(manifest, objects, on_printer)
+    except (TypeError, ValueError, AttributeError):
+        return False
+
+
+def _matches(manifest: Dict[str, Any], objects: Sequence[str],
+             on_printer: bool) -> bool:
     m = manifest.get("match") or {}
     if not m:
         return False
@@ -1552,7 +1562,7 @@ class Registry:
         translations are in the catalogue (tools/catalog.py): it is
         listed before it's downloaded. A third-party one's are in its own
         locales folder. Its key: <id>.manifest.<field>."""
-        english, lang = str(english or ""), i18n.language()
+        english, lang = str(english or ""), i18n.saying()
         if not english or lang == i18n.ENGLISH:
             return english
         key = f"{ext_id}.manifest.{field}"
@@ -1705,8 +1715,14 @@ def _shaped(man: Dict[str, Any]) -> Dict[str, Any]:
     for key in ("match", "builds", "files"):
         if key in man and not isinstance(man[key], dict):
             man.pop(key)
+    if "match" in man:
+        man["match"] = {
+            k: [x for x in v if isinstance(x, str)]
+            if isinstance(v, list) else v
+            for k, v in man["match"].items()
+            if isinstance(v, bool if k == "any" else list)}
     for key in ("rows", "models", "experimental", "printer_changes",
-                "hardware"):
+                "hardware", "events"):
         # (experimental: a plugin's is yes or no, a harness's the models)
         if key in man and not (key == "experimental"
                                and isinstance(man[key], bool)):
@@ -1715,7 +1731,7 @@ def _shaped(man: Dict[str, Any]) -> Dict[str, Any]:
     if "standalone_requires" in man:
         man["standalone_requires"] = [
             r for r in man["standalone_requires"]
-            if isinstance(r, (dict, str))] \
+            if isinstance(r, dict)] \
             if isinstance(man["standalone_requires"], list) else []
     if "options" in man:
         man["options"] = [o for o in man["options"]

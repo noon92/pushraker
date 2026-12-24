@@ -146,7 +146,6 @@ if TYPE_CHECKING:
 
 # The printer's own fault event (a harness's manifest names it); listened
 # for from the start, it simply never fires on a printer without one
-EXCEPTION_EVENTS = printers.EXCEPTION_EVENTS
 REMOTE_METHOD = "pushraker"
 # Camera servers Moonraker doesn't know (the tests swap it)
 FIND_CAMERAS = discover.discover
@@ -241,6 +240,13 @@ class _Request:
 # (bootguard.MIN_FREE_MB): 23 MB measured on a Snapmaker U1 for a 1080p
 # H.264 frame (plugins/ffmpeg), with room to spare
 FFMPEG_MB = 32
+# G-code files whose own metadata is kept (about 1 kB each), and how many
+# of the job queue's are read for it: the rest go by Moonraker's
+GMETA_KEPT, QUEUE_READ = 250, 200
+# ...and what the queue's lines are made of (all of it in Moonraker's
+# metadata: the file isn't read)
+QUEUE_FIELDS = ("estimated_time", "filament_total", "filament_weight_total",
+                "filament_type")
 # extruders.<list>: every toolhead's value, as a list. Klipper's fields...
 EXTRUDERS_KLIPPER = {"temperatures": "temperature", "targets": "target",
                      "powers": "power",
@@ -1604,7 +1610,7 @@ class PushNotifications:
         if not self._status_cb:
             self.server.register_event_handler(
                 "server:status_update", self._on_status_event)
-        for event in EXCEPTION_EVENTS:
+        for event in printers.exception_events():
             self.server.register_event_handler(event, self._on_exception)
         self.server.register_event_handler(
             "server:klippy_shutdown", self._on_klippy_shutdown)
@@ -1679,7 +1685,8 @@ class PushNotifications:
                     compat.register_page(self.server, live,
                                          self._ep_live_page)
                     compat.register_page(self.server, live + ".why",
-                                         self._ep_live_why)
+                                         self._ep_live_why,
+                                         "text/plain; charset=UTF-8")
                     self._live_routes = True
             except Exception as e:
                 logging.info("[pushraker] no camera bridge here: %s",
@@ -1722,8 +1729,10 @@ class PushNotifications:
         cam = self.bridge()
         if cam is None:
             return i18n.t("srv.cmp.live.no_rtsp")
-        why = str(getattr(cam, "video_error", "") or "")
-        return ("No picture from the camera: " + why) if why else \
+        # (FFmpeg's reason can hold what the camera answered, and an older
+        # Moonraker serves this as a web page: nothing in it is a tag)
+        why = re.sub(r"[<>]", "", str(getattr(cam, "video_error", "") or ""))
+        return i18n.t("srv.cmp.live.why", why=why) if why else \
             i18n.t("srv.cmp.live.browser")
 
     async def _live_video_open(self) -> Any:
@@ -1786,10 +1795,7 @@ class PushNotifications:
     async def _ep_language(self, web_request: Any) -> Dict[str, Any]:
         """Pushraker › General's language list, on a printer: this
         Pushraker's language from now on (the page opens again in it)."""
-        code = i18n.known((web_request.get_args() or {}).get("language"))
-        lang = i18n.load(code)
-        if lang is None or lang.url_argument:
-            code = i18n.ENGLISH
+        code = i18n.listed((web_request.get_args() or {}).get("language"))
         if self._on_printer:
             try:
                 await lowprio.run(i18n.write_file, self._lang_dir, code)
@@ -1815,6 +1821,13 @@ class PushNotifications:
         if live is not None:
             # (the camera bridge: its FFmpeg ends, whoever watches is let go)
             live.close()
+        # Diagnostics being gathered or sent: their threads end at their
+        # next step (they'd outlive the restart, not see a print start,
+        # and keep Moonraker from stopping)
+        self._diag_cancel = True
+        up = (self._diag_file or {}).get("up")
+        if up is not None:
+            up.stop()
         for task in list(self._tasks):
             task.cancel()
         self._tasks.clear()
@@ -2160,6 +2173,10 @@ class PushNotifications:
         self._hostname = ""          # Klipper's (printer.info)
         # The files' own metadata (pushraker.gmeta), per file version
         self._gmeta_cache: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
+        self._gmeta_lock = threading.Lock()
+        # (one thumbnail read at a time: two notifications of one file
+        # would write the same picture)
+        self._thumb_lock = threading.Lock()
         # Camera servers Moonraker doesn't know, found at Klippy ready
         self._found_cams: Dict[str, Dict[str, str]] = {}
         # Moonraker webcams whose snapshot gave no picture at Klippy ready
@@ -2321,11 +2338,19 @@ class PushNotifications:
                     # Mainsail has no RTSP service to pick)
                     rtsp_url = str(getattr(cam, "stream_url", "") or "") \
                         .lower().startswith(("rtsp://", "rtsps://"))
-                    if str(name) not in chosen and (
-                            (str(getattr(cam, "service", "") or "").lower()
-                             in NO_PICTURE_SERVICES and not rtsp_url)
-                            or str(name) in getattr(self, "_bad_webcams",
-                                                    ())):
+                    bad = str(name) not in chosen and str(name) in getattr(
+                        self, "_bad_webcams", ())
+                    if bad and rtsp_url:
+                        # (its snapshot address gives nothing, its stream
+                        # may: offered as that alone)
+                        url = str(cam.stream_url)
+                        cams[f"{name} (RTSP)"] = {"snapshot": url,
+                                                  "stream": url,
+                                                  "also": "rtsp"}
+                        continue
+                    if bad or (str(name) not in chosen and not rtsp_url
+                               and str(getattr(cam, "service", "") or "")
+                               .lower() in NO_PICTURE_SERVICES):
                         continue
                     snap = str(getattr(cam, "snapshot_url", "") or "")
                     stream = str(getattr(cam, "stream_url", "") or "")
@@ -2638,6 +2663,8 @@ class PushNotifications:
     set_universal: Any = None
     # Standalone: the first printer added's topics and recipients (a reset)
     first_channels: Any = None
+    # (closed: Moonraker stopping or restarting, or its printer removed)
+    _closed = False
     # What was last said about stored settings that needed repair (said
     # once, not at every reload)
     _stored_said = ""
@@ -2658,6 +2685,8 @@ class PushNotifications:
         priority, text): checked, then set for every printer (standalone:
         by the host) or this one."""
         assert self.store is not None
+        # (a line just typed into the file isn't written over)
+        await self._refresh()
         data = web_request.get_args()
         rows = data.get("rows") or {}
         tpls = data.get("templates") or {}
@@ -2734,14 +2763,18 @@ class PushNotifications:
 
     async def set_plugin_link(self, ext_id: str, url: str) -> None:
         """A plugin's Settings: this printer's link to its web page typed
-        ("" back to the default). Saved and used at once."""
+        ("" back to the default). Saved and used at once. The settings as
+        they are stored now first, and only this printer's own files
+        written: another printer's page may have changed the destinations
+        they share since this one read them."""
+        await self._refresh()
         links = dict((self.settings or {}).get("plugin_links") or {})
         if (url or "").strip():
             links[str(ext_id)] = url.strip()
         else:
             links.pop(str(ext_id), None)
         # (saved as any settings save is)
-        await self._save({"plugin_links": links})
+        await self._save({"plugin_links": links}, own_only=True)
 
     async def _retry_lookups(self) -> None:
         """Destinations whose Telegram chat or Discord user couldn't be
@@ -2754,17 +2787,21 @@ class PushNotifications:
             s = json.loads(json.dumps(self.settings))
             if self.store.shared is not None:
                 s["destinations"] = self.store.shared.load()
-            was = {d["id"]: d.get("lookup_failed")
-                   for d in s.get("destinations") or []}
+
+            def state(d: Dict[str, Any]) -> Tuple[str, ...]:
+                # (what it found too, not only that it failed before: a
+                # chat found is never thrown away)
+                return tuple(str(d.get(k) or "") for k in (
+                    "lookup_failed", "telegram_chat", "discord_user"))
+            was = {d["id"]: state(d) for d in s.get("destinations") or []}
             await self.eventloop.run_in_thread(cfgmod.dest_lookups, s)
-            if all(d.get("lookup_failed") == was.get(d["id"])
-                   for d in s.get("destinations") or []):
-                return
             # Only what the lookup found, into the settings as they are
             # NOW: a Save & Apply made while it waited (up to 15 s) stays
             # (it was overwritten before, 21 Dec review)
             found = {d["id"]: d for d in s.get("destinations") or []
-                     if d.get("lookup_failed") != was.get(d["id"])}
+                     if state(d) != was.get(d["id"])}
+            if not found:
+                return
             now = json.loads(json.dumps(self.settings))
             if self.store.shared is not None:
                 now["destinations"] = self.store.shared.load()
@@ -2773,7 +2810,7 @@ class PushNotifications:
                 f = found.get(d.get("id"))
                 # (the same destination, not since changed by the user)
                 if f is None or d.get("type") != f.get("type") or \
-                        d.get("lookup_failed") != was.get(d["id"]):
+                        state(d) != was.get(d["id"]):
                     continue
                 for k in ("lookup_failed", "telegram_chat", "discord_user"):
                     if k in f:
@@ -2800,13 +2837,22 @@ class PushNotifications:
         """Pushraker's own notifications' settings (standalone: the
         host's): stored and applied here, nothing else changed."""
         assert self.store is not None
+        # Its files as they are now (edited by hand, or never read: a
+        # printer that isn't connected)
+        stale = self.store.changed() or not self.settings
+        if stale:
+            await self._refresh()
         s = json.loads(json.dumps(self.settings))
         if self.store.shared is not None:
             # The shared destinations as they are now (another printer's
             # save may have changed them since this one read them)
             s["destinations"] = self.store.shared.load()
-        if not cfgmod.copy_universal(src, s):
+        if not cfgmod.copy_universal(src, s) and not stale:
             return
+        # (each destination's problem, which the files don't say: one not
+        # set up is never sent to)
+        with i18n.own():
+            cfgmod.mark_problems(s, self.env)
         opts = cfgmod.render_options(s, self.env)
         self.store.save(s, own_only=True)
         self.settings = self._own_camera(s)
@@ -2835,7 +2881,7 @@ class PushNotifications:
             elif status == 404:
                 entries = []
             else:
-                return f"Mainsail sidebar link not changed: HTTP {status}"
+                return i18n.t("srv.cmp.sidebar.failed", why=f"HTTP {status}")
             new = sidebar.merged(entries, want, href or sidebar.HREF)
             if new == entries:
                 return ""
@@ -2847,7 +2893,7 @@ class PushNotifications:
             return ("Mainsail sidebar link added" if want
                     else "Mainsail sidebar link removed")
         except Exception as e:
-            return f"Mainsail sidebar link not changed: {e}"
+            return i18n.t("srv.cmp.sidebar.failed", why=e)
 
     async def _watch_settings(self) -> None:
         """Re-read the settings file when it is edited by hand."""
@@ -3076,6 +3122,12 @@ class PushNotifications:
     async def _refresh(self) -> None:
         """Before answering the page: pick up a hand edit (and apply it,
         like the watcher would) and the printer's current webcams."""
+        # (some of it is text that is kept: in Pushraker's own language,
+        # whatever this request asked for)
+        with i18n.own():
+            await self._refresh_now()
+
+    async def _refresh_now(self) -> None:
         assert self.store is not None
         if self.store.changed() or not self.settings or \
                 self._applied_in not in ("", i18n.language()):
@@ -3143,13 +3195,17 @@ class PushNotifications:
                 "dest": getattr(e, "dest", "") or ""}
             raise self.server.error(str(e), 400)
         self._save_problem = None
-        view = await self._view()
+        with i18n.answer():
+            view = await self._view()
         view["notes"] = notes
         return view
 
-    async def _save(self, data: Dict[str, Any]) -> List[str]:
+    async def _save(self, data: Dict[str, Any],
+                    own_only: bool = False) -> List[str]:
         """Validate, look up what the page can't (Telegram chat, Discord
-        owner), check the addresses with Apprise, store, apply live."""
+        owner), check the addresses with Apprise, store, apply live.
+        own_only: something of this printer's own changed, not the
+        destinations printers share (Store.save)."""
         assert self.store is not None
         # (a printer whose Live Camera is the camera bridge: on while a
         # button is the Live Camera, after a Reset or a request that
@@ -3159,7 +3215,7 @@ class PushNotifications:
         # ...and its address by the camera being saved, not the one
         # before (put back if the save is refused)
         try:
-            return await self._save_checked(s)
+            return await self._save_checked(s, own_only)
         except BaseException:
             # (unless it got as far as applying them, then failed at
             # something after)
@@ -3169,10 +3225,11 @@ class PushNotifications:
                 self.env.mmu_ui = self._mmu_ui(self.settings)
             raise
 
-    async def _save_checked(self, s: Dict[str, Any]) -> List[str]:
+    async def _save_checked(self, s: Dict[str, Any],
+                            own_only: bool = False) -> List[str]:
         assert self.store is not None
         notes: List[str] = []
-        if s["enabled"]:
+        if s["enabled"] and not own_only:
             notes += await self.eventloop.run_in_thread(
                 cfgmod.dest_lookups, s)
         # (here, not before the lookups above: a page loaded meanwhile
@@ -3198,7 +3255,7 @@ class PushNotifications:
                     if key.endswith("_webhook")
                     else "srv.cmp.save.address_push"))
         try:
-            self.store.save(s)
+            self.store.save(s, own_only=own_only)
         except cfgmod.SecretsNotRestored as e:
             raise cfgmod.ConfigError(i18n.t("srv.cmp.save.unwritten", why=e))
         except OSError as e:
@@ -3454,12 +3511,19 @@ class PushNotifications:
             return {"version": new, "restarting": False}
         # Answered first: Moonraker restarts right after
         asyncio.get_event_loop().call_later(
-            1., lambda: asyncio.ensure_future(
-                self._restart_moonraker(client)))
+            1., lambda: self._spawn(self._restart_moonraker(client)))
+        if self._busy():
+            # (a print started while pip ran, up to 15 minutes)
+            raise self.server.error(i18n.t("srv.cmp.upd.waits"), 409)
         return {"version": new, "restarting": True}
 
     async def _restart_moonraker(self, client: Any) -> None:
+        """Moonraker restarted, never while printing: once it's over."""
         try:
+            if self._busy():
+                logging.info("[pushraker] updated: Moonraker restarts when "
+                             "the print is over")
+                await self._until_idle()
             await client.call("server.restart")
         except Exception as e:
             logging.info("[pushraker] restarting Moonraker: %s",
@@ -3542,6 +3606,9 @@ class PushNotifications:
         if web_request.get_action() == "GET":
             return await state()
         action = str(web_request.get_args().get("action") or "")
+        if action in ("add", "remove") and self._busy():
+            # (as every plugin change)
+            raise self.server.error(i18n.t("srv.cmp.helix.printing"), 409)
         st = await state()
         if action == "add":
             if not st["helixscreen"]:
@@ -3703,7 +3770,7 @@ class PushNotifications:
             # In the background: the page follows its percent (the file
             # action) and can stop it (send_cancel)
             up.begin()
-            asyncio.ensure_future(self._diag_upload(f, up))
+            self._spawn(self._diag_upload(f, up))
         return {"started": True}
 
     def _issue_fields(self) -> Dict[str, str]:
@@ -3728,10 +3795,11 @@ class PushNotifications:
 
     async def _diag_upload(self, f: Dict[str, Any], up: Any) -> None:
         def printing() -> str:
-            # (a print started meanwhile: the printer's, not the send's)
+            # (a print started meanwhile: the printer's, not the send's;
+            # or closed: what this knows of the printer is old)
             return (i18n.t("srv.cmp.diag.send_stopped")
-                    if self._on_printer and self._ps_state() in (
-                        "printing", "paused") else "")
+                    if self._closed or self._on_printer
+                    and self._ps_state() in ("printing", "paused") else "")
         got = await lowprio.run(up.run, f["path"], printing)
         if got:
             f["code"] = got["code"]
@@ -3812,7 +3880,7 @@ class PushNotifications:
             if s else None}
         self._diag_percent = 0
         self._diag_stage = "gathering"
-        self._diag_cancel = False
+        self._diag_cancel = self._closed
 
         def progress(pct: int, stage: str = "gathering") -> None:
             if getattr(self, "_diag_cancel", False):
@@ -4925,6 +4993,8 @@ class PushNotifications:
         shown to the user here, not sent as a pushraker error."""
         assert self.store is not None
         data = dict(web_request.get_args())
+        # (the page sends the settings it holds; others only ask)
+        page = "destinations" in data
         data["enabled"] = True
         # The time-left method doesn't matter to a test, and one page's
         # (another printer's) may not be this printer's
@@ -4951,7 +5021,14 @@ class PushNotifications:
                 # (its own task: the flag goes no further than the test)
                 _NO_ERROR_REPORT.set(True)
                 return await self._run_test(s)
-            return await asyncio.ensure_future(quiet())
+            res = await asyncio.ensure_future(quiet())
+            if not page and res.get("lines"):
+                # The marks at a line's start are the settings page's (it
+                # colours by them): anyone else shows a line as it is
+                # (HelixScreen's plugin, on printers already)
+                res["lines"] = [re.sub(r"^(\+\+|!!) ", "", ln)
+                                for ln in res["lines"]]
+            return res
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
 
@@ -5150,6 +5227,7 @@ class PushNotifications:
         tokens: List[tp.Token] = []
         need: Dict[str, Any] = {}
         all_exts = False
+        queue = False
         current: Optional[str] = None
         for text in texts:
             for obj, fields in jj.printer_needs(text).items():
@@ -5161,6 +5239,7 @@ class PushNotifications:
                     cur = need.setdefault(obj, [])
                     cur.extend(f for f in fields if f not in cur)
             for root, path in jj.chains(text):
+                queue = queue or root == "job" and path[:1] in ([], ["queue"])
                 if root == "job" and path:
                     tokens.append(tp.Token("", tp.JOB, list(path), ""))
                 elif root == "extruders":
@@ -5207,6 +5286,9 @@ class PushNotifications:
             except Exception as e:
                 logging.warning("[pushraker] template query: %s",
                                 i18n.in_english(e))
+        if (queue or any(t.obj == tp.JOB for t in tokens)) and \
+                self._job_on(sample):
+            await self._read_files(queue)
         resolve = await self._resolver(tokens, state, sample)
         # event.time: when the notification was set off (_send marks it)
         ev = dict(event or {})
@@ -5285,7 +5367,7 @@ class PushNotifications:
                 return [dict(f) for f in base.get("filaments") or []
                         if f.get("used", True)]
             if path == ["queue"]:
-                return list((base.get("queue") or {}).get("items") or [])
+                return list(self._job_queue(base).get("items") or [])
             if path == ["pauses"]:
                 return list((base.get("pauses") or {}).get("items") or [])
             return list(base.get("extruders") or [])
@@ -5700,6 +5782,16 @@ class PushNotifications:
             return self._job_live()
         return self._job_sample() if sample else {}
 
+    @staticmethod
+    def _job_queue(base: Dict[str, Any]) -> Dict[str, Any]:
+        """job.queue, worked out the first time a template reads it: most
+        never do, and a custom notification's When is looked at every few
+        seconds."""
+        q = base.get("queue")
+        if callable(q):
+            q = base["queue"] = q()
+        return q or {}
+
     def _job_values(self, sample: bool = False) -> Any:
         """A resolver for job.* paths: pushraker's values about the print
         job (not Klipper's). `sample`: the preview, with a sample Benchy
@@ -5733,7 +5825,7 @@ class PushNotifications:
                          "grams": "grams"}.get(key)
                 return [f.get(field) for f in fl] if field and fl else None
             if head == "queue":
-                q = base.get("queue") or {}
+                q = self._job_queue(base)
                 items = q.get("items") or []
                 if not rest:
                     return q.get("remaining")
@@ -5961,7 +6053,8 @@ class PushNotifications:
             "layer": info.get("current_layer"),
             "layers": info.get("total_layer"),
             "plate": self._job_slicer.get("curr_bed_type") or None,
-            "queue": self._queue_values(
+            # (worked out when it's asked for: _job_queue)
+            "queue": lambda: self._queue_values(
                 filename, self._left_seconds(self._time_method())),
             "time": dict(self._times(
                 {m: self._left_seconds(m) for m in self._time_methods()},
@@ -6427,7 +6520,7 @@ class PushNotifications:
         rows = [one(f"pushraker.{r}", labels.get(r, ""))
                 for r in s.get("rows") or {}]
         custom = [one(f"pushraker.{c['name']}", i18n.t("srv.tree.custom"), True)
-                  for c in s.get(i18n.t("srv.tree.custom")) or []]
+                  for c in s.get("custom") or []]
         return [
             leaf("pushraker.enabled", i18n.t("srv.tree.yes_no"), i18n.t("srv.tree.main")),
             leaf("pushraker.version"),
@@ -7205,11 +7298,17 @@ class PushNotifications:
         applied = bool(action) and not error and action not in (
             "check", "auto", "link", "option") and await self._repick()
         objs = list(self.printer.objects)
+        known = bool(objs)
+        # A camera that needs the FFmpeg plugin: the plugin's "hardware",
+        # so it's shown as detected (standalone's list does the same)
+        if "rtsp_camera" not in objs and cfgmod.wants_rtsp(
+                self.settings or {}, self.env):
+            objs.append("rtsp_camera")
         return {"mode": "printer" if self._on_printer else "standalone",
                 "printer": {"name": self.printer.name,
                             "harness": getattr(self.printer, "key",
                                                "generic")},
-                "known": bool(objs),
+                "known": known,
                 "extensions": reg.overview(objs, self._on_printer),
                 # Plugin updates: what's newer, and when that was read;
                 # each one's own automatic check, and the one for all
@@ -7248,7 +7347,7 @@ class PushNotifications:
                 # A third-party one with an official one's id: asked first
                 "replaces": replaces if action else None,
                 "restart": bool(action) and not error and not applied
-                and action != "link"}
+                and action not in ("check", "auto", "link", "option")}
 
     async def _ep_codemirror_js(self, web_request: Any) -> Dict[str, Any]:
         """The installed CodeMirror, for the page to load (None when it
@@ -7459,7 +7558,12 @@ class PushNotifications:
         """A JPEG from a camera address: a snapshot, the first frame of an
         MJPEG stream (an address that streams), or a PNG or WebP picture
         converted. Or why there's none. http and https only."""
-        parts = urllib.parse.urlsplit(url)
+        try:
+            parts = urllib.parse.urlsplit(url)
+            port = f":{parts.port}" if parts.port else ""
+        except ValueError:
+            # (a password with a / in it, for one: the error quotes it)
+            return None, i18n.t("srv.cmp.cam.address")
         scheme = parts.scheme.lower()
         if scheme in ("rtsp", "rtsps"):
             # RTSP: through the FFmpeg plugin (one for every printer)
@@ -7494,10 +7598,6 @@ class PushNotifications:
             host = parts.hostname or ""
             if ":" in host:
                 host = f"[{host}]"
-            try:
-                port = f":{parts.port}" if parts.port else ""
-            except ValueError:
-                port = ""
             req = urllib.request.Request(
                 urllib.parse.urlunsplit((parts.scheme, host + port,
                                          parts.path, parts.query, "")),
@@ -7526,6 +7626,12 @@ class PushNotifications:
             why = str(e)
             if secret:
                 why = why.replace(secret, "…")
+            if "@" in url.split("://", 1)[-1].partition("/")[2] or \
+                    "@" in parts.query + parts.fragment:
+                # An @ after the host: maybe the end of a login whose
+                # password holds a / ? or #, taken for the host and path.
+                # The error can quote part of it
+                why = i18n.t("srv.cmp.cam.look")
             return None, i18n.t("srv.cmp.cam.silent", why=why)
         if len(buf) > SNAPSHOT_MAX:
             return None, i18n.t("srv.cmp.cam.none")
@@ -7595,31 +7701,77 @@ class PushNotifications:
     def _meta(self, filename: str, fm: Any = None) -> Dict[str, Any]:
         """Moonraker's metadata for a file, with what the file's own
         comments say where Moonraker has nothing (pushraker.gmeta: an
-        older Moonraker doesn't know the Orca family of slicers). Read once
-        per version of the file."""
+        older Moonraker doesn't know the Orca family of slicers), as far
+        as they were read (_read_meta, _read_files): this never reads the
+        file, it is asked on Moonraker's event loop."""
         if fm is None:
             fm = self.server.lookup_component("file_manager")
         meta = fm.get_metadata_storage().get(filename, {}) or {}
+        key = self._gmeta_key(filename, fm)
+        return gmeta.merged(meta, self._gmeta_cache.get(key) or {}) \
+            if key else dict(meta)
+
+    @staticmethod
+    def _gmeta_key(filename: str, fm: Any) -> Optional[Tuple[str, int, int]]:
+        """This version of the file, None when it isn't here."""
         if not filename:
-            return dict(meta)
+            return None
         try:
             path = os.path.join(fm.get_directory("gcodes"), filename)
             st = os.stat(path)
         except Exception:
-            return dict(meta)
-        key = (path, st.st_size, st.st_mtime_ns)
-        own = self._gmeta_cache.get(key)
-        if own is None:
-            own = gmeta.from_file(path)
-            if len(self._gmeta_cache) > 50:
-                self._gmeta_cache.clear()
-            self._gmeta_cache[key] = own
-        return gmeta.merged(meta, own)
+            return None
+        return (path, st.st_size, st.st_mtime_ns)
+
+    def _read_meta(self, filename: str, fm: Any = None) -> Dict[str, Any]:
+        """_meta, the file's own comments read first (once per version of
+        the file). Blocking, half a megabyte read and searched: only in a
+        thread."""
+        if fm is None:
+            fm = self.server.lookup_component("file_manager")
+        key = self._gmeta_key(filename, fm)
+        if key is not None and key not in self._gmeta_cache:
+            own = gmeta.from_file(key[0])
+            with self._gmeta_lock:
+                self._gmeta_cache[key] = own
+                # (the oldest go, never all of them: a long queue was read
+                # again and again)
+                while len(self._gmeta_cache) > GMETA_KEPT:
+                    self._gmeta_cache.pop(next(iter(self._gmeta_cache)))
+        return self._meta(filename, fm)
+
+    async def _read_files(self, queue: bool) -> None:
+        """Before a template that names the print job: its file's own
+        comments read in a thread, where they weren't yet (changed since
+        the job started). queue: it names the job queue: its files' too,
+        those Moonraker's metadata doesn't know enough of."""
+        job = self._job_filename
+        files = self._queue_files(job)[:QUEUE_READ] if queue else []
+
+        def read() -> None:
+            fm = self.server.lookup_component("file_manager")
+            self._read_meta(job, fm)
+            for f in files:
+                if self._closed:
+                    return
+                meta = fm.get_metadata_storage().get(f, {}) or {}
+                if not all(meta.get(k) for k in QUEUE_FIELDS):
+                    self._read_meta(f, fm)
+        try:
+            if not files and self._gmeta_key(job, self.server.lookup_component(
+                    "file_manager")) in self._gmeta_cache:
+                return
+            await self.eventloop.run_in_thread(read)
+        except Exception as e:
+            logging.warning("[pushraker] print job's files: %s",
+                            i18n.in_english(e))
 
     def _thumbnail(self, filename: str) -> Optional[str]:
+        """The file's picture, as a file. Blocking (it may be read from
+        the G-code file): in a thread."""
         try:
             fm = self.server.lookup_component("file_manager")
-            meta = self._meta(filename, fm)
+            meta = self._read_meta(filename, fm)
             root = fm.get_directory("gcodes")
         except Exception as e:
             logging.warning("[pushraker] metadata lookup failed: %s",
@@ -7636,7 +7788,8 @@ class PushNotifications:
                     return path
         # None from Moonraker (an older one doesn't know the Orca family of
         # slicers): the file's own thumbnail block
-        return self._header_thumbnail(os.path.join(root, filename))
+        with self._thumb_lock:
+            return self._header_thumbnail(os.path.join(root, filename))
 
     def _header_thumbnail(self, gcode: str) -> Optional[str]:
         """The G-code file's own thumbnail (pushraker.thumbs), kept in
@@ -7671,6 +7824,17 @@ class PushNotifications:
             return None
         return path
 
+    async def _language_follow(self) -> None:
+        """Before a notification: the settings applied again when the
+        language changed since (the buttons' names are text)."""
+        if self._applied_in in ("", i18n.language()):
+            return
+        try:
+            await self._reload("language changed")
+        except Exception as e:
+            logging.warning("[pushraker] settings not applied again: %s",
+                            i18n.in_english(e))
+
     async def _send(
         self, rid: str, title: str, body: str,
         filename: str = "", snapshot: Optional[str] = None,
@@ -7698,12 +7862,7 @@ class PushNotifications:
         if any(d.get("lookup_failed") and d.get("enabled") for d in
                (self.settings or {}).get("destinations") or []):
             self._spawn(self._retry_lookups())
-        if self._applied_in not in ("", i18n.language()):
-            try:
-                await self._reload("language changed")
-            except Exception as e:
-                logging.warning("[pushraker] settings not applied again: %s",
-                                i18n.in_english(e))
+        await self._language_follow()
         row = self.rows.get(rid)
         if row is None:
             return False
@@ -7820,9 +7979,10 @@ class PushNotifications:
             body = with_camera_error(body, path)
             cbody = with_camera_error(cbody, path)
             attach = path or None
+            run = self.eventloop.run_in_thread
             if getattr(path, "why", "") and filename:
-                attach = self._thumbnail(filename)
-            named = self._named_copy(attach, title, filename)
+                attach = await run(self._thumbnail, filename)
+            named = await run(self._named_copy, attach, title, filename)
             report: List[Dict[str, Any]] = []
             hist = self.history.start(rid, key, self._hist_label(rid, key),
                                       title, body, self._links(rid))
@@ -8286,7 +8446,8 @@ class PushNotifications:
             return snapshot if snapshot_ready else \
                 await self._fetch_snapshot(key=key)
         if image == "render" and filename:
-            return self._thumbnail(filename)
+            return await self.eventloop.run_in_thread(self._thumbnail,
+                                                      filename)
         return None
 
     async def _deliver(
@@ -9094,7 +9255,7 @@ class PushNotifications:
         # The file's own metadata, where Moonraker has none, read in a thread
         # (a fraction of a second on a slow printer), then cached
         try:
-            await self.eventloop.run_in_thread(self._meta, filename)
+            await self.eventloop.run_in_thread(self._read_meta, filename)
         except Exception as e:
             logging.warning("[pushraker] file metadata: %s",
                             i18n.in_english(e))
@@ -10280,25 +10441,26 @@ class PushNotifications:
             if add:
                 if not cfgmod.RX_HOOK_NAME.fullmatch(add):
                     raise self.server.error(
-                        "A name of letters, digits, spaces, . _ or -, up "
-                        "to 40 characters", 400)
+                        i18n.t("srv.cmp.hooks.name"), 400)
                 if add.lower() == cfgmod.GCODE_SOURCE or any(
                         h["name"].lower() == add.lower() for h in hooks):
                     raise self.server.error(
-                        f"There is already one named {add}", 400)
+                        i18n.t("srv.cmp.hooks.taken", name=add), 400)
                 hooks.append({"name": add,
                               "key": secrets.token_urlsafe(30)})
             elif drop:
                 hooks = [h for h in hooks
                          if h["name"].lower() != drop.lower()]
             else:
-                raise self.server.error("Nothing to do", 400)
+                raise self.server.error(i18n.t("srv.cmp.hooks.nothing"),
+                                        400)
             s = dict(self.settings or {}, hooks=hooks)
             try:
                 # (its own files only: not the shared destinations)
                 self.store.save(s, own_only=True)
             except (OSError, cfgmod.SecretsNotRestored) as e:
-                raise self.server.error(f"Could not save: {e}", 500)
+                raise self.server.error(
+                    i18n.t("srv.cmp.hooks.unsaved", why=e), 500)
             self.settings = s
         return {"path": HOOK_ENDPOINT,
                 "hooks": [dict(h) for h in hooks]}
@@ -11219,12 +11381,16 @@ class PushNotifications:
                          "print is over")
             self._spawn(self._repick_after())
 
+    async def _until_idle(self) -> None:
+        """Waits until the print is over (seen twice in a row)."""
+        free = 0
+        while free < 2:
+            await asyncio.sleep(REPICK_POLL)
+            free = 0 if self._busy() else free + 1
+
     async def _repick_after(self) -> None:
         try:
-            free = 0
-            while free < 2:
-                await asyncio.sleep(REPICK_POLL)
-                free = 0 if self._busy() else free + 1
+            await self._until_idle()
         finally:
             self._repick_waits = False
         await self._repick()
@@ -11609,6 +11775,7 @@ class PushNotifications:
         if not self._job_active or filename != self._job_filename:
             return
         try:
+            await self.eventloop.run_in_thread(self._read_meta, filename)
             self._gcode_bytes = self._get_gcode_bytes(filename)
             layer = int((self._status["print_stats"].get("info") or {})
                         .get("current_layer") or 0)
@@ -11698,9 +11865,17 @@ class PushNotifications:
             m117 = (b"", -10 ** 9)   # last M117 text and where
             with open(path, "rb") as f:
                 pos = 0
-                for line in f:
+                whole = True
+                while True:
+                    # (a limit to a line: a file with no line ends isn't
+                    # read whole into memory)
+                    line = f.readline(M73_PIECE)
+                    if not line:
+                        break
                     at, pos = pos, pos + len(line)
-                    if not line.startswith((b";", b"P", b"p", b"M", b"m")):
+                    starts, whole = whole, line.endswith(b"\n")
+                    if not starts or not line.startswith(
+                            (b";", b"P", b"p", b"M", b"m")):
                         continue
                     m = RX_LAYER.match(line)
                     if m:
@@ -12269,7 +12444,8 @@ class PushNotifications:
                     not self._camera_rtsp():
                 return None
             if getattr(self, "_rtsp_live", None) is None:
-                self._rtsp_live = rtsplive.RtspLive(self._camera_rtsp)
+                self._rtsp_live = rtsplive.RtspLive(self._camera_rtsp,
+                                                    self._memory_short)
             return self._rtsp_live
         client = getattr(self.server, "client", None)
         if hasattr(client, "live"):
@@ -12279,6 +12455,18 @@ class PushNotifications:
         if getattr(self, "_rtsp_live", None) is None:
             self._rtsp_live = rtsplive.RtspLive(self._camera_rtsp)
         return self._rtsp_live
+
+    @staticmethod
+    def _memory_short(running: bool) -> str:
+        """Why the camera bridge can't start on this printer, or go on
+        (running): the printer is short of memory ("": it isn't). One that
+        runs has its own memory already, and goes on until much less is
+        left, so that it doesn't stop and start."""
+        free = bootguard.free_mb()
+        need = bootguard.MIN_FREE_MB // 2 if running else \
+            bootguard.MIN_FREE_MB + FFMPEG_MB
+        return i18n.t("srv.cmp.cam.memory", free=free) \
+            if 0 <= free < need else ""
 
     def _bridge_url(self, s: Optional[Dict[str, Any]] = None,
                     env: Any = None) -> str:
@@ -12580,20 +12768,13 @@ class PushNotifications:
             event=event)
 
     async def _rtsp_only(self) -> bool:
-        """Whether a camera here has only an RTSP stream (its picture
-        needs the FFmpeg plugin): what offers the plugin. A camera with
-        another way to a picture lists its RTSP stream as a choice; the
-        plugin can always be installed by hand."""
+        """Whether a camera here needs the FFmpeg plugin (what offers it):
+        cfgmod.wants_rtsp."""
         try:
             env = await self._env()
         except Exception:
             return False
-        # (a camera with another way to a picture isn't counted: its RTSP
-        # stream is a choice, not a need)
-        return any(str((c or {}).get("snapshot") or "").lower()
-                   .startswith(("rtsp://", "rtsps://"))
-                   and not (c or {}).get("also")
-                   for c in (env.cameras or {}).values())
+        return cfgmod.wants_rtsp(self.settings or {}, env)
 
     async def _hardware_check(self, objs: Sequence[str]) -> None:
         """Klipper ready: hardware a plugin supports that this printer
@@ -12856,7 +13037,11 @@ class PushNotifications:
         @functools.wraps(handler)
         async def run(web_request: Any) -> Any:
             try:
-                return await handler(web_request)
+                # (?lang=: a page opened as ?klingon; i18n.asked)
+                lang = await i18n.prepare(
+                    (web_request.get_args() or {}).pop("lang", None))
+                with i18n.asked(lang, web_request.get_action() == "GET"):
+                    return await handler(web_request)
             except kind:
                 raise
             except Exception as e:
@@ -13397,7 +13582,7 @@ class PushNotifications:
         """Like the not-enough picture (with the refill spool, or a note
         that there is none), worded as running low."""
         row = self._issue_row(dict(it, status="orange"))
-        row.update(word="Running low.",
+        row.update(word=i18n.t("srv.pic.low"),
                    needs=i18n.t("srv.pic.needs_enough" if self._enough(it)
                                 else "srv.pic.needs_more",
                                 grams=f"{it['need']:.0f}")
@@ -13554,8 +13739,9 @@ class PushNotifications:
 
     def _issue_row(self, it: Dict[str, Any]) -> Dict[str, Any]:
         row = dict(toolhead=self._toolhead(it["ch"]),
-                   word={"red": "Not enough.", "orange": "May be insufficient.",
-                         "unknown": "Amount unknown."}[it["status"]],
+                   word=i18n.t({"red": "srv.pic.short",
+                                "orange": "srv.pic.close",
+                                "unknown": "srv.pic.amount"}[it["status"]]),
                    status=it["status"],
                    needs=i18n.t("srv.pic.needs", grams=f"{it['need']:.0f}"),
                    remaining=it["rem"], full=it["full"], colour=it["colour"],
@@ -14468,7 +14654,8 @@ class PushNotifications:
         f_sp, t_sp = await self._afc_spool(frm), await self._afc_spool(to)
 
         def desc(obj: str, sp: Dict[str, Any]) -> str:
-            label = afc.label(self._status, obj) if obj else "a lane"
+            label = afc.label(self._status, obj) if obj \
+                else i18n.t("srv.cmp.afc.lane")
             inner = ", ".join(x for x in (
                 sp["name"], i18n.t("srv.cmp.spool", id=sp["sid"])
                 if sp["sid"] else "") if x)
@@ -14632,6 +14819,7 @@ class PushNotifications:
         header, issues, text_fn, row_fn), split per channel to fit.
         spool_instead: the spool picture where the row would carry the
         camera or the render, unless its template set the image."""
+        await self._language_follow()
         row = self.rows.get(rid)
         if row is None:
             return False
@@ -14705,7 +14893,8 @@ class PushNotifications:
                     b = with_camera_error(b, path)
                     if getattr(path, "why", "") and self._job_active \
                             and self._job_filename:
-                        path = self._thumbnail(self._job_filename)
+                        path = await self.eventloop.run_in_thread(
+                            self._thumbnail, self._job_filename)
                     path = path or None
                     if d_kind == "spool":
                         if key not in paths:
@@ -14713,7 +14902,8 @@ class PushNotifications:
                                 rows = self._no_amounts(rows)
                             drawn = await self.eventloop.run_in_thread(
                                 self._render_rows, rows)
-                            paths[key] = self._named_copy(drawn, t)
+                            paths[key] = await self.eventloop.run_in_thread(
+                                self._named_copy, drawn, t)
                             if drawn and paths[key] != drawn:
                                 shutil.rmtree(os.path.dirname(drawn),
                                               ignore_errors=True)
@@ -14754,8 +14944,17 @@ class PushNotifications:
                 rid, rid, self._hist_label(rid, rid),
                 first[0] if first else "", first[1] if first else "",
                 self._links(rid)) if first else None
+
+            async def one(d: Destination, t: Ticket, msgs: List[
+                    Tuple[str, str, Optional[str]]]) -> bool:
+                # (its place given up as soon as it is done: as _send's)
+                try:
+                    return await self._deliver(rid, d, t, msgs, report, None,
+                                               hist)
+                finally:
+                    await t.gate.done(t.ticket)
             results = self._outcomes(rid, dests, await asyncio.gather(*(
-                self._deliver(rid, d, t, msgs, report, None, hist)
+                one(d, t, msgs)
                 for d, t, msgs in zip(sent_to, tickets, per_dest)),
                 return_exceptions=True))
             self._console_report(report)
@@ -14860,17 +15059,31 @@ body{background:#1a1a1a;color:#e0e0e0;font:15px system-ui,sans-serif;
 margin:0;padding:24px 16px}main{max-width:560px;margin:0 auto}
 h1{font-size:20px;color:#fff}button{background:#4fc3f7;color:#000;border:0;
 border-radius:8px;padding:10px 16px;font-size:15px;cursor:pointer}
+input{background:#111;color:#e0e0e0;border:1px solid #555;border-radius:8px;
+padding:10px;font-size:15px;box-sizing:border-box;width:100%}
 p.m{color:#888}</style></head><body><main><h1>[[t:srv.paused.heading]]</h1>
 <p>{why}</p><p>[[t:srv.paused.printer]]</p>
+<p id="login" hidden><label>[[t:srv.paused.key]]<br><input id="key"
+autocomplete="off" spellcheck="false"></label></p>
 <p><button id="go">[[t:srv.paused.go]]</button></p>
 <p class="m" id="msg" data-going="[[t:srv.paused.going]]"
 data-done="[[t:srv.paused.done]]" data-failed="[[t:srv.paused.failed]]"></p></main><script>
+const key = document.getElementById('key');
+// (the key the settings page was given in this browser)
+try { key.value = localStorage.getItem('pushraker.apiKey') || ''; } catch (e) {}
+async function post(path) {
+  const k = key.value.trim();
+  const r = await fetch(path, {method: 'POST', headers: k ? {'X-Api-Key': k} : {}});
+  // Moonraker asks for its key: the box for it
+  if (r.status === 401 || r.status === 403) document.getElementById('login').hidden = false;
+  if (!r.ok) throw 'HTTP ' + r.status;
+}
 document.getElementById('go').onclick = async () => {
   const m = document.getElementById('msg');
   m.textContent = m.dataset.going;
   try {
-    await fetch('/server/pushraker/resume', {method: 'POST'});
-    await fetch('/server/restart', {method: 'POST'});
+    await post('/server/pushraker/resume');
+    await post('/server/restart');
     m.textContent = m.dataset.done;
     setTimeout(() => location.reload(), 30000);
   } catch (e) { m.textContent = m.dataset.failed + ' ' + e; }
