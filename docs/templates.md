@@ -215,6 +215,7 @@ Pushraker adds these:
 | `toolhead(pattern)` | `extruder1` → `Toolhead 2`. `"T#"` → `T2` |
 | `pct(decimals)` | `0.42` → `42%` |
 | `plural(one, many)` | `3\|plural("a pause", "pauses")` → `3 pauses` |
+| `plural(…, rule="polish")` | The same for a language that counts in other ways: one text for each of its forms, `{n}` in them for the number |
 | `ordinal` | `2` → `2nd` |
 | `lines` | A list, one item per line |
 

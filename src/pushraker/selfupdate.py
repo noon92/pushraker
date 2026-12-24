@@ -33,7 +33,7 @@ import sys
 import urllib.request
 from typing import Any, Dict, Optional, Tuple
 
-from . import __version__, lowprio
+from . import __version__, i18n, lowprio
 
 PYPI = "https://pypi.org/pypi/pushraker/json"
 INSTALLER = ("https://raw.githubusercontent.com/noon92/pushraker/"
@@ -58,11 +58,10 @@ GITHUB_RELEASE = ("https://api.github.com/repos/noon92/pushraker/releases/"
 AUTO_EVERY = 24 * 3600.
 AUTO_FIRST = 120.       # after start: not while the printer is starting up
 # How to update, for the notification (by install method)
-HOW = {"pip": "Update: Pushraker › About › Update.",
-       "installer": "Update: Pushraker › About › Update.",
-       "docker": "Update with the commands on Pushraker › About.",
-       "bespok3d": "Update in Bespok3d.",
-       "source": "Update with git."}
+# (its text by key: i18n.py)
+HOW = {"pip": "srv.upd.how.pip", "installer": "srv.upd.how.pip",
+       "docker": "srv.upd.how.docker", "bespok3d": "srv.upd.how.bespok3d",
+       "source": "srv.upd.how.git"}
 RX_VERSION = re.compile(r"^\d+(\.\d+){1,3}$")
 
 log = logging.getLogger(__name__)
@@ -146,7 +145,7 @@ def set_auto(on: bool) -> None:
             with open(auto_file, "w") as f:
                 f.write("Check for updates automatically: off\n")
     except OSError as e:
-        log.warning("[pushraker] update check setting: %s", e)
+        log.warning("[pushraker] update check setting: %s", i18n.in_english(e))
 
 
 def notified() -> str:
@@ -164,7 +163,7 @@ def mark_notified(version: str) -> None:
         with open(notified_file, "w", encoding="utf-8") as f:
             f.write(version + "\n")
     except OSError as e:
-        log.warning("[pushraker] update check: %s", e)
+        log.warning("[pushraker] update check: %s", i18n.in_english(e))
 
 
 def checks_itself(how: str = "") -> bool:
@@ -202,7 +201,7 @@ def _fetch_latest(opener: Any = None) -> str:
     with opener(PYPI, timeout=TIMEOUT) as r:
         v = str(json.loads(r.read().decode("utf-8"))["info"]["version"])
     if not RX_VERSION.match(v):
-        raise ValueError(f"PyPI gave an odd version: {v!r}")
+        raise ValueError(i18n.t("srv.upd.odd", version=f'{v!r}'))
     return v
 
 
@@ -219,7 +218,7 @@ def _fetch_info(opener: Any = None) -> Dict[str, Any]:
         d = json.loads(r.read().decode("utf-8"))
     v = str(d["info"]["version"])
     if not RX_VERSION.match(v):
-        raise ValueError(f"PyPI gave an odd version: {v!r}")
+        raise ValueError(i18n.t("srv.upd.odd", version=f'{v!r}'))
     files = (d.get("releases") or {}).get(v) or d.get("urls") or []
     date = str((files[0] if files else {}).get("upload_time") or "")[:10]
     security = False
@@ -229,7 +228,7 @@ def _fetch_info(opener: Any = None) -> Dict[str, Any]:
                         or "")
         security = "(security)" in title.lower()
     except Exception as e:
-        log.info("[pushraker] update check: release title: %s", e)
+        log.info("[pushraker] update check: release title: %s", i18n.in_english(e))
     return {"latest": v, "date": date, "security": security}
 
 
@@ -295,7 +294,7 @@ def _pip(version: str) -> None:
         universal_newlines=True, preexec_fn=lowprio.preexec, timeout=900)
     if r.returncode != 0:
         tail = " ".join(r.stdout.strip().splitlines()[-3:])
-        raise RuntimeError(f"pip couldn't install {version}: {tail}")
+        raise RuntimeError(i18n.t("srv.upd.pip", version=version, why=tail))
 
 
 async def pip_install(version: str) -> None:
@@ -306,7 +305,7 @@ async def pip_install(version: str) -> None:
 def _start_installer(version: str, opener: Any = None) -> str:
     folder = installer_dir()
     if not folder:
-        raise RuntimeError("The installer's folder isn't here")
+        raise RuntimeError(i18n.t("srv.upd.folder"))
     opener = opener or urllib.request.urlopen
     with opener(INSTALLER.format(version=version), timeout=TIMEOUT) as r:
         code = r.read()

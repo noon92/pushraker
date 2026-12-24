@@ -22,12 +22,11 @@ import time
 import urllib.parse
 from typing import Any, Callable, List, Optional
 
-from . import extensions, lowprio
+from . import extensions, i18n, lowprio
 
-NO_FFMPEG = ("this camera needs the FFmpeg plugin "
-             "(Pushraker › Plugins and harnesses)")
-OLD_FFMPEG = ("this needs a newer FFmpeg plugin: update it "
-              "(Pushraker › Plugins and harnesses)")
+# (texts by key: i18n.py)
+NO_FFMPEG = "srv.live.ffmpeg"
+OLD_FFMPEG = "srv.live.ffmpeg_old"
 # The stretches of video kept for a viewer who's a moment behind
 VIDEO_KEPT = 4
 
@@ -38,9 +37,9 @@ def plugin(needs: str) -> Any:
     reg = extensions.REGISTRY
     mod = reg.module("ffmpeg") if reg.installed("ffmpeg") else None
     if mod is None or not mod.program():
-        raise RuntimeError(NO_FFMPEG)
+        raise RuntimeError(i18n.t(NO_FFMPEG))
     if not hasattr(mod, needs):
-        raise RuntimeError(OLD_FFMPEG)
+        raise RuntimeError(i18n.t(OLD_FFMPEG))
     return mod
 
 
@@ -293,8 +292,7 @@ class RtspLive:
             why = ""
             try:
                 if not url.lower().startswith(("rtsp://", "rtsps://")):
-                    raise RuntimeError("the camera chosen doesn't send "
-                                       "RTSP")
+                    raise RuntimeError(i18n.t("srv.live.no_rtsp"))
                 source = getattr(plugin(what), what)
                 more = {}
                 if what == "video" and "notes" in inspect.signature(

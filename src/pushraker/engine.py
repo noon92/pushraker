@@ -31,6 +31,7 @@ from jinja2 import nodes
 from jinja2.sandbox import SandboxedEnvironment
 from jinja2.utils import Namespace
 
+from . import i18n
 from . import templating as tp
 
 # The names a template starts from
@@ -58,8 +59,7 @@ def _cpu_now() -> float:
 
 
 def _too_long() -> str:
-    return (f"needed more than {RENDER_SECONDS:g} seconds of work (a loop "
-            "that runs too long?)")
+    return (i18n.t("srv.tmpl.too_long", seconds=f'{RENDER_SECONDS:g}'))
 MAX_SIZE = 100000           # a string or list built: characters / items
 MAX_ARG = 100000            # a number passed to a filter or method
 MAX_BITS = 4096             # an integer computed (about 1200 digits)
@@ -109,8 +109,7 @@ def _looked() -> None:
     n = getattr(_RUN, "looks", 0) + 1
     _RUN.looks = n
     if n > MAX_LOOKS:
-        raise _limit(f"a template may read up to {MAX_LOOKS} of "
-                     "pushraker's values (a loop reading the same one?)")
+        raise _limit(i18n.t("srv.tmpl.looks", max=MAX_LOOKS))
 
 
 class View:
@@ -306,14 +305,23 @@ def _pct(value: Any, decimals: int = 0) -> str:
         return tp.NA
 
 
-def _plural(value: Any, one: str, many: str) -> str:
-    """|plural("a pause", "pauses"): 1 -> a pause, 3 -> 3 pauses."""
+def _plural(value: Any, one: str, *many: str, rule: str = "") -> str:
+    """|plural("a pause", "pauses"): 1 -> a pause, 3 -> 3 pauses. With a
+    rule (i18n.PLURALS), a text for each form of a language that has
+    other ones, {n} in it the number:
+    |plural("{n} plik", "{n} pliki", "{n} plików", rule="polish")."""
+    if not rule and len(many) != 1:
+        raise TypeError("plural takes two texts: one, and more")
     v = raw(value)
     try:
         n = int(v)
     except (TypeError, ValueError):
         return tp.NA
-    return one if n == 1 else f"{n} {many}"
+    if rule:
+        forms = (one,) + many
+        at = i18n.PLURALS.get(str(rule), i18n.PLURALS["one-other"])(abs(n))
+        return str(forms[min(at, len(forms) - 1)]).replace("{n}", str(n))
+    return one if n == 1 else f"{n} {many[0]}"
 
 
 def _ordinal(value: Any) -> str:
@@ -323,9 +331,10 @@ def _ordinal(value: Any) -> str:
         n = int(v)
     except (TypeError, ValueError):
         return tp.NA
-    suffix = "th" if 10 <= n % 100 <= 20 else \
-        {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
-    return f"{n}{suffix}"
+    return i18n.t("srv.tmpl.ordinal_th" if 10 <= n % 100 <= 20 else {
+        1: "srv.tmpl.ordinal_st", 2: "srv.tmpl.ordinal_nd",
+        3: "srv.tmpl.ordinal_rd"}.get(n % 10, "srv.tmpl.ordinal_th"),
+        number=n)
 
 
 def _lines(value: Any) -> str:
@@ -434,9 +443,7 @@ def _charge(n: int) -> None:
     total = getattr(_RUN, "built", 0) + n
     _RUN.built = total
     if total > BUILD_MAX:
-        raise _limit("a template may build up to "
-                     f"{BUILD_MAX // 1000000} million characters and "
-                     "items in all (a loop that adds too much?)")
+        raise _limit(i18n.t("srv.tmpl.build", millions=BUILD_MAX // 1000000))
 
 
 def _sized_deep(value: Any) -> Any:
@@ -446,30 +453,27 @@ def _sized_deep(value: Any) -> Any:
     the printer's own values (printer.configfile.settings, read with
     .get()) are as big as they are."""
     if isinstance(value, _BOXES) and _deep(value, MAX_SIZE) < 0:
-        raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                     "characters or items")
+        raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
     return value
 
 
 def _sized(value: Any) -> Any:
     """A string, list or dict no longer than MAX_SIZE."""
     if isinstance(value, (bytes, bytearray)):
-        raise _limit("bytes aren't for templates")
+        raise _limit(i18n.t("srv.tmpl.bytes"))
     if isinstance(value, (str, list, tuple, dict, set)) and \
             len(value) > MAX_SIZE:
-        raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                     "characters or items")
+        raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
     if isinstance(value, int) and not isinstance(value, bool) and \
             value.bit_length() > MAX_BITS:
-        raise _limit("a number is limited to about 1200 digits")
+        raise _limit(i18n.t("srv.tmpl.number"))
     return value
 
 
 def _arg(value: Any) -> None:
     if isinstance(value, (int, float)) and not isinstance(value, bool) \
             and abs(value) > MAX_ARG:
-        raise _limit(f"a size given to a filter or method is limited to "
-                     f"{MAX_ARG}")
+        raise _limit(i18n.t("srv.tmpl.filter_size", max=MAX_ARG))
 
 
 # What makes its result as big as a number it's given
@@ -498,21 +502,18 @@ def _replace_ok(text: Any, old: Any, new: Any) -> None:
             isinstance(new, str):
         n = text.count(old) if old else len(text) + 1
         if len(text) + n * max(0, len(new) - len(old)) > MAX_SIZE:
-            raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                         "characters or items")
+            raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
 
 
 def _join_ok(sep: Any, items: Any) -> None:
     if isinstance(items, str):
         # (a text is joined letter by letter)
         if len(items) * (1 + len(str(sep))) > MAX_SIZE:
-            raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                         "characters or items")
+            raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
     elif isinstance(items, (list, tuple)) and sum(
             len(i) if isinstance(i, str) else 1 for i in items) + \
             len(str(sep)) * len(items) > MAX_SIZE:
-        raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                     "characters or items")
+        raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
 
 
 def _call_ok(obj: Any, args: List[Any], kwargs: List[Any]) -> None:
@@ -520,7 +521,7 @@ def _call_ok(obj: Any, args: List[Any], kwargs: List[Any]) -> None:
     name = getattr(obj, "__name__", "")
     owner = getattr(obj, "__self__", None)
     if isinstance(owner, (bytes, bytearray)) or name in REFUSED_METHODS:
-        raise _limit(f"{name or 'this'} isn't for templates")
+        raise _limit(i18n.t("srv.tmpl.not_here", name=name or 'this'))
     if isinstance(owner, str):
         if name in SIZE_METHODS:
             for v in args + kwargs:
@@ -528,8 +529,7 @@ def _call_ok(obj: Any, args: List[Any], kwargs: List[Any]) -> None:
             if name == "expandtabs" and args and \
                     isinstance(args[0], int) and \
                     owner.count("\t") * args[0] > MAX_SIZE:
-                raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                             "characters or items")
+                raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
         elif name == "replace" and len(args) >= 2:
             _replace_ok(owner, args[0], args[1])
         elif name == "join" and args:
@@ -541,8 +541,7 @@ def _call_ok(obj: Any, args: List[Any], kwargs: List[Any]) -> None:
         except TypeError:
             return
         if len(owner) + more > MAX_SIZE:
-            raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                         "characters or items")
+            raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
 
 
 _PCT_FLAGS = "-+ #0"
@@ -566,21 +565,18 @@ def _percent_specs(text: str) -> int:
             name = text[j + 1:close] if close >= 0 else None
             if name is None or len(name) > 64 or "(" in name or \
                     "%" in name:
-                raise _limit("a name in a % format is up to 64 "
-                             "characters, without % or brackets")
+                raise _limit(i18n.t("srv.tmpl.format_name"))
             j = close + 1
         while j < end and text[j] in _PCT_FLAGS:
             j += 1
         for _part in (0, 1):
             if j < end and text[j] == "*":
-                raise _limit("a width in a format is given as a number, "
-                             "not * or {}")
+                raise _limit(i18n.t("srv.tmpl.width_number"))
             k = j
             while k < end and text[k] in _DIGITS:
                 k += 1
             if k - j > 4 or (k > j and int(text[j:k]) > MAX_WIDTH):
-                raise _limit("a width in a format is limited to "
-                             f"{MAX_WIDTH}")
+                raise _limit(i18n.t("srv.tmpl.width", max=MAX_WIDTH))
             j = k
             if _part or j >= end or text[j] != ".":
                 break
@@ -602,12 +598,10 @@ def _brace_specs(text: str) -> int:
                 continue
             n += 1
             if spec and "{" in spec:
-                raise _limit("a width in a format is given as a number, "
-                             "not * or {}")
+                raise _limit(i18n.t("srv.tmpl.width_number"))
             for digits in RX_NUMBER.findall(spec or ""):
                 if len(digits) > 4 or int(digits) > MAX_WIDTH:
-                    raise _limit("a width in a format is limited to "
-                                 f"{MAX_WIDTH}")
+                    raise _limit(i18n.t("srv.tmpl.width", max=MAX_WIDTH))
     except ValueError:
         pass            # (not a format .format() will take: its error)
     return n
@@ -632,8 +626,7 @@ def _format_ok(text: Any, braces: bool = False,
         return
     n = _brace_specs(text) if braces else _percent_specs(text)
     if len(text) + n * _longest(values) > MAX_SIZE:
-        raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                     "characters or items")
+        raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
 
 
 class _CodeGenerator(jinja2.compiler.CodeGenerator):
@@ -726,8 +719,7 @@ class _Buffer(list):     # type: ignore[type-arg]
     def append(self, piece: Any) -> None:
         self.size += len(piece) if isinstance(piece, str) else 1
         if self.size > MAX_SIZE:
-            raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                         "characters or items")
+            raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
         super().append(piece)
 
     def extend(self, pieces: Any) -> None:
@@ -760,8 +752,7 @@ class _Sandbox(SandboxedEnvironment):
             out.append(p)
         n = sum(len(p) for p in out)
         if n > MAX_SIZE:
-            raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                         "characters or items")
+            raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
         if n > MAX_OUTPUT:
             # Longer than any message: a new text each time (kept by a
             # macro at every depth, they were 770 MB). A message built
@@ -786,36 +777,33 @@ class _Sandbox(SandboxedEnvironment):
         a, b = raw(left), raw(right)
         if isinstance(a, (bytes, bytearray)) or \
                 isinstance(b, (bytes, bytearray)):
-            raise _limit("bytes aren't for templates")
+            raise _limit(i18n.t("srv.tmpl.bytes"))
         if operator == "+":
             if isinstance(a, (str, list, tuple)) and \
                     isinstance(b, (str, list, tuple)) and \
                     len(a) + len(b) > MAX_SIZE:
-                raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                             "characters or items")
+                raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
             if isinstance(a, (list, tuple)):
                 _built(b)       # (a list grown by + in a loop)
             return super().call_binop(context, operator, left, right)
         if operator == "**":
             try:
                 if abs(float(b)) > MAX_POWER:
-                    raise _limit(f"** is limited to powers up to "
-                                 f"{MAX_POWER}")
+                    raise _limit(i18n.t("srv.tmpl.power", max=MAX_POWER))
             except (TypeError, ValueError):
                 pass
             if isinstance(a, int) and isinstance(b, int) and b > 0 and \
                     a.bit_length() * b > MAX_BITS:
-                raise _limit("a number is limited to about 1200 digits")
+                raise _limit(i18n.t("srv.tmpl.number"))
             return _sized(a ** b)
         if operator == "*":
             for seq, n in ((a, b), (b, a)):
                 if isinstance(seq, (str, list, tuple)) and \
                         isinstance(n, int) and len(seq) * n > MAX_SIZE:
-                    raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                                 "characters or items")
+                    raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
             if isinstance(a, int) and isinstance(b, int) and \
                     a.bit_length() + b.bit_length() > MAX_BITS:
-                raise _limit("a number is limited to about 1200 digits")
+                raise _limit(i18n.t("srv.tmpl.number"))
             # (a list of lists times a number: what's inside counts)
             out = _sized_deep(_sized(super().call_binop(
                 context, operator, left, right)))
@@ -911,7 +899,7 @@ def _range(*args: int) -> range:
     r = range(*args)
     if len(r) > MAX_RANGE:
         raise jinja2.exceptions.SecurityError(
-            f"range() is limited to {MAX_RANGE} items")
+            i18n.t("srv.tmpl.range", max=MAX_RANGE))
     return r
 
 
@@ -946,8 +934,7 @@ def _taken(items: Any) -> List[Any]:
         _built(raw(v))
         out.append(v)
         if len(out) > MAX_SIZE:
-            raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                         "characters or items")
+            raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
     return out
 
 
@@ -975,8 +962,7 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
             if at is not None and len(rest) > at:
                 names.append(rest[at])
             if any(isinstance(v, str) and len(v) > 200 for v in names):
-                raise _limit("a name given to a filter is up to 200 "
-                             "characters")
+                raise _limit(i18n.t("srv.tmpl.filter_name"))
         if isinstance(value, _LAZY) and name not in LAZY_FILTERS:
             # What a chain of |map and |batch hands on is made one item
             # at a time: counted as this filter takes it all in
@@ -1003,31 +989,28 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
                 n = len(start) + sum(len(v) for v in parts
                                      if isinstance(v, (list, tuple)))
                 if n > MAX_SIZE:
-                    raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                                 "characters or items")
+                    raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
                 _charge(n)
             elif not isinstance(start, (int, float)):
-                raise _limit("sum adds numbers or lists")
+                raise _limit(i18n.t("srv.tmpl.sum"))
         elif name == "round":
             places = rest[0] if rest else kwargs.get("precision", 0)
             if isinstance(places, (int, float)) and abs(places) > 20:
-                raise _limit("round takes up to 20 decimal places")
+                raise _limit(i18n.t("srv.tmpl.round"))
         elif name == "indent" and isinstance(value, str):
             width = rest[0] if rest else kwargs.get("width", 4)
             n = len(width) if isinstance(width, str) else width
             if isinstance(n, int) and \
                     n * (value.count("\n") + 1) > MAX_SIZE:
-                raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                             "characters or items")
+                raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
         elif name == "tojson":
             n = rest[0] if rest else kwargs.get("indent")
             if isinstance(n, int) and n > 16:
-                raise _limit("tojson indents by up to 16")
+                raise _limit(i18n.t("srv.tmpl.tojson"))
         elif name == "wordwrap" and isinstance(value, str):
             wrap = rest[3] if len(rest) > 3 else kwargs.get("wrapstring")
             if isinstance(wrap, str) and len(value) * len(wrap) > MAX_SIZE:
-                raise _limit(f"a text or list is limited to {MAX_SIZE} "
-                             "characters or items")
+                raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
         if name in TEXT_FILTERS:
             # (what the filter writes out, counted before it's written)
             _sized_deep(value)
@@ -1045,8 +1028,7 @@ def _guarded(name: str, f: Callable[..., Any]) -> Callable[..., Any]:
         elif name == "pct":
             for v in rest + [raw(v) for v in kwargs.values()]:
                 if isinstance(v, (int, float)) and abs(v) > MAX_WIDTH:
-                    raise _limit("a width in a format is limited to "
-                                 f"{MAX_WIDTH}")
+                    raise _limit(i18n.t("srv.tmpl.width", max=MAX_WIDTH))
         out = f(*args, **kwargs)
         # What one filter made, before the next makes more of it
         if isinstance(out, str):
@@ -1122,10 +1104,11 @@ def compile_template(text: str) -> jinja2.Template:
     try:
         tpl = ENV.from_string(_tag_lines(text))
     except jinja2.TemplateSyntaxError as e:
-        raise TemplateError(f"line {e.lineno}: {e.message}") from None
+        raise TemplateError(i18n.t("srv.tmpl.line", line=e.lineno,
+                                   mistake=e.message)) from None
     except (RecursionError, MemoryError, SyntaxError):
         # (Python's own limits, reading what Jinja made of it)
-        raise TemplateError("nested too deep to read") from None
+        raise TemplateError(i18n.t("srv.tmpl.nested")) from None
     return tpl
 
 
@@ -1225,7 +1208,7 @@ def render_vars(text: str, context: Dict[str, Any],
                 size += len(piece)
                 if size > MAX_OUTPUT:
                     raise TemplateError(
-                        f"longer than {MAX_OUTPUT} characters")
+                        i18n.t("srv.tmpl.long", max=MAX_OUTPUT))
         except TemplateError:
             raise
         except Exception:
@@ -1235,11 +1218,10 @@ def render_vars(text: str, context: Dict[str, Any],
     except TemplateError:
         raise
     except jinja2.TemplateError as e:
-        line = _error_line(e)
-        raise TemplateError(f"{line}{e}") from None
+        raise TemplateError(_at_line(e, e)) from None
     except Exception as e:
-        line = _error_line(e)
-        raise TemplateError(f"{line}{type(e).__name__}: {e}") from None
+        raise TemplateError(_at_line(e, f"{type(e).__name__}: {e}")) \
+            from None
     finally:
         sys.settrace(before)
         _RUN.deadline = was
@@ -1254,14 +1236,16 @@ def render_vars(text: str, context: Dict[str, Any],
         if k in ctx.vars and _deep(raw(ctx.vars[k]), MAX_OUTPUT) >= 0}
 
 
-def _error_line(e: BaseException) -> str:
+def _at_line(e: BaseException, said: Any) -> str:
+    """A mistake, with the template's line it's on (where that's known)."""
     tb = e.__traceback__
     line = None
     while tb is not None:
         if tb.tb_frame.f_code.co_filename == "<template>":
             line = tb.tb_lineno
         tb = tb.tb_next
-    return f"line {line}: " if line else ""
+    return i18n.t("srv.tmpl.line", line=line, mistake=said) if line \
+        else str(said)
 
 
 def prune(value: Any) -> Any:

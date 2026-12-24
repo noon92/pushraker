@@ -28,7 +28,7 @@ import urllib.parse
 import zipfile
 from typing import Any, Callable, Dict, Optional
 
-from . import __version__
+from . import __version__, i18n
 
 # The relay's address. PUSHRAKER_DIAG_RELAY overrides it (tests, a fork's
 # own relay); "none" there: no relay, and the button isn't offered
@@ -134,7 +134,7 @@ def _connection(url: str) -> Any:
         # (a test's own relay; never a real one in the clear)
         return http.client.HTTPConnection(u.hostname, u.port or 80,
                                           timeout=TIMEOUT), u
-    raise Refused("the relay's address isn't https")
+    raise Refused(i18n.t("srv.send.https"))
 
 
 # Where Pushraker runs, as the issue's install details word it
@@ -213,10 +213,10 @@ class Upload:
             got = send(path, moved, stopped)
         except Refused as e:
             self.error = why[0] or (
-                "" if self._stop.is_set() else f"Not sent: {e}")
+                "" if self._stop.is_set() else i18n.t("srv.send.failed", why=e))
             return None
         except Exception as e:      # (never left running)
-            self.error = f"Not sent: {e}"
+            self.error = i18n.t("srv.send.failed", why=e)
             return None
         finally:
             self.running = False
@@ -233,11 +233,10 @@ def _reason(status: int, body: bytes) -> str:
         said = ""
     if said:
         return said[:200]
-    return {409: "another file has this identifier: download diagnostics "
-                 "again, then send",
-            413: "the file is too large for the relay",
-            429: "too many sent from here today: try again tomorrow",
-            }.get(status, f"the relay answered {status}")
+    return {409: i18n.t("srv.send.taken"),
+            413: i18n.t("srv.send.large"),
+            429: i18n.t("srv.send.many"),
+            }.get(status, i18n.t("srv.send.answer", code=status))
 
 
 def file_token(path: str, total: int) -> str:
@@ -270,8 +269,8 @@ def _post(base: str, query: Dict[str, Any], token: str, size: int,
     except Refused:
         raise
     except (OSError, http.client.HTTPException) as e:
-        raise Refused("the relay couldn't be reached "
-                      f"({getattr(e, 'strerror', '') or e})")
+        raise Refused(i18n.t("srv.send.lost",
+                             why=getattr(e, "strerror", "") or e))
     finally:
         conn.close()
     if resp.status != 200:
@@ -282,7 +281,7 @@ def _post(base: str, query: Dict[str, Any], token: str, size: int,
             raise ValueError("another identifier")
         said["have"] = [int(n) for n in said.get("have") or []]
     except (ValueError, KeyError, TypeError):
-        raise Refused("the relay's answer made no sense")
+        raise Refused(i18n.t("srv.send.odd"))
     return said
 
 
@@ -297,25 +296,24 @@ def send(path: str, progress: Optional[Callable[[int, int], None]] = None,
     thread."""
     base = relay()
     if not base:
-        raise Refused("this Pushraker has no relay to send to")
+        raise Refused(i18n.t("srv.send.no_relay"))
     try:
         total = os.path.getsize(path)
     except OSError as e:
-        raise Refused(f"the file can't be read ({e.strerror or e})")
+        raise Refused(i18n.t("srv.send.unread", why=e.strerror or e))
     if total <= 0:
-        raise Refused("the file is empty")
+        raise Refused(i18n.t("srv.send.empty"))
     parts = max(1, -(-total // PART_MAX))
     if parts > PARTS_MAX:
-        raise Refused("the file is too large to send")
+        raise Refused(i18n.t("srv.send.too_large"))
     name = os.path.basename(path)
     code, sent = of_name(name), 0
     if not code:
-        raise Refused("the file has no identifier: download diagnostics "
-                      "again")
+        raise Refused(i18n.t("srv.send.no_code"))
     try:
         token = file_token(path, total)
     except OSError as e:
-        raise Refused(f"the file can't be read ({e.strerror or e})")
+        raise Refused(i18n.t("srv.send.unread", why=e.strerror or e))
     have = set(_post(base, {"code": code, "parts": parts, "check": 1},
                      token, 0)["have"])
     with open(path, "rb") as f:
@@ -337,7 +335,7 @@ def send(path: str, progress: Optional[Callable[[int, int], None]] = None,
                         raise Refused("stopped")
                     piece = f.read(min(PIECE, left))
                     if not piece:
-                        raise Refused("the file changed while it was sent")
+                        raise Refused(i18n.t("srv.send.changed"))
                     conn.send(piece)
                     left -= len(piece)
                     sent += len(piece)

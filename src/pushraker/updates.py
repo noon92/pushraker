@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import datetime
 import re
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from . import i18n
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 NOTIFY = ("changes", "always")
@@ -32,10 +34,10 @@ def parse_times(text: str) -> List[Tuple[int, int]]:
             continue
         m = re.fullmatch(r"(\d{1,2}):(\d{2})", part)
         if m is None or int(m.group(1)) > 23 or int(m.group(2)) > 59:
-            raise ValueError(f"'{part}' is not a time (HH:MM)")
+            raise ValueError(i18n.t("srv.upd.time_bad", text=part))
         out.append((int(m.group(1)), int(m.group(2))))
     if not out:
-        raise ValueError("no time given")
+        raise ValueError(i18n.t("srv.upd.time_none"))
     return sorted(set(out))
 
 
@@ -54,11 +56,10 @@ def parse_days(text: str) -> List[int]:
         if not part:
             continue
         if part[:3] not in DAYS:
-            raise ValueError(f"'{part}' is not a day (mon to sun, daily, "
-                             "weekdays, weekends)")
+            raise ValueError(i18n.t("srv.upd.day_bad", text=part))
         out.append(DAYS.index(part[:3]))
     if not out:
-        raise ValueError("pick at least one day")
+        raise ValueError(i18n.t("srv.upd.day_none"))
     return sorted(set(out))
 
 
@@ -139,8 +140,8 @@ def changes_url(info: Dict[str, Any]) -> str:
     return f"https://github.com/{m[1]}/{m[2]}/compare/{old}...{new}"
 
 
-def pending(version_info: Dict[str, Any], ignore: Iterable[str] = ()
-            ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def pending(version_info: Dict[str, Any], ignore: Iterable[str] = (),
+            language: Optional[str] = None) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """(updates, problems) from the update manager's version_info (what
     /machine/update/status answers).
 
@@ -149,7 +150,8 @@ def pending(version_info: Dict[str, Any], ignore: Iterable[str] = ()
     valid install, local changes, a corrupt repo); its "why" says which.
     Each: name, kind, text ("v1.2.0 → v1.3.0 (+4 commits)"), and for
     software its version, remote version and, when there's one, url
-    (what the update changes, changes_url)."""
+    (what the update changes, changes_url). In Pushraker's language, or
+    the one said (signature: in English)."""
     ignore = {str(n).lower() for n in ignore}
     updates: List[Dict[str, Any]] = []
     problems: List[Dict[str, Any]] = []
@@ -164,8 +166,8 @@ def pending(version_info: Dict[str, Any], ignore: Iterable[str] = ()
                 count = 0
             if count:
                 updates.append({"name": name, "kind": "system",
-                                "text": f"{count} package"
-                                        f"{'s' if count != 1 else ''}",
+                                "text": i18n.t("srv.upd.packages", language,
+                                               n=count),
                                 "version": "", "remote": ""})
             continue
         version = str(info.get("version") or "?")
@@ -182,7 +184,8 @@ def pending(version_info: Dict[str, Any], ignore: Iterable[str] = ()
             continue
         text = f"{version} → {remote}" if newer else version
         if behind > 0:
-            text += f" (+{behind} commit{'s' if behind != 1 else ''})"
+            text += " (" + i18n.t("srv.upd.commits", language,
+                                  n=behind) + ")"
         item = {"name": name, "kind": kind, "text": text,
                 "version": version, "remote": remote}
         url = changes_url(info)
@@ -190,11 +193,11 @@ def pending(version_info: Dict[str, Any], ignore: Iterable[str] = ()
             item["url"] = url
         why = ""
         if info.get("is_valid") is False:
-            why = "not a valid install"
+            why = i18n.t("srv.upd.invalid", language)
         elif info.get("is_dirty"):
-            why = "has local changes"
+            why = i18n.t("srv.upd.changed", language)
         elif info.get("corrupt"):
-            why = "repo is corrupt"
+            why = i18n.t("srv.upd.corrupt", language)
         if why:
             item["why"] = why
             problems.append(item)
@@ -208,7 +211,8 @@ def pending(version_info: Dict[str, Any], ignore: Iterable[str] = ()
 def signature(updates: List[Dict[str, Any]],
               problems: List[Dict[str, Any]]) -> List[str]:
     """What was reported, to tell whether a later check found anything
-    new (notify: changes)."""
+    new (notify: changes). It is stored: from pending(..., "en"), so that
+    another language isn't taken for something new."""
     return sorted([f"{i['name']}={i['text']}" for i in updates]
                   + [f"{i['name']}={i['text']}!{i['why']}"
                      for i in problems])

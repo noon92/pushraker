@@ -39,6 +39,8 @@ import time
 import weakref
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from . import i18n
+
 # How many each printer keeps (0: none), and at most how many MB (each
 # printer's, pictures included), whichever is less. On a printer: at
 # most CAP; standalone (uncapped()): any number, a larger default count
@@ -70,26 +72,28 @@ def check_keep(n: Any) -> int:
     """How many to keep, as a whole number from 0 (off) up to the cap;
     ValueError saying what it must be otherwise."""
     hi = _cap[0] if _cap else None
-    what = f"0 (off) to {hi}" if hi else "0 (off) or more"
     try:
         v = int(str(n).strip())
     except (TypeError, ValueError):
-        raise ValueError(f"Notifications kept: a whole number, {what}")
+        raise ValueError(i18n.t("srv.hist.keep_to_number", max=hi) if hi
+                         else i18n.t("srv.hist.keep_number"))
     if v < 0 or (hi is not None and v > hi):
-        raise ValueError(f"Notifications kept: {what}")
+        raise ValueError(i18n.t("srv.hist.keep_to", max=hi) if hi
+                         else i18n.t("srv.hist.keep"))
     return v
 
 
 def check_mb(n: Any) -> int:
     """The size limit, as whole MB from 1 up to the cap."""
     hi = _cap[1] if _cap else None
-    what = f"1 to {hi} MB" if hi else "1 MB or more"
     try:
         v = int(str(n).strip())
     except (TypeError, ValueError):
-        raise ValueError(f"Size limit: a whole number, {what}")
+        raise ValueError(i18n.t("srv.hist.size_to_number", max=hi) if hi
+                         else i18n.t("srv.hist.size_number"))
     if v < 1 or (hi is not None and v > hi):
-        raise ValueError(f"Size limit: {what}")
+        raise ValueError(i18n.t("srv.hist.size_to", max=hi) if hi
+                         else i18n.t("srv.hist.size"))
     return v
 
 
@@ -198,6 +202,26 @@ RX_RID = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 PER_PAGE_MAX = 60
 
 
+def shown(entry: Dict[str, Any]) -> Dict[str, Any]:
+    """An entry for the page: the notification's name, kept in English, in
+    Pushraker's language now. (What set it off, "received", stays as it is
+    kept: the page goes by it.)"""
+    if i18n.language() == i18n.ENGLISH:
+        return entry
+    from . import settings
+    rid, key = str(entry.get("rid") or ""), str(entry.get("key") or "")
+    row = next((r for r in (
+        "macro" if rid.startswith("macro_") else "progress"
+        if rid.startswith("progress_") else key, rid)
+        if r in settings.ROW_LABELS), "")
+    out = dict(entry)
+    if rid == "test":
+        out["label"] = i18n.t("srv.hist.test")
+    elif row and not rid.startswith("custom_"):
+        out["label"] = settings.row_label(row)
+    return out
+
+
 def page(listed: List[Tuple[str, str, Any]], read: Callable[[Any, str],
          Optional[Dict[str, Any]]], number: Any, per: Any
          ) -> Dict[str, Any]:
@@ -217,7 +241,7 @@ def page(listed: List[Tuple[str, str, Any]], read: Callable[[Any, str],
     for ident, _rid, whose in listed[number * per:number * per + per]:
         d = read(whose, ident)
         if d is not None:
-            out.append(d)
+            out.append(shown(d))
     return {"entries": out, "page": number, "pages": pages,
             "count": len(listed)}
 # Pictures bigger than this are kept as they are but not served larger

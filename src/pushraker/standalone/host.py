@@ -2269,7 +2269,7 @@ class Host:
                                            harness, lines)
                 # ("Installed <harness>": the Harness line below says it)
                 for line in lines:
-                    if not line.startswith("Installed "):
+                    if not i18n.in_english(line).startswith("Installed "):
                         say(line)
             lines = []
             await loop.run_in_executor(

@@ -154,5 +154,6 @@ class Budget:
     def check(self) -> None:
         now = rss_mb()
         if self.start >= 0 and now >= 0 and now - self.start > GROWTH_MB:
-            raise TooHeavy(f"stopped: it was using too much of the "
-                           f"printer's memory ({now - self.start} MB)")
+            from . import i18n      # (not at a start: nothing to fail)
+            raise TooHeavy(i18n.t("srv.cmp.diag.stopped_grown",
+                                  used=now - self.start))
