@@ -100,6 +100,60 @@ async def test_full_temp_folder():
           ok and len(titles(log)) == 1, (ok, log))
 
 
+class NoPictures(tp.FakeService):
+    """A destination that refuses attachments (ntfy as it is installed)."""
+
+    async def async_notify(self, body, title, attach=None, notify_type=None):
+        self.fail = 1 if attach is not None else 0
+        return await super().async_notify(body, title, attach, notify_type)
+
+
+async def test_picture_refused():
+    print("A destination that refuses pictures")
+    tp.reset_world()
+    log = []
+    svc = NoPictures(log, "ntfy", why="Failed to send: error=413.")
+    server, c = tp.make({}, {r: [("ntfy", svc, False)]
+                             for r in ("first_layer", "paused")})
+    waits = []
+    real = asyncio.sleep
+
+    async def sleep(d, *a):
+        waits.append(d)
+        await real(min(d, .01))
+    asyncio.sleep = sleep
+    try:
+        t0 = time.monotonic()
+        one = asyncio.ensure_future(c._send("first_layer", "First", "x"))
+        await real(.05)
+        two = asyncio.ensure_future(c._send("paused", "Paused", "x"))
+        got = await asyncio.gather(one, two)
+    finally:
+        asyncio.sleep = real
+    sent = [e for e in log if e["ok"]]
+    check("both arrive, as text, in order", got == [True, True]
+          and len(sent) == 2 and "layer" in sent[0]["title"]
+          and "paused" in sent[1]["title"]
+          and all(e["attach"] is None for e in sent), log)
+    check("with no wait between the refusal and the text",
+          not [w for w in waits if w >= pn.SEND_RETRY_DELAYS[0]], waits)
+    check("each tried with its picture once", len(log) == 4, len(log))
+
+    # A server that is only busy keeps its picture and its retries
+    log.clear()
+    busy = tp.FakeService(log, "ntfy", fail=1, why="error=503.")
+    c.rows["first_layer"] = ("snapshot", [pn.Destination("ntfy", busy,
+                                                         False)])
+    with_delays = pn.SEND_RETRY_DELAYS
+    pn.SEND_RETRY_DELAYS = (.05, .05, .05, .05)
+    try:
+        ok = await c._send("first_layer", "First", "x")
+    finally:
+        pn.SEND_RETRY_DELAYS = with_delays
+    check("a 503: tried again with the picture", ok and len(log) == 2
+          and log[1]["attach"] is not None, log)
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for k, v in globals().items() if k.startswith("test_")
