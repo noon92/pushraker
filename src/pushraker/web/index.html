@@ -2872,6 +2872,7 @@ window.Restore = {
         if (k === 'about' && !upLoaded) upLoad();
         if (k === 'about') abResources();
         if (k === 'history') hiLoad();
+        if (k === 'backup') hkLoad();
         document.querySelectorAll('.tb-tab[data-tab]').forEach(b => {
             const on = b.dataset.tab === k && (k !== 'dest' || b.dataset.dest === curId);
             b.classList.toggle('on', on);
@@ -3351,7 +3352,7 @@ window.Restore = {
         }
         hxOther(el('hx-more'), d.harness_other);
         // Beside the heading: when updates were last looked for
-        const n = (d.updates || []).length, when = d.checked ? new Date(d.checked * 1000) : null;
+        const n = (d.updates || []).filter(u => !u.held).length, when = d.checked ? new Date(d.checked * 1000) : null;
         const today = when && when.toDateString() === new Date().toDateString();
         el('px-checked').textContent = !when ? 'Not checked yet'
             : `Checked ${today ? 'today' : when.toLocaleDateString()} ${when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${n ? n + (n === 1 ? ' update' : ' updates') + ' available' : 'no updates'}`;
@@ -8434,7 +8435,7 @@ window.Restore = {
         const only = await choosePrinters();
         if (only === null) return;
         el('ab-fail').style.display = 'none'; el('ab-fail').textContent = '';
-        // (a new one replaces the last: its file goes as this one starts)
+        // (hidden while a new one is made; back if that one fails)
         diagShowFile(null);
         diagLive = true;
         diagShow(0);
@@ -8445,7 +8446,8 @@ window.Restore = {
                 if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) { m = ''; } throw new Error(m || `HTTP ${r.status}`); }
                 diagFollow((await r.json()).job);
             } else {
-                await api('/server/pushraker/diagnostics', 'POST', Object.assign(only === '-' ? { action: 'start', only: 'pushraker' } : { action: 'start' }, { history: el('ab-history').checked }));
+                const r = await api('/server/pushraker/diagnostics', 'POST', Object.assign(only === '-' ? { action: 'start', only: 'pushraker' } : { action: 'start' }, { history: el('ab-history').checked }));
+                if (r && r.note) showFailed([r.note]);
                 diagFollow('');
             }
         } catch (e) { diagEnd('⚠️ ' + e.message); }

@@ -349,6 +349,10 @@ FAULT_ROWS = ("error", "warning", "shutdown")
 # the Error page button (_links, _at_priority)
 ERROR_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
     contextvars.ContextVar("pushraker_error_page", default=None)
+# While a notification is sent: (its row, the (kind, title, url) of its
+# buttons) where its template set one ({% set button3 = "mmu" %})
+NOTE_BUTTONS: "contextvars.ContextVar[Optional[Tuple[str, List[Any]]]]" = \
+    contextvars.ContextVar("pushraker_note_buttons", default=None)
 # Chamber temperature, whatever heats the chamber: a print job "waits" when,
 # before its first layer, there is a chamber target and the chamber is below
 # it. Targets come from any heater_generic (DragonBreath, Panda Breath,
@@ -428,6 +432,10 @@ RX_CUSTOM_CALL = re.compile(r"pushraker\.([A-Za-z0-9_]+)(?:\s+(.*))?",
 # isn't sent again within CUSTOM_GAP of the last
 CUSTOM_INTERVAL = 5.
 CUSTOM_GAP = 60.
+# One the computer was too busy to work out: looked at again after this
+# long, twice as long each time in a row, up to the second
+CUSTOM_BUSY = 30.
+CUSTOM_BUSY_MAX = 300.
 # Evaluated at an event (layer change, tool change...): sent each time it's
 # true then, but not again within CUSTOM_EVENT_GAP seconds
 CUSTOM_EVENT_GAP = 10.
@@ -701,6 +709,9 @@ BOOT_WINDOW = 600.
 # Seconds between tries at a harness or plugin that couldn't be downloaded
 EXT_RETRY = (60, 120, 300, 600, 1800, 3600, 3600, 3600)
 EXT_WAIT = 10.      # seconds Klipper ready waits for their download, at most
+# A harness or plugin that arrived during a print waits for its end: looked
+# for this often, twice in a row without a print
+REPICK_POLL = 15.
 # After the print hook: when to look whether the print job is still
 # reading its file (seconds between looks), and how far on counts (bytes)
 HOOK_RECHECK = (10., 20., 60.)
@@ -1338,6 +1349,8 @@ class AppriseLog(logging.Handler):
 
 
 PRIORITY_NAMES = ("min", "low", "default", "high", "max")
+# {% set button1 = ... %} in a template, one a button
+SET_BUTTONS = tuple(f"button{n + 1}" for n in range(cfgmod.BUTTON_SLOTS))
 # {% set image = ... %} in a template: the page's names to the component's
 IMAGE_SET = {"none": "none", "render": "render", "camera": "snapshot",
              "graphic": "spool"}
@@ -1427,6 +1440,7 @@ class PushNotifications:
         self._host = str(app_args.get("pushraker_host") or "127.0.0.1")
         self._ext_retrying = False
         self._quiet_ready = False
+        self._repick_waits = False
         self._hook_times: Dict[str, List[float]] = {}
         # A harness chosen by hand: standalone's add-printer, or
         # [pushraker] harness: on the printer (the installer asks).
@@ -1529,6 +1543,7 @@ class PushNotifications:
         self._diag_percent = 0
         self._diag_stage = "gathering"
         self._diag_running = False
+        self._diag_pending = False
         self._diag_cancel = False
         # The finished download (path, name, size, made) and its timer;
         # why the last one failed
@@ -1751,6 +1766,8 @@ class PushNotifications:
         self._tasks.clear()
         # (cancelled before it ran: its own finally never cleared this)
         self._ext_retrying = False
+        self._repick_waits = False
+        self._diag_pending = False
         lost = getattr(self, "_lost_task", None)
         if lost is not None:
             lost.cancel()
@@ -2002,6 +2019,9 @@ class PushNotifications:
         self._custom_err: Dict[str, str] = {}
         # A When that ran past its time, as it was: skipped until changed
         self._custom_stuck: Dict[str, str] = {}
+        # One the computer was too busy for: its When, when to look at it
+        # again, and how long that wait was
+        self._custom_wait: Dict[str, Tuple[str, float, float]] = {}
         # Events custom notifications can be evaluated at: the layer, 1% of
         # progress, toolhead and excluded objects last seen in the job
         self._ev_layer = 0
@@ -3545,10 +3565,12 @@ class PushNotifications:
             # How far along a download in progress is (the page's bar)
             return {"percent": self._diag_percent,
                     "stage": self._diag_stage,
-                    "running": bool(self._diag_running)}
+                    "running": bool(self._diag_running
+                                    or self._diag_pending)}
         if action == "cancel":
             # Cancel, by the bar: the gathering stops at its next step
-            self._diag_cancel = bool(self._diag_running)
+            self._diag_cancel = bool(self._diag_running
+                                     or self._diag_pending)
             return {"cancelled": self._diag_cancel}
         if action == "file":
             return {"file": self._diag_info()}
@@ -3567,20 +3589,21 @@ class PushNotifications:
             if not self._on_printer:
                 raise self.server.error("Standalone: Pushraker's own "
                                         "download (/api/diagnostics)", 400)
-            self._diag_ready_check()
-            # A new one replaces the last: its file goes as this one starts
-            self._diag_drop()
-            self._diag_error = ""
             # (said now, not when the task first runs: a second press in
             # the same moment started a second one, which failed and
             # deleted the first one's file)
-            if getattr(self, "_diag_pending", False):
+            if self._diag_pending:
                 raise self.server.error("Diagnostics are already being "
                                         "gathered", 409)
+            # A new one replaces the last once it's done (_diag_background):
+            # a run that's refused or fails leaves the last file. Only
+            # without room for both does it go first (note: said)
+            note = self._diag_ready_check(replace=True)
+            self._diag_error = ""
             self._diag_pending = True
             self._spawn(self._diag_background(only,
                                               bool(args.get("history"))))
-            return {"started": True}
+            return {"started": True, **({"note": note} if note else {})}
         # An older caller: built on disk, then read back once
         tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
         try:
@@ -3658,9 +3681,11 @@ class PushNotifications:
         elif up.error:
             logging.info("[pushraker] diagnostics: %s", up.error)
 
-    def _diag_ready_check(self) -> None:
+    def _diag_ready_check(self, replace: bool = False) -> str:
         """Before a download: not while printing, not two at once, not
-        short of memory or (on a printer) of disk. Refused with why."""
+        short of memory or (on a printer) of disk. Refused with why.
+        replace: short of disk, the last download is deleted when that
+        makes the room, and this says so ("" otherwise)."""
         if self._on_printer and self._ps_state() in ("printing", "paused"):
             # Inside Moonraker, on the printer's own small computer: never
             # while a print could be hurt by the load
@@ -3682,9 +3707,17 @@ class PushNotifications:
             except OSError:
                 disk = -1
             if 0 <= disk < self.DIAG_DISK_MB:
+                last = (self._diag_file or {}).get("size") or 0
+                if replace and disk + (last >> 20) >= self.DIAG_DISK_MB:
+                    self._diag_drop()
+                    logging.info("[pushraker] diagnostics: only %d MB of "
+                                 "disk free, the last file deleted first",
+                                 disk)
+                    return "Low disk space: the last file was deleted first"
                 raise self.server.error(
                     f"Not now: the printer has only {disk} MB of disk "
                     f"free (diagnostics need {self.DIAG_DISK_MB})", 409)
+        return ""
 
     async def diag_to_file(self, dest: str, only: str = "",
                            bundled: bool = False,
@@ -3755,15 +3788,18 @@ class PushNotifications:
                 # Its heavy work (scrubbing, zipping) at the lowest
                 # priority, never on Moonraker's own loop; on disk
                 import inspect
-                if "out_path" in inspect.signature(diag.collect).parameters:
+                takes = inspect.signature(diag.collect).parameters
+                # (an older connector names it by the computer's clock)
+                more = {"now": self._local_now()} if "now" in takes else {}
+                if "out_path" in takes:
                     name, _ = await diag.collect(
                         client, extra, __version__, self.name, lowprio.run,
-                        progress, out_path=dest)
+                        progress, out_path=dest, **more)
                 else:
                     # An older connector (its bytes): written to the file
                     name, data = await diag.collect(
                         client, extra, __version__, self.name, lowprio.run,
-                        progress)
+                        progress, **more)
 
                     def write(data: bytes = data) -> None:
                         with open(dest, "wb") as f:
@@ -3803,7 +3839,20 @@ class PushNotifications:
         a Diagnostics ready notification. The page needn't stay open."""
         folder = self._logs_dir
         part = os.path.join(folder, self.DIAG_PREFIX + "in-progress.part")
-        self._diag_pending = False
+        # (under way until its file is the one offered: the page asks)
+        self._diag_pending = True
+        try:
+            if not await self._diag_make(part, folder, only, history):
+                return
+        finally:
+            self._diag_pending = False
+        self._trim_later()
+        await self.diagnostics_ready(self._diag_info())
+
+    async def _diag_make(self, part: str, folder: str, only: str,
+                         history: bool) -> bool:
+        """The file made, then put in the last one's place. False: it
+        wasn't (_diag_error says why; "" for cancelled)."""
         try:
             name = await self.diag_to_file(part, only, history=history)
         except Exception as e:
@@ -3814,7 +3863,7 @@ class PushNotifications:
                 os.remove(part)
             except OSError:
                 pass
-            return
+            return False
         self._diag_error = ""
         if not self._diag_cancel:
             try:
@@ -3832,17 +3881,17 @@ class PushNotifications:
                 os.remove(part)
             except OSError:
                 pass
-            return
-        self._diag_drop()
+            return False
         final = os.path.join(folder, os.path.basename(name))
         try:
             os.replace(part, final)
         except OSError as e:
             self._diag_error = f"Diagnostics failed: {e}"
-            return
+            return False
+        if (self._diag_file or {}).get("path") != final:
+            self._diag_drop()
         self._diag_adopt(final)
-        self._trim_later()
-        await self.diagnostics_ready(self._diag_info())
+        return True
 
     def _diag_url(self, name: str) -> str:
         """Where the finished file downloads from, as a phone reaches it:
@@ -4057,7 +4106,7 @@ class PushNotifications:
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         self._diag_percent = 100
-        stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
+        stamp = self._local_now().strftime("%Y-%m-%d-%H%M")
         return f"pushraker-diagnostics-pushraker-only-{stamp}.zip"
 
     @staticmethod
@@ -4205,6 +4254,7 @@ class PushNotifications:
                 s, kind, ident, n, self.env, set(self.env.cameras))
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
+        lost = cfgmod.file_buttons(n.get("buttons"), s)[1]
         if how == "notification_import":
             return dict(values, kind=kind, id=ident)
         label = cfgmod.TEMPLATE[ident][2] if kind == "stock" else ident
@@ -4228,13 +4278,16 @@ class PushNotifications:
             if unknown:
                 notes.append(cfgmod.IMPORT_NOTES["unknown"].format(
                     values=", ".join(unknown)))
+            if lost:
+                notes.append(cfgmod.IMPORT_NOTES["buttons"].format(
+                    names=", ".join(lost)))
             if unused:
                 notes.append(cfgmod.IMPORT_NOTES["unused"].format(
                     keys=", ".join(unused)))
             return {"kind": kind, "id": ident, "label": label,
                     "notes": notes}
         data = cfgmod.notification_export(values, kind, ident, __version__,
-                                          model)
+                                          model, n.get("buttons"))
         name = cfgmod.notification_file_name(kind, ident)
         via = str(args.get("via") or "download")
         if via == "download":
@@ -4480,6 +4533,15 @@ class PushNotifications:
                             if isinstance(src.get(key), dict) else []:
                         if v and not (data.get(key) or {}).get(k):
                             data[key] = dict(data.get(key) or {}, **{k: v})
+            # A notification's custom buttons: the ones of that name here
+            named = printer.get("button_names")
+            gone = cfgmod.restore_note_buttons(
+                data, parts, named if isinstance(named, dict)
+                else cfgmod.button_names(src.get("buttons")),
+                cfgmod.button_names(self.settings.get("buttons")))
+            if gone:
+                notes.append(cfgmod.IMPORT_NOTES["buttons"].format(
+                    names=", ".join(gone)))
             here = self.printer.model(self._hostname)
             theirs = str(printer.get("model") or "")
             data = self._restore_clean(data, bool(
@@ -4669,6 +4731,10 @@ class PushNotifications:
                              f"{extensions.download_size(key)}…")
                 await asyncio.get_event_loop().run_in_executor(
                     lowprio.POOL, reg.install, key, lines)
+            if self._busy():        # (a print started meanwhile)
+                self._repick_later()
+                lines.append("Takes effect when the print is over")
+                return
             await self._on_klippy_ready()
             lines.append(extensions.harness_line(
                 str(getattr(self.printer, "key", "") or ""), CONNECTOR))
@@ -5299,6 +5365,11 @@ class PushNotifications:
     async def _render(self, text: str, ctx: Dict[str, Any]) -> str:
         return (await self._render_vars(text, ctx))[0]
 
+    def _local_now(self) -> datetime.datetime:
+        """Now, in the time zone the page and ETAs use (a printer's or a
+        container's own clock is often UTC)."""
+        return datetime.datetime.now(self.tz)
+
     def _zone(self) -> Optional[datetime.tzinfo]:
         """The time zone for ETAs: a template's own, or the setting."""
         return getattr(self._tz_here, "tz", None) or self.tz
@@ -5328,18 +5399,28 @@ class PushNotifications:
             return fn(*args)
         tz = getattr(self._tz_here, "tz", None)
         fut: "concurrent.futures.Future[Any]" = concurrent.futures.Future()
+        spent = [0.]
 
         def run() -> None:
             before = getattr(self._tz_here, "tz", None)
             self._tz_here.tz = tz
+            began = jj._cpu_now()
             try:
-                fut.set_result(fn(*args))
+                try:
+                    got = fn(*args)
+                finally:
+                    spent[0] = jj._cpu_now() - began
+                fut.set_result(got)
             except BaseException as e:
                 fut.set_exception(e)
             finally:
                 self._tz_here.tz = before
         loop.call_soon_threadsafe(run)
-        return fut.result(timeout=TEMPLATE_TIMEOUT)
+        out = fut.result(timeout=TEMPLATE_TIMEOUT)
+        # The loop's work for this template is the template's: past its
+        # time, it stops
+        jj.charge(spent[0])
+        return out
 
     def _live_view(self, look: Callable[..., Any], branch: Callable[..., Any],
                    items: Callable[..., Any], name: str) -> jj.View:
@@ -5410,6 +5491,14 @@ class PushNotifications:
         cam = str(cv.get("camera", tv.get("camera", "")) or "").strip()
         if cam and cam in ((self.env.cameras if self.env else {}) or {}):
             sets["camera"] = cam
+        # {% set button3 = "mmu" %}: what a button opens, or one of the
+        # user's own by its name; anything else: as without it
+        for name in SET_BUTTONS:
+            if name in cv or name in tv:
+                token = cfgmod.note_button_named(
+                    self.settings or {}, cv.get(name, tv.get(name)))
+                if token:
+                    sets[name] = token
         # {% set destinations = ["ntfy", "Email"] %}: only these;
         # {% set skip = ["ntfy 2"] %}: not these (by name)
         for name in ("destinations", "skip"):
@@ -6581,9 +6670,15 @@ class PushNotifications:
             left = jj.RX_PLACEHOLDER.search(when)
             if left:
                 out["placeholders"].append(left.group(0))
+        # What the template set its buttons to, for the preview's (""
+        # nothing): by name, as the page may have buttons not saved yet
+        btns = out["buttons"] = [""] * cfgmod.BUTTON_SLOTS
         for field, text in (("title", title), ("text", contents)):
             try:
-                out[field] = await self._render(text, ctx)
+                out[field], got = await self._render_vars(text, ctx)
+                for i, name in enumerate(SET_BUTTONS):
+                    if name in got:
+                        btns[i] = str(got[name]).strip()[:64]
                 if field == "title":
                     out[field] = self._one_line(out[field])
             except jj.TemplateError as e:
@@ -7062,9 +7157,9 @@ class PushNotifications:
                 error = str(e)
         if action == "versions":
             return {"versions": versions, "error": error}
-        # (a link is a setting: no plugin changed)
-        applied = bool(action) and not error and action != "link" \
-            and await self._repick()
+        # (a check or a setting: no plugin changed; as standalone's)
+        applied = bool(action) and not error and action not in (
+            "check", "auto", "link", "option") and await self._repick()
         objs = list(self.printer.objects)
         return {"mode": "printer" if self._on_printer else "standalone",
                 "printer": {"name": self.printer.name,
@@ -7624,9 +7719,10 @@ class PushNotifications:
                 or ""
             swap = self._error_swap(rid, event)
             ERROR_PAGE.set(swap)
-            if sets.get("priority") or topic or swap:
+            btns = self._set_buttons(rid, sets)
+            if sets.get("priority") or topic or swap or btns is not None:
                 dests = self._at_priority(rid, dests, sets.get("priority"),
-                                          topic, swap)
+                                          topic, swap, btns)
             # The destinations a template named (or left out), by name
             keep = self._picked(dests, sets)
             if keep is not None:
@@ -7757,13 +7853,29 @@ class PushNotifications:
             page = ""
         return (index, page) if page and page != index else None
 
+    def _set_buttons(self, rid: str, sets: Dict[str, str]
+                     ) -> Optional[List[Tuple[str, str, str]]]:
+        """The (kind, title, url) of a notification's buttons where its
+        template set one, over the editor's choice (None: it set none);
+        kept for the links in the text (_links)."""
+        picks = {i: sets[name] for i, name in enumerate(SET_BUTTONS)
+                 if sets.get(name)}
+        items = None
+        if picks:
+            items = [x for x in cfgmod.button_slots(
+                self.settings or {}, rid, self.env, picks) if x]
+        NOTE_BUTTONS.set(None if items is None else (rid, items))
+        return items
+
     def _at_priority(self, rid: str, dests: List[Destination],
                      prio: Optional[str] = None,
                      topic: str = "",
-                     swap: Optional[Tuple[str, str]] = None
+                     swap: Optional[Tuple[str, str]] = None,
+                     buttons: Optional[List[Tuple[str, str, str]]] = None
                      ) -> List[Destination]:
         """The push destinations of a row at the priority and topic a
-        template or the editor set (email and the webhook have neither).
+        template or the editor set, with the buttons a template set
+        (email and the webhook have none of them in their address).
         A topic the service doesn't have is left out."""
         base = self.priority_urls.get(rid)
         url = None
@@ -7776,6 +7888,8 @@ class PushNotifications:
             return dests
         # One address a push destination, in their order
         urls = url.split("\n")
+        if buttons is not None:
+            urls = [cfgmod.with_buttons(u, buttons) for u in urls]
         if swap:
             # A fault's own page in place of the error list (the button's
             # address as written, and percent-encoded in a query)
@@ -8069,7 +8183,17 @@ class PushNotifications:
         with the software updates' links (those in the text don't need
         them)."""
         out: List[Tuple[str, str]] = []
-        if isinstance(self.buttons, dict):
+        now = NOTE_BUTTONS.get()
+        own = self.settings or {}
+        if now and now[0] == rid:
+            # (its template set them)
+            out = [(t, u) for _, t, u in now[1]]
+        elif own.get("buttons") and any(cfgmod.note_buttons(
+                own, cfgmod.OPTION_KEYS.get(rid, rid))):
+            # The notification's own choice, in its editor
+            out = [(t, u) for _, t, u in cfgmod.button_items(
+                own, rid, self.env)]
+        elif isinstance(self.buttons, dict):
             out = [(str(b[1]), str(b[2])) for b in
                    self.buttons.get("slots") or [] if len(b) >= 3]
             f = self.buttons.get("fault")
@@ -9582,6 +9706,12 @@ class PushNotifications:
             return now - last >= c["repeat_minutes"] * 60.
         return True
 
+    def _custom_waits(self, c: Dict[str, Any]) -> bool:
+        """Whether a condition the computer was too busy for still waits
+        for its next look (a changed one doesn't)."""
+        when, until, _wait = self._custom_wait.get(c["name"], ("", 0., 0.))
+        return when == c["when"] and time.monotonic() < until
+
     async def _custom_check(self) -> None:
         """One look at every custom notification's condition: one query
         for all of them; one that turns true (false before) is sent."""
@@ -9594,6 +9724,7 @@ class PushNotifications:
         for name in list(self._custom_was):
             if name not in live:
                 del self._custom_was[name]
+        items = [c for c in items if not self._custom_waits(c)]
         if not items:
             return
         texts = [cfgmod.when_template(c["when"]) for c in items]
@@ -9612,12 +9743,21 @@ class PushNotifications:
                                 "is changed", name, e)
                 continue
             except jj.TemplateError as e:
+                if isinstance(e, jj.TemplateBusy):
+                    # Looked at again later, and later each time: not
+                    # more work every 5 seconds for a computer that's busy
+                    was = self._custom_wait.get(name)
+                    wait = min(was[2] * 2, CUSTOM_BUSY_MAX) \
+                        if was and was[0] == c["when"] else CUSTOM_BUSY
+                    self._custom_wait[name] = (
+                        c["when"], time.monotonic() + wait, wait)
                 if self._custom_err.get(name) != str(e):
                     logging.warning("[pushraker] custom notification %s, "
                                     "When: %s", name, e)
                     self._custom_err[name] = str(e)
                 continue
             self._custom_err.pop(name, None)
+            self._custom_wait.pop(name, None)
             # The first look only learns the state: a condition already
             # true when pushraker starts isn't news
             was = self._custom_was.get(name)
@@ -10976,8 +11116,12 @@ class PushNotifications:
         """A plugin installed or removed: the printer and its plugins
         worked out again now, as at Klipper's ready but quietly (no
         "Klipper restarted"). False when Klipper isn't running: its next
-        start does it."""
+        start does it; or when a print is: done once it's over (it starts
+        the runout sensors, the macros' values and the MMU's state over)."""
         if not self.printer.objects or compat.klippy_shutdown(self.server):
+            return False
+        if self._busy():
+            self._repick_later()
             return False
         self._quiet_ready = True
         try:
@@ -10988,6 +11132,23 @@ class PushNotifications:
         finally:
             self._quiet_ready = False
         return True
+
+    def _repick_later(self) -> None:
+        if not self._repick_waits:
+            self._repick_waits = True
+            logging.info("[pushraker] the printer is picked again when the "
+                         "print is over")
+            self._spawn(self._repick_after())
+
+    async def _repick_after(self) -> None:
+        try:
+            free = 0
+            while free < 2:
+                await asyncio.sleep(REPICK_POLL)
+                free = 0 if self._busy() else free + 1
+        finally:
+            self._repick_waits = False
+        await self._repick()
 
     def _ext_harnesses(self) -> bool:
         """Whether a harness may be downloaded: only once the printer is
@@ -11013,20 +11174,15 @@ class PushNotifications:
         self._spawn(self._ready_again(fetch.result()))
 
     async def _ready_again(self, done: List[str]) -> None:
-        if compat.klippy_shutdown(self.server):
-            return
         logging.info("[pushraker] downloaded %s: picking the printer again",
                      ", ".join(done))
-        self._quiet_ready = True
-        try:
-            await self._on_klippy_ready()
-        finally:
-            self._quiet_ready = False
+        await self._repick()
 
     async def _retry_extensions(self, objs: List[str]) -> None:
         """A harness or plugin this printer needs that couldn't be
         downloaded at Klippy ready: tried again, less and less often; once
-        it's here, Klippy ready runs again (no Klipper restarted sent)."""
+        it's here, Klippy ready runs again (no Klipper restarted sent;
+        after the print, when there's one)."""
         self._ext_retrying = True
         try:
             for n, delay in enumerate(EXT_RETRY):
@@ -11046,11 +11202,7 @@ class PushNotifications:
                 if done and not compat.klippy_shutdown(self.server):
                     logging.info("[pushraker] downloaded %s: picking the "
                                  "printer again", ", ".join(done))
-                    self._quiet_ready = True
-                    try:
-                        await self._on_klippy_ready()
-                    finally:
-                        self._quiet_ready = False
+                    await self._repick()
                     return
                 if not self._ext_missing(objs):
                     return
@@ -14393,6 +14545,7 @@ class PushNotifications:
             sent_to: List[Destination] = []
             # What the template set, for choosing the destinations
             picked_by: Dict[str, str] = {}
+            btns: Optional[List[Tuple[str, str, str]]] = None
             for d in dests:
                 prio: Optional[str] = None
                 d_topic = ""
@@ -14462,10 +14615,12 @@ class PushNotifications:
                 # The priority and topic a template set, for this
                 # destination
                 topic = d_topic or self._template(rid).get("topic") or ""
+                btns = self._set_buttons(rid, picked_by)
                 # (asked of the whole row: the addresses are kept one a
                 # push destination, in their order)
-                moved = self._at_priority(rid, dests, prio, topic) \
-                    if prio or topic else dests
+                moved = self._at_priority(rid, dests, prio, topic, None,
+                                          btns) \
+                    if prio or topic or btns is not None else dests
                 at = dests.index(d)
                 sent_to.append(moved[at] if len(moved) == len(dests) else d)
             # The destinations a template named (or left out), by name;
