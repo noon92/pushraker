@@ -6404,7 +6404,9 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     if not configured(s):
         return {}
     rows = enabled_rows(s, env)
-    if not rows:
+    if not rows and not any(
+            _views_to(dest_views(s), row_to(s, c))
+            for c in s.get("custom") or []):
         return {}
     cam = camera(s, env)
     out: Dict[str, str] = {"name": s["name"]}
