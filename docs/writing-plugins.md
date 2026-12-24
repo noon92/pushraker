@@ -14,7 +14,8 @@ For a new printer, write a harness instead: see the
 ```
 my-dryer/
 ├── plugin.json
-└── __init__.py
+├── __init__.py
+└── locales/          optional: its texts in other languages
 ```
 
 `plugin.json` and `__init__.py` go at the top of the repository, or one
@@ -134,6 +135,61 @@ and slots the way the MMU names them, never by their place in a list.
 `label_number=` gives the number its docs use when that isn't the slot's
 number (Happy Hare's gates count from 0).
 The full shape: `src/pushraker/mmu.py`.
+
+## Other languages
+
+This part is optional. A plugin without it is shown in English.
+
+A plugin brings its own translations, because it is downloaded on its own.
+Give every text a user sees a key that starts with the plugin's id, and
+write the English beside the key. Put this near the top of `__init__.py`:
+
+```python
+import re
+
+try:
+    from pushraker.i18n import extension
+    T = extension("my_dryer")
+except ImportError:          # a Pushraker from before languages: in English
+    def T(_key, _english, _many="", **values):
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
+```
+
+Then use `T` for each text:
+
+```python
+T("my_dryer.fault.fan", "fan fault")
+T("my_dryer.error", "{lane}: no filament detected.", lane=name)
+T("my_dryer.tries", "{n} try", "{n} tries", n=count)
+```
+
+- Call `T` when the text is needed, not when the module loads: the user can
+  change the language at any time. For a table of texts, store
+  `functools.partial(T, "my_dryer.fault.fan", "fan fault")` and call it
+  later.
+- Write a whole sentence as one text, with `{names}` for the values.
+- Never translate what is stored, compared or matched: ids, object names, a
+  slot's status. If your code looks for words in a text, look in the
+  device's own text.
+- Write log lines in English. `pushraker.i18n.in_english(text)` gives the
+  English of a translated text, or of an error raised with one.
+
+The translations are gettext files in `locales/`: `my_dryer.pot` is the
+English source for translators, and `pl.po` is Polish. The header of a
+language file is described in [translating](translating.md#a-new-language).
+Texts from `plugin.json` have these keys:
+
+- `my_dryer.manifest.description`
+- `my_dryer.manifest.installed_note`
+- `my_dryer.manifest.options.<option's id>.label`, and `.info`
+
+The plugin's name stays the same in every language.
+
+A text without a translation is shown in English. So is every text when the
+language file can't be read or is over 512 KB: a language file never stops
+a plugin from loading.
 
 ## Testing
 

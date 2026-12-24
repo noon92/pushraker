@@ -1,0 +1,17 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker elegoo_neptune4\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "elegoo_neptune4.manifest.description"
+msgid "Elegoo Neptune 4 Pro, Plus and Max, with Elegoo's image or OpenNept4une: the model (by bed size), the bed's outer zone (not a chamber heater) and Fluidd as the Web UI. Experimental on the Plus and Max (the same board and bed zones, not yet tested)."
+msgstr ""
+
+#. A grey word beside a value in the list of values for a notification's text. The heater of the bed's outer part.
+msgctxt "elegoo_neptune4.outer_bed"
+msgid "outer bed zone"
+msgstr ""

@@ -1,0 +1,107 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker creality\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "creality.manifest.description"
+msgid "Creality Hi: the CFS, the RFID spool reader and the camera."
+msgstr ""
+
+#. Added to the age of a camera picture that wasn't taken just now: the printer takes its own while printing.
+msgctxt "creality.camera.per_layer"
+msgid "Creality takes one per layer"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.timelapse"
+msgid "the printer is making its timelapse video"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.no_ffmpeg"
+msgid "no ffmpeg on this printer"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.busy"
+msgid "the printer is taking a timelapse frame"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.no_stream"
+msgid "no live stream"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. {why} is the reason, a few words.
+msgctxt "creality.camera.failed"
+msgid "the camera didn't take a picture ({why})"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.nothing"
+msgid "the camera took no picture"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.no_page"
+msgid "no answer from the live page"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. aiortc is a program's name. Hi is the printer's model. A harness is the part of Pushraker that knows a printer model.
+msgctxt "creality.camera.no_aiortc"
+msgid "pictures from the Creality Hi's camera need aiortc, a program installed with the Hi's harness; it isn't installed (Pushraker's log says why)"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. {why} is the reason, a few words.
+msgctxt "creality.camera.no_start"
+msgid "the camera's live stream didn't start ({why})"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. {why} is the reason, a few words.
+msgctxt "creality.camera.stream_error"
+msgid "the live stream: {why}"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.none_yet"
+msgid "no camera frame yet (Creality takes one per layer)"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.no_jpeg"
+msgid "ffmpeg wrote no JPEG"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.decode_slow"
+msgid "decoding the frame took too long"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.late"
+msgid "no keyframe from the live stream in time"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.closed"
+msgid "the live stream closed"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.no_keyframe"
+msgid "no keyframe in the live stream"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. {why} is the reason, a few words.
+msgctxt "creality.camera.decode_why"
+msgid "ffmpeg couldn't decode the frame ({why})"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "creality.camera.decode"
+msgid "ffmpeg couldn't decode the frame"
+msgstr ""

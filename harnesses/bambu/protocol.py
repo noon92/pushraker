@@ -23,6 +23,8 @@ import struct
 import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 
+from .words import T
+
 MQTT_PORT = 8883
 FTPS_PORT = 990
 CAMERA_PORT = 6000
@@ -282,9 +284,20 @@ def _read(s: ssl.SSLSocket, n: int) -> bytes:
     while len(buf) < n:
         chunk = s.recv(n - len(buf))
         if not chunk:
-            raise ConnectionError("the camera closed the connection")
+            raise ConnectionError(T("bambu.camera.closed",
+                                    "the camera closed the connection"))
         buf += chunk
     return buf
+
+
+def _not_a_stream(size: int) -> str:
+    return T("bambu.camera.not_stream", "not a camera stream (frame of "
+             "{size} bytes)", size=size)
+
+
+class CameraOff(RuntimeError):
+    """No picture until the user does what it says (LAN Mode Liveview,
+    the FFmpeg plugin): shown as it is, not as a camera that failed."""
 
 
 def snapshot(host: str, code: str, timeout: float = 15.) -> bytes:
@@ -298,16 +311,20 @@ def snapshot(host: str, code: str, timeout: float = 15.) -> bytes:
             for _ in range(5):
                 size = struct.unpack("<I", _read(s, 16)[:4])[0]
                 if not 0 < size < 16 * 1024 * 1024:
-                    raise ValueError(f"not a camera stream (frame of {size} bytes)")
+                    raise ValueError(_not_a_stream(size))
                 jpg = _read(s, size)
                 if jpg[:2] == b"\xff\xd8" and jpg[-2:] == b"\xff\xd9":
                     return jpg
-    raise ValueError("no complete picture from the camera")
+    raise ValueError(T("bambu.camera.incomplete",
+                       "no complete picture from the camera"))
 
 
 RTSP_PORT = 322
-LIVEVIEW_OFF = ("LAN Mode Liveview is off on the printer: turn it on "
-                "(the printer's Settings) for pictures")
+
+
+def liveview_off() -> str:
+    return T("bambu.camera.liveview_off", "LAN Mode Liveview is off on the "
+             "printer: turn it on (the printer's Settings) for pictures")
 
 
 def rtsp_state(r: Dict[str, Any]) -> str:
@@ -321,8 +338,9 @@ def rtsp_state(r: Dict[str, Any]) -> str:
     return "on" if url.startswith("rtsp") else ""
 
 
-NO_FFMPEG = ("pictures from this camera need the FFmpeg plugin "
-             "(Pushraker › Plugins and harnesses)")
+def no_ffmpeg() -> str:
+    return T("bambu.camera.no_ffmpeg", "pictures from this camera need the "
+             "FFmpeg plugin (Pushraker › Plugins and harnesses)")
 
 
 def rtsp_snapshot(host: str, code: str, timeout: float = 20.) -> bytes:
@@ -333,7 +351,7 @@ def rtsp_snapshot(host: str, code: str, timeout: float = 20.) -> bytes:
     reg = extensions.REGISTRY
     mod = reg.module("ffmpeg") if reg.installed("ffmpeg") else None
     if mod is None or not mod.program():
-        raise RuntimeError(NO_FFMPEG)
+        raise CameraOff(no_ffmpeg())
     url = f"rtsps://{USER}:{code}@{host}:{RTSP_PORT}/streaming/live/1"
     return mod.snapshot(url, timeout, secret=code)
 
@@ -348,10 +366,11 @@ def rtsp_frames(host: str, code: str, stop: Any,
     reg = extensions.REGISTRY
     mod = reg.module("ffmpeg") if reg.installed("ffmpeg") else None
     if mod is None or not mod.program():
-        raise RuntimeError(NO_FFMPEG)
+        raise CameraOff(no_ffmpeg())
     if not hasattr(mod, "frames"):
-        raise RuntimeError("the live view needs a newer FFmpeg plugin: "
-                           "update it (Pushraker › Plugins and harnesses)")
+        raise RuntimeError(T(
+            "bambu.camera.old_ffmpeg.live", "the live view needs a newer "
+            "FFmpeg plugin: update it (Pushraker › Plugins and harnesses)"))
     url = f"rtsps://{USER}:{code}@{host}:{RTSP_PORT}/streaming/live/1"
     yield from mod.frames(url, stop, timeout, secret=code)
 
@@ -367,10 +386,11 @@ def rtsp_video(host: str, code: str, stop: Any,
     reg = extensions.REGISTRY
     mod = reg.module("ffmpeg") if reg.installed("ffmpeg") else None
     if mod is None or not mod.program():
-        raise RuntimeError(NO_FFMPEG)
+        raise CameraOff(no_ffmpeg())
     if not hasattr(mod, "video"):
-        raise RuntimeError("video needs a newer FFmpeg plugin: update it "
-                           "(Pushraker › Plugins and harnesses)")
+        raise RuntimeError(T(
+            "bambu.camera.old_ffmpeg.video", "video needs a newer FFmpeg "
+            "plugin: update it (Pushraker › Plugins and harnesses)"))
     url = f"rtsps://{USER}:{code}@{host}:{RTSP_PORT}/streaming/live/1"
     yield from mod.video(url, stop, timeout, secret=code)
 
@@ -387,7 +407,7 @@ def frames(host: str, code: str, stop: Any, timeout: float = 15.) -> Any:
             while not stop():
                 size = struct.unpack("<I", _read(s, 16)[:4])[0]
                 if not 0 < size < 16 * 1024 * 1024:
-                    raise ValueError(f"not a camera stream (frame of {size} bytes)")
+                    raise ValueError(_not_a_stream(size))
                 jpg = _read(s, size)
                 if jpg[:2] == b"\xff\xd8" and jpg[-2:] == b"\xff\xd9":
                     yield jpg

@@ -1,0 +1,217 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker bambu\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "bambu.manifest.description"
+msgid "Bambu Lab printers, over their local network API (MQTT, FTPS, camera): the connector the Bambu printer harnesses run on."
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "bambu.not_connected"
+msgid "not connected to that printer"
+msgstr ""
+
+#. In place of an error's text, when Bambu Lab's list of errors doesn't have its code.
+msgctxt "bambu.fault.unknown"
+msgid "No description known"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "bambu.camera.no_video"
+msgid "no video"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "bambu.connect.no_answer"
+msgid "no answer from the printer"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "bambu.connect.no_status"
+msgid "connected, but the printer sent no status (wrong serial number?)"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "bambu.connect.dropped"
+msgid "the connection dropped"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "bambu.connect.needs"
+msgid "the serial number and access code are needed"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "bambu.connect.bad_code"
+msgid "the printer refused the access code"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. {reason} is the printer's own word, in English.
+msgctxt "bambu.connect.refused"
+msgid "refused: {reason}"
+msgstr ""
+
+#. An error when a Bambu Lab printer is added: a part Pushraker needs is missing. A connector is the part that talks to a kind of printer.
+msgctxt "bambu.needs_moonraker"
+msgid "The Bambu connector needs the Moonraker connector, which didn't load"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.cover"
+msgid "Front cover falling"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.nozzle_temp"
+msgid "Nozzle temperature malfunction"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.bed_temp"
+msgid "Heatbed temperature malfunction"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.step"
+msgid "Skipped step"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.ams"
+msgid "Ams lost"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.fan"
+msgid "Heatbreak fan speed low"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.chamber"
+msgid "Chamber temperature control error"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.gcode"
+msgid "Paused by g-code"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.covered"
+msgid "Nozzle filament covered detected"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.cutter"
+msgid "Cutter error"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.first_layer"
+msgid "First layer error"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.clog"
+msgid "Nozzle clog"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.user"
+msgid "Paused on the printer or in Bambu's app"
+msgstr ""
+
+#. A calibration's name, in a notification's title ("Bed levelling complete") and in the settings.
+msgctxt "bambu.cal.bed"
+msgid "Bed levelling"
+msgstr ""
+
+#. A calibration's name, in a notification's title ("Bed levelling complete") and in the settings.
+msgctxt "bambu.cal.vibration"
+msgid "Vibration compensation"
+msgstr ""
+
+#. A calibration's name, in a notification's title ("Bed levelling complete") and in the settings.
+msgctxt "bambu.cal.motor"
+msgid "Motor noise calibration"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "bambu.camera.offline"
+msgid "not connected to printer"
+msgstr ""
+
+#. One place for a spool in an AMS, before its number: "AMS slot 2".
+msgctxt "bambu.slot"
+msgid "slot"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "bambu.pause.runout"
+msgid "Filament ran out"
+msgstr ""
+
+#. Pushraker's choices for the time left: the printer's own figure.
+msgctxt "bambu.time"
+msgid "Printer's estimate"
+msgstr ""
+
+#. The tooltip of Printer's estimate.
+msgctxt "bambu.time.tip"
+msgid "The time left the printer itself shows (Bambu's estimate, in whole minutes)"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. {why} is the reason, a few words.
+msgctxt "bambu.camera.no_answer"
+msgid "the camera didn't answer ({why})"
+msgstr ""
+
+#. In place of "AMS slot 2" when the number isn't known: switched from a slot to another.
+msgctxt "bambu.slot.unknown"
+msgid "a slot"
+msgstr ""
+
+#. Switched to backup spool: what took over, when the printer doesn't say which slot.
+msgctxt "bambu.slot.same"
+msgid "the slot with the same filament"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. The camera sent something else than pictures. {size} is a number of bytes.
+msgctxt "bambu.camera.not_stream"
+msgid "not a camera stream (frame of {size} bytes)"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. LAN Mode Liveview is the setting's name on the printer's screen: write it as the printer has it in your language.
+msgctxt "bambu.camera.liveview_off"
+msgid "LAN Mode Liveview is off on the printer: turn it on (the printer's Settings) for pictures"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. Keep the word FFmpeg. Pushraker › Plugins and harnesses is a place in the settings: write it as the settings page does.
+msgctxt "bambu.camera.no_ffmpeg"
+msgid "pictures from this camera need the FFmpeg plugin (Pushraker › Plugins and harnesses)"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "bambu.camera.incomplete"
+msgid "no complete picture from the camera"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. Keep the word FFmpeg. The live view: moving pictures in the browser.
+msgctxt "bambu.camera.old_ffmpeg.live"
+msgid "the live view needs a newer FFmpeg plugin: update it (Pushraker › Plugins and harnesses)"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. Keep the word FFmpeg.
+msgctxt "bambu.camera.old_ffmpeg.video"
+msgid "video needs a newer FFmpeg plugin: update it (Pushraker › Plugins and harnesses)"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "bambu.camera.closed"
+msgid "the camera closed the connection"
+msgstr ""

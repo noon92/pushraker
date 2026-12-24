@@ -29,9 +29,32 @@ print job:
 from __future__ import annotations
 import json
 import os
+import re
 from typing import Any, Dict, Optional, Sequence
 
 from pushraker.printers import Printer
+
+try:
+    from pushraker.i18n import extension
+    T = extension("flashforge")
+except ImportError:
+    # A Pushraker from before languages: in English
+    def T(_key: str, _english: str, _many: str = "", **values: Any) -> str:
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
+
+
+class Words:
+    """An attribute whose texts are looked up each time it's read: in the
+    language Pushraker is in then."""
+
+    def __init__(self, read: Any) -> None:
+        self.read = read
+
+    def __get__(self, obj: Any, owner: Any = None) -> Any:
+        return self.read()
+
 
 # Zmod's recovery record: written while printing, removed when a print ends
 ZMOD_RESTORE = "/opt/config/mod_data/klipper_data.json"
@@ -83,9 +106,11 @@ class Flashforge(Printer):
             self.model_name = "Flashforge Adventurer 5M"
 
 
-    RESUME = {"zmod": "Resume it with ZRESTORE (or the prompt on the "
-                      "screen).",
-              "kiln": "Resume it with RESUME_INTERRUPTED CONFIRM=1."}
+    RESUME = Words(lambda: {
+        "zmod": T("flashforge.resume.zmod", "Resume it with ZRESTORE (or "
+                  "the prompt on the screen)."),
+        "kiln": T("flashforge.resume.kiln",
+                  "Resume it with RESUME_INTERRUPTED CONFIRM=1.")})
 
     async def recovery_kind(self, query: Any) -> str:
         if "ad5x_resume" in self.objects:

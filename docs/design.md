@@ -111,7 +111,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 
 - **Every text a user sees has a key**, and its English is in the
   source file (`locales/pushraker.pot`), not in the code. Two places
-  never share a key because the English is the same.
+  never share a key because the English is the same. (A harness or
+  plugin has its English in its code too, as it may run on an older
+  Pushraker; the check keeps the two the same.)
 - **English is the fallback**, key by key: a text a language lacks is
   shown in English.
 - **A machine translation no speaker has reviewed is flagged** in the

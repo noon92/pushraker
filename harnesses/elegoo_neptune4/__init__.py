@@ -11,9 +11,20 @@ for a chamber heater, which would send chamber notifications whenever the
 outer zone heats. Checked on a Neptune 4 Pro running OpenNept4une."""
 from __future__ import annotations
 
-from typing import List, Optional, Sequence
+import re
+from typing import Any, List, Optional, Sequence
 
 from pushraker.printers import Printer
+
+try:
+    from pushraker.i18n import extension
+    T = extension("elegoo_neptune4")
+except ImportError:
+    # A Pushraker from before languages: in English
+    def T(_key: str, _english: str, _many: str = "", **values: Any) -> str:
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
 
 OUTER_BED = "heater_generic heater_bed_outer"
 
@@ -34,7 +45,8 @@ class Neptune4(Printer):
         return [h for h in super().chamber_heaters() if h != OUTER_BED]
 
     def hint(self, obj: str) -> Optional[str]:
-        return "outer bed zone" if obj == OUTER_BED else None
+        return T("elegoo_neptune4.outer_bed", "outer bed zone") \
+            if obj == OUTER_BED else None
 
 
 PRINTER = Neptune4

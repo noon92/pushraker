@@ -17,9 +17,32 @@ of its own); the printer's screen offers to resume.
 """
 from __future__ import annotations
 import os
+import re
 from typing import Any, Dict, Optional, Sequence
 
 from pushraker.printers import Printer
+
+try:
+    from pushraker.i18n import extension
+    T = extension("flsun_t1")
+except ImportError:
+    # A Pushraker from before languages: in English
+    def T(_key: str, _english: str, _many: str = "", **values: Any) -> str:
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
+
+
+class Words:
+    """An attribute whose texts are looked up each time it's read: in the
+    language Pushraker is in then."""
+
+    def __init__(self, read: Any) -> None:
+        self.read = read
+
+    def __get__(self, obj: Any, owner: Any = None) -> Any:
+        return self.read()
+
 
 # (DeltaKit v0.5.0 renamed t1_box_light to deltakit_box_light; its
 # deltakit_power_loss is on every DeltaKit printer, so it isn't one)
@@ -41,7 +64,8 @@ class FlsunT1(Printer):
         return "FLSUN T1 Pro" if "pro" in hostname.lower() else self.name
 
 
-    RESUME = {"flsun": "The printer's screen offers to resume it."}
+    RESUME = Words(lambda: {"flsun": T(
+        "flsun_t1.resume", "The printer's screen offers to resume it.")})
 
     @staticmethod
     async def _variables(query: Any) -> Dict[str, Any]:

@@ -11,6 +11,8 @@ from __future__ import annotations
 from types import ModuleType
 from typing import List, Optional
 
+from .words import T
+
 _mod: Optional[ModuleType] = None
 
 
@@ -24,6 +26,7 @@ def moonraker() -> ModuleType:
             reg.install("moonraker", lines)
         _mod = reg.module("moonraker")
         if _mod is None:
-            raise RuntimeError("The Bambu connector needs the Moonraker "
-                               "connector, which didn't load")
+            raise RuntimeError(T(
+                "bambu.needs_moonraker", "The Bambu connector needs the "
+                "Moonraker connector, which didn't load"))
     return _mod

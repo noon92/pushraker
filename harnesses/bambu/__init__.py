@@ -14,6 +14,7 @@ printer harness: the Bambu harnesses (bambu_a1, ...) run on it.
   printer.py    BambuPrinter: what every Bambu printer has (the Bambu
                 harnesses' base class, and the printer for a model with
                 no harness yet)
+  words.py      its texts in Pushraker's language (locales/)
 
 A printer is added with its address, serial number and LAN access code
 (on the printer's screen, in its network settings; LAN Only mode isn't
@@ -25,6 +26,7 @@ from .moonraker import moonraker as _moonraker
 # A Bambu model with no harness of its own still gets what every Bambu
 # printer has (printers.detect)
 from .printer import FALLBACK, BambuPrinter
+from .words import T
 
 Shim = _moonraker().Shim
 Config = _moonraker().Config
@@ -36,7 +38,8 @@ def snapshot(host: str) -> bytes:
     with the reason."""
     c = CLIENTS.get(host)
     if c is None:
-        raise RuntimeError("not connected to that printer")
+        raise RuntimeError(T("bambu.not_connected",
+                             "not connected to that printer"))
     return c.snapshot()
 
 

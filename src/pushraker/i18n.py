@@ -42,6 +42,9 @@ page's script has T('key', {name: ...}) for the texts it builds itself
 
 A text may hold <b>...</b> and nothing else of HTML: everything else in
 a translation is shown as written, never run.
+
+A harness or plugin brings its own texts, in a locales folder of its own
+(extension(), below).
 """
 
 from __future__ import annotations
@@ -74,6 +77,9 @@ PLURALS: Dict[str, Callable[[int], int]] = {
     "polish": lambda n: 0 if n == 1 else (
         1 if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else 2),
 }
+
+# More forms than any language has
+FORMS_MAX = 10
 
 
 class Entry:
@@ -153,6 +159,10 @@ def parse_po(text: str) -> Tuple[Dict[str, str], List[Entry]]:
                 if m.group(1) in ("msgctxt", "msgid") and field == "msgstr":
                     close()
                 field, index = m.group(1), int(m.group(2) or 0)
+                if index >= FORMS_MAX:
+                    # (each form before it would be made: msgstr[999999999]
+                    # took all the memory)
+                    raise ValueError("too many forms")
                 put(_unquote(m.group(3)))
         except ValueError as e:
             raise ValueError(f"line {n}: {e}")
@@ -386,12 +396,121 @@ def t(key: str, _lang: Optional[str] = None, **values: Any) -> str:
         lang = load(code)
         rule = lang.plural_rule if lang is not None and isinstance(
             lang.texts.get(key), list) else "one-other"
-        try:
-            at = PLURALS[rule](abs(int(values.get("n", 0))))
-        except (TypeError, ValueError):
-            at = len(text) - 1
-        text = text[min(at, len(text) - 1)]
+        text = _counted(text, rule, values)
     return _fill(text, values)
+
+
+def _counted(forms: List[str], rule: str, values: Dict[str, Any]) -> str:
+    """The form of a text that counts, for the number in values["n"]."""
+    try:
+        at = PLURALS[rule](abs(int(values.get("n", 0))))
+    except (TypeError, ValueError):
+        at = len(forms) - 1
+    return forms[min(at, len(forms) - 1)]
+
+
+# ---- a harness's or plugin's own texts -----------------------------------
+# A harness or plugin is downloaded on its own, and may run on a Pushraker
+# older or newer than the one it was made with. So its texts come with it:
+# <its folder>/locales/<its id>.pot (the English source, for translators
+# and tools/locales.py) and one <language>.po per language, keys starting
+# with its id ("bmcu.offline"). Its code has each text's English beside
+# its key, and that is what is said when there is no translation, no
+# locales folder, or a language file that can't be read:
+#
+#     T = i18n.extension("bmcu")
+#     T("bmcu.offline", "The BMCU went offline.")
+#     T("bmcu.tries", "{n} try", "{n} tries", n=3)
+#
+# On a Pushraker from before this the import fails, and the plugin uses a
+# few lines of its own instead (docs/writing-plugins.md).
+
+# A harness's or plugin's language file, at most (someone else's could be
+# any size, and a printer's memory is small)
+EXTENSION_MAX = 512 * 1024
+_folders: Dict[str, str] = {}
+# id -> (language, file's time, its texts): the language in use, no other
+# is kept. None: a file that can't be read (not tried again at every text)
+_extension_cache: Dict[str, Tuple[str, int, Optional[Language]]] = {}
+
+
+class Text(str):
+    """A translated text that still knows its English (in_english: logs
+    are in English)."""
+    english: str = ""
+
+
+def in_english(said: Any) -> str:
+    """A text, or an exception raised with one, in English: for a log."""
+    if isinstance(said, BaseException) and len(said.args) == 1 \
+            and isinstance(said.args[0], Text):
+        said = said.args[0]
+    return said.english if isinstance(said, Text) else str(said)
+
+
+def register(ext_id: str, folder: str) -> None:
+    """Where a harness or plugin is, whose texts are in its locales
+    folder (extensions.py, before its code is loaded)."""
+    if _folders.get(ext_id) != folder:
+        _extension_cache.pop(ext_id, None)
+        _folders[ext_id] = folder
+
+
+def release(ext_id: str) -> None:
+    """A harness or plugin removed or replaced: its texts let go."""
+    _folders.pop(ext_id, None)
+    _extension_cache.pop(ext_id, None)
+
+
+def _extension_language(ext_id: str, code: str) -> Optional[Language]:
+    folder = _folders.get(ext_id)
+    if not folder:
+        return None
+    path = os.path.join(folder, "locales", code + ".po")
+    try:
+        st = os.stat(path)
+    except OSError:
+        _extension_cache.pop(ext_id, None)
+        return None
+    had = _extension_cache.get(ext_id)
+    if had and had[:2] == (code, st.st_mtime_ns):
+        return had[2]
+    lang = None
+    try:
+        if st.st_size <= EXTENSION_MAX:
+            with open(path, encoding="utf-8") as f:
+                lang = Language(code, *parse_po(f.read()))
+    except Exception:
+        # (someone else's file: whatever is wrong with it, English)
+        lang = None
+    _extension_cache[ext_id] = (code, st.st_mtime_ns, lang)
+    return lang
+
+
+def extension(ext_id: str) -> Callable[..., str]:
+    """T(key, english, english plural, **values) for one harness or
+    plugin: the text in Pushraker's language, else the English given. A
+    missing or broken translation never raises."""
+    def text(_key: str, _english: str, _many: str = "",
+             **values: Any) -> str:
+        said = _counted([_english, _many], "one-other", values) \
+            if _many else _english
+        if _current == ENGLISH:
+            return _fill(said, values)
+        english = _fill(said, {k: in_english(v) for k, v in values.items()})
+        try:
+            lang = _extension_language(ext_id, _current)
+            got = lang.texts.get(_key) if lang is not None else None
+            if lang is None or not got:
+                return _fill(said, values)
+            if isinstance(got, list):
+                got = _counted(got, lang.plural_rule, values)
+            out = Text(_fill(got, values))
+        except Exception:
+            return english
+        out.english = english
+        return out
+    return text
 
 
 def safe_html(text: str) -> str:

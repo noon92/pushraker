@@ -18,9 +18,20 @@ sends the notifications (it has Spoolman and the settings)."""
 from __future__ import annotations
 
 import re
+from functools import partial
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pushraker import mmu
+
+try:
+    from pushraker.i18n import extension
+    T = extension("afc")
+except ImportError:
+    # A Pushraker from before languages: in English
+    def T(_key: str, _english: str, _many: str = "", **values: Any) -> str:
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
 
 OBJECT = "AFC"
 LANE_PREFIXES = ("AFC_lane ", "AFC_stepper ")
@@ -67,7 +78,7 @@ def lane_object(lane_objects: Sequence[str], name: Any) -> str:
 def label(status: Status, obj: str, name: Optional[str] = None) -> str:
     """A lane as AFC names it, with the tool it stands for: "lane2
     (T1)"."""
-    text = short(obj) if obj else str(name or "a lane")
+    text = short(obj) if obj else str(name or T("afc.lane.unknown", "a lane"))
     tool = (status.get(obj) or {}).get("map") if obj else None
     if isinstance(tool, (list, tuple)):
         tool = ", ".join(str(x) for x in tool if x)
@@ -139,7 +150,8 @@ def mmu_units(status: Status, objects: Sequence[str]
             or st.get("load") is False and st.get("prep") is False \
             else "ready" if raw or st.get("prep") else "unknown"
         by_unit.setdefault(unit_name, []).append(mmu.slot(
-            unit_name, name, state, word="lane", material=st.get("material"),
+            unit_name, name, state, word=T("afc.lane", "lane"),
+            material=st.get("material"),
             color=st.get("color"), spool_id=st.get("spool_id"),
             grams_left=st.get("weight"), active=on))
     return [mmu.unit(MMU_TYPE, u, u, "AFC", slots, word="lane")
@@ -150,42 +162,65 @@ def mmu_units(status: Status, objects: Sequence[str]
 # failures a print can meet. Its diagrams (||==>--||) and HTML are left
 # out; anything else is AFC's own text, tidied.
 PLAIN = (
-    (r"(\S+)? ?FAILED TO LOAD, CHECK FILAMENT AT TRIGGER",
-     "{0}: the filament didn't load. Check it at the lane's trigger."),
+    (r"(?P<lane>\S+)? ?FAILED TO LOAD, CHECK FILAMENT AT TRIGGER",
+     partial(T, "afc.error.not_loaded",
+             "{lane}: the filament didn't load. Check it at the lane's"
+             " trigger.")),
     (r"LOAD TRIGGER NOT TRIGGERED",
-     "The lane's load sensor didn't trigger. Check the filament."),
+     partial(T, "afc.error.trigger",
+             "The lane's load sensor didn't trigger. Check the filament.")),
     (r"did not trigger hub sensor",
-     "The filament didn't reach the hub. Check the filament path."),
+     partial(T, "afc.error.hub_not_reached",
+             "The filament didn't reach the hub. Check the filament path.")),
     (r"(?:failed to|did not) trigger pre extruder gear toolhead sensor",
-     "The filament didn't reach the toolhead sensor. Check the filament"
-     " path."),
+     partial(T, "afc.error.toolhead_not_reached",
+             "The filament didn't reach the toolhead sensor. Check the"
+             " filament path.")),
     (r"Hub not clear when trying to load",
-     "The hub isn't clear, so it won't load. Check for broken filament in"
-     " the hub."),
+     partial(T, "afc.error.hub_not_clear",
+             "The hub isn't clear, so it won't load. Check for broken"
+             " filament in the hub.")),
     (r"Hub is not clearing|HUB NOT CLEARING",
-     "The hub isn't clearing; filament may be stuck in it."),
+     partial(T, "afc.error.hub_not_clearing",
+             "The hub isn't clearing; filament may be stuck in it.")),
     (r"Failed to unload filament from toolhead",
-     "Unloading failed: filament is stuck in the toolhead."),
-    (r"Buffer did not become compressed after (\d+) short moves",
-     "The buffer didn't compress after {0} short moves. Check the filament"
-     " at the toolhead."),
-    (r"Buffer toolhead loaded check failed for (\S+?)\.",
-     "{0}: couldn't confirm it's loaded into the toolhead."),
-    (r"for lane (\S+) and runout lane is not setup",
-     "{0} ran out and has no backup lane set up."),
-    (r"Filament Sensor (\S+?): filament not detected",
-     "{0}: no filament detected."),
-    (r"Cannot load (\S+) load sensor is triggered",
-     "Can't load {0}: its load sensor is already triggered."),
-    (r"Error occurred when trying to home to (\S+?),",
-     "Homing to {0} failed."),
-    (r"Toolhead runout detected by (\S+) sensor in bypass",
-     "The toolhead ran out of filament ({0} sensor), in bypass mode."),
-    (r"Lane identified as loaded\s*but not identified as loaded in extruder",
-     "A lane shows as loaded but the toolhead doesn't see it."),
-    (r"'?(\S+?)'? failed to reset to hub",
-     "{0} couldn't go back to the hub."),
-    (r"AFC NOT FEEDING", "AFC isn't feeding."),
+     partial(T, "afc.error.unload_stuck",
+             "Unloading failed: filament is stuck in the toolhead.")),
+    (r"Buffer did not become compressed after (?P<n>\d+) short moves",
+     partial(T, "afc.error.buffer",
+             "The buffer didn't compress after {n} short moves. Check the"
+             " filament at the toolhead.",
+             "The buffer didn't compress after {n} short moves. Check the"
+             " filament at the toolhead.")),
+    (r"Buffer toolhead loaded check failed for (?P<lane>\S+?)\.",
+     partial(T, "afc.error.unconfirmed",
+             "{lane}: couldn't confirm it's loaded into the toolhead.")),
+    (r"for lane (?P<lane>\S+) and runout lane is not setup",
+     partial(T, "afc.error.no_backup",
+             "{lane} ran out and has no backup lane set up.")),
+    (r"Filament Sensor (?P<lane>\S+?): filament not detected",
+     partial(T, "afc.error.no_filament",
+             "{lane}: no filament detected.")),
+    (r"Cannot load (?P<lane>\S+) load sensor is triggered",
+     partial(T, "afc.error.already",
+             "Can't load {lane}: its load sensor is already triggered.")),
+    (r"Error occurred when trying to home to (?P<place>\S+?),",
+     partial(T, "afc.error.homing",
+             "Homing to {place} failed.")),
+    (r"Toolhead runout detected by (?P<sensor>\S+) sensor in bypass",
+     partial(T, "afc.error.bypass",
+             "The toolhead ran out of filament ({sensor} sensor), in bypass"
+             " mode.")),
+    (r"Lane identified as loaded\s*but not identified as loaded in "
+     r"extruder",
+     partial(T, "afc.error.disagree",
+             "A lane shows as loaded but the toolhead doesn't see it.")),
+    (r"'?(?P<lane>\S+?)'? failed to reset to hub",
+     partial(T, "afc.error.hub_reset",
+             "{lane} couldn't go back to the hub.")),
+    (r"AFC NOT FEEDING",
+     partial(T, "afc.error.not_feeding",
+             "AFC isn't feeding.")),
 )
 
 
@@ -206,8 +241,8 @@ def plain_text(text: str) -> Optional[str]:
     for pattern, words in PLAIN:
         m = re.search(pattern, flat)
         if m:
-            got = [g or "The lane" for g in m.groups()]
-            return words.format(*got)
+            return words(**{k: v or T("afc.lane.start", "The lane")
+                            for k, v in m.groupdict().items()})
     return flat if flat != text.strip() else None
 
 

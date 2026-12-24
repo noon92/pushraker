@@ -13,6 +13,12 @@ are in `src/pushraker/locales/`:
 - One file for each language, named for the language's code: `pl.po` for
   Polish, `it.po` for Italian.
 
+Each printer harness and each plugin has its own files, because it is
+downloaded on its own. They are in its `locales` folder: for the BMCU
+plugin, `plugins/bmcu/locales/bmcu.pot` is the English source file, and
+`plugins/bmcu/locales/pl.po` is Polish. They follow the same rules. A
+harness or plugin without a file for a language is shown in English.
+
 The files are in gettext's format, so Poedit, Weblate and other
 translation tools open them as they are. A text looks like this:
 
@@ -38,6 +44,19 @@ Write the translation in `msgstr`. Leave `msgctxt` (the key) and `msgid`
 - A text you leave empty is shown in English.
 - A text that counts has one line for each form the language needs
   (`msgstr[0]`, `msgstr[1]`, …).
+
+### Notification texts
+
+The keys that start with `srv.tpl.` are the default texts of the
+notifications. Pushraker puts your translation into the notification's
+template, where the printer's values take the place of the names in braces.
+A user can still change the text of any notification, and a text a user
+changed is never translated.
+
+- A translation has to have every name in braces that the English has, and
+  no other braces. In "Toolhead #", keep the `#`: it stands for the number.
+- When one text of a notification is missing, or can't be used, the whole
+  notification is in English, so that it is never half translated.
 
 ## Machine translations
 
@@ -76,6 +95,10 @@ set its header:
   `polish`, or `other` (one form for every number). Ask for a new rule if
   your language needs one.
 
+A harness's or plugin's language file has the same header, without
+`X-Url-Argument`. The language is offered to users only when it has a file
+in `src/pushraker/locales/`.
+
 ## For people changing Pushraker
 
 - New text gets a key in `pushraker.pot`, with a note for the translator
@@ -84,6 +107,21 @@ set its header:
   `T('key', {name: value})`, or `TH(...)` for text put into HTML. In Python
   use `i18n.t("key", name=value)`. Write the key itself in the call, not a
   variable: the checker reads the code for keys.
+- In a harness or plugin, write `T("bmcu.offline", "The BMCU went
+  offline.")`: the key and its English, both written out. The English is in
+  the code as well as in the `.pot` file, because the harness or plugin may
+  run on a Pushraker that doesn't have languages yet. See
+  [Writing a plugin](writing-plugins.md#other-languages).
+- After changing a harness's or plugin's `.po` file, raise its version: the
+  file is part of what is downloaded.
+- The default notification texts are in English in
+  `src/pushraker/templates/`. Which pieces of them are words, and their
+  keys, is in `src/pushraker/default_texts.py`: after changing a template,
+  change its pieces there too. `tests/test_default_texts.py` says what
+  doesn't match.
+- Text that is stored or compared stays in English and is translated where
+  it is shown. `i18n.in_english(...)` gives the English of a translated
+  message, for a log.
 - `python3 tools/locales.py sync` brings every language file up to the
   source file: it adds new keys, removes dropped ones, and flags a
   translation whose English changed.

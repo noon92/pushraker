@@ -34,6 +34,28 @@ from typing import Any, Dict, Optional, Sequence, Tuple
 from pushraker import lowprio
 from pushraker.printers import Frame, Printer
 
+try:
+    from pushraker.i18n import extension
+    T = extension("creality")
+except ImportError:
+    # A Pushraker from before languages: in English
+    def T(_key: str, _english: str, _many: str = "", **values: Any) -> str:
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
+
+
+class Words:
+    """An attribute whose texts are looked up each time it's read: in the
+    language Pushraker is in then."""
+
+    def __init__(self, read: Any) -> None:
+        self.read = read
+
+    def __get__(self, obj: Any, owner: Any = None) -> Any:
+        return self.read()
+
+
 RX_HOSTNAME = re.compile(r"(Creality [A-Za-z0-9 +]+?)-[0-9A-Fa-f]{4}")
 # Where Creality's firmware keeps system_config.json: the Hi (and its
 # OpenWrt kin) under /mnt/UDISK, the K1 family under /usr/data
@@ -176,7 +198,8 @@ class Creality(Printer):
     system_configs: Sequence[str] = SYSTEM_CONFIGS
     capture_bin = CAPTURE
     # Its pictures while printing are its own, one per layer change
-    frame_note = "Creality takes one per layer"
+    frame_note = Words(lambda: T("creality.camera.per_layer",
+                                 "Creality takes one per layer"))
     webrtc_bin = WEBRTC
     h264_uds = H264_UDS
     # Fluidd, served by Creality's nginx on 4408 (the Hi; its port 80 is
@@ -303,7 +326,8 @@ class Creality(Printer):
           file put back exactly as it was; never while a `capture` runs.
         None only when neither gives a frame, with the reason."""
         if not self.ffmpeg:
-            return None, "no ffmpeg on this printer"
+            return None, T("creality.camera.no_ffmpeg",
+                           "no ffmpeg on this printer")
         # The live stream's current keyframe: writes nothing, so the same
         # whatever the printer is doing
         frame, why = self.stream_frame()
@@ -331,7 +355,8 @@ class Creality(Printer):
             return last if last[0] else (None, why)
         if just_ended and os.path.exists(self.timelapse):
             # Creality makes its video from the file now: once it's made
-            why = "the printer is making its timelapse video"
+            why = T("creality.camera.timelapse",
+                    "the printer is making its timelapse video")
             if self._await_assembly(state, since):
                 quiet = self._await_quiet()
                 data, why = self.capture_frame(guarded=True, quiet=quiet)
@@ -344,7 +369,8 @@ class Creality(Printer):
         # Idle, timelapse off, or just ended with no file (no video
         # pending): a capture, the file put back exactly
         if self.capturing():
-            return None, "the printer is taking a timelapse frame"
+            return None, T("creality.camera.busy",
+                           "the printer is taking a timelapse frame")
         return self.capture_frame()
 
     def webrtc_snapshot(self) -> Tuple[Optional[bytes], str]:
@@ -352,24 +378,25 @@ class Creality(Printer):
         try:
             import aiortc  # noqa: F401
         except ImportError:
-            return None, ("pictures from the Creality Hi's camera need "
-                          "aiortc, a program installed with the Hi's "
-                          "harness; it isn't installed (Pushraker's log "
-                          "says why)")
+            return None, T(
+                "creality.camera.no_aiortc", "pictures from the Creality "
+                "Hi's camera need aiortc, a program installed with the Hi's "
+                "harness; it isn't installed (Pushraker's log says why)")
         import asyncio
         try:
             return asyncio.run(asyncio.wait_for(
                 webrtc_frame(str(self.remote_host)), WEBRTC_LIMIT)), ""
         except Exception as e:
-            return None, ("the camera's live stream didn't start "
-                          f"({type(e).__name__}: {e})")
+            return None, T(
+                "creality.camera.no_start", "the camera's live stream didn't "
+                "start ({why})", why=f"{type(e).__name__}: {e}")
 
     def stream_frame(self) -> Tuple[Optional[bytes], str]:
         """One complete keyframe from cam_app's live stream (H264_UDS), as
         one more client: read without pause, closed within STREAM_LIMIT
         seconds whatever happens. Or why there's none."""
         if not os.path.exists(self.h264_uds):
-            return None, "no live stream"
+            return None, T("creality.camera.no_stream", "no live stream")
         start = time.monotonic()
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         buf = b""
@@ -379,23 +406,28 @@ class Creality(Printer):
             while True:
                 left = STREAM_LIMIT - (time.monotonic() - start)
                 if left <= 0:
-                    return None, "no keyframe from the live stream in time"
+                    return None, T(
+                        "creality.camera.late",
+                        "no keyframe from the live stream in time")
                 sock.settimeout(min(0.5, left))
                 try:
                     chunk = sock.recv(262144)
                 except socket.timeout:
                     continue
                 if not chunk:
-                    return None, "the live stream closed"
+                    return None, T("creality.camera.closed",
+                                   "the live stream closed")
                 buf += chunk
                 frame, keep = keyframe(buf)
                 if frame:
                     return frame, ""
                 buf = buf[keep:]
                 if len(buf) > STREAM_MAX:
-                    return None, "no keyframe in the live stream"
+                    return None, T("creality.camera.no_keyframe",
+                                   "no keyframe in the live stream")
         except OSError as e:
-            return None, f"the live stream: {e}"
+            return None, T("creality.camera.stream_error",
+                           "the live stream: {why}", why=e)
         finally:
             sock.close()
 
@@ -410,8 +442,8 @@ class Creality(Printer):
             taken = None
         frame = self._last_timelapse_frame()
         if frame is None:
-            return (None, "no camera frame yet (Creality takes one per "
-                    "layer)"), False
+            return (None, T("creality.camera.none_yet", "no camera frame "
+                            "yet (Creality takes one per layer)")), False
         data, why = self.decode(frame)
         return ((Frame(data, taken) if data else data), why), True
 
@@ -548,10 +580,12 @@ class Creality(Printer):
             except OSError:
                 pass
         if failed:
-            return None, f"the camera didn't take a picture ({failed})"
+            return None, T("creality.camera.failed", "the camera didn't "
+                           "take a picture ({why})", why=failed)
         frame = last_frame(new) or (new or None)
         if not frame:
-            return None, "the camera took no picture"
+            return None, T("creality.camera.nothing",
+                           "the camera took no picture")
         return self.decode(frame)
 
     @staticmethod
@@ -606,14 +640,19 @@ class Creality(Printer):
                 preexec_fn=lowprio.preexec)
             if r.returncode or not os.path.exists(out):
                 err = (r.stderr or b"").decode("utf-8", "replace").strip()
-                return None, "ffmpeg couldn't decode the frame" + \
-                    (f" ({err[-120:]})" if err else "")
+                return None, T(
+                    "creality.camera.decode_why", "ffmpeg couldn't decode "
+                    "the frame ({why})", why=err[-120:]) if err else T(
+                    "creality.camera.decode",
+                    "ffmpeg couldn't decode the frame")
             with open(out, "rb") as f:
                 data = f.read()
             return (data, "") if data.startswith(b"\xff\xd8") else \
-                (None, "ffmpeg wrote no JPEG")
+                (None, T("creality.camera.no_jpeg",
+                         "ffmpeg wrote no JPEG"))
         except subprocess.TimeoutExpired:
-            return None, "decoding the frame took too long"
+            return None, T("creality.camera.decode_slow",
+                           "decoding the frame took too long")
         except OSError as e:
             return None, f"ffmpeg: {e}"
         finally:
@@ -707,7 +746,8 @@ async def webrtc_frame(host: str, port: Optional[int] = None,
         res = json.loads(base64.b64decode(
             await loop.run_in_executor(lowprio.POOL, post)))
         if res.get("type") != "answer":
-            raise RuntimeError("no answer from the live page")
+            raise RuntimeError(T("creality.camera.no_page",
+                                 "no answer from the live page"))
         answer = str(res.get("sdp") or "")
         log.debug("[pushraker] live page's answer: %s", " | ".join(
             line for line in answer.splitlines()

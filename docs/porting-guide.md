@@ -92,6 +92,7 @@ harnesses/moonraker/      the Moonraker connector: the API client every
                           printer is read through, the macro file
                           (pushraker.cfg), diagnostics.py, api_check.py
 plugins/<id>/             extra hardware: plugin.json + Python
+  locales/                (a harness's too) its texts in other languages
 tools/catalog.py          regenerates extensions.json from the folders
 install/                  ways to install: install.py (the one-line install over
                           SSH, §7), bespok3d/ (the Bespok3d package),
@@ -463,6 +464,8 @@ PRINTER = Acme
 ```
 
 `version`: the harness's own (a plugin's too), shown at the top of the printer's page and in the add-printer console. Raise it with every change to the harness's files: the last number for a fix or small change, the middle one for a significant change, the first for a very significant one (one that needs the user to do something, say). Each number counts on past 9 (1.6.10, 1.6.11). `maker` and `models`: how the add-printer list shows it (by maker, a line per model); `experimental`: models it should work on, not yet tested, listed with [experimental]. `model_by`: for a harness covering several models that only a Klipper setting tells apart, `{"config": [section, option], "ranges": [[up to, model], ...]}`; the scan and the connected printer name the first range the value is at most (the Neptune 4 Pro, Plus and Max by `stepper_y` `position_max`).
+
+`locales/`: the harness's texts in other languages, optional; without it, or on a Pushraker from before languages, the harness is shown in English. How: [Writing a plugin › Other languages](writing-plugins.md#other-languages) (the same for a harness). A text a class holds (`calibrations`, `time_methods`, `RESUME`, `toolhead_labels`) must be looked up when it's read, not when the class is made: the `Words` descriptor in `harnesses/snapmaker_u1/` does that. Camera names (`cameras()`) and model names are stored, so they are never translated. For a harness or plugin in this repository, `python3 tools/locales.py check` compares the English in the code with `locales/<id>.pot`. A new or changed `.po` file is part of the download: raise `version`. The `.pot` file isn't downloaded.
 
 `standalone_requires`: Python packages the harness needs only off the printer, `[{"pip": "aiortc>=1.6", "import": "aiortc"}]`; Pushraker pip-installs them into its data folder when a printer using the harness is added to a standalone install, never on a printer.
 
