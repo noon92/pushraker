@@ -229,6 +229,7 @@ class History:
     def __init__(self, shim: "Shim") -> None:
         self.shim = shim
         self.current_job: Optional[Job] = None
+        self.current_job_id: Optional[str] = None
         self.cached_job_ids: List[str] = []
 
     async def refresh(self) -> None:
@@ -242,6 +243,10 @@ class History:
         cur = next((j for j in jobs if j.get("status") == "in_progress"),
                    None)
         self.current_job = Job(cur.get("start_time")) if cur else None
+        # (which print this is, after a time the printer couldn't be
+        # reached: the component compares it)
+        self.current_job_id = str(cur.get("job_id")) \
+            if cur and cur.get("job_id") is not None else None
 
     async def get_job(self, job_id: str) -> Optional[Dict[str, Any]]:
         try:
@@ -850,6 +855,11 @@ class Shim:
                                    or {}).get("estimated_print_time") or 0)
             except Exception:
                 pass
+            if self._state in ("printing", "paused") and \
+                    self.history.current_job_id is None:
+                # Asked at the print's start, before Moonraker had listed
+                # it
+                await self.history.refresh()
             await asyncio.sleep(EPT_EVERY)
 
     async def _on_lost(self) -> None:

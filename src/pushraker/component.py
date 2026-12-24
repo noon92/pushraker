@@ -8437,9 +8437,12 @@ class PushNotifications:
         sets: Optional[Dict[str, str]] = None,
         append: str = "",
         skip: Optional["Destination"] = None,
+        plain: bool = False,
     ) -> bool:
         """Send one notification to each of its destinations; images are
-        optional and never block it.
+        optional and never block it. `plain`: the title and text as given,
+        without the template or the status card (about a print that isn't
+        the printer's any more: a template's job values are another's).
 
         `delay` postpones the snapshot (e.g. until the head has moved away
         after a pause). `body` can be a function: worked out once the
@@ -8495,7 +8498,11 @@ class PushNotifications:
                 await asyncio.sleep(delay)
             given = sets or {}
             built_title, built_body = title, body
-            title, body, sets = await self._compose(key, title, body, event)
+            if plain:
+                title, body, sets = title, built(body), {}
+            else:
+                title, body, sets = await self._compose(key, title, body,
+                                                        event)
             # What the G-code itself added: at the end; what it set wins
             # over the template's
             if append:
@@ -8505,7 +8512,7 @@ class PushNotifications:
             # with event.card, so it leaves out what the card shows; a
             # template can turn the card off ({% set card = false %})
             card, ctitle, cbody = None, title, body
-            if rid not in NO_CARD_ROWS and \
+            if rid not in NO_CARD_ROWS and not plain and \
                     any(self._takes_card(d) for d in dests) and \
                     self._card_on(key, sets):
                 ctitle, cbody, csets = await self._compose(
@@ -9914,6 +9921,7 @@ class PushNotifications:
         self._ahead = self._ahead_next = None
         self._ahead_said = ""
         self._job_number += 1
+        mine = (self._job_number, self._job_gen)
         self._pause_now = None
         if query:
             state = await self._query(self._with_printer_fields(
@@ -9930,8 +9938,15 @@ class PushNotifications:
         except Exception as e:
             logging.warning("[pushraker] file metadata: %s",
                             i18n.in_english(e))
+        if mine != (self._job_number, self._job_gen):
+            # It ended (or the next one began) while its file was read:
+            # nothing of this one set up over what is there now
+            return self._progress()
         self._gcode_bytes = self._get_gcode_bytes(filename)
         self._job_filename = filename
+        # Which print this is, for after a time the printer couldn't be
+        # reached (_same_print)
+        self._job_hist = self._history_id()
         layer = ((self._status["print_stats"].get("info") or {})
                  .get("current_layer") or 0)
         self._first_layer_sent = int(layer) > self.layers_complete
@@ -9943,9 +9958,13 @@ class PushNotifications:
                     "stall_sent": False, "used": False, "faults": set(),
                     "fault": None, "connected": None,
                     "wait_start": 0., "announced": False, "gen": 0}
-        self._layer1_pd = None
+        # (joined past layer 1: when it began isn't known. Not "now": the
+        # time left would start over from the slicer's whole estimate)
+        self._layer1_pd = 0. if int(layer) >= 1 else None
         self._pauses_seen = set()
         await self._scan_job_file(filename, int(layer))
+        if mine != (self._job_number, self._job_gen):
+            return self._progress()
         self._obj_start = {}
         self._obj_first_sent = set()
         self._obj_cur = self._status["exclude_object"].get("current_object")
@@ -10046,6 +10065,204 @@ class PushNotifications:
         except Exception as e:
             logging.debug("[pushraker] print hook check: %s",
                           i18n.in_english(e))
+
+    # ---- after a time the printer couldn't be reached -------------------
+    #
+    # Standalone loses the connection to a printer (Wi-Fi, a computer
+    # asleep) and the print goes on. At Klipper's ready (_on_klippy_ready)
+    # the print as it was last heard of is compared with the print now:
+    #   which print (_same_print): the file, the printer's job history's
+    #     id, and the print time, which never goes back within a print;
+    #   the same print (_caught_up): paused or resumed meanwhile is told
+    #     now; the layers and progress marks it passed are not, they are
+    #     over;
+    #   another print (_catch_up): the one that was followed has ended,
+    #     told from the job history with how long ago; the one printing
+    #     now is followed from where it is.
+    # A print that ended with nothing after it: _report_unseen_end.
+
+    # The printer's job history's id of the print being followed ("":
+    # not known)
+    _job_hist = ""
+
+    def _history_id(self, last: bool = False) -> str:
+        """The job history's id of the print in progress; `last`: of its
+        newest job, for a print that is over. "": not known."""
+        try:
+            hist = self.server.lookup_component("history", None)
+            cur = getattr(hist, "current_job_id", None)
+            if cur is None and last:
+                ids = list(getattr(hist, "cached_job_ids", None) or [])
+                cur = ids[-1] if ids else None
+            return str(cur) if cur is not None else ""
+        except Exception:
+            return ""
+
+    def _same_print(self, before: Dict[str, Any]) -> bool:
+        """Whether the print the printer has now is the one being
+        followed (`before`: its print_stats when last heard of)."""
+        ps = self._status["print_stats"]
+        fn = ps.get("filename") or ""
+        if not fn or fn != self._job_filename:
+            return False
+        now = self._history_id(ps.get("state") not in ("printing", "paused"))
+        if self._job_hist and now:
+            return self._job_hist == now
+        for key in ("total_duration", "print_duration"):
+            try:
+                return float(ps[key]) + 1. >= float(before[key])
+            except (KeyError, TypeError, ValueError):
+                continue
+        return True
+
+    async def _catch_up(self, before: Dict[str, Any],
+                        first_ready: bool) -> bool:
+        """At Klipper's ready, with a print being followed: when the
+        printer has another print now (or had, and it is over too), the
+        followed one's end is told from the job history, and it is let
+        go. True then."""
+        ps = self._status["print_stats"]
+        tracked = self._job_active
+        same = tracked and self._same_print(before)
+        if tracked or ps.get("state") in ("printing", "paused"):
+            logging.info(
+                "[pushraker] Klipper ready%s: was %s %s at %s s; now %s %s "
+                "at %s s, layer %s; %s", " (first)" if first_ready else "",
+                before.get("state"), before.get("filename") or "-",
+                before.get("total_duration"), ps.get("state"),
+                ps.get("filename") or "-", ps.get("total_duration"),
+                (ps.get("info") or {}).get("current_layer"),
+                "still tracking it" if same else
+                "another print, the one tracked is over" if tracked else
+                "tracked from here")
+        if not tracked or same:
+            return False
+        old, old_id, told = self._job_filename, self._job_hist, \
+            self._job_done_sent
+        ended = ps.get("state") in ("complete", "cancelled", "error")
+        if ended:
+            # Over too: told by _report_unseen_end (which lets the job
+            # go), as the print it is
+            self._job_filename = ps.get("filename") or ""
+            self._job_hist = self._history_id(True)
+            self._job_done_sent = False
+        else:
+            self._job_active = False
+            self._pause_now = None
+            self._job_gen += 1
+        if told:
+            return True
+        # (over too, the same file and no id: the newest record is the
+        # print the printer shows, the one before it the one followed)
+        job = await self._history_end(old_id, old, ended and not old_id
+                                      and old == (ps.get("filename") or ""))
+        if job is None:
+            logging.info("[pushraker] %s ended while the printer couldn't "
+                         "be reached; its job history doesn't say how: "
+                         "not told", old)
+        else:
+            self._spawn(self._report_gone(old, job))
+        return True
+
+    async def _history_end(self, job_id: str, filename: str,
+                           second: bool = False) -> Optional[Dict[str, Any]]:
+        """The job history's record of a print that is over: by its id,
+        else the newest of that file (`second`: the one before it)."""
+        try:
+            hist = self.server.lookup_component("history", None)
+            ids = [str(i) for i in
+                   list(getattr(hist, "cached_job_ids", None) or [])[-5:]]
+            for i in [job_id] if job_id else reversed(ids):
+                job = await hist.get_job(i)
+                if isinstance(job, dict) and \
+                        str(job.get("filename") or "") == filename and \
+                        job.get("status") not in (None, "", "in_progress"):
+                    if not second:
+                        return job
+                    second = False
+        except Exception as e:
+            logging.debug("[pushraker] job history: %s", i18n.in_english(e))
+        return None
+
+    async def _report_gone(self, filename: str, job: Dict[str, Any]) -> None:
+        """Print complete, cancelled or error for a print that ended while
+        the printer couldn't be reached and isn't the printer's last any
+        more: from its job history record, without a camera picture (the
+        camera shows the next print)."""
+        ago = None
+        try:
+            if job.get("end_time"):
+                ago = max(0., time.time() - float(job["end_time"]))
+        except (TypeError, ValueError):
+            pass
+        status = str(job.get("status") or "")
+        event: Dict[str, Any] = {}
+        if status == "completed":
+            rid, title = "complete", self._title("complete")
+            body = self._lines(
+                shown(filename), "Print time: "
+                f"{format_duration(job.get('print_duration') or 0)}")
+        elif status == "cancelled":
+            rid, title = "cancelled", self._title("cancelled")
+            body = shown(filename)
+            event = {"kind": "cancelled", "file": shown(filename)}
+        else:
+            rid, title = "error", self._title("error", kind="error")
+            body = f"{shown(filename)}\nPrint failed"
+            event = {"kind": "error", "file": shown(filename),
+                     "message": "Print failed"}
+        if rid not in self.rows:
+            return
+        await self._send(rid, title, self._lines(body, self._ended_line(ago)),
+                         filename=filename, snapshot=None,
+                         snapshot_ready=True, plain=True,
+                         event=dict(event, **self._ended_event(ago)))
+
+    async def _caught_up(self, before: Dict[str, Any]) -> None:
+        """The same print after Klipper's ready: what it passed while the
+        printer couldn't be reached isn't told (it is over), that it
+        paused or resumed is."""
+        ps = self._status["print_stats"]
+        try:
+            gap = float(ps["total_duration"]) - float(before["total_duration"])
+        except (KeyError, TypeError, ValueError):
+            gap = 0.
+        if gap > GAP_PAST:
+            self._mark_past()
+        was, state = before.get("state"), ps.get("state")
+        if was == "printing" and state == "paused":
+            await self._on_job_event(JobEvent.PAUSED, before, dict(ps))
+        elif was == "paused" and state == "printing":
+            await self._on_job_event(JobEvent.RESUMED, before, dict(ps))
+
+    def _mark_past(self) -> None:
+        """The layers, objects and progress marks the print is past count
+        as told, as for a job joined part-way (_start_job)."""
+        layer = int((self._status["print_stats"].get("info") or {})
+                    .get("current_layer") or 0)
+        if layer > self.layers_complete:
+            self._first_layer_sent = True
+        if layer >= 1:
+            self._layer_started_sent = True
+            if self._layer1_pd is None:
+                self._layer1_pd = 0.
+        cur = self._status["exclude_object"].get("current_object")
+        if cur and cur != self._obj_cur:
+            self._obj_cur = cur
+            self._obj_start[cur] = -10 ** 6
+            self._obj_first_sent.add(cur)
+        pct = self._progress() * 100.
+        self._ev_layer = max(self._ev_layer, layer)
+        self._ev_pct = max(self._ev_pct, int(pct))
+        self._ev_tool = str(self._status["toolhead"].get("extruder") or "")
+        self._ev_excluded = set(
+            self._status["exclude_object"].get("excluded_objects") or [])
+        self._excluded_seen |= self._ev_excluded
+        self._milestones_sent |= {
+            m for m, v in cfgmod.progress_values(self.settings).items()
+            if v <= pct}
+        self._skip("progress", f"back at layer {layer}, {pct:.0f}%: what "
+                   "the print passed meanwhile isn't told")
 
     async def _report_unseen_end(self, ps: Dict[str, Any]) -> None:
         """A print job that ended while the printer couldn't be reached:
@@ -11978,6 +12195,8 @@ class PushNotifications:
             logging.error("[pushraker] subscribe failed: %s",
                           i18n.in_english(e))
             status = {}
+        # The print as it was when last heard of (_catch_up)
+        before = dict(self._status["print_stats"])
         for obj in self._status:
             self._status[obj].update(status.get(obj) or {})
         self.printer.adjust_status(status, self._status)
@@ -12026,19 +12245,27 @@ class PushNotifications:
             self._track_feed(obj, self._status[obj])
         self._cal_hold += 1
         ps = self._status["print_stats"]
+        # What happened to the print while the printer couldn't be reached
+        # (standalone): told once, here
+        other = await self._catch_up(before, first_ready)
         if ps.get("state") in ("printing", "paused"):
             fn = ps.get("filename") or ""
-            if self._job_active and fn and fn == self._job_filename:
+            if self._job_active:
                 # The same job, Klipper back mid-print (a FIRMWARE_RESTART
                 # of an MCU, a reconnect): its tracking carries on (job
                 # number, layer times, pauses, time left)
-                logging.info("[pushraker] Klipper ready again during %s: "
-                             "still tracking it", fn)
+                await self._caught_up(before)
             else:
                 # Started before Moonraker: track it without re-notifying
                 await self._start_job(fn, query=False)
                 self._start_filament_watch(fn, self._progress(),
                                            check_start=False)
+                if ps.get("state") == "paused" and not first_ready and \
+                        self._job_active and \
+                        (other or before.get("state") != "paused"):
+                    # It waits for someone now, and nobody was told
+                    await self._on_job_event(JobEvent.PAUSED, before,
+                                             dict(ps))
         else:
             if self._job_active and not self._job_done_sent and \
                     ps.get("state") in ("complete", "cancelled", "error"):
@@ -13330,6 +13557,10 @@ class PushNotifications:
     async def _on_connection_lost(self, *_a: Any) -> None:
         """The printer stopped answering (standalone): Connection lost if
         it still doesn't after reconnect_minutes."""
+        if self._job_active and not self._job_hist:
+            # (as the printer's job history had it when last read: at
+            # the print's start Moonraker may not have listed it yet)
+            self._job_hist = self._history_id()
         if getattr(self, "_lost_task", None) is None and \
                 not getattr(self, "_closed", False):
             self._lost_task = asyncio.ensure_future(self._connection_lost())
