@@ -1989,6 +1989,10 @@ class Store:
             else stamp
         return s
 
+    def look_again(self) -> None:
+        """changed() is True until the next load."""
+        self._stamp = None
+
     def now(self) -> Dict[str, Any]:
         """The settings as the files have them at this moment, for a write
         made from them at once. changed() stays as it was: whoever holds
@@ -2909,7 +2913,8 @@ def merge_page(data: Dict[str, Any],
     another page. With it, what it was opened on:
 
       page: {"was": what it would have sent when it was opened,
-             "loaded": the settings it was given then (shown())}
+             "loaded": the settings it was given then (shown()),
+             "added": [ids of the destinations added on it]}
 
     What wasn't touched on the page (as in `was`) and was changed
     elsewhere since (stored now is another than `loaded`) stays as it is
@@ -2980,6 +2985,9 @@ def merge_page(data: Dict[str, Any],
     old_ids = set(items("destinations", "id")[0])
     added_here = {str(d.get("id")) for d in raw if isinstance(d, dict)} \
         - old_ids if isinstance(raw, list) else set()
+    # (also one stored already, with the printer saved before this one)
+    if isinstance(page.get("added"), list):
+        added_here |= {str(x) for x in page["added"]}
 
     def goes(new: Any, old: Any, cur: Any, stored: Any) -> None:
         """Where a notification goes: what was ticked or cleared here,

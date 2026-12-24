@@ -543,6 +543,13 @@ async def in_process(site):
               e.get("loaded") == "PushNotifications"
               and e.get("version") == "9.0.11", (e, child.log()))
         with open(comp, "w") as f:
+            f.write(good + "\nraise RuntimeError('half in place')\n")
+        child.tell("restart")
+        e = await child.says()
+        check("...the same when the rest had loaded: with its own senders",
+              e.get("version") == "9.0.11" and e.get("senders"),
+              (e, child.log()))
+        with open(comp, "w") as f:
             f.write(good)
         child.tell("restart")
         e = await child.says()

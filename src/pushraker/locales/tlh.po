@@ -4522,6 +4522,13 @@ msgctxt "gen.js1.macros.has_other"
 msgid "This printer has other macros; this Pushraker has v{ours}."
 msgstr "latlh ra' mIrmey ghaj chenmoHwI'vam; v{ours} ghaj Pushrakervam."
 
+#. A printer's General tab, Macros, and the box that asks before they are replaced: the macros are on the printer, but its software skipped the line that loads them. Replace macros corrects it.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js1.macros.skipped"
+msgid "The printer skips these macros."
+msgstr "ra' mIrmeyvam lo'be' chenmoHwI'."
+
 #. A printer's General tab, Macros: button.
 # Machine translated.
 #, fuzzy

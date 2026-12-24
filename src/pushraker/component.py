@@ -3270,7 +3270,14 @@ class PushNotifications:
             check(opts)
         self.store.save(s, own_only=own_only)
         self.settings = live
-        self._apply_options(opts)
+        try:
+            self._apply_options(opts)
+        except ValueError as e:
+            # Saved all the same: never told as refused. Read again, as an
+            # edit of the file is (_reload says what is wrong)
+            logging.error("[pushraker] settings saved, not applied: %s",
+                          i18n.in_english(e))
+            self.store.look_again()
         return live
 
     def _checked(self, data: Any, then: Any = None) -> Dict[str, Any]:
@@ -3302,7 +3309,9 @@ class PushNotifications:
         assert self.store is not None
         s = self._checked(data, then)
         notes: List[str] = []
-        if s["enabled"] and not own_only:
+        if s["enabled"] and not own_only and any(
+                d["enabled"] and d["type"] in cfgmod.LOOKED_UP
+                for d in s.get("destinations") or []):
             # Worked out again after the lookups (up to 15 s), by the
             # files as they are then
             asked = {d["id"]: json.dumps(d, sort_keys=True, default=str)
@@ -10628,7 +10637,7 @@ class PushNotifications:
             try:
                 # (its own files only: not the shared destinations)
                 self._put(dict(now, hooks=hooks), own_only=True)
-            except (OSError, cfgmod.SecretsNotRestored) as e:
+            except (OSError, ValueError) as e:
                 raise self.server.error(
                     i18n.t("srv.cmp.hooks.unsaved", why=e), 500)
         return {"path": HOOK_ENDPOINT,
