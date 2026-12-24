@@ -621,7 +621,7 @@ def cmd_standalone(argv: List[str]) -> int:
     try:
         from .standalone import host
     except ImportError as e:
-        print(f"Standalone needs aiohttp: pip install "
+        print(f"Standalone needs aiohttp: {sys.executable} -m pip install "
               f"\"pushraker[standalone]\" ({e})", file=sys.stderr)
         return 1
     host.run(a.data, a.port or None, a.bind)
