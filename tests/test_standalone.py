@@ -945,6 +945,52 @@ async def run_tests():
             check("...Replace (the button): replaced with this pushraker's",
                   _hm.macro_version(fake.files["config/pushraker.cfg"]
                                     .decode()) == v)
+            # Keep macros up to date: an earlier version, at Pushraker's
+            # first look at the printer
+            import hashlib as _hl
+            from pushraker import macros as _km, component as _kc
+            check("every version of the macros is known, this one too: "
+                  "add its checksum to macros.KNOWN",
+                  _hl.sha256(_hm._body(ours).encode()).hexdigest()
+                  in _km.KNOWN)
+            comp, seen_known = p.component, _km.KNOWN
+            real_every, _kc.MACROS_EVERY = _kc.MACROS_EVERY, .05
+
+            async def looked(text, on=True, state="standby"):
+                """What the look does with this copy on the printer."""
+                fake.files["config/pushraker.cfg"] = text.encode()
+                fake.calls.clear()
+                fake.state = state
+                comp.settings = dict(comp.settings or {}, macros_update=on)
+                task = asyncio.ensure_future(comp._macros_keep_up())
+                await asyncio.sleep(.3)
+                there = fake.files["config/pushraker.cfg"].decode()
+                got = (_hm.macro_version(there) == v
+                       and _hm._body(there) == _hm._body(ours),
+                       "printer.restart" in fake.calls, task.done())
+                fake.state = "standby"
+                await asyncio.wait_for(task, 5)
+                return got
+            _km.KNOWN = seen_known | {_hl.sha256(
+                _hm._body(old).encode()).hexdigest()}
+            try:
+                check("an earlier version: replaced, Klipper restarted",
+                      await looked(old) == (True, True, True), fake.calls)
+                check("...turned off: left as it is",
+                      await looked(old, on=False) == (False, False, True))
+                check("...edited by its owner: left as it is",
+                      await looked(old + "# mine\n") == (False, False, True))
+                check("...the same already: nothing done",
+                      await looked("# Added by pushraker 0.4\n" + _hm._body(
+                          ours)) == (True, False, True))
+                check("...printing: not touched yet",
+                      await looked(old, state="printing")
+                      == (False, False, False))
+                check("...replaced once the print is over",
+                      _hm.macro_version(fake.files["config/pushraker.cfg"]
+                                        .decode()) == v)
+            finally:
+                _km.KNOWN, _kc.MACROS_EVERY = seen_known, real_every
             r = await client.delete("/api/printers/u1-martha/macros")
             m = await r.json()
             removed = m

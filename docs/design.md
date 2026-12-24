@@ -548,6 +548,10 @@ must make sense to them on its own.
   working in the version that's there, and is tried again: an older
   version is never a reason to refuse one. Refused is only a copy whose
   files changed since it was installed.
+  Macros: at the first look at each printer after Pushraker starts, with
+  **Keep macros up to date** on (each printer's, on by default); never
+  under a print, never ones their owner edited (`macros.KNOWN`), and not
+  where the firmware brings them.
 - **Another version** (decided 17 Dec): `extensions-history.json` (kept by
   tools/catalog.py, added to and never rewritten) lists every version of
   every harness and plugin with the commit its files are at and the

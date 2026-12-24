@@ -13,6 +13,7 @@ list as pushraker last saw it (used when the printer can't be asked)."""
 
 from __future__ import annotations
 
+import hashlib
 import re
 import time
 from typing import Any, Dict, Optional, Sequence
@@ -53,6 +54,23 @@ gcode:
 gcode:
     {{% set nothing = 0 %}}
 """
+
+# Every version of the macros there has been (_body's SHA-256), newest
+# first; a new one is added here (the tests say so). A copy that is one of
+# these is as Pushraker wrote it: "Keep macros up to date" replaces it. Any
+# other was edited by its owner, or is newer: left alone
+KNOWN = frozenset((
+    "6d941978b1180acad579f1d07df559da995516127dec944f8a5c605b13c58ba2",
+    "9a381b590261f682fbb8d8bbf19f799ae1e0a2bd220979839a83dcd3823de989",
+    "e5d7c5ad2a592f946aef024789f78201365e855205cf37ccf339f52727057f1e",
+    "00f1298517569dceae0d109b7939583a46ccfcefa533ac5eedbd8853c70f990d",
+    "6d3ea33ca2ce21b094155b15f4b0a77e5353b68c1d3b3cd25b7c57bbdd18b9e9",
+    "fdf5887e7a5de1a90a274f72ebef904b608cdb11b454caf46e76fc6244ed20f1",
+    "8e06e52ccb3943c3bd5fae2804f6fa85158062392c04065dd70765f91183270b",
+    "61c4d75a263056813703d188f179de65b25607f18d71f1f4f5f6f48757f85347",
+    "52e4a3cd037ec0f93e653afa6e72b242e77e30ab9fa9808876efb315e5d6d5b7",
+    "2f97db022e3e2668452844ab81daf1067abcbda01b6970101c90c8413c780c6d",
+))
 
 
 def is_stub(text: Optional[str]) -> bool:
@@ -153,7 +171,12 @@ async def status(client: Any, objects: Sequence[str] = (),
     compare = "" if theirs is None or current else (
         "older" if there < mine else "newer" if there > mine
         else "different")
+    outdated = theirs is not None and not current and included \
+        and not elsewhere and hashlib.sha256(
+            _body(theirs).encode()).hexdigest() in KNOWN
     return {"model": model, "file": theirs is not None,
+            # An earlier version, unedited: brought up by itself
+            "outdated": outdated,
             "current": current, "compare": compare,
             "version": mine, "printer_version": there,
             "included": included, "old_include": old_include,
@@ -172,8 +195,9 @@ async def status(client: Any, objects: Sequence[str] = (),
 async def install(client: Any, objects: Sequence[str] = (),
                   model: str = "", own_only: bool = False) -> Dict[str, Any]:
     """Put pushraker.cfg in the printer's config folder and include it
-    from printer.cfg (before SAVE_CONFIG's block). Only ever called
-    from the button the user pressed after reading what it adds."""
+    from printer.cfg (before SAVE_CONFIG's block). Called from the
+    button the user pressed after reading what it adds, and to bring an
+    earlier version up to date (component._macros_keep_up)."""
     with open(extensions.REGISTRY.macro_file(), encoding="utf-8") as f:
         ours = f.read()
     st = await status(client, objects, model, own_only)
@@ -237,13 +261,18 @@ async def restart_if_idle(client: Any) -> bool:
     the printer is busy: printing or paused, or doing anything at all
     (idle_timeout "Printing": homing, a mesh, heating). Then they wait
     for the next restart. True: restarted."""
-    st = await client.call("printer.objects.query", {
-        "objects": {"print_stats": ["state"], "idle_timeout": ["state"]}})
-    status = (st or {}).get("status") or {}
-    if (status.get("print_stats") or {}).get("state") in ("printing",
-                                                          "paused") \
-            or (status.get("idle_timeout") or {}).get("state") == "Printing":
+    if not await idle(client):
         return False
     await client.call("printer.restart")
     return True
+
+
+async def idle(client: Any) -> bool:
+    """Not printing, paused, or doing anything else (restart_if_idle)."""
+    st = await client.call("printer.objects.query", {
+        "objects": {"print_stats": ["state"], "idle_timeout": ["state"]}})
+    status = (st or {}).get("status") or {}
+    return (status.get("print_stats") or {}).get("state") not in (
+        "printing", "paused") \
+        and (status.get("idle_timeout") or {}).get("state") != "Printing"
 

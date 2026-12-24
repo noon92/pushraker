@@ -207,8 +207,13 @@ again. If the printer already has an older or newer version of the
 macros, the tab shows which version the printer has and offers
 **Replace macros**.
 
-On the Snapmaker U1's extended firmware the macros are part of the
-firmware, so there is nothing to add.
+With **Keep macros up to date** on, Pushraker checks the macros each time
+it starts and replaces an older version by itself, then restarts Klipper.
+If the printer is printing or paused, Pushraker waits until it's done.
+Macros that you edited are never replaced.
+
+When Pushraker comes as part of a printer's firmware, its macros are
+built in. Bambu Lab printers don't use macros.
 
 ### Removing by hand
 
