@@ -1179,6 +1179,22 @@ def test_history_keep():
             hm._cap = cap
         os.remove(path)
         check("no file: the default", hm.load_keep(d) == hm.KEEP_DEFAULT)
+        # One still being sent while as many newer ones as Keep finish
+        h = hm.History(os.path.join(d, "sending"), 2)
+        hm.KEEP, hm.MB = 2, 9
+        pic = os.path.join(d, "a.jpg")
+        with open(pic, "wb") as f:
+            f.write(b"\xff\xd8photo")
+        slow = h.start("complete", "complete", "x", "slow", "", [])
+        slow.picture(pic)
+        for n in range(3):
+            h.finish(h.start("started", "started", "x", str(n), "", []))
+        check("one waiting to be sent keeps its picture, however many "
+              "newer ones finish", os.listdir(slow.folder) == ["pic-0.jpg"]
+              and len(h._ids()) == 3, h._ids())
+        h.finish(slow)
+        check("...and once sent it is one of the oldest, as any other",
+              slow.id not in h._ids() and len(h._ids()) == 2, h._ids())
     finally:
         hm.KEEP, hm.MB, hm._keep_file, hm.INSTANCES = was
 
