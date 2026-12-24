@@ -70,6 +70,15 @@ def test_page(url, p):
         pg.goto(url)
         pg.wait_for_timeout(2500)
         check("the page opens with no script error", not errors, errors)
+        # (the notice open: a wheel over it leaves the page where it is)
+        pg.mouse.move(640, 860)
+        pg.mouse.wheel(0, 600)
+        pg.wait_for_timeout(300)
+        locked = pg.evaluate("[getComputedStyle(document.body).overflowY,"
+                             " scrollY, !!document.querySelector("
+                             "'div[role=dialog] [data-a=agree]')]")
+        check("the first visit's notice: the page behind it doesn't "
+              "scroll", locked == ["hidden", 0, True], locked)
         # The first visit's notice (no warranty): agreed to
         agree = pg.locator("div[role=dialog] button", has_text="Agree")
         if agree.count() and agree.first.is_visible():
@@ -77,6 +86,8 @@ def test_page(url, p):
             pg.wait_for_timeout(1500)
         check("...past the first visit's notice, no script error",
               not errors, errors)
+        check("...and the page scrolls again", pg.evaluate(
+            "getComputedStyle(document.body).overflowY") != "hidden")
         tabs = pg.eval_on_selector_all(
             "button[data-tab]", "els => els.filter(e => e.offsetParent"
             " !== null).map(e => e.dataset.tab)")
@@ -367,6 +378,8 @@ def test_buttons_tab(pg, errors):
     test_buttons_review(pg, errors)
     test_diagnostics_send(pg, errors)
     test_editor_and_save_checks(pg, errors)
+    test_note_buttons(pg, errors)
+    test_small_fixes(pg, errors)
 
 
 def test_buttons_hardware(pg, errors):
@@ -844,6 +857,311 @@ def test_editor_and_save_checks(pg, errors):
         check("the driver temperature box is there to test with", False)
     check("the editor and the save checks: no script error",
           len(errors) == before, errors[before:])
+
+
+def open_editor(pg, key):
+    """A notification's editor, once its preview is drawn."""
+    pg.evaluate("k => document.querySelector(`[data-tpl='${k}']`).click()",
+                key)
+    pg.wait_for_selector("#pr-data.open")
+    pg.wait_for_function("() => document.querySelector('#pr-prev .pr-pt')",
+                         timeout=15000)
+    pg.wait_for_timeout(300)
+
+
+def close_editor(pg):
+    """Closed, its changes discarded if it asks. Whether it asked."""
+    pg.click("#pr-data-cancel")
+    pg.wait_for_timeout(300)
+    asked = pg.is_visible("#pr-reset")
+    if asked:
+        pg.wait_for_function(
+            "() => !document.getElementById('pr-reset-yes').disabled",
+            timeout=9000)
+        pg.click("#pr-reset-yes")
+        pg.wait_for_timeout(300)
+    return asked
+
+
+def test_note_buttons(pg, errors):
+    """A notification's own buttons: in the preview's box, each one's
+    drop-down under it."""
+    print("A notification's own buttons, in its editor")
+    before = len(errors)
+    mmu = "http://192.168.1.5:8291/"
+
+    def config(u):
+        return u.endswith("/server/pushraker/config")
+
+    def with_hardware(route):
+        if route.request.method != "GET":
+            return route.continue_()
+        r = route.fetch()
+        d = r.json()
+        res = d.get("result", d)
+        res.update(remote_host="192.168.1.5", plugin_links={},
+                   printer_url="http://192.168.1.5/")
+        res["meta"].update(
+            camera_auto="http://192.168.1.5/webcam/", mmu_ui="MMU",
+            mmu_link={"plugin": "bmcu", "name": "MMU", "typed": "",
+                      "default": mmu})
+        res["buttons"] = {"slots": [{"kind": "ui"}, {"kind": "camera"},
+                                    {"kind": "auto"}],
+                          "fault": {"kind": "error"}, "urls": {},
+                          "custom": [{"id": "c1", "name": "Shop cam",
+                                      "url": "http://10.0.0.7/cam"}]}
+        route.fulfill(response=r, json=d)
+    pg.unroute_all()
+    pg.route(config, with_hardware)
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    pg.click("button[data-tab='stock']")
+    chips = lambda: pg.eval_on_selector_all(  # noqa: E731
+        "#pr-prev .nb-chips > *", "els => els.map(e => [e.textContent.trim(),"
+        " e.getAttribute('href'), e.target, e.className])")
+    names = lambda: [c[0] for c in chips()]  # noqa: E731
+
+    def choose(slot, value):
+        # (as a finger or the mouse does: the list pressed first)
+        pg.dispatch_event(f"[data-nb='{slot}']", "pointerdown")
+        pg.select_option(f"[data-nb='{slot}']", value)
+    picked = lambda: pg.eval_on_selector_all(  # noqa: E731
+        "#nb-sel select", "els => els.map(e => e.value)")
+    for width in (1280, 375, 360):
+        pg.set_viewport_size({"width": width, "height": 900})
+        for key in ("complete", "error"):
+            open_editor(pg, key)
+            got = pg.evaluate("""() => {
+                const r = q => [...document.querySelectorAll(q)].map(e =>
+                    e.getBoundingClientRect());
+                const [box] = r('#pr-prev'), chips = r('.nb-chips > *'),
+                    sel = r('#nb-sel select'), arrows = r('#nb-under svg'),
+                    [lab] = r('#nb-under .pr-lbl'), [img] = r('.pr-imgwrap '
+                    + '> .pr-lbl'), [imgs] = r('#pr-imgs');
+                const m = document.querySelector('#pr-data .pr-modal-box');
+                return { inside: chips.every(c => c.left > box.left
+                        && c.right < box.right && c.bottom < box.bottom),
+                    under: lab.top - box.bottom, left: lab.left - box.left,
+                    off: chips.map((c, i) => [sel[i].left - c.left,
+                        sel[i].width - c.width]).flat(),
+                    n: [chips.length, sel.length, arrows.length],
+                    arrow: arrows[0].left + arrows[0].width / 2
+                        - sel[1].left - sel[1].width / 2,
+                    level: arrows[0].top > lab.top
+                        && arrows[0].bottom < lab.bottom,
+                    gap: sel[0].top - lab.bottom, igap: imgs.top - img.bottom,
+                    wide: m.scrollWidth - m.clientWidth,
+                    size: ['#nb-under', '.pr-imgwrap'].map(q =>
+                        getComputedStyle(document.querySelector(q
+                        + ' > .pr-lbl, ' + q + ' .pr-lbl')).fontSize) }; }""")
+            check(f"{key}, {width} wide: three buttons in the preview's box, "
+                  "each drop-down exactly under its own",
+                  got["inside"] and got["n"] == [3, 3, 1]
+                  and all(abs(x) < 0.05 for x in got["off"]), got)
+            check("...Buttons at the left, 3 px under the box, as large as "
+                  "Image; the one arrow over the middle drop-down",
+                  abs(got["under"] - 3) < 0.05 and abs(got["left"]) < 0.05
+                  and got["size"][0] == got["size"][1]
+                  and abs(got["arrow"]) <= 0.5 and got["level"], got)
+            check("...as far from its drop-downs as Image from its first "
+                  "picture; nothing wider than the screen",
+                  abs(got["gap"] - got["igap"]) < 0.05
+                  and got["wide"] <= 0, got)
+            check("...nothing asked on Close", not close_editor(pg))
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    open_editor(pg, "complete")
+    check("the preview's buttons: the default, each opening its address in "
+          "a new tab", [c[:3] for c in chips()[:2]] == [
+              ["Web UI", "http://192.168.1.5/", "_blank"],
+              ["Live Camera", "http://192.168.1.5/webcam/", "_blank"]]
+          and "bt-none" in chips()[2][3], chips())
+    opts = pg.eval_on_selector_all("#nb-sel select:first-child option",
+                                   "els => els.map(e => e.textContent)")
+    check("...a drop-down: Default, what this printer has (no Spoolman "
+          "here), the custom buttons, None", opts == [
+              "Default", "Web UI", "Live Camera", "MFG error page", "MMU",
+              "Shop cam", "None"], opts)
+    choose(2, "mmu")
+    choose(0, "custom:c1")
+    choose(1, "none")
+    check("another chosen: the preview's button is that one",
+          [c[:2] for c in chips()] == [["Shop cam", "http://10.0.0.7/cam"],
+                                       ["", None], ["MMU", mmu]], chips())
+    with pg.expect_download(timeout=8000) as dl:
+        pg.click("#nx-send")
+    with open(dl.value.path(), encoding="utf-8") as f:
+        sent = json.load(f)["notification"].get("buttons")
+    check("...exported with it, the custom button by name",
+          sent == "custom:Shop cam,none,mmu", sent)
+    check("...Close asks after such a change", close_editor(pg))
+    open_editor(pg, "complete")
+    check("...discarded: Default again", picked() == ["", "", ""], picked())
+    choose(2, "mmu")
+    pg.click("#pr-data-ok")
+    pg.wait_for_timeout(300)
+    check("...saved in the editor: an unsaved change on the page",
+          pg.is_visible("#pr-unsaved"))
+    open_editor(pg, "complete")
+    check("...opened again: as chosen", picked() == ["", "", "mmu"]
+          and names()[2] == "MMU", (picked(), names()))
+    # The template wins over the drop-down, in the preview too
+    pg.evaluate("""() => { const t = document.getElementById('pr-t-title');
+        t.value = '{% set button1 = "SHOP CAM" %}{% set button3 = "none" %}'
+            + '{% set button2 = "toaster" %}x';
+        t.dispatchEvent(new Event('input', { bubbles: true })); }""")
+    pg.wait_for_function("() => document.querySelector('.nb-chips > *')"
+                         ".textContent === 'Shop cam'", timeout=9000)
+    check("a template that sets buttons: the preview shows its own, the "
+          "drop-downs stay", names() == ["Shop cam", "Live Camera", ""]
+          and picked() == ["", "", "mmu"], (names(), picked()))
+    close_editor(pg)
+    # Saved for good, and Reset
+    posts = []
+    pg.on("request", lambda r: posts.append(r.post_data_json) if
+          r.method == "POST" and config(r.url) else None)
+    pg.evaluate("document.getElementById('pr-save').click()")
+    pg.wait_for_timeout(2500)
+    kept = [((p.get("templates") or {}).get("complete") or {}).get("buttons")
+            for p in posts]
+    check("Save & Apply sends it", ",,mmu" in kept, (kept, pg.inner_text(
+        "#pr-error")))
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    pg.click("button[data-tab='stock']")
+    open_editor(pg, "complete")
+    check("...there after a reload", picked() == ["", "", "mmu"], picked())
+    pg.click("#pr-data-reset")
+    pg.wait_for_function(
+        "() => !document.getElementById('pr-reset-yes').disabled",
+        timeout=9000)
+    pg.click("#pr-reset-yes")
+    pg.wait_for_timeout(500)
+    check("Reset: Default again", picked() == ["", "", ""]
+          and names()[2] == "", (picked(), names()))
+    close_editor(pg)
+    # An error notification
+    open_editor(pg, "error")
+    third = chips()[2]
+    check("an error notification: its third button the maker's error page, "
+          "not red, and it can be changed", third[0] == "Error page"
+          and str(third[1]).startswith("https://")
+          and "bt-fault" not in third[3]
+          and pg.locator("[data-nb='2']").is_enabled(), third)
+    choose(2, "mmu")
+    check("...changed", names()[2] == "MMU", names())
+    close_editor(pg)
+    # Pushraker's own (its text locked)
+    pg.click("button[data-tab='general']")
+    if pg.locator("[data-tpl='pushraker_error']").count():
+        open_editor(pg, "pushraker_error")
+        choose(1, "mmu")
+        check("Pushraker's own notification: its buttons can be chosen",
+              names()[1] == "MMU", names())
+        close_editor(pg)
+    else:
+        check("Pushraker errors has an editor", False)
+    # A custom notification, and its custom button deleted
+    pg.click("button[data-tab='custom']")
+    pg.wait_for_timeout(300)
+    pg.click("#nt-add-custom")
+    pg.wait_for_selector("#pr-data.open")
+    pg.wait_for_timeout(1500)
+    pg.fill("#pr-cname", "door_open")
+    choose(0, "custom:c1")
+    pg.wait_for_timeout(800)
+    pg.click("#pr-data-ok")
+    pg.wait_for_timeout(500)
+    row = pg.locator("#nt-crows [data-ctpl]").last
+    row.click()
+    pg.wait_for_selector("#pr-data.open")
+    pg.wait_for_timeout(1500)
+    check("a custom notification: chosen, kept, opened again",
+          picked() == ["custom:c1", "", ""] and names()[0] == "Shop cam",
+          (picked(), names()))
+    close_editor(pg)
+    pg.click("button[data-tab='buttons']")
+    pg.wait_for_timeout(300)
+    pg.click("#bu-list [data-del='c1']")
+    pg.click("#bu-add")
+    pg.fill("#bu-c1-name", "Another")
+    pg.fill("#bu-c1-url", "http://10.0.0.9/")
+    pg.click("button[data-tab='custom']")
+    pg.locator("#nt-crows [data-ctpl]").last.click()
+    pg.wait_for_selector("#pr-data.open")
+    pg.wait_for_timeout(1500)
+    check("its custom button deleted on Buttons/links: Default again, not "
+          "the next button added", picked() == ["", "", ""]
+          and names()[0] == "Web UI", (picked(), names()))
+    close_editor(pg)
+    check("a notification's own buttons: no script error",
+          len(errors) == before, errors[before:])
+
+
+def test_small_fixes(pg, errors):
+    """From the code review: a destination added and removed, the plugins
+    redrawn before their list has come, the destinations' table at 320."""
+    print("Small page fixes")
+    before = len(errors)
+    pg.unroute_all()
+    # The plugins' list still on its way: a printer that never answers
+    held = []
+    pg.route(lambda u: u.endswith("/server/pushraker/extensions"),
+             lambda r: held.append(r))
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    pg.evaluate("document.querySelector(\"button[data-tab='plugins']\")"
+                ".click()")
+    pg.wait_for_timeout(500)
+    pg.fill("#px-url", "https://github.com/someone/their-plugin")
+    pg.evaluate("document.getElementById('px-add').click()")
+    pg.wait_for_timeout(500)
+    check("a third-party plugin added before the plugins' list has come: "
+          "listed as waiting, no script error", len(errors) == before
+          and "someone/their-plugin" in pg.inner_text("#px-list"),
+          (errors[before:], pg.inner_text("#px-list")[:200]))
+    for r in held:
+        try:
+            r.continue_()
+        except Exception:
+            pass        # (its page was reloaded since)
+    held.clear()
+    pg.unroute_all()
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    clean = not pg.is_visible("#pr-unsaved")
+    pg.evaluate("document.getElementById('ds-add-first').click()")
+    pg.wait_for_timeout(300)
+    pg.select_option("#ds-type", "ntfy")
+    pg.wait_for_timeout(300)
+    for box in pg.locator("#dp-table input").all():
+        box.fill("elsewhere")
+    pg.wait_for_timeout(200)
+    asked = pg.is_visible("#pr-unsaved")
+    # (narrow, with a destination in the table)
+    for width in (320, 360):
+        pg.set_viewport_size({"width": width, "height": 800})
+        for tab, table in (("general", "gd-table"), ("dest", "dp-table")):
+            pg.evaluate("t => { const b = [...document.querySelectorAll("
+                        "'[data-tab]')].filter(x => x.dataset.tab === t);"
+                        " b[b.length - 1].click(); }", tab)
+            pg.wait_for_timeout(300)
+            got = pg.evaluate("""id => { const t = document.getElementById(
+                id); if (!t.offsetParent) return null;
+                return [t.getBoundingClientRect().right
+                    - t.parentElement.getBoundingClientRect().right,
+                    document.documentElement.scrollWidth
+                    - innerWidth]; }""", table)
+            check(f"#{table} at {width} wide: within the page",
+                  got is not None and got[0] <= 0.5 and got[1] <= 0, got)
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    pg.evaluate("document.getElementById('ds-remove').click()")
+    pg.wait_for_timeout(400)
+    check("a destination added, its topic typed, then removed: nothing "
+          "unsaved", clean and asked and not pg.is_visible("#pr-unsaved"),
+          (clean, asked))
+    check("the small fixes: no script error", len(errors) == before,
+          errors[before:])
 
 
 def test_diagnostics_send(pg, errors):

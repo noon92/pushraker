@@ -520,7 +520,8 @@
     .nt-nw { white-space: nowrap; }
     .pr-data .pr-modal-box { max-width: min(1600px, 96vw); border-radius: 12px; padding: 20px 24px; overflow-y: auto; overscroll-behavior: contain; }
     .pr-data, .pr-data .cm-scroller { overscroll-behavior: contain; }
-    body.pr-locked { overflow: hidden; }
+    /* The page behind any open window stays where it is */
+    body.pr-locked, body:has(.pr-modal.open) { overflow: hidden; }
     .pr-data-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) !important; }
     /* The editor's parts: one even gap between them all. Right column:
        the objects and the image across it, then Topic | Priority and
@@ -672,6 +673,14 @@
     .pr-prev .pr-pt { font-weight: 700; color: #fff; }
     .pr-prev .pr-px { color: var(--accent); }
     .pr-prev .pr-pn { color: var(--muted); font-style: italic; }
+    /* A notification's buttons: in the preview's box as they will be, and
+       under it what each opens, each drop-down under its own button */
+    .nb-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+    .nb-under { margin-top: 3px; }
+    .nb-line { position: relative; }
+    .nb-line svg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--muted); }
+    .nb-sel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 12px; }
+    .nb-sel select.nt-input { width: 100%; min-width: 0; padding-left: 6px; padding-right: 6px; }
     .pr-note { font-size: 11px; color: var(--muted); margin-top: 3px; }
     .pr-data .pr-buttons { margin-top: 16px; justify-content: flex-start; gap: 10px; flex-wrap: wrap; }
     .pr-data .pr-buttons .btn { font-size: 14px; min-height: 38px; }
@@ -744,6 +753,14 @@
         /* Just wide enough for "Default" */
         .nt-table select.nt-input { width: auto; padding: 5px 2px; font-size: 12px; }
         .nt-icon { width: 20px; }
+    }
+    /* The smallest phones: the destinations' tables within the screen */
+    @media (max-width: 380px) {
+        .dt { table-layout: fixed; }
+        .dt th { font-size: 10px; letter-spacing: 0; padding-left: 3px; padding-right: 3px; }
+        .dt th.c, .dt td.c { width: 104px; }
+        .dt td { overflow-wrap: anywhere; }
+        .pr-modal .pr-buttons { flex-wrap: wrap; }
     }
     #ab-bar { width: 140px; height: 8px; accent-color: var(--accent); }
     #ds-bar { width: 180px; height: 8px; accent-color: var(--accent); vertical-align: middle; }
@@ -1590,7 +1607,11 @@
             </div>
             <div class="pr-prevwrap">
                 <div class="pr-lbl">Preview</div>
-                <div class="pr-prev" id="pr-prev"></div>
+                <div class="pr-prev" id="pr-prev"><div id="pr-prev-in"></div><div class="nb-chips" id="nb-chips"></div></div>
+                <div class="nb-under" id="nb-under">
+                    <div class="nb-line"><div class="pr-lbl">Buttons <button type="button" class="nt-i pr-info" data-info="What each button opens. Default: as on Buttons/links. Add custom buttons there." aria-label="About">?</button></div><svg width="11" height="7" viewBox="0 0 11 7" aria-hidden="true"><path d="M0 0h11L5.5 7z" fill="currentColor"/></svg></div>
+                    <div class="nb-sel" id="nb-sel"></div>
+                </div>
             </div>
             </div>
             <div class="pr-col-r">
@@ -2519,7 +2540,7 @@ window.Restore = {
     };
     let tplEdits = {};
     let savedTpl = '{}';
-    const TPL_FIELDS = ['title', 'contents', 'image', 'camera', 'remaining', 'card', 'topic', 'limit'];
+    const TPL_FIELDS = ['title', 'contents', 'image', 'camera', 'remaining', 'card', 'topic', 'limit', 'buttons'];
     // Custom notifications: the page's copy (_id: this page's, _saved: the
     // name as saved, null for a new one)
     let customs = [];
@@ -2528,7 +2549,7 @@ window.Restore = {
     let savedCustoms = '{}';
     let customSeq = 0;
     let draft = null;       // a new one, until Done
-    const CUSTOM_FIELDS = ['name', 'enabled', 'priority', 'email', 'to', 'evaluate', 'when', 'title', 'contents', 'image', 'camera', 'topic', 'card', 'limit', 'repeat', 'repeat_minutes'];
+    const CUSTOM_FIELDS = ['name', 'enabled', 'priority', 'email', 'to', 'evaluate', 'when', 'title', 'contents', 'image', 'camera', 'topic', 'card', 'limit', 'buttons', 'repeat', 'repeat_minutes'];
     const RX_CUSTOM_NAME = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
     const isCustom = key => String(key).startsWith('custom:');
     const customById = id => customs.find(c => c._id === id) || (draft && draft._id === id ? draft : null);
@@ -3126,7 +3147,9 @@ window.Restore = {
     // printer only: standalone, plugins are global (the Pushraker tab).
     let pxLast = null, pxLoaded = false;
     function pxRender(d) {
-        pxLast = d; pxLoaded = true;
+        // (redrawn before the list has loaded, or when it couldn't be: just
+        // what waits for Save & Apply)
+        if (d) { pxLast = d; pxLoaded = true; } else d = { extensions: [] };
         const list = el('px-list');
         list.textContent = '';
         // Plugins only: a harness comes with its printer, never on its own
@@ -3864,6 +3887,7 @@ window.Restore = {
         { name: 'priority', hint: 'min … max', set: '{% set priority = "high" %}', info: 'min, low, default, high or max, for this notification.' },
         { name: 'image', hint: 'none, render, camera, graphic', set: '{% set image = "camera" %}', info: 'The picture: none, render, camera or graphic.' },
         { name: 'topic', hint: 'ntfy, Telegram', set: '{% set topic = "farm" %}', info: 'ntfy: another topic. Telegram: a topic of the chat, by its ID.' },
+        ...[['ui', 1], ['camera', 2], ['mmu', 3]].map(([v, n]) => ({ name: 'button' + n, hint: 'what it opens', set: `{% set button${n} = "${v}" %}`, info: `What button ${n} opens: ui, camera, error, spoolman, mmu, none, or a custom button's name.` })),
         { name: 'timezone', hint: 'for the ETA', set: '{% set timezone = "Europe/Warsaw" %}', info: 'The time zone for this notification\'s ETA.' },
         { name: 'card', hint: 'false: no status card', set: '{% set card = false %}', info: 'false: no status card on Discord or in email.' },
         { name: 'destinations', hint: 'only these', set: '{% set destinations = ["ntfy"] %}', info: 'Only these destinations, by name.' },
@@ -4239,15 +4263,94 @@ window.Restore = {
                 title: editing.title, contents: editing.contents, when: custom ? editing.when : ''
             });
         } catch (e) {
-            if (seq === previewSeq) el('pr-prev').textContent = 'Preview unavailable: ' + e.message;
+            if (seq === previewSeq) el('pr-prev-in').textContent = 'Preview unavailable: ' + e.message;
             return;
         }
         if (seq !== previewSeq || !editing) return;
         showErrors(r);
+        nbSet = r.buttons || [];
+        nbChips();
         const img = await imageFor(editing);
         if (seq !== previewSeq || !editing) return;
         const why = !img && editing.image === 'camera' && camWhy(editing) ? `<div class="pr-now">📷 No camera picture: ${esc(camWhy(editing))}</div>` : '';
-        el('pr-prev').innerHTML = `<div class="pr-pt">${esc(r.title || '')}</div>${esc(r.text || '')}${img ? `<img src="${img}" alt="">` : why}`;
+        el('pr-prev-in').innerHTML = `<div class="pr-pt">${esc(r.title || '')}</div>${esc(r.text || '')}${img ? `<img src="${img}" alt="">` : why}`;
+    }
+    // ---- the notification's own buttons ----
+    // Kept as "first,second,third" (settings.NOTE_BUTTON_KINDS): each
+    // empty, the Buttons/links tab's, or what that button opens (ui, mmu,
+    // custom:<id>...)
+    const NB_DEFAULT = ',,';
+    // What the template set them to ({% set button3 = "mmu" %}), as the
+    // last preview had it
+    let nbSet = [];
+    // The custom buttons it can open. (Standalone: Pushraker's own
+    // notifications are every printer's, and custom buttons one
+    // printer's: none)
+    const nbCustoms = key => SA && UNIVERSAL_ROWS.includes(key) ? [] : bt.custom.filter(c => c.name);
+    // A custom button deleted since: the default again
+    const nbTokens = (v, key) => String(v || NB_DEFAULT).split(',').map(x => x.startsWith('custom:') && !nbCustoms(key).some(c => 'custom:' + c.id === x) ? '' : x);
+    const nbButton = x => x.startsWith('custom:') ? { kind: 'custom', id: x.slice(7) } : { kind: x };
+    // A button as it will be on the notification; null: nothing there
+    function nbItem(b, slot) {
+        const title = b.kind === 'mmu' && !btMeta.mmu_ui ? '' : btTitle(b, slot), url = title ? btUrl(b, slot) : '';
+        return url ? { title, url } : null;
+    }
+    // The three (settings.button_slots): what the template set, else the
+    // choice here, else Buttons/links'; on a fault the fault button takes
+    // the third's place unless the third was chosen
+    function nbItems(key, v, set) {
+        const own = nbTokens(v, key);
+        (set || []).forEach((name, i) => {
+            const low = String(name || '').toLowerCase();
+            const c = nbCustoms(key).find(x => x.name.toLowerCase() === low);
+            const x = ['ui', 'camera', 'error', 'spoolman', 'mmu', 'none'].includes(low) ? low : c ? 'custom:' + c.id : '';
+            if (x === 'none' || (x && nbItem(nbButton(x)))) own[i] = x;
+        });
+        const out = own.map((x, i) => x ? nbItem(nbButton(x)) : nbItem(bt.slots[i], i));
+        if (['error', 'warning', 'shutdown'].includes(key) && !own[2]) {
+            const f = nbItem(bt.fault, 'fault');
+            if (f && !out.some(x => x && x.url === f.url)) {
+                if (out[2] && out.includes(null) && !own.some(x => x)) { out.splice(out.indexOf(null), 1); out.push(f); } else out[2] = f;
+            }
+        }
+        return out;
+    }
+    function nbChips() {
+        el('nb-chips').innerHTML = nbItems(editing.key, editing.buttons, nbSet).map(x => x
+            ? `<a class="bt-chip" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>`
+            : '<div class="bt-chip bt-none">&nbsp;</div>').join('');
+    }
+    function nbRender() {
+        const own = nbTokens(editing.buttons, editing.key);
+        editing.buttons = own.join(',');
+        el('nb-sel').innerHTML = own.map((cur, i) => {
+            const o = btChoices(cur, nbCustoms(editing.key));
+            return `<select class="nt-input" data-nb="${i}" aria-label="Button ${i + 1}">${[['', 'Default'], ...o.filter(x => x[0] !== 'none'), ...o.filter(x => x[0] === 'none')].map(([v, l]) =>
+                `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+        }).join('');
+        nbChips();
+    }
+    el('nb-sel').addEventListener('change', () => {
+        if (!editing) return;
+        editing.buttons = [...el('nb-sel').querySelectorAll('select')].map(x => x.value).join(',');
+        nbChips();
+    });
+    wireTips(el('nb-under'));
+    // In a notification file a custom button goes by its name (its id is
+    // this install's own)
+    const nbFile = v => String(v || NB_DEFAULT).split(',').map(x => x.startsWith('custom:') ? 'custom:' + (btCustom(x.slice(7)) || {}).name : x).join(',');
+    // A custom button deleted: the notifications that opened it are back
+    // to the default there (its id may be the next new one's)
+    function nbForget(id) {
+        const drop = v => String(v).split(',').map(x => x === 'custom:' + id ? '' : x).join(',');
+        Object.entries(tplEdits).forEach(([key, x]) => {
+            if (!x.buttons) return;
+            x.buttons = drop(x.buttons);
+            if (x.buttons === NB_DEFAULT) delete x.buttons;
+            if (!Object.keys(x).length) delete tplEdits[key];
+        });
+        customs.forEach(c => { if (c.buttons) c.buttons = drop(c.buttons); });
+        refreshEditButtons();
     }
     // The image a choice would send: the sample render, a snapshot, the
     // sample spool picture
@@ -4395,6 +4498,7 @@ window.Restore = {
         renderCard();
         renderTopic();
         el('pr-limit').value = String(editing.limit || 0);
+        nbRender();
         const custom = isCustom(editing.key);
         el('pr-custom').style.display = custom ? '' : 'none';
         el('pr-data-reset').style.display = custom ? 'none' : '';
@@ -4466,7 +4570,8 @@ window.Restore = {
         if (!isCustom(key)) editing.priority = (state.rows[key] || {}).priority || 'default';
         delete imgCache['camera:' + (editing.camera || '')];
         el('pr-data-title').textContent = mmuWord(meta.label);
-        el('pr-prev').innerHTML = '';
+        el('pr-prev-in').innerHTML = '';
+        nbSet = [];
         // Until everything in it is ready: a placeholder at full size, not
         // the window appearing in parts
         el('pr-data').classList.add('open', 'pr-ed-loading');
@@ -4637,7 +4742,7 @@ window.Restore = {
     // (after the page's own filling in, CodeMirror's included)
     let edSnap = null;
     const edState = () => {
-        try { return JSON.stringify([nxNow(), el('pr-topic').value, el('pr-limit').value, el('pr-card').checked, el('pr-cname').value]); }
+        try { return JSON.stringify([nxNow(), el('pr-topic').value, el('pr-limit').value, el('pr-card').checked, el('pr-cname').value, editing.buttons]); }
         catch (e) { return ''; }
     };
     ['pointerdown', 'keydown'].forEach(ev => el('pr-data').addEventListener(ev, () => {
@@ -4692,7 +4797,7 @@ window.Restore = {
     }
     const KEYWORDS = ['if', 'elif', 'else', 'endif', 'for', 'in', 'endfor', 'not', 'and', 'or', 'is', 'defined', 'true', 'false', 'none', 'set'];
     const FILTERS = ['round', 'int', 'float', 'default', 'join', 'length', 'upper', 'lower', 'title', 'replace', 'list', 'map', 'first', 'last', 'sort', 'sum', 'max', 'min', 'abs', 'trim', 'string', 'duration', 'clock', 'toolhead', 'pct', 'plural', 'ordinal', 'lines'];
-    const SET_NAMES = [['priority', 'this notification\'s priority'], ['image', 'its image'], ['topic', 'its topic (ntfy, Telegram)'], ['timezone', 'times in this zone']];
+    const SET_NAMES = [['priority', 'this notification\'s priority'], ['image', 'its image'], ['topic', 'its topic (ntfy, Telegram)'], ['button1', 'what button 1 opens'], ['button2', 'what button 2 opens'], ['button3', 'what button 3 opens'], ['timezone', 'times in this zone']];
     const SET_VALUES = { priority: ['min', 'low', 'default', 'high', 'max'], image: ['none', 'render', 'camera', 'graphic'] };
     function completions(ctx) {
         const word = ctx.matchBefore(/[\w.]*$/);
@@ -4702,13 +4807,13 @@ window.Restore = {
         let options;
         // {% set name = "value" %}: the names a template can set, then their values
         const line = ctx.state.doc.lineAt(word.from), head = v.slice(line.from, word.from);
-        const setVal = /\bset\s+(priority|image)\s*=\s*["']$/.exec(head);
+        const setVal = /\bset\s+(priority|image|button[123])\s*=\s*["']$/.exec(head);
         if (tag && tag.kind === 'stmt' && /\bset\s+$/.test(head)) {
             options = SET_NAMES.map(([n, d], i) => ({ label: n, type: 'variable', detail: d, boost: -i }));
             return { from: word.from, options, validFor: /^\w*$/ };
         }
         if (setVal) {
-            options = SET_VALUES[setVal[1]].map((x, i) => ({ label: x, type: 'constant', boost: -i }));
+            options = (SET_VALUES[setVal[1]] || ['ui', 'camera', 'error', 'spoolman', 'mmu', 'none', ...bt.custom.map(c => c.name).filter(Boolean)]).map((x, i) => ({ label: x, type: 'constant', boost: -i }));
             return { from: word.from, options, validFor: /^\w*$/ };
         }
         if (/\|\s?$/.test(before)) options = FILTERS.map(f => ({ label: f, type: 'function' }));
@@ -5350,15 +5455,21 @@ window.Restore = {
     const btMmuName = () => btMeta.mmu_ui || 'MMU';
     const btHasSpoolman = () => !!(btMeta.spoolman || bt.urls.spoolman);
     const btCustom = id => bt.custom.find(c => c.id === id);
-    function btOptions(b, slot) {
-        const cur = b.kind === 'custom' ? 'custom:' + b.id : b.kind;
+    // What a button can open on this printer: [value, name] (cur: chosen
+    // now, listed even when the printer no longer has it)
+    function btChoices(cur, own) {
         const app = (btMeta.app_urls || []).find(a => a.default);
         const o = [['none', 'None'], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', btCamChoice()]];
         if (btMeta.error_page || cur === 'error') o.push(['error', 'MFG error page']);
         if (btHasSpoolman() || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
         if (btMeta.mmu_ui || cur === 'mmu') o.push(['mmu', btMmuName()]);
         // The user's own buttons (Button/link URLs), once named
-        bt.custom.forEach(c => { if (c.name || cur === 'custom:' + c.id) o.push(['custom:' + c.id, c.name || 'Custom button']); });
+        own.forEach(c => { if (c.name || cur === 'custom:' + c.id) o.push(['custom:' + c.id, c.name || 'Custom button']); });
+        return o;
+    }
+    function btOptions(b, slot) {
+        const cur = b.kind === 'custom' ? 'custom:' + b.id : b.kind;
+        const o = btChoices(cur, bt.custom);
         // Automatic: the third button's only (what it picks depends on
         // the notification; the others have one thing each)
         if (slot === 2 || cur === 'auto') o.push(['auto', 'Automatic']);
@@ -5634,7 +5745,12 @@ window.Restore = {
         if (btNoPage) bt.fault.kind = 'none';
         btRender();
     }
-    function btHasCamera() { btRead(); return btAll().some(([b, slot]) => btEff(b, slot) === 'camera'); }
+    // (a notification's own button too)
+    function btHasCamera() {
+        btRead();
+        return btAll().some(([b, slot]) => btEff(b, slot) === 'camera')
+            || Object.values(tplEdits).concat(customs).some(x => String(x.buttons || '').split(',').includes('camera'));
+    }
     function btCollect() {
         btRead(); buRead();
         // A custom button left empty is no button
@@ -5706,6 +5822,7 @@ window.Restore = {
             btRead();
             bt.custom = bt.custom.filter(c => c.id !== d.dataset.del);
             btAll().forEach(([b]) => { if (b.kind === 'custom' && b.id === d.dataset.del) { b.kind = 'none'; delete b.id; } });
+            nbForget(d.dataset.del);
         }
         buRender(); btRender(); markDirty();
     });
@@ -6486,8 +6603,18 @@ window.Restore = {
         if (!d) return;
         // (confirmed at Save & Apply, with any others)
         if (!d._orig) {
-            // Never saved: nothing to wait for
+            // Never saved: nothing to wait for, and nothing of it left
+            // (its topic, or a notification sent to it, was still an
+            // unsaved change with the destination itself gone)
             dests = dests.filter(x => x !== d);
+            for (const pid of window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(x => x.id) : ['']) {
+                const pg = pageOf(pid);
+                if (!pg) continue;
+                delete pg.chan[d.id];
+                pg.keys.forEach(k => { if (pg.to(k).includes(d.id)) pg.setTo(k, pg.to(k).filter(x => x !== d.id)); });
+            }
+            UNIVERSAL_ROWS.forEach(k => { if (state.rows[k] && toOf(k).includes(d.id)) setTo(k, toOf(k).filter(x => x !== d.id)); });
+            if (state.system_channels) delete state.system_channels[d.id];
             curId = dests.length ? dests[0].id : '';
             loadDest(curDest());
         } else {
@@ -7236,10 +7363,11 @@ window.Restore = {
                 + '<button type="button" class="btn btn-save" data-a="agree">Agree</button>'
                 + '<button type="button" class="btn btn-secondary" data-a="exit">Exit</button></div></div>';
             document.body.append(box);
+            document.body.classList.add('pr-locked');       // (the page behind stays put)
             box.querySelector('[data-a="agree"]').focus();
             box.querySelector('[data-a="agree"]').onclick = async () => {
                 try {
-                    await post(); box.remove(); window.__agreedNow = true;
+                    await post(); box.remove(); document.body.classList.remove('pr-locked'); window.__agreedNow = true;
                     try { sessionStorage.setItem('pushraker-agreed-now', '1'); } catch (e) { /* private window */ }
                     done();
                 }
@@ -8977,12 +9105,14 @@ window.Restore = {
         if (isCustom(key)) {
             const c = pickCustom(editing), n = {};
             Object.keys(c).forEach(k => { if (k !== 'name' && k !== 'topic') n[k] = c[k]; });
+            n.buttons = nbFile(n.buttons);
             return { pushraker_notification: 1, kind: 'custom', name: editing.name, notification: n };
         }
         const t = {};
         TPL_FIELDS.forEach(f => { t[f] = editing[f]; });
         const n = diffFromDefault(key, t);
         delete n.topic;
+        if (n.buttons) n.buttons = nbFile(n.buttons);
         const box = q => document.querySelector(q);
         const row = state.rows[key] || {};
         // A file carries push and email on or off (destinations are each
