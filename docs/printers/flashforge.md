@@ -63,8 +63,8 @@ Moonraker or the printer.
 Pushraker can also be installed the way it is on other Klipper
 printers.
 
-**With pip.** pip is the program that installs Python software. Run
-these commands with the pip and Python of the Python environment that
+**With pip** (Zmod only, because Kiln OS has no pip). pip is the program
+that installs Python software. Run these commands with the pip and Python of the Python environment that
 Moonraker runs in:
 
 ```sh
