@@ -121,6 +121,9 @@ macro. A notification sent at such a moment has a picture without the light.
 This includes the picture of a canceled print, unless the light was already
 on.
 
+With an MMU (such as AFC), the light may not behave predictably during
+filament swaps, due to Klipper's limitations.
+
 ## Time left and ETA
 
 Notifications can show how much print time is left, and the time the
