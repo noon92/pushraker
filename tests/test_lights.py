@@ -910,6 +910,28 @@ async def test_print_start():
         await asyncio.sleep(.5)
         check("...and off", led() == OFF)
         await c.close()
+        # Print complete is sent before the light was asked for
+        pn.LIGHT_AHEAD_MAX = 30.
+        server, c, log = await world()
+        await tp.start_job(server)
+        await asyncio.sleep(.1)
+        await at(c, 6000, 3600.)
+        await server.remote["pushraker"](event="complete")
+        await asyncio.sleep(.5)
+        await at(c, 10980, 3600.)
+        check("Print complete already sent: the light isn't switched on",
+              c._ahead is None and led() == OFF, (c._ahead, led()))
+        # ...and one that is on all the same goes off with the print
+        c._job_done_sent = False
+        await at(c, 10981, 3600.)
+        on = led()
+        c._job_done_sent = True
+        await server.handlers["job_state:state_changed"](
+            JobEvent.COMPLETE, {}, tp.ps("complete"))
+        await asyncio.sleep(.6)
+        check("the print over: a light still on goes off",
+              (on, led()) == (FULL, OFF), (on, led()))
+        await c.close()
     finally:
         pn.LIGHT_AHEAD_MAX = real
 
