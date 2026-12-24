@@ -913,7 +913,18 @@ def test_earlier_copy():
         os.makedirs(folder)
         with open(os.path.join(folder, "__init__.py"), "w") as f:
             f.write("PRINTER = None\n")
-        check("(not this version's)", not reg.installed("creality"))
+        check("an older version is there: used, and to be brought up",
+              reg.installed("creality") and reg.stale("creality"))
+        noted = os.path.join(folder, ex.AS_INSTALLED)
+        with open(noted, "w") as f:
+            json.dump({"__init__.py": hashlib.sha256(
+                b"PRINTER = None\n").hexdigest()}, f)
+        check("...as it was installed: used", reg.installed("creality"))
+        with open(noted, "w") as f:
+            json.dump({"__init__.py": "0" * 64}, f)
+        check("...changed since it was installed: not",
+              not reg.installed("creality"))
+        os.remove(noted)
         seen = []
 
         def opener(url, timeout=0):

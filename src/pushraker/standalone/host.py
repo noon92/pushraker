@@ -71,6 +71,13 @@ def connector(name: str = CONNECTOR) -> Any:
     if not reg.installed(name):
         lines: List[str] = []
         reg.install(name, lines)
+    elif reg.stale(name):
+        # An older version: the newer one, or on with what's here
+        try:
+            reg.install(name, [])
+        except Exception as e:
+            logging.info("[pushraker] %s: an earlier version used (%s)",
+                         name, i18n.in_english(e))
     # What it needs off the printer (the Bambu connector's MQTT library)
     reg.requirements_for(name, [])
     mod = reg.module(name)

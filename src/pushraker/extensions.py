@@ -294,6 +294,10 @@ def _dev_dirs() -> List[str]:
 NO_FOLDER = "srv.ext.no_folder"
 
 
+# In an installed extension's folder: its files' checksums as installed
+AS_INSTALLED = ".installed.json"
+
+
 class Registry:
     """What's installed, what's needed, and the loaded modules. One per
     process: the code is the same whichever printer uses it."""
@@ -411,8 +415,8 @@ class Registry:
 
     def location(self, ext_id: str) -> Optional[str]:
         """The folder an extension loads from, or None when it isn't
-        there (or an official one's files don't match this version's
-        checksums)."""
+        there. An official one of an older version counts too; one whose
+        files changed since it was installed doesn't."""
         entry = self.catalog.get(ext_id)
         if entry and self.custom(ext_id):
             # Someone else's version, replacing ours (Third-party)
@@ -435,14 +439,31 @@ class Registry:
             own = os.path.join(OWN_DIR, ext_id)
             if os.path.isfile(os.path.join(own, "__init__.py")):
                 return own
-            if d and self._stale.get(ext_id) and os.path.isfile(
-                    os.path.join(d, "__init__.py")):
+            if d and self._whole(ext_id, d):
+                # An older version than this Pushraker's: it works, and is
+                # used until the newer one is here (missing() asks for it)
+                self._stale[ext_id] = True
                 return d
             return None
         d = self._third_dir(ext_id)
         if d and os.path.isfile(os.path.join(d, "__init__.py")):
             return d
         return None
+
+    def _whole(self, ext_id: str, folder: str) -> bool:
+        """An installed official extension is as it was installed: its
+        files' checksums, noted then (AS_INSTALLED). One from before they
+        were noted: that it's there."""
+        if not os.path.isfile(os.path.join(folder, "__init__.py")):
+            return False
+        try:
+            with open(os.path.join(folder, AS_INSTALLED),
+                      encoding="utf-8") as f:
+                files = json.load(f)
+        except (OSError, ValueError):
+            return not os.path.exists(os.path.join(folder, AS_INSTALLED))
+        return isinstance(files, dict) and self._verified(
+            {"files": files}, folder)
 
     def _verified(self, entry: Dict[str, Any], folder: str) -> bool:
         files = entry.get("files") or {}
@@ -748,6 +769,9 @@ class Registry:
                     version=entry.get("version") or ""))
             got[name] = data
         log.info("%s: checksums OK (%d files)", ext_id, len(got))
+        got[AS_INSTALLED] = json.dumps(
+            {k: hashlib.sha256(v).hexdigest() for k, v in got.items()},
+            sort_keys=True).encode()
         # A program built for this kind of computer (the FFmpeg plugin)
         program = self._build(ext_id, entry, lines) \
             if entry.get("builds") is not None else None
@@ -901,7 +925,7 @@ class Registry:
                     if harnesses or self.catalog[i].get("kind") != "harness"
                     ] + [
                 i for i in extra if i in self.catalog
-                and not self.installed(i)]
+                and (not self.installed(i) or self._stale.get(i))]
             todo = list(dict.fromkeys(todo))
             # (an earlier version's copy: used from now on, not only once
             # the download failed, which can take minutes)
