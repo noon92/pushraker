@@ -142,6 +142,10 @@ async def status(client: Any, objects: Sequence[str] = (),
             console = "via_console" in have
         except Exception:
             pass
+    # In a file Klipper has skipped: Replace writes the include that works
+    old_include = included and MACRO_OBJECT not in set(objs) and any(
+        line.strip().startswith(OLD_INCLUDE)
+        for line in (cfg or "").splitlines())
     current = theirs is not None and _body(theirs) == _body(ours)
     mine, there = macro_version(ours), macro_version(theirs)
     # Not the same: older or newer by their versions (a copy without
@@ -152,7 +156,8 @@ async def status(client: Any, objects: Sequence[str] = (),
     return {"model": model, "file": theirs is not None,
             "current": current, "compare": compare,
             "version": mine, "printer_version": there,
-            "included": included, "printer_cfg": cfg is not None,
+            "included": included, "old_include": old_include,
+            "printer_cfg": cfg is not None,
             "elsewhere": elsewhere,
         # Klipper has them now (not only the file: a restart since)
         "loaded": MACRO_OBJECT in set(objs),

@@ -2826,6 +2826,109 @@ def test_mac_cycle4(p):
         srv.kill()
 
 
+def test_added_on_page(p):
+    """Two new printers, one Save & Apply: a destination added on the page
+    goes where it was ticked, on both; and what one printer's save stored
+    is what the page goes by next, the other's having failed."""
+    print("Standalone: a new destination, two printers, one save")
+    srv = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "--standalone"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    b = browser(p)
+    try:
+        url = srv.stdout.readline().strip()
+        pg = b.new_page(viewport={"width": 1280, "height": 900})
+        errors = []
+        pg.on("pageerror", lambda e: errors.append((e.stack or str(e))[:400]))
+
+        def config(pid):
+            return pg.evaluate("""pid => fetch(
+                `/p/${pid}/server/pushraker/config`).then(r => r.json())
+                .then(d => d.result)""", pid)
+
+        def tick(row):
+            pg.evaluate("r => document.querySelector(`tr[data-row='${r}'] "
+                        "td[data-st] input[type=checkbox]`).click()", row)
+            pg.wait_for_timeout(150)
+
+        def save(danger=False):
+            pg.click("#pr-save")
+            if danger:
+                pg.click("#pr-danger-yes")
+            pg.wait_for_timeout(3500)
+            text = pg.inner_text("#pr-console")
+            pg.click("#pr-run-close")
+            pg.wait_for_timeout(700)
+            if pg.locator("#en-modal.open").count():
+                pg.click("#en-no")
+            return text
+
+        def goes(pid, did):
+            # (those the page has: not of hardware the printer lacks)
+            c = config(pid)
+            return sorted(m["id"] for m in c["meta"]["rows"]
+                          if did in c["rows"][m["id"]]["to"]
+                          and not m["hidden"]
+                          and not m["id"].startswith("pushraker"))
+        pg.goto(url + "p/alpha/")
+        pg.wait_for_timeout(2500)
+        if pg.locator("[data-a=agree]").count():
+            pg.click("[data-a=agree]")
+            pg.wait_for_timeout(1000)
+        pg.click(".ds-add")
+        pg.wait_for_timeout(300)
+        pg.select_option("#ds-type", "ntfy")
+        pg.fill("#ds-name", "Phone")
+        pg.fill("#nt-server", "https://ntfy.example.com")
+        pg.wait_for_timeout(300)
+        for who in ("Alpha", "Beta"):
+            pg.fill(f"#dp-table input[data-chan-of='{who}']", "topic")
+        tick("complete")
+        tick("pushraker_update")
+        pg.click("[data-printer-dot='beta']")
+        pg.wait_for_timeout(1200)
+        tick("complete")
+        said = save()
+        did = config("alpha")["destinations"][0]["id"]
+        got = goes("alpha", did), goes("beta", did)
+        check("ticked for Print complete on both, saved once: that, and "
+              "nothing else, on both", got == (["complete"], ["complete"]),
+              (got, said))
+        rows = config("alpha")["rows"]
+        check("...unticked for Pushraker updates: stays off, the other "
+              "System notifications on",
+              did not in rows["pushraker_update"]["to"]
+              and did in rows["pushraker_error"]["to"],
+              {k: r["to"] for k, r in rows.items() if "pushraker" in k})
+        # The open printer's save fails, the other's stores a destination
+        pg.evaluate("document.querySelector('.ds-add').click()")
+        pg.wait_for_timeout(300)
+        pg.select_option("#ds-type", "ntfy")
+        pg.fill("#ds-name", "Later")
+        pg.fill("#nt-server", "https://ntfy.example.com")
+        pg.fill("#dp-table input[data-chan-of='Alpha']", "later")
+        pg.wait_for_timeout(200)
+        mine = "**/p/beta/server/pushraker/config"
+        pg.route(mine, lambda r: r.fulfill(status=500, json={
+            "error": {"message": "no answer"}})
+            if r.request.method == "POST" else r.continue_())
+        said = save()
+        there = [d["name"] for d in config("alpha")["destinations"]]
+        pg.unroute_all()
+        pg.click("#ds-remove")
+        pg.wait_for_timeout(300)
+        save(danger=True)
+        after = [d["name"] for d in config("alpha")["destinations"]]
+        check("stored with one printer, the open one's save having failed, "
+              "then removed: gone", "no answer" in said
+              and there == ["Phone", "Later"] and after == ["Phone"],
+              (said, there, after))
+        check("no script error", not errors, errors)
+    finally:
+        b.close()
+        srv.kill()
+
+
 def must_run():
     """In CI (Python 3.10+, where Playwright is installed) a skip is a
     failure: the page would go untested without anyone noticing."""
@@ -2866,6 +2969,7 @@ def main():
             test_mac_cycle3(p)
             test_two_pages(p)
             test_mac_cycle4(p)
+            test_added_on_page(p)
     finally:
         srv.terminate()
         srv.wait(10)

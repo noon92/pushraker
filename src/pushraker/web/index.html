@@ -3281,19 +3281,22 @@ window.Restore = {
             return;
         }
         b.style.display = '';
-        const replace = m.file && !m.current;
+        // (old_include: the same macros, by a line in printer.cfg that
+        // Klipper skipped)
+        const replace = m.file && (!m.current || m.old_include);
         const vers = { theirs: m.printer_version, ours: m.version };
-        if (replace) el('mx-status').textContent = m.compare === 'newer' ? T('gen.js1.macros.has_newer', vers)
+        if (replace && m.current) el('mx-status').textContent = T('gen.js1.macros.skipped');
+        else if (replace) el('mx-status').textContent = m.compare === 'newer' ? T('gen.js1.macros.has_newer', vers)
             : m.compare !== 'older' ? T('gen.js1.macros.has_other', vers)
             : m.printer_version ? T('gen.js1.macros.has_older', vers) : T('gen.js1.macros.has_unnumbered', vers);
         b.textContent = replace ? T('gen.js1.macros.replace') : on ? T('gen.js1.macros.remove') : T('gen.js1.macros.add');
         b.onclick = async () => {
-            const remove = on && m.current;
+            const remove = on && !replace;
             // A pushraker installed on the printer too: it uses the same
             // macros (and reads version 2's console line from 0.5 on)
             const shared = m.printer_pushraker ? ' ' + T('gen.js1.macros.remove_shared') : '';
             if (remove && !await confirmDanger(T('gen.js1.macros.remove_title'), T('gen.js1.macros.remove_text') + shared, T('gen.js1.macros.remove_yes'))) return;
-            const swap = m.compare === 'newer' ? T('gen.js1.macros.replace_newer', vers)
+            const swap = m.current ? T('gen.js1.macros.skipped') : m.compare === 'newer' ? T('gen.js1.macros.replace_newer', vers)
                 : m.compare !== 'older' ? T('gen.js1.macros.replace_other', vers)
                 : m.printer_version ? T('gen.js1.macros.replace_older', vers) : T('gen.js1.macros.replace_unnumbered', vers);
             if (replace && !await confirmModal(T('gen.js1.macros.replace_title'), swap + (m.printer_pushraker ? ' ' + T('gen.js1.macros.replace_shared') : '') + ' ' + T('gen.js1.macros.replace_restart'), T('gen.js1.macros.replace_yes'), T('gen.js1.macros.replace_no'))) return;
@@ -6828,7 +6831,8 @@ window.Restore = {
         opened = { was, loaded: loadedOf(savedState) };
         openedDests = { was: was.destinations || [], loaded: copyOf(data.destinations || []).map(d => { delete d._orig; return d; }) };
     }
-    const openedFor = o => ({ was: Object.assign({}, o.was, { destinations: openedDests.was }),
+    const addedIds = new Set();     // the destinations added on this page
+    const openedFor = o => ({ added: [...addedIds], was: Object.assign({}, o.was, { destinations: openedDests.was }),
         loaded: Object.assign({}, o.loaded, { destinations: openedDests.loaded }) });
     function addDest() {
         storeDest();
@@ -6840,6 +6844,7 @@ window.Restore = {
         // one the same)
         do d.id = 'd' + Math.random().toString(36).slice(2, 8); while (destIdsUsed.has(d.id));
         destIdsUsed.add(d.id);
+        addedIds.add(d.id);
         d.name = uniqueName(defaultDestName(''), d.id);
         dests.push(d);
         // A new destination gets the system notifications from the start
@@ -8048,6 +8053,15 @@ window.Restore = {
                 }
                 const data = await apiAt(job.id, '/server/pushraker/config', 'POST', body);
                 // (the destinations are every printer's: stored now)
+                // (the open printer's own save may have failed: they are no
+                // longer what this page was opened on, whichever saved them)
+                openedDests = { was: copyOf(job.payload.destinations || []), loaded: copyOf(data.destinations || []) };
+                if (job.id !== me) {
+                    // (stored: removing one is a change to save again)
+                    dests.forEach(d => { const x = openedDests.loaded.find(y => y.id === d.id); if (x) d._orig = copyOf(x); });
+                    savedState.destinations = copyOf(openedDests.loaded);
+                    if (saved) saved = JSON.stringify(Object.assign(JSON.parse(saved), { destinations: collect(false).destinations }));
+                }
                 jobs.forEach(j => { j.opened.was = Object.assign({}, j.opened.was, { destinations: job.payload.destinations }); j.opened.loaded = Object.assign({}, j.opened.loaded, { destinations: data.destinations || [] }); });
                 // Renamed: the tab list says so at once
                 const pn = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === job.id);

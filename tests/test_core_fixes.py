@@ -797,6 +797,45 @@ async def test_saves_at_once():
                   [x["id"] for x in got["destinations"]])
 
 
+async def test_put():
+    print("Saved, and what comes after it")
+    tp.reset_world()
+    c = printer("A", tempfile.mkdtemp(prefix="put_", dir=tp.WORK))
+    c.store.shared = None
+    await c._ep_config(Request("GET"))
+
+    def bad(*_a):
+        raise ValueError("odd")
+    with patched(st, render_options=bad):
+        said = await refused(c._ep_hooks(Request("POST", {"add": "door"})))
+    check("a webhook that can't be saved: said, nothing written",
+          said.startswith("500") and "odd" in said
+          and not c.store.load()["hooks"], said)
+    c._apply_options, real = bad, c._apply_options
+    said = await refused(c._save({"driver_temp": 78}))
+    c._apply_options = real
+    check("saved, then not applied: not told as refused, and read again",
+          not said and c.store.changed()
+          and c.store.load()["driver_temp"] == 78, said)
+    passes, waits = [], []
+
+    def count(*a):
+        passes.append(1)
+        return checked(*a)
+
+    async def run(_self, fn, *a):
+        waits.append(fn)
+        return fn(*a)
+    checked, c._checked = c._checked, count
+    nt = dict(st.new_destination("ntfy", "nt"), name="N",
+              server="https://ntfy.example.com")
+    with patched(pn.lowprio.Loop, run_in_thread=run):
+        await c._save({"enabled": True, "destinations": [nt]})
+    check("nothing to look up: worked out once, nothing waited for",
+          len(passes) == 1 and st.dest_lookups not in waits,
+          (passes, waits))
+
+
 async def test_unreadable_settings():
     print("A settings file that can't be read for a moment")
     tp.reset_world()
@@ -906,6 +945,16 @@ async def test_macro_bytes():
               name and name.group(1) == b"include pushraker.cf?"
               and files["printer.cfg"].count(b"include") == 1,
               files["printer.cfg"])
+    await macros.install(Client(), [])
+    good = files["printer.cfg"]
+    files["printer.cfg"] = good.replace(macros.INCLUDE.encode(),
+                                        b"[include pushraker.cf[g]]")
+    got = await macros.status(Client(), [])
+    check("the macros there, by the include Klipper skipped: said, for the "
+          "page to offer Replace", got["current"] and got["old_include"], got)
+    files["printer.cfg"] = good
+    check("...not with the new one", not (await macros.status(
+        Client(), []))["old_include"])
     files["printer.cfg"] = odd
     said = await refused(macros.install(Earlier(), []))
     check("...an earlier connector, which only reads text: refused, not "
