@@ -3275,6 +3275,27 @@ async def test_everything_back():
                     for k in was[p] if now(p)[k] != was[p][k]]
             check("Restore: every setting of both printers is back",
                   not lost, lost[:2])
+            # The same file onto printers edited since, nothing reset
+            for p in pids:
+                await call(p, "config", {
+                    "driver_temp": 123, "report_interval": 11,
+                    "templates": {r: {"title": "Since", "limit": 20,
+                                      "contents": "Since", "card": True,
+                                      "image": "none"}
+                                  for r in st.TEMPLATE_KEYS
+                                  if r not in st.UNIVERSAL_ROWS},
+                    "custom": [dict(st.CUSTOM_DEFAULT, name="since",
+                                    to=["d1"])]})
+            changed = [k for k in was[pids[0]]
+                       if now(pids[0])[k] != was[pids[0]][k]]
+            for p, x in zip(pids, rd["printers"]):
+                await call(p, "backup", {
+                    "how": "apply", "printer": x, "parts": x["parts"],
+                    "ids": ids, "known": rd["destinations"]})
+            lost = [(k, now(p)[k], was[p][k]) for p in pids
+                    for k in was[p] if now(p)[k] != was[p][k]]
+            check("...and onto printers edited since: the backup's, whole",
+                  len(changed) >= 4 and not lost, (changed, lost[:1]))
             check("...their incoming webhooks, by name",
                   [names(p) for p in pids] == [["Hook0"], ["Hook1"]])
             check("...the system notifications'",
@@ -3300,8 +3321,8 @@ async def test_everything_back():
                 channels={"d1": ""}))
             r = await client.get(f"/p/{pids[0]}/server/pushraker/config")
             d = (await r.json())["result"]
-            check("...and it stays empty on the page",
-                  d["system_channels"].get("d1") == "", d["system_channels"])
+            check("...none is kept for them", d["system_channels"] == {},
+                  d["system_channels"])
             d = d["destinations"][0]
             check("no topic for System notifications: saved, the "
                   "destination says so", d.get("problem_field")
@@ -3325,6 +3346,224 @@ async def test_everything_back():
             check("...and nothing else of the other printer's", not left,
                   left)
         finally:
+            await client.close()
+    await ma.close()
+    await mb.close()
+
+
+async def test_nothing_stops():
+    """Two printers on standalone, their topics, recipients and chats not
+    the same: a save on one, a restart or an upgrade never stops what
+    worked on the other."""
+    print("A save, a restart, an upgrade: what worked still goes")
+    from pushraker.standalone import host as hostmod
+    from pushraker import extensions as exmod
+    from pushraker import settings as st
+    fa, fb = FakeMoonraker(), FakeMoonraker()
+    ma, mb = TestServer(fa.app()), TestServer(fb.app())
+    await ma.start_server()
+    await mb.start_server()
+    real = st.telegram_find_chat
+    asked = []
+
+    def no_chat(v):
+        if v["provider"] == "telegram" and not v["telegram_chat"]:
+            asked.append(v["name"])
+            raise st.ConfigError(st.i18n.t("srv.set.lookup.telegram_start"))
+        return ""
+    st.telegram_find_chat = no_chat
+    with tempfile.TemporaryDirectory() as data:
+        exmod.REGISTRY.install_dir = None
+        host = hostmod.Host(data)
+        client = TestClient(TestServer(host.app()))
+        await client.start_server()
+
+        async def call(pid, name, body=None):
+            path = f"/p/{pid}/server/pushraker/{name}"
+            r = await (client.get(path) if body is None
+                       else client.post(path, json=body))
+            d = await r.json()
+            if r.status != 200:
+                raise AssertionError((name, r.status, d))
+            return d["result"]
+
+        def goes(pid, system=False):
+            """What a printer sends its prints' notifications (or
+            Pushraker's own) to: {destination: its topic...}."""
+            c = host.printers[pid].component
+            key = "pushraker_error" if system else "complete"
+            sent = {x.name for r, (_i, ds) in c.rows.items()
+                    if r == key for x in ds}
+            s = st.system_settings(c.settings) if system else c.settings
+            return {v["dest_name"]: v["email_to"] if v["email_enabled"]
+                    else v["telegram_chat"] if v["provider"] == "telegram"
+                    else v["topic"]
+                    for v in st.push_views(s) + st.email_views(s)
+                    if v["dest_name"] in sent}
+
+        async def uni(pid, **kw):
+            """System notifications saved from a printer's page as it was
+            given them, one thing changed."""
+            v = await call(pid, "config")
+            await call(pid, "universal", {
+                "rows": {r: dict(v["rows"][r], priority="low")
+                         for r in st.UNIVERSAL_ROWS}, "templates": {},
+                "channels": dict(v["system_channels"], **kw)})
+        try:
+            a, b = [(await add_printer(client, address=(
+                f"127.0.0.1:{m.port}"), name=n))[1]["result"]["id"]
+                for n, m in (("Alpha", ma), ("Beta", mb))]
+            dests = [
+                {"id": "d1", "type": "ntfy", "name": "Phone",
+                 "server": "https://ntfy.example.com"},
+                {"id": "d2", "type": "email", "name": "Mail",
+                 "email_host": "smtp.example.com",
+                 "email_from": "me@example.com"},
+                {"id": "d3", "type": "telegram", "name": "Bot",
+                 "secret": "123456:abcdefghijklmnopqrstuvwxyzABCDEFGHI"}]
+            every = {r: {"to": ["d1", "d2", "d3"]} for r in st.ROW_IDS}
+            own = {"d1": "alphas", "d2": "a@example.com", "d3": "111"}
+            await call(a, "config", {
+                "enabled": True, "destinations": dests, "rows": every,
+                "dest_channels": own})
+            await call(a, "universal", {"rows": {
+                r: {"enabled": True, "priority": "high", "to": ["d1", "d2",
+                                                                "d3"]}
+                for r in st.UNIVERSAL_ROWS}, "templates": {}})
+            all_a = {"Phone": "alphas", "Mail": "a@example.com",
+                     "Bot": "111"}
+            check("(Alpha's go to its own, Pushraker's there too)",
+                  goes(a) == all_a and goes(a, True) == all_a,
+                  (goes(a), goes(a, True)))
+            # Beta has none of its own: its save finds no chat
+            await call(b, "config", {
+                "enabled": True, "rows": every,
+                "dest_channels": {"d1": "", "d2": "", "d3": ""}})
+            v = await call(b, "config")
+            check("Beta, with no topic, recipients or chat: saved, each "
+                  "marked, its chat looked for", asked and not goes(b)
+                  and [d.get("problem_field") for d in v["destinations"]]
+                  == ["topic", "email_to", "telegram_chat"],
+                  v["destinations"])
+            await call(a, "config")
+            check("...Alpha reads the shared destinations again: all go",
+                  goes(a) == all_a and goes(a, True) == all_a, goes(a))
+            await uni(b)
+            check("System notifications saved from Beta's page, no topic "
+                  "touched: Alpha's all go, to Alpha's",
+                  goes(a) == all_a and goes(a, True) == all_a
+                  and host.conf["universal"]["rows"]["pushraker_error"][
+                      "priority"] == "low", (goes(a), goes(a, True)))
+            await call(b, "config", {"dest_channels": {
+                "d1": "betas", "d2": "b@example.com", "d3": "222"}})
+            all_b = {"Phone": "betas", "Mail": "b@example.com",
+                     "Bot": "222"}
+            await uni(b)
+            check("Beta's typed in, saved again: each printer's to its own",
+                  goes(b) == all_b and goes(b, True) == all_b
+                  and goes(a) == all_a and goes(a, True) == all_a,
+                  (goes(b, True), goes(a, True)))
+            for name, wrong in (("Phone", {"d1": "no/good topic"}),
+                                ("Mail", {"d2": "not an address"})):
+                await uni(b, **wrong)
+                left = {k: x for k, x in all_a.items() if k != name}
+                check(f"{name}: a wrong one typed for System notifications: "
+                      "only they stop", goes(a) == all_a
+                      and goes(b) == all_b and goes(a, True) == left,
+                      (goes(a), goes(a, True)))
+                v = await call(b, "config")
+                await call(b, "universal", {
+                    "rows": {r: v["rows"][r] for r in st.UNIVERSAL_ROWS},
+                    "templates": {}, "channels": {k: "" for k in wrong}})
+                check("...emptied: each printer's own again",
+                      goes(a, True) == all_a and goes(b, True) == all_b
+                      and not host.conf["universal"]["channels"],
+                      host.conf["universal"])
+            await uni(a, d1="pushrakers")
+            check("one typed for them: every printer's go there",
+                  goes(a, True)["Phone"] == goes(b, True)["Phone"]
+                  == "pushrakers" and goes(a) == all_a, goes(b, True))
+            # An incoming webhook added on Beta just after Alpha's page
+            # removed a destination
+            stale = json.loads(json.dumps(
+                host.printers[b].component.settings))
+            await call(a, "config", {"destinations": dests[1:]})
+            host.printers[b].component.settings = stale
+            await call(b, "hooks", {"add": "Door"})
+            got = host.printers[b].component.store.load()
+            check("a webhook added on Beta right after Alpha's page removed "
+                  "a destination: its topic doesn't come back",
+                  "d1" not in got["dest_channels"] and not any(
+                      "d1" in (r["to"] or []) for r in got["rows"].values())
+                  and [h["name"] for h in got["hooks"]] == ["Door"],
+                  got["dest_channels"])
+            await call(a, "config", {"destinations": dests, "rows": every,
+                                     "dest_channels": own})
+            await call(b, "config", {"rows": every, "dest_channels": {
+                "d1": "betas", "d2": "b@example.com", "d3": ""}})
+            # As 0.5.0 beta 2 could leave it: an empty system channel in
+            # every file; and a mark of tonight's builds in the shared one
+            host.conf["universal"]["channels"] = {"d1": "", "d2": ""}
+            await call(a, "universal", {
+                "rows": {r: {"enabled": True, "priority": "high",
+                             "to": ["d1", "d2", "d3"]}
+                         for r in st.UNIVERSAL_ROWS}, "templates": {}})
+            host.conf["universal"]["channels"] = {"d1": "", "d2": ""}
+            host.save()
+            for p in (a, b):
+                path = host.printers[p].component.store.settings_path
+                with open(path, encoding="utf-8") as f:
+                    text = f.read()
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text.replace(
+                        "dest_channels: ", 'system_channels: {"d1": "", '
+                        '"d2": ""}\ndest_channels: ', 1))
+            path = host.printers[a].component.store.shared.settings_path
+            with open(path, "a", encoding="utf-8") as f:
+                f.write("lookup_failed: Open your bot\n")
+        finally:
+            await client.close()
+        host = hostmod.Host(data)
+        client = TestClient(TestServer(host.app()))
+        await client.start_server()
+        try:
+            for _ in range(100):
+                if all(p in host.printers and host.printers[p].component.rows
+                       for p in (a, b)):
+                    break
+                await asyncio.sleep(.1)
+            for p in (a, b):
+                await call(p, "config")
+            check("restarted: Alpha's all go, Pushraker's too",
+                  goes(a) == all_a and goes(a, True) == all_a,
+                  (goes(a), goes(a, True)))
+            check("...Beta's but the chat it doesn't have",
+                  goes(b) == {"Phone": "betas", "Mail": "b@example.com"}
+                  and goes(b, True) == goes(b), (goes(b), goes(b, True)))
+            v = await call(b, "config")
+            check("...which is marked, and looked for again",
+                  v["destinations"][2].get("problem_field")
+                  == "telegram_chat" and host.printers[b].component.settings[
+                      "destinations"][2]["lookup_failed"],
+                  v["destinations"][2])
+            before = os.stat(path).st_mtime_ns
+            await host.printers[b].component._retry_lookups()
+            check("...not found again: nothing written",
+                  os.stat(path).st_mtime_ns == before)
+
+            def found(v):
+                if v["provider"] == "telegram" and not v["telegram_chat"]:
+                    v["telegram_chat"] = "333"
+                    return "found"
+                return ""
+            st.telegram_find_chat = found
+            await host.printers[b].component._retry_lookups()
+            await call(a, "config")
+            check("...found: Beta's go there, Alpha's to its own",
+                  goes(b).get("Bot") == "333" and goes(a) == all_a,
+                  (goes(b), goes(a)))
+        finally:
+            st.telegram_find_chat = real
             await client.close()
     await ma.close()
     await mb.close()
@@ -3401,6 +3640,7 @@ if __name__ == "__main__":
         sys.exit(0)
     test_own_settings_placed()
     asyncio.run(test_everything_back())
+    asyncio.run(test_nothing_stops())
     asyncio.run(test_ffmpeg_detected())
     asyncio.run(run_tests())
     asyncio.run(test_on_printer())

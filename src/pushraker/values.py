@@ -29,6 +29,19 @@ ROOTS = ("printer",) + OWN_ROOTS
 _ENV = jinja2.Environment(extensions=["jinja2.ext.loopcontrols"])
 
 
+# Values the editor's list doesn't show, so values_map lacks them, that
+# templates have all the same: the ones only Pushraker's own default texts
+# use (tests/test_values.py goes through them), and the ones in minutes kept
+# for older templates (component.OLD_MINUTES)
+ALSO = frozenset({
+    "event.after_fault", "event.calibration.extruder",
+    "event.calibration.waiting_for", "event.chamber.stalled_minutes",
+    "event.down_minutes", "event.ended_ago", "event.ended_minutes",
+    "event.lane", "event.lane.label", "event.minutes", "event.part",
+    "event.parts", "event.pause.skipped", "event.resume", "event.unseen",
+    "event.z", "job.time.estimated"})
+
+
 def _chain(node: Any) -> Optional[List[str]]:
     """The names of an attribute chain from a root name, or None."""
     parts: List[str] = []
@@ -145,6 +158,8 @@ def check(paths: Sequence[str], printer: str, objects: Sequence[str],
             # notification, so not in values_map
             continue
         ks = _covered(n, vmap)
+        if not ks and _covered(n, ALSO):
+            continue
         if not ks:
             unknown.append(path)
         elif not any(printer in vmap[k] for k in ks):

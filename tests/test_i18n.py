@@ -19,6 +19,7 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -408,15 +409,40 @@ def main():
 
         i18n._cache.clear()
         i18n._merged.clear()
-        i18n.warm()
-        check("warm() reads the texts, so the first message doesn't on "
-              "Moonraker's event loop", "en" in i18n._cache)
+        read, where = i18n._read, []
+
+        def slow(code, path):
+            time.sleep(.2)
+            where.append((threading.get_ident(), lowprio.thread_nice()))
+            return read(code, path)
+        i18n._read = slow
+        try:
+            a = time.monotonic()
+            i18n.warm()
+            took = time.monotonic() - a
+            said = i18n.t("a.save")
+        finally:
+            i18n._read = read
+        check("warm() starts reading the texts and is back at once",
+              took < .1, took)
+        check("...a message meanwhile waits for that one reading, on "
+              "another thread, not at nice 19", said == "Save"
+              and len(where) == 1 and where[0][0] != threading.get_ident()
+              and where[0][1] == lowprio.thread_nice(),
+              (said, where, lowprio.thread_nice()))
+        done = []
+
+        async def ready():
+            done.append(await i18n.ready("pl"))
+        asyncio.run(ready())
+        check("another language chosen: read before it is Pushraker's",
+              done == ["pl"] and i18n.language() == "en"
+              and "pl" in i18n._merged and i18n._reading is None, done)
         with open(os.path.join(os.path.dirname(i18n.__file__),
                                "component.py"), encoding="utf-8") as f:
             start = f.read().split("async def component_init", 1)[1]
-        check("...and a printer's Pushraker does it as it starts, on a "
-              "low-priority thread",
-              "lowprio.run(i18n.warm)" in start.split("async def ", 1)[0])
+        check("...and a printer's Pushraker does it as it starts",
+              " i18n.warm()" in start.split("async def ", 1)[0])
 
         # tools/locales.py
         src_root = os.path.join(tmp, "src")

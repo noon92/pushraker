@@ -1795,7 +1795,8 @@ class PushNotifications:
     async def _ep_language(self, web_request: Any) -> Dict[str, Any]:
         """Pushraker › General's language list, on a printer: this
         Pushraker's language from now on (the page opens again in it)."""
-        code = i18n.listed((web_request.get_args() or {}).get("language"))
+        code = await i18n.ready(
+            (web_request.get_args() or {}).get("language"))
         if self._on_printer:
             try:
                 await lowprio.run(i18n.write_file, self._lang_dir, code)
@@ -1853,7 +1854,7 @@ class PushNotifications:
         if self._on_printer and getattr(self.server, "host", None):
             self.server.client.start()
         if self._on_printer:
-            self._spawn(lowprio.run(i18n.warm))
+            i18n.warm()     # (set_language began it, unless in moonraker.conf)
             # (debug logging: the memory in use every 30 s)
             debuglog.start_memory_log("Moonraker, Pushraker in it")
             # A diagnostics download from before a restart: kept for the
@@ -2027,9 +2028,10 @@ class PushNotifications:
         # Status report: every this many minutes of print time
         self.report_interval: float = num("report_interval", 30., 1., 720.)
         self.web_ui_url: str = get("web_ui_url", "")
-        # The link's name: "Web UI", or the printer's app ("Handy app")
-        self.web_ui_label: str = get("web_ui_label", "") \
-            or i18n.t("srv.set.title.ui")
+        # The link's name: the printer's app ("Handy app"), or "" for "Web
+        # UI" (said when it is sent: a text asked for here, as Moonraker
+        # loads Pushraker, had to wait for the language file)
+        self.web_ui_label: str = get("web_ui_label", "")
         self.camera_url: str = get("camera_url", "")
         # The Buttons/links tab, for links in the text: {"slots": [[kind,
         # title, url]], "fault": [kind, title, url] or None}
@@ -2727,10 +2729,8 @@ class PushNotifications:
                            for r in cfgmod.UNIVERSAL_ROWS}}
         if chans is not None:
             # Each destination's own channel for the system notifications
-            try:
-                u["channels"] = cfgmod.clean_channels(chans)
-            except cfgmod.ConfigError as e:
-                raise self.server.error(str(e), 400)
+            # (checked, and of the destinations there are)
+            u["channels"] = dict(s["system_channels"])
         elif self.settings.get("system_channels"):
             u["channels"] = dict(self.settings["system_channels"])
         if self.set_universal is not None:
@@ -2789,17 +2789,23 @@ class PushNotifications:
                 s["destinations"] = self.store.shared.load()
 
             def state(d: Dict[str, Any]) -> Tuple[str, ...]:
-                # (what it found too, not only that it failed before: a
-                # chat found is never thrown away)
                 return tuple(str(d.get(k) or "") for k in (
-                    "lookup_failed", "telegram_chat", "discord_user"))
-            was = {d["id"]: state(d) for d in s.get("destinations") or []}
+                    "type", "telegram_chat", "discord_user"))
+            # (those not found so far, by this printer's settings: the
+            # shared file doesn't say)
+            lost = {d["id"] for d in self.settings.get("destinations") or []
+                    if d.get("lookup_failed")}
+            s["destinations"] = [d for d in s.get("destinations") or []
+                                 if d["id"] in lost]
+            was = {d["id"]: state(d) for d in s["destinations"]}
+            for d in s["destinations"]:
+                d["lookup_failed"] = d.get("lookup_failed") or "?"
             await self.eventloop.run_in_thread(cfgmod.dest_lookups, s)
             # Only what the lookup found, into the settings as they are
             # NOW: a Save & Apply made while it waited (up to 15 s) stays
             # (it was overwritten before, 21 Dec review)
-            found = {d["id"]: d for d in s.get("destinations") or []
-                     if state(d) != was.get(d["id"])}
+            found = {d["id"]: d for d in s["destinations"]
+                     if not d.get("lookup_failed")}
             if not found:
                 return
             now = json.loads(json.dumps(self.settings))
@@ -2809,20 +2815,15 @@ class PushNotifications:
             for d in now.get("destinations") or []:
                 f = found.get(d.get("id"))
                 # (the same destination, not since changed by the user)
-                if f is None or d.get("type") != f.get("type") or \
-                        state(d) != was.get(d["id"]):
+                if f is None or state(d) != was.get(d["id"]):
                     continue
                 for k in ("lookup_failed", "telegram_chat", "discord_user"):
-                    if k in f:
-                        d[k] = f[k]
-                for k in ("problem", "problem_field"):
-                    if k in f:
-                        d[k] = f[k]
-                    else:
-                        d.pop(k, None)
+                    d[k] = f.get(k) or ""
                 changed = True
             if not changed:
                 return
+            with i18n.own():
+                cfgmod.mark_problems(now, self.env)
             opts = cfgmod.render_options(now, self.env)
             self.store.save(now)
             self.settings = self._own_camera(now)
@@ -3232,6 +3233,9 @@ class PushNotifications:
         if s["enabled"] and not own_only:
             notes += await self.eventloop.run_in_thread(
                 cfgmod.dest_lookups, s)
+        elif own_only:
+            # (nothing looked up: what wasn't found stays marked)
+            cfgmod.mark_problems(s, self.env)
         # (here, not before the lookups above: a page loaded meanwhile
         # reads the cameras again, by the settings from before)
         self.env.bridge_url = self._bridge_url(self._own_camera(dict(s)),
@@ -4493,6 +4497,10 @@ class PushNotifications:
                     if k not in cfgmod.SECRET_FIELDS
                     + ("secret_for", "email_password_for", "meta")
                     and not k.startswith("has_")}
+            data = json.loads(json.dumps(data))
+            cfgmod.whole_notes(data, self.settings, cfgmod.backup_knows(
+                {"knows": backup.get("knows"), "settings": data},
+                str(backup.get("version") or "")))
             data = self._restore_clean(
                 data, bool(cfgmod.other_model(
                     backup, self.printer.model(self._hostname))))
@@ -4630,6 +4638,9 @@ class PushNotifications:
                             k: v for k, v in
                             (self.settings.get(key) or {}).items()
                             if k not in set(ids.values())}, **src[key])
+            knows = cfgmod.backup_knows(printer)
+            cfgmod.whole_notes(src, self.settings, knows,
+                               printer.get("assignments") is not False)
             keys = {k for x in parts for k in cfgmod.part_keys(src, x)}
             if "general" in parts and "buttons" not in (
                     printer.get("parts") or []):
@@ -4638,12 +4649,9 @@ class PushNotifications:
             for k in keys:
                 if k in src:
                     data[k] = src[k]
-                if k == "templates":
-                    # Saving merges templates into what's stored: one
-                    # edited since the backup goes back to its default
-                    data[k] = dict({t: None for t in (
-                        self.settings or {}).get("templates") or {}},
-                        **(src.get(k) or {}))
+                if k == "camera" and k in src:
+                    # (left out of a backup when it isn't "none")
+                    data["camera_none"] = bool(src.get("camera_none"))
             if "general" not in parts and ids is not None \
                     and printer.get("assignments") is not False:
                 # The notifications without General: a destination they
@@ -4656,10 +4664,12 @@ class PushNotifications:
                             data[key] = dict(data.get(key) or {}, **{k: v})
             # A notification's custom buttons: the ones of that name here
             named = printer.get("button_names")
+            had = cfgmod.button_names(self.settings.get("buttons"))
             gone = cfgmod.restore_note_buttons(
-                data, parts, named if isinstance(named, dict)
-                else cfgmod.button_names(src.get("buttons")),
-                cfgmod.button_names(self.settings.get("buttons")))
+                # (a file from before them: they are the ones here)
+                data, parts, had if "buttons" not in knows
+                else named if isinstance(named, dict)
+                else cfgmod.button_names(src.get("buttons")), had)
             if gone:
                 notes.append(i18n.t(cfgmod.IMPORT_NOTES["buttons"],
                                     names=", ".join(gone)))
@@ -5013,7 +5023,10 @@ class PushNotifications:
             # Its tab's Send Test, on one not set up: what's wrong with it
             # (it isn't sent to until that's fixed)
             for d in s.get("destinations") or []:
-                if only and d.get("id") == only and d.get("problem"):
+                # (what is wrong with only the System notifications' topic
+                # doesn't stop it)
+                if only and d.get("id") == only and d.get("problem") \
+                        and not cfgmod.configured(s):
                     raise cfgmod.ConfigError(
                         str(d["problem"]), str(d.get("problem_field") or ""))
 
@@ -8411,7 +8424,8 @@ class PushNotifications:
                 out = out[:2] + [(str(f[1]), str(f[2]))]
         else:
             if self.web_ui_url:
-                out.append((self.web_ui_label, self.web_ui_url))
+                out.append((self.web_ui_label
+                            or i18n.t("srv.set.title.ui"), self.web_ui_url))
             if self.camera_url:
                 out.append((i18n.t("srv.set.title.camera"),
                             self.camera_url))
@@ -10433,6 +10447,11 @@ class PushNotifications:
         (name, key); POST {add: name} makes one with a new random key,
         {delete: name} removes one. Kept in pushraker.secrets."""
         assert self.store is not None
+        if web_request.get_action() == "POST":
+            # The settings as they are stored now: the save below writes
+            # them all, and would bring back a removed destination's topic
+            # or undo an edit made by hand
+            await self._refresh()
         hooks = list((self.settings or {}).get("hooks") or [])
         if web_request.get_action() == "POST":
             args = dict(web_request.get_args())

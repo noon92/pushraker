@@ -3459,7 +3459,8 @@ class Host:
             body = await request.json()
         except Exception:
             body = {}
-        code = i18n.set_language((body or {}).get("language"))
+        code = i18n.set_language(await i18n.ready(
+            (body or {}).get("language")))
         self.conf["language"] = code
         self.save()
         return web.json_response({"language": code})

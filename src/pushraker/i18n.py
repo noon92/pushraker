@@ -406,13 +406,7 @@ def set_language(code: Any) -> str:
     language). What it was set to."""
     global _current
     _current = listed(code)
-    # Its texts are read on a low-priority thread now, so that the first
-    # message or page to need them doesn't read them on Moonraker's event
-    # loop
-    try:
-        lowprio.POOL.submit(_texts, _current)
-    except RuntimeError:        # (shutting down)
-        pass
+    warm()
     return _current
 
 
@@ -549,15 +543,53 @@ lowprio.carry = carried     # type: ignore[attr-defined]
 _merged: Dict[str, Tuple[Any, Any, Dict[str, Any]]] = {}
 
 
+# The thread reading the texts as Pushraker starts, while it does
+_reading: Optional[threading.Thread] = None
+
+
 def warm() -> None:
-    """Read the texts now (called on a low-priority thread as Pushraker
-    starts): on a printer the first message would otherwise read some
-    3,000 of them on Moonraker's event loop."""
-    _texts(_current)
+    """The texts of Pushraker's language read now, on a thread of their
+    own: the first message would otherwise read some 3,000 of them on
+    Moonraker's event loop. At normal priority, unlike everything else: a
+    message that needs one meanwhile waits for it, and at nice 19 on a
+    busy printer it could wait far longer than the reading takes."""
+    global _reading
+    if _reading is not None or (_current in _merged and ENGLISH in _cache):
+        return
+
+    def read() -> None:
+        global _reading
+        try:
+            _texts(_current)
+        except Exception as e:
+            logging.warning("[pushraker] languages: %s", e)
+        finally:
+            _reading = None
+    thread = threading.Thread(target=read, name="pushraker texts",
+                              daemon=True)
+    _reading = thread
+    try:
+        thread.start()
+    except RuntimeError:        # (shutting down, or no thread to be had)
+        _reading = None
+
+
+async def ready(code: Any) -> str:
+    """The language `code` about to be Pushraker's (listed()'s answer): its
+    texts read first, at low priority, while the one before is still said."""
+    code = listed(code)
+    await lowprio.run(_texts, code)
+    return code
 
 
 def _texts(code: str) -> Dict[str, Any]:
     """texts(), not to be changed by whoever asks."""
+    reading = _reading
+    if reading is not None and reading is not threading.current_thread():
+        try:
+            reading.join()      # (not read a second time, here)
+        except RuntimeError:    # (just about to start)
+            pass
     english, lang = load(ENGLISH), load(code)
     had = _merged.get(code)
     if had is not None and had[0] is english and had[1] is lang:

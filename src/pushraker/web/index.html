@@ -191,6 +191,7 @@
     .px-ver-list small { color: var(--muted); }
     .px-tag.custom { background: #3b2d4a; color: #d4b3ff; }
     .px-gear-rm a { color: var(--error); cursor: pointer; }
+    .px-gear-rm.gone a { color: var(--accent); }
     .px-act small { margin-top: 4px; }
     .px-act small.found { color: var(--success); }
     .px-empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
@@ -765,8 +766,9 @@
     @media (max-width: 380px) {
         .dt { table-layout: fixed; }
         .dt th { font-size: 10px; letter-spacing: 0; padding-inline: 3px; }
-        .dt th.c, .dt td.c { width: 104px; }
-        .dt td { overflow-wrap: anywhere; }
+        .dt th.c, .dt td.c { width: 88px; }
+        .dt td { overflow-wrap: anywhere; padding-inline: 4px; }
+        .dt input.nt-input { padding-inline: 4px; font-size: 13px; }
         .pr-modal .pr-buttons { flex-wrap: wrap; }
     }
     #ab-bar { width: 140px; height: 8px; accent-color: var(--accent); }
@@ -1632,7 +1634,7 @@
         <div class="rs-list" id="rs-what"></div>
         <div class="pr-buttons">
             <button type="button" class="btn btn-discard" id="rs-yes" disabled>[[t:own.reset.yes]]</button>
-            <button type="button" class="btn btn-secondary" id="rs-no">[[t:own.reset.no]]</button>
+            <button type="button" class="btn btn-keep" id="rs-no">[[t:own.reset.no]]</button>
         </div>
     </div>
 </div>
@@ -2334,11 +2336,11 @@ window.Restore = {
         runQueued.failed = [];
         for (const q of todo) {
             try {
-                if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say(T('save.js1.run.hook_deleted', { name: q.name })); }
+                if (q.kind === 'hook-del') { await call('/server/pushraker/hooks', { delete: q.name }); say('++ ' + T('save.js1.run.hook_deleted', { name: q.name })); }
                 else if (q.kind === 'screen') {
                     // HelixScreen (its plugin's Settings): on the printer's screen, or off it
                     await call('/server/pushraker/screen', { action: q.action });
-                    say(q.action === 'remove' ? T('save.js1.run.screen_removed') : T('save.js1.run.screen_added'));
+                    say('++ ' + (q.action === 'remove' ? T('save.js1.run.screen_removed') : T('save.js1.run.screen_added')));
                 }
                 else if (q.kind === 'plugin') {
                     // Refused (a print is running) before anything is said to download
@@ -2374,7 +2376,8 @@ window.Restore = {
                     // What it did, once (an install: each download)
                     const log = d.log && d.log.length ? d.log
                         : [q.action === 'remove' ? T('save.js1.run.removed', { name: q.name }) : ['repo', 'upload'].includes(q.action) ? T('save.js1.run.added', { name: q.name }) : T('save.js1.run.installed', { name: q.name })];
-                    log.forEach(l => say(l));
+                    // (the last one says what came of it)
+                    log.forEach((l, i) => say(i === log.length - 1 && !/^(\+\+|!!) /.test(l) ? '++ ' + l : l));
                     if (d.restart) say(T('save.js1.run.klipper'));
                     // Installed: its Settings glows once the console is closed
                     if (q.action === 'install') afterClose.push(() => loadPlugins().then(() => pxGlowWhenShown([`[data-px-set="${CSS.escape(q.id)}"]`])));
@@ -2584,7 +2587,7 @@ window.Restore = {
                 <td class="nt-data"><span class="nt-x-wrap"><button type="button" class="nt-x" data-cdel="${id}" aria-label="${TH('custom.js1.delete')}">✕</button><span class="nt-dim"><button type="button" class="btn btn-secondary nt-data-btn" data-ctpl="${id}">${TH('custom.js1.edit')}</button></span></span></td>
                 <td class="nt-c nt-col-push" data-st="c:${id}"></td>
             </tr>`;
-        }).join('') + (customs.length < max
+        }).join('') + (customsKept().length < max
             ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">' + TH('custom.js1.add') + '</button> <button type="button" class="btn btn-secondary nt-data-btn" id="nt-import-custom">' + TH('custom.js1.import') + '</button></td></tr>' : '');
         const rows = el('nt-crows');
         stFill(rows);
@@ -3567,6 +3570,7 @@ window.Restore = {
         let gone = false;
         const rmDraw = () => {
             rm.innerHTML = gone ? `${TH('plug.js1.gear.gone')} · <a role="button" tabindex="0">${TH('plug.js1.gear.gone_undo')}</a>` : `<a role="button" tabindex="0">${slots(TH('plug.js1.gear.remove'), { name: esc(x.name) })}</a>`;
+            rm.classList.toggle('gone', gone);
             rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); };
         };
         rmDraw();
@@ -4584,7 +4588,8 @@ window.Restore = {
             const first = dests.find(d => !d._removed && d.enabled && d.type === 'ntfy');
             // The one used without it: this printer's, or the System notifications' own
             const own = first && ((UNIVERSAL_ROWS.includes(editing.key) && (state.system_channels || {})[first.id]) || chan[first.id]);
-            input.placeholder = T('edit.js1.topic.default', { topic: own || (first && first.topic) || 'printer' });
+            const used = own || (first && first.topic) || '';
+            input.placeholder = used ? T('edit.js1.topic.default', { topic: used }) : '';
             info.dataset.info = (types.has('telegram') ? T('edit.js1.topic.ntfy_telegram') : T('edit.js1.topic.ntfy')) + set;
         } else {
             el('pr-topic-lbl').textContent = T('edit.js1.topic.label_id');
@@ -4738,17 +4743,25 @@ window.Restore = {
         el('pr-data').querySelector('.pr-modal-box').scrollTop = 0;
         if (isCustom(key) && !editing.name) el('pr-cname').focus({ preventScroll: true });
     }
+    let checkingClose = false;      // (Save pressed: its check is on its way)
     async function closeEditor(keep) {
+        // Pressed again meanwhile: that check was taken for no answer, and
+        // the mistake it was finding was saved
+        if (keep && checkingClose) return;
         if (keep) {
+            checkingClose = true;
             // The last words typed are checked first: their preview comes
             // a moment after typing stops
             editorChanged();
             clearTimeout(previewTimer);
             const ed = editing;
-            for (let i = 0; i < 5 && editing && previewOf !== previewKey(); i++) {
-                const was = previewKey();
-                if (!await previewCheck() && editing === ed && previewKey() === was) break;     // (no answer)
-            }
+            try {
+                for (let i = 0; i < 5 && editing && previewOf !== previewKey(); i++) {
+                    const was = previewKey(), mine = previewSeq + 1;
+                    // (no answer; one overtaken by another check is asked again)
+                    if (!await previewCheck() && previewSeq === mine && editing === ed && previewKey() === was) break;
+                }
+            } finally { checkingClose = false; }
             if (!editing || editing !== ed) return;     // (closed meanwhile)
         }
         if (keep && previewError) {
@@ -5305,7 +5318,11 @@ window.Restore = {
         inp.className = 'nt-input';
         const optional = CHANNEL_OPTIONAL.includes(d.type);
         inp.placeholder = optional ? T('dest.js2.chan.optional', { what: placeholder || label }) : (placeholder || label);
-        inp.value = pg.chan[d.id] || '';
+        // (the System notifications have none of their own: this printer's,
+        // which is what is used; it isn't theirs until it is changed)
+        const own = !pg.sys || !!pg.chan[d.id];
+        inp.value = pg.chan[d.id] || (own ? '' : chan[d.id] || '');
+        const shown = inp.value;
         inp.spellcheck = false;
         inp.autocomplete = 'off';
         if (d.type === 'email') { inp.type = 'email'; inp.multiple = true; inp.name = 'email'; inp.autocomplete = 'email'; ['data-1p-ignore', 'data-bwignore'].forEach(a => inp.setAttribute(a, '')); inp.setAttribute('data-lpignore', 'true'); inp.setAttribute('data-form-type', 'other'); }
@@ -5313,7 +5330,13 @@ window.Restore = {
         inp.dataset.chanDest = d.id;
         inp.dataset.chanOf = pg.sys ? '*system' : (pg.name || '');
         if (chanBadSet.has(d.id + '|' + inp.dataset.chanOf)) inp.classList.add('nt-live-bad');
-        inp.oninput = () => { pg.chan[d.id] = inp.value.trim(); inp.classList.remove('nt-live-bad'); chanBadSet.delete(d.id + '|' + inp.dataset.chanOf); markDirty(); renderDestNav(); };
+        inp.oninput = () => {
+            const v = inp.value.trim();
+            if (pg.sys && (!v || (!own && v === shown))) delete pg.chan[d.id];
+            else pg.chan[d.id] = v;
+            if (pg.live && !pg.sys && !(state.system_channels || {})[d.id]) document.querySelectorAll('input[data-chan-of="*system"]').forEach(i => { if (i.dataset.chanDest === d.id) i.value = v; });
+            inp.classList.remove('nt-live-bad'); chanBadSet.delete(d.id + '|' + inp.dataset.chanOf); markDirty(); renderDestNav();
+        };
         if (optional && !placeholder) {
             const w = document.createElement('div');
             w.className = 'dt-opt';
@@ -5380,7 +5403,7 @@ window.Restore = {
                 if (!String(pg.chan[d.id] || '').trim()) { chanBad(d.id, pg.name || ''); return pg.name ? T('dest.js2.chan.missing', { destination: d.name, channel: label, printer: pg.name }) : T('dest.js2.chan.missing.this', { destination: d.name, channel: label }); }
             }
             const sys = UNIVERSAL_ROWS.some(k => state.rows[k] && rowTr(k) && toOf(k).includes(d.id));
-            if (sys && !String((state.system_channels || {})[d.id] || '').trim()) { chanBad(d.id, '*system'); return T('dest.js2.chan.missing.system', { destination: d.name, channel: label }); }
+            if (sys && !String((state.system_channels || {})[d.id] || chan[d.id] || '').trim()) { chanBad(d.id, '*system'); return T('dest.js2.chan.missing.system', { destination: d.name, channel: label }); }
         }
         return '';
     }
@@ -6467,7 +6490,9 @@ window.Restore = {
     // A problem with this printer's channel (its topic, recipients…):
     // standalone, it's this printer's alone; the destination still sends
     // for the others
-    const CHAN_FIELDS = ['topic', 'email_to', 'telegram_chat', 'system_channels'];
+    const CHAN_FIELDS = ['topic', 'email_to', 'telegram_chat', 'discord_user'];
+    // One with only the System notifications' own: every printer's still go
+    const sysProblem = d => !!d.problem && d.problem_field === 'system_channels';
     const chanProblem = d => !!(window.PUSHRAKER_PRINTER && d.problem && CHAN_FIELDS.includes(d.problem_field || ''));
     // Every printer whose own channel for this destination has a problem
     // (standalone): this one's, and each other printer's as last read
@@ -6496,8 +6521,8 @@ window.Restore = {
             const line = document.createElement('div');
             // (its own problem: everywhere; a printer's channel: those printers)
             const missing = d.problem ? '' : destMissing(d);
-            const whole = missing || (d.problem && !chanProblem(d));
-            const who = whole ? [] : chanBadIds(d).map(id => id === window.PUSHRAKER_PRINTER ? ((state && state.name) || printerName(id)) : printerName(id));
+            const whole = missing || (d.problem && !chanProblem(d) && !sysProblem(d));
+            const who = whole ? [] : (sysProblem(d) ? [T('dest.js2.table.system')] : []).concat(chanBadIds(d).map(id => id === window.PUSHRAKER_PRINTER ? ((state && state.name) || printerName(id)) : printerName(id)));
             const a = document.createElement('a');
             a.role = 'button';
             a.tabIndex = 0;
@@ -6693,7 +6718,8 @@ window.Restore = {
             const segs = destByPrinter(d.id);
             // (a problem with this printer's channel: its stretch red only)
             const badIds = destMissing(d) ? [] : chanBadIds(d);
-            const missing = destMissing(d) || (chanProblem(d) ? '' : d.problem) || '';
+            // (only the System notifications' own: not red while a printer's go)
+            const missing = destMissing(d) || (chanProblem(d) || (sysProblem(d) && segs.some(s => s.used)) ? '' : d.problem) || '';
             segs.forEach(s => { s.bad = badIds.includes(s.id); });
             const lineKey = d._removed ? '' : missing ? 'off' : segs.map(s => s.bad ? 'x' : s.used === null ? '-' : s.used ? '1' : '0').join('');
             // (className was just set: the line's class again each time)
@@ -7121,7 +7147,9 @@ window.Restore = {
         let was = {};
         try { was = JSON.parse(savedTpl || '{}'); } catch (e) { /* first render */ }
         (state.meta.templates || []).forEach(t => {
-            if (JSON.stringify(tplEdits[t.key] || null) === JSON.stringify(was[t.key] || null)) return;
+            // (whole: a page come back to holds every field of an edited one)
+            const whole = e => JSON.stringify(Object.assign({}, t.default, e || {}));
+            if (whole(tplEdits[t.key]) === whole(was[t.key])) return;
             const tr = rowTr(t.row);
             if (tr) tr.classList.add('nt-chg');
         });
@@ -7422,11 +7450,13 @@ window.Restore = {
     // field's default (collect), and saved with it unasked: the field first,
     // as when saving. (One nobody touched, on a page with nothing to save,
     // keeps no one here.)
+    // A field changed to something that can't be saved (its value isn't in
+    // what collect gives: an emptied number is its default there)
+    const typedBad = () => [...document.querySelectorAll('.nt-live-bad')].some(i => i.matches(LIVE) && (!fieldSnap.has(i) || fieldSnap.get(i) !== ctlValue(i)) && liveApplies(i));
     function leavable() {
         showError('');
         if (liveCheckAll()) return true;
-        const typed = liveFields().some(i => i.classList.contains('nt-live-bad') && (!fieldSnap.has(i) || fieldSnap.get(i) !== ctlValue(i)));
-        if (!typed && !queued.length && JSON.stringify(collect(false)) === saved) return true;
+        if (!typedBad() && !queued.length && JSON.stringify(collect(false)) === saved) return true;
         showError(T('save.js2.switch.outlined'));
         setTimeout(liveGoToBad, 60);     // (after the message has scrolled into view)
         return false;
@@ -7819,6 +7849,7 @@ window.Restore = {
         // A destination added or changed: after the save, notifications
         // off on every printer are offered on (enableAsk)
         let destTouched = false;
+        const goneIds = dests.filter(d => d._removed).map(d => d.id);
         try { destTouched = JSON.stringify(collect(false).destinations || []) !== JSON.stringify(JSON.parse(saved).destinations || []); } catch (e) { destTouched = false; }
         // Every printer's topics and recipients, before anything is sent
         // (this printer's page unchanged, another's or a destination's changed)
@@ -7846,7 +7877,7 @@ window.Restore = {
         // ...onboarding's questions, all before anything runs
         const obInfo = setup ? await pfOnboardInfo(el('nt-name').value.trim() || pd.name || pd.model || T('setup.js2.this'), pd.model || '', true) : null;
         const ob = setup ? await Onboard.ask(obInfo, pfAsk) : null;
-        const many = jobs.length > 1 || home || ((dbg || upa || hk || (pf && !setup)) && jobs.length > 0);
+        const many = jobs.length > 1 || jobs.some(j => j.id !== me) || home || ((dbg || upa || hk || (pf && !setup)) && jobs.length > 0);
         busy(true, T('save.js2.saving'));
         runStart(T('save.js2.run.title'), TH('save.js2.run.saving'));
         const lines = [];
@@ -7883,7 +7914,7 @@ window.Restore = {
             const repH = (cls, html) => {
                 const t = html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/^[✓✗] /, '');
                 if (cls === 'err') ok = false;
-                lines.push(cls === 'err' ? '!! ' + t : t);
+                lines.push(cls === 'err' ? '!! ' + t : cls === 'ok' ? '++ ' + t : t);
                 showConsole(lines);
             };
             // The report's lines (the add job's own lines show while it runs)
@@ -8000,6 +8031,18 @@ window.Restore = {
         if (H && !after) H.reload();
         // The banner as things are now (a plugin just added, say)
         if (!after) try { pxBanner(); } catch (e) { /* the next load */ }
+        // The other printers as the destination tabs show them: read again
+        // (a removed destination's topic stayed in them, and the next one
+        // added, with the same id, took it). One with changes still
+        // unsaved (its save failed) keeps them, but for that topic
+        if (destTouched) {
+            for (const [id, o] of Object.entries(others)) {
+                if (!o.page || JSON.stringify(o.page) === o.saved) { delete others[id]; continue; }
+                goneIds.forEach(x => { delete o.page.dest_channels[x]; });
+            }
+            Object.values(ctxs).forEach(c => goneIds.forEach(x => { delete (c.page.dest_channels || {})[x]; }));
+            loadOthers();
+        }
         // Standalone: the menu's status lines at once, not at the next poll
         if (!after && window.__statLines) window.__statLines();
         if (after) {
@@ -9469,13 +9512,16 @@ window.Restore = {
     function nxTarget() {
         const r = nxIn.r, pid = el('nx-into') ? el('nx-into').value : bkMe();
         const pg = pid === bkMe() ? null : (ctxs[pid] ? ctxs[pid].page : others[pid] && others[pid].page);
-        const list = pg ? (pg.custom || []) : customs;
+        // (one deleted and not saved yet leaves its place: a kept page has
+        // only the others)
+        const list = pg ? (pg.custom || []) : customs, kept = pg ? list : customsKept();
         if (r.kind !== 'custom') return { pid, replaces: r.label };
         const same = list.find(c => String(c.name).toLowerCase() === String(r.id).toLowerCase());
-        return { pid, replaces: same ? same.name : '', full: !same && list.length >= (state.meta.custom_max || 20) };
+        return { pid, replaces: same ? same.name : '', full: !same && kept.length >= (state.meta.custom_max || 20) };
     }
     function nxShow() {
         const t = nxTarget();
+        el('nx-title').textContent = (t.replaces ? '⚠️ ' : '') + T('custom.import.title');
         const red = t.full ? '⚠️ ' + NX_TEXT.full(state.meta.custom_max || 20) : t.replaces ? '⚠️ ' + NX_TEXT.replaces(t.replaces) : '';
         el('nx-in-red').textContent = red;
         el('nx-in-red').style.display = red ? '' : 'none';
@@ -9884,7 +9930,7 @@ window.Restore = {
         if (!state) return [];
         const page = collect(false), out = [];
         if ((window.PushrakerHome && window.PushrakerHome.anyChange()) || dbgChanged() || upAutoChanged() || hkChanged() || pfChanged() || uniChanged()) out.push('pushraker');
-        if (queued.length > 0 || JSON.stringify(page) !== saved) out.push(window.PUSHRAKER_PRINTER || '');
+        if (queued.length > 0 || JSON.stringify(page) !== saved || typedBad()) out.push(window.PUSHRAKER_PRINTER || '');
         for (const [id, c] of Object.entries(ctxs)) {
             if (c.queued.length || JSON.stringify(Object.assign({}, c.page, { destinations: page.destinations })) !== c.saved) out.push(id);
         }
@@ -9893,6 +9939,7 @@ window.Restore = {
         }
         return out;
     }
+    let wasDirty = false;
     const markDirty = () => {
         // Before this printer's settings have loaded (the Pushraker
         // panels load first): nothing to compare yet
@@ -9904,7 +9951,9 @@ window.Restore = {
         // (the last save's "Saved and applied" goes once there's more to save)
         const said = (id, ...texts) => { if (el(id) && texts.includes(el(id).textContent)) el(id).textContent = ''; };
         if (d) said('pr-status', T('save.js2.end.saved'), T('save.js2.end.partly'), T('save.js2.discarded'));
-        else { said('bk-status', T('backup.js2.unsaved')); said('rs-status', T('reset.js2.unsaved')); }
+        else if (wasDirty) said('bk-status', T('import.js2.done'));
+        wasDirty = d;
+        if (!d) { said('bk-status', T('backup.js2.unsaved')); said('rs-status', T('reset.js2.unsaved')); }
         markChanged(); renderTopicWarning();
     };
     document.addEventListener('input', markDirty);
@@ -9949,6 +9998,9 @@ window.Restore = {
         if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); if (hkMbSaved) el('hk-mb').value = String(hkMbSaved); hiOffNote(); hkBad(); el('hk-mb-wrap').style.display = hkSaved === 0 ? 'none' : ''; el('hk-warn').style.display = 'none'; }
         if (pfSaved !== null) el('pf-harness').value = pfSaved;
         render(savedState || state);
+        // (a field outlined before is as it was saved)
+        document.querySelectorAll(LIVE).forEach(i => { if (i.classList.contains('nt-live-bad')) liveCheck(i); });
+        showError('');
         if (pfView && pfView.needed) el('pf-name').value = el('nt-name').value;
         drawHooks(); if (pxLoaded) pxRender(pxLast);
         el('nt-hook-msg').textContent = '';     // (what was said about a name typed before)

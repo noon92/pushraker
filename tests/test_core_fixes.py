@@ -155,6 +155,22 @@ async def test_universal():
           and got["rows"][pn.ERROR_ROW]["priority"] == "max", got["name"])
 
 
+def test_start_asks_no_text():
+    print("Pushraker loaded by Moonraker: no text is waited for")
+    tp.reset_world()
+    asked, real = [], pn.i18n._texts
+
+    def texts(code):
+        if threading.get_ident() == here:
+            asked.append(code)
+        return real(code)
+    here = threading.get_ident()
+    with patched(pn.i18n, _texts=texts):
+        pn.PushNotifications(tp.Config(tp.Server(), dict(name="A")))
+    check("none of its texts is needed while it loads (they are being "
+          "read then)", not asked, asked)
+
+
 async def test_ffmpeg_detected():
     print("FFmpeg, on a printer's own Pushraker")
     tp.reset_world()

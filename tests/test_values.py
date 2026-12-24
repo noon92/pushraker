@@ -73,6 +73,18 @@ def run_values_tests():
           "this printer lacks",
           missing == ["extruders.colors", "printer.box.x"]
           and unknown == ["job.nope"], (missing, unknown))
+    from pushraker import settings as st
+    lost = {}
+    for key in st.TEMPLATE_KEYS:
+        d = st.template_default(key)
+        said = v.check(v.referenced([d["title"], d["contents"]]),
+                       "generic", [])[1]
+        if said:
+            lost[key] = said
+    check("Pushraker's own texts, exported and imported again: no value "
+          "said to be unknown", not lost, lost)
+    check("...nor one of an older template's",
+          not v.check(["event.down_minutes"], "generic", [])[1])
     check("values_map: generated, with the three printers",
           "job.file" in values_map.VALUES
           and set(values_map.VALUES["job.file"]) == {

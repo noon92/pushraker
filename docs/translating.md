@@ -10,13 +10,13 @@ are in `src/pushraker/locales/`:
 
 - `pushraker.pot` is the English source file: every key with its English
   text and a note on where the text appears.
-- One file for each language, named for the language's code: `pl.po` for
-  Polish, `it.po` for Italian.
+- One file for each language, named for the language's code: for example,
+  `pl.po` for Polish or `it.po` for Italian.
 
 Each printer harness and each plugin has its own files, because it is
 downloaded on its own. They are in its `locales` folder: for the BMCU
 plugin, `plugins/bmcu/locales/bmcu.pot` is the English source file, and
-`plugins/bmcu/locales/pl.po` is Polish. They follow the same rules. A
+`plugins/bmcu/locales/pl.po` would be its Polish translation. They follow the same rules. A
 harness or plugin without a file for a language is shown in English.
 
 The files are in gettext's format, so Poedit, Weblate and other

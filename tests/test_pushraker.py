@@ -4193,13 +4193,16 @@ async def test_file_mode():
                                      "parts": ["buttons"]}))
         got_bt = c.settings["buttons"]
         check("apply, a backup's buttons from before Button/link URLs: "
-              "the backup's port and path and its own button, none of "
-              "the ones here kept beside them",
-              got_bt.get("urls") == {"ui": ":7125/"}
-              and [x["name"] for x in got_bt.get("custom") or []] == ["Old"],
+              "the backup's port and path and its own button; what it "
+              "couldn't hold (Spoolman's address, the custom buttons) stays",
+              got_bt.get("urls") == {
+                  "ui": ":7125/", "spoolman": "http://10.0.0.9:7913/"}
+              and [x["name"] for x in got_bt.get("custom") or []]
+              == ["Bed", "Old"],
               got_bt)
         await c._save(dict(c.settings, buttons=full))
         plain = {"name": "x", "model": "", "parts": ["buttons"],
+                 "knows": list(pn.cfgmod.BACKUP_KNOWS),
                  "settings": {"buttons": {
                      "slots": [{"kind": "ui"}, {"kind": "camera"},
                                {"kind": "auto"}],
