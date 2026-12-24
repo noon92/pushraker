@@ -21,6 +21,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 # Talking to Moonraker: on Tornado, everywhere (Moonraker's own library, so
 # on every printer; standalone installs it). One client, one code path.
 from . import tornado_http as web_client
+from .words import T, in_english
 
 from pushraker import __version__
 
@@ -130,8 +131,9 @@ class MoonrakerClient:
             if r.status >= 400:
                 msg = ((data or {}).get("error") or {}).get("message") \
                     if isinstance(data, dict) else None
-                raise RpcError(msg or f"login refused (HTTP {r.status})",
-                               r.status)
+                raise RpcError(msg or T(
+                    "moonraker.login_refused", "login refused (HTTP {code})",
+                    code=r.status), r.status)
             self._token = str(((data or {}).get("result") or {})
                               .get("token") or "")
 
@@ -248,14 +250,16 @@ class MoonrakerClient:
                 # In words: refused, no answer, a login needed
                 self.last_error = str(e) if isinstance(e, RpcError) \
                     else web_client.why(e)
-                log.info("[pushraker] %s: %s", self.url, self.last_error)
+                log.info("[pushraker] %s: %s", self.url, in_english(
+                    e if isinstance(e, RpcError) else web_client.why(e)))
             finally:
                 self._ws = None
                 was = self.connected.is_set()
                 self.connected.clear()
                 for fut in self._pending.values():
                     if not fut.done():
-                        fut.set_exception(NotConnected("disconnected"))
+                        fut.set_exception(NotConnected(T(
+                            "moonraker.disconnected", "disconnected")))
                 self._pending.clear()
                 if was and self.on_disconnect:
                     try:
@@ -346,7 +350,8 @@ class MoonrakerClient:
                    timeout: float = REQUEST_TIMEOUT) -> Any:
         ws = self._ws
         if ws is None or ws.closed:
-            raise NotConnected("not connected to Moonraker")
+            raise NotConnected(T("moonraker.not_connected",
+                                 "not connected to Moonraker"))
         rid = next(self._ids)
         fut = asyncio.get_event_loop().create_future()
         self._pending[rid] = fut

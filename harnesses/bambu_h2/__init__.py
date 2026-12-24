@@ -15,9 +15,20 @@ Liveview on).
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from pushraker import extensions
+
+try:
+    from pushraker.i18n import extension
+    T = extension("bambu_h2")
+except ImportError:
+    # A Pushraker from before languages: in English
+    def T(_key: str, _english: str, _many: str = "", **values: Any) -> str:
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
 
 _conn = extensions.module("bambu")
 if _conn is None:
@@ -34,13 +45,23 @@ EXPERIMENTAL = tuple(MODELS)
 # Two nozzles on one toolhead: nozzle 0 is the right one, nozzle 1 the
 # left, named as Bambu names them
 TWO_NOZZLES = {"bambu_model h2d", "bambu_model h2d_pro"}
-NOZZLE_LABELS = ("Right nozzle", "Left nozzle")
+
+
+class NozzleLabels:
+    """toolhead_labels, looked up each time: in the language Pushraker is
+    in then. None for a printer with one nozzle."""
+
+    def __get__(self, obj: Any, owner: Any = None) -> Any:
+        return (T("bambu_h2.nozzle.right", "Right nozzle"),
+                T("bambu_h2.nozzle.left", "Left nozzle")) \
+            if getattr(obj, "two_nozzles", False) else ()
 
 
 class BambuH2(BambuPrinter):
     name = "Bambu Lab H2D / H2S"
     model_name = "Bambu Lab H2D"
     ams_name = "AMS"
+    toolhead_labels = NozzleLabels()
     # Its chamber sensor (the connector's chamber object), shown in the
     # values
     chamber_sensor = _protocol.CHAMBER_OBJECT
@@ -56,7 +77,7 @@ class BambuH2(BambuPrinter):
         # second one (a model of this family not checked yet)
         if any(m in self.objects for m in TWO_NOZZLES) \
                 or "extruder1" in self.objects:
-            self.toolhead_labels = NOZZLE_LABELS
+            self.two_nozzles = True
 
     @classmethod
     def matches(cls, objects: Any) -> bool:

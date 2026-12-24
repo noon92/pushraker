@@ -22,6 +22,8 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from tornado import httpclient, httputil, simple_httpclient, websocket
 
+from .words import T
+
 
 class WSMsgType(enum.Enum):
     TEXT = 1
@@ -305,18 +307,20 @@ def why(e: BaseException) -> str:
     low = text.lower()
     if isinstance(e, (asyncio.TimeoutError, TimeoutError)) or \
             "timeout" in low or "timed out" in low:
-        return "No answer: timed out"
+        return T("moonraker.why.timeout", "No answer: timed out")
     if isinstance(e, socket.gaierror) or "name or service not known" in low \
             or "nodename nor servname" in low:
-        return "Unknown name: use the IP address"
+        return T("moonraker.why.name",
+                 "Unknown name: use the IP address")
     if isinstance(e, ConnectionRefusedError) or "refused" in low:
-        return "Connection refused"
+        return T("moonraker.why.refused", "Connection refused")
     code = getattr(e, "code", None)
     if code in (401, 403):
-        return "Moonraker wants a login (API key, or user name and password)"
+        return T("moonraker.why.login", "Moonraker wants a login (API key, "
+                 "or user name and password)")
     if isinstance(e, (ConnectionError, OSError)) or \
             type(e).__name__ == "StreamClosedError":
-        return "Connection lost"
+        return T("moonraker.why.lost", "Connection lost")
     return f"{type(e).__name__}: {text}" if text else type(e).__name__
 
 

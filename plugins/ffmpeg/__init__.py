@@ -19,6 +19,16 @@ import threading
 import time
 from typing import Any, Iterator, List, Optional
 
+try:
+    from pushraker.i18n import extension
+    T = extension("ffmpeg")
+except ImportError:
+    # A Pushraker from before languages: in English
+    def T(_key: str, _english: str, _many: str = "", **values: Any) -> str:
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 # (ffmpeg.exe on Windows)
 PROGRAM = os.path.join(HERE, "bin", "ffmpeg.exe" if os.name == "nt"
@@ -28,9 +38,38 @@ ROWS = ()
 # A picture is one frame; a camera that sends none in this long is
 # reported as not answering
 TIMEOUT = 20.
-WRONG_BUILD = ("the FFmpeg plugin's program doesn't run on this computer: "
-               "install the plugin again, and report it if that doesn't "
-               "help")
+
+
+def _wrong_build() -> str:
+    return T("ffmpeg.wrong_build", "the FFmpeg plugin's program doesn't run "
+             "on this computer: install the plugin again, and report it if "
+             "that doesn't help")
+
+
+def _missing() -> str:
+    return T("ffmpeg.missing", "the FFmpeg plugin's program is missing: "
+             "install the plugin again")
+
+
+def _not_started(e: OSError) -> str:
+    return T("ffmpeg.not_started", "FFmpeg couldn't start ({why})",
+             why=e.strerror or e)
+
+
+def _no_picture(seconds: float) -> str:
+    return T("ffmpeg.no_picture", "the camera sent no picture in {seconds} s",
+             seconds=f"{seconds:.0f}")
+
+
+def _stopped() -> str:
+    return T("ffmpeg.stopped", "the system stopped FFmpeg, most likely for "
+             "lack of memory")
+
+
+def _not_video() -> str:
+    return T("ffmpeg.not_video", "not a video a browser can play")
+
+
 # One picture at a time, for the whole install: two notifications at once
 # (or the editor's camera thumbnails) wait their turn instead of running
 # FFmpeg side by side, each taking its memory
@@ -105,8 +144,7 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
     (FFmpeg's last line, `secret` taken out) when there's none."""
     ff = program()
     if not ff:
-        raise RuntimeError("the FFmpeg plugin's program is missing: "
-                           "install the plugin again")
+        raise RuntimeError(_missing())
     try:
         # One decoding thread (-threads 1 before -i) unless this computer
         # has memory to spare (_all_cores): by default FFmpeg decodes with a thread
@@ -116,7 +154,8 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
         threads = [] if _all_cores() else ["-threads", "1"]
         start = time.monotonic()
         if not _ONE.acquire(timeout=timeout):
-            raise RuntimeError("another camera picture took too long")
+            raise RuntimeError(T("ffmpeg.busy",
+                                 "another camera picture took too long"))
         try:
             left = max(1., timeout - (time.monotonic() - start))
             done = subprocess.run(
@@ -129,21 +168,20 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
     except OSError as e:
         if e.errno in (errno.ENOEXEC, errno.EACCES, errno.ENOENT):
             # (not a program this computer can start at all)
-            raise RuntimeError(WRONG_BUILD)
-        raise RuntimeError(f"FFmpeg couldn't start ({e.strerror or e})")
+            raise RuntimeError(_wrong_build())
+        raise RuntimeError(_not_started(e))
     except subprocess.TimeoutExpired:
-        raise RuntimeError(f"the camera sent no picture in {timeout:.0f} s")
+        raise RuntimeError(_no_picture(timeout))
     jpg = done.stdout
     if done.returncode == 0 and jpg[:2] == b"\xff\xd8":
         return jpg
     if done.returncode in (-_SIGILL, 126, 127):
         # An illegal instruction, or not a program for this processor:
         # the wrong build
-        raise RuntimeError(WRONG_BUILD)
+        raise RuntimeError(_wrong_build())
     if done.returncode == -_SIGKILL:
         # (Linux ends a program this way when memory runs out)
-        raise RuntimeError("the system stopped FFmpeg, most likely for "
-                           "lack of memory")
+        raise RuntimeError(_stopped())
     raise RuntimeError(_why(done.stderr, secret, [url]))
 
 
@@ -199,7 +237,7 @@ def _why(stderr: bytes, secret: str, args: Any = ()) -> str:
              for ln in why.splitlines() if ln.strip()]
     lines = [ln for ln in lines if ln]
     if not lines:
-        return "no picture"
+        return T("ffmpeg.nothing", "no picture")
     last = lines[-1]
     opening = re.match(r"Error opening input(?: files?)?(?: \S+)?: *(.*)", last)
     if opening:
@@ -220,8 +258,7 @@ def _stream(args: List[str], stop: Any, timeout: float,
     when the camera sends nothing, or FFmpeg ends by itself."""
     ff = program()
     if not ff:
-        raise RuntimeError("the FFmpeg plugin's program is missing: "
-                           "install the plugin again")
+        raise RuntimeError(_missing())
     try:
         proc = subprocess.Popen(
             [ff, "-hide_banner", "-loglevel",
@@ -230,8 +267,8 @@ def _stream(args: List[str], stop: Any, timeout: float,
             stdin=subprocess.DEVNULL, **_low())
     except OSError as e:
         if e.errno in (errno.ENOEXEC, errno.EACCES, errno.ENOENT):
-            raise RuntimeError(WRONG_BUILD)
-        raise RuntimeError(f"FFmpeg couldn't start ({e.strerror or e})")
+            raise RuntimeError(_wrong_build())
+        raise RuntimeError(_not_started(e))
     # FFmpeg's own words, read as they come (a full pipe would stop it)
     said: List[bytes] = []
 
@@ -280,14 +317,12 @@ def _stream(args: List[str], stop: Any, timeout: float,
         if stop() and not late[0]:
             return
         if late[0]:
-            raise RuntimeError(
-                f"the camera sent no picture in {timeout:.0f} s")
+            raise RuntimeError(_no_picture(timeout))
         code = proc.wait()
         if code in (-_SIGILL, 126, 127):
-            raise RuntimeError(WRONG_BUILD)
+            raise RuntimeError(_wrong_build())
         if code == -_SIGKILL:
-            raise RuntimeError("the system stopped FFmpeg, most likely "
-                               "for lack of memory")
+            raise RuntimeError(_stopped())
         raise RuntimeError(_why(b"".join(said), secret, args))
     finally:
         if proc.poll() is None:
@@ -331,7 +366,8 @@ def frames(url: str, stop: Any, timeout: float = TIMEOUT,
                 if start > 0:
                     del buf[:start]
                 if len(buf) > PIECE_MAX:
-                    raise RuntimeError("not a camera picture")
+                    raise RuntimeError(T("ffmpeg.not_picture",
+                                         "not a camera picture"))
                 break
             jpg = bytes(buf[start:end + 2])
             del buf[:end + 2]
@@ -401,7 +437,7 @@ def video(url: str, stop: Any, timeout: float = TIMEOUT,
                 elif size == 1:
                     break
                 if size < 8 or size > PIECE_MAX:
-                    raise RuntimeError("not a video a browser can play")
+                    raise RuntimeError(_not_video())
                 if len(buf) < size:
                     break
                 box = bytes(buf[:size])
@@ -412,8 +448,9 @@ def video(url: str, stop: Any, timeout: float = TIMEOUT,
                         continue
                     codec = _codec(box)
                     if not codec:
-                        raise RuntimeError("the camera's video isn't "
-                                           "H.264 or H.265")
+                        raise RuntimeError(T(
+                            "ffmpeg.codec", "the camera's video isn't H.264 "
+                            "or H.265"))
                     if b"hev1" in box and not tag:
                         # H.265 named the way Safari won't play: once
                         # more, named the way every browser takes
@@ -425,7 +462,7 @@ def video(url: str, stop: Any, timeout: float = TIMEOUT,
                     continue
                 part += box
                 if len(part) > PIECE_MAX:
-                    raise RuntimeError("not a video a browser can play")
+                    raise RuntimeError(_not_video())
                 if name == b"mdat":
                     alive[0] = time.monotonic()
                     yield ("part", bytes(part))

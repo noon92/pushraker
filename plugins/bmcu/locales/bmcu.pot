@@ -1,0 +1,374 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker bmcu\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "bmcu.manifest.description"
+msgid "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts."
+msgstr ""
+
+#. An error notification: changing to another filament failed.
+msgctxt "bmcu.change.failed"
+msgid "Tool change failed."
+msgstr ""
+
+#. An error notification. {why} is a whole sentence of its own: "bmcu0 channel 2: ..."
+msgctxt "bmcu.change.failed_why"
+msgid "Tool change failed: {why}"
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: ENDPOINT_NOT_REACHED: ... after ... mm
+#. {where} names the device and channel (bmcu0 channel 3); {mm} is a distance in millimetres.
+msgctxt "bmcu.error.not_reached_mm"
+msgid "{where}: the filament didn't reach the toolhead after {mm} mm. Check the tube, the spool and the filament tip."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: ENDPOINT_NOT_REACHED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.not_reached"
+msgid "{where}: the filament didn't reach the toolhead. Check the tube, the spool and the filament tip."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: PRESTAGE_FAILED: ... after ... mm
+#. {where} names the device and channel (bmcu0 channel 3); {mm} is a distance in millimetres.
+msgctxt "bmcu.error.prestage_mm"
+msgid "{where}: couldn't bring the filament up to the toolhead before the tool change (stopped after {mm} mm)."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: PRESTAGE_NOT_CLEARED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.prestage_not_cleared"
+msgid "{where}: unloading didn't clear the toolhead's filament sensor. Check for filament left in the toolhead or the tube."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: PRESTAGE_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.prestage"
+msgid "{where}: couldn't bring the filament up to the toolhead before the tool change."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: RESIDUAL_FILAMENT|ENTRY_SENSOR_NOT_CLEAR
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.residual"
+msgid "{where}: there's already filament at the toolhead's entry, so it won't load. Clear it first."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: U1_TOOLHEAD_NOT_LOADED: Head ...
+#. {head} is a toolhead's number.
+msgctxt "bmcu.error.not_loaded"
+msgid "Toolhead {head}: the filament didn't seem to arrive at the toolhead."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: TOOLHEAD_LOAD_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.sensor_after_load"
+msgid "{where}: the toolhead's sensor didn't see filament after loading."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: BITE_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.bite"
+msgid "{where}: the toolhead's gears didn't grab the filament."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: CAPTURE_FAILED|U1_LOAD_PRESSURE_NOT_READY
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.capture"
+msgid "{where}: couldn't confirm the filament reached the toolhead."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: INCOMPLETE_LOAD_ROLLBACK_SHORT: ... mm of ... mm
+#. {where} names the device and channel (bmcu0 channel 3); {mm} is a distance in millimetres; {of_mm} is the whole distance.
+msgctxt "bmcu.error.load_rolled_back"
+msgid "{where}: a load stopped part way and only {mm} of {of_mm} mm came back. Check for filament left in the tube."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: CHANNEL_AUTOLOAD_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.autoload"
+msgid "{where}: loading the filament you just put in failed."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: encoder failed
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.encoder"
+msgid "{where}: the encoder saw no filament moving. Check that the filament is in the feeder and not tangled."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: ENDPOINT_NOT_CLEARED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.not_cleared"
+msgid "{where}: unloading didn't clear the toolhead's filament sensor. Check for filament left in the toolhead or the tube."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: PARK_JAM
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.jam"
+msgid "{where}: the filament jammed while being pulled back; the motors stopped."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: PARK_TIMEOUT|PARK_FAILED|UNLOAD_BUFFER_NOT_READY
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.park"
+msgid "{where}: pulling the filament back didn't finish."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: CHANNEL_RETRACT_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.retract"
+msgid "{where}: couldn't pull the filament back out of the channel."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: HEAD_STATE_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.head_changed"
+msgid "{where}: the toolhead changed while filament was being pulled back."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: PRINT_END_(UNLOAD|BACKGROUND|CLEANUP)_FAILED
+msgctxt "bmcu.error.end_unload"
+msgid "Unloading at the end of the print failed. Check the channels in the BMCU panel."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: U1_CANCEL_(UNLOAD|BACKGROUND)_FAILED
+msgctxt "bmcu.error.cancel_unload"
+msgid "Unloading after the cancel failed. Check the channels in the BMCU panel."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: DEVICE_OFFLINE
+msgctxt "bmcu.error.offline"
+msgid "The BMCU went offline during an unload. Check the BMCU's USB cable."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: T... cannot use native U1 Head ...: owner is bmcu
+#. {tool} is the print's tool number (T4); {head} is a toolhead's number.
+msgctxt "bmcu.error.native_bmcu"
+msgid "T{tool} is set to print from the U1's own feeder on toolhead {head}, but the BMCU feeds toolhead {head}. Change the print's filament mapping, or confirm Empty for toolhead {head} in the BMCU panel."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: T... cannot use native U1 Head ...: owner is ...
+#. {tool} is the print's tool number (T4); {owner} is the program's own word for what holds the toolhead; {head} is a toolhead's number.
+msgctxt "bmcu.error.native_other"
+msgid "T{tool} can't use the U1's own feeder on toolhead {head} right now ({owner})."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: T... native U1 Head ... endpoint is unavailable
+#. {tool} is the print's tool number (T4); {head} is a toolhead's number.
+msgctxt "bmcu.error.native_missing"
+msgid "T{tool}: toolhead {head} isn't available to the print."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: U1_ENTRY_SENSOR_MISMATCH
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.sensor_mismatch"
+msgid "{where}: the toolhead's filament sensor disagrees with the BMCU about whether filament is there."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: U1_ENTRY_SENSOR_UNAVAILABLE|filament sensor (is|became) unavailable
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.sensor_silent"
+msgid "{where}: the toolhead's filament sensor isn't answering."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: U1_ENTRY_SENSOR_REQUIRED
+msgctxt "bmcu.error.sensor_required"
+msgid "The toolhead's entry sensor isn't set up in BMCU-Klipper."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: ROUTE_UNCERTAIN: Power was lost
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.power_lost"
+msgid "{where}: power was lost or a load stopped part way, so the BMCU doesn't know whether this channel is loaded. Confirm Empty or Loaded in the BMCU panel."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: route is UNCERTAIN|UNCERTAIN BMCU route|ROUTE_UNCERTAIN
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.uncertain"
+msgid "{where}: the BMCU doesn't know whether this channel is loaded. Confirm Empty or Loaded in the BMCU panel."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: ROUTE_RECONCILE_REQUIRED
+msgctxt "bmcu.error.uncertain_some"
+msgid "The BMCU doesn't know whether some channels are loaded. Confirm Empty or Loaded for each in the BMCU panel."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: ROUTE_RECOVERY_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.recovery"
+msgid "{where}: recovering the channel failed. Confirm Empty or Loaded in the BMCU panel."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: ENDPOINT_MULTIPLE_CHANNELS
+msgctxt "bmcu.error.two_channels"
+msgid "More than one channel is routed to the same toolhead. Fix it in the BMCU panel."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: LOADED_CHANNEL_UNROUTED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.unrouted"
+msgid "{where} is loaded but not assigned to a toolhead."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: LOADED_CHANNEL_UNMAPPED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.unmapped"
+msgid "{where} is loaded but has no tool assigned. Assign one in the BMCU panel before resuming."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: TAIL_CHANNEL_UNROUTED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.tail_unrouted"
+msgid "{where}: a leftover piece of filament is still in the tube, and its toolhead is no longer assigned."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: TAIL_REINSERT_CONFLICT
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.tail_conflict"
+msgid "{where}: new filament went in before the old piece was cleared from the tube."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: U1_PATH_OCCUPIED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.occupied"
+msgid "{where}: filament was found in its path before the BMCU took it over. Clear it."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: U1_NATIVE_RESTORE_BLOCKED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.restore"
+msgid "{where}: the U1's own feeder can't take it back until its path is confirmed empty."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: U1_PERSISTENT_HOLD
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.hold"
+msgid "{where}: the U1's own feeder stays off until you confirm Empty in the BMCU panel."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: serial EOF
+msgctxt "bmcu.error.serial"
+msgid "Lost the connection to the BMCU; feeding is held until it's back. Check the BMCU's USB cable."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: U1_FEEDER_SAFETY_HOLD: ...
+#. {where} names the device and channel (bmcu0 channel 3); {why} is the program's own reason, in English.
+msgctxt "bmcu.error.feeding_held"
+msgid "{where}: feeding is held ({why})."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: U1_FEEDER_LEASE_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.lease"
+msgid "{where}: the BMCU couldn't take over the U1's feeder."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: FILAMENT_RUNOUT: no compatible automatic replacement
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.runout_no_backup"
+msgid "{where} ran out and no backup spool is ready. Put filament into the same channel and press Resume."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: FILAMENT_RUNOUT
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.runout"
+msgid "{where} ran out; the print is paused."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: AUTO_REFILL_(FAILED|PAUSE_FAILED|RESUME_FAILED)|U1_MIXED_AUTO_REFILL_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.refill"
+msgid "{where}: switching to the backup spool failed."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: MANUAL_REFILL_LOAD_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.manual_refill"
+msgid "{where}: loading the refilled channel on Resume failed."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: MANUAL_REFILL_PAUSE_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.manual_pause"
+msgid "{where}: couldn't pause for the refill."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: CROSS_REFILL_RECOVERY_REQUIRED
+msgctxt "bmcu.error.cross_refill"
+msgid "A refill from another toolhead stopped part way. Tool changes are blocked until it's recovered in the BMCU panel."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: DEVICE_RESET
+msgctxt "bmcu.error.reset"
+msgid "The BMCU restarted during a load. Check the channels in the BMCU panel before printing."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: DEVICE_FAULT
+msgctxt "bmcu.error.fault"
+msgid "The BMCU reported a hardware fault (its controller or memory). Turn it off and on."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: CALIBRATION_FAILED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.calibration"
+msgid "{where}: automatic calibration failed."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: FOLLOW_NOT_RESUMED
+#. {where} names the device and channel (bmcu0 channel 3).
+msgctxt "bmcu.error.follow"
+msgid "{where}: feeding didn't restart after the recovery."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: SIDECAR_IPC_UNAVAILABLE
+msgctxt "bmcu.error.sidecar"
+msgid "Lost contact with BMCU-Klipper's helper process."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: STATUS_RECONCILIATION_FAILED
+msgctxt "bmcu.error.status"
+msgid "BMCU-Klipper couldn't make sense of the BMCU's status."
+msgstr ""
+
+#. An error notification's text, for people. BMCU-Klipper's own words: PRINT_STARTED_DURING_FIRMWARE_ACCESS
+msgctxt "bmcu.error.firmware"
+msgid "A print started while the BMCU's firmware was being updated."
+msgstr ""
+
+#. An error notification.
+msgctxt "bmcu.load.failed"
+msgid "Loading the toolhead failed."
+msgstr ""
+
+#. An error notification. {why} is a whole sentence of its own.
+msgctxt "bmcu.load.failed_why"
+msgid "Loading the toolhead failed: {why}"
+msgstr ""
+
+#. An error notification: a problem inside BMCU-Klipper that the user can't fix. {code} is its error code, {details} its own text in English. Download diagnostics is a button in Pushraker's settings.
+msgctxt "bmcu.internal"
+msgid "BMCU-Klipper had an internal problem ({code}): {details}. Download diagnostics has its logs."
+msgstr ""
+
+#. The start of an error's text: which channel. {device} is the unit's name (bmcu0), {number} the channel's.
+msgctxt "bmcu.where.channel"
+msgid "{device} channel {number}"
+msgstr ""
+
+#. The start of an error's text: which toolhead. {number} is its number.
+msgctxt "bmcu.where.toolhead"
+msgid "Toolhead {number}"
+msgstr ""
+
+#. What the BMCU calls one place for a spool, before its number: "bmcu0 channel 2".
+msgctxt "bmcu.channel"
+msgid "channel"
+msgstr ""
+
+#. In place of an error code that isn't known, in the text before.
+msgctxt "bmcu.internal.error"
+msgid "error"
+msgstr ""

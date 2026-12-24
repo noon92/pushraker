@@ -50,7 +50,7 @@ from types import ModuleType
 from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
                     Sequence, Tuple)
 
-from . import __version__
+from . import __version__, i18n
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CATALOG_FILE = os.path.join(HERE, "extensions.json")
@@ -1443,6 +1443,7 @@ class Registry:
     def forget(self, ext_id: str) -> None:
         self._modules.pop(ext_id, None)
         self._failed.pop(ext_id, None)
+        i18n.release(ext_id)
         # (its own modules with it: a plugin of several files otherwise
         # ran its new __init__ with the old ones until a restart)
         name = _module_name(ext_id)
@@ -1468,9 +1469,12 @@ class Registry:
                 raise ImportError("no module")
             mod = importlib.util.module_from_spec(spec)
             sys.modules[name] = mod
+            # (its own texts in other languages: its locales folder)
+            i18n.register(ext_id, folder)
             spec.loader.exec_module(mod)
         except Exception as e:
             sys.modules.pop(name, None)
+            i18n.release(ext_id)
             self._failed[ext_id] = f"{type(e).__name__}: {e}"
             log.exception("[pushraker] loading %s", ext_id)
             return None
@@ -1536,6 +1540,25 @@ class Registry:
             return self.third_party().get(ext_id) or self.catalog[ext_id]
         return self.catalog.get(ext_id) or self.third_party().get(ext_id)
 
+    def text(self, ext_id: str, man: Dict[str, Any], field: str,
+             english: Any) -> str:
+        """A manifest's text (its description, say) in Pushraker's
+        language, else the manifest's English. An official one's
+        translations are in the catalogue (tools/catalog.py): it is
+        listed before it's downloaded. A third-party one's are in its own
+        locales folder. Its key: <id>.manifest.<field>."""
+        english, lang = str(english or ""), i18n.language()
+        if not english or lang == i18n.ENGLISH:
+            return english
+        key = f"{ext_id}.manifest.{field}"
+        if man.get("third_party"):
+            i18n.register(ext_id, self._third_dir(ext_id) or "")
+            return i18n.extension(ext_id)(key, english)
+        got: Any = man.get("translations")
+        for k in (lang, key):
+            got = got.get(k) if isinstance(got, dict) else None
+        return got if isinstance(got, str) and got else english
+
     def events(self) -> List[str]:
         """Moonraker events the harnesses report faults on, from the
         manifests (listened for before any harness is loaded)."""
@@ -1556,9 +1579,13 @@ class Registry:
             cov = man.get("covers") if man.get("kind") == "harness" \
                 and man.get("connector") == ext_id else None
             if isinstance(cov, dict) and cov.get("name"):
-                out.append({"id": ext_id, "name": str(cov["name"]),
+                out.append({"id": ext_id, "name": self.text(
+                                ext_id, man, "covers.name", cov["name"]),
                             "connector": CONNECTOR_LABELS.get(ext_id, ""),
-                            "models": list(cov.get("models") or []),
+                            "models": [self.text(
+                                ext_id, man, f"covers.models.{n}", m)
+                                for n, m in enumerate(
+                                    cov.get("models") or [], 1)],
                             "experimental": list(cov.get("experimental")
                                                  or [])})
             if not self.updatable(man) or man.get("kind") != "harness" \
@@ -1593,7 +1620,8 @@ class Registry:
                 "replaces": str(self.catalog[ext_id].get("name") or ext_id)
                 if self.custom(ext_id) else "",
                 "held": bool(man.get("held")),
-                "description": man.get("description") or "",
+                "description": self.text(ext_id, man, "description",
+                                         man.get("description")),
                 "url": man.get("url") or "",
                 "rows": list(man.get("rows") or []),
                 "third_party": bool(man.get("third_party")),
@@ -1608,7 +1636,8 @@ class Registry:
                 "matchable": bool(man.get("match")),
                 # What's left to do once it's installed (shown next to
                 # "Installed")
-                "note": str(man.get("installed_note") or ""),
+                "note": self.text(ext_id, man, "installed_note",
+                                  man.get("installed_note")),
                 "docs": _docs_url(man, bool(man.get("third_party"))),
                 "error": self._failed.get(ext_id),
                 "size": man.get("size"),
@@ -1619,7 +1648,11 @@ class Registry:
                 # Its own settings (its Settings): each declared one, with
                 # its value now
                 "options": [dict(o, value=self.options(ext_id).get(
-                    str(o.get("id")))) for o in man.get("options") or []],
+                    str(o.get("id"))), **{
+                        k: self.text(ext_id, man,
+                                     f"options.{o.get('id')}.{k}", o[k])
+                        for k in ("label", "info") if o.get(k)})
+                    for o in man.get("options") or []],
                 # A plugin built for each kind of computer: this one's
                 "build": build_name(build_key())
                 if man.get("builds") is not None else "",

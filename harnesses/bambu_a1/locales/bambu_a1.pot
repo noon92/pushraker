@@ -1,0 +1,12 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker bambu_a1\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "bambu_a1.manifest.description"
+msgid "Bambu Lab A1 and A1 mini, with or without the AMS Lite: status, HMS errors, the camera, the job's thumbnail. Experimental on the A2L (the same build, not yet tested)."
+msgstr ""

@@ -20,6 +20,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "src", "pushraker", "extensions.json")
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+import locales  # noqa: E402
 from pushraker import extensions, printers  # noqa: E402
 
 SKIP_DIRS = {"__pycache__"}
@@ -31,6 +34,10 @@ def files_of(folder):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for name in sorted(names):
             if name.endswith((".pyc", ".pyo")) or name.startswith("."):
+                continue
+            if name.endswith(".pot"):
+                # The English source of a locales folder: for translators,
+                # never read by Pushraker (the code has its English)
                 continue
             p = os.path.join(dirpath, name)
             rel = os.path.relpath(p, folder).replace(os.sep, "/")
@@ -58,6 +65,12 @@ def build(ref=""):
             entry = dict(man)
             entry["files"] = {k: v[0] for k, v in files.items()}
             entry["size"] = sum(v[1] for v in files.values())
+            # Its description in other languages (its locales folder), for
+            # the list of what isn't downloaded yet
+            entry.pop("translations", None)
+            texts = locales.translations(ext_id, d)
+            if texts:
+                entry["translations"] = texts
             if "rows" not in man:
                 reg.catalog = {ext_id: dict(entry)}
                 os.environ["PUSHRAKER_EXTENSIONS"] = ROOT

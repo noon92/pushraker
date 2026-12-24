@@ -9,9 +9,31 @@ repository, overlay 42-feature-pushraker."""
 
 from __future__ import annotations
 import os
+import re
 from typing import Any, Dict, List, Optional, Sequence
 
 from pushraker.printers import Printer
+
+try:
+    from pushraker.i18n import extension
+    T = extension("snapmaker_u1")
+except ImportError:
+    # A Pushraker from before languages: in English
+    def T(_key: str, _english: str, _many: str = "", **values: Any) -> str:
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
+
+
+class Words:
+    """An attribute whose texts are looked up each time it's read: in the
+    language Pushraker is in then."""
+
+    def __init__(self, read: Any) -> None:
+        self.read = read
+
+    def __get__(self, obj: Any, owner: Any = None) -> Any:
+        return self.read()
 
 
 class SnapmakerU1(Printer):
@@ -48,11 +70,15 @@ class SnapmakerU1(Printer):
     # from the touchscreen (klippy/extras/machine_state_manager.py); the
     # calibration is complete when the state goes back to IDLE (0; PRINTING
     # is 1, seen in the Moonraker log as "machine state: {...}")
-    calibrations = {2: "XYZ offset calibration", 3: "Bed levelling",
-                    4: "Flow calibration", 5: "Input shaper calibration",
-                    8: "Screws tilt adjust", 12: "Park point calibration",
-                    13: "Homing origin calibration",
-                    14: "Motor vibration calibration"}
+    calibrations = Words(lambda: {
+        2: T("snapmaker_u1.cal.xyz", "XYZ offset calibration"),
+        3: T("snapmaker_u1.cal.bed", "Bed levelling"),
+        4: T("snapmaker_u1.cal.flow", "Flow calibration"),
+        5: T("snapmaker_u1.cal.shaper", "Input shaper calibration"),
+        8: T("snapmaker_u1.cal.screws", "Screws tilt adjust"),
+        12: T("snapmaker_u1.cal.park", "Park point calibration"),
+        13: T("snapmaker_u1.cal.homing", "Homing origin calibration"),
+        14: T("snapmaker_u1.cal.motor", "Motor vibration calibration")})
     # PRINTING, UPGRADING, AUTO_LOAD, AUTO_UNLOAD, MANUAL_LOAD: no
     # calibrations (a state Snapmaker adds later is taken for one)
     msm_other = (1, 6, 9, 10, 11)
@@ -74,10 +100,12 @@ class SnapmakerU1(Printer):
     # EXTRUDER<n>_FLOW_CALIBRATING (320 + toolhead) or SHAPER_CALIBRATING
     # (384), back to IDLE (0) after each (seen on a U1: 257, 258, 256, 0;
     # 323, 0)
-    preprint_calibrations = {
-        "auto_bed_leveling": "Bed levelling",
-        "flow_calibrate": "Extrusion flow calibration (pressure advance)",
-    }
+    preprint_calibrations = Words(lambda: {
+        "auto_bed_leveling": T("snapmaker_u1.preprint.bed", "Bed levelling"),
+        "flow_calibrate": T(
+            "snapmaker_u1.preprint.flow",
+            "Extrusion flow calibration (pressure advance)"),
+    })
     preprint_codes = {
         256: ("auto_bed_leveling", None), 257: ("auto_bed_leveling", None),
         258: ("auto_bed_leveling", None),
@@ -101,11 +129,13 @@ class SnapmakerU1(Printer):
     )
     # The touchscreen's "Remaining": the slicer's estimate scaled by the
     # share of the file still to print (confirmed against screen snapshots)
-    time_methods = {"snapmaker": (
-        "Snapmaker", "What the touchscreen shows: slicer estimate × share "
-        "of the file left. Ignores the actual pace.")}
+    time_methods = Words(lambda: {"snapmaker": (
+        "Snapmaker", T("snapmaker_u1.time.tip", "What the touchscreen "
+                       "shows: slicer estimate × share of the file left. "
+                       "Ignores the actual pace."))})
     time_default = "snapmaker"
-    HINTS = {"dragonbreath": "chamber heater"}
+    HINTS = Words(lambda: {"dragonbreath": T(
+        "snapmaker_u1.hint.dragonbreath", "chamber heater")})
 
     @classmethod
     def matches(cls, objects: Sequence[str]) -> bool:
@@ -122,6 +152,7 @@ class SnapmakerU1(Printer):
         # Reported as power_loss when the printer starts again.
         if excep.get("id") == 522 and excep.get("code") == 17 and \
                 "power loss" in str(excep.get("message") or "").lower():
+            # (for the log: English)
             return "power loss, reported when the printer is back"
         return None
 
@@ -192,8 +223,9 @@ class SnapmakerU1(Printer):
         src = ((ctx.get("ace") or {}).get("head_source") or {}).get(str(ch))
         if isinstance(src, dict) and src.get("ace_index") is not None \
                 and src.get("slot") is not None:
-            out["slot"] = f"ACE {int(src['ace_index']) + 1} slot " \
-                f"{int(src['slot']) + 1}"
+            out["slot"] = T("snapmaker_u1.ace_slot", "ACE {ace} slot {slot}",
+                            ace=int(src["ace_index"]) + 1,
+                            slot=int(src["slot"]) + 1)
         return out
 
     def extruder_catalogue(self, obj: str, spoolman: bool
@@ -205,26 +237,33 @@ class SnapmakerU1(Printer):
                tp.node("color", token=f"{obj}.filament.color")]
         if spoolman:
             fil.append(tp.node(
-                "grams_left", info="Left on the spool (Spoolman).",
+                "grams_left", info=T("snapmaker_u1.obj.grams_left",
+                                     "Left on the spool (Spoolman)."),
                 token=f"{obj}.filament.grams_left",
                 formats=tp.format_options(640.0)))
             fil.append(tp.node(
-                "grams_full", info="The spool's full weight: 1000 for a "
-                "1 kg spool (Spoolman).",
+                "grams_full", info=T(
+                    "snapmaker_u1.obj.grams_full", "The spool's full "
+                    "weight: 1000 for a 1 kg spool (Spoolman)."),
                 token=f"{obj}.filament.grams_full",
                 formats=tp.format_options(1000.0)))
             fil.append(tp.node(
-                "percent_left", info="0 to 100: grams_left of grams_full; "
-                "none when the full weight isn't known (Spoolman).",
+                "percent_left", info=T(
+                    "snapmaker_u1.obj.percent_left", "0 to 100: grams_left "
+                    "of grams_full; none when the full weight isn't known "
+                    "(Spoolman)."),
                 token=f"{obj}.filament.percent_left",
                 formats=tp.format_options(64.0)))
-        out = [tp.node("filament", hint="current",
-                       info="The filament in this toolhead, as set on the "
-                       "printer. Generated by Pushraker.", children=fil)]
+        out = [tp.node("filament",
+                       hint=T("snapmaker_u1.hint.current", "current"),
+                       info=T("snapmaker_u1.obj.filament", "The filament in "
+                              "this toolhead, as set on the printer. "
+                              "Generated by Pushraker."), children=fil)]
         if "ace" in self.objects:
             out.append(tp.node("slot", hint="multiACE",
-                               info="The slot feeding this toolhead. "
-                               "Generated by Pushraker.",
+                               info=T("snapmaker_u1.obj.slot", "The slot "
+                                      "feeding this toolhead. Generated by "
+                                      "Pushraker."),
                                token=f"{obj}.slot"))
         return out
 
@@ -236,7 +275,9 @@ class SnapmakerU1(Printer):
         ex = (st.get("exhaust_fan") or {}).get("speed")
         inner = (st.get("inner_fan") or {}).get("speed")
         speed = ""
-        return [tp.node("purifier", hint="exhaust and inner fans", children=[
+        return [tp.node("purifier", hint=T(
+                "snapmaker_u1.hint.purifier", "exhaust and inner fans"),
+                children=[
             tp.node("exhaust_fan", children=[tp.node(
                 "speed", info=speed, token="purifier.exhaust_fan.speed",
                 formats=tp.format_options(ex if ex is not None else 0.4,

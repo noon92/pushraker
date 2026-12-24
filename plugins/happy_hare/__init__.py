@@ -21,6 +21,16 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from pushraker import mmu
 
+try:
+    from pushraker.i18n import extension
+    T = extension("happy_hare")
+except ImportError:
+    # A Pushraker from before languages: in English
+    def T(_key: str, _english: str, _many: str = "", **values: Any) -> str:
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
+
 MMU_TYPE = "happy_hare"
 GATE_FIELDS = ["gate", "num_gates", "gate_status", "gate_material",
                "gate_color", "gate_vendor", "gate_filament_name",
@@ -122,7 +132,8 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
             state = "loaded" if g == loaded and code > 0 else \
                 STATUS.get(code, "unknown")
             slots.append(mmu.slot(
-                name, n + 1, state, word="gate", label_number=g,
+                name, n + 1, state, word=T("happy_hare.gate", "gate"),
+                label_number=g,
                 material=_at(st.get("gate_material"), g),
                 color=_at(st.get("gate_color"), g),
                 vendor=_at(st.get("gate_vendor"), g),

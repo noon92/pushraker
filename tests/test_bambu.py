@@ -168,7 +168,7 @@ def test_new_models(bp, bambu):
         except Exception as e:
             why = str(e)
         check("6000 closed, LAN Mode Liveview off: says to turn it on",
-              why == bp.LIVEVIEW_OFF and tried == ["6000"], why)
+              why == bp.liveview_off() and tried == ["6000"], why)
         tried.clear()
         fake.raw = {"ipcam": {"rtsp_url": "rtsps://x/streaming/live/1"}}
         check("liveview on: the RTSP picture, port 6000 never tried (it "
@@ -188,7 +188,7 @@ def test_new_models(bp, bambu):
     except Exception as e:
         why = str(e)
     check("RTSP without the FFmpeg plugin: names the plugin",
-          why == bp.NO_FFMPEG, why)
+          why == bp.no_ffmpeg(), why)
     from pushraker import extensions as exm
     check("an RTSP-only camera is what offers the FFmpeg plugin",
           "rtsp_camera" in P.hidden_objects
@@ -565,7 +565,7 @@ async def test_host(bp, tmp):
             await r.read()
             why = await (await client.get(f"/p/{pid}/live.why")).text()
             check("LAN Mode Liveview off: the bridge's page says to turn "
-                  "it on", bp.LIVEVIEW_OFF in why, why)
+                  "it on", bp.liveview_off() in why, why)
         finally:
             cli.raw = real_raw
             bp.frames = real_frames

@@ -31,15 +31,38 @@
 -- What needs typing (destinations and their credentials, message
 -- templates, custom notifications) stays on the web settings page.
 
+-- This screen's texts in pushraker's language: filled in (key -> text)
+-- when pushraker adds this plugin; empty is English
+local TEXTS = {}
+
+-- A text: its translation, else the English, with {name} filled in
+local function T(key, english, vars)
+    local s = TEXTS[key] or english
+    return (s:gsub("{([%w_]+)}", function(k)
+        if vars and vars[k] ~= nil then return tostring(vars[k]) end
+    end))
+end
+
 local PRIORITIES = {"min", "low", "default", "high", "max"}
+local PRIORITY_NAMES = {
+    min = T("helixscreen.screen.priority.min", "min"),
+    low = T("helixscreen.screen.priority.low", "low"),
+    default = T("helixscreen.screen.priority.default", "default"),
+    high = T("helixscreen.screen.priority.high", "high"),
+    max = T("helixscreen.screen.priority.max", "max"),
+}
+local function priority_name(p) return PRIORITY_NAMES[p] or tostring(p) end
 -- The web page's group names; a group not listed here shows its own name
 local GROUP_LABELS = {
-    print = "Print", fault = "Faults", chamber = "Chamber temperature",
-    filaments = "Filaments",
+    print = T("helixscreen.screen.group.print", "Print"),
+    fault = T("helixscreen.screen.group.fault", "Faults"),
+    chamber = T("helixscreen.screen.group.chamber", "Chamber temperature"),
+    filaments = T("helixscreen.screen.group.filaments", "Filaments"),
 }
 -- Spoolman's rows and the backup spools' rows: one group, as on the web page
 local FILAMENT_GROUPS = {spoolman = true, refill = true, filament = true}
-local WEB_HINT = "Destinations, messages and custom notifications: pushraker's web settings page."
+local WEB_HINT = T("helixscreen.screen.hint",
+    "Destinations, messages and custom notifications: pushraker's web settings page.")
 
 local s_tab = helix.subject.int("tab", 0)
 local s_status = helix.subject.string("status", "")
@@ -69,7 +92,7 @@ local function rpc(method, params)
     else
         res, err = helix.moonraker.call(method, params)
     end
-    if res == nil then return nil, tostring(err or "no answer") end
+    if res == nil then return nil, tostring(err or T("helixscreen.screen.no_answer", "no answer")) end
     return unwrap(res)
 end
 
@@ -95,7 +118,15 @@ local function call(name, params)
     return res, err
 end
 
-local function on_off(v) return v and "On" or "Off" end
+local function email_text(v)
+    if v then return T("helixscreen.screen.email.on", "On") end
+    return T("helixscreen.screen.email.off", "Off")
+end
+
+local function on_off(v)
+    if v then return T("helixscreen.screen.on", "On") end
+    return T("helixscreen.screen.off", "Off")
+end
 
 local function has_email()
     for _, d in ipairs((cfg or {}).destinations or {}) do
@@ -107,22 +138,24 @@ end
 -- ---------- tables ----------
 
 local events = helix.ui.table("events", {
-    columns = {{title = "Notification", width = 50}, {title = "Push", width = 30}, {title = "Email"}},
+    columns = {{title = T("helixscreen.screen.col.notification", "Notification"), width = 50},
+        {title = T("helixscreen.screen.col.push", "Push"), width = 30},
+        {title = T("helixscreen.screen.col.email", "Email")}},
     on_activate = function(key) open_event(key) end,
 })
 local general = helix.ui.table("general", {
-    columns = {{title = "Setting", width = 46}, {title = ""}},
+    columns = {{title = T("helixscreen.screen.col.setting", "Setting"), width = 46}, {title = ""}},
     on_activate = function(key) open_general(key) end,
 })
 local options = helix.ui.table("options", {
-    columns = {{title = "Option", width = 70}, {title = ""}},
+    columns = {{title = T("helixscreen.screen.col.option", "Option"), width = 70}, {title = ""}},
     on_activate = function(key) pick(key) end,
 })
 
 local function push_text(row)
-    if not row.enabled then return "Off" end
-    if row.priority == "default" then return "On" end
-    return "On, " .. tostring(row.priority)
+    if not row.enabled then return T("helixscreen.screen.push.off", "Off") end
+    if row.priority == "default" then return T("helixscreen.screen.push.on", "On") end
+    return T("helixscreen.screen.push.on_priority", "On, {priority}", {priority = priority_name(row.priority)})
 end
 
 local function group_label(g)
@@ -151,7 +184,7 @@ local function fill_events()
                     end
                 end
                 rows[#rows + 1] = {key = r.id, r.label or r.id, push_text(row),
-                    email and on_off(row.email) or "-"}
+                    email and email_text(row.email) or "-"}
             end
         end
     end
@@ -159,31 +192,32 @@ local function fill_events()
 end
 
 local function dest_text(d)
-    if not d.ready then return "Not set up" end
+    if not d.ready then return T("helixscreen.screen.not_set_up", "Not set up") end
     return on_off(d.enabled)
 end
 
 local function fill_general()
     local rows = {}
     if cfg then
-        rows[#rows + 1] = {key = "enabled", "Notifications", on_off(cfg.enabled)}
+        rows[#rows + 1] = {key = "enabled", T("helixscreen.screen.notifications", "Notifications"), on_off(cfg.enabled)}
         for _, d in ipairs(cfg.destinations or {}) do
             rows[#rows + 1] = {key = "dest:" .. tostring(d.id), tostring(d.name or d.id), dest_text(d)}
         end
         if #(cfg.destinations or {}) == 0 then
-            rows[#rows + 1] = {key = "nodest", "Destinations", "None yet"}
+            rows[#rows + 1] = {key = "nodest", T("helixscreen.screen.destinations", "Destinations"), T("helixscreen.screen.none_yet", "None yet")}
         end
-        rows[#rows + 1] = {key = "test", "Send a test notification", "Tap to send"}
+        rows[#rows + 1] = {key = "test", T("helixscreen.screen.test", "Send a test notification"),
+            T("helixscreen.screen.test.tap", "Tap to send")}
     end
     general:set_rows(rows)
 end
 
 local function tile_text()
     if not cfg then return "-" end
-    if not cfg.enabled then return "Off" end
+    if not cfg.enabled then return T("helixscreen.screen.tile.off", "Off") end
     local summary = (cfg.meta or {}).summary
     if type(summary) == "string" and summary ~= "" then return summary end
-    return "On"
+    return T("helixscreen.screen.tile.on", "On")
 end
 
 local function fill()
@@ -197,13 +231,13 @@ end
 local function load()
     local c, err = call("get_config")
     if c == nil then
-        s_status:set("pushraker did not answer: " .. err)
+        s_status:set(T("helixscreen.screen.did_not_answer", "pushraker did not answer: {why}", {why = err}))
         s_tile:set("-")
         return false
     end
     cfg = c
     fill()
-    s_status:set("Tap a row to change it.")
+    s_status:set(T("helixscreen.screen.tap_row", "Tap a row to change it."))
     return true
 end
 
@@ -213,26 +247,26 @@ end
 -- whole view).
 local function save(method, params, after)
     if saving then
-        helix.ui.toast("Still saving the last change", "warning")
+        helix.ui.toast(T("helixscreen.screen.still_saving", "Still saving the last change"), "warning")
         return
     end
     saving = true
-    s_status:set("Saving...")
+    s_status:set(T("helixscreen.screen.saving", "Saving..."))
     local res, err = call(method, params)
     saving = false
     if res == nil then
-        s_status:set("Not saved")
-        helix.ui.toast("Not saved: " .. err, "error")
+        s_status:set(T("helixscreen.screen.not_saved", "Not saved"))
+        helix.ui.toast(T("helixscreen.screen.not_saved.why", "Not saved: {why}", {why = err}), "error")
         return
     end
     after(res)
     fill()
-    s_status:set("Saved.")
+    s_status:set(T("helixscreen.screen.saved.status", "Saved."))
     local notes = type(res.notes) == "table" and res.notes or {}
     if type(notes[1]) == "string" and notes[1] ~= "" then
         helix.ui.toast(notes[1], "info")
     else
-        helix.ui.toast("Saved", "success")
+        helix.ui.toast(T("helixscreen.screen.saved", "Saved"), "success")
     end
 end
 
@@ -245,10 +279,10 @@ end
 local function open_chooser(c)
     choosing = c
     s_choose_title:set(c.title)
-    s_choose_text:set(c.text or "Pick an option.")
+    s_choose_text:set(c.text or T("helixscreen.screen.pick", "Pick an option."))
     local rows = {}
     for _, o in ipairs(c.options) do
-        rows[#rows + 1] = {key = o[1], o[2], o[1] == c.current and "current" or ""}
+        rows[#rows + 1] = {key = o[1], o[2], o[1] == c.current and T("helixscreen.screen.current", "current") or ""}
     end
     options:set_rows(rows)
     if not (chooser and chooser.is_open()) then
@@ -266,7 +300,7 @@ function pick(key)
     c.apply(key)
 end
 
-local function on_off_options() return {{"on", "On"}, {"off", "Off"}} end
+local function on_off_options() return {{"on", on_off(true)}, {"off", on_off(false)}} end
 
 function open_event(id)
     if not cfg or id:sub(1, 6) == "group:" then return end
@@ -276,21 +310,20 @@ function open_event(id)
     for _, r in ipairs((cfg.meta or {}).rows or {}) do
         if r.id == id then label = r.label or id end
     end
-    local opts = {{"off", "Push off"}}
+    local opts = {{"off", T("helixscreen.screen.push.option.off", "Push off")}}
     for _, p in ipairs(PRIORITIES) do
-        opts[#opts + 1] = {"p:" .. p, "Push on, " .. p .. " priority"}
+        opts[#opts + 1] = {"p:" .. p, T("helixscreen.screen.push.option.on", "Push on, {priority} priority", {priority = priority_name(p)})}
     end
     local email = has_email()
     if email then
-        opts[#opts + 1] = {"email:on", "Email on"}
-        opts[#opts + 1] = {"email:off", "Email off"}
+        opts[#opts + 1] = {"email:on", T("helixscreen.screen.email.option.on", "Email on")}
+        opts[#opts + 1] = {"email:off", T("helixscreen.screen.email.option.off", "Email off")}
     end
     local current = row.enabled and ("p:" .. tostring(row.priority)) or "off"
     open_chooser({
         title = label,
-        text = "Push now: " .. push_text(row)
-            .. (email and (". Email: " .. on_off(row.email)) or "")
-            .. ". Priority: how loud a push destination delivers it (min and low arrive silently).",
+        text = email and T("helixscreen.screen.now.email", "Push now: {push}. Email: {email}. Priority: how loud a push destination delivers it (min and low arrive silently).", {push = push_text(row), email = email_text(row.email)})
+            or T("helixscreen.screen.now", "Push now: {push}. Priority: how loud a push destination delivers it (min and low arrive silently).", {push = push_text(row)}),
         options = opts,
         current = current,
         apply = function(key)
@@ -310,22 +343,22 @@ end
 
 local function send_test()
     if saving then
-        helix.ui.toast("Still saving the last change", "warning")
+        helix.ui.toast(T("helixscreen.screen.still_saving", "Still saving the last change"), "warning")
         return
     end
     saving = true
-    s_status:set("Sending a test notification...")
+    s_status:set(T("helixscreen.screen.test.sending", "Sending a test notification..."))
     local res, err = call("test")
     saving = false
     if res == nil then
-        s_status:set("Test not sent")
-        helix.ui.toast("Test not sent: " .. err, "error")
+        s_status:set(T("helixscreen.screen.test.not_sent", "Test not sent"))
+        helix.ui.toast(T("helixscreen.screen.test.not_sent.why", "Test not sent: {why}", {why = err}), "error")
         return
     end
     local lines = type(res.lines) == "table" and res.lines or {}
     local last = lines[#lines]
-    s_status:set(type(last) == "string" and last or "Test done.")
-    helix.ui.toast(type(last) == "string" and last or "Test done",
+    s_status:set(type(last) == "string" and last or T("helixscreen.screen.test.done.status", "Test done."))
+    helix.ui.toast(type(last) == "string" and last or T("helixscreen.screen.test.done", "Test done"),
         res.ok and "success" or "warning")
 end
 
@@ -333,8 +366,8 @@ function open_general(key)
     if not cfg then return end
     if key == "enabled" then
         open_chooser({
-            title = "Notifications",
-            text = "Off: pushraker sends nothing at all. The settings stay.",
+            title = T("helixscreen.screen.enabled.title", "Notifications"),
+            text = T("helixscreen.screen.enabled.text", "Off: pushraker sends nothing at all. The settings stay."),
             options = on_off_options(),
             current = cfg.enabled and "on" or "off",
             apply = function(v) save_config({enabled = v == "on"}) end,
@@ -347,12 +380,12 @@ function open_general(key)
         end
         if not d then return end
         if not d.ready then
-            helix.ui.toast("Set up " .. tostring(d.name or "this destination") .. " on the web settings page", "info")
+            helix.ui.toast(T("helixscreen.screen.dest.set_up", "Set up {destination} on the web settings page", {destination = d.name or T("helixscreen.screen.dest.this", "this destination")}), "info")
             return
         end
         open_chooser({
             title = tostring(d.name or id),
-            text = "Its address and credentials are set on the web settings page.",
+            text = T("helixscreen.screen.dest.text", "Its address and credentials are set on the web settings page."),
             options = on_off_options(),
             current = d.enabled and "on" or "off",
             apply = function(v)
@@ -368,11 +401,11 @@ function open_general(key)
             end,
         })
     elseif key == "nodest" then
-        helix.ui.toast("Add a destination on the web settings page", "info")
+        helix.ui.toast(T("helixscreen.screen.dest.add", "Add a destination on the web settings page"), "info")
     elseif key == "test" then
-        helix.ui.confirm("Send a test notification?",
-            "pushraker sends one to every destination that is on, with a camera picture if it has one.", {
-            confirm_text = "Send",
+        helix.ui.confirm(T("helixscreen.screen.test.ask", "Send a test notification?"),
+            T("helixscreen.screen.test.ask.text", "pushraker sends one to every destination that is on, with a camera picture if it has one."), {
+            confirm_text = T("helixscreen.screen.test.send", "Send"),
             on_confirm = function() send_test() end,
         })
     end
@@ -385,13 +418,13 @@ local function open_page()
     page = helix.ui.overlay("pushraker__page", {
         on_close = function() page = nil end,
     })
-    s_status:set("Reading the settings...")
+    s_status:set(T("helixscreen.screen.reading", "Reading the settings..."))
     load()
 end
 
 helix.ui.on("open", function() open_page() end)
 helix.ui.on("refresh", function()
-    s_status:set("Reading the settings...")
+    s_status:set(T("helixscreen.screen.reading", "Reading the settings..."))
     load()
 end)
 for i, name in ipairs({"tab_events", "tab_general"}) do

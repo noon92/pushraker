@@ -44,6 +44,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from . import protocol as bp
 from .moonraker import moonraker
+from .words import T, in_english, words
 
 # The Moonraker connector's error: the Shim catches that one
 RpcError = moonraker().RpcError
@@ -58,6 +59,11 @@ RECONNECT_MAX = 30.
 # A picture from the live view stands in for a new one while it's this
 # recent (seconds)
 LIVE_FRESH = 5.
+
+
+def _no_description() -> str:
+    return T("bambu.fault.unknown", "No description known")
+
 # The stretches of video kept for a viewer who's a moment behind
 VIDEO_KEPT = 4
 # The job file copied for its metadata and G-code, at most this big
@@ -372,13 +378,15 @@ class BambuClient:
         except Exception as e:
             first = e
         if rtsp == "off":
-            raise RuntimeError(bp.LIVEVIEW_OFF)
+            raise bp.CameraOff(bp.liveview_off())
         try:
             return bp.rtsp_snapshot(self.host, self.code)
         except Exception as e:
             # Neither: the 6000 camera's reason on a model that doesn't
             # report RTSP at all, else the RTSP one's
-            raise RuntimeError(str(e) if rtsp else str(first)) from None
+            last = e if rtsp else first
+            raise (bp.CameraOff if isinstance(last, bp.CameraOff)
+                   else RuntimeError)(words(last)) from None
 
     async def live(self) -> Any:
         """The camera's pictures for pushraker's live view (the Live Camera
@@ -414,8 +422,9 @@ class BambuClient:
         video_error saying why, where there's no video to pass on (the
         A1 and P1 cameras send pictures: live())."""
         if bp.rtsp_state(self.raw) != "on":
-            self.video_error = bp.LIVEVIEW_OFF \
-                if bp.rtsp_state(self.raw) == "off" else "no video"
+            self.video_error = bp.liveview_off() \
+                if bp.rtsp_state(self.raw) == "off" else \
+                T("bambu.camera.no_video", "no video")
             return
         self._vviewers += 1
         try:
@@ -519,7 +528,8 @@ class BambuClient:
                     put(item)
             except Exception as e:
                 self.video_error = str(e)
-                log.info("[pushraker] %s camera video: %s", self.host, e)
+                log.info("[pushraker] %s camera video: %s", self.host,
+                         in_english(e))
             try:
                 put(None)
             except Exception:
@@ -575,13 +585,13 @@ class BambuClient:
                     raise
                 first = e
             if rtsp == "off":
-                raise RuntimeError(bp.LIVEVIEW_OFF)
+                raise bp.CameraOff(bp.liveview_off())
             try:
                 yield from bp.rtsp_frames(self.host, self.code, stop)
             except Exception as e:
                 # Neither: the 6000 camera's reason on a model that
                 # doesn't report RTSP at all, else the RTSP one's
-                raise RuntimeError(str(e) if rtsp else str(first)) from None
+                raise RuntimeError(words(e if rtsp else first)) from None
 
         def pump() -> None:
             self.live_error = ""
@@ -591,7 +601,8 @@ class BambuClient:
             except Exception as e:
                 # (why the live view shows nothing: for its page)
                 self.live_error = str(e)
-                log.info("[pushraker] %s camera: %s", self.host, e)
+                log.info("[pushraker] %s camera: %s", self.host,
+                         in_english(e))
             loop.call_soon_threadsafe(self._put_frame, q, None)
         fut = self._own_thread(loop, pump, "pushraker-bambu-live")
         while True:
@@ -622,8 +633,9 @@ class BambuClient:
         while not self._closing:
             try:
                 if not self.serial or not self.code:
-                    raise RpcError("the serial number and access code are "
-                                   "needed")
+                    raise RpcError(T(
+                        "bambu.connect.needs", "the serial number and "
+                        "access code are needed"))
                 await self._connect()
                 delay = 1.
                 await self._watch()
@@ -631,7 +643,8 @@ class BambuClient:
                 raise
             except Exception as e:
                 self.last_error = str(e) or type(e).__name__
-                log.info("[pushraker] %s: %s", self.host, self.last_error)
+                log.info("[pushraker] %s: %s", self.host,
+                         in_english(e) or type(e).__name__)
             finally:
                 self._stop_mqtt()
                 await self._lost()
@@ -660,9 +673,12 @@ class BambuClient:
         def on_connect(cl: Any, _u: Any, _f: Any, rc: Any, *_r: Any) -> None:
             bad = rc.is_failure if hasattr(rc, "is_failure") else rc != 0
             if bad:
-                failed.append("the printer refused the access code"
-                              if "auth" in str(rc).lower() or
-                              str(rc) in ("4", "5") else f"refused: {rc}")
+                failed.append(
+                    T("bambu.connect.bad_code",
+                      "the printer refused the access code")
+                    if "auth" in str(rc).lower() or str(rc) in ("4", "5")
+                    else T("bambu.connect.refused", "refused: {reason}",
+                           reason=rc))
                 loop.call_soon_threadsafe(up.set)
                 return
             # Ready once the subscription is in place: a pushall asked
@@ -696,7 +712,8 @@ class BambuClient:
         try:
             await asyncio.wait_for(up.wait(), CONNECT_TIMEOUT)
         except asyncio.TimeoutError:
-            raise RpcError("no answer from the printer")
+            raise RpcError(T("bambu.connect.no_answer",
+                             "no answer from the printer"))
         if failed:
             raise RpcError(failed[0])
         self._full.clear()
@@ -706,8 +723,9 @@ class BambuClient:
         try:
             await asyncio.wait_for(self._full.wait(), CONNECT_TIMEOUT)
         except asyncio.TimeoutError:
-            raise RpcError("connected, but the printer sent no status "
-                           "(wrong serial number?)")
+            raise RpcError(T(
+                "bambu.connect.no_status", "connected, but the printer sent "
+                "no status (wrong serial number?)"))
         # The model it names itself (get_version): a moment more, so the
         # harness is picked by it; the serial's prefix if it doesn't come
         for _ in range(30):
@@ -731,7 +749,8 @@ class BambuClient:
         while not self._closing:
             try:
                 await asyncio.wait_for(self._dropped.wait(), 5.)
-                raise RpcError("the connection dropped")
+                raise RpcError(T("bambu.connect.dropped",
+                                 "the connection dropped"))
             except asyncio.TimeoutError:
                 pass
             now = time.monotonic()
@@ -882,7 +901,7 @@ class BambuClient:
                 if key in self._hms_seen or cb is None:
                     continue
                 sev = (code >> 16) & 0xFFFF
-                text = bp.hms_text(attr, code) or "No description known"
+                text = bp.hms_text(attr, code) or _no_description()
                 self._call(cb, {
                     "id": attr, "index": 0, "code": code,
                     "level": 2 if sev in (1, 2) else 1,
@@ -898,7 +917,7 @@ class BambuClient:
                     "id": err >> 16, "index": 1, "code": err & 0xFFFF,
                     "level": 2 if paused else 1,
                     "display": bp.error_code(err),
-                    "message": bp.error_text(err) or "No description known"})
+                    "message": bp.error_text(err) or _no_description()})
             self._error_seen = err
 
     def _call(self, fn: Handler, *args: Any) -> None:

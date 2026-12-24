@@ -9,6 +9,7 @@ PRINTER): the printer harnesses run on it.
   client.py       Moonraker's API: websocket JSON-RPC and HTTP, logins,
                   reconnecting
   shim.py         Moonraker's server API for the component, over client.py
+  words.py        its texts in Pushraker's language (locales/)
   pushraker.cfg   the print-end macros added to the printer's Klipper
   diagnostics.py  Pushraker › About › Download diagnostics
   api_check.py    which parts of Moonraker's API work here (also runs on

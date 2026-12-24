@@ -16,9 +16,20 @@ from 1."""
 from __future__ import annotations
 
 import re
+from functools import partial
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pushraker import mmu
+
+try:
+    from pushraker.i18n import extension
+    T = extension("ace")
+except ImportError:
+    # A Pushraker from before languages: in English
+    def T(_key: str, _english: str, _many: str = "", **values: Any) -> str:
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
 
 MMU_TYPE = "ace"
 # Its web panel, for the MMU button in Buttons/links: where it answers,
@@ -130,7 +141,11 @@ def candidates(st: Status, ch: int) -> List[Tuple[int, int]]:
 
 
 def label(a: int, s: int) -> str:
-    return f"ACE {a + 1} slot {s + 1}"
+    return f"ACE {a + 1} {_slot_word()} {s + 1}"
+
+
+def _slot_word() -> str:
+    return T("ace.slot", "slot")
 
 
 def name(st: Status, a: int, s: int, ch: int) -> str:
@@ -164,7 +179,7 @@ def quad_replenish(st: Status, ch: int) -> Optional[Dict[str, Any]]:
         return None
     return {"on": bool(st.get("quad_replenish")),
             "where": f"ACE {src[0] + 1}" if st.get("mode") == "head"
-            else "the other ACEs"}
+            else T("ace.others", "the other ACEs")}
 
 
 def mmu_units(status: Dict[str, Any], objects: Sequence[str]
@@ -175,6 +190,9 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
         if isinstance(src, dict) and src.get("ace_index") is not None \
                 and src.get("slot") is not None:
             feeding.add((int(src["ace_index"]), int(src["slot"])))
+    # (named only when it isn't "slot": an older Pushraker's mmu.slot()
+    # takes no word)
+    word = {} if _slot_word() == "slot" else {"word": _slot_word()}
     out = []
     for i, u in enumerate(st.get("aces") or []):
         if not isinstance(u, dict):
@@ -191,7 +209,7 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
             slots.append(mmu.slot(name, n + 1, state,
                                   material=s.get("material"),
                                   color=_hex(s.get("color")),
-                                  vendor=s.get("brand"), active=on))
+                                  vendor=s.get("brand"), active=on, **word))
         out.append(mmu.unit(MMU_TYPE, str(a + 1), name, "Anycubic ACE",
                             slots))
     return out
@@ -200,28 +218,37 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
 # multiACE's pause texts (its i18n/en.json, Dec 2026) in plain words.
 # It calls an ACE "MMU n" and a toolhead "head n".
 PLAIN = (
-    (r"MMU (\d+) slot (\d+): feed assist stopped \((.*?)\) while head (\d+)"
-     r" prints",
-     "ACE {0} slot {1}: feed assist stopped ({2}) while toolhead {3} was"
-     " printing. Check the spool and its path, then Resume."),
-    (r"Feed-assist could not be armed on MMU (\d+) slot (\d+) \((\d+)"
-     r" attempts\) - head (\d+)",
-     "ACE {0} slot {1}: feed assist couldn't start ({2} tries), so toolhead"
-     " {3} would print without feeding. Fix the ACE (a jam, or the"
-     " filament), then Resume."),
-    (r"MMU (\d+) comms lost \(Head (\d+)\)",
-     "Lost the connection to ACE {0} (toolhead {1}). Check its USB cable"
-     " and power, then Resume."),
-    (r"Quad Replenish FAILED on Head (\d+) \(backup MMU (\d+) / Slot"
-     r" (\d+)\)",
-     "Toolhead {0}: switching to the backup spool (ACE {1} slot {2})"
-     " didn't finish. Check the backup spool, reload it from the screen or"
-     " the web page, then Resume."),
-    (r"Head (\d+) is printing, but its filament \(MMU (\d+) / Slot (\d+)\)"
-     r" is only staged",
-     "Toolhead {0} is printing, but its filament (ACE {1} slot {2}) is only"
-     " at the toolhead, not loaded. Unload toolhead {0}, load the slot this"
-     " print expects, then Resume."),
+    (r"MMU (?P<ace>\d+) slot (?P<slot>\d+): feed assist stopped "
+     r"\((?P<why>.*?)\) while head (?P<head>\d+) prints",
+     partial(T, "ace.error.assist_stopped",
+             "ACE {ace} slot {slot}: feed assist stopped ({why}) while"
+             " toolhead {head} was printing. Check the spool and its path,"
+             " then Resume.")),
+    (r"Feed-assist could not be armed on MMU (?P<ace>\d+) slot "
+     r"(?P<slot>\d+) \((?P<n>\d+) attempts\) - head (?P<head>\d+)",
+     partial(T, "ace.error.assist_failed",
+             "ACE {ace} slot {slot}: feed assist couldn't start ({n} tries),"
+             " so toolhead {head} would print without feeding. Fix the ACE"
+             " (a jam, or the filament), then Resume.",
+             "ACE {ace} slot {slot}: feed assist couldn't start ({n} tries),"
+             " so toolhead {head} would print without feeding. Fix the ACE"
+             " (a jam, or the filament), then Resume.")),
+    (r"MMU (?P<ace>\d+) comms lost \(Head (?P<head>\d+)\)",
+     partial(T, "ace.error.lost",
+             "Lost the connection to ACE {ace} (toolhead {head}). Check its"
+             " USB cable and power, then Resume.")),
+    (r"Quad Replenish FAILED on Head (?P<head>\d+) \(backup MMU "
+     r"(?P<ace>\d+) / Slot (?P<slot>\d+)\)",
+     partial(T, "ace.error.backup",
+             "Toolhead {head}: switching to the backup spool (ACE {ace} slot"
+             " {slot}) didn't finish. Check the backup spool, reload it from"
+             " the screen or the web page, then Resume.")),
+    (r"Head (?P<head>\d+) is printing, but its filament \(MMU "
+     r"(?P<ace>\d+) / Slot (?P<slot>\d+)\) is only staged",
+     partial(T, "ace.error.staged",
+             "Toolhead {head} is printing, but its filament (ACE {ace} slot"
+             " {slot}) is only at the toolhead, not loaded. Unload toolhead"
+             " {head}, load the slot this print expects, then Resume.")),
 )
 
 
@@ -233,7 +260,7 @@ def plain_text(text: str) -> Optional[str]:
     for pattern, words in PLAIN:
         m = re.search(pattern, text)
         if m:
-            return words.format(*m.groups())
+            return words(**m.groupdict())
     if text.startswith("[multiACE]"):
         return text[len("[multiACE]"):].strip()
     return None

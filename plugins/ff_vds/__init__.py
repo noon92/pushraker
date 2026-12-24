@@ -6,7 +6,19 @@
 (https://github.com/DIEHARDave/ff-vds): its adapter for the Dryer
 notifications (pushraker.dryers)."""
 
+import re
+from functools import partial
 from typing import Any, Dict, List, Optional, Sequence
+
+try:
+    from pushraker.i18n import extension
+    T = extension("ff_vds")
+except ImportError:
+    # A Pushraker from before languages: in English
+    def T(_key: str, _english: str, _many: str = "", **values: Any) -> str:
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(
+            m.group(1), m.group(0))),
+            _many if _many and str(values.get("n")) != "1" else _english)
 
 
 def _num(v: Any) -> Optional[float]:
@@ -26,10 +38,27 @@ class FFVDS:
     fields = ["connected", "comm_fault", "bootloader", "error",
               "chamber_a", "chamber_b"]
     # ff-vds' fault names (VDS status v7..v10), as said in a notification
-    FAULTS = {"humidity_sensor": "humidity sensor fault",
-              "thermistor": "thermistor fault",
-              "over_temperature": "over temperature",
-              "fan": "fan fault"}
+    FAULTS = {
+        "humidity_sensor": partial(T, "ff_vds.fault.humidity",
+                                   "humidity sensor fault"),
+        "thermistor": partial(T, "ff_vds.fault.thermistor",
+                              "thermistor fault"),
+        "over_temperature": partial(T, "ff_vds.fault.hot",
+                                    "over temperature"),
+        "fan": partial(T, "ff_vds.fault.fan", "fan fault")}
+
+    def __init__(self) -> None:
+        # chamber -> {fault: its words}, for as long as it lasts:
+        # pushraker.dryers tells a new fault by its words, so another
+        # language chosen meanwhile mustn't make an old one new
+        self._said: Dict[str, Dict[str, str]] = {}
+
+    def _faults(self, chamber: str, names: List[str]) -> List[str]:
+        was = self._said.get(chamber) or {}
+        self._said[chamber] = {
+            f: was.get(f) or (self.FAULTS[f]() if f in self.FAULTS
+                              else f.replace("_", " ")) for f in names}
+        return [self._said[chamber][f] for f in names]
 
     def chambers(self, st: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         out: Dict[str, Dict[str, Any]] = {}
@@ -46,9 +75,9 @@ class FFVDS:
                 "minutes": int(minutes) if minutes is not None else None,
                 "temperature": _num(ch.get("temperature")),
                 "humidity": _num(ch.get("humidity")),
-                "faults": [(self.FAULTS.get(f, f.replace("_", " ")),
-                            codes[i] if i < len(codes) else "")
-                           for i, f in enumerate(names)],
+                "faults": [(said, codes[i] if i < len(codes) else "")
+                           for i, said in enumerate(
+                               self._faults(name, names))],
             }
         return out
 
@@ -61,9 +90,10 @@ class FFVDS:
 
     def error(self, st: Dict[str, Any]) -> str:
         if st.get("comm_fault"):
-            return "it reports a communication fault"
+            return T("ff_vds.error.comm",
+                     "it reports a communication fault")
         if st.get("bootloader"):
-            return "it is in its bootloader"
+            return T("ff_vds.error.bootloader", "it is in its bootloader")
         return str(st.get("error") or "")
 
 

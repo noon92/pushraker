@@ -14,12 +14,33 @@ sensor) is in that model's harness."""
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any, Dict, List, Optional, Tuple
 
 from pushraker.printers import Printer
 
 from . import protocol
 from .client import CLIENTS
+from .words import T, Words, words
+
+# Why a print is paused, by the printer's stage (protocol.PAUSE_STAGES)
+PAUSES = {
+    17: partial(T, "bambu.pause.cover", "Front cover falling"),
+    20: partial(T, "bambu.pause.nozzle_temp",
+                "Nozzle temperature malfunction"),
+    21: partial(T, "bambu.pause.bed_temp", "Heatbed temperature malfunction"),
+    23: partial(T, "bambu.pause.step", "Skipped step"),
+    26: partial(T, "bambu.pause.ams", "Ams lost"),
+    27: partial(T, "bambu.pause.fan", "Heatbreak fan speed low"),
+    28: partial(T, "bambu.pause.chamber",
+                "Chamber temperature control error"),
+    30: partial(T, "bambu.pause.gcode", "Paused by g-code"),
+    32: partial(T, "bambu.pause.covered",
+                "Nozzle filament covered detected"),
+    33: partial(T, "bambu.pause.cutter", "Cutter error"),
+    34: partial(T, "bambu.pause.first_layer", "First layer error"),
+    35: partial(T, "bambu.pause.clog", "Nozzle clog"),
+}
 
 
 class BambuPrinter(Printer):
@@ -45,8 +66,10 @@ class BambuPrinter(Printer):
                         "power_loss", "preprint_done")
     # Calibrations from the printer's menu (Settings › Calibration), as the
     # client reports them in machine_state_manager (protocol.CAL_STAGES)
-    calibrations = {1: "Bed levelling", 2: "Vibration compensation",
-                    3: "Motor noise calibration"}
+    calibrations = Words(lambda: {
+        1: T("bambu.cal.bed", "Bed levelling"),
+        2: T("bambu.cal.vibration", "Vibration compensation"),
+        3: T("bambu.cal.motor", "Motor noise calibration")})
     msm_idle = 0
     msm_abnormal = 7
     # (the chamber temperature too: only a harness whose model has a
@@ -57,10 +80,10 @@ class BambuPrinter(Printer):
         + ("bambu_model unknown", "rtsp_camera", protocol.CHAMBER_OBJECT)
     # What its AMS is called on this model
     ams_name = "AMS"
-    time_methods = {
-        "bambu": ("Printer's estimate",
-                  "The time left the printer itself shows (Bambu's "
-                  "estimate, in whole minutes)")}
+    time_methods = Words(lambda: {
+        "bambu": (T("bambu.time", "Printer's estimate"),
+                  T("bambu.time.tip", "The time left the printer itself "
+                    "shows (Bambu's estimate, in whole minutes)"))})
     time_default = "bambu"
     frame_note = ""
     # The connector's "bambu" object: what the printer reports itself
@@ -97,13 +120,14 @@ class BambuPrinter(Printer):
                  ) -> Tuple[Optional[bytes], str]:
         c = CLIENTS.get(self.remote_host or "")
         if c is None:
-            return None, "not connected to printer"
+            return None, T("bambu.camera.offline", "not connected to printer")
         try:
             return c.snapshot(), ""
+        except protocol.CameraOff as e:
+            return None, words(e)
         except Exception as e:
-            if str(e) in (protocol.LIVEVIEW_OFF, protocol.NO_FFMPEG):
-                return None, str(e)
-            return None, f"the camera didn't answer ({e})"
+            return None, T("bambu.camera.no_answer",
+                           "the camera didn't answer ({why})", why=words(e))
 
     def mmu_units(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
         """The AMS Lite (or a BMCU, which reports itself as one): mmu.ams,
@@ -158,7 +182,8 @@ class BambuPrinter(Printer):
             unit_name, number,
             "loaded" if active else "ready" if material else "empty",
             material, str(t.get("tray_color") or "")[:6],
-            t.get("tray_sub_brands") or "", "", None, grams, active)
+            t.get("tray_sub_brands") or "", "", None, grams, active,
+            word=T("bambu.slot", "slot"))
 
     def fault_row(self, excep: Dict[str, Any]
                   ) -> Optional[Tuple[str, Dict[str, Any]]]:
@@ -176,8 +201,10 @@ class BambuPrinter(Printer):
         to = next((s for u in units for s in u["slots"] if s["active"]),
                   None)
         return "spool_switch", {
-            "from": {"label": f"{self.ams_name} slot {n}" if n else "a slot"},
-            "to": to or {"label": "the slot with the same filament"}}
+            "from": {"label": f"{self.ams_name} {T('bambu.slot', 'slot')} {n}"
+                     if n else T("bambu.slot.unknown", "a slot")},
+            "to": to or {"label": T("bambu.slot.same", "the slot with the "
+                                    "same filament")}}
 
     def pause_reason(self, status: Dict[str, Dict[str, Any]]
                      ) -> Optional[Tuple[str, str]]:
@@ -190,7 +217,7 @@ class BambuPrinter(Printer):
         except (TypeError, ValueError):
             stg = -1
         if bp is not None and stg in bp.RUNOUT_STAGES:
-            return "Filament ran out", "printer"
+            return T("bambu.pause.runout", "Filament ran out"), "printer"
         for h in b.get("hms") or []:
             try:
                 text = bp.hms_text(int(h["attr"]), int(h["code"])) \
@@ -206,11 +233,11 @@ class BambuPrinter(Printer):
         if err and bp is not None and err not in bp.CANCEL_ERRORS:
             return bp.error_text(err) or bp.error_code(err), "print_error"
         if bp is not None and stg in bp.PAUSE_STAGES:
-            text = bp.STAGES.get(stg, "")
-            return text.split(": ", 1)[-1].capitalize(), "printer"
+            return PAUSES[stg](), "printer"
         # Nothing went wrong: someone paused it (the screen, Bambu's app or
         # slicer); a pause the file asked for is told apart before this
-        return "Paused on the printer or in Bambu's app", "user"
+        return T("bambu.pause.user",
+                 "Paused on the printer or in Bambu's app"), "user"
 
     def adjust_status(self, data: Dict[str, Any],
                       status: Dict[str, Dict[str, Any]]) -> None:

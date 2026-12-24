@@ -1,0 +1,123 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker afc\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "afc.manifest.description"
+msgid "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: ... FAILED TO LOAD, CHECK FILAMENT AT TRIGGER
+#. {lane} is a lane's name (lane2).
+msgctxt "afc.error.not_loaded"
+msgid "{lane}: the filament didn't load. Check it at the lane's trigger."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: LOAD TRIGGER NOT TRIGGERED
+msgctxt "afc.error.trigger"
+msgid "The lane's load sensor didn't trigger. Check the filament."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: did not trigger hub sensor
+msgctxt "afc.error.hub_not_reached"
+msgid "The filament didn't reach the hub. Check the filament path."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: (failed to|did not) trigger pre extruder gear toolhead sensor
+msgctxt "afc.error.toolhead_not_reached"
+msgid "The filament didn't reach the toolhead sensor. Check the filament path."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: Hub not clear when trying to load
+msgctxt "afc.error.hub_not_clear"
+msgid "The hub isn't clear, so it won't load. Check for broken filament in the hub."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: Hub is not clearing|HUB NOT CLEARING
+msgctxt "afc.error.hub_not_clearing"
+msgid "The hub isn't clearing; filament may be stuck in it."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: Failed to unload filament from toolhead
+msgctxt "afc.error.unload_stuck"
+msgid "Unloading failed: filament is stuck in the toolhead."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: Buffer did not become compressed after ... short moves
+#. {n} is a number.
+msgctxt "afc.error.buffer"
+msgid "The buffer didn't compress after {n} short moves. Check the filament at the toolhead."
+msgid_plural "The buffer didn't compress after {n} short moves. Check the filament at the toolhead."
+msgstr[0] ""
+msgstr[1] ""
+
+#. An error notification's text, for people. AFC's own words: Buffer toolhead loaded check failed for ....
+#. {lane} is a lane's name (lane2).
+msgctxt "afc.error.unconfirmed"
+msgid "{lane}: couldn't confirm it's loaded into the toolhead."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: for lane ... and runout lane is not setup
+#. {lane} is a lane's name (lane2).
+msgctxt "afc.error.no_backup"
+msgid "{lane} ran out and has no backup lane set up."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: Filament Sensor ...: filament not detected
+#. {lane} is a lane's name (lane2).
+msgctxt "afc.error.no_filament"
+msgid "{lane}: no filament detected."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: Cannot load ... load sensor is triggered
+#. {lane} is a lane's name (lane2).
+msgctxt "afc.error.already"
+msgid "Can't load {lane}: its load sensor is already triggered."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: Error occurred when trying to home to ...,
+#. {place} is a part's name (hub).
+msgctxt "afc.error.homing"
+msgid "Homing to {place} failed."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: Toolhead runout detected by ... sensor in bypass
+#. {sensor} is a sensor's name.
+msgctxt "afc.error.bypass"
+msgid "The toolhead ran out of filament ({sensor} sensor), in bypass mode."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: Lane identified as loaded but not identified as loaded in extruder
+msgctxt "afc.error.disagree"
+msgid "A lane shows as loaded but the toolhead doesn't see it."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: '?...'? failed to reset to hub
+#. {lane} is a lane's name (lane2).
+msgctxt "afc.error.hub_reset"
+msgid "{lane} couldn't go back to the hub."
+msgstr ""
+
+#. An error notification's text, for people. AFC's own words: AFC NOT FEEDING
+msgctxt "afc.error.not_feeding"
+msgid "AFC isn't feeding."
+msgstr ""
+
+#. In place of a lane's name that isn't known.
+msgctxt "afc.lane.unknown"
+msgid "a lane"
+msgstr ""
+
+#. What AFC calls one place for a spool, before its number: "Turtle_1 lane 2".
+msgctxt "afc.lane"
+msgid "lane"
+msgstr ""
+
+#. In place of a lane's name that isn't known, at the start of a sentence: "The lane: the filament didn't load."
+msgctxt "afc.lane.start"
+msgid "The lane"
+msgstr ""
