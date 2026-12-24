@@ -2293,6 +2293,7 @@ class PushNotifications:
         self._light_request = self._light_looked = False
         self._ahead: Optional[asyncio.Event] = None
         self._ahead_next: Optional[float] = None
+        self._ahead_said = ""
         self._same_host: Dict[
             str, "asyncio.Task[Optional[bool]]"] = {}
         self._job_read_at = 0.
@@ -8174,11 +8175,18 @@ class PushNotifications:
     def _light_ahead(self) -> None:
         """Print complete's picture is taken before the printer parks, when
         nothing may wait: the light goes on shortly before the end."""
-        if self._ahead is not None or not self._light_wanted():
+        # (its picture already taken: nothing to light, and nothing would
+        # end it before LIGHT_AHEAD_MAX)
+        if self._ahead is not None or self._job_done_sent:
             return
         row = self.rows.get("complete")
-        if row is None or row[0] != "snapshot":
+        if not self._light_wanted():
+            self._ahead_say("not wanted, or Klipper isn't ready")
             return
+        if row is None or row[0] != "snapshot":
+            self._ahead_say("Print complete is off or has no camera picture")
+            return
+        self._ahead_say("waiting for the print's end")
         # Never at a print's start: there the file is read ahead of the
         # print, and every estimate can say seconds
         if self._progress() < .5 or float(self._status["print_stats"].get(
@@ -8197,6 +8205,7 @@ class PushNotifications:
         near = LIGHT_AHEAD if self._ahead_next is None else self._ahead_next
         if not any(x is not None and x <= near for x in (left, chosen)):
             return
+        self._ahead_say(f"on now (within {near:.0f} s)")
         self._ahead = asyncio.Event()
         self._spawn(self._light_ahead_run(self._ahead))
 
@@ -8211,10 +8220,33 @@ class PushNotifications:
             left = self._left_seconds("file")
             self._ahead_next = min(LIGHT_AHEAD, max(0., left or 0.) / 2)
             self._ahead = None
+            self._ahead_say("the print goes on")
 
     def _light_ahead_over(self) -> None:
-        if self._ahead is not None:
+        if self._ahead is not None and not self._ahead.is_set():
+            self._ahead_say("over")
             self._ahead.set()
+
+    def _ahead_say(self, what: str) -> None:
+        """In the debug log, once for each change: what the light ahead of
+        the print's end does, and from which numbers."""
+        if what == self._ahead_said:
+            return
+        self._ahead_said = what
+
+        def s(x: Optional[float]) -> str:
+            return "-" if x is None else f"{x:.1f} s"
+        with contextlib.suppress(Exception):
+            sd, ps = (self._status[k] for k in
+                      ("virtual_sdcard", "print_stats"))
+            method = self._time_method()
+            logging.debug(
+                "[pushraker] light ahead of the print's end: %s; at %s of "
+                "%s, printed %s, left %s (file), %s (%s), layers %s", what,
+                sd.get("file_position"), self._gcode_bytes,
+                s(float(ps.get("print_duration") or 0.)),
+                s(self._left_seconds("file")),
+                s(self._left_seconds(method)), method, ps.get("info"))
 
     async def _wait_for_snapshot(self, timeout: float, key: str = "",
                                  url: Optional[str] = None
@@ -9758,6 +9790,7 @@ class PushNotifications:
                     f"{shown(filename)}\n{detail}", event=event))
         elif job_event in (JobEvent.COMPLETE, JobEvent.CANCELLED):
             if self._job_done_sent:
+                self._light_ahead_over()
                 self._skip(str(job_event), "already reported by the print hook")
             else:
                 # The print hooks did not report it (e.g. no PRINT_END)
@@ -9796,6 +9829,7 @@ class PushNotifications:
         self._job_done_sent = False
         self._light_ahead_over()
         self._ahead = self._ahead_next = None
+        self._ahead_said = ""
         self._job_number += 1
         self._pause_now = None
         if query:

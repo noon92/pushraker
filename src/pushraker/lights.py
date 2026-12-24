@@ -69,6 +69,10 @@ RX_LIGHT = re.compile(
     r"(?:light|lamp)s?)\d*(?:$|[_\-\s])", re.I)
 
 
+def _say(what: str, *args: Any) -> None:
+    logging.debug("[pushraker] the light for pictures: " + what, *args)
+
+
 def find(objects: Sequence[str]) -> str:
     """The one light whose name says it lights the printer ("led
     chamber_led", "neopixel caselight"); "" for none, or several."""
@@ -230,6 +234,8 @@ class PictureLight:
                 left = self._lit_at + EXPOSURE - time.monotonic()
                 if lit and not rush and left > 0:
                     await asyncio.sleep(left)
+            _say("a picture%s: the light is %s", " at a print's end"
+                 if rush else "", "on" if lit else "not on")
             yield lit
         finally:
             self._holds -= 1
@@ -256,13 +262,19 @@ class PictureLight:
             name = self.name()
             now = await self._read(name)
             if now is None:
+                _say("can't be read")
                 return False
             has = await self._channels(name, len(now))
             if self._rec is None and is_full(now, has):
+                _say("at its brightest already: %s", now)
                 return True             # nothing to do, nothing to undo
+            began = time.monotonic()
             if not await self._wait_free():
+                _say("not switched on: Klipper didn't get free")
                 return False
+            _say("Klipper free after %.1f s", time.monotonic() - began)
             if not self._holds:
+                _say("not switched on: no picture waits any more")
                 return False            # the picture went without it
             if not self.direct():
                 now = await self._read(name)
@@ -304,6 +316,8 @@ class PictureLight:
                 return self.is_on
             self._rec["sure"] = True
             self._lit_at = time.monotonic()
+            _say("on, %.1f s after it was asked for",
+                 self._lit_at - self._on_began)
             await self._keep()
             if not self._holds:
                 self._later_off()       # the picture went without it
@@ -429,6 +443,8 @@ class PictureLight:
             if now is None:
                 self._watch()
                 return False
+        _say("back to %s" if same(now, full) else
+             "left alone, somebody changed it (was %s)", rec["before"])
         if same(now, full):
             self._leaving = True
             try:
