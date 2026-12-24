@@ -1496,7 +1496,7 @@ function renderPlugins() {
     if (!rows.length) { list.innerHTML = '<div class="px-empty">None available.</div>'; return; }
     // Under the list: when updates were last looked for, how many there are
     renderHarnesses();
-    const n = plugins.filter(x => x.update).length + hxList.filter(x => x.update).length;
+    const n = plugins.concat(hxList).filter(x => x.update && !x.update.held).length;
     const when = pxChecked ? new Date(pxChecked * 1000) : null;
     const today = when && when.toDateString() === new Date().toDateString();
     el('hm-px-checked').textContent = !when ? 'Not checked yet'
