@@ -4797,10 +4797,11 @@ class PushNotifications:
             cfgmod.whole_notes(data, self.settings, cfgmod.backup_knows(
                 {"knows": backup.get("knows"), "settings": data},
                 str(backup.get("version") or "")))
-            data = self._restore_clean(
-                data, bool(cfgmod.other_model(
-                    backup, self.printer.model(self._hostname))),
-                self.settings)
+            other = bool(cfgmod.other_model(
+                backup, self.printer.model(self._hostname)))
+            if not other:
+                cfgmod.old_links(data, self.settings)
+            data = self._restore_clean(data, other, self.settings)
             if self.store.shared is not None:
                 # Standalone: the destinations are every printer's, not
                 # one printer's backup's
@@ -5009,6 +5010,20 @@ class PushNotifications:
                         if isinstance(r, dict)
                         and isinstance(r.get("to"), list)
                         for x in r["to"] if isinstance(x, str)}
+                # (one with no list of its own goes by push and email being
+                # on: lost where nothing of that kind is here)
+                there = [d for d in known if isinstance(d, dict)
+                         and isinstance(d.get("id"), str)
+                         and isinstance(d.get("type"), str)
+                         and not any(cfgmod.dest_kind(d["type"])
+                                     == cfgmod.dest_kind(h["type"])
+                                     for h in here_dests)] \
+                    if isinstance(known, list) else []
+                used |= {x for rid, r in list((
+                    src.get("rows") or {}).items()) + [
+                        ("", c) for c in src.get("custom") or []]
+                    if isinstance(r, dict) and r.get("to") is None
+                    for x in cfgmod.row_to({"destinations": there}, r, rid)}
                 lost = sorted(used - set(ids))
                 if lost and {"stock", "custom"} & set(parts):
                     names = {str(d.get("id")): str(d.get("name") or "")
@@ -5029,6 +5044,11 @@ class PushNotifications:
             knows = cfgmod.backup_knows(printer)
             cfgmod.whole_notes(src, now, knows,
                                printer.get("assignments") is not False)
+            here = self.printer.model(self._hostname)
+            theirs = str(printer.get("model") or "")
+            other = bool(theirs and here and theirs.lower() != here.lower())
+            if not other:
+                cfgmod.old_links(src, now)
             keys = {k for x in parts for k in cfgmod.part_keys(src, x)}
             if "general" in parts and "buttons" not in (
                     printer.get("parts") or []):
@@ -5061,10 +5081,7 @@ class PushNotifications:
             if gone:
                 notes.append(i18n.t(cfgmod.IMPORT_NOTES["buttons"],
                                     names=", ".join(gone)))
-            here = self.printer.model(self._hostname)
-            theirs = str(printer.get("model") or "")
-            data = self._restore_clean(data, bool(
-                theirs and here and theirs.lower() != here.lower()), now)
+            data = self._restore_clean(data, other, now)
         if dests is not None:
             data["destinations"] = dests
         # The backup's incoming webhooks that aren't here: made again, by
