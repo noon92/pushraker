@@ -2614,7 +2614,8 @@ def _dest_error(d: Dict[str, Any], message: str, field: str = "",
                 named: bool = True) -> "ConfigError":
     """An error about one destination: its name first (named); the page
     opens its tab (dest)."""
-    e = ConfigError(f"{d.get('name') or i18n.t("srv.set.dest.unnamed")}: {message}"
+    name = d.get("name") or i18n.t("srv.set.dest.unnamed")
+    e = ConfigError(f"{name}: {message}"
                     if named else message, field)
     e.dest = d.get("id", "")       # type: ignore[attr-defined]
     return e
