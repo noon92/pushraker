@@ -9055,7 +9055,7 @@ class PushNotifications:
         card (Discord, email)."""
         ok = True
         # Email draws the card into its page; Discord adds it to the embed
-        # (held for discord.py while Apprise sends)
+        # (carried to discord.py by each attempt)
         email_card = card if dest.email else None
         card = card if not dest.email and dest.channel == "discord" \
             and discord is not None else None
@@ -9065,11 +9065,9 @@ class PushNotifications:
                                                  body, path, email_card)
             result: Dict[str, Any] = dict(title=shown_title,
                                           channel=dest.channel)
-            if card:
-                discord.hold_card(title, card)
             try:
                 ok = await self._attempts(rid, dest, t, title, body, headers,
-                                          path, result) and ok
+                                          path, result, card) and ok
             except Exception as e:
                 # Reported on the console as a failure too (the caller
                 # logs it with its traceback)
@@ -9080,8 +9078,6 @@ class PushNotifications:
                     report.append(result)
                 raise
             finally:
-                if card:
-                    discord.drop_card(title, card)
                 if hist is not None:
                     await self._hist_add(hist, dest, shown_title,
                                          said if dest.email else body, path,
@@ -9301,7 +9297,8 @@ class PushNotifications:
     async def _attempts(
         self, rid: str, dest: Destination, t: Ticket, title: str, body: str,
         headers: Dict[str, str], path: Optional[str],
-        result: Optional[Dict[str, Any]] = None
+        result: Optional[Dict[str, Any]] = None,
+        card: Optional[Dict[str, Any]] = None
     ) -> bool:
         """One message with retries. The channel is busy only during an
         attempt, but this notification's ticket keeps the channel's later
@@ -9344,6 +9341,10 @@ class PushNotifications:
                     for srv in ap:
                         if hasattr(srv, "headers"):
                             srv.headers = dict(headers)
+                if dest.channel == "discord" and discord is not None:
+                    # (this attempt's: a fault sent between two of them
+                    # has a card of its own)
+                    discord.carry_card(ap, card)
                 # Each attempt waits for the server's answer before the next
                 # is scheduled. The last one is text only, in case the image
                 # is what the server rejects (e.g. no attachments allowed).

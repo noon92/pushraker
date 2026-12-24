@@ -1311,25 +1311,49 @@ async def test_discord_status_card():
     print("Discord status card")
     import pushraker.discord as dc
     reset_world()
-    # A message to two Discord destinations: the card is there for both
-    # (the first one done used to take it away from the second)
-    card = {"status": "Printing"}
-    dc.hold_card("Print started", card)
-    dc.hold_card("Print started", card)
-    dc.drop_card("Print started", card)
-    check("status card: held for each Discord destination of a message",
-          dc._held_card("Print started") is card)
-    dc.drop_card("Print started", card)
-    check("...and gone once the last one is done",
-          dc._held_card("Print started") is None and not dc._holds)
+    # Two printers' messages of one title at once: each its own card (one
+    # table by title gave both the last printer's)
+    import apprise
+    built = {}
+
+    def keep(url, headers, payload, attach):
+        built[payload["embeds"][0]["description"]] = payload["embeds"][0]
+        return types.SimpleNamespace(status_code=204)
+    aps = {}
+    for who in ("A", "B", "plain"):
+        aps[who] = apprise.Apprise()
+        aps[who].add(f"discordwh://1234/{who}?name={who}")
+        dc.carry_card(aps[who], None if who == "plain" else {
+            "state": "printing", "file": who + ".gcode", "name": who})
+    real_post, dc._post = dc._post, keep
+    try:
+        sent = await asyncio.gather(*(ap.async_notify(
+            body="from " + who, title="Print paused")
+            for who, ap in aps.items()))
+        dc.carry_card(aps["A"], None)
+        await aps["A"].async_notify(body="again", title="Print paused")
+    finally:
+        dc._post = real_post
+    check("status card: two printers' messages of one title at once, each "
+          "with its own", sent == [True] * 3 and all(
+              built["from " + x].get("footer") == {"text": x}
+              for x in ("A", "B")), built)
+    check("...none for a message without one, sent before or after",
+          "footer" not in built["from plain"]
+          and "footer" not in built["again"], built)
 
     class Payloads(FakeService):
         """Discord stand-in: what discord.py would post."""
         posted = []
 
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
+            self.srv.send = lambda *a: Payloads.posted.append(
+                dc._payload(*a, {}))
+
         async def async_notify(self, body, title, attach=None,
                                notify_type=None):
-            Payloads.posted.append(dc._payload(body, title, notify_type, {}))
+            self.srv.send(body, title, notify_type)
             return await super().async_notify(body, title, attach,
                                               notify_type)
     log = []
@@ -1364,7 +1388,8 @@ async def test_discord_status_card():
     check("...footer: the printer's name; a timestamp; green",
           emb.get("footer") == {"text": "U1"} and emb.get("timestamp")
           and emb["color"] == dc.CARD_STATES["printing"][2], emb)
-    check("...the card is let go once sent", not dc._cards, dc._cards)
+    check("...the card is let go once sent",
+          getattr(dc._sending, "card", None) is None)
     await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
     emb = Payloads.posted[-1]["embeds"][0]
     fields = {f["name"]: f["value"] for f in emb.get("fields", [])}
@@ -1460,11 +1485,11 @@ async def test_discord_status_card():
         raise ValueError("bad card")
     dc.card_embed = broken
     try:
-        dc.hold_card("t", {"state": "printing"})
+        dc._sending.card = {"state": "printing"}
         emb = dc._payload("text", "t", "info", {})["embeds"][0]
     finally:
         dc.card_embed = real
-        dc._cards.clear()
+        dc._sending.card = None
     check("a card that fails: the plain embed goes out",
           emb == {"title": "t", "description": "text",
                   "color": dc.COLOURS["info"]}, emb)

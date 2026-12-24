@@ -19,7 +19,7 @@
 # image inside the embed.
 #
 # With the status card on (discord_card), the component hands over the
-# printer's state for each message (hold_card) and the embed gets fields:
+# printer's state for each message (carry_card) and the embed gets fields:
 #
 #   Status | Extruder | Bed
 #   Progress ██████░░░░ 60%                      (during a print)
@@ -72,11 +72,8 @@ CARD_STATES = {
 }
 
 _dm_channels: Dict[Tuple[str, str], str] = {}
-# Status cards waiting to be sent, by the message's title: the component
-# sets one before Apprise sends and takes it back after
-_cards: Dict[str, Dict[str, Any]] = {}
-_holds: Dict[str, int] = {}
-_cards_lock = threading.Lock()
+# The status card of the message this thread is sending (carry_card)
+_sending = threading.local()
 log = logging.getLogger("apprise")
 
 
@@ -140,36 +137,32 @@ def _post(url: str, headers: Dict[str, str], payload: Dict[str, Any],
             files={"files[0]": (name, f, mime)})
 
 
-def hold_card(title: str, card: Dict[str, Any]) -> None:
-    """The status card for the next message with this title."""
-    with _cards_lock:
-        # Held once for each Discord destination the message goes to:
-        # the first one done mustn't take the card from the others
-        if _cards.get(title) is card:
-            _holds[title] = _holds.get(title, 1) + 1
-        else:
-            _cards[title] = card
-            _holds[title] = 1
+def carry_card(ap: Any, card: Optional[Dict[str, Any]]) -> None:
+    """The status card (None: none) of the next message these Apprise
+    services send. Each has its own: found by the message's title, two
+    printers' messages of one title sent at once had one card between
+    them."""
+    try:
+        services = list(ap)
+    except TypeError:
+        return
+    for srv in services:
+        srv._pushraker_card = card
+        if card is not None and hasattr(srv, "send") \
+                and not getattr(srv, "_pushraker_carries", False):
+            srv.send = _carrying(srv, srv.send)
+            srv._pushraker_carries = True
 
 
-def drop_card(title: str, card: Dict[str, Any]) -> None:
-    with _cards_lock:
-        if _cards.get(title) is card:
-            _holds[title] = _holds.get(title, 1) - 1
-            if _holds[title] <= 0:
-                del _cards[title]
-                _holds.pop(title, None)
-
-
-def _held_card(title: str) -> Optional[Dict[str, Any]]:
-    """The card held for a title (Apprise may have shortened it)."""
-    with _cards_lock:
-        if title in _cards:
-            return _cards[title]
-        for full, card in _cards.items():
-            if title and (full.startswith(title) or title.startswith(full)):
-                return card
-    return None
+def _carrying(srv: Any, send: Any) -> Any:
+    """A service's send(), its card known to the thread that runs it."""
+    def run(*args: Any, **kwargs: Any) -> Any:
+        _sending.card = getattr(srv, "_pushraker_card", None)
+        try:
+            return send(*args, **kwargs)
+        finally:
+            _sending.card = None
+    return run
 
 
 def _progress_bar(progress: float) -> str:
@@ -267,7 +260,7 @@ def _payload(body: str, title: str, notify_type: Any, qsd: Dict[str, str],
              content: str = "") -> Dict[str, Any]:
     embed = {"title": title[:TITLE_MAX], "description": body[:TEXT_MAX],
              "color": COLOURS.get(str(notify_type), COLOURS["info"])}
-    card = _held_card(title)
+    card = getattr(_sending, "card", None)
     if card:
         try:
             carded = dict(embed)
