@@ -83,6 +83,11 @@ file. In such a file, a value that was the default at the time counts as
 never changed. The line `format: 3` says that a file was written the new way.
 Leave that line as it is.
 
+The file can also have the line `web_ui_default: unknown`. Pushraker writes it
+while it doesn't know the printer's own Web UI address, for example because the
+printer hasn't been reached yet. It means that the port and path in
+`printer_url` may be your own choice. Pushraker removes the line by itself.
+
 ## An example
 
 The comments after `#` explain each setting. The names of the printer,

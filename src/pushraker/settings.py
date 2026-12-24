@@ -694,9 +694,12 @@ HOOKS_KEY = "incoming_webhooks"
 # In the settings for one save: a reset of the destinations, so also of the
 # ones in the file that couldn't be loaded
 FORGET = "_forget_kept"
-# In settings just read: from a file that had the defaults written out
-# (follow_ui, once the printer is known)
+# In the settings: whether the Web UI link's port and path is the printer's
+# default or the user's own isn't known yet (from an older version, or
+# typed while the printer's default wasn't known). Kept, in the file too
+# (UI_UNKNOWN), until the default is known (follow_ui)
 OLD_FILE = "_old"
+UI_UNKNOWN = "web_ui_default"
 # In a backup's settings: its Web UI link is the default's
 UI_DEFAULT = "_ui_default"
 RX_HOOK_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}")
@@ -1433,6 +1436,10 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
             # (left empty here it once meant no Web UI button)
             continue
         lines.append(_setting(key, v, same))
+        if key == "printer_url" and s.get(OLD_FILE):
+            lines += ["# Whether that port and path is the printer's own "
+                      "isn't known yet",
+                      f"{UI_UNKNOWN}: unknown"]
     lines += ["# <notification>: on|off (push), <priority>, "
               "email|no_email, to=<destination ids, joined by +>,",
               "# unchanged=<what in the line is its default, and follows it>"]
@@ -1909,6 +1916,14 @@ def _secrets_text(secrets: Dict[str, str]) -> str:
     return buf.getvalue()
 
 
+def _mark_ui(s: Dict[str, Any], sec: Any) -> None:
+    """OLD_FILE, for settings read from this section."""
+    if s["printer_url"] and not button_url(s, "ui") and (
+            _format_of(sec) < 3
+            or plain(sec.get(UI_UNKNOWN) or "") == "unknown"):
+        s[OLD_FILE] = True
+
+
 def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
     """A [pushraker] (or the old [notifications]) INI section over `s`
     (the defaults). A setting that isn't in it is at its default; from
@@ -2210,8 +2225,7 @@ class Store:
         if cfg.has_section(SECTION):
             parse_section(cfg[SECTION], s)
             legacy = parse_legacy(cfg[SECTION])
-            if _format(cfg) < 3 and s["printer_url"]:
-                s[OLD_FILE] = True
+            _mark_ui(s, cfg[SECTION])
         s["custom"], s["custom_kept"] = read_custom(cfg)
         secrets = _read_ini_or_json_section(self.secrets_path, SECRETS_SECTION)
         if self.shared is not None and not os.path.exists(
@@ -2392,6 +2406,7 @@ def import_ini(settings_file: str, section: str,
     if not cfg.has_section(section):
         return s
     parse_section(cfg[section], s)
+    _mark_ui(s, cfg[section])
     s["camera"] = LEGACY_CAMERAS.get(s["camera"], s["camera"])
     legacy = parse_legacy(cfg[section])
     stored: Dict[str, str] = {}
@@ -2624,11 +2639,14 @@ def choose_ui(s: Dict[str, Any], env: Optional[Env], path: str = "") -> None:
 
 def follow_ui(s: Dict[str, Any], env: Optional[Env]) -> None:
     """The stored settings' Web UI: its default, unless another was chosen.
-    From before format 3 ("_old"), the link itself says which it was."""
+    Where that isn't known yet (OLD_FILE), the link itself says which it
+    was, as soon as the default is known; the mark stays until then."""
     pu = s.get("printer_url") or ""
-    old = s.pop(OLD_FILE, False)
+    if not pu or is_app_url(pu) or button_url(s, "ui"):
+        s.pop(OLD_FILE, None)
     if not pu or not _ui_default(s, env):
         return
+    old = s.pop(OLD_FILE, False)
     choose_ui(s, env, (_after_host(pu) or "/") if old else "")
     if s.get("remote_host"):
         s["printer_url"] = ("https://" if pu.startswith("https://")
@@ -3027,9 +3045,20 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     # A Web UI link sent with a port and path of its own: chosen (not the
     # default, nor the one there already)
     path = _after_host(s["printer_url"]) or "/"
-    choose_ui(s, env, path if "printer_url" in data and s["printer_url"]
-              and not data.get(UI_DEFAULT) and path != (_after_host(
-                  current.get("printer_url") or "") or "/") else "")
+    chosen = ""
+    if "printer_url" in data:
+        if not s["printer_url"] or data.get(UI_DEFAULT):
+            s.pop(OLD_FILE, None)       # the default's
+        elif data.get(WHOLE) or path != (_after_host(
+                current.get("printer_url") or "") or "/"):
+            # (settings that are whole say it for themselves: that it is
+            # as the one here doesn't make it the default)
+            chosen = path
+            if not _ui_default(s, env):
+                s[OLD_FILE] = True
+    if button_url(s, "ui") or is_app_url(s["printer_url"]):
+        s.pop(OLD_FILE, None)
+    choose_ui(s, env, chosen)
     derive_links(s, env)
     s["plugin_links"] = clean_plugin_links(s.get("plugin_links") or {})
     if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
@@ -3153,6 +3182,7 @@ def shown(s: Dict[str, Any]) -> Dict[str, Any]:
     # The incoming webhooks' keys: only through /server/pushraker/hooks
     out.pop("hooks", None)
     out.pop(OLD_FILE, None)
+    out.pop(UI_DEFAULT, None)
     return out
 
 
@@ -4984,6 +5014,10 @@ def reset(s: Dict[str, Any], fresh: Dict[str, Any],
         keys = [k for k in dict.fromkeys(keys) if k not in ASSIGNMENT_KEYS]
     for key in keys:
         out[key] = fresh[key]
+    if "printer_url" in keys:
+        out.pop(OLD_FILE, None)
+    elif not out.get(OLD_FILE):
+        out[UI_DEFAULT] = True              # (validate: nothing chosen)
     if "destinations" in keys:
         out["destinations_kept"] = []       # (validate)
     # The destinations go whole (their secrets with them): nothing to forget
@@ -5113,9 +5147,10 @@ def part_keys(s: Dict[str, Any], part: str) -> List[str]:
         # in it leaves those here alone)
         return ["custom"] + (["custom_kept"] if "custom_kept" in s else [])
     if part == "buttons":
-        return list(RESET_SECTIONS["buttons"][0])
+        return list(RESET_SECTIONS["buttons"][0]) + (
+            [UI_DEFAULT] if UI_DEFAULT in s else [])
     taken = set(RESET_SECTIONS["stock"][0]) | set(
-        RESET_SECTIONS["buttons"][0]) | {"custom", "custom_kept",
+        RESET_SECTIONS["buttons"][0]) | {UI_DEFAULT, "custom", "custom_kept",
                                          "destinations", "hooks"}
     if "rows" not in s:
         taken.discard("progress_values")
@@ -5251,7 +5286,8 @@ def remap_destinations(settings: Dict[str, Any],
 
 
 def backup_printer(s: Dict[str, Any], version: str, model: str,
-                   parts: Any, assignments: bool = True) -> Dict[str, Any]:
+                   parts: Any, assignments: bool = True,
+                   env: Optional[Env] = None) -> Dict[str, Any]:
     """One printer's chosen parts for a backup file, without secrets.
     assignments False (the destinations aren't in the file): nothing
     about them either: not which destinations a notification goes to,
@@ -5259,7 +5295,7 @@ def backup_printer(s: Dict[str, Any], version: str, model: str,
     if not isinstance(parts, list) or any(x not in BACKUP_PARTS
                                           for x in parts):
         raise ConfigError(i18n.t("srv.set.backup.none"))
-    whole = backup(s, version, "", model)
+    whole = backup(s, version, "", model, env)
     out = whole["settings"]
     keep = {k for x in parts for k in part_keys(out, x)}
     kept = {k: v for k, v in out.items() if k in keep}
@@ -5570,11 +5606,12 @@ BACKUP_PUSH = {"ntfy": "", "telegram": "", "discord": "", "discord_dm": "",
 
 
 def backup(s: Dict[str, Any], version: str, created: str,
-           model: str = "") -> Dict[str, Any]:
+           model: str = "", env: Optional[Env] = None) -> Dict[str, Any]:
     """The saved settings as a backup: never tokens, passwords or the
     webhook URL (the secrets), nothing about which service they were for.
     "from": the pushraker and the printer model it was made on (what
-    Restore compares)."""
+    Restore compares). env: the printer, whose Web UI's default tells
+    whether the link is at it; not known, the backup doesn't say."""
     out = json.loads(json.dumps(s))
     out.pop("hooks", None)
     for d in out.get("destinations") or []:
@@ -5600,7 +5637,10 @@ def backup(s: Dict[str, Any], version: str, created: str,
             and not (k == "camera" and out.get("camera_none"))}
     if isinstance(out.get("buttons"), dict):
         out["buttons"] = buttons_stored(out["buttons"])
-        if not button_url(out, "ui"):
+        default = _ui_default(out, env)
+        if default and not button_url(out, "ui") and (_after_host(
+                out.get("printer_url") or "") or "/").rstrip("/") \
+                == default.rstrip("/"):
             same["printer_url"] = out.get("printer_url")
     data = {"pushraker_backup": 1, "version": version,
             "printer": s.get("name") or "Printer", "created": created,

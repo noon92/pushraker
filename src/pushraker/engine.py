@@ -1304,6 +1304,54 @@ def chains(text: str) -> List[Tuple[str, List[str]]]:
     return found
 
 
+# Where a value is only read: written out, compared, reckoned with
+_READ_IN = (nodes.Output, nodes.Compare, nodes.Operand, nodes.If, nodes.Test,
+            nodes.Not, nodes.BinExpr, nodes.Concat)
+_READ_FILTERS = ("duration", "round", "int", "float", "string")
+
+
+def open_ended(text: str, root: str, path: List[str]) -> bool:
+    """Whether a template does more with root.path (or what it is in) than
+    read its value: gives it a name, loops over it, calls a method of it,
+    takes a key that is worked out. Which of its fields are read can't be
+    told then. When in doubt, True."""
+    try:
+        ast = ENV.parse(_tag_lines(text))
+    except jinja2.TemplateSyntaxError:
+        return False
+
+    def walk(node: nodes.Node, parent: Optional[nodes.Node]) -> bool:
+        keys: List[Optional[str]] = []
+        cur, args = node, []
+        while isinstance(cur, (nodes.Getattr, nodes.Getitem)):
+            if isinstance(cur, nodes.Getattr):
+                keys.insert(0, cur.attr)
+            elif isinstance(cur.arg, nodes.Const):
+                keys.insert(0, str(cur.arg.value))
+            else:
+                keys.insert(0, None)
+                args.append(cur.arg)
+            cur = cur.node
+        if isinstance(cur, nodes.Name) and cur.name == root:
+            n = min(len(keys), len(path))
+            if all(k is None or k == p for k, p in zip(keys, path)):
+                if None in keys[:len(path) + 1]:
+                    return True
+                if len(keys) > n:       # one field of it
+                    if isinstance(parent, nodes.Call):
+                        return True
+                elif not (isinstance(parent, _READ_IN) and not isinstance(
+                        parent, (nodes.And, nodes.Or)) or isinstance(
+                        parent, nodes.Filter) and
+                        parent.name in _READ_FILTERS):
+                    return True
+            return any(walk(a, None) for a in args)
+        if cur is not node:
+            return walk(cur, node) or any(walk(a, None) for a in args)
+        return any(walk(c, node) for c in node.iter_child_nodes())
+    return walk(ast, None)
+
+
 def printer_needs(text: str) -> Dict[str, Optional[List[str]]]:
     """The Klipper objects (and fields) a template reads from printer.*:
     one Moonraker query fills them. None: the whole object."""

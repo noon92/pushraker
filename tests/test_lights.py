@@ -677,6 +677,163 @@ async def test_print_end():
     await c.close()
 
 
+async def test_closing():
+    print("Pushraker closing with the light on")
+    led = lambda: tuple(tp.STATE["led cavity_led"]["color_data"][0])
+    for has in (False, True):
+        server, c, log = await world(has=has)
+        await c._fetch_snapshot()
+        was = led()
+        began = time.monotonic()
+        await c.close()
+        check("put back, " + ("by its own request" if has else "by SET_LED"),
+              was == FULL and led() == OFF and not os.path.exists(
+                  c._light_path) and time.monotonic() - began < .4,
+              (was, led()))
+    server, c, log = await world()
+    await c._fetch_snapshot()
+    c.k.gate.clear()
+    began = time.monotonic()
+    await c.close()
+    took = time.monotonic() - began
+    check("Klipper busy: not held up, kept for the next start",
+          took < .5 and os.path.exists(c._light_path), took)
+    os.remove(c._light_path)
+    c.k.gate.set()
+    server, c, log = await world()
+    await c._fetch_snapshot()
+    tp.GCODE.clear()
+    server.client.connected.clear()
+    await c.close()
+    check("Klipper not ready: nothing sent", not tp.GCODE and led() == FULL
+          and os.path.exists(c._light_path), tp.GCODE)
+    os.remove(c._light_path)
+
+
+async def test_print_start():
+    print("A print's start is not its end")
+    led = lambda: tuple(tp.STATE["led cavity_led"]["color_data"][0])
+    real, pn.LIGHT_AHEAD_MAX = pn.LIGHT_AHEAD_MAX, .3
+
+    async def at(c, pos, pd, **info):
+        await c._on_status_update({
+            "virtual_sdcard": {"file_position": pos},
+            "print_stats": {"state": "printing", "print_duration": pd,
+                            "info": info}}, 0)
+        await asyncio.sleep(.1)
+    try:
+        server, c, log = await world()
+        await tp.start_job(server)
+        await asyncio.sleep(.1)
+        seen = []
+        for method in c._time_methods():
+            c.time_left_method = method
+            for pos, pd in ((1060, .15), (7000, .15), (1500, 40.)):
+                await at(c, pos, pd, current_layer=1, total_layer=1)
+                seen.append((method, pos, pd, led()))
+        check("file read ahead, whatever the estimate, one layer: off",
+              all(x[3] == OFF for x in seen) and c._ahead is None, seen)
+        c.time_left_method = ""
+        await at(c, 10950, 3600.)
+        on = led()
+        await asyncio.sleep(.9)
+        off = led()
+        await at(c, 10951, 3600.)
+        still = led()
+        check("the limit: off, and not on again at once",
+              (on, off, still) == (FULL, OFF, OFF), (on, off, still))
+        await at(c, 10980, 3600.)
+        c.seen.clear()
+        c.k.gate.clear()
+        await server.remote["pushraker"](event="complete")
+        await asyncio.sleep(.1)
+        check("...on again for the real end", c.seen == [FULL], c.seen)
+        c.k.gate.set()
+        await asyncio.sleep(.5)
+        check("...and off", led() == OFF)
+        await c.close()
+    finally:
+        pn.LIGHT_AHEAD_MAX = real
+
+
+async def test_restart_picture():
+    print("A restart with the light on, a picture before Klipper's ready "
+          "is through")
+    led = lambda: tuple(tp.STATE["led cavity_led"]["color_data"][0])
+    for has in (False, True):
+        server, c, log = await world(has=has)
+        tp.STATE["led cavity_led"] = {"color_data": [list(FULL)]}
+        c.k.now = [FULL]
+        lights.save(c._light_path, {"light": "led cavity_led",
+                                    "before": [list(OFF)], "sure": True})
+
+        def shot(quiet=False, url=None):
+            time.sleep(.2)
+            c.seen.append(led())
+            return tp.snapshot_file()
+        c._fetch_snapshot_sync = shot
+
+        async def run(fn, *a):
+            return await asyncio.get_running_loop().run_in_executor(
+                None, fn, *a)
+        c.eventloop = type("L", (), {
+            "run_in_thread": staticmethod(run), "create_task": staticmethod(
+                lambda co: asyncio.get_running_loop().create_task(co))})()
+        t = asyncio.ensure_future(c._fetch_snapshot())
+        await asyncio.sleep(.1)
+        await c._light.recover()
+        await t
+        await asyncio.sleep(.6)
+        check("the picture with the light, then put back", c.seen == [FULL]
+              and led() == OFF and not os.path.exists(c._light_path),
+              (c.seen, led()))
+        await c.close()
+
+
+async def test_camera_name():
+    print("A camera given by name")
+    server, c, log = await world()
+    c._on_printer, c._host = False, "192.0.2.5"
+    c.snapshot_url = "http://u1.local/cam.jpg"
+    asked, real = [], pn.discover.same_host
+    was, pn.HOST_WAIT = pn.HOST_WAIT, .2
+
+    async def run(fn, *a):
+        return await asyncio.get_running_loop().run_in_executor(
+            None, fn, *a)
+    c.eventloop = type("L", (), {
+        "run_in_thread": staticmethod(run), "create_task": staticmethod(
+            lambda co: asyncio.get_running_loop().create_task(co))})()
+
+    def slow(a, b):
+        asked.append(a)
+        time.sleep(.8)
+        return True
+    pn.discover.same_host = slow
+    try:
+        began = time.monotonic()
+        await c._fetch_snapshot(rush=True)
+        rush = time.monotonic() - began
+        await c._fetch_snapshot()
+        both = time.monotonic() - began
+        check("a slow DNS: before parking not waited for, else a moment",
+              rush < .15 and both < .5 and c.seen == [OFF, OFF],
+              (rush, both, c.seen))
+        await asyncio.sleep(.8)
+        await c._fetch_snapshot()
+        check("...once it is known: with the light, asked once",
+              c.seen[-1] == FULL and asked == ["u1.local"], asked)
+        await asyncio.sleep(.5)
+        c._same_host = {}
+        c._light_look()
+        await asyncio.sleep(.02)
+        check("looked up ahead of any picture", len(asked) == 2, asked)
+        await asyncio.sleep(.8)
+    finally:
+        pn.discover.same_host, pn.HOST_WAIT = real, was
+        await c.close()
+
+
 async def test_setting():
     print("The setting")
     s = st.defaults("U1")

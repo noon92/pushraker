@@ -322,6 +322,8 @@ class PictureLight:
         rec = self._rec
         if rec is None:
             return True
+        if self._holds and not self._closed:
+            return False                # after that picture
         if not rec["sure"]:
             self._watch()
             return False
@@ -336,7 +338,7 @@ class PictureLight:
                 self._watch()
                 return False
             if self._holds and not self._closed:
-                return False            # the next picture: it sees to it
+                return False            # after the next picture
             now = await self._read(rec["light"])
             if now is None:
                 self._watch()
@@ -398,8 +400,10 @@ class PictureLight:
     async def recover(self) -> None:
         """Klipper is ready: a light Pushraker had switched on before a
         restart (Klipper's or Moonraker's), put back."""
-        if self._closed or self._holds:
+        if self._closed:
             return
+        # (also while a picture is taken: its light is then this one, put
+        # back after it)
         async with self._turn():
             if self._rec is None:
                 rec = self._load()
