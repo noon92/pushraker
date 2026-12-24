@@ -139,6 +139,12 @@ def program() -> Optional[str]:
         os.access(PROGRAM, os.X_OK) else None
 
 
+# FFmpeg's words for a frame that didn't decode whole
+RX_DAMAGED = re.compile(
+    rb"error while decoding|corrupt|concealing|Invalid data found|"
+    rb"decode_slice_header error|cabac decode|Could not find ref", re.I)
+
+
 def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
     """One JPEG from an RTSP or RTSPS camera. Raises with the reason
     (FFmpeg's last line, `secret` taken out) when there's none."""
@@ -156,13 +162,28 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
         if not _ONE.acquire(timeout=timeout):
             raise RuntimeError(T("ffmpeg.busy",
                                  "another camera picture took too long"))
-        try:
+        def grab(*extra: str) -> "subprocess.CompletedProcess[bytes]":
             left = max(1., timeout - (time.monotonic() - start))
-            done = subprocess.run(
+            return subprocess.run(
                 [ff, "-hide_banner", "-loglevel", "error"] + threads
+                + list(extra)
                 + ["-rtsp_transport", "tcp", "-i", url, "-frames:v", "1",
                    "-f", "image2", "-c:v", "mjpeg", "-"],
                 capture_output=True, timeout=left, **_low())
+        try:
+            done = grab()
+            if done.returncode == 0 and RX_DAMAGED.search(done.stderr):
+                # The first frame came in damaged (its lower part smeared),
+                # which FFmpeg fills in and calls a success. Once more: the
+                # first whole frame that needs no other one
+                try:
+                    again = grab("-err_detect", "explode",
+                                 "-skip_frame", "nokey")
+                    if again.returncode == 0 and \
+                            again.stdout[:2] == b"\xff\xd8":
+                        done = again
+                except (OSError, subprocess.TimeoutExpired):
+                    pass            # (the damaged one, then)
         finally:
             _ONE.release()
     except OSError as e:

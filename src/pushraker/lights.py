@@ -46,8 +46,9 @@ from typing import (
 ON_WAIT = 3.        # a picture waits this long for the light, at most
 RUSH_WAIT = .5      # ...one at a print's end, before the printer parks
 # The camera's exposure follows the light. Measured on a Snapmaker U1 (24 Dec
-# 2026, daylight): too bright at 0.3 to 0.5 s, settled at 0.9 s
-EXPOSURE = 1.5
+# 2026): too bright at 0.3 to 0.5 s, settled at 0.9 s in daylight, in about a
+# second from complete darkness
+EXPOSURE = 1.
 LINGER = 2.         # on this much longer: the next picture is often close
 ASK_WAIT = 2.       # the light's state, asked for
 CLOSE_WAIT = 2.     # Moonraker closing waits this long for the light
