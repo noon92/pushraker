@@ -21,6 +21,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from . import i18n
+
 CONNECT_TIMEOUT = 0.3
 GET_TIMEOUT = 2.0
 MAX_BYTES = 5 * 1024 * 1024
@@ -243,7 +245,7 @@ def page_name(title: str) -> str:
         if key in low:
             return name
     title = " ".join(title.split())
-    return title[:40] if title else "Web page"
+    return title[:40] if title else i18n.t("srv.cmp.web_page")
 
 
 def web_pages(skip: Iterable[int] = (), ports: Sequence[int] = WEB_PORTS,

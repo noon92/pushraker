@@ -28,6 +28,8 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from . import i18n
+
 BED_MESH = "Bed mesh"
 Z_TILT = "Z tilt"
 GANTRY = "Gantry level"
@@ -138,4 +140,7 @@ class PreprintWatch:
 
     def ran(self) -> List[str]:
         """["Bed mesh (3 min 20 s)", ...] in the order they finished."""
-        return [f"{n} ({duration_text(s)})" for n, s in self.done]
+        said = {BED_MESH: i18n.t("srv.cmp.preprint.bed_mesh"),
+                Z_TILT: i18n.t("srv.cmp.preprint.z_tilt"),
+                GANTRY: i18n.t("srv.cmp.preprint.gantry")}
+        return [f"{said[n]} ({duration_text(s)})" for n, s in self.done]

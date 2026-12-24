@@ -21,6 +21,8 @@ import math
 import os
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from . import i18n
+
 import importlib.util
 
 # Pillow loaded at the first picture, not when Pushraker starts (about 4 MB
@@ -337,7 +339,8 @@ def render(rows: List[Dict[str, Any]], path: str) -> str:
       toolhead, word, status, needs (str or ""), remaining (None: not
       known, drawn full with no amount line), full, colour,
       name, and optionally refills = [{toolhead, remaining, full, colour,
-      name, status, match ("Exact match" / "Inexact match")}, ...] (in the order the printer uses them) or
+      name, status, match (its words), inexact (a warning sign beside
+      them)}, ...] (in the order the printer uses them) or
       note = [lines].
     Every spool is drawn as the same stack: toolhead above, amount left,
     what it needs (the toolhead's own spool only) and the filament's name
@@ -358,7 +361,7 @@ def render(rows: List[Dict[str, Any]], path: str) -> str:
         y = y0 + SPOOL + 66
         if sp.get("remaining") is not None:
             # No Spoolman: no amount, the spool is drawn full
-            _text(d, (cx, y), "Amount left unknown" if sp.get("unknown")
+            _text(d, (cx, y), i18n.t("srv.pic.unknown") if sp.get("unknown")
                   else grams_text(sp["remaining"], sp.get("full")),
                   True, 20, col, center=True)
             y += 27
@@ -371,7 +374,7 @@ def render(rows: List[Dict[str, Any]], path: str) -> str:
             # A refill spool: the same colour as the toolhead's, or not
             # (with a warning sign: drawn, the printer has no emoji font)
             m = sp["match"]
-            if m.startswith("Inexact"):
+            if sp.get("inexact"):
                 w = d.textlength(m, font=font(False, 16))
                 size = 16
                 gap = 6
@@ -444,8 +447,9 @@ def render(rows: List[Dict[str, Any]], path: str) -> str:
 
 def grams_text(remaining: float, full: Optional[float]) -> str:
     if full and full > 0:
-        return f"{remaining:.0f} of {full:.0f} g left"
-    return f"{remaining:.0f} g left"
+        return i18n.t("srv.pic.left_of", grams=f"{remaining:.0f}",
+                      full=f"{full:.0f}")
+    return i18n.t("srv.pic.left", grams=f"{remaining:.0f}")
 
 
 def problem(title: str, reason: str, path: str) -> str:

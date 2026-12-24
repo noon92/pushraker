@@ -34,6 +34,8 @@ import os
 import time
 from typing import Any, Callable, Dict, List, Optional
 
+from . import i18n
+
 NAME = "pushraker.log"
 STANDARD_BYTES = 5 * 1024 * 1024
 BACKUPS = 1
@@ -201,9 +203,9 @@ def set_mb(mb: Any) -> None:
     try:
         mb = int(str(mb).strip())
     except (TypeError, ValueError):
-        raise ValueError("Maximum log size: a whole number of MB")
+        raise ValueError(i18n.t("srv.log.size_number"))
     if not MB_MIN <= mb <= MB_MAX:
-        raise ValueError(f"Maximum log size: {MB_MIN} to {MB_MAX} MB")
+        raise ValueError(i18n.t("srv.log.size", min=MB_MIN, max=MB_MAX))
     debug_mb = mb
     if state_file:
         try:

@@ -42,6 +42,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import requests
 from apprise.decorators import notify
 
+from . import i18n
+
 API = "https://discord.com/api/v10"
 USER_AGENT = ("DiscordBot (https://github.com/paxx12-snapmaker-u1/"
               "SnapmakerU1-Extended-Firmware, 1)")
@@ -59,14 +61,15 @@ CANNOT_DM = 50007
 UNKNOWN_WEBHOOK = 10015
 SUPPRESS_NOTIFICATIONS = 1 << 12
 FIELD_VALUE_MAX = 1024
-# The status card: each printer state's label and color
+# The status card: each printer state's sign, text (its key: i18n.py) and
+# color
 CARD_STATES = {
-    "printing": ("🖨️ Printing", 0x00FF00),
-    "paused": ("⏸️ Paused", 0xF39C12),
-    "complete": ("✅ Complete", 0x00FF00),
-    "cancelled": ("🚫 Cancelled", 0x95A5A6),
-    "error": ("❌ Error", COLOURS["failure"]),
-    "standby": ("✅ Ready", 0x3498DB),
+    "printing": ("🖨️", "srv.cmp.card.printing", 0x00FF00),
+    "paused": ("⏸️", "srv.cmp.card.paused", 0xF39C12),
+    "complete": ("✅", "srv.cmp.card.complete", 0x00FF00),
+    "cancelled": ("🚫", "srv.cmp.card.cancelled", 0x95A5A6),
+    "error": ("❌", "srv.cmp.card.error", COLOURS["failure"]),
+    "standby": ("✅", "srv.cmp.card.ready", 0x3498DB),
 }
 
 _dm_channels: Dict[Tuple[str, str], str] = {}
@@ -203,41 +206,47 @@ def card_embed(embed: Dict[str, Any], card: Dict[str, Any],
     extruder_label (the toolhead in use, on printers with several); any
     may be missing."""
     state = str(card.get("state") or "")
-    label, color = CARD_STATES.get(state, ("", None))
+    sign, text, color = CARD_STATES.get(state, ("", "", None))
+    label = f"{sign} {i18n.t(text)}" if text else ""
     fields: List[Dict[str, Any]] = []
     if label:
-        fields.append({"name": "Status", "value": label, "inline": True})
-    for key, name in (("extruder", card.get("extruder_label") or "Extruder"),
-                      ("bed", "Bed"), ("chamber", "Chamber")):
+        fields.append({"name": i18n.t("srv.cmp.card.status"),
+                       "value": label, "inline": True})
+    for key, name in (("extruder", card.get("extruder_label")
+                       or i18n.t("srv.cmp.card.extruder")),
+                      ("bed", i18n.t("srv.cmp.card.bed")),
+                      ("chamber", i18n.t("srv.cmp.card.chamber"))):
         if card.get(key):
             fields.append({"name": name, "value": _heater(card[key]),
                            "inline": True})
     file = str(card.get("file") or "")
     if file and state in ("printing", "paused"):
         if card.get("progress") is not None:
-            fields.append({"name": "Progress",
+            fields.append({"name": i18n.t("srv.cmp.card.progress"),
                            "value": _progress_bar(float(card["progress"])),
                            "inline": False})
         if card.get("print_time"):
-            fields.append({"name": "Print time",
+            fields.append({"name": i18n.t("srv.cmp.card.time"),
                            "value": str(card["print_time"]), "inline": True})
         if card.get("eta"):
             # Discord shows <t:...> in each reader's own time zone
-            fields.append({"name": "ETA", "value": f"<t:{int(card['eta'])}:t>",
+            fields.append({"name": i18n.t("srv.cmp.card.eta"),
+                           "value": f"<t:{int(card['eta'])}:t>",
                            "inline": True})
         if card.get("layer") and card.get("layers"):
-            fields.append({"name": "Layer", "value": "%d / %d" % (
+            fields.append({"name": i18n.t("srv.cmp.card.layer"), "value": "%d / %d" % (
                 int(card["layer"]), int(card["layers"])), "inline": True})
     elif file and state in ("complete", "cancelled", "error"):
         if state == "complete":
             # A finished print's progress: full
-            fields.append({"name": "Progress", "value": _progress_bar(1.0),
+            fields.append({"name": i18n.t("srv.cmp.card.progress"), "value": _progress_bar(1.0),
                            "inline": False})
         if card.get("total_time"):
-            fields.append({"name": "Total time",
+            fields.append({"name": i18n.t("srv.cmp.card.total"),
                            "value": str(card["total_time"]), "inline": True})
     if file and state in CARD_STATES and state != "standby":
-        fields.append({"name": "File", "value": escape(file)[:FIELD_VALUE_MAX],
+        fields.append({"name": i18n.t("srv.cmp.card.file"),
+                       "value": escape(file)[:FIELD_VALUE_MAX],
                        "inline": False})
         embed["description"] = _drop_line(embed.get("description", ""),
                                           file)
@@ -336,17 +345,18 @@ def bot_info(token: str) -> Tuple[Optional[Dict[str, Any]], str]:
                          headers={"Authorization": f"Bot {token}",
                                   "User-Agent": USER_AGENT})
     except requests.RequestException as e:
-        return None, f"could not connect to Discord ({_why(e)})"
+        return None, i18n.t("srv.set.discord.lost", why=_why(e))
     if r.status_code == 401:
-        return None, "Discord doesn't accept this bot token"
+        return None, i18n.t("srv.set.discord.refused")
     if r.status_code != 200:
-        return None, "Discord: HTTP %d, %s" % (r.status_code, _error(r)[1])
+        return None, i18n.t("srv.set.discord.http", code=r.status_code,
+                            why=_error(r)[1])
     try:
         app = r.json()
     except ValueError:
-        return None, "Discord answered with something that isn't JSON"
+        return None, i18n.t("srv.set.discord.odd")
     if not isinstance(app, dict) or "id" not in app:
-        return None, "Discord's answer has no application in it"
+        return None, i18n.t("srv.set.discord.no_app")
     return app, ""
 
 

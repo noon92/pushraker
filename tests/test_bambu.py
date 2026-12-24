@@ -984,14 +984,16 @@ async def test_rtsp_live():
                 installed=lambda name: False, module=lambda name: None)
             none = [x async for x in cam.live()]
             check("without the FFmpeg plugin: says to install it",
-                  none == [] and cam.live_error == rtsplive.NO_FFMPEG,
+                  none == [] and cam.live_error == rtsplive.i18n.t(
+                      rtsplive.NO_FFMPEG),
                   cam.live_error)
             rtsplive.extensions.REGISTRY = SimpleNamespace(
                 installed=lambda name: True,
                 module=lambda name: SimpleNamespace(program=lambda: "x"))
             none = [x async for x in cam.live_video()]
             check("with one too old for video: says to update it",
-                  none == [] and cam.video_error == rtsplive.OLD_FFMPEG,
+                  none == [] and cam.video_error == rtsplive.i18n.t(
+                      rtsplive.OLD_FFMPEG),
                   cam.video_error)
         finally:
             rtsplive.extensions.REGISTRY = reg

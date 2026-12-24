@@ -153,7 +153,7 @@ def build_key() -> str:
 
 
 def build_name(key: str) -> str:
-    return BUILD_NAMES.get(key, key or "this computer")
+    return BUILD_NAMES.get(key, key or i18n.t("srv.ext.this_computer"))
 
 
 class Replaces(RuntimeError):
@@ -161,9 +161,9 @@ class Replaces(RuntimeError):
     about first (it takes that one's place)."""
 
     def __init__(self, ext_id: str, name: str, current: str = "") -> None:
-        super().__init__(f"{ext_id!r} is the id of "
-                         f"{current or 'Pushraker' + chr(39) + 's own ' + name}"
-                         ": it would take its place")
+        super().__init__(i18n.t(
+            "srv.ext.replaces" if current else "srv.ext.replaces_own",
+            id=repr(ext_id), name=current or name))
         # current: someone else's version already in its place
         self.ext_id, self.name, self.current = ext_id, name, current
 
@@ -277,9 +277,7 @@ def _dev_dirs() -> List[str]:
 
 # When pushraker doesn't know where to keep downloads (shouldn't happen:
 # the component or the standalone host sets it on start)
-NO_FOLDER = ("Pushraker doesn't know where to save downloaded harnesses and "
-             "plugins. Restart Pushraker; if this keeps happening, please "
-             "report it with the log")
+NO_FOLDER = "srv.ext.no_folder"
 
 
 class Registry:
@@ -393,8 +391,7 @@ class Registry:
             self.install("moonraker", [])
             d = self.location("moonraker")
         if d is None or not os.path.isfile(os.path.join(d, "pushraker.cfg")):
-            raise RuntimeError("The Moonraker connector isn't here, and "
-                               "couldn't be downloaded")
+            raise RuntimeError(i18n.t("srv.ext.no_connector"))
         return os.path.join(d, "pushraker.cfg")
 
     def location(self, ext_id: str) -> Optional[str]:
@@ -471,7 +468,7 @@ class Registry:
                 json.dump(data, f)
             os.replace(p + ".tmp", p)
         except OSError as e:
-            log.warning("[pushraker] %s: %s", p, e)
+            log.warning("[pushraker] %s: %s", p, i18n.in_english(e))
 
     def hardware_new(self, key: str, ids: Optional[Sequence[str]],
                      unasked: Sequence[str] = ()) -> List[str]:
@@ -612,7 +609,7 @@ class Registry:
                     json.dump(sorted(now), f)
                 os.replace(tmp, p)
             except OSError as e:
-                log.warning("[pushraker] %s: %s", p, e)
+                log.warning("[pushraker] %s: %s", p, i18n.in_english(e))
 
     def banner(self, current: Sequence[str], close: bool = False
                ) -> List[str]:
@@ -648,9 +645,9 @@ class Registry:
         lines = log_lines if log_lines is not None else []
         entry = entry or self.catalog.get(ext_id)
         if not entry:
-            raise RuntimeError(f"No official harness or plugin {ext_id!r}")
+            raise RuntimeError(i18n.t("srv.ext.unknown", id=f'{ext_id!r}'))
         if not self.install_dir:
-            raise RuntimeError(NO_FOLDER)
+            raise RuntimeError(i18n.t(NO_FOLDER))
         folder = KINDS[entry["kind"]]
         got: Dict[str, bytes] = {}
         for name in entry.get("files") or {}:
@@ -658,8 +655,8 @@ class Registry:
             parts = str(name).replace("\\", "/").split("/")
             if not name or str(name).startswith("/") or ".." in parts \
                     or any(not p for p in parts):
-                raise RuntimeError(f"{ext_id}: a file name that can't be "
-                                   f"used: {name!r}")
+                raise RuntimeError(i18n.t("srv.ext.file_name", id=ext_id,
+                                          file=f'{name!r}'))
         hist: List[Dict[str, Any]] = []
         for name, digest in sorted((entry.get("files") or {}).items()):
             data = None
@@ -684,9 +681,9 @@ class Registry:
                     if e.code == 404:
                         log.debug("not there (404): %s", url)
                         continue
-                    raise RuntimeError(f"Download failed: {e}") from None
+                    raise RuntimeError(i18n.t("srv.ext.failed", why=e)) from None
                 except Exception as e:
-                    raise RuntimeError(f"Download failed: {e}") from None
+                    raise RuntimeError(i18n.t("srv.ext.failed", why=e)) from None
                 if hashlib.sha256(body).hexdigest() == digest:
                     data = body
                     break
@@ -710,10 +707,10 @@ class Registry:
                     except Exception:
                         pass
             if data is None:
-                raise RuntimeError(
-                    f"{ext_id}/{name}: no copy matching {entry.get('name') or ext_id} "
-                    f"{entry.get('version') or ''}'s checksum (GitHub may "
-                    "not have it yet: try again in a few minutes)")
+                raise RuntimeError(i18n.t(
+                    "srv.ext.no_copy", file=f"{ext_id}/{name}",
+                    name=entry.get("name") or ext_id,
+                    version=entry.get("version") or ""))
             got[name] = data
         log.info("%s: checksums OK (%d files)", ext_id, len(got))
         # A program built for this kind of computer (the FFmpeg plugin)
@@ -728,8 +725,9 @@ class Registry:
         self.forget(ext_id)
         self._stale.pop(ext_id, None)
         # (with its version: the same line ends an update)
-        lines.append(f"Installed {entry.get('name', ext_id)} "
-                     f"{entry.get('version') or ''}".rstrip())
+        lines.append(i18n.t("srv.ext.installed", name=(
+            f"{entry.get('name', ext_id)} "
+            f"{entry.get('version') or ''}").rstrip()))
 
     def _build(self, ext_id: str, entry: Dict[str, Any],
                lines: List[str]) -> Tuple[str, bytes]:
@@ -740,9 +738,9 @@ class Registry:
         b = (entry.get("builds") or {}).get(key)
         name = str(entry.get("name") or ext_id)
         if not isinstance(b, dict) or not b.get("file"):
-            raise RuntimeError(f"{name}: no build for {build_name(key)} "
-                               f"({sys.platform}, "
-                               f"{__import__('platform').machine()})")
+            raise RuntimeError(i18n.t(
+                "srv.ext.no_build", name=name, computer=build_name(key),
+                system=f"{sys.platform}, {__import__('platform').machine()}"))
         url = RELEASE_URL.format(tag=entry.get("release") or "",
                                  file=b["file"])
         log.debug("downloading %s", url)
@@ -751,9 +749,10 @@ class Registry:
                     url, timeout=TIMEOUT * 4) as r:
                 body = r.read(MAX_BUILD + 1)
         except Exception as e:
-            raise RuntimeError(f"Download failed: {e}") from None
+            raise RuntimeError(i18n.t("srv.ext.failed", why=e)) from None
         out = self._unpacked(ext_id, entry, b, body)
-        lines.append(f"{name}: the {build_name(key)} build")
+        lines.append(i18n.t("srv.ext.build", name=name,
+                            computer=build_name(key)))
         return out
 
     @staticmethod
@@ -764,8 +763,8 @@ class Registry:
         name = str(entry.get("name") or ext_id)
         if len(body) > MAX_BUILD or \
                 hashlib.sha256(body).hexdigest() != b.get("sha256"):
-            raise RuntimeError(f"{name}: the {build_name(build_key())} "
-                               "build's checksum doesn't match")
+            raise RuntimeError(i18n.t("srv.ext.build_checksum", name=name,
+                                      computer=build_name(build_key())))
         data = gzip.decompress(body)
         # (a plain file name: never a path out of the plugin's folder)
         program = os.path.basename(str(b.get("program") or ext_id).replace(
@@ -778,14 +777,14 @@ class Registry:
         --from DIR`), held to the same checksums."""
         entry = self.catalog.get(ext_id)
         if not entry:
-            raise RuntimeError(f"No official harness or plugin {ext_id!r}")
+            raise RuntimeError(i18n.t("srv.ext.unknown", id=f'{ext_id!r}'))
         got = {}
         for name, digest in (entry.get("files") or {}).items():
             with open(os.path.join(source_dir, name), "rb") as f:
                 data = f.read()
             if hashlib.sha256(data).hexdigest() != digest:
-                raise RuntimeError(f"{name}: checksum doesn't match "
-                                   f"Pushraker {self.version}")
+                raise RuntimeError(i18n.t("srv.ext.checksum", file=name,
+                                          version=self.version))
             got[name] = data
         program = None
         if entry.get("builds") is not None:
@@ -811,7 +810,7 @@ class Registry:
 
     def _write(self, dest: Optional[str], files: Dict[str, bytes]) -> None:
         if not dest:
-            raise RuntimeError(NO_FOLDER)
+            raise RuntimeError(i18n.t(NO_FOLDER))
         parent = os.path.dirname(dest)
         os.makedirs(parent, exist_ok=True)
         tmp = tempfile.mkdtemp(prefix=".part-", dir=parent)
@@ -884,10 +883,10 @@ class Registry:
                             log.warning(
                                 "[pushraker] %s: this version's copy "
                                 "couldn't be downloaded (%s); using the "
-                                "one installed before", ext_id, e)
+                                "one installed before", ext_id, i18n.in_english(e))
                     else:
                         log.warning("[pushraker] %s not installed: %s",
-                                    ext_id, e)
+                                    ext_id, i18n.in_english(e))
                 if log_lines is not None:
                     log_lines.extend(lines)
         return done
@@ -929,7 +928,7 @@ class Registry:
                 continue
             lib = self.pylib()
             os.makedirs(lib, exist_ok=True)
-            lines.append(f"Installing {spec} (needed off the printer)")
+            lines.append(i18n.t("srv.ext.need", name=spec))
             cmd = [sys.executable, "-m", "pip", "install",
                    "--disable-pip-version-check", "--progress-bar", "off",
                    "--target", lib, spec]
@@ -948,18 +947,18 @@ class Registry:
                                      ("  Using cached", "Requirement")))
                     ok = r.returncode == 0
             except Exception as e:
-                lines.append(f"Failed: {e}")
+                lines.append(i18n.t("srv.ext.need_failed", why=e))
                 ok = False
             if ok:
                 importlib.invalidate_caches()
                 if lib not in sys.path:
                     sys.path.append(lib)
                 done.append(spec)
-                lines.append(f"Installed {spec}")
+                lines.append(i18n.t("srv.ext.need_done", name=spec))
                 log.info("[pushraker] installed %s for %s", spec, ext_id)
             else:
                 self._req_retry[spec] = time.time() + 3600
-                lines.append(f"{spec} not installed")
+                lines.append(i18n.t("srv.ext.need_missing", name=spec))
                 log.warning("[pushraker] %s (for %s) not installed",
                             spec, ext_id)
         return done
@@ -972,8 +971,7 @@ class Registry:
         No checksum: at the user's own risk. Returns the ids installed."""
         m = GITHUB_RE.match(url.strip())
         if not m:
-            raise RuntimeError("Give a GitHub repository's address, "
-                               "https://github.com/<owner>/<repo>")
+            raise RuntimeError(i18n.t("srv.ext.repo.address"))
         owner, repo, ref = m.group(1), m.group(2), m.group(3) or "HEAD"
         src = f"https://codeload.github.com/{owner}/{repo}/tar.gz/{ref}"
         opener = opener or self.opener or urllib.request.urlopen
@@ -981,9 +979,9 @@ class Registry:
             with opener(src, timeout=TIMEOUT) as r:
                 blob = r.read(MAX_REPO_BYTES + 1)
         except Exception as e:
-            raise RuntimeError(f"Download failed: {e}") from None
+            raise RuntimeError(i18n.t("srv.ext.failed", why=e)) from None
         if len(blob) > MAX_REPO_BYTES:
-            raise RuntimeError("The repository is over 5 MB")
+            raise RuntimeError(i18n.t("srv.ext.repo.big"))
         return self._install_third(blob, _safe_extract,
                                    {"url": url.strip(), "ref": ref},
                                    replace)
@@ -995,9 +993,9 @@ class Registry:
         plugin.json at its root or one folder down). A printer's
         connector never comes this way. At the user's own risk."""
         if len(blob) > MAX_REPO_BYTES:
-            raise RuntimeError("The file is over 5 MB")
+            raise RuntimeError(i18n.t("srv.ext.file_big"))
         if not blob.startswith(b"PK"):
-            raise RuntimeError("Not a .zip file")
+            raise RuntimeError(i18n.t("srv.ext.file_zip"))
         return self._install_third(blob, _safe_unzip,
                                    {"file": os.path.basename(name)[:120]},
                                    replace)
@@ -1007,7 +1005,7 @@ class Registry:
                        ) -> List[str]:
         base = self._third_dir()
         if not base:
-            raise RuntimeError(NO_FOLDER)
+            raise RuntimeError(i18n.t(NO_FOLDER))
         with self._lock, tempfile.TemporaryDirectory() as tmp:
             extract(blob, tmp)
             # Not the user's: what a Mac's "Compress" adds beside them
@@ -1015,18 +1013,19 @@ class Registry:
             root = os.path.join(tmp, tops[0]) if len(tops) == 1 else tmp
             found = _find_manifests(root)
             if not found:
-                raise RuntimeError("No harness.json or plugin.json in it")
+                raise RuntimeError(i18n.t("srv.ext.third.none"))
             installed = []
             # All of them checked before any is installed: never half
             for folder, man in found:
                 ext_id = man["id"]
                 if ext_id in RESERVED:
-                    raise RuntimeError(f"{ext_id!r} can't be an id")
+                    raise RuntimeError(i18n.t("srv.ext.third.id",
+                                              id=f'{ext_id!r}'))
                 if ext_id in self.catalog and \
                         not self.updatable(self.catalog[ext_id]):
                     # A connector: only Pushraker's own, ever
-                    raise RuntimeError(f"{ext_id!r} is a connector; only "
-                                       "Pushraker's own are used")
+                    raise RuntimeError(i18n.t("srv.ext.third.connector",
+                                              id=f'{ext_id!r}'))
                 if ext_id in self.catalog and not replace:
                     # Asked first: it takes the official one's place
                     now = self.manifest(ext_id) if self.custom(ext_id) \
@@ -1039,8 +1038,8 @@ class Registry:
                 if man.get("connector") == ext_id:
                     # How Pushraker talks to a kind of printer: only the
                     # official ones
-                    raise RuntimeError(f"{ext_id!r} is a connector; only "
-                                       "Pushraker's own are used")
+                    raise RuntimeError(i18n.t("srv.ext.third.connector",
+                                              id=f'{ext_id!r}'))
             for folder, man in found:
                 ext_id = man["id"]
                 files = {}
@@ -1161,9 +1160,9 @@ class Registry:
                     url, timeout=TIMEOUT) as r:
                 raw = r.read(MAX_CATALOG + 1)
         except Exception as e:
-            raise RuntimeError(f"Couldn't check: {e}") from None
+            raise RuntimeError(i18n.t("srv.ext.check.failed", why=e)) from None
         if len(raw) > MAX_CATALOG:
-            raise RuntimeError("Couldn't check: the list is too large")
+            raise RuntimeError(i18n.t("srv.ext.check.large"))
         try:
             data = json.loads(raw.decode("utf-8"))
             found = {e["id"]: e for e in data.get("extensions") or []
@@ -1171,7 +1170,7 @@ class Registry:
                      and ID_RE.match(str(e.get("id")))
                      and e["id"] in self.bundled}
         except (ValueError, KeyError, AttributeError):
-            raise RuntimeError("Couldn't check: the list can't be read") \
+            raise RuntimeError(i18n.t("srv.ext.check.odd")) \
                 from None
         with self._lock:
             st = self._state()
@@ -1189,13 +1188,15 @@ class Registry:
         old = self.catalog.get(ext_id)
         if not self.updatable(new) or not self.updatable(old) or \
                 new.get("kind") != old.get("kind"):
-            raise RuntimeError(f"No update for {ext_id}")
+            raise RuntimeError(i18n.t("srv.ext.update.none", id=ext_id))
         if not newer(new.get("version"), old.get("version")):
-            raise RuntimeError(f"{old.get('name', ext_id)} is up to date")
+            raise RuntimeError(i18n.t("srv.ext.update.current",
+                                      name=old.get('name', ext_id)))
         if not self.compatible(new):
             raise RuntimeError(
-                f"{new.get('name', ext_id)} {new.get('version')} needs "
-                f"Pushraker {new.get('requires_pushraker')} or newer")
+                i18n.t("srv.ext.update.needs", name=new.get('name', ext_id),
+                       version=new.get('version'),
+                       pushraker=new.get('requires_pushraker')))
         with self._lock:
             entry = dict(new, adopted=True)
             self._install(ext_id, log_lines, entry)
@@ -1232,15 +1233,15 @@ class Registry:
                     url, timeout=TIMEOUT) as r:
                 raw = r.read(MAX_HISTORY + 1)
         except Exception as e:
-            raise RuntimeError(f"Couldn't get the versions: {e}") from None
+            raise RuntimeError(i18n.t("srv.ext.versions.failed", why=e)) from None
         if len(raw) > MAX_HISTORY:
-            raise RuntimeError("Couldn't get the versions: too large")
+            raise RuntimeError(i18n.t("srv.ext.versions.large"))
         try:
             return [v for v in json.loads(raw.decode("utf-8"))["versions"]
                     if self.updatable(v) and v.get("commit")
                     and ID_RE.match(str(v.get("id")))]
         except (ValueError, KeyError, TypeError):
-            raise RuntimeError("Couldn't read the versions") from None
+            raise RuntimeError(i18n.t("srv.ext.versions.odd")) from None
 
     def versions(self, ext_id: str) -> List[Dict[str, Any]]:
         """Every version of an official harness or plugin there has been,
@@ -1267,16 +1268,18 @@ class Registry:
         (no update notifications for it) until the user lets go."""
         old = self.catalog.get(ext_id)
         if not self.updatable(old):
-            raise RuntimeError(f"No other versions of {ext_id}")
+            raise RuntimeError(i18n.t("srv.ext.versions.none", id=ext_id))
         pick = next((v for v in self._history() if v["id"] == ext_id
                      and str(v.get("version")) == str(version)), None)
         if pick is None or pick.get("kind") != old.get("kind"):
-            raise RuntimeError(f"{old.get('name', ext_id)} {version} "
-                               "isn't in the list")
+            raise RuntimeError(i18n.t("srv.ext.versions.unlisted",
+                                      name=old.get('name', ext_id),
+                                      version=version))
         if not self.compatible(pick):
             raise RuntimeError(
-                f"{pick.get('name', ext_id)} {version} needs Pushraker "
-                f"{pick.get('requires_pushraker')} or newer")
+                i18n.t("srv.ext.versions.needs", name=pick.get('name', ext_id),
+                       version=version,
+                       pushraker=pick.get('requires_pushraker')))
         # The newest there is (of every version known, Pushraker's own
         # and the newest list's too): not held, updates go on
         known = [str(v.get("version")) for v in self._history()
@@ -1321,7 +1324,8 @@ class Registry:
         with self._lock:
             st = self._state()
             if ext_id not in (st.get("held") or {}):
-                raise RuntimeError(f"{ext_id} isn't held at a version")
+                raise RuntimeError(i18n.t("srv.ext.versions.not_held",
+                                          id=ext_id))
             was = self.catalog.get(ext_id)
             st["held"].pop(ext_id)
             # The newest known: an update read by Check for updates, when
@@ -1375,7 +1379,8 @@ class Registry:
         man = self.manifest(ext_id) or self.catalog.get(ext_id) or {}
         decl = {str(o.get("id")): o for o in man.get("options") or []}
         if key not in decl:
-            raise RuntimeError(f"{ext_id} has no setting {key}")
+            raise RuntimeError(i18n.t("srv.ext.no_option", id=ext_id,
+                                      setting=key))
         if decl[key].get("type", "bool") == "bool":
             value = bool(value)
         with self._lock:
@@ -1755,12 +1760,12 @@ def _safe_extract(blob: bytes, dest: str) -> None:
             name = member.name
             count += 1
             if count > MAX_ENTRIES:
-                raise RuntimeError("The repository has too many files")
+                raise RuntimeError(i18n.t("srv.ext.repo.files"))
             total += max(0, member.size)
             if total > MAX_UNPACKED:
-                raise RuntimeError("The repository unpacks to over 20 MB")
+                raise RuntimeError(i18n.t("srv.ext.repo.unpacked"))
             if name.startswith("/") or ".." in name.split("/"):
-                raise RuntimeError(f"Unsafe path in the download: {name}")
+                raise RuntimeError(i18n.t("srv.ext.repo.path", file=name))
             if member.isdir():
                 os.makedirs(os.path.join(dest, name), exist_ok=True)
             elif member.isfile():
@@ -1780,15 +1785,15 @@ def _safe_unzip(blob: bytes, dest: str) -> None:
     total = 0
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
         if len(z.infolist()) > MAX_ENTRIES:
-            raise RuntimeError("The file has too many files in it")
+            raise RuntimeError(i18n.t("srv.ext.zip.files"))
         for info in z.infolist():
             name = info.filename
             total += max(0, info.file_size)
             if total > MAX_UNPACKED:
-                raise RuntimeError("The file unpacks to over 20 MB")
+                raise RuntimeError(i18n.t("srv.ext.zip.unpacked"))
             if name.startswith("/") or "\\" in name \
                     or ".." in name.split("/"):
-                raise RuntimeError(f"Unsafe path in the file: {name}")
+                raise RuntimeError(i18n.t("srv.ext.zip.path", file=name))
             # A link (its mode says so) is skipped
             if (info.external_attr >> 16) & 0o170000 == 0o120000:
                 continue
@@ -1892,8 +1897,8 @@ def harness_line(harness: str, connector: str) -> str:
         if harness and not is_connector(harness) else None
     if entry:
         v = entry.get("version")
-        return f"Harness: {entry.get('name') or harness}" + \
+        return i18n.t("srv.ext.harness", name=entry.get('name') or harness) + \
             (f" {v}" if v else "")
-    return ("No harness: the generic Bambu Lab connector"
+    return (i18n.t("srv.ext.harness_bambu")
             if connector == "bambu" else
-            "No harness: the generic Moonraker connector (Klipper)")
+            i18n.t("srv.ext.harness_moonraker"))
