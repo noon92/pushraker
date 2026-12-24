@@ -791,7 +791,11 @@ class Env:
                  bridge_url: str = "",
                  mmu_ui: Optional[List[Dict[str, Any]]] = None,
                  printer_host: str = "", ui_path: str = "",
-                 picture_light: bool = False) -> None:
+                 picture_light: bool = False,
+                 mmu: bool = False) -> None:
+        # An MMU's plugin is in use here (the page says what the light for
+        # pictures does during its filament changes)
+        self.mmu = mmu
         # The printer has a light Pushraker can turn on for pictures
         self.picture_light = picture_light
         self.cameras = cameras or {}
@@ -6686,6 +6690,7 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "spoolman_link": spoolman_link(s, env),
         "preprint": env.preprint,
         "picture_light": env.picture_light,
+        "mmu": env.mmu,
         "progress_marks": list(PROGRESS_MARKS),
         "time_methods": env.time_methods,
         "time_default": env.time_default,

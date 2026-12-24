@@ -382,6 +382,7 @@
     .nt-field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     .nt-field .nt-hint { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
     .nt-field .nt-warn { font-size: 11px; color: var(--warning); margin-top: 4px; }
+    .nt-field .nt-red { color: var(--error); }
     .nt-input { width: 100%; background: var(--item); border: 1px solid #555; border-radius: 6px; padding: 9px 10px; color: var(--text); font-size: 13px; font-family: monospace; }
     .nt-input:focus { outline: none; border-color: var(--accent); }
     select.nt-input { font-family: inherit; cursor: pointer; }
@@ -1122,6 +1123,7 @@
                     <option value="yes">[[t:gen.light.yes]]</option>
                     <option value="no">[[t:gen.light.no]]</option>
                 </select>
+                <div class="nt-warn nt-red" id="nt-light-mmu" style="display:none">[[t:gen.light.mmu]]</div>
             </div>
             <div class="nt-field">
                 <label for="nt-tz">[[t:gen.tz]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.tz.tip]]" aria-label="[[t:gen.tz.about]]">?</button></label>
@@ -7041,6 +7043,7 @@ window.Restore = {
         // the camera, on a line of their own
         el('nt-light').value = data.picture_light ? 'yes' : 'no';
         el('nt-light-field').style.display = data.meta.picture_light ? '' : 'none';
+        el('nt-light-mmu').style.display = data.meta.mmu ? '' : 'none';
         el('nt-camera-field').classList.toggle('nt-first', !!data.meta.picture_light);
         el('nt-mainsail-link').value = data.mainsail_link === 'shown' ? 'shown' : 'hidden';
         // Klipper's console and Mainsail: not on a Bambu Lab printer
