@@ -4649,6 +4649,49 @@
    "type": "software",
    "url": "https://github.com/prestonbrown/helixscreen",
    "version": "1.0.7"
+  },
+  {
+   "commit": "cc83e913ec3ca5a277715302cdf755c4b4fcd861",
+   "connector": "moonraker",
+   "description": "Snapmaker U1 with the extended firmware.",
+   "events": [
+    "snapmaker:exception_notification"
+   ],
+   "files": {
+    "__init__.py": "ea31d04ff5b05d10cf208874bae63ae892b948769cacdad51bb0a1d933aa64c6",
+    "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
+    "harness.json": "b69f0db3ec48f69bdebd9dd1ff51c3ed25ae57f2b45ef76287d8697194a0ace3",
+    "locales/tlh.po": "b17ba23329c683f8198a0f2273fa127f3767c43654644bd2c170c66aed72ec08"
+   },
+   "id": "snapmaker_u1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Snapmaker",
+   "match": {
+    "objects_any": [
+     "print_task_config"
+    ]
+   },
+   "models": [
+    "Snapmaker U1"
+   ],
+   "name": "Snapmaker U1",
+   "rows": [
+    "calibration",
+    "filament_change",
+    "power_loss",
+    "preprint_done",
+    "slot_empty",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 100724,
+   "translations": {
+    "tlh": {
+     "snapmaker_u1.manifest.description": "Snapmaker U1, extended firmware lo'bogh."
+    }
+   },
+   "version": "1.0.9"
   }
  ]
 }
