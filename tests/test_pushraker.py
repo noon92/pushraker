@@ -4666,6 +4666,46 @@ def test_compat_without_moonraker():
           compat.config_dir({}, data) == os.path.join(data, "config"))
 
 
+async def test_layers_turned_on_late():
+    print("First layer started and Layer complete turned on mid-print")
+    for by_object in (False, True):
+        reset_world()
+        logs = {rid: [] for rid in ("layer_started", "first_layer")}
+        server, c = make({"layers_complete": "2"}, {
+            rid: [("ntfy", FakeService(log, "ntfy"), False)]
+            for rid, log in logs.items()})
+        STATE["print_stats"] = ps("printing", info={"total_layer": 84,
+                                                    "current_layer": 0})
+        await server.handlers["server:klippy_ready"]()
+        await server.handlers["job_state:state_changed"](
+            JobEvent.STARTED, {}, STATE["print_stats"])
+        await asyncio.sleep(.1)
+        rows, c.rows = c.rows, {}
+        c._by_object = by_object
+        c._objects = lambda: ["a", "b"]
+
+        async def layer(n, cur="a"):
+            await c._on_status_update({
+                "print_stats": {"info": {"total_layer": 84,
+                                         "current_layer": n}},
+                "exclude_object": {"current_object": cur}}, 0.)
+            await asyncio.sleep(.1)
+        for n in (1, 2, 3, 4):
+            await layer(n)
+        c.rows = rows
+        for n in (80, 81):
+            await layer(n)
+        check("their layers are over: neither is sent"
+              + (" (by object)" if by_object else ""),
+              not logs["layer_started"] and not logs["first_layer"],
+              {k: len(v) for k, v in logs.items()})
+        if by_object:
+            for n in (82, 83, 84):
+                await layer(n, "b")
+            check("...the next object's is", len(logs["first_layer"]) == 1,
+                  logs["first_layer"])
+
+
 async def test_creality_layers():
     print("Layers from virtual_sdcard (Creality's Klipper) when "
           "print_stats.info is empty")
@@ -11099,6 +11139,7 @@ async def run_component_tests():
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures, test_codemirror,
               test_data, test_old_moonraker, test_page_current_moonraker,
+              test_layers_turned_on_late, test_missing_hardware_rows,
               test_creality_layers, test_missing_hardware_rows,
               test_backup_from, test_restore_enables, test_lookup_keeps_saves,
                  test_diagnostics_ready, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes, test_live_api_key,

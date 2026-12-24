@@ -12284,27 +12284,31 @@ class PushNotifications:
             layer = (ps.get("info") or {}).get("current_layer")
             if layer is not None and int(layer) >= 1:
                 self._preprint_done(filename)
-        if "layer_started" in self.rows and not self._layer_started_sent:
+        # (passed while the notification is off: it has been, and turning
+        # it on later in the print doesn't send it)
+        if not self._layer_started_sent:
             # Layer 1 begins once the start routine (homing, bed mesh,
             # flow calibration) is over: time to watch the first layer
             layer = (ps.get("info") or {}).get("current_layer")
             if layer is not None and int(layer) >= 1:
                 self._layer_started_sent = True
-                self._spawn(self._send(
-                    "layer_started", self._title("layer_started"),
-                    self._lines(shown(filename), self._time_left())))
+                if "layer_started" in self.rows:
+                    self._spawn(self._send(
+                        "layer_started", self._title("layer_started"),
+                        self._lines(shown(filename), self._time_left())))
         if self._by_object:
             self._track_objects(filename)
-        elif "first_layer" in self.rows and not self._first_layer_sent:
+        elif not self._first_layer_sent:
             layer = (ps.get("info") or {}).get("current_layer")
             if layer is not None and int(layer) > self.layers_complete:
                 self._first_layer_sent = True
-                self._spawn(self._send(
-                    "first_layer", self._title(
-                        "first_layer",
-                        ordinal=ORDINALS[self.layers_complete]),
-                    self._lines(shown(filename), self._time_left()),
-                    event={"layer": self.layers_complete}))
+                if "first_layer" in self.rows:
+                    self._spawn(self._send(
+                        "first_layer", self._title(
+                            "first_layer",
+                            ordinal=ORDINALS[self.layers_complete]),
+                        self._lines(shown(filename), self._time_left()),
+                        event={"layer": self.layers_complete}))
         pct = self._progress() * 100.
         # Each mark slot (named 25, 50, 75) at its own percentage
         vals = cfgmod.progress_values(self.settings)
@@ -12984,8 +12988,7 @@ class PushNotifications:
                     prev not in (ex.get("excluded_objects") or []):
                 self._object_done(prev, filename)
         cur = self._obj_cur
-        if not cur or "first_layer" not in self.rows or \
-                cur in self._obj_first_sent or \
+        if not cur or cur in self._obj_first_sent or \
                 cur in (ex.get("excluded_objects") or []):
             return
         if self.first_layer_objects != "each" and self._first_layer_sent:
@@ -12993,6 +12996,8 @@ class PushNotifications:
         if layer - self._obj_start.get(cur, layer) >= self.layers_complete:
             self._obj_first_sent.add(cur)
             self._first_layer_sent = True
+            if "first_layer" not in self.rows:
+                return
             self._spawn(self._send(
                 "first_layer",
                 self._title("first_layer",

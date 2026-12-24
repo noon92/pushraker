@@ -4837,7 +4837,7 @@
      "size": 1624805
     }
    },
-   "commit": "fd14bc8896ee631ab7eeb14e69b62863877b1a08",
+   "commit": "d0d14fcd909c8c75290bef2b13847254612deec4",
    "description": "Pictures and live video from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
