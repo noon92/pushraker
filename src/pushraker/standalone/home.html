@@ -159,6 +159,7 @@
     </div>
 
     <div class="tb-panel" data-panel="hm-about" style="display:none">
+        <div class="lang-row" id="hm-lang-row" hidden><label class="nt-section" for="hm-lang">🌐 [[t:general.language]]</label><select class="nt-input lang-pick" id="hm-lang"></select></div>
         <div id="hm-own">
         <div class="hm-sec hm-row hm-addrport">
             <div>
@@ -323,6 +324,28 @@ if (EMBED && document.getElementById('ab-own')) {
     document.querySelector('.tb-panel[data-panel="hm-about"]').remove();
     document.querySelector('.tb-panel[data-panel="hm-info"]').remove();
 }
+// The language list on this page (before the first printer; with printers
+// the printer page's own, at the top of Pushraker › General)
+(function () {
+    const pick = document.getElementById('hm-lang'), I = window.PUSHRAKER_I18N;
+    if (!pick || !I) return;
+    // (hidden while English is the only language in the list)
+    document.getElementById('hm-lang-row').hidden = I.languages.length < 2;
+    for (const l of I.languages) {
+        const o = document.createElement('option');
+        o.value = l.code; o.textContent = l.name; o.lang = l.code; o.dir = l.dir;
+        pick.appendChild(o);
+    }
+    pick.value = I.chosen || I.language;
+    pick.onchange = async () => {
+        pick.disabled = true;
+        try {
+            const r = await fetch('/api/language', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: pick.value }) });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            location.reload();
+        } catch (e) { pick.value = I.chosen || I.language; pick.disabled = false; }
+    };
+})();
 const P = window.PushrakerPage || null;
 const el = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

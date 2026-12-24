@@ -46,7 +46,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
-from .. import debuglog, diagsend, livepage, resources
+from .. import debuglog, diagsend, i18n, livepage, resources
 from . import tailscale
 from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
@@ -368,6 +368,9 @@ class Host:
         os.makedirs(self.data_dir, exist_ok=True)
         self.path = os.path.join(self.data_dir, CONFIG)
         self.conf = self._load()
+        # This Pushraker's language, for every printer (Pushraker ›
+        # General's list; i18n.py)
+        i18n.set_language(self.conf.get("language"))
         self.hand_path = os.path.join(self.data_dir, HAND_CONF)
         self._hand: Tuple[float, Dict[str, str]] = (-1., {})
         if not os.path.exists(self.hand_path):
@@ -928,6 +931,7 @@ class Host:
         r.add_get("/api/jobs/{jid}", self.h_job)
         r.add_delete("/api/jobs/{jid}", self.h_job_cancel)
         r.add_post("/api/diagnostics", self.h_diagnostics)
+        r.add_post("/api/language", self.h_language)
         r.add_post("/api/diagnostics/send", self.h_diagnostics_send)
         r.add_delete("/api/diagnostics/send", self.h_diagnostics_send_stop)
         r.add_get("/api/diagnostics/info", self.h_diagnostics_info)
@@ -1098,10 +1102,14 @@ class Host:
         if self.printers:
             first = sorted(self.printers.values(), key=lambda x: str(
                 x.display_name()).lower())[0]
-            raise web.HTTPFound(f"/p/{first.id}/#printers")
-        return web.Response(text=INDEX_HTML.replace(
+            # (an address's ?klingon goes with it)
+            raise web.HTTPFound(f"/p/{first.id}/" + (
+                "?" + request.query_string if request.query_string else "")
+                + "#printers")
+        return web.Response(text=i18n.localize(INDEX_HTML.replace(
             "</head>", "<script>window.PUSHRAKER_COUNTDOWN=%d;</script></head>"
-            % self.countdown(), 1), content_type="text/html")
+            % self.countdown(), 1), i18n.by_argument(request.query) or None),
+            content_type="text/html")
 
     async def h_login_page(self, request: web.Request) -> web.Response:
         return web.Response(text=LOGIN_HTML, content_type="text/html")
@@ -3322,6 +3330,18 @@ class Host:
         asyncio.get_event_loop().call_later(1., selfupdate.restart_self)
         return web.json_response({"version": new, "restarting": True})
 
+    async def h_language(self, request: web.Request) -> web.Response:
+        """Pushraker › General's language list: this Pushraker's language
+        from now on, for every printer (the page opens again in it)."""
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        code = i18n.set_language((body or {}).get("language"))
+        self.conf["language"] = code
+        self.save()
+        return web.json_response({"language": code})
+
     async def h_password(self, request: web.Request) -> web.Response:
         body = await request.json()
         pw = str(body.get("password") or "")
@@ -3342,7 +3362,8 @@ class Host:
 
     async def h_page(self, request: web.Request) -> web.Response:
         p = self._printer(request)
-        page = await p.component._ep_page(Request("GET", {}))
+        asked = i18n.by_argument(request.query)
+        page = await p.component._ep_page(Request("GET", dict(request.query)))
         def js(v: Any) -> str:
             return json.dumps(v).replace("</", "<\\/")
         boot = "<script>window.PUSHRAKER_BASE=%s;window.PUSHRAKER_PRINTER=%s;"\
@@ -3380,6 +3401,8 @@ class Host:
                             '<div class="tb-main nt-body">' + _HOME_PANELS, 1)
         i = page.rindex("</body>")
         page = page[:i] + _HOME_MODALS + _HOME_SCRIPT + page[i:]
+        # (the Pushraker panels' texts, in this Pushraker's language)
+        page = i18n.fill(page, asked or None)
         return web.Response(text=page, content_type="text/html")
 
     async def h_system_info(self, request: web.Request) -> web.Response:

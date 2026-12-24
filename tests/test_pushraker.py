@@ -3161,13 +3161,25 @@ async def test_file_mode():
     c = pn.PushNotifications(Config(server, dict(
         name="U1", settle_time="0.1",
         error_index_url="https://wiki.example.com/errors")))
+    served = await c._ep_page(WebRequest("GET"))
+    klingon = await c._ep_page(WebRequest("GET", {"klingon": ""}))
+    lang_set = await c._ep_language(WebRequest("POST", {"language": "tlh"}))
+    check("the page as the printer serves it: its texts filled in, in "
+          "English; opened with ?klingon, in Klingon that once; Klingon "
+          "can't be made the printer's language",
+          '<html lang="en" dir="ltr">' in served
+          and "Send to Pushraker team" in served and "[[t:" not in served
+          and '<html lang="tlh" dir="ltr">' in klingon
+          and "Pushraker ghomvaD yIngeH" in klingon
+          and lang_set == {"language": "en"}, lang_set)
     check("file mode: endpoints registered, no rows yet",
           set(server.endpoints) == {f"/server/{b}/{p}" for b in (
               "pushraker", "push_notifications")
               for p in ("config", "test", "logging", "agree", "printer", "objects", "preview", "hooks",
                         "preview_image", "codemirror", "codemirror_js",
                         "extensions",
-                        "status", "backup", "diagnostics", "screen", "macros",
+                        "status", "backup", "diagnostics", "language", "screen",
+                        "macros",
                         "updates_check", "selfupdate", "history", "universal",
                         "resources")}
           | {"/server/pushraker/page", "/pushraker", "/server/pushraker/hook"}
