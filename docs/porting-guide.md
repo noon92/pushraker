@@ -629,6 +629,16 @@ pre-print calibration there.
 | `time_methods`, `time_default`, `left_seconds()` | the vendor's own time-left estimate |
 | `hidden_objects`, `hint()`, `fan_catalogue()` | the template editor's object picker |
 | `lift_ceiling` | the print-end snapshot lift's Z limit |
+| `picture_light`, `light_direct`, `light_requests()` | the light for **Turn on light for pictures** (§5.10) |
+
+### 5.10 The light for pictures: `picture_light`, `light_requests()`
+
+**Turn on light for pictures** (`lights.py`) needs one Klipper light: an object with `color_data` (`led`, `neopixel`, `dotstar`, `pca9533`, `pca9632`). Without a harness, it is the only one whose name says so (chamber, cavity, case, light, lamp); with none, or several, the setting isn't shown.
+
+- `picture_light = "led cavity_led"`: which light, where the name doesn't say or there are several. An `output_pin` isn't supported.
+- Pushraker sets it with `SET_LED ... SYNC=0 TRANSMIT=1`, after an empty command has shown that Klipper is free. While printing, Klipper runs it between two lines of the file; a heat-up, homing or a macro (PRINT_END) is one command, and holds it up to its end. A picture waits 3 seconds at most; one taken by the print-end or cancel hook doesn't wait at all, so the light goes on about 30 seconds before a print's end.
+- `light_direct = True` and `light_requests(name, colors)`, only for firmware with a request of its own that doesn't wait: the `(path, JSON)` POST requests to Moonraker that set each LED's red, green, blue and white (0 to 1). Pushraker looks for the first address after each start of Klipper, with a method Moonraker has for no request (PUT: 405 where it exists, 404 where it doesn't), and uses `SET_LED` where it isn't there. The Snapmaker U1: `/printer/control/led`, in the Klipper that Snapmaker publishes, not in firmware 2.2.0.
+- All four colours are set to 1, also those the light doesn't have, so that a light set to full by another program can be told from Pushraker's.
 
 ## 6. Testing
 

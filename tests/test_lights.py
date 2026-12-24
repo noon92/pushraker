@@ -1,0 +1,713 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""Turn on light for pictures (pushraker/lights.py), against a stand-in
+Klipper whose SET_LED can be slow, fail, or run long after it was asked.
+
+  python3 tests/test_lights.py
+"""
+
+import asyncio
+import contextlib
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+os.environ.pop("PUSHRAKER_PARITY", None)
+import test_pushraker as tp  # noqa: E402
+os.environ.pop("PUSHRAKER_PARITY", None)
+from pushraker import extensions, lights, printers  # noqa: E402
+from pushraker import settings as st  # noqa: E402
+
+pn = tp.pn
+JobEvent = tp.JobEvent
+_passes = _failures = 0
+OFF, WHITE, FULL = (0., 0., 0., 0.), (0., 0., 0., 1.), lights.FULL
+WORK = tempfile.mkdtemp(prefix="lights_")
+
+
+def check(name, ok, detail=""):
+    global _passes, _failures
+    if ok:
+        _passes += 1
+        print(f"  ok    {name}")
+    else:
+        _failures += 1
+        print(f"  FAIL  {name}  {str(detail)[:500]}")
+
+
+# Everything ten times as fast
+FAST = dict(ON_WAIT=.3, RUSH_WAIT=.05, EXPOSURE=.15, LINGER=.2, ASK_WAIT=.2,
+            CLOSE_WAIT=.2, LATE_EVERY=.1, LATE_MAX=3.)
+for k, v in FAST.items():
+    setattr(lights, k, v)
+
+
+class Klipper:
+    """One light. Commands run one after the other, each when the queue is
+    free (`gate`), as Klipper's G-code does."""
+
+    def __init__(self, was=OFF, leds=1):
+        self.now = [was] * leds
+        self.log = []           # every state it was set to
+        self.gate = asyncio.Event()
+        self.gate.set()
+        self.turn = asyncio.Lock()
+        self.up = True
+        self.fails = None
+        self.asked = 0
+
+    def run(self, text):
+        for line in text.split("\n"):
+            m = re.fullmatch(
+                r"SET_LED LED=(\S+) RED=(\S+) GREEN=(\S+) BLUE=(\S+) "
+                r"WHITE=(\S+)(?: INDEX=(\d+))? SYNC=0 TRANSMIT=([01])", line)
+            assert m, line
+            c = tuple(float(x) for x in m.groups()[1:5])
+            if m.group(6):
+                self.now[int(m.group(6)) - 1] = c
+            else:
+                self.now = [c] * len(self.now)
+        self.log.append(list(self.now))
+
+    async def queue(self, text):
+        async def later():
+            async with self.turn:
+                await self.gate.wait()
+                if self.fails:
+                    raise self.fails
+                self.run(text)
+        # (Klipper runs it whether or not anybody still waits)
+        await asyncio.shield(asyncio.ensure_future(later()))
+
+    async def free(self):
+        async def later():
+            async with self.turn:
+                await self.gate.wait()
+        await asyncio.shield(asyncio.ensure_future(later()))
+
+
+class Kept:
+    rec = None
+
+
+def light(k, direct=False, kept=None):
+    kept = kept or Kept()
+
+    async def ask(name):
+        k.asked += 1
+        return [list(c) for c in k.now] if k.up else None
+
+    async def send(name, want):
+        if direct:
+            if k.fails:
+                raise k.fails
+            k.now = list(want)
+            k.log.append(list(want))
+            return
+        await k.queue(lights.script(name, want))
+
+    async def store(rec):
+        kept.rec = json.loads(json.dumps(rec))
+    x = lights.PictureLight(
+        lambda: "led chamber_led", ask, send, lambda: direct, k.free,
+        lambda: k.up,
+        lambda co: asyncio.ensure_future(co), store, lambda: kept.rec)
+    x.kept = kept
+    return x
+
+
+async def picture(x, took=.02, **kw):
+    """One picture: (the light was on, how long it was waited for)."""
+    began = time.monotonic()
+    async with x.on(**kw) as lit:
+        waited = time.monotonic() - began
+        await asyncio.sleep(took)
+    return lit, waited
+
+
+async def test_names():
+    print("Which light")
+    f = lights.find
+    check("the one light whose name says so", [f(["extruder", o]) for o in (
+        "led chamber_led", "neopixel caselight", "neopixel Case_Light",
+        "dotstar lamp", "led cavity_led", "neopixel light1")]
+        == ["led chamber_led", "neopixel caselight", "neopixel Case_Light",
+            "dotstar lamp", "led cavity_led", "neopixel light1"])
+    check("no other", [f(x) for x in (
+        ["neopixel sb_leds"], ["output_pin caselight"], [],
+        ["led _qidi_slot_0"], ["neopixel showcase"], ["neopixel highlight"],
+        ["led case_light", "led chamber_light"])] == [""] * 7)
+    for name, want in (("flashforge-ad5x-zmod", "led chamber_led"),
+                       ("flashforge-creator5-zmod", "led chamber_led"),
+                       ("qidi-q2-happy-hare", ""), ("creality-hi", ""),
+                       ("generic", "")):
+        with open(os.path.join(HERE, "fixtures",
+                               f"objects-{name}.json")) as fh:
+            objs = json.load(fh)
+        objs = objs.get("result", objs) if isinstance(objs, dict) else objs
+        objs = objs.get("objects", objs) if isinstance(objs, dict) else objs
+        check(f"{name}: {want or 'none'}", f(objs) == want, f(objs))
+    u1 = extensions.REGISTRY.module("snapmaker_u1").PRINTER(
+        ["print_task_config", "led cavity_led"])
+    check("the Snapmaker U1: its own, by its own request", u1.light()
+          == "led cavity_led" and u1.light_direct and u1.light_requests(
+              "led cavity_led", [FULL]) == [("/printer/control/led", {
+                  "led": "cavity_led", "red": 1., "green": 1., "blue": 1.,
+                  "white": 1., "index": 1, "transmit": 1, "SYNC": 0})])
+    p = printers.Printer(["led chamber_led"])
+    p.klipper = False
+    check("not a Klipper printer: none", p.light() == "")
+    c = [(1., 0., 0., 0.), (.25, 0., 0., 0.), (1., 0., 0., 0.)]
+    check("several LEDs, each as it was", lights.script("neopixel light", c)
+          == "SET_LED LED=light RED=1 GREEN=0 BLUE=0 WHITE=0 SYNC=0 "
+          "TRANSMIT=0\nSET_LED LED=light RED=0.25 GREEN=0 BLUE=0 WHITE=0 "
+          "INDEX=2 SYNC=0 TRANSMIT=1", lights.script("neopixel light", c))
+
+
+async def test_plain():
+    print("On, the picture, as it was")
+    for direct in (False, True):
+        way = "its own request" if direct else "SET_LED"
+        was = (.1, .2, .333333, 0.)
+        k = Klipper(was)
+        x = light(k, direct)
+        lit, waited = await picture(x)
+        check(f"{way}: on, the exposure waited for", lit and
+              lights.EXPOSURE <= waited < lights.ON_WAIT, waited)
+        check("...the state before is kept meanwhile",
+              x.kept.rec and x.kept.rec["before"] == [list(was)], x.kept.rec)
+        await asyncio.sleep(.5)
+        check("...then exactly as before", len(k.log) == 2 and
+              lights.same(k.now, [was]) and x.kept.rec is None, k.log)
+    k = Klipper(WHITE)
+    lit, waited = await picture(light(k))
+    await asyncio.sleep(.4)
+    check("at full already: nothing is sent, nothing waited for",
+          lit and k.log == [] and waited < .1, (k.log, waited))
+    k = Klipper(OFF, leds=3)
+    k.now = [OFF, (.5, .5, .5, 0.), OFF]
+    x = light(k)
+    await picture(x)
+    await asyncio.sleep(.5)
+    check("several LEDs: each as it was", k.log == [
+        [FULL] * 3, [OFF, (.5, .5, .5, 0.), OFF]], k.log)
+    k = Klipper()
+    x = light(k)
+    with contextlib.suppress(ValueError):
+        async with x.on():
+            raise ValueError("the camera")
+    await asyncio.sleep(.5)
+    check("a picture that fails: as it was", k.now == [OFF]
+          and len(k.log) == 2, k.log)
+    k = Klipper()
+    x = light(k)
+    t = asyncio.ensure_future(picture(x, took=5))
+    await asyncio.sleep(.3)
+    t.cancel()
+    await asyncio.sleep(.5)
+    check("...or is given up", k.now == [OFF] and len(k.log) == 2, k.log)
+
+
+async def test_several():
+    print("Several pictures")
+    k = Klipper()
+    x = light(k)
+    got = await asyncio.gather(*(picture(x, .05 * n) for n in range(1, 5)))
+    await picture(x)
+    await asyncio.sleep(.1)
+    got.append(await picture(x))
+    await asyncio.sleep(.5)
+    check("at once and one after another: on once, off once",
+          all(l for l, _ in got) and k.log == [[FULL], [OFF]], k.log)
+    lit, _ = await picture(x)
+    await asyncio.sleep(.5)
+    check("one later: again", lit and len(k.log) == 4 and k.now == [OFF])
+    # One that comes just as the light goes off
+    k = Klipper()
+    x = light(k)
+    await picture(x)
+    real = x._send
+
+    async def slow(*a):
+        await asyncio.sleep(.1)
+        await real(*a)
+    x._send = slow
+    while not x._leaving:
+        await asyncio.sleep(.005)
+    lit, _ = await picture(x)
+    await asyncio.sleep(.6)
+    check("one as the light is being put back: on again, then off",
+          lit and k.log == [[FULL], [OFF], [FULL], [OFF]], (lit, k.log))
+
+
+async def test_changed():
+    print("Somebody else sets it")
+    for name, by in (("off", OFF), ("another brightness", (0., 0., 0., .4)),
+                     ("full, by another program", WHITE)):
+        k = Klipper((0., 0., 0., .1))
+        x = light(k, True)
+        async with x.on():
+            k.now = [by]
+        await asyncio.sleep(.5)
+        check(f"{name}: left as they set it", k.now == [by]
+              and k.log == [[FULL]] and x.kept.rec is None, (k.now, k.log))
+
+
+async def test_late():
+    print("Klipper is busy (heating, homing)")
+    k = Klipper()
+    k.gate.clear()
+    x = light(k)
+    lit, waited = await picture(x)
+    check("the picture goes without the light, after ON_WAIT",
+          not lit and .25 < waited < .45, (lit, waited))
+    lit, waited = await picture(x)
+    check("...the next doesn't wait again", not lit and waited < .1, waited)
+    await asyncio.sleep(.6)
+    check("...nothing yet", k.log == [])
+    k.gate.set()
+    await asyncio.sleep(.8)
+    check("...nor once Klipper is free: no picture waits for it any more",
+          k.log == [] and x.kept.rec is None, k.log)
+    # On, then a macro that sets the light itself (PRINT_END)
+    k = Klipper((0., 0., 0., .5))
+    x = light(k)
+    async with x.on():
+        k.gate.clear()
+    await asyncio.sleep(.5)
+    check("a macro runs: still on", k.now == [FULL] and len(k.log) == 1)
+    k.now = [OFF]
+    k.gate.set()
+    await asyncio.sleep(.5)
+    check("...which switched it off: left off, not back at half",
+          k.now == [OFF] and k.log == [[FULL]], k.log)
+    # ...and a picture while it waits to be put back
+    k = Klipper()
+    x = light(k)
+    async with x.on():
+        k.gate.clear()
+    await asyncio.sleep(.4)
+    async with x.on() as lit:
+        k.gate.set()
+        await asyncio.sleep(.3)
+        still = k.now == [FULL]
+    await asyncio.sleep(.6)
+    check("a picture meanwhile: with the light, off after it", lit and still
+          and k.log == [[FULL], [OFF]], (lit, still, k.log))
+    # Printing: the file's lines one after the other, ours in between
+    k = Klipper()
+    x = light(k)
+    done = False
+
+    async def lines():
+        while not done:
+            async with k.turn:
+                await asyncio.sleep(.02)
+    t = asyncio.ensure_future(lines())
+    await asyncio.sleep(.03)
+    lit, waited = await picture(x)
+    await asyncio.sleep(.6)
+    done = True
+    await t
+    check("busy with a print's moves: on within a moment, then off", lit
+          and waited < lights.ON_WAIT and k.log == [[FULL], [OFF]],
+          (lit, waited, k.log))
+    # Still busy when the next picture's light could be on
+    k = Klipper()
+    k.gate.clear()
+    x = light(k)
+    t = asyncio.ensure_future(picture(x))
+    await asyncio.sleep(.1)
+    k.gate.set()
+    lit, waited = await t
+    await asyncio.sleep(.5)
+    check("in time: with the light", lit and k.log == [[FULL], [OFF]], waited)
+
+
+async def test_fails():
+    print("It can't be set")
+    k = Klipper()
+    k.fails = RuntimeError("Unknown LED")
+    x = light(k)
+    lit, waited = await picture(x)
+    await asyncio.sleep(.4)
+    check("refused: the picture without it, nothing left to undo",
+          not lit and waited < .2 and x.kept.rec is None and k.log == [],
+          (lit, waited, x.kept.rec))
+    k = Klipper()
+    k.up = False
+    lit, waited = await picture(light(k))
+    check("Klipper not ready: nothing asked, nothing sent",
+          not lit and k.asked == 0 and k.log == [] and waited < .1)
+    # The answer never comes, but the command ran later
+    k = Klipper()
+    k.fails = asyncio.TimeoutError()
+    x = light(k)
+    await picture(x)
+    check("no answer: kept in mind", x.kept.rec
+          and not x.kept.rec["sure"], x.kept.rec)
+    k.fails = None
+    k.now = [FULL]
+    await asyncio.sleep(.5)
+    check("...and put back when it has run", k.now == [OFF]
+          and x.kept.rec is None, (k.now, x.kept.rec))
+    # Klipper stops while it is on, and answers again
+    k = Klipper()
+    x = light(k)
+    async with x.on():
+        k.up = False
+    await asyncio.sleep(.5)
+    check("Klipper gone while it is on: no command", k.log == [[FULL]]
+          and x.kept.rec, k.log)
+    k.up = True
+    await x.recover()
+    check("...put back when it is ready", k.now == [OFF]
+          and x.kept.rec is None, k.log)
+
+
+async def test_rush():
+    print("Before the printer parks: nothing waits")
+    k = Klipper()
+    lit, waited = await picture(light(k, True), rush=True)
+    check("set at once: on, no wait for the exposure", lit and waited < .1,
+          (lit, waited))
+    k = Klipper()
+    k.gate.clear()
+    lit, waited = await picture(light(k), rush=True)
+    await asyncio.sleep(.3)
+    check("by G-code: the macro is running, so not even asked for",
+          not lit and waited < .05 and k.asked == 0, (lit, waited))
+    k = Klipper()
+    x = light(k)
+    async with x.on():
+        k.gate.clear()
+        lit, waited = await picture(x, rush=True)
+    k.gate.set()
+    await asyncio.sleep(.5)
+    check("on ahead: with the light, at once", lit and waited < .05
+          and k.log == [[FULL], [OFF]], (lit, waited))
+
+
+async def test_restart():
+    print("A restart while it is on")
+    path = os.path.join(WORK, "d", "light.json")
+    lights.save(path, {"light": "led x", "before": [list(OFF)],
+                       "sure": True})
+    check("the file: written, read, removed", lights.load(path)["light"]
+          == "led x" and (lights.save(path, None),
+                          lights.load(path))[1] is None)
+    for name, now, sure, want in (
+            ("as Pushraker set it: put back", FULL, True, OFF),
+            ("set by somebody since: left", (0., 0., 0., .5), True,
+             (0., 0., 0., .5)),
+            ("the printer's own state after its restart: left", OFF, True,
+             OFF)):
+        kept = Kept()
+        kept.rec = {"light": "led chamber_led", "before": [list(OFF)],
+                    "sure": sure}
+        k = Klipper(now)
+        await light(k, kept=kept).recover()
+        check(name, k.now == [want] and kept.rec is None, (k.now, kept.rec))
+    kept = Kept()
+    kept.rec = {"light": "led chamber_led", "before": [list(OFF)],
+                "sure": False}
+    k = Klipper(OFF)
+    await light(k, kept=kept).recover()
+    await asyncio.sleep(.2)
+    k.run("SET_LED LED=chamber_led RED=1 GREEN=1 BLUE=1 WHITE=1 SYNC=0 "
+          "TRANSMIT=1")
+    await asyncio.sleep(.4)
+    check("a command from before the restart that runs only now: put back",
+          k.now == [OFF] and kept.rec is None, (k.log, kept.rec))
+    k = Klipper()
+    x = light(k)
+    t = asyncio.ensure_future(picture(x, took=5))
+    await asyncio.sleep(.3)
+    await x.close()
+    t.cancel()
+    check("Moonraker closing: put back first", k.now == [OFF]
+          and x.kept.rec is None, k.log)
+    k = Klipper()
+    x = light(k)
+    t = asyncio.ensure_future(picture(x, took=5))
+    await asyncio.sleep(.3)
+    k.gate.clear()
+    began = time.monotonic()
+    await x.close()
+    t.cancel()
+    check("...closing isn't held up by a busy Klipper; the file stays",
+          time.monotonic() - began < .4 and x.kept.rec, x.kept.rec)
+    k.gate.set()
+
+
+# ---- in the component -----------------------------------------------------
+
+class Client:
+    """Moonraker's connection, its HTTP side: the U1's light."""
+
+    def __init__(self, has):
+        self.sent, self.has, self.looked = [], has, 0
+        self.connected = asyncio.Event()
+        self.connected.set()
+
+    async def call(self, *a, **k):
+        return {}
+
+    async def close(self):
+        pass
+
+    async def http_json(self, method, path, json=None):
+        if method == "PUT" or not self.has:
+            self.looked += method == "PUT"
+            e = RuntimeError("refused")
+            e.code = 405 if self.has else 404
+            raise e
+        self.sent.append((method, path, json))
+        tp.STATE["led cavity_led"] = {"color_data": [[
+            json[k] for k in ("red", "green", "blue", "white")]]}
+        return {"state": "success"}
+
+
+async def world(on=True, has=False, rows=("complete",)):
+    """A U1; `has`: its firmware has the light's own request (the one
+    measured hasn't)."""
+    tp.reset_world()
+    k = Klipper()
+
+    real = k.run
+
+    def run(text):
+        real(text)
+        tp.STATE["led cavity_led"] = {"color_data": [list(k.now[0])]}
+    k.run = run
+
+    async def run_gcode(self, script, default=None):
+        tp.GCODE.append(script)
+        if script == "":
+            await k.free()
+        elif script.startswith("SET_LED"):
+            await k.queue(script)
+    tp.Klippy.run_gcode = run_gcode
+    log = []
+    tp.STATE["led cavity_led"] = {"color_data": [list(OFF)]}
+    server, c = tp.make({}, {r: [("ntfy", tp.FakeService(log, "ntfy"),
+                                  False)] for r in rows})
+    del c._fetch_snapshot               # the real one
+    server.client = Client(has)
+    c.k = k
+    c.settings = dict(c.settings or {}, picture_light=on)
+    c.snapshot_url = "http://127.0.0.1/cam.jpg"
+    c.seen = []
+
+    def shot(quiet=False, url=None):
+        c.seen.append(tuple(tp.STATE["led cavity_led"]["color_data"][0]))
+        return tp.snapshot_file()
+    c._fetch_snapshot_sync = shot
+    tp.STATE["print_stats"] = tp.ps("standby")
+    await server.handlers["server:klippy_ready"]()
+    await asyncio.sleep(.05)
+    c._light_look()
+    await asyncio.sleep(.02)
+    server.client.sent.clear()
+    tp.GCODE.clear()
+    return server, c, log
+
+
+async def test_component():
+    print("In Pushraker")
+    server, c, log = await world(has=True)
+    check("the light's own request: found without running it",
+          c._light.direct() and server.client.looked == 1
+          and tp.STATE["led cavity_led"]["color_data"] == [list(OFF)])
+    check("the page is told the printer has one", c.printer.light()
+          == "led cavity_led" and (
+              c.store is None or (await c._env()).picture_light))
+    path = await c._fetch_snapshot(key="complete")
+    await asyncio.sleep(.5)
+    check("a picture: light on for it, then off", path
+          and c.seen == [FULL] and len(server.client.sent) == 2
+          and tp.STATE["led cavity_led"]["color_data"] == [list(OFF)],
+          (c.seen, server.client.sent))
+    n = len(server.client.sent)
+    await c._fetch_snapshot(url="http://192.0.2.7/other.jpg")
+    check("a camera elsewhere: not", c.seen[-1] == OFF
+          and len(server.client.sent) == n, c.seen)
+    c.settings["picture_light"] = False
+    asked = []
+    real = c._query
+
+    async def query(o):
+        asked.append(o)
+        return await real(o)
+    c._query = query
+    await c._fetch_snapshot()
+    check("at No: nothing asked, nothing sent", not asked
+          and len(server.client.sent) == n and c.seen[-1] == OFF, asked)
+    # The editor, with the page's setting not saved yet
+    c.settings["picture_light"] = False
+    c._snapshot_why = lambda url: (c._fetch_snapshot_sync(url=url), "")
+    ask = dict(key="complete", image="camera")
+    got = await c._ep_preview_image(tp.WebRequest(
+        "POST", dict(ask, light="true")))
+    check("the editor's camera picture: with the setting on the page",
+          got["image"] and c.seen[-1] == FULL, c.seen)
+    await asyncio.sleep(.5)
+    await c.close()
+    check("nothing left on", tp.STATE["led cavity_led"]["color_data"]
+          == [list(OFF)])
+    # A firmware without the request
+    server, c, log = await world()
+    check("a U1 without it: known before the first picture",
+          not c._light.direct() and server.client.looked == 1)
+    await c._fetch_snapshot()
+    await asyncio.sleep(.5)
+    check("...SET_LED, on and off", c.seen == [FULL]
+          and [x.split(" SYNC")[0] for x in tp.GCODE if x] == [
+              "SET_LED LED=cavity_led RED=1 GREEN=1 BLUE=1 WHITE=1",
+              "SET_LED LED=cavity_led RED=0 GREEN=0 BLUE=0 WHITE=0"]
+          and not server.client.sent, tp.GCODE)
+    await c.close()
+    server, c, log = await world(on=False)
+    check("at No: not even looked for", server.client.looked == 0)
+    await c.close()
+
+
+async def test_print_end():
+    print("A print's end")
+
+    async def at(c, pos, pd=3600., **info):
+        await c._on_status_update({
+            "virtual_sdcard": {"file_position": pos},
+            "print_stats": {"state": "printing", "print_duration": pd,
+                            "info": info}}, 0)
+        await asyncio.sleep(.03)
+    led = lambda: tuple(tp.STATE["led cavity_led"]["color_data"][0])
+    # (the file: G-code from byte 1000 to 11000, an hour)
+    server, c, log = await world()
+    await tp.start_job(server)
+    await asyncio.sleep(.1)
+    await at(c, 6000)
+    await at(c, 10800)
+    check("a minute before the end: off", led() == OFF)
+    await at(c, 10950)
+    await asyncio.sleep(.1)
+    check("seconds before it: on", led() == FULL, server.client.sent)
+    c.seen.clear()
+    began = time.monotonic()
+    c.k.gate.clear()                    # PRINT_END runs from here on
+    tp.GCODE.clear()
+    await server.remote["pushraker"](event="complete")
+    while not c.seen and time.monotonic() - began < 2:
+        await asyncio.sleep(.005)
+    took = time.monotonic() - began
+    check("the picture before parking: with the light, at once",
+          c.seen == [FULL] and took < .1, (c.seen, took))
+    await asyncio.sleep(.6)
+    check("...sent, the light still on while PRINT_END runs", log
+          and led() == FULL and not any(tp.GCODE), tp.GCODE)
+    c.k.gate.set()
+    await asyncio.sleep(.5)
+    check("...then off", led() == OFF, led())
+    await server.handlers["job_state:state_changed"](
+        JobEvent.COMPLETE, {}, tp.ps("complete"))
+    await c.close()
+    for name, event in (("paused", JobEvent.PAUSED),
+                        ("an error", JobEvent.ERROR)):
+        server, c, log = await world()
+        await tp.start_job(server)
+        await asyncio.sleep(.1)
+        await at(c, 10950)
+        await asyncio.sleep(.1)
+        was = led()
+        await server.handlers["job_state:state_changed"](
+            event, {}, tp.ps("paused"))
+        await asyncio.sleep(.6)
+        check(f"{name} just before the end: off again",
+              was == FULL and led() == OFF, (was, led()))
+        await c.close()
+    real, pn.LIGHT_AHEAD_MAX = pn.LIGHT_AHEAD_MAX, .3
+    try:
+        server, c, log = await world()
+        await tp.start_job(server)
+        await asyncio.sleep(.1)
+        await at(c, 10950)
+        await asyncio.sleep(.1)
+        was = led()
+        await asyncio.sleep(.8)
+        await at(c, 10960)
+        check("a print that goes on: off after a while, and stays off",
+              was == FULL and led() == OFF, (was, led()))
+        await c.close()
+    finally:
+        pn.LIGHT_AHEAD_MAX = real
+    # The light not on ahead (a print shorter than its estimate): PRINT_END
+    # holds Klipper, so nothing may go into its queue
+    server, c, log = await world()
+    await tp.start_job(server)
+    await asyncio.sleep(.1)
+    tp.GCODE.clear()
+    c.k.gate.clear()
+    await server.remote["pushraker"](event="complete")
+    await asyncio.sleep(.3)
+    c.k.gate.set()
+    await asyncio.sleep(.5)
+    check("not on ahead: the picture as it is, nothing sent to Klipper",
+          c.seen == [OFF] and not any("SET_LED" in x for x in tp.GCODE)
+          and led() == OFF, (c.seen, tp.GCODE))
+    await c.close()
+    server, c, log = await world(rows=("cancelled",), has=True)
+    await tp.start_job(server)
+    await asyncio.sleep(.1)
+    await at(c, 10950)
+    check("no Print complete with a picture: not on ahead", led() == OFF)
+    await server.remote["pushraker"](event="cancelled")
+    await asyncio.sleep(.05)
+    check("a cancel, with the light's own request: set at once", c.seen == [FULL], c.seen)
+    await asyncio.sleep(.5)
+    check("...and off", led() == OFF)
+    await c.close()
+
+
+async def test_setting():
+    print("The setting")
+    s = st.defaults("U1")
+    check("No, unless chosen", s["picture_light"] is False
+          and any(x.startswith("# picture_light: false")
+                  for x in st.section_lines(s)))
+    view = st.public_view(s, st.Env(picture_light=True), False, "1")
+    check("the page: shown where there is a light",
+          view["picture_light"] is False and view["meta"]["picture_light"]
+          and not st.public_view(s, st.Env(), False, "1")[
+              "meta"]["picture_light"])
+
+
+async def main():
+    only = sys.argv[1:]
+    for name, t in list(globals().items()):
+        if not name.startswith("test_") or not callable(t) or \
+                only and name not in only:
+            continue
+        try:
+            await asyncio.wait_for(t(), 60)
+        except BaseException as e:
+            if os.environ.get("TRACE"):
+                import traceback
+                traceback.print_exc()
+            check(name, False, repr(e))
+    shutil.rmtree(tp.WORK, ignore_errors=True)
+    shutil.rmtree(WORK, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+    print(f"\n{_passes} passed, {_failures} failed")
+    sys.exit(1 if _failures else 0)

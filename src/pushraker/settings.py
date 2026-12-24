@@ -654,6 +654,7 @@ INT_FIELDS = ("layers_complete", "filament_low_percent",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
               "reconnect_minutes", "countdown")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode",
+               "picture_light",
                "history_enabled")
 # Destinations: where notifications go, each its own section
 # ([pushraker destination <id>]): a push service, an email account or a
@@ -785,7 +786,10 @@ class Env:
                  app_urls: Optional[List[Dict[str, str]]] = None,
                  bridge_url: str = "",
                  mmu_ui: Optional[List[Dict[str, Any]]] = None,
-                 printer_host: str = "", ui_path: str = "") -> None:
+                 printer_host: str = "", ui_path: str = "",
+                 picture_light: bool = False) -> None:
+        # The printer has a light Pushraker can turn on for pictures
+        self.picture_light = picture_light
         self.cameras = cameras or {}
         # The printer's own network address (where Pushraker reaches it):
         # an MMU panel's link when General has no address
@@ -883,6 +887,9 @@ def _defaults(name: str) -> Dict[str, Any]:
         # "" chosen on purpose (in the file: camera: none); otherwise an
         # empty camera is the printer's own, if it has one
         "camera_none": False,
+        # The printer's light on while its camera takes a picture for a
+        # notification, then as it was (lights.py)
+        "picture_light": False,
         "name": name,
         # "browser": the time zone of the browser the page was last saved
         # from (browser_timezone); or a time zone of its own
@@ -6537,6 +6544,7 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         # Where the Spoolman button opens (the page warns of a local one)
         "spoolman_link": spoolman_link(s, env),
         "preprint": env.preprint,
+        "picture_light": env.picture_light,
         "progress_marks": list(PROGRESS_MARKS),
         "time_methods": env.time_methods,
         "time_default": env.time_default,

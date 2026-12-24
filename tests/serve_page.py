@@ -41,7 +41,7 @@ def u1_state():
         "purifier": {"exhaust_fan": {"speed": 0.4}, "inner_fan":
                      {"speed": 1.0}, "inner_fan_rpm": 3200},
         "homing_precise_corexy": {"use_calibration_origin": True},
-        "output_pin cavity_led": {"value": 1.0},
+        "led cavity_led": {"color_data": [[0.0, 0.0, 0.0, 0.0]]},
         "filament_switch_sensor e0_filament": {"filament_detected": True,
                                                "enabled": True},
         "machine_state_manager": {"main_state": 0, "action_code": 0},

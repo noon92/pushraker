@@ -378,6 +378,7 @@
     .bk-to label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
     .nt-section { font-size: 16px; color: #fff; font-weight: 600; margin: 8px 0 10px; }
     .nt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-bottom: 20px; }
+    .nt-first { grid-column-start: 1; }
     .nt-field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     .nt-field .nt-hint { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
     .nt-field .nt-warn { font-size: 11px; color: var(--warning); margin-top: 4px; }
@@ -1103,9 +1104,24 @@
                 <select class="nt-input" id="nt-hn"></select>
             </div>
             <div class="nt-field">
+                <label for="nt-console">[[t:gen.console]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.console.tip]]" aria-label="[[t:gen.console.about]]">?</button></label>
+                <select class="nt-input" id="nt-console">
+                    <option value="all">[[t:gen.console.all]]</option>
+                    <option value="failures">[[t:gen.console.failures]]</option>
+                    <option value="none">[[t:gen.console.none]]</option>
+                </select>
+            </div>
+            <div class="nt-field" id="nt-camera-field">
                 <label for="nt-camera">[[t:gen.camera]]</label>
                 <select class="nt-input" id="nt-camera"></select>
                 <div class="nt-warn" id="nt-camera-warn"></div>
+            </div>
+            <div class="nt-field" id="nt-light-field" style="display:none">
+                <label for="nt-light">[[t:gen.light]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.light.tip]]" aria-label="[[t:gen.light.about]]">?</button></label>
+                <select class="nt-input" id="nt-light">
+                    <option value="yes">[[t:gen.light.yes]]</option>
+                    <option value="no">[[t:gen.light.no]]</option>
+                </select>
             </div>
             <div class="nt-field">
                 <label for="nt-tz">[[t:gen.tz]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.tz.tip]]" aria-label="[[t:gen.tz.about]]">?</button></label>
@@ -1116,14 +1132,6 @@
                 <select class="nt-input" id="nt-mainsail-link">
                     <option value="shown">[[t:gen.mainsail.shown]]</option>
                     <option value="hidden">[[t:gen.mainsail.hidden]]</option>
-                </select>
-            </div>
-            <div class="nt-field">
-                <label for="nt-console">[[t:gen.console]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.console.tip]]" aria-label="[[t:gen.console.about]]">?</button></label>
-                <select class="nt-input" id="nt-console">
-                    <option value="all">[[t:gen.console.all]]</option>
-                    <option value="failures">[[t:gen.console.failures]]</option>
-                    <option value="none">[[t:gen.console.none]]</option>
                 </select>
             </div>
             <div class="nt-field nt-hist-field" style="grid-column: 1 / -1">
@@ -4563,7 +4571,8 @@ window.Restore = {
         const id = kind === 'render' ? 'render' : kind === 'camera' ? 'camera:' + cam : `graphic:${t.key}:${t.remaining}`;
         if (!(id in imgCache)) {
             imgCache[id] = api('/server/pushraker/preview_image', 'POST',
-                { key: t.key, image: kind, camera: cam || '', remaining: t.remaining ? 'true' : 'false' })
+                { key: t.key, image: kind, camera: cam || '', remaining: t.remaining ? 'true' : 'false',
+                    light: el('nt-light').value === 'yes' ? 'true' : 'false' })
                 .then(r => {
                     if (r && r.image) return r.image;
                     imgWhy[id] = (r && r.error) || T('edit.js1.img.no_picture_why');
@@ -7021,6 +7030,11 @@ window.Restore = {
             headTitle();
         }
         el('nt-console').value = data.console || 'all';
+        // The light, where the printer has one Pushraker can turn on: beside
+        // the camera, on a line of their own
+        el('nt-light').value = data.picture_light ? 'yes' : 'no';
+        el('nt-light-field').style.display = data.meta.picture_light ? '' : 'none';
+        el('nt-camera-field').classList.toggle('nt-first', !!data.meta.picture_light);
         el('nt-mainsail-link').value = data.mainsail_link === 'shown' ? 'shown' : 'hidden';
         // Klipper's console and Mainsail: not on a Bambu Lab printer
         const klipper = data.meta.klipper !== false;
@@ -7160,6 +7174,10 @@ window.Restore = {
         };
         el('nt-topic-random').onclick = () => { el('nt-topic').value = randomTopic(); };
         el('nt-camera').onchange = updateCamera;
+        // The editor's camera pictures are taken again, with or without it
+        el('nt-light').addEventListener('change', () => {
+            for (const k of Object.keys(imgCache)) if (k.startsWith('camera:')) delete imgCache[k];
+        });
         el('nt-enabled').onchange = updateEnabled;
         // "Notifications are disabled · Enable": ticks the box and saves
         el('pr-enable').onclick = el('pr-enable').onkeydown = e => {
@@ -7331,6 +7349,8 @@ window.Restore = {
             // The printer's clock may be UTC: ETAs are shown in this browser's time zone
             timezone: el('nt-tz').value || 'browser',
             mainsail_link: el('nt-mainsail-link').value,
+            // (kept as it is on a printer that doesn't show it)
+            picture_light: el('nt-light').value === 'yes',
             browser_timezone: BROWSER_TZ,
             console: el('nt-console').value || 'all',
             rows, templates, texts_language: state.meta.texts_language,

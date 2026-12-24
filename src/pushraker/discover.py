@@ -20,7 +20,7 @@ import re
 import socket
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from . import i18n
 
@@ -177,6 +177,16 @@ def local_url(url: str, printer: str = "127.0.0.1") -> str:
         loc = p.netloc.rsplit("@", 1)[0] + "@" + loc
     return urllib.parse.urlunsplit((p.scheme, loc, p.path, p.query,
                                     p.fragment))
+
+
+def same_host(a: str, b: str) -> bool:
+    """Two names or addresses of one computer. Blocking (it asks DNS)."""
+    def ips(host: str) -> Set[str]:
+        try:
+            return {str(x[4][0]) for x in socket.getaddrinfo(host, None)}
+        except OSError:
+            return set()
+    return a.lower() == b.lower() or bool(ips(a) & ips(b))
 
 
 # The printer's web pages, for the page's UI link "Fill in" when the

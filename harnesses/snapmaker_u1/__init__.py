@@ -10,7 +10,7 @@ repository, overlay 42-feature-pushraker."""
 from __future__ import annotations
 import os
 import re
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pushraker.printers import Printer
 
@@ -66,6 +66,12 @@ class SnapmakerU1(Printer):
     error_index_url = ("https://wiki.snapmaker.com/en/snapmaker_u1/"
                        "troubleshooting/u1_error_codes")
     web_page_name = "Web UI"
+    # The chamber light: one white LED. The Klipper Snapmaker publishes has
+    # a request of its own for it (klippy/extras/led.py, control/led), which
+    # waits for no G-code; the firmware measured (2.2.0, 24 Dec 2026) doesn't
+    # have it. Pushraker looks, and uses SET_LED where it isn't there
+    picture_light = "led cavity_led"
+    light_direct = True
     # machine_state_manager.main_state values of the manual calibrations run
     # from the touchscreen (klippy/extras/machine_state_manager.py); the
     # calibration is complete when the state goes back to IDLE (0; PRINTING
@@ -182,6 +188,13 @@ class SnapmakerU1(Printer):
                 if ip and not ip.startswith(("127.", "169.254.")):
                     out.append({"name": name, "address": ip})
         return out
+
+    def light_requests(self, name: str, colors: List[Any]
+                       ) -> List[Tuple[str, Dict[str, Any]]]:
+        led = name.partition(" ")[2]
+        return [("/printer/control/led", dict(
+            zip(("red", "green", "blue", "white"), c), led=led, index=i + 1,
+            transmit=1, SYNC=0)) for i, c in enumerate(colors)]
 
     def hint(self, obj: str) -> Optional[str]:
         return self.HINTS.get(obj)
