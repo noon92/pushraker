@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import aiohttp
 
-from .. import discover, extensions
+from .. import discover, extensions, i18n
 
 # Moonraker's own port, then the web UIs' (their nginx passes /server/ on
 # to it): 80, and Creality's Fluidd and Mainsail on 4408 and 4409
@@ -92,13 +92,13 @@ def _why(e: BaseException) -> Dict[str, str]:
     s = f"{type(e).__name__}: {e}"
     if isinstance(e, asyncio.TimeoutError):
         return {"error_kind": "timeout",
-                "error": "No answer: timed out"}
+                "error": i18n.t("srv.host.probe.timeout")}
     if isinstance(e, aiohttp.ClientConnectorError):
         if isinstance(getattr(e, "os_error", None), socket.gaierror):
             return {"error_kind": "not_found",
-                    "error": "Unknown name: use the IP address"}
+                    "error": i18n.t("srv.host.probe.name")}
         return {"error_kind": "refused",
-                "error": "Connection refused"}
+                "error": i18n.t("srv.host.probe.refused")}
     return {"error_kind": "error", "error": s}
 
 
@@ -132,14 +132,12 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
                             and isinstance(body.get("error"), dict)):
                         first = first or {
                             "error_kind": "not_moonraker",
-                            "error": "Something answers there, but it "
-                                     "isn't Moonraker"}
+                            "error": i18n.t("srv.host.probe.other")}
                         continue
                     return {"found": True, "protocol": "moonraker",
                             "url": base, "login": True,
                             "error_kind": "login",
-                            "error": "Authentication needed: an API key, "
-                                     "or a user name and password"}
+                            "error": i18n.t("srv.host.probe.login")}
                 data = await r.json(content_type=None)
         except Exception as e:
             first = first or _why(e)
@@ -148,8 +146,7 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
         if not isinstance(info, dict) or not (
                 "klippy_state" in info or "components" in info):
             first = first or {"error_kind": "not_moonraker",
-                              "error": "Something answers there, but it "
-                                       "isn't Moonraker"}
+                              "error": i18n.t("srv.host.probe.other")}
             continue
         out: Dict[str, Any] = {
             "found": True, "protocol": "moonraker", "url": base,
@@ -208,7 +205,7 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
                 pass
         return out
     return dict({"found": False}, **(first or _why(
-        RuntimeError("nothing found"))))
+        RuntimeError(i18n.t("srv.host.probe.nothing")))))
 
 
 def identify(objects: List[str]) -> Dict[str, Any]:
@@ -500,9 +497,9 @@ def check_network(network: str) -> "ipaddress.IPv4Network":
     except ValueError:
         net = None
     if net is None or net.version != 4 or net.prefixlen < SCAN_MAX_PREFIX:
-        raise ValueError(f"Give an IPv4 network of at most "
-                         f"{2 ** (32 - SCAN_MAX_PREFIX) - 2} addresses, "
-                         "like 192.168.1.0/24")
+        raise ValueError(i18n.t(
+            "srv.host.scan.network",
+            max=2 ** (32 - SCAN_MAX_PREFIX) - 2))
     return net
 
 

@@ -31,6 +31,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import aiohttp
 
+from .. import i18n
+
 SOCKET = os.environ.get("PUSHRAKER_TAILSCALE_SOCKET",
                         "/var/run/tailscale/tailscaled.sock")
 # 4via6: fd7a:115c:a1e0:b1a:0:<site>:<IPv4 as two 16-bit groups>
@@ -118,7 +120,7 @@ async def reach(route: str, port: Optional[int] = None,
     addr = route.split("/")[0]
     ports = [port] if port else []
     ports += [p for p in TEST_PORTS if p not in ports]
-    last = "no answer"
+    last = i18n.t("srv.host.ts.no_answer")
     for p in ports:
         try:
             _r, w = await asyncio.wait_for(
@@ -128,7 +130,7 @@ async def reach(route: str, port: Optional[int] = None,
         except ConnectionRefusedError:
             return True, f"answered (port {p} closed)"
         except asyncio.TimeoutError:
-            last = "no answer"
+            last = i18n.t("srv.host.ts.no_answer")
             break       # no route: every port would time out the same way
         except OSError as e:
             last = e.strerror or str(e)

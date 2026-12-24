@@ -158,10 +158,10 @@ NO_PICTURE_SERVICES = ("iframe",)
 PAGE_ENDPOINT = "/server/pushraker/page"
 # The same page at a short address (http://<printer>:7125/pushraker)
 PAGE_SHORT = "/pushraker"
-# The page as read, (its file's time, its bytes): one copy for every
-# printer, kept as UTF-8. As text its few emoji make every character take
+# The page as served, (what it was made from, its bytes): one copy for
+# every printer, kept as UTF-8. As text its few emoji make every character take
 # four bytes (600 KB of page: 2.4 MB, and standalone once per printer)
-_PAGE: Optional[Tuple[int, bytes]] = None
+_PAGE: Optional[Tuple[Tuple[Any, ...], bytes]] = None
 # The 0.1 name, still answered (a Klipper macro file from 0.1 calls it)
 OLD_REMOTE_METHOD = "push_notification"
 MILESTONES = (25, 50, 75)
@@ -1738,26 +1738,39 @@ class PushNotifications:
         return mime, parts()
 
     async def _ep_page(self, web_request: Any) -> str:
-        """The settings page (web/index.html), read again when it changed
-        (a package upgrade without a Moonraker restart)."""
+        """The settings page (web/index.html) in this Pushraker's language,
+        or the one the address asks for (?klingon: i18n.py). Made on a
+        low-priority thread, never on Moonraker's event loop, and kept:
+        made again when the page, its texts or the language changed (a
+        package upgrade without a Moonraker restart)."""
+        try:
+            args = dict(web_request.get_args() or {})
+        except Exception:
+            args = {}
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "web", "index.html")
-        global _PAGE
+
+        def made(code: str) -> bytes:
+            with open(path, encoding="utf-8") as f:
+                return i18n.localize(extensions.docs_links(f.read()),
+                                     code).encode("utf-8")
+
+        def page() -> str:
+            global _PAGE
+            asked = i18n.by_argument(args)
+            if asked:
+                # (for this one browser: not kept)
+                return made(asked).decode("utf-8")
+            code = i18n.language()
+            stamp = (os.stat(path).st_mtime_ns,) + i18n.state(code)
+            had = _PAGE
+            if had is None or had[0] != stamp:
+                had = _PAGE = (stamp, made(code))
+            return had[1].decode("utf-8")
         try:
-            stamp = os.stat(path).st_mtime_ns
-            if _PAGE is None or _PAGE[0] != stamp:
-                with open(path, encoding="utf-8") as f:
-                    _PAGE = (stamp, extensions.docs_links(
-                        f.read()).encode("utf-8"))
+            return await lowprio.run(page)
         except OSError as e:
-            raise self.server.error(f"settings page unavailable: {e}", 500)
-        # In this Pushraker's language, or the one the address asks for
-        # (?klingon: i18n.py)
-        try:
-            asked = i18n.by_argument(web_request.get_args())
-        except Exception:
-            asked = ""
-        return i18n.localize(_PAGE[1].decode("utf-8"), asked or None)
+            raise self.server.error(i18n.t("srv.cmp.page_gone", why=e), 500)
 
     async def _ep_language(self, web_request: Any) -> Dict[str, Any]:
         """Pushraker › General's language list, on a printer: this

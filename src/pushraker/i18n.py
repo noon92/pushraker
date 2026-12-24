@@ -52,6 +52,8 @@ import os
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from . import lowprio
+
 LOCALES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "locales")
 SOURCE = "pushraker.pot"
@@ -229,7 +231,40 @@ def load(code: str) -> Optional[Language]:
     return lang
 
 
+_heads: Dict[str, Tuple[int, Optional[Language]]] = {}
+
+
+def _head(code: str) -> Optional[Language]:
+    """A language's header alone: its name, direction and argument, not
+    its texts. The list of languages needs no more, and reading every
+    language's thousands of texts for it would cost a printer time and
+    memory. None: not a gettext file."""
+    path = _path(code)
+    try:
+        stamp = os.stat(path).st_mtime_ns
+        had = _heads.get(code)
+        if had is not None and had[0] == stamp:
+            return had[1]
+        lines: List[str] = []
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    if lines:
+                        break
+                    continue
+                lines.append(line)
+        header, _none = parse_po("".join(lines))
+        lang: Optional[Language] = Language(code, header, [])
+    except OSError:
+        return None
+    except ValueError:
+        lang = None
+    _heads[code] = (stamp, lang)
+    return lang
+
+
 def _all() -> List[Language]:
+    """Every language there is (their headers: no texts)."""
     try:
         names = sorted(os.listdir(LOCALES_DIR))
     except OSError:
@@ -237,7 +272,7 @@ def _all() -> List[Language]:
     out = []
     for n in names:
         if n.endswith(".po"):
-            lang = load(n[:-3])
+            lang = _head(n[:-3]) if RX_CODE.fullmatch(n[:-3]) else None
             if lang is not None:
                 out.append(lang)
     return out
@@ -249,6 +284,8 @@ def by_argument(args: Any) -> str:
     try:
         asked = {str(a).lower() for a in args}
     except TypeError:
+        return ""
+    if not asked:
         return ""
     for lang in _all():
         if lang.url_argument and lang.url_argument in asked:
@@ -276,9 +313,16 @@ def set_language(code: Any) -> str:
     language). What it was set to."""
     global _current
     code = known(code)
-    lang = load(code)
+    lang = _head(code) if code != ENGLISH else None
     # (a language only for ?<argument> pages is never Pushraker's own)
     _current = ENGLISH if lang is None or lang.url_argument else code
+    # Its texts are read on a low-priority thread now, so that the first
+    # message or page to need them doesn't read them on Moonraker's event
+    # loop
+    try:
+        lowprio.POOL.submit(_texts, _current)
+    except RuntimeError:        # (shutting down)
+        pass
     return _current
 
 
@@ -286,15 +330,44 @@ def language() -> str:
     return _current
 
 
+# Every key's text in a language, English where it has none, as long as
+# neither file changes: t() is called for every message, and putting two
+# thousand texts together each time costs milliseconds on a printer
+_merged: Dict[str, Tuple[Any, Any, Dict[str, Any]]] = {}
+
+
+def _texts(code: str) -> Dict[str, Any]:
+    """texts(), not to be changed by whoever asks."""
+    english, lang = load(ENGLISH), load(code)
+    had = _merged.get(code)
+    if had is not None and had[0] is english and had[1] is lang:
+        return had[2]
+    out = dict(english.texts) if english is not None else {}
+    if lang is not None and lang.code != ENGLISH:
+        out.update(lang.texts)
+    _merged[code] = (english, lang, out)
+    return out
+
+
 def texts(code: Optional[str] = None) -> Dict[str, Any]:
     """Every key's text in `code` (this Pushraker's language if not said),
     English where the language has none."""
-    english = load(ENGLISH)
-    out = dict(english.texts) if english is not None else {}
-    lang = load(known(code if code is not None else _current))
-    if lang is not None and lang.code != ENGLISH:
-        out.update(lang.texts)
-    return out
+    return dict(_texts(known(code if code is not None else _current)))
+
+
+def state(code: Optional[str] = None) -> Tuple[Any, ...]:
+    """What a page served in `code` depends on, besides the page: the same
+    as before, and a page filled in earlier is still right."""
+    code = known(code if code is not None else _current)
+
+    def stamp(path: str) -> int:
+        try:
+            return os.stat(path).st_mtime_ns
+        except OSError:
+            return 0
+    # (the folder's own time: a language added or removed)
+    return (code, _current, stamp(_path(ENGLISH)), stamp(_path(code)),
+            stamp(LOCALES_DIR))
 
 
 def _fill(text: str, values: Dict[str, Any]) -> str:
@@ -308,7 +381,7 @@ def t(key: str, _lang: Optional[str] = None, **values: Any) -> str:
     that counts takes n=. A key nothing has a text for comes back as the
     key (tools/locales.py check keeps that from shipping)."""
     code = known(_lang if _lang is not None else _current)
-    text = texts(code).get(key, key)
+    text = _texts(code).get(key, key)
     if isinstance(text, list):
         lang = load(code)
         rule = lang.plural_rule if lang is not None and isinstance(
@@ -329,7 +402,7 @@ def safe_html(text: str) -> str:
 
 def fill(page: str, code: Optional[str] = None) -> str:
     """Every [[t:key]] in `page` filled in."""
-    all_texts = texts(known(code if code is not None else _current))
+    all_texts = _texts(known(code if code is not None else _current))
 
     def one(m: "re.Match[str]") -> str:
         text = all_texts.get(m.group(1), m.group(1))
@@ -349,7 +422,8 @@ SCRIPT = r"""
         'one-other': function (n) { return n === 1 ? 0 : 1; },
         'polish': function (n) { return n === 1 ? 0 : (n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? 1 : 2); }
     };
-    window.T = function (key, vars) {
+    function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function form(key, vars) {
         var s = I.texts[key];
         if (s === undefined) return key;
         if (Array.isArray(s)) {
@@ -357,43 +431,55 @@ SCRIPT = r"""
             var rule = PLURAL[I.plurals[key] || 'one-other'];
             s = s[Math.min(rule(n), s.length - 1)];
         }
-        return s.replace(/\{([a-z_][a-z0-9_]*)\}/g, function (m, k) { return vars && k in vars ? String(vars[k]) : m; });
-    };
+        return s;
+    }
+    function fill(s, vars, as) {
+        return s.replace(/\{([a-z_][a-z0-9_]*)\}/g, function (m, k) { return vars && k in vars ? as(vars[k] == null ? '' : vars[k]) : m; });
+    }
+    window.T = function (key, vars) { return fill(form(key, vars), vars, String); };
+    // (the text's own <b> is kept; one in a value, a printer's name, is
+    // shown as it is written)
     window.TH = function (key, vars) {
-        return window.T(key, vars).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-            .replace(/&lt;b&gt;/g, '<b>').replace(/&lt;\/b&gt;/g, '</b>');
+        return fill(esc(form(key, vars)).replace(/&lt;b&gt;/g, '<b>').replace(/&lt;\/b&gt;/g, '</b>'), vars, esc);
     };
 })();
 """
 
 
-def localize(page: str, code: Optional[str] = None) -> str:
+def localize(page: str, code: Optional[str] = None,
+             only: Optional[str] = None) -> str:
     """A page as it is served: every [[t:key]] filled in (escaped for
     HTML), the page's language and direction set, and the texts, the list
-    of languages and T() handed to its script (window.PUSHRAKER_I18N)."""
+    of languages and T() handed to its script (window.PUSHRAKER_I18N).
+
+    only: a small page served apart from the settings page (the login,
+    the camera's page): its script gets the texts whose keys start with
+    this, and no list of languages; "" for a page without texts in its
+    script, which gets no script at all."""
     code = known(code if code is not None else _current)
     lang = load(code)
-    all_texts = texts(code)
     page = fill(page, code)
     direction = lang.direction if lang is not None else "ltr"
     page = re.sub(r"<html lang=\"[^\"]*\"( dir=\"[^\"]*\")?>",
                   f'<html lang="{code}" dir="{direction}">', page, count=1)
+    if only == "":
+        return page
     own = lang.texts if lang is not None else {}
+    # (what only Python says stays here: keys "srv.")
+    sent = {k: v for k, v in _texts(code).items()
+            if (k.startswith(only) if only else not k.startswith(SERVER))}
     rule = lang.plural_rule if lang is not None else "one-other"
     boot = "<script>window.PUSHRAKER_I18N=%s;%s</script>" % (json.dumps({
         "language": code, "dir": direction,
         # (Pushraker's own language: what the language list shows, when
         # this page was asked for in another with ?<argument>)
         "chosen": _current,
-        "languages": languages(),
-        # (what only Python says stays here: keys "srv.")
-        "texts": {k: v for k, v in all_texts.items()
-                  if not k.startswith(SERVER)},
+        "languages": [] if only else languages(),
+        "texts": sent,
         # (a text that counts, shown in English for want of a
         # translation, counts as English does)
         "plurals": {k: rule if isinstance(own.get(k), list) else "one-other"
-                    for k, v in all_texts.items()
-                    if isinstance(v, list) and not k.startswith(SERVER)},
+                    for k, v in sent.items() if isinstance(v, list)},
     }, ensure_ascii=False).replace("</", "<\\/"), SCRIPT)
     return page.replace("<head>", "<head>" + boot, 1) \
         if "<head>" in page else boot + page

@@ -15,18 +15,31 @@ import datetime
 import html
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from . import i18n
+
 # Bar colour per Apprise notification type (as in the Discord embeds)
 COLOURS = {"info": "#3D7BD9", "success": "#24743A", "warning": "#C46800",
            "failure": "#B02626"}
 FONT = ("-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,"
         "Arial,sans-serif")
 IMAGE_MARK = ("<!--image-->", "<!--/image-->")
-NO_IMAGE = ('<p style="margin:0;color:#8a8f98;font-size:13px">'
-            '(image could not be attached)</p>')
+NO_IMAGE = '<p style="margin:0;color:#8a8f98;font-size:13px">%s</p>'
 
 
 def _esc(text: str) -> str:
     return html.escape(text, quote=True)
+
+
+def _date(when: datetime.datetime) -> str:
+    """The date over the title: Thu 24 Dec 2026 · 09:15."""
+    days = i18n.t("srv.email.date.days").split()
+    months = i18n.t("srv.email.date.months").split()
+    if len(days) != 7 or len(months) != 12:
+        # (a translation that isn't 7 and 12 words: English)
+        return f"{when:%a %d %b %Y · %H:%M}"
+    return i18n.t("srv.email.date", weekday=days[when.weekday()],
+                  day=f"{when:%d}", month=months[when.month - 1],
+                  year=f"{when:%Y}", time=f"{when:%H:%M}")
 
 
 def _paragraphs(body: str) -> str:
@@ -43,12 +56,28 @@ def _paragraphs(body: str) -> str:
 
 
 # The status card: the printer's state, by print_stats state (as on Discord)
-CARD_STATES = {"printing": ("🖨️ Printing", "#24743A"),
-               "paused": ("⏸️ Paused", "#C46800"),
-               "complete": ("✅ Complete", "#24743A"),
-               "cancelled": ("🚫 Cancelled", "#8a8f98"),
-               "error": ("❌ Error", "#B02626"),
-               "standby": ("✅ Ready", "#3D7BD9")}
+CARD_STATES = {"printing": "#24743A", "paused": "#C46800",
+               "complete": "#24743A", "cancelled": "#8a8f98",
+               "error": "#B02626", "standby": "#3D7BD9"}
+
+
+def _state(state: str) -> str:
+    """The printer's state as the card says it ("" an unknown one)."""
+    if state == "printing":
+        return i18n.t("srv.email.card.printing")
+    if state == "paused":
+        return i18n.t("srv.email.card.paused")
+    if state == "complete":
+        return i18n.t("srv.email.card.complete")
+    if state == "cancelled":
+        return i18n.t("srv.email.card.cancelled")
+    if state == "error":
+        return i18n.t("srv.email.card.error")
+    if state == "standby":
+        return i18n.t("srv.email.card.ready")
+    return ""
+
+
 _LABEL = ('font-size:11px;color:#8a8f98;text-transform:uppercase;'
           'letter-spacing:.04em')
 
@@ -79,13 +108,14 @@ def card_html(card: Dict[str, Any]) -> str:
     progress, print time, ETA and layer; after, the total time; the
     file. Empty when there's nothing to show."""
     state = str(card.get("state") or "")
-    label, colour = CARD_STATES.get(state, ("", "#3D7BD9"))
+    colour = CARD_STATES.get(state, "#3D7BD9")
     first = [(k, v) for k, v in (
-        ("Status", label),
-        (card.get("extruder_label") or "Extruder",
+        (i18n.t("srv.email.card.status"), _state(state)),
+        (card.get("extruder_label") or i18n.t("srv.email.card.extruder"),
          _heater(card["extruder"]) if card.get("extruder")
          else ""),
-        ("Bed", _heater(card["bed"]) if card.get("bed") else "")) if v]
+        (i18n.t("srv.email.card.bed"),
+         _heater(card["bed"]) if card.get("bed") else "")) if v]
     rows = [_row(first)] if first else []
     file = str(card.get("file") or "")
     # A finished print's progress: full
@@ -95,12 +125,14 @@ def card_html(card: Dict[str, Any]) -> str:
             p = 100 if done else \
                 int(min(max(float(card["progress"]), 0.), 1.) * 100)
             # The chamber (when the print heats it), left of the meter
-            ch = _cell("Chamber", _heater(card["chamber"])) \
+            ch = _cell(i18n.t("srv.email.card.chamber"),
+                       _heater(card["chamber"])) \
                 if card.get("chamber") else ""
             rows.append(
                 f'<tr>{ch}<td colspan="{2 if ch else 3}" '
                 f'style="padding:8px 8px 4px 8px">'
-                f'<div style="{_LABEL}">Progress · {p}%</div>'
+                f'<div style="{_LABEL}">'
+                + _esc(i18n.t("srv.email.card.progress", percent=p)) + '</div>'
                 f'<table role="presentation" width="100%" cellpadding="0" '
                 f'cellspacing="0" style="margin-top:5px;border-radius:4px;'
                 f'background:#e6e8eb"><tr><td style="width:{max(p, 1)}%;'
@@ -110,18 +142,21 @@ def card_html(card: Dict[str, Any]) -> str:
                 f'</td></tr>')
     if file and state in ("printing", "paused"):
         timing = [(k, v) for k, v in (
-            ("Print time", str(card.get("print_time") or "")),
-            ("ETA", str(card.get("eta_text") or "")),
-            ("Layer", "%d / %d" % (int(card["layer"]), int(card["layers"]))
+            (i18n.t("srv.email.card.time"), str(card.get("print_time") or "")),
+            (i18n.t("srv.email.card.eta"), str(card.get("eta_text") or "")),
+            (i18n.t("srv.email.card.layer"),
+             "%d / %d" % (int(card["layer"]), int(card["layers"]))
              if card.get("layer") and card.get("layers") else "")) if v]
         if timing:
             rows.append(_row(timing))
     elif file and state in ("complete", "cancelled", "error") and \
             card.get("total_time"):
-        rows.append(_row([("Total time", str(card["total_time"]))]))
+        rows.append(_row([(i18n.t("srv.email.card.total"),
+                           str(card["total_time"]))]))
     if file and state in CARD_STATES and state != "standby":
         rows.append(f'<tr><td colspan="3" style="padding:6px 8px 8px 8px">'
-                    f'<div style="{_LABEL}">File</div>'
+                    f'<div style="{_LABEL}">'
+                    + _esc(i18n.t("srv.email.card.file")) + '</div>'
                     f'<div style="font-size:14px;color:#202226;'
                     f'margin-top:2px;word-break:break-all">{_esc(file)}'
                     f'</div></td></tr>')
@@ -165,9 +200,9 @@ def render(title: str, body: str, links: Sequence[Tuple[str, str]],
     if buttons:
         buttons = (f'<tr><td style="padding:12px 24px 8px 24px">{buttons}'
                    '</td></tr>')
-    footer = f"Sent {when:%Y-%m-%d %H:%M:%S}"
-    if sender:
-        footer += f" by {_esc(sender)}"
+    sent = f"{when:%Y-%m-%d %H:%M:%S}"
+    footer = _esc(i18n.t("srv.email.sent.by", time=sent, sender=sender)
+                  if sender else i18n.t("srv.email.sent", time=sent))
     return (
         '<!doctype html><html><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width">'
@@ -184,7 +219,7 @@ def render(title: str, body: str, links: Sequence[Tuple[str, str]],
         f'background:{colour};border-radius:12px 12px 0 0">&nbsp;</td></tr>'
         f'<tr><td style="padding:18px 24px 0 24px;font-size:12px;'
         f'color:#8a8f98;letter-spacing:.02em">'
-        f'{when:%a %d %b %Y · %H:%M}</td></tr>'
+        f'{_esc(_date(when))}</td></tr>'
         f'<tr><td style="padding:4px 24px 12px 24px;font-size:21px;'
         f'line-height:1.3;font-weight:700;color:#202226">{_esc(title)}'
         f'</td></tr>'
@@ -203,7 +238,8 @@ def without_image(page: str) -> str:
     a, b = page.find(start), page.find(end)
     if a < 0 or b < 0:
         return page
-    note = f'<tr><td style="padding:4px 24px 8px 24px">{NO_IMAGE}</td></tr>'
+    note = f'<tr><td style="padding:4px 24px 8px 24px">' \
+        + NO_IMAGE % _esc(i18n.t("srv.email.no_image")) + '</td></tr>'
     return page[:a] + note + page[b + len(end):]
 
 
