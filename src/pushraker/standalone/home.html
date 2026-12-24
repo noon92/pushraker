@@ -449,9 +449,10 @@ function agreeGate(get, post) {
             + '<button type="button" class="btn btn-save" data-a="agree">Agree</button>'
             + '<button type="button" class="btn btn-secondary" data-a="exit">Exit</button></div></div>';
         document.body.append(box);
+        document.body.style.overflow = 'hidden';        // (the page behind stays put)
         box.querySelector('[data-a="agree"]').focus();
         box.querySelector('[data-a="agree"]').onclick = async () => {
-            try { await post(); box.remove(); done(); }
+            try { await post(); box.remove(); document.body.style.overflow = ''; done(); }
             catch (e) { box.querySelector('p').textContent = 'Couldn\'t save that: ' + e.message; }
         };
         box.querySelector('[data-a="exit"]').onclick = () => {
