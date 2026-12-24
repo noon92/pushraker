@@ -340,10 +340,23 @@ def language() -> str:
     return _current
 
 
+def direction() -> str:
+    """Which way this Pushraker's language reads: "ltr" or "rtl"."""
+    lang = _head(_current) if _current != ENGLISH else None
+    return lang.direction if lang is not None else "ltr"
+
+
 # Every key's text in a language, English where it has none, as long as
 # neither file changes: t() is called for every message, and putting two
 # thousand texts together each time costs milliseconds on a printer
 _merged: Dict[str, Tuple[Any, Any, Dict[str, Any]]] = {}
+
+
+def warm() -> None:
+    """Read the texts now (called on a low-priority thread as Pushraker
+    starts): on a printer the first message would otherwise read some
+    3,000 of them on Moonraker's event loop."""
+    _texts(_current)
 
 
 def _texts(code: str) -> Dict[str, Any]:
@@ -397,7 +410,12 @@ def t(key: str, _lang: Optional[str] = None, **values: Any) -> str:
         rule = lang.plural_rule if lang is not None and isinstance(
             lang.texts.get(key), list) else "one-other"
         text = _counted(text, rule, values)
-    return _fill(text, values)
+    if code == ENGLISH:
+        return _fill(text, values)
+    out = Text(_fill(text, values))
+    out.english = t(key, ENGLISH, **{k: in_english(v)
+                                     for k, v in values.items()})
+    return out
 
 
 def _counted(forms: List[str], rule: str, values: Dict[str, Any]) -> str:
@@ -552,10 +570,20 @@ SCRIPT = r"""
         }
         return s;
     }
+    // In a language written right to left, a value put into a text (a
+    // printer's name, an address) is set apart with Unicode's isolates: it
+    // reads its own way, and the sentence round it keeps its order
+    function apart(s) { return I.dir === 'rtl' && /[^\d\s]/.test(s) ? '\u2068' + s + '\u2069' : String(s); }
     function fill(s, vars, as) {
-        return s.replace(/\{([a-z_][a-z0-9_]*)\}/g, function (m, k) { return vars && k in vars ? as(vars[k] == null ? '' : vars[k]) : m; });
+        return s.replace(/\{([a-z_][a-z0-9_]*)\}/g, function (m, k, at) {
+            if (!vars || !(k in vars)) return m;
+            // (a sentence that starts with a value is still one of this
+            // language's: a mark first, for where the text decides)
+            return (at || I.dir !== 'rtl' ? '' : '\u200f') + apart(as(vars[k] == null ? '' : vars[k]));
+        });
     }
     window.T = function (key, vars) { return fill(form(key, vars), vars, String); };
+    window.T.apart = apart;
     // (the text's own <b> is kept; one in a value, a printer's name, is
     // shown as it is written)
     window.TH = function (key, vars) {

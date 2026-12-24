@@ -79,7 +79,10 @@ class GitHub:
     def __call__(self, url, timeout=None):
         self.asked.append(url)
         parts = url.split("/noon92/pushraker/", 1)[1].split("/")
-        key = tuple(parts)
+        # (a file in a folder of its own: locales/tlh.po)
+        key = tuple(parts[:3] + ["/".join(parts[3:])]) \
+            if len(parts) > 3 and parts[1] in ("harnesses", "plugins") \
+            else tuple(parts)
         if key in self.served:
             return Resp(self.served[key])
         raise urllib.error.HTTPError(url, 404, "Not Found", None, None)

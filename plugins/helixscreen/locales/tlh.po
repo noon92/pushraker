@@ -1,0 +1,527 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tlh\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Language-Name: tlhIngan Hol\n"
+"X-Text-Direction: ltr\n"
+"X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.manifest.description"
+msgid "Pushraker's settings on the printer's screen, for printers with HelixScreen."
+msgstr "chenmoHwI' HaStaDaq Pushraker SeHlaw, HelixScreen ghajbogh chenmoHwI'meyvaD."
+
+#. Plugins and harnesses, beside the installed HelixScreen plugin: what is left to do. Settings is the button there.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.manifest.installed_note"
+msgid "Settings: install it on the printer's screen"
+msgstr "SeHlaw: chenmoHwI' HaStaDaq yIjom"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. HelixScreen's list of plugins: what this one does.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.description"
+msgid "pushraker's settings on the printer screen: which notifications are sent and how loud, notifications on or off, and a test send. The push service, messages and custom notifications are set up on pushraker's web settings page."
+msgstr "chenmoHwI' HaStaDaq pushraker SeHlaw: ghuHmoHwI'mey lungeHlu'bogh, chuStaHghachchaj je yIwIv; ghuHmoHwI'mey tIchu' pagh tIchu'Ha'; waHmeH ghuH yIngeH. pushraker web SeHlaw navDaq ghuH ngeHwI', QInmey, ghuHmoHwI'mey le' je tIcher."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. HelixScreen's list of tiles for the home screen: what this one shows.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.tile"
+msgid "Whether notifications are on and where they go; tap to change which are sent"
+msgstr "ghuHmoHwI'mey luchu'lu''a', ghochmeychaj je; ghuHmoHwI'mey lungeHlu'bogh DachoHmeH yI'uy"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. HelixScreen's plugin settings: a button.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.open"
+msgid "Open the notification settings"
+msgstr "ghuHmoHwI' SeHlaw yIpoSmoH"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The title of the page with one setting's choices.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.xml.choose"
+msgid "Choose"
+msgstr "yIwIv"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The page's title.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.xml.title"
+msgid "Notifications"
+msgstr "ghuHmoHwI'mey"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A tab: the list of notifications.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.xml.tab_events"
+msgid "Notifications"
+msgstr "ghuHmoHwI'mey"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A tab: general settings.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.xml.tab_general"
+msgid "General"
+msgstr "Sar"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A button: read the settings again.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.xml.refresh"
+msgid "Refresh"
+msgstr "yIlI'qa'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The home screen's tile: its name.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.xml.tile"
+msgid "Notifications"
+msgstr "ghuHmoHwI'mey"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A notification's priority.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.priority.min"
+msgid "min"
+msgstr "'eSqu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A notification's priority.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.priority.low"
+msgid "low"
+msgstr "'eS"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A notification's priority.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.priority.default"
+msgid "default"
+msgstr "motlh"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A notification's priority.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.priority.high"
+msgid "high"
+msgstr "jen"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A notification's priority.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.priority.max"
+msgid "max"
+msgstr "jenqu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A group of notifications.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.group.print"
+msgid "Print"
+msgstr "Qu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A group of notifications.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.group.fault"
+msgid "Faults"
+msgstr "Duy'mey"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A group of notifications.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.group.chamber"
+msgid "Chamber temperature"
+msgstr "pa' Hat"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A group of notifications.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.group.filaments"
+msgid "Filaments"
+msgstr "SIrghmey"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The line at the bottom of the page.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.hint"
+msgid "Destinations, messages and custom notifications: pushraker's web settings page."
+msgstr "ghochmey, QInmey, ghuHmoHwI'mey le' je: pushraker web SeHlaw nav."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The reason in "Not saved: ..." when the printer gave none.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.no_answer"
+msgid "no answer"
+msgstr "jangbe'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. In the Email column.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.email.on"
+msgid "On"
+msgstr "chu'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. In the Email column.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.email.off"
+msgid "Off"
+msgstr "chu'Ha'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A setting is on.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.on"
+msgid "On"
+msgstr "chu'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A setting is off.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.off"
+msgid "Off"
+msgstr "chu'Ha'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A table column's heading.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.col.notification"
+msgid "Notification"
+msgstr "ghuHmoHwI'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A table column's heading.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.col.push"
+msgid "Push"
+msgstr "yuv"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A table column's heading.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.col.email"
+msgid "Email"
+msgstr "De'wI' QIn"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A table column's heading.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.col.setting"
+msgid "Setting"
+msgstr "SeHlaw"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A table column's heading.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.col.option"
+msgid "Option"
+msgstr "DuH"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. In the Push column: this notification isn't sent.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.push.off"
+msgid "Off"
+msgstr "chu'Ha'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. In the Push column: this notification is sent.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.push.on"
+msgid "On"
+msgstr "chu'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. In the Push column: sent, with this priority.
+#. {priority} is a priority's name.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.push.on_priority"
+msgid "On, {priority}"
+msgstr "chu'lu', {priority}"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Beside a destination without its address or password.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.not_set_up"
+msgid "Not set up"
+msgstr "cherlu'be'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The row that turns every notification on or off.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.notifications"
+msgid "Notifications"
+msgstr "ghuHmoHwI'mey"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The row shown when there are no destinations (places notifications go to).
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.destinations"
+msgid "Destinations"
+msgstr "ghochmey"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Beside Destinations: there are none.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.none_yet"
+msgid "None yet"
+msgstr "wej tu'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The row that sends one.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.test"
+msgid "Send a test notification"
+msgstr "waHmeH ghuH yIngeH"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Beside Send a test notification.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.test.tap"
+msgid "Tap to send"
+msgstr "DangeHmeH yI'uy"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The home screen's tile: notifications are off.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.tile.off"
+msgid "Off"
+msgstr "chu'Ha'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The home screen's tile: notifications are on.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.tile.on"
+msgid "On"
+msgstr "chu'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The status line. {why} is the reason.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.did_not_answer"
+msgid "pushraker did not answer: {why}"
+msgstr "jangbe' pushraker: {why}"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The status line: how to use the list.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.tap_row"
+msgid "Tap a row to change it."
+msgstr "DachoHmeH tlhegh yI'uy."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A short message when something is tapped too early.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.still_saving"
+msgid "Still saving the last change"
+msgstr "choH Qav pollI'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The status line.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.saving"
+msgid "Saving..."
+msgstr "pollI'..."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The status line.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.not_saved"
+msgid "Not saved"
+msgstr "pollu'be'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A short message. {why} is the reason.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.not_saved.why"
+msgid "Not saved: {why}"
+msgstr "pollu'be': {why}"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The status line.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.saved.status"
+msgid "Saved."
+msgstr "pollu'ta'."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A short message.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.saved"
+msgid "Saved"
+msgstr "pollu'ta'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Over a list of choices.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.pick"
+msgid "Pick an option."
+msgstr "DuH yIwIv."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Beside the choice that is set now.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.current"
+msgid "current"
+msgstr "DaH"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A choice: don't send this notification.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.push.option.off"
+msgid "Push off"
+msgstr "yuv: chu'Ha'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A choice: send this notification, with this priority.
+#. {priority} is a priority's name.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.push.option.on"
+msgid "Push on, {priority} priority"
+msgstr "yuv: chu'lu', potlh patlh {priority}"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A choice: send this notification by email.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.email.option.on"
+msgid "Email on"
+msgstr "De'wI' QIn: chu'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A choice: don't send this notification by email.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.email.option.off"
+msgid "Email off"
+msgstr "De'wI' QIn: chu'Ha'lu'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Over the choices for one notification, when an email destination is set up.
+#. {push} is whether push is on; {email} is whether email is on.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.now.email"
+msgid "Push now: {push}. Email: {email}. Priority: how loud a push destination delivers it (min and low arrive silently)."
+msgstr "DaH yuv: {push}. De'wI' QIn: {email}. potlh patlh: ghuH HIjDI' ghoch, chuStaHghachDaj ('eSqu' 'eS je: tamtaHvIS paw)."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Over the choices for one notification.
+#. {push} is whether push is on.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.now"
+msgid "Push now: {push}. Priority: how loud a push destination delivers it (min and low arrive silently)."
+msgstr "DaH yuv: {push}. potlh patlh: ghuH HIjDI' ghoch, chuStaHghachDaj ('eSqu' 'eS je: tamtaHvIS paw)."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The status line.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.test.sending"
+msgid "Sending a test notification..."
+msgstr "waHmeH ghuH ngeHlI'..."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The status line.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.test.not_sent"
+msgid "Test not sent"
+msgstr "waHmeH ghuH ngeHlu'be'"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A short message. {why} is the reason.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.test.not_sent.why"
+msgid "Test not sent: {why}"
+msgstr "waHmeH ghuH ngeHlu'be': {why}"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The status line.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.test.done.status"
+msgid "Test done."
+msgstr "rInta' waH."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A short message.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.test.done"
+msgid "Test done"
+msgstr "rInta' waH"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The heading over On and Off for every notification.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.enabled.title"
+msgid "Notifications"
+msgstr "ghuHmoHwI'mey"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Under that heading.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.enabled.text"
+msgid "Off: pushraker sends nothing at all. The settings stay."
+msgstr "chu'Ha'lu'chugh: pagh ngeH pushraker. ratlh SeHlaw."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A short message when a destination that isn't set up is tapped.
+#. {destination} is the destination's name.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.dest.set_up"
+msgid "Set up {destination} on the web settings page"
+msgstr "web SeHlaw navDaq {destination} yIcher"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. In place of a destination's name, in the text before.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.dest.this"
+msgid "this destination"
+msgstr "ghochvam"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Over On and Off for one destination.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.dest.text"
+msgid "Its address and credentials are set on the web settings page."
+msgstr "web SeHlaw navDaq DaqDaj 'olmeH De'Daj je lucherlu'."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A short message when Destinations: None yet is tapped.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.dest.add"
+msgid "Add a destination on the web settings page"
+msgstr "web SeHlaw navDaq ghoch yIchel"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. A question, with the buttons Send and Cancel.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.test.ask"
+msgid "Send a test notification?"
+msgstr "waHmeH ghuH ngeHlu''a'?"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Under that question.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.test.ask.text"
+msgid "pushraker sends one to every destination that is on, with a camera picture if it has one."
+msgstr "ghoch chu'lu'bogh HochvaD wa' ngeH pushraker; mIllogh qonwI' mIllogh ghajchugh, chel."
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The button that sends the test.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.test.send"
+msgid "Send"
+msgstr "yIngeH"
+
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The status line.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.reading"
+msgid "Reading the settings..."
+msgstr "SeHlaw laDlI'..."

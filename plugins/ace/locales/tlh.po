@@ -1,0 +1,73 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tlh\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Language-Name: tlhIngan Hol\n"
+"X-Text-Direction: ltr\n"
+"X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "ace.manifest.description"
+msgid "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications."
+msgstr "Snapmaker U1 extended firmwareDaq Anycubic ACE 'ay'mey (multiACE): ghuHmoHwI'meyDaq lanmeH Daqmeychaj lucha'lu'."
+
+#. One place for a spool in an Anycubic ACE, before its number: "ACE 1 slot 2".
+# Machine translated.
+#, fuzzy
+msgctxt "ace.slot"
+msgid "slot"
+msgstr "lanmeH Daq"
+
+#. An error notification's text, for people. multiACE's own words: MMU ... slot ...: feed assist stopped (...) while head ... prints
+#. {ace} is the ACE unit's number; {slot} is the slot's number; {why} is the program's own reason, in English; {head} is a toolhead's number.
+# Machine translated.
+#, fuzzy
+msgctxt "ace.error.assist_stopped"
+msgid "ACE {ace} slot {slot}: feed assist stopped ({why}) while toolhead {head} was printing. Check the spool and its path, then Resume."
+msgstr "ACE {ace} lanmeH Daq {slot}: chenmoHtaHvIS nach {head}, mevpu' je'meH QaH ({why}). gho HeDaj je tI'ol, ghIq yItaHqa'moH."
+
+#. An error notification's text, for people. multiACE's own words: Feed-assist could not be armed on MMU ... slot ... (... attempts) - head ...
+#. {ace} is the ACE unit's number; {slot} is the slot's number; {n} is a number; {head} is a toolhead's number.
+# Machine translated.
+#, fuzzy
+msgctxt "ace.error.assist_failed"
+msgid "ACE {ace} slot {slot}: feed assist couldn't start ({n} tries), so toolhead {head} would print without feeding. Fix the ACE (a jam, or the filament), then Resume."
+msgid_plural "ACE {ace} slot {slot}: feed assist couldn't start ({n} tries), so toolhead {head} would print without feeding. Fix the ACE (a jam, or the filament), then Resume."
+msgstr[0] "ACE {ace} lanmeH Daq {slot}: taghlaHbe' je'meH QaH ({n}logh nIDpu'), vaj chenmoHchugh nach {head}, SIrgh Hevbe'. ACE yItI' (vIHlaHbe' vay', pagh SIrgh Qagh), ghIq yItaHqa'moH."
+
+#. An error notification's text, for people. multiACE's own words: MMU ... comms lost (Head ...)
+#. {ace} is the ACE unit's number; {head} is a toolhead's number.
+# Machine translated.
+#, fuzzy
+msgctxt "ace.error.lost"
+msgid "Lost the connection to ACE {ace} (toolhead {head}). Check its USB cable and power, then Resume."
+msgstr "ACE {ace} rarbe'choH (nach {head}). USB tlheghDaj HoSDaj je tI'ol, ghIq yItaHqa'moH."
+
+#. An error notification's text, for people. multiACE's own words: Quad Replenish FAILED on Head ... (backup MMU ... / Slot ...)
+#. {ace} is the ACE unit's number; {slot} is the slot's number; {head} is a toolhead's number.
+# Machine translated.
+#, fuzzy
+msgctxt "ace.error.backup"
+msgid "Toolhead {head}: switching to the backup spool (ACE {ace} slot {slot}) didn't finish. Check the backup spool, reload it from the screen or the web page, then Resume."
+msgstr "nach {head}: rInbe' qa'meH gho lo'choHmeH mIw (ACE {ace} lanmeH Daq {slot}). qa'meH gho yI'ol, HaStaDaq pagh web navDaq yIlanqa', ghIq yItaHqa'moH."
+
+#. An error notification's text, for people. multiACE's own words: Head ... is printing, but its filament (MMU ... / Slot ...) is only staged
+#. {ace} is the ACE unit's number; {slot} is the slot's number; {head} is a toolhead's number.
+# Machine translated.
+#, fuzzy
+msgctxt "ace.error.staged"
+msgid "Toolhead {head} is printing, but its filament (ACE {ace} slot {slot}) is only at the toolhead, not loaded. Unload toolhead {head}, load the slot this print expects, then Resume."
+msgstr "chenmoHtaH nach {head}, 'ach nachDaq neH paw SIrghDaj (ACE {ace} lanmeH Daq {slot}); lanlu'be'. nach {head} SIrgh yIlel, lanmeH Daq'e' poQbogh Qu'vam SIrgh yIlan, ghIq yItaHqa'moH."
+
+#. Where multiACE looked for another spool: "No matching slot on the other ACEs." An ACE is an Anycubic filament changer.
+# Machine translated.
+#, fuzzy
+msgctxt "ace.others"
+msgid "the other ACEs"
+msgstr "latlh ACEmey"

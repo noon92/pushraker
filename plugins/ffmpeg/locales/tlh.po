@@ -1,0 +1,89 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tlh\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Language-Name: tlhIngan Hol\n"
+"X-Text-Direction: ltr\n"
+"X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+# Machine translated.
+#, fuzzy
+msgctxt "ffmpeg.manifest.description"
+msgid "Pictures and live video from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer."
+msgstr "RTSP neH nobbogh mIllogh qonwI'meyvo' mIlloghmey, DaH vIHbogh mIlloghmey je (Bambu Lab X1, H2, P2, latlh je). Hoch chenmoHwI'vaD wa' yap."
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. Keep the word FFmpeg.
+# Machine translated.
+#, fuzzy
+msgctxt "ffmpeg.wrong_build"
+msgid "the FFmpeg plugin's program doesn't run on this computer: install the plugin again, and report it if that doesn't help"
+msgstr "De'wI'vamDaq Qapbe' FFmpeg chelwI' ngoqDe': chelwI' yIjomqa', 'ej QaHbe'chugh, Qagh yIja'"
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. Keep the word FFmpeg.
+# Machine translated.
+#, fuzzy
+msgctxt "ffmpeg.missing"
+msgid "the FFmpeg plugin's program is missing: install the plugin again"
+msgstr "FFmpeg chelwI' ngoqDe' tu'lu'be': chelwI' yIjomqa'"
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. Keep the word FFmpeg. {why} is the system's reason, in English.
+# Machine translated.
+#, fuzzy
+msgctxt "ffmpeg.not_started"
+msgid "FFmpeg couldn't start ({why})"
+msgstr "taghlaHbe' FFmpeg ({why})"
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+#. {seconds} is a number of seconds.
+# Machine translated.
+#, fuzzy
+msgctxt "ffmpeg.no_picture"
+msgid "the camera sent no picture in {seconds} s"
+msgstr "{seconds} s qaStaHvIS mIllogh ngeHbe' mIllogh qonwI'"
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. Keep the word FFmpeg.
+# Machine translated.
+#, fuzzy
+msgctxt "ffmpeg.stopped"
+msgid "the system stopped FFmpeg, most likely for lack of memory"
+msgstr "FFmpeg mevmoHpu' pat; yapbe'law' qawHaq"
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+# Machine translated.
+#, fuzzy
+msgctxt "ffmpeg.not_video"
+msgid "not a video a browser can play"
+msgstr "vIHbogh mIlloghvam cha'laHbe' browser"
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+# Machine translated.
+#, fuzzy
+msgctxt "ffmpeg.nothing"
+msgid "no picture"
+msgstr "mIllogh tu'lu'be'"
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+# Machine translated.
+#, fuzzy
+msgctxt "ffmpeg.busy"
+msgid "another camera picture took too long"
+msgstr "tlhoy nI'pu' latlh mIllogh qonmeH mIw"
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+# Machine translated.
+#, fuzzy
+msgctxt "ffmpeg.not_picture"
+msgid "not a camera picture"
+msgstr "mIllogh qonwI' mIllogh 'oHbe'"
+
+#. Why there is no camera picture, in a notification's text and on the camera's page. H.264 and H.265 are video formats.
+# Machine translated.
+#, fuzzy
+msgctxt "ffmpeg.codec"
+msgid "the camera's video isn't H.264 or H.265"
+msgstr "H.264 'oHbe' 'ej H.265 'oHbe' mIllogh qonwI' vIHbogh mIllogh'e'"

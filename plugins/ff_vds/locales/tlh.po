@@ -1,0 +1,60 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tlh\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Language-Name: tlhIngan Hol\n"
+"X-Text-Direction: ltr\n"
+"X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "ff_vds.manifest.description"
+msgid "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high."
+msgstr "Flashforge VDS SIrgh QaDmoHwI', ff-vds lo'taHvIS: rInpu' QaDmoHghach, Duy'mey, jangbe'ghach, yIQqu' muD."
+
+#. A filament dryer's fault, in a notification after the dryer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "ff_vds.fault.humidity"
+msgid "humidity sensor fault"
+msgstr "yIQtaHghach noch Duy'"
+
+#. A filament dryer's fault, in a notification after the dryer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "ff_vds.fault.thermistor"
+msgid "thermistor fault"
+msgstr "Hat noch Duy'"
+
+#. A filament dryer's fault, in a notification after the dryer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "ff_vds.fault.hot"
+msgid "over temperature"
+msgstr "tlhoy tuj"
+
+#. A filament dryer's fault, in a notification after the dryer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "ff_vds.fault.fan"
+msgid "fan fault"
+msgstr "SuS chenmoHwI' Duy'"
+
+#. Why the filament dryer isn't answering, after its name and a colon.
+# Machine translated.
+#, fuzzy
+msgctxt "ff_vds.error.comm"
+msgid "it reports a communication fault"
+msgstr "QumtaHghachDaj Duy' ja'"
+
+#. Why the filament dryer isn't answering: it waits for new firmware (its bootloader).
+# Machine translated.
+#, fuzzy
+msgctxt "ff_vds.error.bootloader"
+msgid "it is in its bootloader"
+msgstr "bootloaderDajDaq 'oHtaH"

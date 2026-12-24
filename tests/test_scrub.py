@@ -92,8 +92,8 @@ def run_scrub_tests():
     gone("Telegram chat id and Pushover user key",
          '{"chat_id": "-1001234567890", "user_key": "uQiRzpo4DXghDmr9Q"}',
          "1001234567890", "uQiRzpo4DXghDmr9Q")
-    gone("ntfy topic in JSON", '{"topic": "steve-martha-3x9"}',
-         "steve-martha-3x9")
+    gone("ntfy topic in JSON", '{"topic": "steve-shop-3x9"}',
+         "steve-shop-3x9")
     gone("secret in a URL query", "GET /hook?key=AbC123xyz&x=1", "AbC123xyz")
     gone("credentials in a URL", "rtsp://admin:pa55@cam.local/stream",
          "admin:pa55")

@@ -1,0 +1,18 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tlh\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Language-Name: tlhIngan Hol\n"
+"X-Text-Direction: ltr\n"
+"X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "bambu_p1.manifest.description"
+msgid "Bambu Lab P1P and P1S, with or without an AMS: status, HMS errors, the camera, the job's thumbnail."
+msgstr "Bambu Lab P1P, P1S je, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, mIllogh qonwI', Qu' mIllogh mach je."

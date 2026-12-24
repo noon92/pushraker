@@ -1,0 +1,32 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: pushraker\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tlh\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Language-Name: tlhIngan Hol\n"
+"X-Text-Direction: ltr\n"
+"X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "flashforge.manifest.description"
+msgid "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures."
+msgstr "Flashforge AD5X, Creator 5, Adventurer 5M je, Zmod pagh Kiln OS lo'lu'chugh: chenmoHwI' Segh; HatmeyDaq ADC mI'meyDaj lucha'lu'be'."
+
+#. Power loss recovery notification: how to go on with the print. ZRESTORE is a command: keep it.
+# Machine translated.
+#, fuzzy
+msgctxt "flashforge.resume.zmod"
+msgid "Resume it with ZRESTORE (or the prompt on the screen)."
+msgstr "DataHqa'moHmeH ZRESTORE yIlo' (pagh HaStaDaq yIwIv)."
+
+#. Power loss recovery notification: how to go on with the print. RESUME_INTERRUPTED CONFIRM=1 is a command: keep it.
+# Machine translated.
+#, fuzzy
+msgctxt "flashforge.resume.kiln"
+msgid "Resume it with RESUME_INTERRUPTED CONFIRM=1."
+msgstr "DataHqa'moHmeH RESUME_INTERRUPTED CONFIRM=1 yIlo'."
