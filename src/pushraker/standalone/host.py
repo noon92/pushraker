@@ -75,8 +75,9 @@ def connector(name: str = CONNECTOR) -> Any:
     reg.requirements_for(name, [])
     mod = reg.module(name)
     if mod is None:
-        raise RuntimeError(f"The {name} connector didn't load: "
-                           f"{reg._failed.get(name) or 'see the log'}")
+        raise RuntimeError(i18n.t(
+            "srv.host.connector.failed", name=name,
+            error=reg._failed.get(name) or i18n.t("srv.host.connector.log")))
     return mod
 
 
@@ -172,6 +173,16 @@ def hash_password(password: str, salt: Optional[str] = None) -> Dict[str, str]:
 
 
 
+def _left_name(what: str) -> str:
+    """Something pushraker added to a printer, by its id (added_to), as
+    the list of what's left there says it."""
+    if what == "macros":
+        return i18n.t("srv.host.left.macros")
+    if what == "sidebar":
+        return i18n.t("srv.host.left.sidebar")
+    return i18n.t("srv.host.left.helixscreen")
+
+
 class _Stopped(Exception):
     """A download cancelled while its log was being written."""
 
@@ -200,16 +211,16 @@ def address_error(addr: str) -> str:
     if not addr:
         return ""
     if "://" in addr or "/" in addr:
-        return "Enter the address only, like 192.168.1.20"
+        return i18n.t("srv.host.address.only")
     if addr.startswith("["):
         return "" if addr.endswith("]") and _ip(addr[1:-1]) else \
-            "Enter the address without a port"
+            i18n.t("srv.host.address.port")
     if ":" in addr:
         return "" if _ip(addr) and addr.count(":") > 1 else \
-            "Enter the address without a port"
+            i18n.t("srv.host.address.port")
     if _ip(addr) or RX_HOSTNAME.fullmatch(addr):
         return ""
-    return "Not an address"
+    return i18n.t("srv.host.address.bad")
 
 
 def browser_port(host_header: str) -> int:
@@ -617,9 +628,9 @@ class Host:
         download in a worker thread, never on the event loop)."""
         reg = extensions.REGISTRY
         if not reg.installed(name) and say:
-            say("Downloading the %s connector%s…" % (
-                "Bambu Lab" if name == "bambu" else "Moonraker",
-                download_size(name)))
+            say(i18n.t("srv.host.add.connector",
+                       name="Bambu Lab" if name == "bambu" else "Moonraker",
+                       size=download_size(name)))
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, connector, name)
 
@@ -634,7 +645,7 @@ class Host:
         elif not re.match(r"^https?://[^\s/]+", url):
             url = "http://" + url
         if not name:
-            raise ValueError("Give the printer a name")
+            raise ValueError(i18n.t("srv.host.add.name"))
         # One printer, once: not again at an address already added
         # (the same IP and port: Klipper instances on one machine differ
         # by port)
@@ -645,10 +656,12 @@ class Host:
         same = next((c for c in self.conf["printers"]
                      if where(str(c.get("url") or "")) == where(url)), None)
         if same is not None:
-            raise ValueError("Already added, as "
-                             f"{same.get('name') or same.get('id')}")
+            raise ValueError(i18n.t(
+                "srv.host.add.already",
+                name=same.get("name") or same.get("id")))
         if harness and not extensions.REGISTRY.manifest(harness):
-            raise ValueError(f"No harness {harness!r}")
+            raise ValueError(i18n.t("srv.host.add.no_harness",
+                                    name=repr(harness)))
         await self.ensure_connector(name=kind or CONNECTOR)
         base = slug(name)
         pid, n = base, 2
@@ -702,11 +715,10 @@ class Host:
         A printer that isn't connected isn't tried (it may be gone for
         good), and the whole thing gives up after UNHOOK_TIMEOUT: removing
         a printer never waits on it."""
-        every = ["macros", "Mainsail sidebar link", "HelixScreen plugin"]
+        every = ["macros", "sidebar", "helixscreen"]
         if not p.client.connected.is_set():
             # Left there: what Pushraker's own records say it added
-            return [{"Macros": "macros"}.get(x["name"], x["name"])
-                    for x in self.added_to(p)]
+            return [_left_name(x["id"]) for x in self.added_to(p)]
         done: List[str] = []
         try:
             left = await asyncio.wait_for(self._unhook(p, done),
@@ -714,8 +726,8 @@ class Host:
         except asyncio.TimeoutError:
             log.info("[pushraker] %s: not answering, removed without "
                      "taking off what pushraker added", p.conf.get("name"))
-            return [x for x in every if x not in done]
-        return left
+            return [_left_name(x) for x in every if x not in done]
+        return [_left_name(x) for x in left]
 
     async def _unhook(self, p: Printer, done: List[str]) -> List[str]:
         left: List[str] = []
@@ -731,10 +743,10 @@ class Host:
         try:
             msg = await p.component._sidebar_remote(False)
             if "not changed" in (msg or ""):
-                left.append("Mainsail sidebar link")
+                left.append("sidebar")
         except Exception:
-            left.append("Mainsail sidebar link")
-        done.append("Mainsail sidebar link")
+            left.append("sidebar")
+        done.append("sidebar")
         try:
             folder = "config/helixscreen/plugins/pushraker"
             mark = await p.client.fetch_text(
@@ -746,7 +758,7 @@ class Host:
                     "DELETE", f"/server/files/directory?path={folder}"
                     "&force=true")
         except Exception:
-            left.append("HelixScreen plugin")
+            left.append("helixscreen")
         return left
 
     async def remove_printer(self, pid: str, unhook: bool = True) -> str:
@@ -851,15 +863,17 @@ class Host:
         s = p.component.settings or {}
         out = []
         if "macros" in added:
-            out.append({"id": "macros", "name": "Macros",
-                        "label": "Macros: pushraker.cfg and its include "
-                        "line"})
+            out.append({"id": "macros",
+                        "name": i18n.t("srv.host.added.macros"),
+                        "label": i18n.t("srv.host.added.macros.long")})
         if s.get("mainsail_link") == "shown":
-            out.append({"id": "sidebar", "name": "Mainsail sidebar link",
-                        "label": "Mainsail sidebar link"})
+            out.append({"id": "sidebar",
+                        "name": i18n.t("srv.host.added.sidebar"),
+                        "label": i18n.t("srv.host.added.sidebar.long")})
         if "helixscreen" in added:
-            out.append({"id": "helixscreen", "name": "HelixScreen plugin",
-                        "label": "HelixScreen plugin"})
+            out.append({"id": "helixscreen",
+                        "name": i18n.t("srv.host.added.helixscreen"),
+                        "label": i18n.t("srv.host.added.helixscreen.long")})
         return out
 
     async def unhook_step(self, p: Printer, step: str) -> None:
@@ -1063,8 +1077,7 @@ class Host:
     async def _auth(self, request: web.Request, handler: Any) -> Any:
         hook = bool(HOOK.match(request.path))
         if not hook and not self.host_allowed(request.host or ""):
-            return web.Response(status=421, text="Unknown host name: add "
-                                "it to allowed_hosts in pushraker.conf")
+            return web.Response(status=421, text=i18n.t("srv.host.door.host"))
         if request.method not in ("GET", "HEAD", "OPTIONS") and not hook:
             # Another site's page posting here (CSRF): browsers say where
             # a request comes from; programs (curl) send neither header
@@ -1076,7 +1089,7 @@ class Host:
                     origin == "null" or origin.split("://", 1)[-1]
                     != request.host)):
                 return web.json_response({"error": {
-                    "message": "Refused: from another site"}}, status=403)
+                    "message": i18n.t("srv.host.door.site")}}, status=403)
         if OPEN.match(request.path) or self.authorised(request):
             return await handler(request)
         # (the Diagnostics ready link: opened in a phone's browser, so
@@ -1086,13 +1099,14 @@ class Host:
                 request.path.startswith("/p/")
                 and "/server/" in request.path):
             return web.json_response(
-                {"error": {"message": "Log in first"}}, status=401)
+                {"error": {"message": i18n.t("srv.host.door.login")}},
+                status=401)
         raise web.HTTPFound("/login?next=" + request.path)
 
     def _printer(self, request: web.Request) -> Printer:
         p = self.printers.get(request.match_info["pid"])
         if p is None:
-            raise web.HTTPNotFound(text="No such printer")
+            raise web.HTTPNotFound(text=i18n.t("srv.host.no_printer"))
         hostlog.PRINTER.set(p.display_name())
         return p
 
@@ -1106,13 +1120,32 @@ class Host:
             raise web.HTTPFound(f"/p/{first.id}/" + (
                 "?" + request.query_string if request.query_string else "")
                 + "#printers")
-        return web.Response(text=i18n.localize(INDEX_HTML.replace(
-            "</head>", "<script>window.PUSHRAKER_COUNTDOWN=%d;</script></head>"
-            % self.countdown(), 1), i18n.by_argument(request.query) or None),
-            content_type="text/html")
+        countdown = "<script>window.PUSHRAKER_COUNTDOWN=%d;</script></head>" \
+            % self.countdown()
+
+        def page() -> str:
+            return i18n.localize(
+                INDEX_HTML.replace("</head>", countdown, 1),
+                i18n.by_argument(request.query) or None)
+        return web.Response(text=await lowprio.run(page),
+                            content_type="text/html")
 
     async def h_login_page(self, request: web.Request) -> web.Response:
-        return web.Response(text=LOGIN_HTML, content_type="text/html")
+        return self._login_page(request)
+
+    @staticmethod
+    def _login_page(request: web.Request, error: str = "",
+                    status: int = 200) -> web.Response:
+        """The login page, in this Pushraker's language (or the one the
+        address asks for), with its own texts only: whoever opens it isn't
+        signed in yet."""
+        page = i18n.localize(LOGIN_HTML,
+                             i18n.by_argument(request.query) or None, only="")
+        if error:
+            page = page.replace("<!--err-->", "<p class=err>"
+                                + html_escape(error, quote=False) + "</p>")
+        return web.Response(text=page, content_type="text/html",
+                            status=status)
 
     async def h_login(self, request: web.Request) -> web.Response:
         form = await request.post()
@@ -1122,10 +1155,8 @@ class Host:
         who = login_source(request.remote or "")
         wait = self.login_wait(who)
         if wait < 0:
-            return web.Response(text=LOGIN_HTML.replace(
-                "<!--err-->", "<p class=err>Too many tries: try again in "
-                f"{int(-wait) + 1} seconds.</p>"), content_type="text/html",
-                status=429)
+            return self._login_page(request, i18n.t(
+                "srv.host.login.wait", n=int(-wait) + 1), 429)
         # Counted before it's checked (the check takes a while, and tries
         # sent together would all get in under the limit)
         self._logins[who][0] += 1
@@ -1133,10 +1164,8 @@ class Host:
             await asyncio.sleep(wait)
         # Not more than LOGIN_CHECKS_MAX at once, from all addresses
         if self._checking >= LOGIN_CHECKS_QUEUE:
-            return web.Response(text=LOGIN_HTML.replace(
-                "<!--err-->", "<p class=err>Too many tries: try again in "
-                "a few seconds.</p>"), content_type="text/html",
-                status=429)
+            return self._login_page(
+                request, i18n.t("srv.host.login.busy"), 429)
         if self._check_turn is None:
             self._check_turn = asyncio.Semaphore(LOGIN_CHECKS_MAX)
         self._checking += 1
@@ -1149,9 +1178,8 @@ class Host:
         if not right:
             self.wrong_password(who)
             await asyncio.sleep(1)
-            return web.Response(text=LOGIN_HTML.replace(
-                "<!--err-->", "<p class=err>Wrong password.</p>"),
-                content_type="text/html", status=401)
+            return self._login_page(
+                request, i18n.t("srv.host.login.wrong"), 401)
         self._logins.pop(who, None)
         resp = web.HTTPFound(nxt)
         exp = int(time.time()) + SESSION_DAYS * 86400
@@ -1180,8 +1208,9 @@ class Host:
             comp = getattr(p, "component", None)
             if comp is not None and "pushraker_error" in (comp.rows or {}):
                 comp._pushraker_error(
-                    "Wrong passwords for Pushraker's page",
-                    f"{hour} in the past hour, the last from {source}",
+                    i18n.t("srv.host.login.alert.title"),
+                    i18n.t("srv.host.login.alert.text", n=hour,
+                           address=source),
                     key="login")
                 return
         log.warning("[pushraker] %d wrong passwords in the past hour, the "
@@ -1265,8 +1294,9 @@ class Host:
             man = reg.manifest(harness)
             if not man or man.get("kind") != "harness" or \
                     (man.get("connector") or CONNECTOR) != conn:
-                return web.json_response({"error": {"message": (
-                    f"No {conn} harness {harness!r}")}}, status=400)
+                return web.json_response({"error": {"message": i18n.t(
+                    "srv.host.harness.none", connector=conn,
+                    name=repr(harness))}}, status=400)
             if harness in reg.catalog and not reg.installed(harness):
                 lines: List[str] = []
                 await asyncio.get_event_loop().run_in_executor(
@@ -1276,7 +1306,8 @@ class Host:
             # printer the first one left, not one already closed. Two
             # connections to one printer sent everything twice)
             if self.printers.get(p.id) is None:
-                raise web.HTTPNotFound(text="No such printer")  # (removed)
+                # (removed)
+                raise web.HTTPNotFound(text=i18n.t("srv.host.no_printer"))
             p = self.printers[p.id]
             if harness:
                 p.conf["harness"] = harness
@@ -1296,15 +1327,15 @@ class Host:
         body = await request.json()
         address = str(body.get("address") or "").strip()
         if not scan.is_ip_address(address):
-            return web.json_response({"error": {"message": (
-                "IP address: like 192.168.1.50 (add :port if its Moonraker "
-                "isn't on a usual one)")}}, status=400)
+            return web.json_response({"error": {"message": i18n.t(
+                "srv.host.printer.address.bad")}}, status=400)
         key = p.conf.get("api_key") or ""
         r = await scan.probe(self.session, address,
                              {"X-Api-Key": key} if key else {})
         if not r.get("found") or not r.get("url"):
             return web.json_response({"error": {"message": r.get("error") or
-                                      f"No printer answers at {address}"}},
+                                      i18n.t("srv.host.printer.address.none",
+                                             address=address)}},
                                      status=400)
         # (another printer answering at that address now. One that's off,
         # its old address given to this one by the router, doesn't hold it)
@@ -1312,12 +1343,14 @@ class Host:
                       if o.id != p.id and o.conf.get("url") == r["url"]
                       and o.summary().get("connected")), None)
         if other is not None:
-            return web.json_response({"error": {"message": (
-                f"{other.conf.get('name') or other.id} is already at "
-                f"{address}")}}, status=400)
+            return web.json_response({"error": {"message": i18n.t(
+                "srv.host.printer.address.taken",
+                name=other.conf.get("name") or other.id,
+                address=address)}}, status=400)
         async with self._printer_lock(p.id):
             if self.printers.get(p.id) is None:
-                raise web.HTTPNotFound(text="No such printer")  # (removed)
+                # (removed)
+                raise web.HTTPNotFound(text=i18n.t("srv.host.no_printer"))
             p = self.printers[p.id]
             if r["url"] != p.conf["url"]:
                 p.conf["url"] = r["url"]
@@ -1334,8 +1367,8 @@ class Host:
         first = sorted(self.printers.values(),
                        key=lambda p: p.conf.get("name", "").lower())
         if not first:
-            return web.json_response({"ok": False,
-                                      "lines": ["Add a printer first."]})
+            return web.json_response({"ok": False, "lines": [
+                i18n.t("srv.host.test.no_printer")]})
         comp = first[0].component
         try:
             res = await comp._run_test(dict(comp.settings, enabled=True,
@@ -1418,7 +1451,8 @@ class Host:
                                      status=400)
         except Exception:
             return web.json_response(
-                {"error": {"message": "Not a Pushraker backup"}}, status=400)
+                {"error": {"message": i18n.t("srv.host.backup.bad")}},
+                status=400)
         return web.json_response(rd)
 
     async def h_logging(self, request: web.Request) -> web.Response:
@@ -1529,11 +1563,12 @@ class Host:
                 job["result"] = await coro_fn(job["lines"].append)
             except asyncio.CancelledError:
                 # Cancelled from the page (h_job_cancel)
-                job["error"] = "Cancelled"
-                job["lines"].append("Cancelled")
+                job["error"] = i18n.t("srv.host.job.cancelled")
+                job["lines"].append(job["error"])
             except Exception as e:
                 job["error"] = str(e) or type(e).__name__
-                job["lines"].append("Failed: " + job["error"])
+                job["lines"].append(i18n.t("srv.host.job.failed",
+                                           error=job["error"]))
             finally:
                 job["done"] = True
                 tasks.pop(jid, None)
@@ -1819,8 +1854,7 @@ class Host:
             if was == only:
                 return web.json_response({"job": running})
             return web.json_response({"error": {
-                "message": "Diagnostics are already being gathered: try "
-                           "again when they're done"}}, status=409)
+                "message": i18n.t("srv.host.diag.busy")}}, status=409)
         # (a new one replaces the last when it's ready, not as it starts:
         # cancelled, the one that was there stays for its 24 hours)
         jid = self._job(run)
@@ -1856,8 +1890,12 @@ class Host:
             err = p.client.last_error if comp is not None else ""
             say(f"{name}: {entry['error']}, not gathered"
                 + (f" ({err})" if err else ""))
-            prog["failed"].append(
-                f"{name}: not gathered ({err or entry['error']})")
+            # (the page's red line; the file itself stays English)
+            prog["failed"].append(i18n.t(
+                "srv.host.diag.failed", name=name,
+                error=err or (i18n.t("srv.host.diag.offline")
+                              if comp is not None else
+                              i18n.t("srv.host.diag.stopped"))))
             log.warning("[pushraker] diagnostics: %s: %s, not gathered%s",
                         name, entry["error"], f" ({err})" if err else "")
             z.writestr(safe + " - not gathered.txt",
@@ -1905,7 +1943,8 @@ class Host:
             z.writestr(safe + " - failed.txt",
                        f"{name}: diagnostics failed: {entry['error']}\n")
             say(f"{name}: failed: {entry['error']}")
-            prog["failed"].append(f"{name}: not gathered ({entry['error']})")
+            prog["failed"].append(i18n.t("srv.host.diag.failed", name=name,
+                                         error=entry["error"]))
             log.warning("[pushraker] diagnostics: %s: failed: %s", name,
                         entry["error"])
         finally:
@@ -1955,14 +1994,12 @@ class Host:
         f = self.__dict__.get("_diag_file")
         if not f or not os.path.isfile(f["path"]):
             return web.json_response({"error": {
-                "message": "There's no diagnostics file to send: download "
-                           "diagnostics first"}}, status=404)
+                "message": i18n.t("srv.host.send.none")}}, status=404)
         if f.get("code"):
             return web.json_response({"code": f["code"]})
         if not diagsend.available():
             return web.json_response({"error": {
-                "message": "Not sent: this Pushraker has no relay to send "
-                           "to"}}, status=502)
+                "message": i18n.t("srv.host.send.no_relay")}}, status=502)
         up = f.setdefault("up", diagsend.Upload())
         if not up.running:
             # In the background: the page follows its percent
@@ -2052,8 +2089,8 @@ class Host:
                     return c.headers()
                 except mr.RpcError as e:
                     if e.code in (401, 403):
-                        raise ValueError("The user name or password is "
-                                         "wrong") from None
+                        raise ValueError(i18n.t(
+                            "srv.host.add.login.wrong")) from None
                 except Exception:
                     continue
             return {}
@@ -2086,10 +2123,7 @@ class Host:
         address = str(body.get("address") or "").strip()
         if not scan.is_ip_address(address):
             return web.json_response({"found": False, "error_kind": "not_ip",
-                                      "error": "Enter the printer's IP "
-                                               "address, like 192.168.1.50 "
-                                               "(add :port if its Moonraker "
-                                               "isn't on a usual one)"})
+                                      "error": i18n.t("srv.host.add.ip")})
         try:
             headers = await self._auth_headers(body)
         except ValueError as e:
@@ -2098,7 +2132,7 @@ class Host:
                                       "error": str(e)})
         r = await scan.probe(self.session, address, headers)
         if r.get("login") and headers:
-            r["error"] = "The API key was refused"
+            r["error"] = i18n.t("srv.host.add.key.wrong")
         if r.get("found") and not r.get("login") and r.get("url"):
             # Onboarding asks before the printer is added: whether its
             # screen has HelixScreen (the plugins: probe's "plugins")
@@ -2119,9 +2153,8 @@ class Host:
         network = str(body.get("network") or "").strip() or \
             scan.network_guess(request.host or "")
         if not network:
-            return web.json_response({"error": {"message": "Open this page "
-                                      "by this machine's IP address to "
-                                      "scan its network"}}, status=400)
+            return web.json_response({"error": {"message": i18n.t(
+                "srv.host.scan.no_network")}}, status=400)
         try:
             scan.check_network(network)
         except ValueError as e:
@@ -2146,14 +2179,14 @@ class Host:
         name = str(body.get("name") or "").strip()
         address = str(body.get("address") or body.get("url") or "").strip()
         if not name or not scan.is_ip_address(address):
-            return "Give the printer a name and its IP address"
+            return i18n.t("srv.host.add.need")
         if body.get("kind") == "bambu":
             serial = str(body.get("serial") or "").strip()
             code = str(body.get("access_code") or "").strip()
             if not re.fullmatch(r"[0-9A-Za-z]{8,20}", serial):
-                return "Give the printer's serial number"
+                return i18n.t("srv.host.add.serial")
             if not re.fullmatch(r"\S{4,16}", code):
-                return "Give the printer's access code"
+                return i18n.t("srv.host.add.code")
         return None
 
     async def _add_bambu(self, body: Dict[str, Any], say: Any) -> Printer:
@@ -2176,26 +2209,26 @@ class Host:
                                 .get("harness") or "") \
             or str(body.get("found_harness") or "")
         if harness == "bambu":
-            say("The generic Bambu Lab connector, no harness: chosen")
+            say(i18n.t("srv.host.add.generic"))
         elif harness and harness in reg.catalog and \
                 not reg.installed(harness):
-            say(f"Downloading the {harness} harness{download_size(harness)}…")
+            say(i18n.t("srv.host.add.harness.bambu", name=harness,
+                       size=download_size(harness)))
             lines: List[str] = []
             await asyncio.get_event_loop().run_in_executor(
                 lowprio.POOL, reg.install, harness, lines)
         elif not harness:
-            say("No harness for this Bambu Lab model yet: added with the "
-                "basics only")
+            say(i18n.t("srv.host.add.basics"))
         say(harness_line(harness, "bambu"))
         p = await self.add_printer(name, address, "", serial, code,
                                    harness=chosen, kind="bambu")
-        say(f"Added {p.conf['name']}; connecting…")
+        say(i18n.t("srv.host.add.added", name=p.conf["name"]))
         try:
             await asyncio.wait_for(p.client.connected.wait(), 30)
-            say("Connected")
+            say(i18n.t("srv.host.add.connected"))
         except asyncio.TimeoutError:
-            say("Not connected yet: " + (p.client.last_error
-                                          or "still trying"))
+            say(i18n.t("srv.host.add.waiting", error=p.client.last_error
+                       or i18n.t("srv.host.add.trying")))
         return p
 
     async def _add_one(self, body: Dict[str, Any], say: Any) -> Printer:
@@ -2208,10 +2241,11 @@ class Host:
         chosen = str(body.get("harness") or "")
         headers = await self._auth_headers(body)
         reg = extensions.REGISTRY
-        say(f"Looking at {address}…")
+        say(i18n.t("srv.host.add.looking", address=address))
         r = await scan.probe(self.session, address, headers)
         if not r.get("found"):
-            raise RuntimeError(r.get("error") or "No printer there")
+            raise RuntimeError(r.get("error")
+                               or i18n.t("srv.host.add.nothing"))
         if r.get("login") and not headers:
             raise RuntimeError(r.get("error"))
         url = r["url"]
@@ -2219,15 +2253,17 @@ class Host:
         found = r.get("harness") or ""
         harness = chosen or found
         if found:
-            say(f"Found {r.get('model') or found} at {url}")
+            say(i18n.t("srv.host.add.found",
+                       model=r.get("model") or found, address=url))
         else:
-            say(f"Found a Klipper printer at {url}: no printer harness for "
-                "this model" + (f"; using {harness}" if harness else ""))
+            say(i18n.t("srv.host.add.unknown.using", address=url,
+                       name=harness) if harness
+                else i18n.t("srv.host.add.unknown", address=url))
         if harness:
             loop = asyncio.get_event_loop()
             if harness in reg.catalog and not reg.installed(harness):
-                say(f"Downloading the {harness} harness"
-                    f"{download_size(harness)}…")
+                say(i18n.t("srv.host.add.harness", name=harness,
+                           size=download_size(harness)))
                 lines: List[str] = []
                 await loop.run_in_executor(lowprio.POOL, reg.install,
                                            harness, lines)
@@ -2247,13 +2283,13 @@ class Host:
             str(body.get("username") or ""),
             str(body.get("password") or ""),
             chosen if chosen and chosen != found else "")
-        say(f"Added {p.conf['name']}; connecting…")
+        say(i18n.t("srv.host.add.added", name=p.conf["name"]))
         try:
             await asyncio.wait_for(p.client.connected.wait(), 10)
-            say("Connected")
+            say(i18n.t("srv.host.add.connected"))
         except asyncio.TimeoutError:
-            say("Not connected yet: " + (p.client.last_error
-                                          or "still trying"))
+            say(i18n.t("srv.host.add.waiting", error=p.client.last_error
+                       or i18n.t("srv.host.add.trying")))
         return p
 
     async def h_add(self, request: web.Request) -> web.Response:
@@ -2300,43 +2336,49 @@ class Host:
                     item["id"] = p.id
                 except Exception as e:
                     item["error"] = str(e) or type(e).__name__
-                    say("Failed: " + item["error"])
+                    say(i18n.t("srv.host.add.failed", error=item["error"]))
                     report.append(item)
                     continue
                 if b.get("macros"):
-                    say("Adding macros…")
+                    say(i18n.t("srv.host.macros.adding"))
                     try:
                         if not p.client.connected.is_set():
-                            raise RuntimeError("not connected")
+                            raise RuntimeError(i18n.t(
+                                "srv.host.macros.offline"))
                         st = await self.macro_status(p)
                         if st["elsewhere"] or st["current"]:
                             item["macros"] = "present"
-                            say("Macros: already on this printer")
+                            say(i18n.t("srv.host.macros.present"))
                         elif st["file"]:
                             # Never replaced without being asked: the
                             # General tab offers it
                             item["macros"] = st["compare"]
-                            say(f"Macros not replaced: this printer has "
-                                f"{st['compare']} ones (replace them from "
-                                "its General tab)")
+                            say(i18n.t("srv.host.macros.older")
+                                if st["compare"] == "older" else
+                                i18n.t("srv.host.macros.newer")
+                                if st["compare"] == "newer" else
+                                i18n.t("srv.host.macros.different"))
                         else:
                             await self.macro_install(p, restart=False)
                             item["macros"] = "installed"
-                            say("Macros added")
+                            say(i18n.t("srv.host.macros.added"))
                     except Exception as e:
+                        # ("failed: " is a code: the page looks for it)
                         item["macros"] = "failed: " + (str(e) or
                                                        type(e).__name__)
-                        say("Macros not added: " + item["macros"][8:])
+                        say(i18n.t("srv.host.macros.failed",
+                                   error=item["macros"][8:]))
                 # Onboarding's other answers (asked before it was added)
                 await self._onboard(p, b, say, item)
                 if item["macros"] == "installed":
                     # Last: Klipper restarted, the macros in effect
                     try:
-                        say("Restarting Klipper" if await
-                            macros.restart_if_idle(p.client) else
-                            "Macros take effect when Klipper restarts")
+                        say(i18n.t("srv.host.klipper.restart")
+                            if await macros.restart_if_idle(p.client)
+                            else i18n.t("srv.host.klipper.later"))
                     except Exception as e:
-                        say(f"!! Klipper not restarted: {e}")
+                        say("!! " + i18n.t("srv.host.klipper.failed",
+                                           error=e))
                 report.append(item)
             return report
         return web.json_response({"job": self._job(run)})
@@ -2357,24 +2399,28 @@ class Host:
             try:
                 if reg.installed(ext_id):
                     self._plugin_on(ext_id, p.id)
-                    say(f"{name}: added to {p.display_name()}")
+                    say(i18n.t("srv.host.onboard.added", plugin=name,
+                               printer=p.display_name()))
                     continue
-                say(f"Downloading the {name} plugin{download_size(ext_id)}…")
+                say(i18n.t("srv.host.onboard.download", name=name,
+                           size=download_size(ext_id)))
                 lines: List[str] = []
                 await loop.run_in_executor(lowprio.POOL, reg.install,
                                            ext_id, lines)
                 for line in lines:
                     say(line)
                 self._plugin_off_everywhere(ext_id, [p.id])
-                say(f"{name}: installed, added to {p.display_name()}")
+                say(i18n.t("srv.host.onboard.installed", plugin=name,
+                           printer=p.display_name()))
             except Exception as e:
-                item["errors"].append(f"{name}: {e}")
-                say(f"!! {name}: {e}")
+                text = i18n.t("srv.host.onboard.failed", name=name, error=e)
+                item["errors"].append(text)
+                say("!! " + text)
         if b.get("plugins"):
             # The plugins it has now, at once (no Klipper restart); while
             # it prints, once that's over (_repick waits for it)
             if p.component._busy():
-                say("The plugins take effect when the print is over")
+                say(i18n.t("srv.host.onboard.printing"))
             try:
                 await p.component._repick()
             except Exception as e:
@@ -2383,11 +2429,12 @@ class Host:
             try:
                 await p.component._ep_screen(Request("POST",
                                                      {"action": "add"}))
-                say("HelixScreen: Pushraker's settings added to its screen")
+                say(i18n.t("srv.host.onboard.helixscreen"))
             except Exception as e:
                 msg = getattr(e, "message", None) or e
-                item["errors"].append(f"HelixScreen: {msg}")
-                say(f"!! HelixScreen: {msg}")
+                text = i18n.t("srv.host.onboard.helixscreen.failed", error=msg)
+                item["errors"].append(text)
+                say("!! " + text)
 
     def _plugin_on(self, ext_id: str, pid: str) -> None:
         """An installed plugin added to one more printer; the others as
@@ -2404,16 +2451,14 @@ class Host:
         except (TypeError, ValueError):
             port = 0
         if in_docker():
-            return web.json_response({"error": {"message": "In Docker, the "
-                                      "port is set by the docker run "
-                                      "command's -p"}}, status=400)
+            return web.json_response({"error": {"message": i18n.t(
+                "srv.host.port.docker")}}, status=400)
         if self.port_fixed:
-            return web.json_response({"error": {"message": (
-                "The port is set by --port in the command that starts "
-                "Pushraker")}}, status=400)
+            return web.json_response({"error": {"message": i18n.t(
+                "srv.host.port.fixed")}}, status=400)
         if not 1024 <= port <= 65535:
-            return web.json_response({"error": {"message": "A port from "
-                                      "1024 to 65535"}}, status=400)
+            return web.json_response({"error": {"message": i18n.t(
+                "srv.host.port.range")}}, status=400)
         if port == int(self.conf.get("port") or PORT):
             return web.json_response({"port": port, "moved": False})
         moved = False
@@ -2424,8 +2469,9 @@ class Host:
             try:
                 await site.start()
             except OSError as e:
-                return web.json_response({"error": {"message": f"Port {port}"
-                                          f" can't be used: {e.strerror}"}},
+                return web.json_response({"error": {"message": i18n.t(
+                    "srv.host.port.taken", port=port,
+                    error=e.strerror)}},
                                          status=400)
             old, self.site, moved = self.site, site, True
             if old is not None:
@@ -2454,13 +2500,14 @@ class Host:
                 # No HTTP API (Bambu Lab): its own connection says
                 online = p.client.connected.is_set()
                 error = "" if online else (p.client.last_error or
-                                           "not connected")
+                                           i18n.t("srv.host.remove.offline"))
             else:
                 try:
                     await asyncio.wait_for(p.client.http_json(
                         "GET", "/server/info"), STEP_TIMEOUT)
                 except asyncio.TimeoutError:
-                    online, error = False, "timed out"
+                    online = False
+                    error = i18n.t("srv.host.remove.timeout")
                 except Exception as e:
                     online, error = False, scan.why_text(e)
             return web.json_response({"online": online, "error": error,
@@ -2474,8 +2521,9 @@ class Host:
                     self.unhook_step(p, str(body.get("step") or "")),
                     STEP_TIMEOUT)
             except asyncio.TimeoutError:
-                return web.json_response({"ok": False, "error": (
-                    f"no answer after {STEP_TIMEOUT:g} s")})
+                return web.json_response({"ok": False, "error": i18n.t(
+                    "srv.host.remove.step.timeout",
+                    seconds=f"{STEP_TIMEOUT:g}")})
             except Exception as e:
                 return web.json_response({"ok": False, "error": str(e)})
             return web.json_response({"ok": True})
@@ -2553,9 +2601,8 @@ class Host:
             except Exception:
                 continue
         if busy:
-            raise RuntimeError(f"Not while {', '.join(sorted(busy))} "
-                               f"{'is' if len(busy) == 1 else 'are'} "
-                               "printing")
+            raise RuntimeError(i18n.t("srv.host.plugins.printing", n=len(busy),
+                                      printers=", ".join(sorted(busy))))
 
     async def screens(self) -> Dict[str, Dict[str, Any]]:
         """Each connected printer's HelixScreen: whether it has one, and
@@ -2623,8 +2670,8 @@ class Host:
                 continue
             if not (getattr(p.client, "connected", None)
                     and p.client.connected.is_set()):
-                lines.append(f"!! {p.display_name()}: offline, "
-                             "HelixScreen not changed")
+                lines.append("!! " + i18n.t("srv.host.px.screen.offline",
+                                             name=p.display_name()))
                 continue
             await p.component.screen_follow(why, lines)
 
@@ -2760,7 +2807,7 @@ class Host:
                     had = reg.installed(ext_id)
                     await loop.run_in_executor(lowprio.POOL, reg.install,
                                                ext_id, lines)
-                    done = f"Installed {ext_id}"
+                    done = i18n.t("srv.host.px.installed", name=ext_id)
                     offered = body.get("for") \
                         if isinstance(body.get("for"), list) else ()
                     is_plugin = (reg.manifest(ext_id) or {}).get(
@@ -2779,7 +2826,8 @@ class Host:
                 elif action == "remove":
                     if ext_id not in reg.catalog and \
                             ext_id not in reg.third_party():
-                        raise RuntimeError(f"Not installed: {ext_id}")
+                        raise RuntimeError(i18n.t(
+                            "srv.host.px.missing", name=ext_id))
                     shown = str((reg.manifest(ext_id) or {}).get("name")
                                 or ext_id)
                     if ext_id == "helixscreen":
@@ -2799,11 +2847,12 @@ class Host:
                             off.pop(pid)
                     self.conf["plugins_off"] = off
                     self.save()
-                    done = f"Removed {shown}"
+                    done = i18n.t("srv.host.px.removed", name=shown)
                 elif action == "check":
                     ups = await loop.run_in_executor(
                         lowprio.POOL, reg.check_updates)
-                    done = "No updates" if not ups else ", ".join(
+                    done = i18n.t("srv.host.px.no_updates") \
+                        if not ups else ", ".join(
                         f"{u['name']} {u['latest']}" for u in ups)
                 elif action == "update":
                     self._not_printing(ext_id)
@@ -2816,28 +2865,32 @@ class Host:
                     # page, typed or back to the default
                     p = self.printers.get(str(body.get("printer") or ""))
                     if p is None:
-                        raise RuntimeError("No such printer")
+                        raise RuntimeError(i18n.t("srv.host.no_printer"))
                     try:
                         await p.component.set_plugin_link(
                             ext_id, str(body.get("url") or ""))
                     except cfgmod.ConfigError as e:
                         raise RuntimeError(str(e))
-                    done = f"{p.display_name()}: link " + (
-                        "set" if body.get("url") else "back to the default")
+                    done = i18n.t("srv.host.px.link.set",
+                                  name=p.display_name()) \
+                        if body.get("url") else i18n.t(
+                            "srv.host.px.link.default", name=p.display_name())
                 elif action == "option":
                     # Settings › one of the plugin's own settings
                     await loop.run_in_executor(
                         lowprio.POOL, reg.set_option, ext_id,
                         str(body.get("key") or ""), body.get("value"))
-                    done = str((reg.manifest(ext_id) or {}).get("name")
-                               or ext_id) + ": setting saved"
+                    done = i18n.t("srv.host.px.option", name=str(
+                        (reg.manifest(ext_id) or {}).get("name") or ext_id))
                 elif action == "auto":
                     await loop.run_in_executor(
                         lowprio.POOL, reg.set_auto, ext_id,
                         bool(body.get("on")))
-                    done = str((reg.manifest(ext_id) or {}).get("name")
-                               or ext_id) + ": automatic update check " \
-                        + ("on" if body.get("on") else "off")
+                    shown = str((reg.manifest(ext_id) or {}).get("name")
+                                or ext_id)
+                    done = i18n.t("srv.host.px.auto.on", name=shown) \
+                        if body.get("on") else \
+                        i18n.t("srv.host.px.auto.off", name=shown)
                 elif action == "printers" and ext_id == "helixscreen":
                     # Settings HelixScreen: installed on (or updated on) the
                     # screens asked for, removed from the others asked
@@ -2854,20 +2907,26 @@ class Host:
                         if go == "remove" and not st.get("added"):
                             continue
                         if go == "add" and not st.get("helixscreen"):
-                            lines.append(f"!! {p.display_name()}: "
-                                         "HelixScreen not detected")
+                            lines.append("!! " + i18n.t(
+                                "srv.host.px.screen.none",
+                                name=p.display_name()))
                             continue
                         try:
                             await p.component._ep_screen(
                                 Request("POST", {"action": go}))
                             lines.append(
-                                f"{p.display_name()}: HelixScreen plugin "
-                                + ("installed" if go == "add"
-                                   else "uninstalled"))
+                                i18n.t("srv.host.px.screen.installed",
+                                       name=p.display_name())
+                                if go == "add" else
+                                i18n.t("srv.host.px.screen.uninstalled",
+                                       name=p.display_name()))
                         except Exception as e:
-                            lines.append(f"!! {p.display_name()}: "
-                                         f"{getattr(e, 'message', None) or e}")
-                    done = "HelixScreen: no change" if not lines else ""
+                            lines.append("!! " + i18n.t(
+                                "srv.host.px.screen.failed",
+                                name=p.display_name(),
+                                error=getattr(e, "message", None) or e))
+                    done = i18n.t("srv.host.px.screen.same") \
+                        if not lines else ""
                 elif action == "printers":
                     # Settings: the printers it's off for
                     # ("install" / "uninstall": the printers asked for;
@@ -2882,8 +2941,8 @@ class Host:
                           for i in body.get("install") or []
                           if i in self.printers and i not in fits]
                     if no:
-                        raise RuntimeError(
-                            f"{', '.join(no)}: hardware not detected")
+                        raise RuntimeError(i18n.t(
+                            "srv.host.px.no_hardware", printers=", ".join(no)))
                     off = dict(self.conf.get("plugins_off") or {})
                     was = {pid for pid in self.printers
                            if ext_id in (off.get(pid) or ())}
@@ -2903,23 +2962,26 @@ class Host:
                     name = str(man.get("name") or ext_id)
                     for i in body.get("install") or []:
                         if i in self.printers and i in was:
-                            lines.append(f"{name}: added to "
-                                         f"{self.printers[i].display_name()}")
+                            lines.append(i18n.t(
+                                "srv.host.px.added", plugin=name,
+                                printer=self.printers[i].display_name()))
                     for i in body.get("uninstall") or []:
                         if i in self.printers and i not in was:
-                            lines.append(f"{name}: removed from "
-                                         f"{self.printers[i].display_name()}")
+                            lines.append(i18n.t(
+                                "srv.host.px.taken_off", plugin=name,
+                                printer=self.printers[i].display_name()))
                     # Off a printer: its data there goes (the typed link)
                     await self._forget_plugin(
                         ext_id, [str(i) for i in body.get("uninstall") or []
                                  if i in self.printers])
-                    done = "" if lines else f"{name}: no change"
+                    done = "" if lines else i18n.t(
+                        "srv.host.px.same", name=name)
                 elif action == "repo":
                     got = await loop.run_in_executor(
                         lowprio.POOL, reg.install_repo,
                         str(body.get("url") or ""), None,
                         bool(body.get("replace")))
-                    done = "Added " + ", ".join(got)
+                    done = i18n.t("srv.host.px.third", names=", ".join(got))
                     for i in got:
                         if (reg.manifest(i) or {}).get("kind") == "plugin" \
                                 and not reg.custom(i):
@@ -2932,7 +2994,7 @@ class Host:
                         lowprio.POOL, reg.install_upload, blob,
                         str(body.get("name") or ""),
                         bool(body.get("replace")))
-                    done = "Added " + ", ".join(got)
+                    done = i18n.t("srv.host.px.third", names=", ".join(got))
                     for i in got:
                         if (reg.manifest(i) or {}).get("kind") == "plugin" \
                                 and not reg.custom(i):
@@ -2945,12 +3007,13 @@ class Host:
                 elif action == "revert":
                     # Someone else's version gone, Pushraker's own back
                     if not reg.custom(ext_id):
-                        raise RuntimeError(f"{ext_id} is Pushraker's own")
+                        raise RuntimeError(i18n.t("srv.host.px.own",
+                                                  name=ext_id))
                     self._not_printing(ext_id)
                     name = str(reg.catalog[ext_id].get("name") or ext_id)
                     await loop.run_in_executor(lowprio.POOL, reg.remove,
                                                ext_id)
-                    lines.append(f"{name}: back to Pushraker's release")
+                    lines.append(i18n.t("srv.host.px.reverted", name=name))
                     if ext_id == "helixscreen" and reg.installed(ext_id):
                         await self._screens_follow("update", lines)
                 elif action in ("version", "release"):
@@ -3016,7 +3079,8 @@ class Host:
                 .get("state")
             if state in ("printing", "paused"):
                 return web.json_response({"error": {
-                    "message": "Not while printing"}}, status=409)
+                    "message": i18n.t("srv.host.restart.printing")}},
+                    status=409)
             await p.client.call("printer.restart")
         except Exception as e:
             return web.json_response({"error": {"message": str(e)}},
@@ -3103,15 +3167,14 @@ class Host:
                 except OSError:
                     pass
                 if not ip:
-                    err = f"{host}: no IPv4 address"
+                    err = i18n.t("srv.host.ts.no_ip", host=host)
             if ip:
                 a = ipaddress.IPv4Address(ip)
                 if a.is_loopback or a.is_unspecified or a.is_link_local \
                         or a.is_multicast:
                     # This computer itself (or no real address): never
                     # routed to from the tailnet
-                    err = f"{ip}: this computer itself, can't be reached " \
-                          "this way"
+                    err = i18n.t("srv.host.ts.itself", address=ip)
                     ip = ""
             item = {"id": p.id, "name": p.display_name(), "ip": ip,
                     "error": err, "route": "", "via": "", "port": None,
@@ -3157,8 +3220,8 @@ class Host:
             except (TypeError, ValueError):
                 n = 0
             if not 1 <= n <= tailscale.SITE_MAX:
-                return web.json_response({"error": {"message": (
-                    f"Site number: 1 to {tailscale.SITE_MAX}")}}, status=400)
+                return web.json_response({"error": {"message": i18n.t(
+                    "srv.host.ts.site", max=tailscale.SITE_MAX)}}, status=400)
             # The earlier site numbers: their routes are dropped too
             old = self.ts_site()
             if old != n:
@@ -3199,8 +3262,8 @@ class Host:
             p = next((x for x in printers if x["id"] == str(body.get("id"))
                       and x["route"]), None)
             if not p:
-                return web.json_response({"error": {"message":
-                                                    "No such printer"}},
+                return web.json_response({"error": {"message": i18n.t(
+                    "srv.host.no_printer")}},
                                          status=404)
             ok, detail = await tailscale.reach(p["route"], p["port"])
             return web.json_response({"id": p["id"], "ok": ok,
@@ -3223,12 +3286,11 @@ class Host:
         if action == "advertise":
             if current is None:
                 return web.json_response({"error": {"message": info.get(
-                    "error") or "Pushraker can't reach Tailscale on this "
-                    "computer"}}, status=409)
+                    "error") or i18n.t("srv.host.ts.none")}}, status=409)
             if not info["version_ok"]:
-                return web.json_response({"error": {"message": (
-                    "Tailscale %s: update it first (1.102.3 or newer)"
-                    % (info.get("version") or "?"))}}, status=409)
+                return web.json_response({"error": {"message": i18n.t(
+                    "srv.host.ts.old",
+                    version=info.get("version") or "?")}}, status=409)
             keep = [r for r in current if r not in mine
                     and not r.lower().startswith(dropped)]
             try:
@@ -3288,7 +3350,7 @@ class Host:
         try:
             new, err = (await selfupdate.check())["latest"], ""
         except Exception as e:
-            new, err = "", f"Couldn't reach PyPI: {e}"
+            new, err = "", i18n.t("srv.host.update.pypi", error=e)
         if action == "check":
             # Asked for: a version skipped with the banner's ✕ shows again
             selfupdate.close_banner("")
@@ -3305,20 +3367,20 @@ class Host:
             return web.json_response(out)
         if how != "pip":
             return web.json_response({"error": {
-                "message": "Not updated from here"}}, status=400)
+                "message": i18n.t("srv.host.update.how")}}, status=400)
         if not new or not selfupdate.newer(new):
             return web.json_response({"error": {
-                "message": err or "Already up to date"}}, status=400)
+                "message": err or i18n.t("srv.host.update.none")}}, status=400)
         if any(p.component._busy() for p in self.printers.values()
                if getattr(p, "component", None) is not None):
             return web.json_response({"error": {
-                "message": "Not while printing"}}, status=409)
+                "message": i18n.t("srv.host.update.printing")}}, status=409)
         # One update at a time (two tabs, a double click: two installs
         # ran side by side, and the first to end restarted Pushraker
         # under the other)
         if self.__dict__.get("_updating"):
             return web.json_response({"error": {
-                "message": "An update is already running"}}, status=409)
+                "message": i18n.t("srv.host.update.running")}}, status=409)
         self._updating = True
         try:
             await selfupdate.pip_install(new)
@@ -3362,7 +3424,6 @@ class Host:
 
     async def h_page(self, request: web.Request) -> web.Response:
         p = self._printer(request)
-        asked = i18n.by_argument(request.query)
         page = await p.component._ep_page(Request("GET", dict(request.query)))
         def js(v: Any) -> str:
             return json.dumps(v).replace("</", "<\\/")
@@ -3393,17 +3454,22 @@ class Host:
                    js(self.harnesses()))
         boot += "<script>window.PUSHRAKER_EMBED=true;" \
             "window.PUSHRAKER_COUNTDOWN=%s;</script>" % js(self.countdown())
-        page = page.replace("</head>", boot + _HOME_STYLE + "</head>", 1) \
-            if "</head>" in page else boot + page
-        # The Pushraker panels with the printer's tabs, their script after
-        # the page's (it uses window.PushrakerPage)
-        page = page.replace('<div class="tb-main nt-body">',
-                            '<div class="tb-main nt-body">' + _HOME_PANELS, 1)
-        i = page.rindex("</body>")
-        page = page[:i] + _HOME_MODALS + _HOME_SCRIPT + page[i:]
-        # (the Pushraker panels' texts, in this Pushraker's language)
-        page = i18n.fill(page, asked or None)
-        return web.Response(text=page, content_type="text/html")
+
+        def whole(page: str) -> bytes:
+            panels, modals = _home_parts(dict(request.query))
+            page = page.replace("</head>", boot + _HOME_STYLE + "</head>",
+                                1) if "</head>" in page else boot + page
+            # The Pushraker panels with the printer's tabs, their script
+            # after the page's (it uses window.PushrakerPage)
+            page = page.replace(
+                '<div class="tb-main nt-body">',
+                '<div class="tb-main nt-body">' + panels, 1)
+            i = page.rindex("</body>")
+            return (page[:i] + modals + _HOME_SCRIPT + page[i:]).encode(
+                "utf-8")
+        # (hundreds of kilobytes put together: off the event loop)
+        return web.Response(body=await lowprio.run(whole, page),
+                            content_type="text/html", charset="utf-8")
 
     async def h_system_info(self, request: web.Request) -> web.Response:
         """The printer's own system info (its network interfaces, for the
@@ -3423,14 +3489,14 @@ class Host:
         none, or no Live Camera button uses it."""
         cam = p.component.bridge()
         if cam is None:
-            raise web.HTTPNotFound(text="No live view for this printer")
+            raise web.HTTPNotFound(text=i18n.t("srv.host.live.none"))
         lc = (getattr(p.component, "settings", None) or {}).get(
             "live_camera") or ""
         # Only while the Live Camera link is it: chosen (a Bambu Lab
         # printer: while a button is the Live Camera), or, for a camera
         # that only sends RTSP, while no other address is set
         if lc != "bridge" and (lc or cam is p.client):
-            raise web.HTTPNotFound(text="The camera bridge is off")
+            raise web.HTTPNotFound(text=i18n.t("srv.host.live.off"))
         return cam
 
     async def h_live_page(self, request: web.Request) -> web.Response:
@@ -3449,14 +3515,15 @@ class Host:
         p = self._printer(request)
         cam = self._bridge(p)
         if not hasattr(cam, "live_video"):
-            raise web.HTTPNotFound(text="No video for this printer")
+            raise web.HTTPNotFound(text=i18n.t("srv.host.live.no_video"))
         gen = cam.live_video()
         try:
             try:
                 mime, header = await gen.__anext__()
             except StopAsyncIteration:
                 raise web.HTTPNotFound(text=str(getattr(
-                    cam, "video_error", "") or "No video"))
+                    cam, "video_error", "")
+                    or i18n.t("srv.host.live.video")))
             resp = web.StreamResponse(headers={
                 "Content-Type": mime, "Cache-Control": "no-store"})
             await resp.prepare(request)
@@ -3475,7 +3542,7 @@ class Host:
         p = self._printer(request)
         cam = p.component.bridge()
         if cam is None:
-            raise web.HTTPNotFound(text="No live view for this printer")
+            raise web.HTTPNotFound(text=i18n.t("srv.host.live.none"))
         if request.query.get("video") is not None:
             # (for looking into a bad picture: why the video last
             # stopped, and what FFmpeg warned of while passing it on)
@@ -3484,8 +3551,8 @@ class Host:
                 "notes": list(getattr(cam, "video_notes", None) or [])},
                 headers={"Cache-Control": "no-store"})
         why = str(getattr(cam, "live_error", "") or "")
-        return web.Response(text=("No picture from the camera: " + why)
-                            if why else "", headers={
+        return web.Response(text=i18n.t(
+            "srv.host.live.why", error=why) if why else "", headers={
                                 "Cache-Control": "no-store"})
 
     async def h_live(self, request: web.Request) -> web.StreamResponse:
@@ -3601,7 +3668,7 @@ def run(data_dir: str, port: Optional[int] = None,
 
 ICON_LINK = """<link rel="icon" href="data:image/svg+xml,%3Csvg version='1.1' id='Art' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' x='0px' y='0px'%0A%09 viewBox='13 2 44 44' style='enable-background:new 0 0 128 128;' xml:space='preserve'%3E%3Cpath style='fill:%23FD774D;' d='M59.33,103.7c-0.45,2.26-2.28,11.09-3.3,12.27c-0.79,0.92-3.18,2.16-5.4,2.59%0A%09c-1.73,0.33-3.53,0.23-4.64,0.81c-1.41,0.74-2.57,2.3-2.42,3.6c0.12,1.06,2.49,1.17,4.63,1.27c4.25,0.18,11.87-0.21,13.68-0.67%0A%09c1.46-0.37,2.62-0.62,2.71-2.34c0.09-1.63-1.23-1.92-1.23-3.42c0-1.51,3.04-12.6,3.04-12.6L59.33,103.7z'/%3E%3Cpath style='fill:%23FD774D;' d='M81.94,102.03c0,0,2.84,5.24,3.92,7.92c0.35,0.87,0.67,2.02,0.63,3.28%0A%09c-0.05,1.45-0.88,2.83-2.77,3.92c-1.89,1.09-3.85,1.68-4.78,1.81c-1.18,0.17-1.74,1.01-1.68,1.89c0.08,1.22,1.18,1.12,2.23,1.16%0A%09c1.58,0.05,7.68,0.06,9.4-0.58c0.67-0.25,3.36-1.86,5.14-3.91c1.58-1.81,2.31-4.05,2.26-4.76c-0.17-2.23-2.1-3.04-2.94-3.49%0A%09c-1.81-0.97-5.82-10.06-5.82-10.06L81.94,102.03z'/%3E%3Cpath style='fill:%23F1F6F7;' d='M32.41,6.2c0,0,7.01-2.35,12.95,0s12.44,8.69,12.82,16.82c0.38,8.13-2.67,12.71-2.41,18.17%0A%09c0.25,5.46,0.89,9.15,2.03,10.29s4.07,3.69,4.07,3.69s9.95-0.61,10.96-0.4c1,0.21,4.33,1.9,4.33,1.9s9.4,4.86,10.56,5.54%0A%09c1.16,0.69,8.61,4.38,10.03,4.49s8.77,0.84,11.2,0.32c2.43-0.53-7.99,14.47-7.99,14.47s-7.34,16.07-24.81,18.17%0A%09c-17.47,2.1-19.8-0.58-21.78-2.21c-1.98-1.63-20.33-19.25-20.69-31.53s9.06-21.58,10.61-28.13s1.93-11.41-2.34-13.4%0A%09s-6.61-1.58-7.64-1.93c-1.03-0.34-4.4-3.3-4.4-3.3L32.41,6.2z'/%3E%3Cpath style='fill:%23B4B5B7;' d='M30.34,6.81c0,0,7.34-5.87,18.77-0.25c5.54,2.72,9.3,8.91,9.78,17.72%0A%09c0.38,6.86-2.12,10.73-1.98,19.27c0.12,7.74,5.42,10.31,5.42,10.31s2.93-0.8,7.86-0.13c2.81,0.38,7.39,2.84,7.23,3.08%0A%09c-0.1,0.14-5.09-1.37-7.59-1.45c-5.06-0.16-7.7,0.1-12.29,1.95c-2.04,0.82-3.48,1.83-3.7,1.65c-0.27-0.22,0.33-1.1,0.95-1.67%0A%09c1.4-1.29,3.43-2.09,4.04-2.39c0.17-0.08-1.2-1.19-2.3-2.96c-1.02-1.64-2.26-4.11-2.18-8.89c0.15-8.76,3.57-14.02,1.82-22.48%0A%09c-1.53-7.38-6.63-13.66-14.99-14.39C34.36,5.57,30.76,8.9,30.76,8.9L30.34,6.81z'/%3E%3Cpath style='fill:%23302F2F;' d='M39.9,9.85c-1.17-0.06-2.23,0.91-2.3,2.87c-0.06,1.8,1.04,2.74,2.17,2.74c1.29,0,2.21-1.26,2.24-2.71%0A%09C42.04,10.96,41.25,9.93,39.9,9.85z'/%3E%3Cpath style='fill:%23FFFFFF;' d='M46.57,15.47c0.51,0.75-0.22,1.86-2.55,3.25c-2.52,1.5-3.72,1.64-4.03,1.1%0A%09c-1.07-1.83,0.53-3.47,2.17-4.41C43.92,14.4,45.85,14.4,46.57,15.47z'/%3E%3Cpath style='fill:%23FFFFFF;' d='M52.17,64.68c-0.99,2.96-1.09,7.07-0.05,8.81c1.04,1.73,2.99,1.96,3.86,0.84%0A%09c1.22-1.59,2.75-5.57,3.63-6.53c0.88-0.95,3.44-2.75,9.2-4.31c5.76-1.57,9.73-2.29,10.27-2.44c0.53-0.15,1.11-0.84,0.15-1.68%0A%09c-0.95-0.84-5.92-2.26-8.1-2.41c-2.68-0.19-5.53-0.26-8.39,0.38C60.11,57.93,53.42,60.93,52.17,64.68z'/%3E%3Cpath style='fill:%23B4B5B7;' d='M86.98,61.81c-0.09,0.16,0.84,0.96,2.7,2.12c1.82,1.14,7.55,4.39,10.15,4.44%0A%09c1.99,0.04,5.04,0.08,5.57,0.2c0.67,0.15,0.82,0.71,0.67,1.15c-0.15,0.45-1.76,3.46-4.16,5.61c-2.94,2.63-6.31,3.71-6.35,3.9%0A%09c-0.04,0.19,2.15,0.85,2.67,0.93s0.97,0.52,0.59,1.08c-0.37,0.56-3.49,3.16-6.35,4.42s-7.22,2.94-11.17,3.17%0A%09c-5.14,0.29-10.99-0.2-15.69-1.82c-4.71-1.62-9.64-4.21-12.97-8.51c-3.04-3.92-3.04-8.16-3.03-10.07c0.02-3.24,1.64-6.13,1.92-6.63%0A%09c0.42-0.73,0.59-1.33-0.29-1.07c-0.88,0.26-3.98,2.42-4.62,7.25c-0.55,4.09,0.38,7.97,2.31,11.04c2.62,4.16,6.78,7.29,11.84,10.29%0A%09c4.68,2.78,7.39,3.96,8.64,4.56c1.24,0.6,2.73,2.13,0.44,3.94c-2.29,1.81-10.06,0.98-13.07-0.86c-3.01-1.85-9.35-6.84-15.1-15.16%0A%09c-4.08-5.91-6.94-11.97-6.94-17.89c0-5.78,3.11-10.95,6.02-16.59c3.08-5.95,7.43-13.92,4.76-19.95c-1.97-4.46-7.78-4.33-10.28-5.02%0A%09c-2.53-0.7-4.66-2.35-4.66-2.35l-0.84,2.74c0,0,3.36,1.04,5.24,1.51c3.22,0.79,7.16,0.69,8.43,3.66c1.58,3.68,0.69,8.1-4.08,17.4%0A%09C35,53.8,32.28,58.36,32.34,64.2c0.07,7.43,3.32,14.63,9.89,23.02s8.8,9.5,9.61,10.51s2.6,5.66,4.75,7.68%0A%09c3.8,3.56,8.25,3.66,10.68,2.75s4.58-4.36,4.58-4.36s5.21,0.55,8.14,0.14c2.93-0.4,8.69-1.34,14.78-6.71%0A%09c5.81-5.12,9.13-14.64,9.13-14.64s8.45-13.11,9.26-15.73s-1.41-2.33-2.72-2.02c-0.82,0.19-5.62,1.1-10.15,1.39%0A%09C98.27,66.36,87.04,61.7,86.98,61.81z'/%3E%3Cpath style='fill:%23FE6011;' d='M33.15,13.85c0,0,0.01-3.73-0.18-5.33c-0.22-1.9-0.61-2.4-1.36-2.72c-0.91-0.39-3.05,0-4,2.35%0A%09c-0.69,1.68-2.05,4.17-2.38,4.55c-0.33,0.38-1.87,0.89-4.1,1.45c-2.67,0.67-4.13,0.94-4.98,1.61c-1.13,0.88-1.8,2.74-1.4,4.01%0A%09c0.26,0.82,2.1,1.03,4.56,1.39c2.61,0.38,10.88,1.99,11.7,1.84s3.76-1.79,3.98-3.94C35.17,17.46,33.2,14.76,33.15,13.85z'/%3E%3C/svg%3E">"""
 
-LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8">
+LOGIN_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pushraker</title><!--icon--><style>
 body{background:#1a1a1a;color:#e0e0e0;font-family:system-ui,sans-serif;
@@ -3614,9 +3681,9 @@ button{margin-top:12px;width:100%;padding:9px;border:0;border-radius:6px;
 background:#2e7d32;color:#fff;font-size:15px;cursor:pointer}
 .err{color:#e57373;font-size:14px}</style></head><body>
 <form method="post"><h1>pushraker</h1><!--err-->
-<input type="password" name="password" placeholder="Password" autofocus
-autocomplete="current-password" aria-label="Password">
-<button>Log in</button></form></body></html>"""
+<input type="password" name="password" placeholder="[[t:login.password]]" autofocus
+autocomplete="current-password" aria-label="[[t:login.password.label]]">
+<button>[[t:login.go]]</button></form></body></html>"""
 
 # The login page gets the same tab icon as the others
 LOGIN_HTML = LOGIN_HTML.replace("<!--icon-->", ICON_LINK)
@@ -3639,6 +3706,24 @@ _HOME_PANELS = INDEX_HTML[INDEX_HTML.index("<!--panels-->"):
                           INDEX_HTML.index("<!--/panels-->")]
 _HOME_MODALS = INDEX_HTML[INDEX_HTML.index("<!--modals-->"):
                           INDEX_HTML.index("<!--/modals-->")]
+# ...and their texts filled in, (what they were made from, the panels, the
+# boxes): kept until the language or its file changes
+_home_made: Optional[Tuple[Any, str, str]] = None
+
+
+def _home_parts(args: Dict[str, Any]) -> Tuple[str, str]:
+    """The panels and their boxes in this Pushraker's language, or the one
+    the page's address asks for."""
+    global _home_made
+    code = i18n.by_argument(args) or i18n.language()
+    state = i18n.state(code)
+    had = _home_made
+    if had is None or had[0] != state:
+        had = _home_made = (state, i18n.fill(_HOME_PANELS, code),
+                            i18n.fill(_HOME_MODALS, code))
+    return had[1], had[2]
+
+
 _s = INDEX_HTML.rindex("<script>")
 _HOME_SCRIPT = INDEX_HTML[_s:INDEX_HTML.index("</script>", _s) + 9]
 # Onboarding's script (the printer page's one copy), for the home page

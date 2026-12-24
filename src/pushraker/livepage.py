@@ -8,6 +8,8 @@ its own address, whoever serves them."""
 
 from html import escape as html_escape
 
+from . import i18n
+
 # The camera bridge's page. The camera's own video where there is one
 # and this browser can play it (live.mp4: fragmented MP4 fed to the
 # browser's Media Source, the iPhone's Managed Media Source); otherwise,
@@ -26,12 +28,12 @@ LIVE_JS = r"""
     function say(t) {
       shown();
       var p = document.createElement('p');
-      p.textContent = t || 'No picture from the camera';
+      p.textContent = t || T('live.none');
       if (video) video.remove();
       img.replaceWith(p);
     }
     fetch('live.why').then(function (r) { return r.ok ? r.text() : ''; }).then(say, function () {
-      say('No picture from the camera: Pushraker did not answer');
+      say(T('live.unanswered'));
     });
   }
   img.onerror = fail;
@@ -129,13 +131,13 @@ def page(title: str, pictures: bool = True) -> str:
     pictures (live.mjpeg) to fall back on when the video can't be played;
     without them (a printer's own Pushraker, where decoding every picture
     would take a processor core) the reason is said instead."""
-    name = html_escape(title)
     js = LIVE_JS.replace("__PICTURES__", "true" if pictures else "false")
-    return (
-
-        "<!doctype html><html><head><meta charset=\"utf-8\">"
+    # (served apart from the settings page: with its own texts only. The
+    # name goes in last: it is the user's, never a text's key)
+    return i18n.localize(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, "
-        "initial-scale=1\"><title>" + name + "</title><style>"
+        "initial-scale=1\"><title>__NAME__</title><style>"
         "html,body{margin:0;height:100%;background:#000}"
         "img,video{width:100%;height:100%;object-fit:contain;"
         "display:block}"
@@ -150,5 +152,7 @@ def page(title: str, pictures: bool = True) -> str:
         "animation:turn 1s linear infinite}"
         "@keyframes turn{to{transform:rotate(360deg)}}"
         "</style></head><body><div id=\"wait\" role=\"status\" "
-        "aria-label=\"Loading\"></div><img hidden alt=\"" + name +
-        ", live\"><script>" + js + "</script></body></html>")
+        "aria-label=\"[[t:livepage.loading]]\"></div>"
+        "<img hidden alt=\"[[t:livepage.picture]]\"><script>" + js +
+        "</script></body></html>", only="live.").replace(
+            "{name}", "__NAME__").replace("__NAME__", html_escape(title))

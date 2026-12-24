@@ -280,6 +280,113 @@ async def add_printer(client, **body):
     return 0, {}
 
 
+# A made-up language, a few texts only (the rest is English)
+MIRROR = '''msgid ""
+msgstr ""
+"Language: zxx\\n"
+"X-Language-Name: Mirror\\n"
+"X-Text-Direction: rtl\\n"
+"X-Plural-Rule: other\\n"
+
+msgctxt "login.go"
+msgid "Log in"
+msgstr "ni goL"
+
+msgctxt "srv.host.login.wrong"
+msgid "Wrong password."
+msgstr ".drowssap <gnorW>"
+
+msgctxt "home.add.title"
+msgid "Add a printer"
+msgstr "retnirp a ddA"
+
+msgctxt "live.none"
+msgid "No picture from the camera"
+msgstr "erutcip oN"
+'''
+
+
+async def languages_test(client, host, hostmod, pid):
+    """The standalone pages in a made-up language: each with its own texts
+    only, made off the event loop, kept until something changes."""
+    import shutil
+    import threading
+    from pushraker import component, i18n, livepage
+    real_dir, real_localize = i18n.LOCALES_DIR, i18n.localize
+    tmp = tempfile.mkdtemp()
+    made = []
+
+    def localize(*a, **kw):
+        made.append(threading.current_thread() is threading.main_thread())
+        return real_localize(*a, **kw)
+    try:
+        i18n.LOCALES_DIR = os.path.join(tmp, "locales")
+        shutil.copytree(real_dir, i18n.LOCALES_DIR)
+        with open(os.path.join(i18n.LOCALES_DIR, "zxx.po"), "w",
+                  encoding="utf-8") as f:
+            f.write(MIRROR)
+        r = await client.post("/api/language", json={"language": "zxx"})
+        check("another language: every page in it from then on",
+              (await r.json()) == {"language": "zxx"})
+        login = await (await client.get("/login")).text()
+        check("the login page: in that language, its direction, English "
+              "for what it lacks",
+              '<html lang="zxx" dir="rtl">' in login
+              and "<button>ni goL</button>" in login
+              and 'placeholder="Password"' in login
+              and "[[t:" not in login, login[-700:])
+        check("...and none of the settings page's texts in it (whoever "
+              "sees it isn't signed in)", "PUSHRAKER_I18N" not in login
+              and "ddA" not in login and "Add a printer" not in login)
+        host.conf["password"] = hostmod.hash_password("right")
+        try:
+            r = await client.post("/login", data={"password": "no"})
+            text = await r.text()
+        finally:
+            host.conf["password"] = None
+            host._logins.clear()
+        check("...a wrong password said in that language, shown as text",
+              r.status == 401
+              and ".drowssap &lt;gnorW&gt;</p>" in text, text[-500:])
+        i18n.localize = localize
+        page = await (await client.get(f"/p/{pid}/")).text()
+        check("a printer's page: the Pushraker panels in that language",
+              "retnirp a ddA" in page and "[[t:" not in page
+              and '<html lang="zxx" dir="rtl">' in page)
+        check("...made on another thread, never on the event loop",
+              made == [False], made)
+        kept, parts = component._PAGE, hostmod._home_made
+        again = await (await client.get(f"/p/{pid}/")).text()
+        check("...once: the next one is served as it is",
+              made == [False] and component._PAGE is kept
+              and hostmod._home_made is parts and again == page, made)
+        po = os.path.join(i18n.LOCALES_DIR, "zxx.po")
+        with open(po, "w", encoding="utf-8") as f:
+            f.write(MIRROR.replace("retnirp a ddA", "dda"))
+        os.utime(po, ns=(1, 1))
+        page = await (await client.get(f"/p/{pid}/")).text()
+        check("...made again when the language's file changed",
+              len(made) == 2 and "retnirp a ddA" not in page
+              and '>dda<' in page, made)
+        live = livepage.page('A "b" \\ {n}<c>')
+        check("the camera's page: its own texts only, the printer's name "
+              "as it is", '"live.none": "erutcip oN"' in live
+              and "home." not in live and "srv." not in live
+              and 'alt="A &quot;b&quot; \\ {n}&lt;c&gt;, live"' in live
+              and "<title>A &quot;b&quot; \\ {n}&lt;c&gt;</title>" in live,
+              live[:900])
+        r = await client.post("/api/language", json={"language": "en"})
+        page = await (await client.get(f"/p/{pid}/")).text()
+        check("back to English", ">Add a printer<" in page
+              and '<html lang="en" dir="ltr">' in page)
+    finally:
+        i18n.LOCALES_DIR, i18n.localize = real_dir, real_localize
+        i18n._cache.clear()
+        i18n._heads.clear()
+        i18n.set_language("en")
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 async def wait_for(cond, timeout=5.0):
     end = asyncio.get_event_loop().time() + timeout
     while asyncio.get_event_loop().time() < end:
@@ -2440,6 +2547,7 @@ async def test_diagnostics():
                       and '<html lang="en" dir="ltr">' in page
                       and "Send to Pushraker team" in page
                       and i18n_mod.language() == "en")
+                await languages_test(client, host, hostmod, pid)
             finally:
                 os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
                 rsrv.shutdown()
