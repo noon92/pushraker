@@ -11406,6 +11406,13 @@ msgctxt "home.general.address.only"
 msgid "Enter the address only, like 192.168.1.20"
 msgstr "Daq neH yIghItlh, 192.168.1.20 rur"
 
+#. Standalone, Pushraker › General tab: red text under Address: what was typed can't be an address.
+# Machine translated.
+#, fuzzy
+msgctxt "home.general.address.bad"
+msgid "Not an address"
+msgstr "Daq 'oHbe'"
+
 #. Standalone, Pushraker › General tab: red text under Address: a port was typed after it.
 # Machine translated.
 #, fuzzy

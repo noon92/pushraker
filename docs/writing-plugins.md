@@ -177,7 +177,8 @@ T("my_dryer.tries", "{n} try", "{n} tries", n=count)
   English of a translated text, or of an error raised with one.
 
 The translations are gettext files in `locales/`: `my_dryer.pot` is the
-English source for translators, and `pl.po` is Polish. The header of a
+English source for translators, and each translation is named for its
+language's code (Polish would be `pl.po`). The header of a
 language file is described in [translating](translating.md#a-new-language).
 Texts from `plugin.json` have these keys:
 

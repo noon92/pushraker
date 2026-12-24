@@ -68,8 +68,10 @@ def problem_of(call):
     except st.ConfigError as e:
         return str(e)
     bad = [d for d in got.get("destinations") or [] if d.get("problem")]
-    if bad and any(st.view(got, d)[k] for d in bad for k in (
-            "push_enabled", "email_enabled", "webhook_enabled")):
+    if any(st.configured(dict(
+            st.system_settings(got) if d["problem_field"]
+            == "system_channels" else got, enabled=True, destinations=[d]))
+            for d in bad):
         return ""       # marked, but still sent to: not what's meant
     return bad[0]["problem"] if bad else ""
 
@@ -150,13 +152,15 @@ def run_partial_destination_tests():
               t.get("problem_field") == "telegram_chat"
               and all(v["provider"] != "telegram"
                       for v in st.push_views(tg)), t)
-        check("...the failed lookup kept for after a restart, marked again "
-              "at load", t.get("lookup_failed") and st.mark_problems(
+        check("...after a restart: marked again at load, to be looked up "
+              "again", t.get("lookup_failed") and (lambda d: d.get(
+                  "problem_field") == "telegram_chat" and d[
+                      "lookup_failed"])(st.mark_problems(
                   {**json.loads(json.dumps(tg)), "destinations": [
                       {k: v for k, v in x.items()
-                       if k not in ("problem", "problem_field")}
-                      for x in tg["destinations"]]}, ENV)["destinations"][-1]
-              .get("problem_field") == "telegram_chat", t)
+                       if k not in st.PROBLEM_KEYS + ("lookup_failed",)}
+                      for x in tg["destinations"]]}, ENV)["destinations"][-1]),
+              t)
         st.telegram_find_chat = lambda v: v.update(telegram_chat="42") \
             or "found" if v["provider"] == "telegram" else ""
         st.dest_lookups(tg)
@@ -1341,10 +1345,10 @@ def run_routing_tests():
     kept = st.validate({"rows": both,
                         "dest_channels": {"a": "u1", "b": "x"}}, s)
     check("no system channel of their own: the printer's, and the page "
-          "is shown it",
+          "isn't given it as theirs (a save would make it theirs)",
           "/u1" in st.render_options(kept, ENV).get("pushraker_error", "")
           and st.public_view(kept, ENV, False, "0")["system_channels"]
-          .get("a") == "u1")
+          == {})
     ok = st.validate({"rows": only, "dest_channels": {"a": "u1", "b": ""},
                       "system_channels": {"b": "sys"}}, s)
     oo = st.render_options(ok, ENV)
@@ -2342,25 +2346,34 @@ def run_review_24dec_tests():
             dict(id="mail", type="email", enabled=False, name="M")]},
             fresh(), ENV)
         d = s["destinations"][0]
-        d["lookup_failed"] = "Send the bot\na message: 100% #first"
+        d["lookup_failed"] = "Send the bot a message"
         shared = st.DestinationStore(work)
         shared.save(s["destinations"])
         back = shared.load()
-        check("a Telegram chat not found: kept in the file, so it's marked "
-              "and looked up again after a restart",
-              back[0].get("lookup_failed")
-              == "Send the bot a message: 100% #first"
-              and st.mark_problems(dict(s, destinations=back), ENV)[
-                  "destinations"][0].get("problem_field")
-              == "telegram_chat", back[0])
-        with open(shared.settings_path, encoding="utf-8") as f:
-            text = f.read()
-        back[0]["lookup_failed"] = ""
-        shared.save(back)
-        with open(shared.settings_path, encoding="utf-8") as f:
-            check("...and found: nothing of it left in the file",
-                  text.count("lookup_failed") == 1
-                  and "lookup_failed" not in f.read(), text)
+        check("a Telegram chat one printer didn't find: not in the file "
+              "every printer reads", not back[0].get("lookup_failed"),
+              back[0])
+        back[0]["secret"] = d["secret"]
+        rows = {r: dict(v, to=["tg"] if r == "complete" else [])
+                for r, v in s["rows"].items()}
+        mine = dict(s, enabled=True, rows=rows)
+
+        def marked(**kw):
+            return st.mark_problems(json.loads(json.dumps(dict(
+                mine, destinations=back, **kw))), ENV)["destinations"][0]
+        got = marked()
+        check("...a printer without a chat: marked after a restart, and "
+              "looked up again", got.get("problem_field") == "telegram_chat"
+              and got["lookup_failed"], got)
+        got = marked(dest_channels={"tg": "111"})
+        check("...one with a chat of its own: not", not got.get("problem")
+              and not got["lookup_failed"], got)
+        got = marked(rows={r: dict(v, to=[]) for r, v in rows.items()})
+        check("...nor one that sends nothing there", not got.get("problem"),
+              got)
+        got = marked(enabled=False)
+        check("...nor one with its notifications off",
+              not got.get("problem"), got)
         ntfy = st.validate({"destinations": [dict(
             id="tg", type="ntfy", enabled=True, name="TG", topic="t",
             server="http://10.0.0.2")]}, s, ENV)["destinations"][0]
@@ -2513,11 +2526,10 @@ def _restored(now, file, parts, ids=None):
         data["destinations"], ids = st.restore_destinations(
             rd["destinations"], now["destinations"])
         st.remap_destinations(p["settings"], ids)
+    st.whole_notes(p["settings"], now, p["knows"])
     for k in {k for x in parts for k in st.part_keys(p["settings"], x)}:
         if k in p["settings"]:
             data[k] = p["settings"][k]
-    data["templates"] = dict({k: None for k in now["templates"]},
-                             **data["templates"])
     if "buttons" in parts:
         data = st.whole_buttons(data)
     return st.validate(data, now, ENV)
@@ -2635,6 +2647,82 @@ def run_every_setting_tests():
           "setting under it", not lost, lost[:2])
 
 
+def run_restore_whole_tests():
+    print("A restored part is what the backup holds, edited since or not")
+    s = everything_set()
+    new = dict(fresh(), destinations=s["destinations"])
+    new = st.validate({"rows": {r: {"to": ["d1"]} for r in st.ROW_IDS}},
+                      new, ENV)
+    dests = st.backup_destinations(s)
+
+    def back(was, now, parts, change=None, version="1"):
+        p = st.backup_printer(was, version, "U1", list(parts))
+        if change:
+            change(p)
+        return _no_secrets(_restored(now, st.backup_file(
+            [p], dests, version, ""), parts))
+
+    def differ(got, want, part):
+        # (printer_url: made from General's remote access IP or hostname)
+        keys = [k for k in st.part_keys(want, part) if k not in (
+            "camera_none", "printer_url")]
+        return [(k, got[k], want[k]) for k in keys if got[k] != want[k]]
+    for part in st.BACKUP_PARTS:
+        # (its own buttons are the Buttons/links part's)
+        parts = {part, "buttons"} if part in ("stock", "custom") else {part}
+        lost = differ(back(new, s, parts), _no_secrets(new), part)
+        check(f"{part}: everything at its default in the backup, every "
+              "setting edited since: the defaults", not lost, lost[:2])
+        lost = differ(back(s, new, parts), _no_secrets(s), part)
+        check("...and the other way round", not lost, lost[:2])
+    lost = []
+    for key in st.TEMPLATE_KEYS:
+        whole = s["templates"].get(key) or {}
+        for f in whole:
+            if f.endswith("_language"):
+                continue
+            one = dict(s, templates={key: {f: whole[f]}})
+            got = back(one, s, {"stock", "buttons"})["templates"]
+            if got != {key: {f: whole[f]}}:
+                lost.append((key, f, got.get(key)))
+    check("one field changed in the backup, all of them since: that one "
+          "alone, for every field of every notification", not lost, lost[:2])
+    # Files from older versions: what they don't know stays
+
+    def old(*fields):
+        def change(p):
+            p.pop("knows")
+            p["settings"].pop("custom_kept", None)
+            p["settings"].get("buttons", {}).pop("urls", None)
+            p["settings"].get("buttons", {}).pop("custom", None)
+            for t in list(p["settings"].get("templates", {}).values()) \
+                    + p["settings"].get("custom", []):
+                for f in fields:
+                    t.pop(f, None)
+        return change
+    plain = dict(new, custom=[dict(st.CUSTOM_DEFAULT, name="hot",
+                                   title="Was", to=["d1"], enabled=True)])
+    for version, fields in (("0.5.0b2", ("buttons",)),
+                            ("0.4.8", ("buttons", "limit"))):
+        got = back(plain, s, st.BACKUP_PARTS, old(*fields), version)
+        want = {k: {f: v for f, v in t.items() if f in fields}
+                for k, t in s["templates"].items()}
+        check(f"a backup of {version}: a notification's {fields} stay, the "
+              "rest goes back to the default", got["templates"] == {
+                  k: v for k, v in want.items() if v}, got["templates"].get(
+                      "complete"))
+        c = got["custom"][0]
+        check("...a custom one's too", c["title"] == "Was" and c["card"]
+              and c["buttons"] == s["custom"][0]["buttons"]
+              and c["limit"] == (s["custom"][0]["limit"]
+                                 if "limit" in fields else 0), c)
+        check("...and the Button/link URLs and what couldn't be loaded",
+              got["buttons"]["urls"] == {
+                  "spoolman": s["buttons"]["urls"]["spoolman"]}
+              and got["buttons"]["custom"] == s["buttons"]["custom"]
+              and got["custom_kept"] == s["custom_kept"], got["buttons"])
+
+
 def run_moved_settings_tests():
     print("Backups from before a setting changed parts")
     s = everything_set()
@@ -2740,18 +2828,83 @@ def run_removed_destination_tests():
 
 
 def run_emptied_topic_tests():
-    print("The system notifications' topic, emptied")
+    """What is wrong with the system notifications' topic or recipients,
+    or missing for one printer, stops only what it concerns."""
+    print("The system notifications' own topic")
     s = everything_set()
-    got = st.validate({"system_channels": {"d1": ""}, "rows": {
-        "pushraker_error": {"to": ["d1"]}}}, s, ENV)
-    check("stays empty, and its destination says so",
-          st.public_view(got, ENV, False, "1")["system_channels"]["d1"] == ""
-          and got["destinations"][0].get("problem_field")
-          == "system_channels", got["destinations"][0].get("problem"))
-    got = st.validate({"system_channels": {}}, s, ENV)
-    check("...never set: the printer's, as before",
-          st.public_view(got, ENV, False, "1")["system_channels"]["d1"]
-          == "mine" and not got["destinations"][0].get("problem"))
+    s["enabled"] = True
+    s["rows"] = {r: dict(v, to=["d1", "d2"]) for r, v in s["rows"].items()}
+
+    def both(**kw):
+        got = st.mark_problems(dict(json.loads(json.dumps(s)), **kw), ENV)
+        ss = st.system_settings(got)
+        return got, [
+            {v["dest_id"] for v in st.push_views(x) + st.email_views(x)}
+            for x in (got, ss)]
+    got, to = both()
+    check("set: the printer's and theirs both go", to == [
+        {"d1", "d2"}, {"d1", "d2"}], (to, got["destinations"]))
+    for kind, sysch in (("none set", {}),
+                        ("empty, as 0.5.0 beta 2 could keep it",
+                         {"d1": "", "d2": ""})):
+        got, to = both(system_channels=sysch)
+        check(f"{kind}: the printer's, for all of them, no problem",
+              to == [{"d1", "d2"}] * 2 and not any(
+                  d.get("problem") for d in got["destinations"])
+              and "/mine" in st.render_options(got, ENV)["pushraker_error"],
+              (to, got["destinations"]))
+    got = st.validate({"system_channels": {"d1": "", "d2": ""}}, s, ENV)
+    check("emptied on the page: none of their own is kept",
+          got["system_channels"] == {} and not any(
+              d.get("problem") for d in got["destinations"]),
+          got["system_channels"])
+    for ident, wrong in (("d1", "no/good topic"), ("d2", "not an address")):
+        got, to = both(system_channels={ident: wrong})
+        d = next(x for x in got["destinations"] if x["id"] == ident)
+        check(f"{wrong!r}: marked, only the system notifications stop",
+              d.get("problem_field") == "system_channels" and to == [
+                  {"d1", "d2"}, {"d1", "d2"} - {ident}], (to, d))
+        check("...a backup can still be sent there, and it is set up",
+              st.dest_ready(got, d) and not st._stopped(got, d), d)
+    got, to = both(dest_channels={"d1": "", "d2": ""})
+    check("this printer's missing: theirs, with their own, still go",
+          to == [set(), {"d1", "d2"}] and all(
+              d.get("problem_field") in ("topic", "email_to")
+              for d in got["destinations"]), (to, got["destinations"]))
+    got, to = both(dest_channels={"d1": "", "d2": "b@example.com"},
+                   system_channels={"d1": "no/good topic"})
+    check("...both wrong: nothing goes there", to == [{"d2"}, {"d2"}], to)
+
+
+def run_discord_down_tests():
+    print("Discord not answering while something else is saved")
+    from pushraker import discord as dc
+    s = dict(fresh(), enabled=True, dest_channels={"dc": "1" * 18})
+    d = dict(st.new_destination("discord_dm", "dc"), name="DC", enabled=True,
+             secret="M" * 24 + "." + "a" * 6 + "." + "b" * 30)
+    real = dc.bot_info, dc.bot_servers
+
+    def looked(answer, servers=1):
+        dc.bot_info = lambda token: answer
+        dc.bot_servers = lambda token: servers
+        x = dict(s, destinations=[dict(d)])
+        st.dest_lookups(x)
+        return x
+    try:
+        got = looked((None, "Discord could not be reached"))
+        check("a destination that works still does", len(st.push_views(
+            got)) == 1 and not got["destinations"][0].get("problem"),
+            got["destinations"][0])
+        got = looked((None, st.i18n.t("srv.set.discord.refused")))
+        check("...its token refused: marked", got["destinations"][0].get(
+            "problem") and not st.push_views(got), got["destinations"][0])
+        got = looked(({"id": "5"}, ""))
+        check("...this printer's own user isn't made every printer's",
+              len(st.push_views(got)) == 1
+              and got["destinations"][0]["discord_user"] == "",
+              got["destinations"][0])
+    finally:
+        dc.bot_info, dc.bot_servers = real
 
 
 def run_topic_used_tests():
@@ -2790,11 +2943,13 @@ def run_wants_rtsp_tests():
 
 if __name__ == "__main__":
     run_every_setting_tests()
+    run_restore_whole_tests()
     run_moved_settings_tests()
     run_kept_backup_tests()
     run_unfinished_save_tests()
     run_removed_destination_tests()
     run_emptied_topic_tests()
+    run_discord_down_tests()
     run_topic_used_tests()
     run_wants_rtsp_tests()
     run_review_24dec_tests()

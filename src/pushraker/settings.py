@@ -802,11 +802,16 @@ def defaults(name: str = "Printer",
 # The kinds with something looked up as they are saved (dest_lookups)
 LOOKED_UP = ("telegram", "discord_dm")
 
+# The topic of settings from before 0.5 that name none
+OLD_TOPIC = "printer"
+
 # A new destination's settings (all kinds: the page keeps what was typed
 # when the type changes; pushraker.conf holds its own kind's)
 DEST_DEFAULTS: Dict[str, Any] = {
     "server": "",
-    "topic": "printer",
+    # (none: a topic nobody typed is one anyone could guess. "printer" was
+    # the default until 0.5: parse_destinations, migrate_destinations)
+    "topic": "",
     "auth": "none",
     "username": "",
     "pushover_user": "",
@@ -814,8 +819,10 @@ DEST_DEFAULTS: Dict[str, Any] = {
     "gotify_server": "",
     "telegram_chat": "",
     "discord_user": "",
-    # Its Telegram chat or Discord user couldn't be looked up (the
-    # message): marked, looked up again before each notification
+    # The Telegram chat or Discord user of the printer these settings are
+    # couldn't be looked up (the message): marked, looked up again before
+    # each notification. In memory only: standalone's printers share the
+    # file, and one's failed lookup is nothing to another
     "lookup_failed": "",
     "discord_mention": "",
     "secret": "",
@@ -1317,10 +1324,6 @@ def destination_lines(dests: List[Dict[str, Any]]) -> List[str]:
             DEST_EMAIL_FIELDS + ("email_port",) if kind == "email" else ()
         for key in keys:
             lines.append(f"{key}: {d[key]}")
-        if d["type"] in LOOKED_UP and d.get("lookup_failed"):
-            # (one line; marked, and looked up again, after a restart too)
-            lines.append("lookup_failed: "
-                         + " ".join(str(d["lookup_failed"]).split()))
     return lines
 
 
@@ -1338,11 +1341,11 @@ def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
             continue
         d = new_destination(dtype, ident, sec.get("name", "").strip())
         d["enabled"] = sec.get("enabled", "true").strip().lower() == "true"
+        if dtype == "ntfy" and "topic" not in sec:
+            d["topic"] = OLD_TOPIC
         for key in DEST_STRING_FIELDS:
             if key in sec:
                 d[key] = sec.get(key).strip()
-        if dtype in LOOKED_UP:
-            d["lookup_failed"] = sec.get("lookup_failed", "").strip()
         try:
             d["email_port"] = int(sec.get("email_port", "587"))
         except ValueError:
@@ -1982,6 +1985,12 @@ def _here(channels: Any, dests: Any) -> Dict[str, str]:
     return {k: v for k, v in (channels or {}).items() if k in ids}
 
 
+def _system_here(channels: Any, dests: Any) -> Dict[str, str]:
+    """The system notifications' own channels, as they are kept: an empty
+    one is none of their own, so the printer's is used."""
+    return {k: v for k, v in _here(channels, dests).items() if v}
+
+
 def drop_destinations(s: Dict[str, Any], gone: Set[str]) -> bool:
     """Removed destinations (ids) out of settings (a printer's, or the
     system notifications' own, "channels"): what goes to them, and their
@@ -2011,8 +2020,8 @@ def copy_universal(src: Dict[str, Any], dst: Dict[str, Any]) -> bool:
                         + [dst.get("system_channels") or {}],
                         sort_keys=True)
     if "channels" in src:
-        dst["system_channels"] = _here(src.get("channels"),
-                                       dst.get("destinations"))
+        dst["system_channels"] = _system_here(src.get("channels"),
+                                              dst.get("destinations"))
     for rid in UNIVERSAL_ROWS:
         if rid in src.get("rows", {}):
             dst["rows"][rid] = json.loads(json.dumps(src["rows"][rid]))
@@ -2342,8 +2351,13 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             had = s["templates"].get(key) or {}
             new = dict(had)
             for field in TEMPLATE_FIELDS:
-                if field in t:
+                if field in t and t[field] is None:
+                    # (the default again: whole_notes)
+                    new.pop(field, None)
+                    new.pop(WORD_LANGUAGE.get(field, ""), None)
+                elif field in t:
                     new[field] = t[field]
+            t = {k: v for k, v in t.items() if v is not None}
             for field, lang in WORD_LANGUAGE.items():
                 # (the page sends the whole of an edited notification:
                 # an edit it didn't change stays as it was made; what
@@ -2453,18 +2467,17 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     _sync_to(s)
     # A removed destination's topics and recipients go with it (the next
     # one added may get its id)
-    for key in ASSIGNMENT_KEYS:
-        s[key] = _here(s.get(key), s["destinations"])
+    s["dest_channels"] = _here(s.get("dest_channels"), s["destinations"])
+    s["system_channels"] = _system_here(s.get("system_channels"),
+                                        s["destinations"])
     # A destination a notification sends to needs this printer's channel
     ss = system_settings(s)
-    if ss is not s:
-        # The system notifications' own channels: checked as a printer's
-        for d in s["destinations"]:
-            if (s.get("system_channels") or {}).get(d["id"]) \
-                    and not d.get("problem"):
-                got = _check_destination(d, d, ss)
-                if got.get("problem"):
-                    _mark(d, got["problem"], "system_channels")
+    # The system notifications' own channels: checked as a printer's. One
+    # that isn't right stops only them (view)
+    wrong: Dict[str, str] = {}
+    for d in s["destinations"]:
+        if s["system_channels"].get(d["id"]) and not d.get("problem"):
+            wrong[d["id"]] = _check_destination(d, d, ss).get("problem") or ""
     for d in s["destinations"]:
         field = CHANNEL_FIELD.get(d["type"]) \
             if d["type"] in CHANNEL_REQUIRED else None
@@ -2485,7 +2498,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             _mark(d, i18n.t(
                 {"ntfy": "srv.set.missing.topic",
                  "email": "srv.set.missing.recipients"}[d["type"]],
-                printer=s["name"]), field)
+                printer=s["name"]), field, missing=not wrong.get(d["id"]))
             continue
         # By a system notification: theirs, or with none set the
         # printer's (the page is shown that one, and asks for one)
@@ -2496,6 +2509,9 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                 {"ntfy": "srv.set.missing.system_topic",
                  "email": "srv.set.missing.system_recipients"}[d["type"]]),
                 "system_channels")
+    for d in s["destinations"]:
+        if wrong.get(d["id"]) and not d.get("problem"):
+            _mark(d, wrong[d["id"]], "system_channels")
     # (one that isn't fully set up, or that nothing goes to yet, is saved
     # as it is: only none at all, or none on, is refused)
     if s["enabled"] and not any(d["enabled"] for d in s["destinations"]):
@@ -2628,9 +2644,54 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
     return out
 
 
-def _mark(d: Dict[str, Any], message: str, field: str) -> None:
-    """A destination's problem: kept, and not sent to until fixed."""
+PROBLEM_KEYS = ("problem", "problem_field", "problem_missing")
+
+
+def _mark(d: Dict[str, Any], message: str, field: str,
+          missing: bool = False) -> None:
+    """A destination's problem: kept, and not sent to until fixed.
+    missing: only that this printer has no channel for it. What has one
+    (the system notifications, with their own) still goes there."""
+    _unmark(d)
     d["problem"], d["problem_field"] = message, field
+    if missing:
+        d["problem_missing"] = True
+
+
+def _unmark(d: Dict[str, Any]) -> None:
+    for key in PROBLEM_KEYS:
+        d.pop(key, None)
+
+
+def _stopped(s: Dict[str, Any], d: Dict[str, Any]) -> bool:
+    """Whether a destination's problem keeps what these settings are for
+    (a printer's notifications, or system_settings') from being sent."""
+    if not d.get("problem") or d.get("problem_missing"):
+        # (without a channel nothing is sent anyway: push_configured)
+        return False
+    return d.get("problem_field") != "system_channels" \
+        or bool(s.get("_system"))
+
+
+def _mark_lookup(s: Dict[str, Any], d: Dict[str, Any]) -> None:
+    """A destination whose Telegram chat or Discord user this printer
+    doesn't have: marked, and looked up again before each notification
+    (after a restart too: worked out from the settings, not kept)."""
+    field = CHANNEL_FIELD.get(d["type"], "")
+    if d["type"] not in LOOKED_UP or str(view(s, d).get(field) or ""):
+        d["lookup_failed"] = ""
+        return
+    if not (s["enabled"] and d["enabled"] and d["secret"]) or (
+            d.get("problem") and d["problem_field"] != "system_channels"):
+        return
+    if not d.get("lookup_failed"):
+        if not dest_in_use(s, d["id"]):
+            return
+        d["lookup_failed"] = i18n.t(
+            "srv.set.lookup.telegram_start" if d["type"] == "telegram"
+            else "srv.set.lookup.discord_owner", i18n.ENGLISH)
+    _mark(d, lookup_text(str(d["lookup_failed"])), field,
+          missing=not d.get("problem"))
 
 
 def mark_problems(s: Dict[str, Any], env: Optional[Env] = None
@@ -2654,16 +2715,12 @@ def mark_problems(s: Dict[str, Any], env: Optional[Env] = None
     marked = {d["id"]: d for d in got.get("destinations") or []}
     for d in s.get("destinations") or []:
         g = marked.get(d["id"]) or {}
-        for key in ("problem", "problem_field"):
+        for key in PROBLEM_KEYS:
             if g.get(key):
                 d[key] = g[key]
             else:
                 d.pop(key, None)
-        # A lookup that failed (kept across restarts): still marked
-        if d.get("lookup_failed") and not d.get("problem"):
-            d["problem"] = lookup_text(str(d["lookup_failed"]))
-            d["problem_field"] = "telegram_chat" \
-                if d.get("type") == "telegram" else "discord_user"
+        _mark_lookup(s, d)
     return s
 
 
@@ -2712,8 +2769,7 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
     sent to until that's fixed (the page outlines the field). Control
     characters are refused."""
     d = json.loads(json.dumps(d))
-    d.pop("problem", None)
-    d.pop("problem_field", None)
+    _unmark(d)
     prev = dict(prev)
     prev.pop("problem", None)
     field = CHANNEL_FIELD.get(d["type"])
@@ -3355,7 +3411,7 @@ def view(s: Dict[str, Any], d: Dict[str, Any]) -> Dict[str, Any]:
     kind = dest_kind(d["type"])
     v["provider"] = d["type"] if kind == "push" else "ntfy"
     # (one with a problem isn't sent to until it's fixed)
-    on = bool(d["enabled"]) and not d.get("problem")
+    on = bool(d["enabled"]) and not _stopped(s, d)
     v["push_enabled"] = kind == "push" and on
     v["email_enabled"] = kind == "email" and on
     v["webhook_enabled"] = kind == "webhook" and on
@@ -3383,6 +3439,8 @@ def webhook_views(s: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 def dest_ready(s: Dict[str, Any], d: Dict[str, Any]) -> bool:
     """Set up and on (the tab list's dot), with notifications on or off."""
+    if d.get("problem") and d.get("problem_field") != "system_channels":
+        return False
     v = view(dict(s, enabled=True), d)
     field = CHANNEL_FIELD.get(d["type"])
     if field and not str(v.get(field) or "").strip():
@@ -3409,6 +3467,7 @@ def migrate_destinations(legacy: Dict[str, Any]) -> List[Dict[str, Any]]:
         "discord_user", "secret"))
     if push:
         d = new_destination(provider, "push")
+        d["topic"] = OLD_TOPIC
         for key in DEST_PUSH_FIELDS + ("secret", "secret_for"):
             if key in legacy:
                 d[key] = legacy[key]
@@ -4136,6 +4195,79 @@ def whole_buttons(data: Dict[str, Any]) -> Dict[str, Any]:
     return data
 
 
+# What a backup's settings can hold that says nothing where it is left out
+# (it is at its default): a backup names the ones its version had
+# ("knows"), so that a restore puts those back to the default and leaves
+# the ones it never heard of as they are
+BACKUP_KNOWS = TEMPLATE_FIELDS + ("urls", "custom_kept")
+
+
+def backup_knows(printer: Dict[str, Any], version: str = "") -> List[str]:
+    """A backup's printer's "knows"; worked out for a file from before it."""
+    if isinstance(printer.get("knows"), list):
+        return [k for k in BACKUP_KNOWS if k in printer["knows"]]
+    s = printer.get("settings") or {}
+    notes = list((s.get("templates") or {}).values()) + list(
+        s.get("custom") or [])
+    knows = {k for t in notes if isinstance(t, dict) for k in t}
+    bt = s.get("buttons")
+    if isinstance(bt, dict) and (bt.get("urls") or bt.get("custom")):
+        # (24 Dec's: a notification's own buttons are from then too)
+        knows.add("urls")
+    if _version_key(version) >= (0, 5) or "limit" in knows:
+        knows.add("limit")
+    if s.get("custom_kept") is not None:
+        knows.add("custom_kept")
+    old = set(TEMPLATE_FIELDS) - {"limit", "buttons"}
+    return [k for k in BACKUP_KNOWS if k in knows | old]
+
+
+def whole_notes(src: Dict[str, Any], here: Dict[str, Any],
+                knows: Sequence[str], assignments: bool = True) -> None:
+    """A backup's notifications and buttons made whole, for validate(),
+    which leaves alone what isn't mentioned: what the backup has at its
+    default says so (None), and what it doesn't know (an older version's)
+    stays as it is here."""
+    fields = [f for f in TEMPLATE_FIELDS if f in knows
+              and (assignments or f != "topic")]
+    if isinstance(src.get("templates"), dict):
+        rows = src.get("rows")
+        for key in list(dict(here.get("templates") or {},
+                             **src["templates"])):
+            t = src["templates"].get(key)
+            if key not in TEMPLATE or (t is None and isinstance(rows, dict)
+                                       and TEMPLATE[key][1] not in rows):
+                # (a notification newer than the backup)
+                continue
+            mine = (here.get("templates") or {}).get(key) or {}
+            src["templates"][key] = dict(
+                {f: None for f in fields},
+                **{f: mine[f] for f in TEMPLATE_FIELDS
+                   if f not in knows and f in mine}, **{
+                    k: v for k, v in (t or {}).items()
+                    if k in knows or k not in TEMPLATE_FIELDS})
+    if isinstance(src.get("custom"), list):
+        mine = {str(c.get("name")).lower(): c
+                for c in here.get("custom") or []}
+        for c in src["custom"]:
+            old = mine.get(str(c.get("name")).lower()) \
+                if isinstance(c, dict) else None
+            for f in CUSTOM_DEFAULT if old else ():
+                if f not in c and f not in knows and f != "to" and f in old:
+                    c[f] = old[f]
+    bt, now = src.get("buttons"), here.get("buttons") or {}
+    if isinstance(bt, dict) and "urls" not in knows:
+        # From before Button/link URLs, when each button had its own port
+        # and path: the file says those of the buttons in it. The rest
+        # (Spoolman's address, the custom buttons) it couldn't: as here
+        own = {button_kind(b, slot) for slot, b in _slots(bt)
+               if isinstance(b, dict)} - {"spoolman"}
+        src["buttons"] = dict({
+            "urls": {k: v for k, v in (now.get("urls") or {}).items()
+                     if k not in own},
+            "custom": json.loads(json.dumps(now.get("custom") or []))}, **bt)
+
+
 def part_keys(s: Dict[str, Any], part: str) -> List[str]:
     """The settings one part is: stock and custom as Reset has them;
     general, everything else a printer has (not the destinations, which
@@ -4146,10 +4278,9 @@ def part_keys(s: Dict[str, Any], part: str) -> List[str]:
         return list(RESET_SECTIONS["stock"][0]) + (
             ["time_left"] if "time_left" in s and "name" not in s else [])
     if part == "custom":
-        # (the ones that couldn't be loaded, when there are some: a file
-        # without any leaves those here alone)
-        return ["custom"] + (["custom_kept"] if s.get("custom_kept")
-                             else [])
+        # (the ones that couldn't be loaded: a file from before they were
+        # in it leaves those here alone)
+        return ["custom"] + (["custom_kept"] if "custom_kept" in s else [])
     if part == "buttons":
         return list(RESET_SECTIONS["buttons"][0])
     taken = set(RESET_SECTIONS["stock"][0]) | set(
@@ -4302,7 +4433,7 @@ def backup_printer(s: Dict[str, Any], version: str, model: str,
     kept = {k: v for k, v in out.items() if k in keep}
     data = {"name": s.get("name") or "Printer", "model": model,
             "parts": [x for x in BACKUP_PARTS if x in parts],
-            "settings": kept}
+            "knows": list(BACKUP_KNOWS), "settings": kept}
     if "general" in parts and s.get("hooks"):
         # The incoming webhooks by name: never their keys (the secret
         # part of their URLs)
@@ -4456,6 +4587,9 @@ def _backup_read(data: Any) -> Dict[str, Any]:
                         or "Printer"),
             "model": str(frm.get("printer") or ""),
             "parts": list(BACKUP_PARTS), "settings": settings}]
+        out["printers"][0]["knows"] = backup_knows(
+            dict(out["printers"][0], knows=data.get("knows")),
+            out["version"])
         out["destinations"] = dests if isinstance(dests, list) else None
         return out
     printers = []
@@ -4473,6 +4607,7 @@ def _backup_read(data: Any) -> Dict[str, Any]:
             "name": str(p.get("name") or "Printer"),
             "model": str(p.get("model") or ""),
             "parts": [x for x in BACKUP_PARTS if x in parts],
+            "knows": backup_knows(p, out["version"]),
             "settings": dict(p["settings"]),
             **({"assignments": False} if p.get("assignments") is False
                else {}),
@@ -4582,14 +4717,14 @@ def backup(s: Dict[str, Any], version: str, created: str,
     out.pop("hooks", None)
     for d in out.get("destinations") or []:
         for key in SECRET_FIELDS + SECRET_SCOPES + (
-                "problem", "problem_field", "lookup_failed"):
+                "lookup_failed",) + PROBLEM_KEYS:
             d.pop(key, None)
     if not out.get("camera_none"):
         out.pop("camera_none", None)
     data = {"pushraker_backup": 1, "version": version,
             "printer": s.get("name") or "Printer", "created": created,
             "from": {"pushraker": version, "printer": model},
-            "settings": out}
+            "knows": list(BACKUP_KNOWS), "settings": out}
     return data
 
 
@@ -4899,7 +5034,7 @@ def backup_targets(s: Dict[str, Any]) -> Dict[str, Any]:
                       for d in s.get("destinations") or []
                       if dest_kind(d["type"]) == "push"
                       # (one with a problem isn't sent to until fixed)
-                      and not d.get("problem"))
+                      and not _stopped(on, d))
           if push_configured(v)]
     # The first push destination that can carry a file, else the first
     v = next((v for v in pv if not BACKUP_PUSH.get(v["provider"], "x")),
@@ -4912,7 +5047,7 @@ def backup_targets(s: Dict[str, Any]) -> Dict[str, Any]:
         push = i18n.t(push) if push else ""
     ev = [view(on, d) for d in s.get("destinations") or []
           if d["type"] == "email" and d["email_host"] and d["email_from"]
-          and not d.get("problem")]
+          and not _stopped(on, d) and not d.get("problem_missing")]
     return {"push": push, "push_label": label, "push_dest": dest,
             "email": "" if ev else i18n.t("srv.set.backup.no_email"),
             "email_dest": ev[0]["dest_id"] if ev else "",
@@ -5030,15 +5165,12 @@ def _views_to(views: List[Dict[str, Any]],
 def system_settings(s: Dict[str, Any]) -> Dict[str, Any]:
     """The settings as the system notifications (UNIVERSAL_ROWS) see them:
     each destination's own channel for them where one is set, else this
-    printer's. One emptied on purpose stays empty where there must be
-    one (an ntfy topic, recipients). s itself when none is set."""
-    need = {d["id"] for d in s.get("destinations") or []
-            if d.get("type") in CHANNEL_REQUIRED}
-    sysch = {k: v for k, v in (s.get("system_channels") or {}).items()
-             if v or k in need}
+    printer's. s itself when none is set."""
+    sysch = {k: v for k, v in (s.get("system_channels") or {}).items() if v}
     if not sysch:
         return s
-    return dict(s, dest_channels=dict(s.get("dest_channels") or {}, **sysch))
+    return dict(s, dest_channels=dict(s.get("dest_channels") or {}, **sysch),
+                _system=True)
 
 
 def _rows_with(s: Dict[str, Any], env: Env, views: Any) -> List[str]:
@@ -5367,6 +5499,10 @@ def discord_find_user(s: Dict[str, Any]) -> str:
     from . import discord as d
     app, why = d.bot_info(s["secret"])
     if app is None:
+        if s["discord_user"] and why != i18n.t("srv.set.discord.refused"):
+            # Discord didn't answer, or not as usual: nothing learned
+            # about a destination that may well work
+            return ""
         raise ConfigError(i18n.t("srv.set.lookup.discord_token", why=why))
     line = ""
     if not s["discord_user"]:
@@ -5387,29 +5523,30 @@ def dest_lookups(s: Dict[str, Any]) -> List[str]:
     lines = []
     for d in s.get("destinations") or []:
         # (one whose lookup failed before: tried again)
-        if not d["enabled"] or (d.get("problem")
-                                and not d.get("lookup_failed")) \
-                or d["type"] not in LOOKED_UP:
+        if not d["enabled"] or d["type"] not in LOOKED_UP or (
+                d.get("problem") and not d.get("lookup_failed")
+                and d["problem_field"] != "system_channels"):
             continue
-        v = view(s, {k: x for k, x in d.items()
-                     if k not in ("problem", "problem_field")})
+        field = CHANNEL_FIELD[d["type"]]
+        v = view(s, {k: x for k, x in d.items() if k not in PROBLEM_KEYS})
+        had = str(v.get(field) or "")
+        theirs = d.get("problem_field") == "system_channels"
         try:
             line = telegram_find_chat(v) or discord_find_user(v)
         except ConfigError as e:
-            # Saved as it is, marked (kept across restarts: lookup_failed),
-            # and looked up again before each notification until found
-            msg = str(e)
-            _mark(d, msg, getattr(e, "field", "") or (
-                "telegram_chat" if d["type"] == "telegram"
-                else "discord_user"))
-            # (stored: in English, said in the language of the moment)
+            # Saved as it is, marked, and looked up again before each
+            # notification until found
+            _mark(d, str(e), getattr(e, "field", "") or field,
+                  missing=not had and not theirs)
+            # (kept in English, said in the language of the moment)
             d["lookup_failed"] = i18n.in_english(e)
             continue
         d["lookup_failed"] = ""
-        d.pop("problem", None)
-        d.pop("problem_field", None)
-        d["telegram_chat"], d["discord_user"] = v["telegram_chat"], \
-            v["discord_user"]
+        if not theirs:
+            _unmark(d)
+        if not had:
+            # (what was found; one of this printer's own stays its own)
+            d[field] = v[field]
         if line:
             lines.append(line)
     return lines
@@ -5463,16 +5600,11 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
             ch = channel(s, d)
             chans[d["id"]] = ch if ch is not None else str(d.get(field) or "")
     out["dest_channels"] = chans
-    # The system notifications' own; where none is set, the printer's
-    # (what they are sent to), so the page shows it and saves it
-    sysch = _here(s.get("system_channels"), s.get("destinations"))
-    for d in s.get("destinations") or []:
-        if d["type"] in CHANNEL_REQUIRED:
-            # (one emptied on purpose is shown empty)
-            sysch.setdefault(d["id"], chans.get(d["id"], ""))
-        elif not sysch.get(d["id"]):
-            sysch.pop(d["id"], None)
-    out["system_channels"] = sysch
+    # The system notifications' own, where set; the page shows the
+    # printer's in place of one that isn't (never given as theirs: a save
+    # would then make it theirs, on standalone for every printer)
+    out["system_channels"] = _system_here(s.get("system_channels"),
+                                          s.get("destinations"))
     # The incoming webhooks' keys: only through /server/pushraker/hooks
     out.pop("hooks", None)
     out["meta"] = {

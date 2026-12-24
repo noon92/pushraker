@@ -8167,6 +8167,11 @@ msgctxt "home.general.address.only"
 msgid "Enter the address only, like 192.168.1.20"
 msgstr ""
 
+#. Standalone, Pushraker › General tab: red text under Address: what was typed can't be an address.
+msgctxt "home.general.address.bad"
+msgid "Not an address"
+msgstr ""
+
 #. Standalone, Pushraker › General tab: red text under Address: a port was typed after it.
 msgctxt "home.general.address.port"
 msgid "Enter the address without a port"

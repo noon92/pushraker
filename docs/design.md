@@ -121,9 +121,10 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   the UI.
 - **The language list is first in Pushraker › General**, each language
   named in itself, and applies at once.
-  It isn't shown while English is the only language in it. A
-  translation no speaker has reviewed is never in the list: its page
-  opens with an argument in the address (`?polish`).
+  It isn't shown while English is the only language in it. No
+  translation but the test language is shipped until its translator
+  delivers it; the test language is never in the list: its page opens
+  with an argument in the address (`?klingon`).
 - **Right to left is built and tested with a made-up language**, never
   with a real one's file.
 - How: [translating.md](translating.md).
