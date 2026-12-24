@@ -1171,6 +1171,178 @@ def placeholders(text: str) -> List[str]:
             for m in RX_PLACEHOLDER.finditer(tag)]
 
 
+def _tag_end(text: str, at: int, close: str) -> int:
+    """Where the {% or {{ opened before `at` closes (the place after its
+    %} or }}), as Jinja reads it: not inside a quoted text, nor inside
+    brackets. -1: it doesn't."""
+    depth = 0
+    n = len(text)
+    while at < n:
+        ch = text[at]
+        if ch in "'\"":
+            at += 1
+            while at < n and text[at] != ch:
+                at += 2 if text[at] == "\\" else 1
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}" and depth:
+            depth -= 1
+        elif not depth and text.startswith(close, at):
+            return at + 2
+        at += 1
+    return -1
+
+
+_RX_SET = re.compile(r"[-+]?\s*set\b(?P<rest>.*)", re.S)
+_RX_ENDSET = re.compile(r"[-+]?\s*endset\b")
+_RX_RAW_IN = re.compile(r"[-+]?\s*raw\s*[-+]?")
+_RX_NAME = re.compile(r"(?<![\w.])[A-Za-z_]\w*")
+
+
+def _tags(text: str) -> List[Tuple[int, int, str]]:
+    """The template's {% %} tags: (where each starts, where it ends, what
+    is between). Not those in a comment, a {% raw %} block or a quoted
+    text. Raises ValueError for one left open."""
+    out: List[Tuple[int, int, str]] = []
+    at = 0
+    while True:
+        at = text.find("{", at)
+        if at < 0 or at + 1 >= len(text):
+            return out
+        two = text[at:at + 2]
+        if two == "{#":
+            end = text.find("#}", at + 2)
+            end = end + 2 if end >= 0 else -1
+        elif two == "{{":
+            end = _tag_end(text, at + 2, "}}")
+        elif two == "{%":
+            end = _tag_end(text, at + 2, "%}")
+            if end >= 0:
+                inside = text[at + 2:end - 2]
+                if _RX_RAW_IN.fullmatch(inside):
+                    m = RX_ENDRAW.search(text, end)
+                    end = m.end() if m else -1
+                else:
+                    out.append((at, end, inside))
+        else:
+            at += 1
+            continue
+        if end < 0:
+            raise ValueError("left open")
+        at = end
+
+
+def _sets(tree: nodes.Template, names: Sequence[str]) -> Set[str]:
+    """Which of the names the template sets ({% set %} in either form; a
+    macro of that name counts, as it is handed on the same way)."""
+    found: Set[str] = set()
+    for n in tree.find_all((nodes.Assign, nodes.AssignBlock)):
+        found.update(t.name for t in n.target.find_all(nodes.Name))
+        if isinstance(n.target, nodes.Name):
+            found.add(n.target.name)
+    found.update(m.name for m in tree.find_all(nodes.Macro))
+    for n in tree.find_all((nodes.Import, nodes.FromImport)):
+        found.add(getattr(n, "target", ""))
+        found.update(x[1] if isinstance(x, tuple) else x
+                     for x in getattr(n, "names", ()))
+    return found & set(names)
+
+
+def without_sets(text: str, names: Sequence[str]
+                 ) -> Tuple[str, List[str]]:
+    """A template without its {% set name = ... %} lines for these names
+    (the block form too, up to its {% endset %}), and which of them it
+    had. For a notification that comes from somebody else's file: what a
+    template sets is read as the notification's own settings when it is
+    sent (its topic, its destinations, whether it is sent at all).
+    Raises TemplateError where one can't be taken out for certain; a text
+    Jinja can't read is handed back as it is (a save says what's wrong)."""
+    if not text or "{%" not in text:
+        return text, []
+    try:
+        had = _sets(ENV.parse(_tag_lines(text)), names)
+    except (jinja2.TemplateSyntaxError, RecursionError, MemoryError,
+            SyntaxError):
+        return text, []
+    if not had:
+        return text, []
+    try:
+        tags = _tags(text)
+    except ValueError:
+        raise TemplateError(i18n.t("srv.tmpl.nested")) from None
+    cut: List[Tuple[int, int, str]] = []
+    i = 0
+    while i < len(tags):
+        start, end, inside = tags[i]
+        i += 1
+        m = _RX_SET.fullmatch(inside)
+        if not m:
+            continue
+        rest = m.group("rest")
+        eq = -1
+        depth = 0
+        for k, ch in enumerate(rest):
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+            elif ch in "'\"":
+                break
+            elif ch == "=" and not depth:
+                eq = k
+                break
+        block = eq < 0
+        target = rest[:eq] if not block else rest.split("|")[0]
+        if not set(_RX_NAME.findall(target)) & set(names):
+            continue
+        if block:
+            # (up to its own endset: a block set inside it has its own)
+            open_ = 1
+            while i < len(tags) and open_:
+                _s, end, inner = tags[i]
+                i += 1
+                m2 = _RX_SET.fullmatch(inner)
+                if m2 and "=" not in m2.group("rest"):
+                    open_ += 1
+                elif _RX_ENDSET.match(inner):
+                    open_ -= 1
+            if open_:
+                raise TemplateError(i18n.t("srv.tmpl.nested"))
+        cut.append((start, end, text[start:end]))
+    out = text
+    for start, end, tag in reversed(cut):
+        before, after = out[:start], out[end:]
+        # ({%- and -%} took the blank space beside them along)
+        if tag.startswith("{%-"):
+            before = before.rstrip()
+        if tag.endswith("-%}"):
+            after = after.lstrip()
+        # A line that held nothing else goes with it: a line of tags
+        # leaves no empty line in the message, an empty line does
+        a = before.rfind("\n") + 1
+        b = after.find("\n")
+        b = len(after) if b < 0 else b
+        if not before[a:].strip() and not after[:b].strip() \
+                and "\n" not in tag:
+            if b < len(after):
+                after = after[b + 1:]
+                before = before[:a]
+            else:
+                before = before[:max(a - 1, 0)]
+                after = ""
+        out = before + after
+    # Certain, or not at all: what is left sets none of them
+    try:
+        left = _sets(ENV.parse(_tag_lines(out)), names)
+    except (jinja2.TemplateSyntaxError, RecursionError, MemoryError,
+            SyntaxError):
+        left = set(names)
+    if left:
+        raise TemplateError(i18n.t(
+            "srv.tmpl.sets", names=", ".join(sorted(left))))
+    return out, sorted(had)
+
+
 def check(text: str) -> Optional[str]:
     """None, or what's wrong with a template (for the page and on save)."""
     try:
