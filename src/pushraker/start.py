@@ -22,11 +22,10 @@ import html
 import importlib
 import logging
 import os
-import re
 import sys
-from typing import Any, Dict
+from typing import Any, Dict, List, Tuple
 
-from . import __version__, bootguard, compat, i18n
+from . import bootguard, compat, i18n
 
 PACKAGE = __name__.rpartition(".")[0]
 COMPONENT = PACKAGE + ".component"
@@ -46,59 +45,104 @@ def _component() -> Any:
     """The real component.py (imported now, the first time)."""
     if sys.modules.get(COMPONENT) is sys.modules.get(__name__):
         sys.modules.pop(COMPONENT, None)
-    return importlib.import_module(COMPONENT)
-
-
-def _on_disk() -> str:
-    """The version of Pushraker's files as they are now."""
     try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                               "__init__.py"), encoding="utf-8") as f:
-            m = re.search(r"^__version__ = ['\"]([^'\"]+)", f.read(), re.M)
-        return m.group(1) if m else ""
-    except (OSError, ValueError):
-        return ""
+        return importlib.import_module(COMPONENT)
+    except Exception as e:
+        # (load_component: not a setting's fault, but the files')
+        e.pushraker_import = True       # type: ignore[attr-defined]
+        raise
 
 
-def _updated() -> Any:
-    """Moonraker restarts within the same process, which keeps every
-    module it imported: after an update, Pushraker's old code would run
-    on with the new version's files. Then: the new version's start
-    module, imported afresh; None when nothing changed."""
-    disk = _on_disk()
-    if not disk or disk == __version__:
-        return None
-    now = sys.modules.get(__name__)
-    if getattr(now, "__version__", "") != disk:
-        logging.info("[pushraker] updated from %s to %s: loading it",
-                     __version__, disk)
-        old = {n: m for n, m in list(sys.modules.items())
-               if n == PACKAGE or n.startswith((PACKAGE + ".",
-                                                PACKAGE + "_ext_"))}
-        for n in old:
-            sys.modules.pop(n, None)
-        importlib.invalidate_caches()
-        try:
-            now = importlib.import_module(__name__)
-        except Exception as e:
-            # (files half in place: the code that ran goes on)
-            logging.warning("[pushraker] %s not loaded: %s", disk, e)
-            sys.modules.update(old)
-            return None
-    return now
+def _files() -> Tuple[int, ...]:
+    """Pushraker's files on the disk as they are now: how many, their
+    size together and the newest one's time. Not only the version: a
+    restart while an update was half in place has part of the old files
+    with the new version's number."""
+    top = os.path.dirname(os.path.abspath(__file__))
+    count = size = newest = 0
+    for folder, _dirs, names in os.walk(top):
+        for name in names:
+            if name.endswith(".py") or name == "extensions.json":
+                try:
+                    st = os.stat(os.path.join(folder, name))
+                except OSError:
+                    continue
+                count, size = count + 1, size + st.st_size
+                newest = max(newest, st.st_mtime_ns)
+    return count, size, newest
+
+
+# As they were when this was imported
+FILES = _files()
+
+
+def _ours() -> Dict[str, Any]:
+    return {n: m for n, m in list(sys.modules.items())
+            if n == PACKAGE or n.startswith((PACKAGE + ".",
+                                             PACKAGE + "_ext_"))}
+
+
+def _handlers(mods: Dict[str, Any]) -> List[Tuple[logging.Logger, Any]]:
+    """The log handlers those modules put on Python's loggers (with the
+    recording's own file)."""
+    recording = getattr(mods.get(PACKAGE + ".debuglog"), "handler", None)
+    out = []
+    for lg in [logging.getLogger()] + [
+            x for x in list(logging.Logger.manager.loggerDict.values())
+            if isinstance(x, logging.Logger)]:
+        for h in list(lg.handlers):
+            cls = type(h)
+            if h is recording or getattr(mods.get(
+                    cls.__module__), cls.__name__, None) is cls:
+                out.append((lg, h))
+    return out
 
 
 def load_component(config: Any) -> Any:
+    """What Moonraker's file for Pushraker calls. Moonraker restarts
+    within the same process, which keeps every module it imported: after
+    an update Pushraker's old code would run on with the new version's
+    files. So when they changed, the new version is imported afresh; when
+    it can't be (files half in place), the code that ran goes on."""
+    disk = _files()
+    now = sys.modules.get(__name__)
+    if getattr(now, "FILES", None) == disk:
+        return now.load(config)         # type: ignore[union-attr]
+    old = _ours()
+    was = _handlers(old)
+    logging.info("[pushraker] its files changed: loading them")
+    for n in old:
+        sys.modules.pop(n, None)
+    importlib.invalidate_caches()
+    try:
+        new = importlib.import_module(__name__)
+        out = new.load(config)
+    except Exception as e:
+        if __name__ in sys.modules and \
+                not getattr(e, "pushraker_import", False):
+            raise       # (it was loaded: another reason, said by it)
+        logging.warning("[pushraker] the new files can't be loaded (%s): "
+                        "going on with the version that ran", e)
+        for n in _ours():
+            sys.modules.pop(n, None)
+        sys.modules.update(old)
+        last = now if now is not None else sys.modules[__name__]
+        return last.load(config)        # type: ignore[attr-defined]
+    # (the version before no longer writes to the logs beside it)
+    for lg, h in was:
+        lg.removeHandler(h)
+        try:
+            h.close()
+        except Exception:
+            pass
+    return out
+
+
+def load(config: Any) -> Any:
     """On the printer: Moonraker hosts the component (its pages, its
     endpoints, its start), and everything else goes over the printer's
     own API on 127.0.0.1, as off the printer (harnesses/moonraker).
     First, it never keeps the printer from starting (bootguard.py)."""
-    new = _updated()
-    return (new.load if new is not None else load)(config)
-
-
-def load(config: Any) -> Any:
-    """load_component, by the code on the disk."""
     server = config.get_server()
     try:
         app_args = server.get_app_args()
@@ -160,7 +204,9 @@ class Paused:
             "{why}", html.escape(why))
 
     async def _ep_resume(self, web_request: Any) -> Dict[str, Any]:
-        self.guard.resume()
+        if not self.guard.resume():
+            raise self.server.error(
+                "Pushraker's folder can't be written to", 500)
         return {"resumed": True}
 
     async def close(self) -> None:

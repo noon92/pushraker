@@ -127,9 +127,26 @@ def moonraker(work, data, port):
                 if hasattr(c, "component_init"):
                     await c.component_init()
                 here = sys.modules["pushraker"]
+                # Which version's code sends to Discord, and how many of
+                # its handlers are on the loggers
+                import logging
+                senders = getattr(sys.modules.get("apprise"),
+                                  "_pushraker_senders", {})
+                now = sys.modules.get("pushraker.discord")
+                mine = bool(senders) and senders["discordwh"] is getattr(
+                    now, "send_webhook", None)
+                handlers = sum(
+                    type(h).__module__.startswith("pushraker.") or
+                    "pushraker.log" in str(getattr(h, "baseFilename", ""))
+                    for lg in [logging.getLogger()] + [
+                        x for x in logging.Logger.manager.loggerDict.values()
+                        if isinstance(x, logging.Logger)]
+                    for h in lg.handlers)
                 say(loaded=type(c).__name__, version=here.__version__,
                     file=here.__file__,
-                    heavy="apprise" in sys.modules,
+                    heavy="apprise" in sys.modules, senders=mine,
+                    handlers=handlers, marked=getattr(
+                        sys.modules.get("pushraker.settings"), "MARK", 0),
                     endpoints=len(c.server.endpoints))
             except Exception as e:
                 say(loaded="", error=f"{type(e).__name__}: {e}")
@@ -278,6 +295,10 @@ def new_version(work, v):
     was = text.split('__version__ = "')[1].split('"')[0]
     with open(init, "w") as f:
         f.write(text.replace(f'"{was}"', f'"{v}"'))
+    # (its own second: Python takes a compiled file for the same source's
+    # by the time in seconds and the size)
+    new_version.at = getattr(new_version, "at", 1700000000) + 2
+    os.utime(init, (new_version.at, new_version.at))
 
 
 async def wait_for(what, timeout=20):
@@ -367,11 +388,29 @@ async def counted(site):
     """A process that dies while Pushraker's packages load (an illegal
     instruction, out of memory): counted, and Pushraker paused with none
     of them imported."""
-    for loader in ("pushraker", "push_notifications"):
+    for loader in ("pushraker", "push_notifications", "other"):
         work = tempfile.mkdtemp(prefix="pushraker_count_")
         try:
             data = printer(work, site, loader)
-            if loader != "pushraker":
+            if loader == "other":
+                # (a firmware that loads the file under a name of its own)
+                comps = os.path.join(work, "moonraker", "components")
+                os.makedirs(os.path.join(work, "plug", "components"))
+                shutil.move(os.path.join(comps, "other.py"), os.path.join(
+                    work, "plug", "components", "pushraker.py"))
+                with open(os.path.join(comps, "__init__.py"), "w") as f:
+                    f.write(
+                        "import importlib.util as u, sys\n"
+                        "s = u.spec_from_file_location('kiln_plugin', "
+                        f"{os.path.join(work, 'plug')!r} + "
+                        "'/components/pushraker.py')\n"
+                        "sys.path.insert(0, "
+                        f"{os.path.join(work, 'site')!r})\n"
+                        "m = u.module_from_spec(s)\n"
+                        "s.loader.exec_module(m)\n"
+                        "sys.modules['moonraker.components.pushraker'] = m"
+                        "\n")
+            elif loader != "pushraker":
                 # (0.1's file; the child asks for the current name)
                 comps = os.path.join(work, "moonraker", "components")
                 with open(os.path.join(comps, "pushraker.py"), "w") as f:
@@ -474,6 +513,41 @@ async def in_process(site):
               == ["9.0.0", "9.0.0", "9.0.10", "9.0.10"]
               and all(x.get("loaded") == "PushNotifications"
                       for x in (a, b, c, d)), (a, b, c, d, child.log()))
+        check("...its own Discord sender with it, and one set of log "
+              "handlers", all(x["senders"] for x in (a, b, c, d))
+              and len({x["handlers"] for x in (a, b, c, d)}) == 1
+              and "already defined" not in child.log(20000),
+              [(x["senders"], x["handlers"]) for x in (a, b, c, d)])
+        # A restart while pip is between files: the version is the new
+        # one's, a file is still the old; pip ends, another restart
+        new_version(work, "9.0.11")
+        child.tell("restart")
+        await child.says()
+        with open(os.path.join(work, "site", "pushraker", "settings.py"),
+                  "a") as f:
+            f.write("\nMARK = 1\n")
+        child.tell("restart")
+        e = await child.says()
+        check("...a file that arrived after the version's: loaded at the "
+              "next restart", e.get("marked") == 1, e)
+        # Another file cut short: what ran goes on
+        comp = os.path.join(work, "site", "pushraker", "component.py")
+        with open(comp) as f:
+            good = f.read()
+        new_version(work, "9.0.12")
+        with open(comp, "w") as f:
+            f.write(good[:len(good) // 2] + "\n(")
+        child.tell("restart")
+        e = await child.says()
+        check("...component.py cut short: the version before runs on",
+              e.get("loaded") == "PushNotifications"
+              and e.get("version") == "9.0.11", (e, child.log()))
+        with open(comp, "w") as f:
+            f.write(good)
+        child.tell("restart")
+        e = await child.says()
+        check("...and the new one once the file is whole",
+              e.get("version") == "9.0.12", (e, child.log()))
         # Files half in place: what ran goes on
         with open(os.path.join(work, "site", "pushraker", "start.py")) as f:
             good = f.read()
@@ -485,7 +559,7 @@ async def in_process(site):
         e = await child.says()
         check("...an update that can't be loaded: the one before runs on",
               e.get("loaded") == "PushNotifications"
-              and e.get("version") == "9.0.10", (e, child.log()))
+              and e.get("version") == "9.0.12", (e, child.log()))
         child.tell("stop")
         await child.says()
     finally:

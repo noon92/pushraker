@@ -8221,6 +8221,13 @@ msgctxt "backup.js2.end.moved"
 msgid "Restored. Pushraker has moved to port {port}: {link}"
 msgstr "cherqa'lu'ta'. DaH lojmIt {port} lo' Pushraker: {link}"
 
+#. Restore's window, at the top: nothing of it worked; the lines below say why.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.js2.end.not"
+msgid "Nothing was restored."
+msgstr "pagh choqlu'pu'."
+
 #. Restore's window, at the top: some things below failed.
 # Machine translated.
 #, fuzzy
@@ -16911,13 +16918,6 @@ msgctxt "srv.cmp.backup.body"
 msgid "Pushraker settings backup. Not included: tokens, passwords, webhook URLs."
 msgstr "Pushraker SeHlaw velqa'. luchellu'be': ngoqmey, pegh mu'mey, webhook Daqmey je."
 
-#. An error on the settings pages: Reset.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.backup.hooks_left"
-msgid "Could not remove the incoming webhooks: {why}"
-msgstr "'elbogh webhookmey teqlaHbe': {why}"
-
 #. An error on the settings pages.
 # Machine translated.
 #, fuzzy
@@ -17162,13 +17162,6 @@ msgstr "Dochmey Dacherqa'bogh tIwIv"
 msgctxt "srv.cmp.restore.no_dests"
 msgid "The backup has no destinations: each notification goes where it went here."
 msgstr "ghochmey ngaSbe' velqa': naDev ghochDaj motlhDaq ghoS Hoch ghuHmoHwI'."
-
-#. An error on the settings pages: a line about what was restored.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.restore.hooks_lost"
-msgid "Incoming webhooks not restored: {why}"
-msgstr "'elbogh webhookmey lucherqa'lu'be': {why}"
 
 #. An error on the settings pages: a line about what was restored.
 # Machine translated.

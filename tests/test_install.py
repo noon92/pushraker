@@ -63,14 +63,14 @@ def run_config_edit_tests():
             b"[extruder]\nstep_pin: PA1\n"
         with open(cfg, "wb") as f:
             f.write(mine)
-        cli.ensure_section(cfg, "include pushraker.cf[g]",
-                           "[include pushraker.cf[g]]\n", "")
+        cli.ensure_section(cfg, "include pushraker.cf?",
+                           "[include pushraker.cf?]\n", "")
         with open(cfg, "rb") as f:
             got = f.read()
         check("a printer.cfg with bytes that aren't UTF-8: the include "
               "added, everything else kept as it was",
-              got == mine + b"\n[include pushraker.cf[g]]\n", got)
-        cli.drop_section(cfg, "include pushraker.cf[g]", "")
+              got == mine + b"\n[include pushraker.cf?]\n", got)
+        cli.drop_section(cfg, "include pushraker.cf?", "")
         with open(cfg, "rb") as f:
             got = f.read()
         check("...and taken out again, the rest still as it was",

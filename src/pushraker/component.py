@@ -2714,6 +2714,10 @@ class PushNotifications:
         assert self.store is not None
         # (a line just typed into the file isn't written over)
         await self._refresh()
+        try:
+            now = self._now()
+        except OSError as e:
+            raise self.server.error(str(e), 503)
         data = web_request.get_args()
         rows = data.get("rows") or {}
         tpls = data.get("templates") or {}
@@ -2724,12 +2728,12 @@ class PushNotifications:
             # printer): never left blank
             first = self.first_channels() \
                 if self.first_channels is not None \
-                else self.settings.get("dest_channels")
+                else now.get("dest_channels")
             chans = dict(first or {})
             fresh = cfgmod.defaults(self.store.default_name,
                                     self.store.unavailable)
             everywhere = [d["id"] for d in
-                          self.settings.get("destinations") or []]
+                          now.get("destinations") or []]
             rows = {r: dict(fresh["rows"][r], enabled=True,
                             to=list(everywhere))
                     for r in cfgmod.UNIVERSAL_ROWS if r in fresh["rows"]}
@@ -2742,12 +2746,12 @@ class PushNotifications:
             data2: Dict[str, Any] = {
                 "rows": rows, "templates": tpls,
                 "texts_language": data.get("texts_language"),
-                # (the destinations the page knew: validate)
-                "known": data.get("known")}
+                # (what the page was opened on: merge_page)
+                "page": data.get("page")}
             if chans is not None:
                 # Checked as a printer's own channels are
                 data2["system_channels"] = chans
-            s = cfgmod.validate(data2, self.settings, self.env)
+            s = cfgmod.validate(data2, now, self.env)
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
         u = {"rows": {r: s["rows"][r] for r in cfgmod.UNIVERSAL_ROWS
@@ -2758,8 +2762,8 @@ class PushNotifications:
             # Each destination's own channel for the system notifications
             # (checked, and of the destinations there are)
             u["channels"] = dict(s["system_channels"])
-        elif self.settings.get("system_channels"):
-            u["channels"] = dict(self.settings["system_channels"])
+        elif now.get("system_channels"):
+            u["channels"] = dict(now["system_channels"])
         if self.set_universal is not None:
             await self.set_universal(u)
         else:
@@ -2790,18 +2794,18 @@ class PushNotifications:
 
     async def set_plugin_link(self, ext_id: str, url: str) -> None:
         """A plugin's Settings: this printer's link to its web page typed
-        ("" back to the default). Saved and used at once. The settings as
-        they are stored now first, and only this printer's own files
-        written: another printer's page may have changed the destinations
-        they share since this one read them."""
+        ("" back to the default). Saved and used at once, as any settings
+        save is; only this printer's own files."""
         await self._refresh()
-        links = dict((self.settings or {}).get("plugin_links") or {})
-        if (url or "").strip():
-            links[str(ext_id)] = url.strip()
-        else:
-            links.pop(str(ext_id), None)
-        # (saved as any settings save is)
-        await self._save({"plugin_links": links}, own_only=True)
+
+        def data(now: Dict[str, Any]) -> Dict[str, Any]:
+            links = dict(now.get("plugin_links") or {})
+            if (url or "").strip():
+                links[str(ext_id)] = url.strip()
+            else:
+                links.pop(str(ext_id), None)
+            return {"plugin_links": links}
+        await self._save(data, own_only=True)
 
     async def _retry_lookups(self) -> None:
         """Destinations whose Telegram chat or Discord user couldn't be
@@ -2817,7 +2821,7 @@ class PushNotifications:
 
             def state(d: Dict[str, Any]) -> Tuple[str, ...]:
                 return tuple(str(d.get(k) or "") for k in (
-                    "type", "telegram_chat", "discord_user"))
+                    "type", "secret", "telegram_chat", "discord_user"))
             # (those not found so far, by this printer's settings: the
             # shared file doesn't say)
             lost = {d["id"] for d in self.settings.get("destinations") or []
@@ -2835,11 +2839,7 @@ class PushNotifications:
                      if not d.get("lookup_failed")}
             if not found:
                 return
-            if self.store.changed():
-                await self._refresh()
-            now = json.loads(json.dumps(self.settings))
-            if self.store.shared is not None:
-                now["destinations"] = self.store.shared.load()
+            now = self._now()
             changed = False
             for d in now.get("destinations") or []:
                 f = found.get(d.get("id"))
@@ -2853,10 +2853,7 @@ class PushNotifications:
                 return
             with i18n.own():
                 cfgmod.mark_problems(now, self.env)
-            opts = cfgmod.render_options(now, self.env)
-            self.store.save(now)
-            self.settings = self._own_camera(now)
-            self._apply_options(opts)
+            self._put(now)
         except Exception as e:
             logging.info("[pushraker] looking up a destination again: %s",
                          i18n.in_english(e))
@@ -2872,21 +2869,19 @@ class PushNotifications:
         stale = self.store.changed() or not self.settings
         if stale:
             await self._refresh()
-        s = json.loads(json.dumps(self.settings))
-        if self.store.shared is not None:
-            # The shared destinations as they are now (another printer's
-            # save may have changed them since this one read them)
-            s["destinations"] = self.store.shared.load()
-        if not cfgmod.copy_universal(src, s) and not stale:
+        # (the host's as they are now: saved again while this waited)
+        src = (self.universal() if self.universal is not None
+               else None) or src
+        if not stale and not cfgmod.copy_universal(
+                src, json.loads(json.dumps(self.settings))):
             return
+        s = self._now()
+        cfgmod.copy_universal(src, s)
         # (each destination's problem, which the files don't say: one not
         # set up is never sent to)
         with i18n.own():
             cfgmod.mark_problems(s, self.env)
-        opts = cfgmod.render_options(s, self.env)
-        self.store.save(s, own_only=True)
-        self.settings = self._own_camera(s)
-        self._apply_options(opts)
+        self._put(s, own_only=True)
 
     def on_added(self, what: str, on: bool) -> None:
         """Something pushraker put on the printer (standalone: the host
@@ -3237,36 +3232,85 @@ class PushNotifications:
         view["notes"] = notes
         return view
 
-    def _checked(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """data over the settings as they are now, validated."""
+    # Every write goes this way: the settings as the files have them at
+    # that moment (_now), only what the caller changes laid over them, and
+    # written (_put), with nothing awaited in between. Anything else that
+    # is saved meanwhile (another page, another printer's page, which
+    # shares the destinations) is in what was read, or reads this. So no
+    # lock, and nothing is ever written from self.settings, which may be
+    # from before a wait.
+
+    def _now(self) -> Dict[str, Any]:
+        """The settings as stored at this moment, usable. OSError: a file
+        can't be read (nothing may be written then)."""
+        assert self.store is not None
+        with i18n.own():
+            s = self._universal_in(self.store.now())
+            # (what a lookup said last is in no file)
+            said = {d.get("id"): d for d in
+                    (self.settings or {}).get("destinations") or []}
+            for d in s.get("destinations") or []:
+                had = said.get(d["id"]) or {}
+                if all(d.get(k) == had.get(k) for k in ("type", "secret")):
+                    d["lookup_failed"] = had.get("lookup_failed") or ""
+            return cfgmod.usable(s, self.env)[0]
+
+    def _put(self, s: Dict[str, Any], own_only: bool = False,
+             check: Any = None) -> Dict[str, Any]:
+        """s, made from _now(), written and applied; the settings as they
+        are used from now on. check: called with the notifications'
+        addresses first, to refuse them."""
+        assert self.store is not None
+        # (the printer's own camera is used where none is chosen, and not
+        # written as if it had been)
+        live = self._own_camera(json.loads(json.dumps(s)))
+        live.pop(cfgmod.FORGET, None)
+        opts = cfgmod.render_options(live, self.env)
+        if check is not None:
+            check(opts)
+        self.store.save(s, own_only=own_only)
+        self.settings = live
+        self._apply_options(opts)
+        return live
+
+    def _checked(self, data: Any, then: Any = None) -> Dict[str, Any]:
+        """data (_save) over the settings as stored now, validated."""
+        try:
+            now = self._now()
+        except OSError as e:
+            raise cfgmod.ConfigError(i18n.t("srv.cmp.save.nothing", why=e))
+        if callable(data):
+            data = data(now)
         # (a printer whose Live Camera is the camera bridge: on while a
         # button is the Live Camera, after a Reset or a request that
         # doesn't say, as at a start)
-        return self._bridged(self._universal_in(cfgmod.validate(
-            data, self.settings, self.env)))
+        s = self._bridged(self._universal_in(cfgmod.validate(
+            data, now, self.env)))
+        if then is not None:
+            then(s)
+        return s
 
-    async def _save(self, data: Dict[str, Any],
-                    own_only: bool = False) -> List[str]:
+    async def _save(self, data: Any, own_only: bool = False,
+                    then: Any = None) -> List[str]:
         """Validate, look up what the page can't (Telegram chat, Discord
         owner), check the addresses with Apprise, store, apply live.
+        data: what changes; or, for one worked out from the settings (a
+        reset, a restore), a function that makes it from them (called
+        more than once). then: a last change to them, validated.
         own_only: something of this printer's own changed, not the
         destinations printers share (Store.save)."""
         assert self.store is not None
-        s = self._checked(data)
+        s = self._checked(data, then)
         notes: List[str] = []
         if s["enabled"] and not own_only:
-            # What is written is worked out after the lookups, by the
-            # settings as they are then: another save or an incoming
-            # webhook added while they waited (up to 15 s) was undone.
-            # From there to the files nothing else runs, so no lock
+            # Worked out again after the lookups (up to 15 s), by the
+            # files as they are then
             asked = {d["id"]: json.dumps(d, sort_keys=True, default=str)
                      for d in s.get("destinations") or []}
             notes += await self.eventloop.run_in_thread(
                 cfgmod.dest_lookups, s)
             looked = {d["id"]: d for d in s.get("destinations") or []}
-            if self.store.changed():
-                await self._refresh()
-            s = self._checked(data)
+            s = self._checked(data, then)
             s["destinations"] = [
                 looked[d["id"]] if asked.get(d["id"]) == json.dumps(
                     d, sort_keys=True, default=str) else d
@@ -3297,33 +3341,34 @@ class PushNotifications:
         self.env.bridge_url = self._bridge_url(self._own_camera(dict(s)),
                                                self.env)
         self.env.mmu_ui = self._mmu_ui(s)
+
+        def check(opts: Dict[str, str]) -> None:
+            for key, value in opts.items():
+                if "," not in value or not value.split(",", 1)[1].strip():
+                    continue
+                if key in ROW_IDS or key.endswith(("_email", "_webhook")) \
+                        or key.startswith(("macro_", "custom_")):
+                    if all(apprise.Apprise().add(
+                            line.split(",", 1)[1].strip())
+                           for line in value.split("\n") if "," in line):
+                        continue
+                    raise cfgmod.ConfigError(i18n.t(
+                        "srv.cmp.save.address_email"
+                        if key.endswith("_email")
+                        else "srv.cmp.save.address_webhook"
+                        if key.endswith("_webhook")
+                        else "srv.cmp.save.address_push"))
         try:
-            opts = cfgmod.render_options(s, self.env)
+            live = self._put(s, own_only, check)
         except ValueError as e:
             raise cfgmod.ConfigError(i18n.t("srv.cmp.save.invalid", why=e))
-        for key, value in opts.items():
-            if "," not in value or not value.split(",", 1)[1].strip():
-                continue
-            if key in ROW_IDS or key.endswith(("_email", "_webhook")) \
-                    or key.startswith(("macro_", "custom_")):
-                if all(apprise.Apprise().add(line.split(",", 1)[1].strip())
-                       for line in value.split("\n") if "," in line):
-                    continue
-                raise cfgmod.ConfigError(i18n.t(
-                    "srv.cmp.save.address_email" if key.endswith("_email")
-                    else "srv.cmp.save.address_webhook"
-                    if key.endswith("_webhook")
-                    else "srv.cmp.save.address_push"))
-        try:
-            self.store.save(s, own_only=own_only)
         except cfgmod.SecretsNotRestored as e:
             raise cfgmod.ConfigError(i18n.t("srv.cmp.save.unwritten", why=e))
         except OSError as e:
             # Either file failing leaves both as they were
             raise cfgmod.ConfigError(i18n.t("srv.cmp.save.nothing", why=e))
         self._applied = s
-        self.settings = self._own_camera(s)
-        self._apply_options(opts)
+        s = live
         await self._push_hooks()
         await self._mainsail_link()
         await self._history_own()
@@ -3419,31 +3464,30 @@ class PushNotifications:
             if how == "reset_now":
                 fresh = cfgmod.defaults(self.store.default_name,
                                         self.store.unavailable)
-                out2, _, keys = cfgmod.reset(
-                    json.loads(json.dumps(s)), fresh, args.get("sections"))
-                if "destinations" in keys and not out2.get("destinations"):
-                    # Nothing left to send to: notifications off (on would
-                    # refuse to save)
-                    out2["enabled"] = False
-                if "templates" in keys:
-                    # Saving merges templates into what's stored: each
-                    # edited one named, to go back to its default
-                    out2["templates"] = {
-                        k: None for k in (s.get("templates") or {})}
-                notes = await self._save(cfgmod.whole_buttons(out2))
-                if "hooks" in keys and (self.settings or {}).get("hooks"):
+                keys: List[str] = []
+
+                def cleared(now: Dict[str, Any]) -> Dict[str, Any]:
+                    out2, _, keys[:] = cfgmod.reset(
+                        json.loads(json.dumps(now)), fresh,
+                        args.get("sections"))
+                    if "destinations" in keys and \
+                            not out2.get("destinations"):
+                        # Nothing left to send to: notifications off (on
+                        # would refuse to save)
+                        out2["enabled"] = False
+                    if "templates" in keys:
+                        # Saving merges templates into what's stored: each
+                        # edited one named, to go back to its default
+                        out2["templates"] = {
+                            k: None for k in (now.get("templates") or {})}
+                    return cfgmod.whole_buttons(out2)
+
+                def no_hooks(new: Dict[str, Any]) -> None:
                     # The incoming webhooks go with General (saving keeps
                     # them otherwise: their keys never pass through a form)
-                    gone = dict(self.settings or {}, hooks=[])
-                    try:
-                        # (its own files only: not the shared
-                        # destinations, which it may have older)
-                        self.store.save(gone, own_only=True)
-                    except (OSError, cfgmod.SecretsNotRestored) as e:
-                        raise self.server.error(
-                            i18n.t("srv.cmp.backup.hooks_left", why=e),
-                            500)
-                    self.settings = gone
+                    if "hooks" in keys:
+                        new["hooks"] = []
+                notes = await self._save(cleared, then=no_hooks)
                 if "destinations" in keys and self.store.shared is None:
                     # Their tokens are gone: from the copies kept too
                     drop_copies(self.store)
@@ -4577,7 +4621,8 @@ class PushNotifications:
                 str(backup.get("version") or "")))
             data = self._restore_clean(
                 data, bool(cfgmod.other_model(
-                    backup, self.printer.model(self._hostname))))
+                    backup, self.printer.model(self._hostname))),
+                self.settings)
             if self.store.shared is not None:
                 # Standalone: the destinations are every printer's, not
                 # one printer's backup's
@@ -4617,8 +4662,8 @@ class PushNotifications:
             backup, self.printer.model(self._hostname)))
         return {"view": out}
 
-    def _restore_clean(self, data: Dict[str, Any],
-                       other: bool) -> Dict[str, Any]:
+    def _restore_clean(self, data: Dict[str, Any], other: bool,
+                       now: Dict[str, Any]) -> Dict[str, Any]:
         """A backup's settings made to fit here: cameras this printer
         doesn't have, and another model's UI link, stay as here."""
         # Cameras this printer doesn't have (the backup is from another
@@ -4632,9 +4677,9 @@ class PushNotifications:
                 own and not data.get("camera")
                 and not data.get("camera_none")):
             # (Empty and not chosen as none: nothing to restore)
-            data["camera"] = self.settings.get("camera", "")
-            data["camera_none"] = bool(self.settings.get("camera_none"))
-        here_tpl = self.settings.get("templates") or {}
+            data["camera"] = now.get("camera", "")
+            data["camera_none"] = bool(now.get("camera_none"))
+        here_tpl = now.get("templates") or {}
         for key, tpl in (data.get("templates") or {}).items():
             if isinstance(tpl, dict) and tpl.get("camera") \
                     and tpl["camera"] not in cams:
@@ -4644,8 +4689,8 @@ class PushNotifications:
         # Another printer model's backup: its UI link is that
         # printer's address; the one here stays (same model: restored)
         if other:
-            data["printer_url"] = self.settings.get("printer_url", "")
-            data["remote_host"] = self.settings.get("remote_host", "")
+            data["printer_url"] = now.get("printer_url", "")
+            data["remote_host"] = now.get("remote_host", "")
         return data
 
     async def _apply_backup(self, printer: Any, parts: Any, dests: Any,
@@ -4663,9 +4708,96 @@ class PushNotifications:
         worked out from `known`, the backup's destinations. mapped: told
         the ids, for the page to pass on."""
         assert self.store is not None
-        data = json.loads(json.dumps(self.settings))
-        notes: List[str] = []
-        here_dests = list(self.settings.get("destinations") or [])
+        off: Dict[str, str] = {}    # destinations switched off (_restored)
+        all_off = False
+        new_hooks: List[str] = []
+        said: List[str] = []
+        restored: Set[str] = set()
+
+        def data(now: Dict[str, Any]) -> Dict[str, Any]:
+            # (from the settings as they are when it is saved)
+            said.clear()
+            made = self._restored(now, printer, parts, dests, ids, known,
+                                  mapped, said, new_hooks)
+            restored.clear()
+            if dests is not None:
+                restored.update(str(x.get("id")) for x in
+                                made.get("destinations") or []
+                                if isinstance(x, dict))
+                made["destinations"] = [
+                    dict(x, enabled=False) if isinstance(x, dict)
+                    and str(x.get("name") or x.get("id")).lower() in off
+                    else x for x in made.get("destinations") or []]
+            if all_off:
+                made["enabled"] = False
+            # (whole where the file's own Buttons/links are restored:
+            # without them the buttons are this printer's, and follow a
+            # remote access name the file brings)
+            return cfgmod.whole_buttons(made) \
+                if "buttons" in (parts or []) else made
+
+        def hooks(new: Dict[str, Any]) -> None:
+            if new_hooks:
+                new["hooks"] = list(new.get("hooks") or []) + [
+                    {"name": x, "key": secrets.token_urlsafe(30)}
+                    for x in new_hooks]
+        # A destination that can't be used as restored (its token,
+        # password or webhook URL isn't here: a backup never holds one) is
+        # switched off, and only that one; the rest stay as they were
+        while True:
+            try:
+                saved = await self._save(data, then=hooks)
+                break
+            except cfgmod.ConfigError as e:
+                did = str(getattr(e, "dest", "") or "")
+                made = data(self.settings) if did and dests is not None \
+                    else {}
+                bad = next((x for x in made.get("destinations") or []
+                            if isinstance(x, dict) and x.get("id") == did
+                            and x.get("enabled", True)), None)
+                if bad is not None:
+                    name = str(bad.get("name") or did)
+                    off[name.lower()] = name
+                elif not all_off and data(self.settings).get("enabled"):
+                    # Something else can't be used: restored with the
+                    # notifications off, for the page to say what
+                    all_off = True
+                else:
+                    raise
+        notes = said + saved
+        if new_hooks:
+            notes.append(i18n.t("srv.cmp.restore.hooks",
+                                names=", ".join(new_hooks)))
+        # (one restored without what it needs is saved with its problem:
+        # not sent to until that's entered)
+        if off:
+            notes.append(i18n.t("srv.cmp.restore.dest_off",
+                                names=", ".join(off.values())))
+        # Kept with a problem (not sent to until it's fixed): any problem
+        # but a secret to enter, named as it is
+        probs = [x for x in (self.settings or {}).get("destinations") or []
+                 if x.get("problem") and str(x.get("id")) in restored
+                 and str(x.get("name") or x.get("id")).lower() not in off]
+        # (a token, password or webhook URL to enter: the window said a
+        # backup never holds one, and each is marked on the page; no line)
+        wrong = [f"{x.get('name') or x.get('id')} ({x['problem']})"
+                 for x in probs
+                 if x.get("problem_field") not in cfgmod.SECRET_FIELDS]
+        if wrong:
+            notes.append(i18n.t("srv.cmp.restore.dest_bad",
+                                names="; ".join(wrong)))
+        if all_off:
+            notes.append(i18n.t("srv.cmp.restore.off"))
+        return notes
+
+    def _restored(self, now: Dict[str, Any], printer: Any, parts: Any,
+                  dests: Any, ids: Any, known: Any,
+                  mapped: Optional[Dict[str, str]], notes: List[str],
+                  new_hooks: List[str]) -> Dict[str, Any]:
+        """The settings `now` with what _apply_backup restores in them.
+        mapped, notes and new_hooks (names) are filled in."""
+        data = json.loads(json.dumps(now))
+        here_dests = list(now.get("destinations") or [])
         if not isinstance(ids, dict) or not all(
                 isinstance(k, str) and isinstance(v, str)
                 for k, v in ids.items()):
@@ -4673,6 +4805,7 @@ class PushNotifications:
         if dests is not None:
             dests, ids = cfgmod.restore_destinations(dests, here_dests)
             if mapped is not None:
+                mapped.clear()
                 mapped.update(ids)
         elif ids is None and isinstance(known, list):
             ids = cfgmod.dest_map(known, here_dests, by_id=False)
@@ -4690,7 +4823,7 @@ class PushNotifications:
             src = json.loads(json.dumps(src))
             if printer.get("assignments") is False:
                 # Nothing about destinations in the file: as here
-                cfgmod.keep_assignments(src, self.settings)
+                cfgmod.keep_assignments(src, now)
                 notes.append(i18n.t("srv.cmp.restore.no_dests"))
             elif ids is not None:
                 # A destination of the backup's with no match here: said
@@ -4715,10 +4848,10 @@ class PushNotifications:
                     if isinstance(src.get(key), dict):
                         src[key] = dict({
                             k: v for k, v in
-                            (self.settings.get(key) or {}).items()
+                            (now.get(key) or {}).items()
                             if k not in set(ids.values())}, **src[key])
             knows = cfgmod.backup_knows(printer)
-            cfgmod.whole_notes(src, self.settings, knows,
+            cfgmod.whole_notes(src, now, knows,
                                printer.get("assignments") is not False)
             keys = {k for x in parts for k in cfgmod.part_keys(src, x)}
             if "general" in parts and "buttons" not in (
@@ -4743,7 +4876,7 @@ class PushNotifications:
                             data[key] = dict(data.get(key) or {}, **{k: v})
             # A notification's custom buttons: the ones of that name here
             named = printer.get("button_names")
-            had = cfgmod.button_names(self.settings.get("buttons"))
+            had = cfgmod.button_names(now.get("buttons"))
             gone = cfgmod.restore_note_buttons(
                 # (a file from before them: they are the ones here)
                 data, parts, had if "buttons" not in knows
@@ -4755,93 +4888,23 @@ class PushNotifications:
             here = self.printer.model(self._hostname)
             theirs = str(printer.get("model") or "")
             data = self._restore_clean(data, bool(
-                theirs and here and theirs.lower() != here.lower()))
+                theirs and here and theirs.lower() != here.lower()), now)
         if dests is not None:
             data["destinations"] = dests
         # The backup's incoming webhooks that aren't here: made again, by
         # name, each with a new key (so a new URL): keys aren't backed up
-        new_hooks: List[str] = []
+        new_hooks.clear()
         if printer is not None and "general" in parts and isinstance(
                 printer.get("hooks"), list):
             have = {h["name"].lower() for h in
-                    (self.settings or {}).get("hooks") or []}
+                    now.get("hooks") or []}
             for name in printer["hooks"]:
                 if isinstance(name, str) and name.lower() not in have \
                         and name.lower() != cfgmod.GCODE_SOURCE \
                         and cfgmod.RX_HOOK_NAME.fullmatch(name):
                     have.add(name.lower())
                     new_hooks.append(name)
-        # A destination that can't be used as restored (its token,
-        # password or webhook URL isn't here: a backup never holds one) is
-        # switched off, and only that one; the rest stay as they were
-        cur = data
-        off: List[str] = []
-        all_off = False
-        while True:
-            try:
-                # (whole where the file's own Buttons/links are restored:
-                # without them the buttons are this printer's, and
-                # follow a remote access name the file brings)
-                notes += await self._save(
-                    cfgmod.whole_buttons(cur) if "buttons" in (parts or [])
-                    else cur)
-                break
-            except cfgmod.ConfigError as e:
-                did = str(getattr(e, "dest", "") or "")
-                bad = next((x for x in cur.get("destinations") or []
-                            if isinstance(x, dict) and x.get("id") == did
-                            and x.get("enabled", True)), None) \
-                    if did and dests is not None else None
-                if bad is not None:
-                    off.append(str(bad.get("name") or did))
-                    cur = dict(cur, destinations=[
-                        dict(x, enabled=False) if x is bad else x
-                        for x in cur["destinations"]])
-                elif cur.get("enabled") and not all_off:
-                    # Something else can't be used: restored with the
-                    # notifications off, for the page to say what
-                    all_off = True
-                    cur = dict(cur, enabled=False)
-                else:
-                    raise
-        if True:
-            if True:
-                if new_hooks:
-                    made = dict(self.settings or {}, hooks=list(
-                        (self.settings or {}).get("hooks") or []) + [
-                        {"name": x, "key": secrets.token_urlsafe(30)}
-                        for x in new_hooks])
-                    try:
-                        self.store.save(made, own_only=True)
-                        self.settings = made
-                        notes.append(i18n.t("srv.cmp.restore.hooks",
-                                            names=", ".join(new_hooks)))
-                    except (OSError, cfgmod.SecretsNotRestored) as e:
-                        notes.append(i18n.t("srv.cmp.restore.hooks_lost",
-                                            why=e))
-        # (one restored without what it needs is saved with its problem:
-        # not sent to until that's entered)
-        restored = {str(x.get("id")) for x in data.get("destinations") or []
-                    if isinstance(x, dict)} if dests is not None else set()
-        if off:
-            notes.append(i18n.t("srv.cmp.restore.dest_off",
-                                names=", ".join(off)))
-        # Kept with a problem (not sent to until it's fixed): any problem
-        # but a secret to enter, named as it is
-        probs = [x for x in (self.settings or {}).get("destinations") or []
-                 if x.get("problem") and str(x.get("id")) in restored
-                 and str(x.get("name") or x.get("id")) not in off]
-        # (a token, password or webhook URL to enter: the window said a
-        # backup never holds one, and each is marked on the page; no line)
-        bad = [f"{x.get('name') or x.get('id')} ({x['problem']})"
-               for x in probs
-               if x.get("problem_field") not in cfgmod.SECRET_FIELDS]
-        if bad:
-            notes.append(i18n.t("srv.cmp.restore.dest_bad",
-                                names="; ".join(bad)))
-        if all_off:
-            notes.append(i18n.t("srv.cmp.restore.off"))
-        return notes
+        return data
 
     def _printer_chosen(self) -> bool:
         """Its printer chosen: standalone (added by the user), a harness
@@ -10534,7 +10597,14 @@ class PushNotifications:
             # them all, and would bring back a removed destination's topic
             # or undo an edit made by hand
             await self._refresh()
-        hooks = list((self.settings or {}).get("hooks") or [])
+            try:
+                now = self._now()
+            except OSError as e:
+                raise self.server.error(
+                    i18n.t("srv.cmp.hooks.unsaved", why=e), 500)
+        else:
+            now = self.settings or {}
+        hooks = list(now.get("hooks") or [])
         if web_request.get_action() == "POST":
             args = dict(web_request.get_args())
             add = str(args.get("add") or "").strip()
@@ -10555,14 +10625,12 @@ class PushNotifications:
             else:
                 raise self.server.error(i18n.t("srv.cmp.hooks.nothing"),
                                         400)
-            s = dict(self.settings or {}, hooks=hooks)
             try:
                 # (its own files only: not the shared destinations)
-                self.store.save(s, own_only=True)
+                self._put(dict(now, hooks=hooks), own_only=True)
             except (OSError, cfgmod.SecretsNotRestored) as e:
                 raise self.server.error(
                     i18n.t("srv.cmp.hooks.unsaved", why=e), 500)
-            self.settings = s
         return {"path": HOOK_ENDPOINT,
                 "hooks": [dict(h) for h in hooks]}
 

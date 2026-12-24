@@ -26,7 +26,8 @@ import os
 from typing import Any, Dict, Optional
 
 import requests
-from apprise.decorators import notify
+
+from . import compat
 
 SCHEMA = "pntfy"
 TIMEOUT = (10., 60.)      # connect, read: same as the component
@@ -101,7 +102,7 @@ def _why(e: Exception) -> str:
     return type(e).__name__
 
 
-@notify(on=SCHEMA, name="ntfy (with access token)")
+@compat.sender(SCHEMA, "ntfy (with access token)")
 def send(body: str, title: str, notify_type: Any, attach: Any,
          meta: Dict[str, Any], *args: Any, **kwargs: Any) -> bool:
     req = request(meta, body, title, attach)

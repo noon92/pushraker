@@ -136,7 +136,7 @@ H264_UDS = "/var/run/h264_uds"
 # (harness.json's standalone_requires), never on a printer
 WEBRTC_PORT = 8000
 WEBRTC_PATH = "/call/webrtc_local"
-WEBRTC_LIMIT = 12.
+WEBRTC_LIMIT = 20.
 STREAM_LIMIT = 2.5
 STREAM_MAX = 8 * 1024 * 1024
 
@@ -706,14 +706,58 @@ class Creality(Printer):
 log = logging.getLogger(__name__)
 
 def h264_receivable(sdp: str) -> str:
-    """The printer's answer with its H264 profile as one aiortc offers.
-    aiortc 1.15 and newer accept an answer only when its H264 profile is
-    one aiortc lists itself (constrained baseline); Creality's live page
-    answers with the profile it streams. Pushraker only receives, and its
-    decoder (FFmpeg) takes any profile, so the answer's is set to the one
-    offered."""
-    return re.sub(r"(a=fmtp:\d+ [^\r\n]*profile-level-id=)[0-9A-Fa-f]{6}",
-                  r"\g<1>42e01f", sdp)
+    """The printer's answer as aiortc can take it.
+
+    aiortc 1.15 and newer accept an answer only when its H264 is one
+    aiortc lists itself (constrained baseline, packetization-mode 1);
+    Creality's live page answers with the profile it streams. Pushraker
+    only receives, and its decoder (FFmpeg) takes any profile, so the
+    answer's is set to the one offered. And the live page now and then
+    leaves out the line that says a format is H264 (a=rtpmap; seen on a
+    Hi, 24 Dec 2026): put back where the format's settings can only be
+    H264's."""
+    lines = sdp.splitlines()
+    named = {m.group(1): m.group(2).upper() for m in (
+        re.match(r"a=rtpmap:(\d+) ([^/ ]+)", x) for x in lines) if m}
+    out, done = [], set()
+    for x in lines:
+        m = re.match(r"a=fmtp:(\d+) (.*)", x)
+        if m:
+            pt, params = m.group(1), m.group(2).strip()
+            if pt not in named and pt not in done and re.search(
+                    r"profile-level-id|packetization-mode", params):
+                out.append(f"a=rtpmap:{pt} H264/90000")
+                named[pt] = "H264"
+            if named.get(pt) == "H264":
+                params = re.sub(r"(profile-level-id=)[0-9A-Fa-f]{6}",
+                                r"\g<1>42e01f", params)
+                params = re.sub(r"packetization-mode=0",
+                                "packetization-mode=1", params)
+                if "packetization-mode" not in params:
+                    params += ";packetization-mode=1"
+                x = f"a=fmtp:{pt} {params}"
+            done.add(pt)
+        out.append(x)
+        m = re.match(r"a=rtpmap:(\d+) H264/", x, re.I)
+        if m and not re.search(rf"^a=fmtp:{m.group(1)} ", sdp, re.M):
+            # (none at all means packetization-mode 0 to aiortc)
+            out.append(f"a=fmtp:{m.group(1)} packetization-mode=1;"
+                       "profile-level-id=42e01f")
+    return "\r\n".join(out) + "\r\n"
+
+
+def answer_words(sdp: str) -> str:
+    """The formats in the live page's answer, in words, for the log."""
+    named = dict(re.findall(r"^a=rtpmap:(\d+) ([^/ \r\n]+)", sdp, re.M))
+    line = re.search(r"^m=video \S+ \S+ ([\d ]+)", sdp, re.M)
+    said = []
+    for pt in (line.group(1).split() if line else []):
+        about = re.search(rf"^a=fmtp:{pt} (.*)$", sdp, re.M)
+        mode = re.search(r"packetization-mode.(\d)", about.group(1)) \
+            if about else None
+        said.append(f"{pt} {named.get(pt, 'without a name')}"
+                    + (f" mode {mode.group(1)}" if mode else ""))
+    return ", ".join(said) or "no video"
 
 
 async def webrtc_frame(host: str, port: Optional[int] = None,
@@ -756,26 +800,26 @@ async def webrtc_frame(host: str, port: Optional[int] = None,
             req = urllib.request.Request(
                 url, data=body, method="POST",
                 headers={"Content-Type": "plain/text"})
-            with urllib.request.urlopen(req, timeout=5) as r:
+            # (a Hi can take 8 seconds to answer)
+            with urllib.request.urlopen(req, timeout=12) as r:
                 return r.read()
         loop = asyncio.get_event_loop()
+        asked = time.monotonic()
         res = json.loads(base64.b64decode(
             await loop.run_in_executor(lowprio.POOL, post)))
         if res.get("type") != "answer":
             raise RuntimeError(T("creality.camera.no_page",
                                  "no answer from the live page"))
         answer = str(res.get("sdp") or "")
-        log.debug("[pushraker] live page's answer: %s", " | ".join(
-            line for line in answer.splitlines()
-            if line.startswith(("m=video", "a=rtpmap", "a=fmtp"))))
+        log.debug("[pushraker] live page answered after %.1f s; its "
+                  "formats: %s", time.monotonic() - asked,
+                  answer_words(answer))
         try:
             await pc.setRemoteDescription(RTCSessionDescription(
                 sdp=h264_receivable(answer), type="answer"))
         except Exception:
-            log.warning("[pushraker] live page's answer not usable: %s",
-                        " | ".join(x for x in answer.splitlines()
-                                   if x.startswith(("m=", "a=rtpmap",
-                                                    "a=fmtp")))[:600])
+            log.warning("[pushraker] live page's answer not usable; its "
+                        "formats: %s", answer_words(answer))
             raise
         frame = await got
         img = frame.to_image()

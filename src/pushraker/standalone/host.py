@@ -1574,20 +1574,19 @@ class Host:
         left to send to has its notifications off. Works with no printer
         (Reset everything removes them first)."""
         try:
-            # (each save below writes the shared file too)
-            had = {d["id"] for d in
-                   cfgmod.DestinationStore(self.data_dir).load()}
-            for p in list(self.printers.values()):
-                s = p.component.settings or {}
-                if s.get("destinations") or s.get("enabled"):
-                    await p.component._save(dict(
-                        s, destinations=[], destinations_kept=[],
-                        enabled=False))
+            # All at once, before anything is waited for: one added while
+            # the printers below are saved stays
             shared = cfgmod.DestinationStore(self.data_dir)
-            gone = {d["id"] for d in shared.load()} | had
+            gone = {d["id"] for d in shared.load()}
             # (also the ones in the file that couldn't be loaded)
             shared.save([], forget=True)
             self._dests_gone(gone)
+            for p in list(self.printers.values()):
+                s = p.component.settings or {}
+                if s.get("destinations") or s.get("enabled"):
+                    await p.component._save(
+                        lambda now: {} if now.get("destinations")
+                        else {"enabled": False}, own_only=True)
             from ..component import drop_copies
             for st in [shared] + [p.component.store
                                   for p in self.printers.values()]:

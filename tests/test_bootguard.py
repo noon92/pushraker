@@ -133,6 +133,33 @@ def run():
             f.write("{nonsense")
         check("a garbled record: not paused, no error",
               not bg.BootGuard(data).paused())
+    # A data folder that can't be written to (a full disk, read-only)
+    with tempfile.TemporaryDirectory() as data:
+        with open(os.path.join(data, "pushraker"), "w") as f:
+            f.write("")         # (a file where the folder goes)
+        g = bg.BootGuard(data)
+        for _ in range(bg.TRIPS + 1):
+            bg.BootGuard(data).starting()
+        check("starts are counted all the same: paused", g.paused(),
+              g.info())
+        check("...turned back on: kept", g.resume() and not g.paused())
+        for _ in range(bg.TRIPS + 1):
+            g.starting()
+        os.remove(os.path.join(data, "pushraker"))
+        check("...the folder writable again: its record takes over",
+              g.resume() and not g.paused()
+              and os.path.isfile(g.path) and not os.path.exists(g.spare))
+        real, spare = g._put, g.spare
+
+        def full(*_a):
+            raise OSError(28, "No space left on device")
+        g._put = full
+        check("...nowhere to write: turning back on says so, a start goes "
+              "on", g.resume() is False and g.starting() is None)
+        g._put = real
+        for n in (spare,):
+            if os.path.exists(n):
+                os.remove(n)
     # Heavy work's memory budget
     b = bg.Budget()
     b.check()

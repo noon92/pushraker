@@ -1006,7 +1006,7 @@ def run_installer_tests():
     check("uninstall: the macros become do-nothing stand-ins, included by "
           "the pattern (a missing file never stops Klipper)",
           _mac.is_stub(open(mfile).read())
-          and "[include pushraker.cf[g]]" in open(pcfg).read()
+          and "[include pushraker.cf?]" in open(pcfg).read()
           and "[include pushraker.cfg]" not in open(pcfg).read(),
           open(pcfg).read())
     check("uninstall: the Mainsail sidebar link goes, other links stay",
@@ -3280,10 +3280,10 @@ def run_kept_destination_tests():
                   and b"type: ntfyy" in _get(store.settings_path)
                   and b"tk_one1" in _get(store.secrets_path), got)
             save([x for x in dests() if x["id"] != "d1"])
-            spoil(store.settings_path, "destination d1-kept]",
+            spoil(store.settings_path, "destination d1x]",
                   "destination d1]")
             spoil(store.settings_path, "type: ntfyy", "type: ntfy")
-            spoil(store.secrets_path, "d1-kept.secret ", "d1.secret ")
+            spoil(store.secrets_path, "d1x.secret ", "d1.secret ")
             check("...corrected by hand: back, with its token" + where,
                   "tk_one1" in [x["secret"] for x in dests()], dests())
             spoil(store.settings_path, "type: ntfy", "type: ntfyy")
@@ -3364,7 +3364,7 @@ def run_two_pages_tests():
     print("Two pages open: what the other one added stays")
 
     def dest(i, name, **kw):
-        return dict({"id": i, "type": "ntfy", "name": name,
+        return dict({"id": i, "type": "ntfy", "name": name, "enabled": True,
                      "server": "https://ntfy.example.com"}, **kw)
 
     def custom(name, **kw):
@@ -3379,17 +3379,20 @@ def run_two_pages_tests():
 
     def page(s):
         """What a page opened on these settings sends."""
-        return {"destinations": [dest(d["id"], d["name"])
+        p = {"destinations": [dest(d["id"], d["name"])
                                  for d in s["destinations"]],
                 "dest_channels": dict(s["dest_channels"]),
                 "system_channels": dict(s["system_channels"]),
                 "rows": {r: {"to": st.row_to(s, s["rows"][r], r)}
                          for r in st.ROW_IDS},
                 "custom": json.loads(json.dumps(s["custom"])),
-                "known": {"destinations": [d["id"] for d in
-                                           s["destinations"]],
-                          "here": [d["id"] for d in s["destinations"]],
-                          "custom": [c["name"] for c in s["custom"]]}}
+                "name": s["name"], "report_interval": s["report_interval"],
+                "buttons": json.loads(json.dumps(s["buttons"])),
+                "templates": {k: s["templates"].get(k)
+                              for k in ("complete", "started")}}
+        p["page"] = {"was": json.loads(json.dumps(p)),
+                     "loaded": st.shown(s)}
+        return p
     one, two = page(base), page(base)
     two["destinations"].append(dest("dx7", "Watch", auth="token",
                                     secret="tk_new"))
@@ -3423,7 +3426,7 @@ def run_two_pages_tests():
           [d["id"] for d in got["destinations"]] == ["d3", "dx7"]
           and [c["name"] for c in got["custom"]] == ["b", "c"], got["custom"])
     old = json.loads(json.dumps(one))
-    old.pop("known")
+    old.pop("page")
     got = st.validate(old, now, ENV)
     check("a page or program that doesn't say what it knew: as before",
           [d["id"] for d in got["destinations"]] == ["d1", "d3"]
@@ -3445,18 +3448,25 @@ def run_two_pages_tests():
     # The page was drawn again after a save (it knows the new one), but
     # another printer's part of it is from before
     late = page(now)
-    late["known"]["here"] = ["d1", "d3"]
+    late["page"]["was"] = dict(one["page"]["was"], destinations=late[
+        "page"]["was"]["destinations"])
+    late["page"]["loaded"] = dict(one["page"]["loaded"], destinations=late[
+        "page"]["loaded"]["destinations"])
     late["rows"]["started"]["to"] = ["d1"]
     late["dest_channels"].pop("dx7")
+    late["custom"] = json.loads(json.dumps(one["custom"]))
     got = st.validate(late, now, ENV)
     check("a printer's page from before: what goes to the new one there "
           "stays", got["rows"]["started"]["to"] == ["d1", "dx7"]
           and got["dest_channels"]["dx7"] == "watch", got["rows"]["started"])
-    late["known"]["here"].append("dx7")
+    late = page(now)
+    late["rows"]["started"]["to"] = ["d1"]
     check("...taken off on a page that knew it: off", st.validate(
         late, now, ENV)["rows"]["started"]["to"] == ["d1"])
-    uni = {"rows": {"pushraker_error": {"to": ["d1"]}}, "known": one["known"],
-           "system_channels": {"d1": "sys"}}
+    uni = {"rows": {"pushraker_error": {"to": ["d1"]}}, "page": {
+        "was": dict(one["page"]["was"], system_channels={}),
+        "loaded": one["page"]["loaded"]},
+        "system_channels": {"d1": "sys"}}
     both = json.loads(json.dumps(now))
     both["rows"]["pushraker_error"]["to"] = ["d1", "dx7"]
     got = st.validate(uni, both, ENV)
@@ -3464,9 +3474,159 @@ def run_two_pages_tests():
           got["rows"]["pushraker_error"]["to"] == ["d1", "dx7"]
           and got["system_channels"]["dx7"] == "watch-system"
           and len(got["destinations"]) == 3)
-    for odd in ("x", [], {"destinations": 5}, {"custom": {}}, None):
-        got = st.validate(dict(one, known=odd), now, ENV)
-        check(f"known: {odd!r}: as before", len(got["destinations"]) == 2)
+    for odd in ("x", [], {"was": 5}, {"was": {}}, None,
+                {"was": {"destinations": 5, "rows": [1], "custom": {}},
+                 "loaded": {"rows": 3, "custom": "x", "buttons": []}}):
+        got = st.validate(dict(one, page=odd), now, ENV)
+        check(f"page: {str(odd)[:30]}: as before",
+              len(got["destinations"]) == 2)
+    # What was changed on the other page, and not touched on this one
+    elsewhere = page(base)
+    elsewhere.update(name="New name", report_interval=60)
+    elsewhere["rows"]["started"].update(priority="max", to=["d1", "d3"])
+    elsewhere["rows"]["paused"]["to"] = []
+    elsewhere["destinations"][0].update(name="Pixel", enabled=False)
+    elsewhere["dest_channels"]["d3"] = "three-b"
+    elsewhere["custom"][0]["title"] = "Edited"
+    elsewhere["templates"]["complete"] = {"title": "Theirs"}
+    elsewhere["buttons"].update(custom=[
+        {"id": "c1", "name": "Bed", "url": "http://10.0.0.2/"}],
+        urls={"ui": ":81/"})
+    now = st.validate(elsewhere, base, ENV)
+    mine = page(base)
+    mine.update(report_interval=45)
+    mine["rows"]["started"]["to"] = []
+    mine["destinations"][0]["server"] = "https://other.example.com"
+    mine["dest_channels"]["d1"] = "one-b"
+    mine["custom"][1]["title"] = "Mine"
+    mine["templates"]["started"] = {"title": "Mine"}
+    mine["buttons"]["slots"][2] = {"kind": "none"}
+    got = st.validate(mine, now, ENV)
+    d1, d3 = got["destinations"]
+    check("a setting changed there and not here stays as it is there; one "
+          "changed here is this page's",
+          got["name"] == "New name" and got["report_interval"] == 45
+          and got["dest_channels"] == {"d1": "one-b", "d3": "three-b"}
+          and (d1["name"], d1["enabled"], d1["server"])
+          == ("Pixel", False, "https://other.example.com"),
+          (got["name"], got["dest_channels"], d1["name"]))
+    check("...a notification: its priority there, where it goes from both",
+          got["rows"]["started"]["priority"] == "max"
+          and got["rows"]["started"]["to"] == ["d3"]
+          and got["rows"]["paused"]["to"] == [], got["rows"]["started"])
+    check("...custom notifications, templates and buttons, each its own",
+          [c["title"] for c in got["custom"]] == ["Edited", "Mine"]
+          and got["templates"]["complete"]["title"] == "Theirs"
+          and got["templates"]["started"]["title"] == "Mine"
+          and [c["name"] for c in got["buttons"]["custom"]] == ["Bed"]
+          and got["buttons"]["urls"]["ui"] == ":81/"
+          and got["buttons"]["slots"][2] == {"kind": "none"},
+          (got["templates"], got["buttons"]))
+    same = page(base)
+    check("with nothing changed elsewhere: as without it",
+          st.validate(same, base, ENV) == st.validate(
+              {k: v for k, v in same.items() if k != "page"}, base, ENV))
+
+
+def run_last_review_tests():
+    print("Settings files, the last review")
+    with tempfile.TemporaryDirectory() as d:
+        store = _full(d)
+        _put(store.settings_path, _get(store.settings_path).replace(
+            b"[pushraker destination d1]", b"[pushraker destination d1"))
+        for _ in range(3):
+            store.save(store.load())
+        check("a destination's section damaged: its token is still in a "
+              "copy after several saves",
+              b"tk_one1" in _get(store.secrets_path + ".unread")
+              and b"destination d1\n" in _get(store.settings_path
+                                              + ".unread"),
+              store.copies())
+    with tempfile.TemporaryDirectory() as d:
+        store = _full(d)
+        _put(store.settings_path, _get(store.settings_path).replace(
+            b"format: 2\n", b""))
+        os.chmod(store.secrets_path, 0o644)
+        store.save(store.load())
+        os.chmod(store.secrets_path, 0o644)
+        _put(store.secrets_path, _get(store.secrets_path) + b"odd line\n")
+        store.save(store.load())
+        modes = {f: oct(os.stat(f).st_mode & 0o777) for f in store.copies()
+                 if ".secrets" in f}
+        check("a copy of the secrets is only its owner's to read, whatever "
+              "the file was", len(modes) == 2
+              and set(modes.values()) == {"0o600"}, modes)
+    names = ["Cam  # 2", "# 1", "#", "#1", "Cam #2", "Cam # 2", "a  #b",
+             '"x"', '"Cam  # 2"', "none here", "\u05de  # 1", "a\\b  # c"]
+    with tempfile.TemporaryDirectory() as d:
+        store = st.Store(d, d, "U1")
+        back = []
+        for n in names:
+            s = fresh()
+            s["camera"] = n
+            s["templates"] = {"complete": {"camera": n}}
+            s["custom"] = [dict(st.CUSTOM_DEFAULT, name="c", when="1",
+                                camera=n)]
+            store.save(s)
+            got = store.load()
+            back.append((got["camera"], got["templates"]["complete"][
+                "camera"], got["custom"][0]["camera"]))
+        check("every camera's name comes back as it was, everywhere",
+              back == [(n, n, n) for n in names],
+              [b for b, n in zip(back, names) if b != (n, n, n)])
+        _put(store.settings_path, '[pushraker]\ncamera: "x"\n')
+        check("a name in quotes in a file from before: as it was",
+              store.load()["camera"] == '"x"')
+        _put(store.settings_path, "[pushraker]\n\n[pushraker custom Foo]\n"
+             "notification: on\nwhen: 1\ntitle: A\n\n[pushraker custom foo]"
+             "\nnotification: on\nwhen: 1\ntitle: B\n")
+        for _ in range(3):
+            store.save(store.load())
+        s = store.load()
+        check("a custom notification there twice: the second never turns "
+              "itself on, and stays in the file",
+              [c["title"] for c in s["custom"]] == ["A"]
+              and [k["items"]["title"] for k in s["custom_kept"]] == ["B"],
+              (s["custom"], s["custom_kept"]))
+        s["custom"] = []
+        store.save(s)
+        check("...nor when the first is deleted",
+              store.load()["custom"] == [])
+
+    # Removed on another page since this one was opened
+    def dest(i, **kw):
+        return dict({"id": i, "type": "ntfy", "name": i,
+                     "server": "https://ntfy.example.com"}, **kw)
+
+    def custom(name):
+        return dict(st.CUSTOM_DEFAULT, name=name, when="1", title=name,
+                    to=["d1"])
+    now = st.validate({"enabled": True, "destinations": [dest("d2")],
+                       "custom": [custom("a")]}, fresh(), ENV)
+    mine = {"enabled": True, "destinations": [dest("d1"), dest("d2"),
+                                              dest("n1")],
+            "rows": {"started": {"to": ["d1", "d2", "n1"]}},
+            "dest_channels": {"d1": "one"},
+            "custom": [custom("a"), custom("z"), custom("made")],
+            "page": {"was": {
+                "enabled": True, "destinations": [dest("d1"), dest("d2")],
+                "rows": {"started": {"to": ["d1", "d2"]}},
+                "dest_channels": {"d1": "one"},
+                "custom": [custom("a"), custom("z"), custom("old")]},
+                "loaded": {"enabled": True, "destinations": [
+                    dest("d1"), dest("d2")], "dest_channels": {"d1": "one"},
+                    "custom": [custom("a"), custom("z"), custom("old")]}}}
+    got = st.validate(mine, now, ENV)
+    check("a destination and a custom notification removed on another "
+          "page stay removed; what this page added is there",
+          [d["id"] for d in got["destinations"]] == ["d2", "n1"]
+          and [c["name"] for c in got["custom"]] == ["a", "made"]
+          and got["rows"]["started"]["to"] == ["d2", "n1"]
+          and "d1" not in got["dest_channels"], got["dest_channels"])
+    empty = st.validate({"enabled": False, "destinations": []}, now, ENV)
+    got = st.validate(dict(mine, destinations=[dest("d1")]), empty, ENV)
+    check("...the last one: saved, with notifications off as that left it",
+          got["destinations"] == [] and not got["enabled"])
 
 
 def run_many_damaged_files_tests():
@@ -3536,6 +3696,7 @@ if __name__ == "__main__":
     run_kept_destination_tests()
     run_going_back_tests()
     run_two_pages_tests()
+    run_last_review_tests()
     run_many_damaged_files_tests()
     run_every_setting_tests()
     run_restore_whole_tests()

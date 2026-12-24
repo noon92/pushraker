@@ -1157,7 +1157,7 @@ def custom_lines(s: Dict[str, Any]) -> List[str]:
                   f"title: {escape_text(c['title'])}",
                   f"contents: {escape_text(c['contents'])}",
                   f"image: {c['image']}",
-                  f"camera: {c['camera']}",
+                  f"camera: {camera_line(c['camera'])}",
                   f"topic: {c['topic']}",
                   f"card: {'true' if c['card'] else 'false'}",
                   f"limit: {c['limit']}",
@@ -1171,11 +1171,15 @@ def custom_lines(s: Dict[str, Any]) -> List[str]:
     for k in s.get("custom_kept") or []:
         if not isinstance(k, dict) or not k.get("name"):
             continue
-        # (one of that name made on the page since: two sections of one
-        # name would be read as one)
-        name = _free_name(str(k["name"]), names, "_")
+        name, items = str(k["name"]), k.get("items") or {}
+        # (one of that name there or made on the page since: two sections
+        # of one name would be read as one. With nothing else wrong with
+        # it, it gets a name that doesn't load, or it would turn itself on)
+        name = _free_name(name, names, "-" if name.lower() in names
+                          and clean_custom([_custom_item(items, name)])
+                          else "_")
         names.add(name.lower())
-        lines += _kept_lines(CUSTOM_SECTION + name, k.get("items") or {})
+        lines += _kept_lines(CUSTOM_SECTION + name, items)
     return lines
 
 
@@ -1198,8 +1202,8 @@ def _kept_lines(section: str, items: Any) -> List[str]:
         for key, v in items.items()]
 
 
-NOT_LOADED = "# Not loaded (a mistake in it, or a newer Pushraker's): fix " \
-    "it here or delete it"
+NOT_LOADED = "# Not loaded (a mistake in it or its name, or a newer " \
+    "Pushraker's): fix it here or delete it"
 
 
 def _custom_item(sec: Any, name: str) -> Dict[str, Any]:
@@ -1286,7 +1290,8 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
         lines.append(f"{key}: {'true' if s[key] else 'false'}")
     for key in STRING_FIELDS:
         none = key == "camera" and s.get("camera_none") and not s[key]
-        lines.append(f"{key}: {'none' if none else s[key]}")
+        value = camera_line(s[key]) if key == "camera" else s[key]
+        lines.append(f"{key}: {'none' if none else value}")
     for key in INT_FIELDS:
         lines.append(f"{key}: {s[key]}")
     lines.append("# <notification>: on|off (push), <priority>, "
@@ -1334,7 +1339,8 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
                 continue
             v = t[field]
             v = ("true" if v else "false") if field in BOOL_TEMPLATE_FIELDS else \
-                escape_text(v) if field in ("title", "contents") else v
+                escape_text(v) if field in ("title", "contents") else \
+                camera_line(str(v)) if field == "camera" else v
             lines.append(f"{key}_{field}: {v}")
         for field in WORD_LANGUAGE.values():
             if t.get(field):
@@ -1389,10 +1395,28 @@ def plain(raw: Any, key: str = "") -> str:
 
 
 def plain_camera(raw: Any) -> str:
-    v = RX_COMMENT_CAMERA.sub("", str(raw or "").strip())
+    """A camera's name without the comment after it. One in double quotes
+    that needs them (camera_line) is taken as it is."""
+    raw = str(raw or "").strip()
+    if raw.startswith('"'):
+        try:
+            name = _json(raw)
+            if isinstance(name, str) and camera_line(name) != name:
+                return name
+        except ValueError:
+            pass
+    v = RX_COMMENT_CAMERA.sub("", raw)
     if not RX_CAMERA.fullmatch(v):
         v = RX_COMMENT_SPACED.sub("", v)
     return "" if re.match(r"#(\s|$)", v) else v
+
+
+def camera_line(name: str) -> str:
+    """A camera's name as it is written: in quotes where a part of it
+    would read as a comment ("Cam  # 2", "# 1")."""
+    bare = RX_COMMENT_CAMERA.sub("", name) == name \
+        and not re.match(r"#(\s|$)", name)
+    return name if bare else json.dumps(name, ensure_ascii=False)
 
 
 def _json(raw: str) -> Any:
@@ -1581,8 +1605,9 @@ def _copies_of(paths: Sequence[str]) -> List[str]:
     return out
 
 
-def _keep_copy(path: str, to: str) -> None:
-    """A copy with the same permissions and owner; whole or not at all."""
+def _keep_copy(path: str, to: str, mode: int = 0) -> None:
+    """A copy with the same permissions (or `mode`, a secrets file's) and
+    owner; whole or not at all."""
     with open(path, "rb") as f:
         data = f.read()
         st = os.fstat(f.fileno())
@@ -1595,7 +1620,7 @@ def _keep_copy(path: str, to: str) -> None:
             os.fsync(out.fileno())
         except OSError:
             pass
-    os.chmod(tmp, st.st_mode & 0o777)
+    os.chmod(tmp, mode or st.st_mode & 0o777)
     try:
         os.chown(tmp, st.st_uid, st.st_gid)
     except (OSError, AttributeError):
@@ -1603,7 +1628,9 @@ def _keep_copy(path: str, to: str) -> None:
     os.replace(tmp, to)
 
 
-def _keep_unread(path: str, raw: bytes) -> None:
+def _keep_unread(path: str, raw: bytes, mode: int = 0) -> None:
+    if not raw:
+        return
     n = 1
     to = path + UNREAD
     while os.path.exists(to):
@@ -1612,7 +1639,7 @@ def _keep_unread(path: str, raw: bytes) -> None:
                 return
         n += 1
         to = f"{path}{UNREAD}-{n}"
-    _keep_copy(path, to)
+    _keep_copy(path, to, mode)
 
 
 def _save_files(settings_path: str, secrets_path: str, lines: List[str],
@@ -1641,8 +1668,11 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
             ident = _dest_id(name)
             to = ident
             if ident in ids and name == DEST_SECTION + ident:
-                # (one added since with its id: never read as one)
-                to = _free_name(ident + "-kept", ids, "-", 64)
+                # (one added since with its id: never read as one. An id
+                # that can be loaded once its mistake is corrected)
+                to = _free_name(ident[:12] + "x", ids | {
+                    _dest_id(x) for x in cfg.sections()
+                    if x.startswith(DEST_SECTION)}, "x", 16)
                 name = DEST_SECTION + to
                 secrets.update({
                     to + k[len(ident):]: v for k, v in stored.items()
@@ -1658,15 +1688,16 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
         # (the tokens of what couldn't be read, by its id)
         secrets.update({k: v for k, v in stored.items() if "." in k and
                         k.split(".")[0] not in ids | set(known)})
-    if not whole:
+    if not whole or not secrets_whole:
+        # (both: the tokens of what one lost are in the other, and the
+        # next save, of a whole file again, would drop them)
         _keep_unread(settings_path, raw)
-    if not secrets_whole:
-        _keep_unread(secrets_path, raw_secrets)
+        _keep_unread(secrets_path, raw_secrets, 0o600)
     if cfg.has_section(SECTION) and _format(cfg) < SETTINGS_FORMAT and \
             not os.path.exists(settings_path + BEFORE_UPGRADE):
         # (the settings' copy last: it says both are made)
         if raw_secrets and not os.path.exists(secrets_path + BEFORE_UPGRADE):
-            _keep_copy(secrets_path, secrets_path + BEFORE_UPGRADE)
+            _keep_copy(secrets_path, secrets_path + BEFORE_UPGRADE, 0o600)
         _keep_copy(settings_path, settings_path + BEFORE_UPGRADE)
     Store._write(secrets_path, _secrets_text(secrets), 0o600)
     try:
@@ -1957,6 +1988,16 @@ class Store:
             stamp[:-1] + (self.shared.stamp(),) if self._made_shared \
             else stamp
         return s
+
+    def now(self) -> Dict[str, Any]:
+        """The settings as the files have them at this moment, for a write
+        made from them at once. changed() stays as it was: whoever holds
+        the settings hasn't taken these over. OSError: as load()."""
+        stamp = self._stamp
+        try:
+            return self.load()
+        finally:
+            self._stamp = stamp
 
     _made_shared = False
 
@@ -2499,7 +2540,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     """Merge submitted JSON over current settings and validate."""
     if not isinstance(data, dict):
         raise ConfigError(i18n.t("srv.set.invalid_request"))
-    data = _keep_unseen(_legacy_data(data, current), current)
+    data = _legacy_data(merge_page(data, current), current)
     s = json.loads(json.dumps(current))
     if data.get("destinations_kept") == []:
         s[FORGET] = True
@@ -2821,86 +2862,234 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     return s
 
 
-def _keep_unseen(data: Dict[str, Any],
-                 current: Dict[str, Any]) -> Dict[str, Any]:
-    """A page sends every destination and custom notification it has, and
-    one that isn't sent is deleted. One added on another page since this
-    one was opened isn't sent either: `known` says what the page knew, and
-    what is stored and not in it stays, with where it is used.
+def shown(s: Dict[str, Any]) -> Dict[str, Any]:
+    """The settings as the page is given them: secrets blanked, and where
+    each notification goes and each destination's channel worked out."""
+    out = json.loads(json.dumps(s))
+    for d in out.get("destinations") or []:
+        orig = next(x for x in s["destinations"] if x["id"] == d["id"])
+        d["ready"] = dest_ready(s, orig)
+        # Which service and server the stored secret is for (the page
+        # keeps it only while those stay)
+        d["secret_scope"] = stored_scope(d["secret_for"]) if d["secret"] \
+            else ""
+        for key in SECRET_FIELDS:
+            d[f"has_{key}"] = bool(d[key])
+            d[key] = ""
+        d.pop("secret_for", None)
+        d.pop("email_password_for", None)
+    out.pop("camera_none", None)
+    # Each notification's destinations as they are now (settings from
+    # before: worked out from push and email on), and each destination's
+    # channel for this printer (its own, where the printer has none yet)
+    for rid in ROW_IDS:
+        out["rows"][rid]["to"] = row_to(s, s["rows"][rid], rid)
+    for c, oc in zip(s.get("custom") or [], out.get("custom") or []):
+        oc["to"] = row_to(s, c)
+    chans: Dict[str, str] = {}
+    for d in s.get("destinations") or []:
+        field = CHANNEL_FIELD.get(d["type"])
+        if field:
+            ch = channel(s, d)
+            chans[d["id"]] = ch if ch is not None else str(d.get(field) or "")
+    out["dest_channels"] = chans
+    # The system notifications' own, where set; the page shows the
+    # printer's in place of one that isn't (never given as theirs: a save
+    # would then make it theirs, on standalone for every printer)
+    out["system_channels"] = _system_here(s.get("system_channels"),
+                                          s.get("destinations"))
+    # The incoming webhooks' keys: only through /server/pushraker/hooks
+    out.pop("hooks", None)
+    return out
 
-      known: {"destinations": [ids on the page, removed ones too],
-              "here": [ids when this printer's settings were read],
-              "custom": [names]}
 
-    Without it (an older page, another program) nothing is added."""
-    known = data.get("known")
-    if not isinstance(known, dict):
+def merge_page(data: Dict[str, Any],
+               current: Dict[str, Any]) -> Dict[str, Any]:
+    """A page sends everything it shows, also what was changed since on
+    another page. With it, what it was opened on:
+
+      page: {"was": what it would have sent when it was opened,
+             "loaded": the settings it was given then (shown())}
+
+    What wasn't touched on the page (as in `was`) and was changed
+    elsewhere since (stored now is another than `loaded`) stays as it is
+    stored. A destination, a custom notification or a custom button that
+    isn't in `was` and is stored was added elsewhere: kept, with what goes
+    to it. One in `was` that isn't stored was removed elsewhere: not
+    brought back (without its token). With nothing changed elsewhere it is
+    all as sent; so it is without `page` (an older page, another
+    program)."""
+    page = data.get("page")
+    # (of the shape a page sends, or not at all)
+    if isinstance(page, dict) and any(
+            isinstance(d, dict) and not isinstance(d.get(k, kind()), kind)
+            for d in (page.get("was"), page.get("loaded"))
+            for k, kind in (("rows", dict), ("templates", dict),
+                            ("buttons", dict), ("dest_channels", dict),
+                            ("system_channels", dict), ("custom", list),
+                            ("plugin_links", dict), ("destinations", list))):
+        page = None
+    was = page.get("was") if isinstance(page, dict) else None
+    loaded = page.get("loaded") if isinstance(page, dict) else None
+    if not isinstance(was, dict) or not isinstance(loaded, dict):
         return data
-
-    def listed(key: str) -> Optional[Set[str]]:
-        v = known.get(key)
-        return {str(x) for x in v} if isinstance(v, list) else None
     data = json.loads(json.dumps(data))
-    ids, here = listed("destinations"), listed("here")
-    if ids is not None:
-        stored = current.get("destinations") or []
-        raw = data.get("destinations")
-        if isinstance(raw, list):
-            sent = [d for d in raw if isinstance(d, dict)]
-            there = {str(d.get("id")) for d in sent}
-            new = [d for d in stored if d["id"] not in ids | there]
-            names = {str(d["name"]).lower() for d in new}
-            taken = names | {str(d.get("name")).lower() for d in sent}
-            for d in sent:
-                if str(d.get("name")).lower() in names:
-                    d["name"] = _free_name(str(d["name"]), taken)
-                    taken.add(d["name"].lower())
-            raw += [{k: d[k] for k in ("id", "type", "name", "enabled",
-                                       "email_port") + DEST_STRING_FIELDS}
-                    for d in new]
-        unseen = [d["id"] for d in stored if d["id"] not in ids
-                  or (here is not None and d["id"] not in here)]
-        rows = data.get("rows")
-        was = {c["name"].lower(): c for c in current.get("custom") or []}
-        custom = data.get("custom")
-        pairs = [(r, current["rows"].get(rid), rid) for rid, r in
-                 (rows.items() if isinstance(rows, dict) else ())]
-        pairs += [(c, was.get(str(c.get("name")).lower()), "") for c in
-                  (custom if isinstance(custom, list) else ())
-                  if isinstance(c, dict)]
-        for r, old, rid in pairs:
-            if old is None or not isinstance(r, dict) or \
-                    not isinstance(r.get("to"), list):
+    del data["page"]
+    now = shown(current)
+
+    def fields(new: Dict[str, Any], old: Any, had: Any, cur: Any,
+               put: Any = None) -> None:
+        """What `new` has untouched and was changed elsewhere: out of it,
+        or as it is stored (put)."""
+        if not all(isinstance(x, dict) for x in (old, had, cur)):
+            return
+        for k in list(new):
+            if k in old and k in had and new[k] == old[k] and \
+                    cur.get(k) != had[k]:
+                if put is None:
+                    new.pop(k)
+                else:
+                    new[k] = put.get(k)
+
+    def items(key: str, by: str, src: Any = None) -> Tuple[
+            Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+        """A list in was, loaded and what is stored, by its items' name."""
+        return tuple({      # type: ignore[return-value]
+            str(x.get(by)).lower(): x for x in (
+                d.get(key) if isinstance(d.get(key), list) else [])
+            if isinstance(x, dict)} for d in (src or (was, loaded, now)))
+
+    def merged(new: List[Any], key: str, by: str, src: Any = None,
+               whole: Any = None) -> Tuple[List[Any], List[Any]]:
+        """A list sent, and the items added elsewhere."""
+        old, had, cur = items(key, by, src)
+        whole = whole or cur
+        out, sent = [], set()
+        for x in new:
+            name = str(x.get(by)).lower() if isinstance(x, dict) else ""
+            if name in old and name not in cur:
+                continue            # (removed elsewhere)
+            if isinstance(x, dict):
+                sent.add(name)
+                fields(x, old.get(name), had.get(name), cur.get(name),
+                       whole.get(name))
+            out.append(x)
+        return out, [whole[n] for n in cur if n not in old and n not in sent]
+    rows, had_rows = data.get("rows"), was.get("rows")
+    raw, custom = data.get("destinations"), data.get("custom")
+    old_ids = set(items("destinations", "id")[0])
+    added_here = {str(d.get("id")) for d in raw if isinstance(d, dict)} \
+        - old_ids if isinstance(raw, list) else set()
+
+    def goes(new: Any, old: Any, cur: Any, stored: Any) -> None:
+        """Where a notification goes: what was ticked or cleared here,
+        and what was elsewhere."""
+        if not isinstance(new, dict) or not isinstance(stored, dict) or \
+                not isinstance(new.get("to"), list):
+            return
+        theirs = list((cur or {}).get("to") or [])
+        mine = set((old or {}).get("to") or []) & old_ids
+        new["to"] = [x for x in new["to"]
+                     if x in theirs or x not in mine] + [
+            x for x in theirs if x not in mine and x not in new["to"]
+            # (by its own list; not from push on, email on, which take in
+            # one just added on this page)
+            and (x not in added_here or stored.get("to") is not None)]
+    if isinstance(rows, dict):
+        for rid, r in rows.items():
+            old = (had_rows or {}).get(rid) if isinstance(
+                had_rows, dict) else None
+            if not isinstance(r, dict) or not isinstance(old, dict):
                 continue
-            went = row_to(current, old, rid)
-            r["to"] += [x for x in unseen if x in went and x not in r["to"]
-                        # (known, only not here: by its own list alone)
-                        and (x not in ids or old.get("to") is not None)]
-        for key in ("dest_channels", "system_channels"):
-            if isinstance(data.get(key), dict):
-                for x in unseen:
-                    if (current.get(key) or {}).get(x) and \
-                            not data[key].get(x):
-                        data[key][x] = current[key][x]
-    names_known = listed("custom")
-    if names_known is not None and isinstance(data.get("custom"), list):
-        lower = {x.lower() for x in names_known}
-        sent = [c for c in data["custom"] if isinstance(c, dict)]
-        taken = lower | {str(c.get("name")).lower() for c in sent + list(
-            current.get("custom") or [])}
-        for c in current.get("custom") or []:
-            if c["name"].lower() in lower:
+            goes(r, old, now["rows"].get(rid), current["rows"].get(rid))
+            to = r.pop("to", None)
+            fields(r, old, (loaded.get("rows") or {}).get(rid),
+                   now["rows"].get(rid))
+            if to is not None:
+                r["to"] = to
+    by_name = {c["name"].lower(): c for c in current.get("custom") or []}
+    if isinstance(custom, list) and isinstance(was.get("custom"), list):
+        old_custom, _, cur_custom = items("custom", "name")
+        for c in custom:
+            n = str(c.get("name")).lower() if isinstance(c, dict) else ""
+            if n in old_custom:
+                goes(c, old_custom[n], cur_custom.get(n), by_name.get(n))
+        tos = {id(c): c.pop("to") for c in custom
+               if isinstance(c, dict) and "to" in c}
+        out, new = merged(custom, "custom", "name", whole=by_name)
+        for c in out:
+            if id(c) in tos:
+                c["to"] = tos[id(c)]
+        # (one of a name given here and elsewhere: this page's gets a
+        # number, unless it's the same one, sent again)
+        taken = {str(c.get("name")).lower() for c in out
+                 if isinstance(c, dict)} | set(by_name)
+        for c in list(out):
+            n = str(c.get("name")).lower() if isinstance(c, dict) else ""
+            there = by_name.get(n)
+            if n in old_custom or there is None or all(
+                    c.get(k, there[k]) == there[k]
+                    for k in ("when", "title", "contents", "evaluate")):
                 continue
-            same = next((x for x in sent if str(x.get("name")).lower()
-                         == c["name"].lower()), None)
-            if same is not None:
-                if all(same.get(k, c[k]) == c[k]
-                       for k in ("when", "title", "contents", "evaluate")):
-                    continue        # (the same one, sent again)
-                same["name"] = _free_name(str(same["name"]), taken, "_")
-                taken.add(same["name"].lower())
-            data["custom"].append(json.loads(json.dumps(c)))
-    return data
+            c["name"] = _free_name(str(c["name"]), taken, "_")
+            taken.add(c["name"].lower())
+            new.append(there)
+        data["custom"] = out + json.loads(json.dumps(new))
+    if isinstance(raw, list) and isinstance(was.get("destinations"), list):
+        out, new = merged(raw, "destinations", "id")
+        names = {str(d["name"]).lower() for d in new}
+        taken = names | {str(d.get("name")).lower() for d in out
+                         if isinstance(d, dict)}
+        for d in out:
+            if isinstance(d, dict) and str(d.get("name")).lower() in names:
+                d["name"] = _free_name(str(d["name"]), taken)
+                taken.add(d["name"].lower())
+        data["destinations"] = out + [
+            {k: d[k] for k in ("id", "type", "name", "enabled",
+                               "email_port") + DEST_STRING_FIELDS}
+            for d in new]
+    # One value for each of several names: added, changed or removed
+    # elsewhere and untouched here, as it is stored
+    for key in ("dest_channels", "system_channels", "plugin_links"):
+        new = data.get(key)
+        if not isinstance(new, dict) or not isinstance(was.get(key), dict):
+            continue
+        old, had, cur = was[key], loaded.get(key) or {}, now.get(key) or {}
+        for k in set(new) | set(old) | set(cur):
+            if new.get(k, "") == old.get(k, "") and \
+                    cur.get(k, "") != had.get(k, ""):
+                new[k] = cur.get(k, "")
+        data[key] = {k: v for k, v in new.items() if v or k in cur}
+    bt, old_bt = data.get("buttons"), was.get("buttons")
+    if isinstance(bt, dict) and isinstance(old_bt, dict):
+        had_bt, cur_bt = (x.get("buttons") or {} for x in (loaded, now))
+        for key in ("slots", "fault"):
+            if key in bt and bt[key] == old_bt.get(key) and \
+                    cur_bt.get(key) != had_bt.get(key):
+                bt[key] = cur_bt.get(key)
+        new = bt.get("urls")
+        if isinstance(new, dict):
+            old, had, cur = (x.get("urls") or {}
+                             for x in (old_bt, had_bt, cur_bt))
+            for k in set(new) | set(old) | set(cur):
+                if new.get(k, "") == old.get(k, "") and \
+                        cur.get(k, "") != had.get(k, ""):
+                    new[k] = cur.get(k, "")
+        if isinstance(bt.get("custom"), list):
+            out, more = merged(bt["custom"], "custom", "id",
+                               (old_bt, had_bt, cur_bt))
+            bt["custom"] = out + more
+    tpls, old_tpls = data.get("templates"), was.get("templates")
+    if isinstance(tpls, dict) and isinstance(old_tpls, dict):
+        fields(tpls, old_tpls,
+               {k: (loaded.get("templates") or {}).get(k) for k in tpls},
+               now.get("templates") or {})
+    fields_of = ("destinations", "custom", "rows", "templates", "buttons",
+                 "dest_channels", "system_channels", "plugin_links",
+                 "texts_language")
+    top = {k: v for k, v in data.items() if k not in fields_of}
+    fields(top, was, loaded, now)
+    return dict({k: v for k, v in data.items() if k in fields_of}, **top)
 
 
 def _legacy_data(data: Dict[str, Any],
@@ -5956,41 +6145,7 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
     """The settings for the page: secrets blanked (has_<secret> says
     whether one is stored), plus what the page needs to know about the
     printer."""
-    out = json.loads(json.dumps(s))
-    for d in out.get("destinations") or []:
-        orig = next(x for x in s["destinations"] if x["id"] == d["id"])
-        d["ready"] = dest_ready(s, orig)
-        # Which service and server the stored secret is for (the page
-        # keeps it only while those stay)
-        d["secret_scope"] = stored_scope(d["secret_for"]) if d["secret"] \
-            else ""
-        for key in SECRET_FIELDS:
-            d[f"has_{key}"] = bool(d[key])
-            d[key] = ""
-        d.pop("secret_for", None)
-        d.pop("email_password_for", None)
-    out.pop("camera_none", None)
-    # Each notification's destinations as they are now (settings from
-    # before: worked out from push and email on), and each destination's
-    # channel for this printer (its own, where the printer has none yet)
-    for rid in ROW_IDS:
-        out["rows"][rid]["to"] = row_to(s, s["rows"][rid], rid)
-    for c, oc in zip(s.get("custom") or [], out.get("custom") or []):
-        oc["to"] = row_to(s, c)
-    chans: Dict[str, str] = {}
-    for d in s.get("destinations") or []:
-        field = CHANNEL_FIELD.get(d["type"])
-        if field:
-            ch = channel(s, d)
-            chans[d["id"]] = ch if ch is not None else str(d.get(field) or "")
-    out["dest_channels"] = chans
-    # The system notifications' own, where set; the page shows the
-    # printer's in place of one that isn't (never given as theirs: a save
-    # would then make it theirs, on standalone for every printer)
-    out["system_channels"] = _system_here(s.get("system_channels"),
-                                          s.get("destinations"))
-    # The incoming webhooks' keys: only through /server/pushraker/hooks
-    out.pop("hooks", None)
+    out = shown(s)
     out["meta"] = {
         "version": version,
         # A stock notification's own settings, for its file (Export)

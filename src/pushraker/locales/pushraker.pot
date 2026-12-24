@@ -5888,6 +5888,11 @@ msgctxt "backup.js2.end.moved"
 msgid "Restored. Pushraker has moved to port {port}: {link}"
 msgstr ""
 
+#. Restore's window, at the top: nothing of it worked; the lines below say why.
+msgctxt "backup.js2.end.not"
+msgid "Nothing was restored."
+msgstr ""
+
 #. Restore's window, at the top: some things below failed.
 msgctxt "backup.js2.end.warnings"
 msgid "Restored, with warnings below."
@@ -12040,11 +12045,6 @@ msgctxt "srv.cmp.backup.body"
 msgid "Pushraker settings backup. Not included: tokens, passwords, webhook URLs."
 msgstr ""
 
-#. An error on the settings pages: Reset.
-msgctxt "srv.cmp.backup.hooks_left"
-msgid "Could not remove the incoming webhooks: {why}"
-msgstr ""
-
 #. An error on the settings pages.
 msgctxt "srv.cmp.backup.unreadable"
 msgid "This file can't be read as a Pushraker backup"
@@ -12218,11 +12218,6 @@ msgstr ""
 #. An error on the settings pages: a line about what was restored.
 msgctxt "srv.cmp.restore.no_dests"
 msgid "The backup has no destinations: each notification goes where it went here."
-msgstr ""
-
-#. An error on the settings pages: a line about what was restored.
-msgctxt "srv.cmp.restore.hooks_lost"
-msgid "Incoming webhooks not restored: {why}"
 msgstr ""
 
 #. An error on the settings pages: a line about what was restored.

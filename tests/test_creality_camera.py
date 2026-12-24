@@ -670,6 +670,44 @@ time.sleep(3)
     check("the live page's H264 answer: its profile set to the one offered, "
           "the rest as it was", "profile-level-id=42e01f" in fixed
           and fixed.replace("42e01f", "640c1f") == ans, fixed)
+    # The live page now and then leaves out the line that names the format
+    cut = ans.replace("a=rtpmap:102 H264/90000\r\n", "")
+    named = creality.h264_receivable(cut)
+    check("an answer that doesn't name its H264: named again",
+          "a=rtpmap:102 H264/90000\r\na=fmtp:102 " in named, named)
+    other = ("m=video 9 UDP/TLS/RTP/SAVPF 97 98\r\na=rtpmap:97 VP8/90000\r\n"
+             "a=rtpmap:98 rtx/90000\r\na=fmtp:98 apt=97\r\n")
+    check("...another format isn't touched",
+          creality.h264_receivable(other) == other)
+    check("the log says the formats in words",
+          creality.answer_words(cut) == "102 without a name mode 1"
+          and creality.answer_words(other) == "97 VP8, 98 rtx"
+          and creality.answer_words("") == "no video",
+          creality.answer_words(cut))
+    try:
+        from aiortc import sdp as asdp
+        from aiortc.codecs import CODECS
+        from aiortc.rtcpeerconnection import find_common_codecs
+    except ImportError:
+        print("  (skipped: no aiortc here)")
+    else:
+        head = "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\n"
+        tail = "a=sendonly\r\na=mid:0\r\n"
+
+        def common(text):
+            d = asdp.SessionDescription.parse(head + text + tail)
+            return [c.mimeType for c in find_common_codecs(
+                CODECS["video"], d.media[0].rtp.codecs)]
+        shapes = {
+            "as it streams": ans, "without its name": cut,
+            "with mode 0": ans.replace("mode=1", "mode=0"),
+            "with no mode": ans.replace("packetization-mode=1;", ""),
+            "with no settings": ans.split("a=fmtp")[0]}
+        for what, text in shapes.items():
+            got = common(creality.h264_receivable(text))
+            check(f"aiortc takes an H264 answer {what}",
+                  got == ["video/H264"], got)
+        check("...which it doesn't as the printer sends it", not common(cut))
     # An answer aiortc can't use, now and then: asked once more
     class OperationError(Exception):
         pass

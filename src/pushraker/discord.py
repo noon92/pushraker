@@ -40,9 +40,8 @@ import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
-from apprise.decorators import notify
 
-from . import i18n
+from . import compat, i18n
 
 API = "https://discord.com/api/v10"
 USER_AGENT = ("DiscordBot (https://github.com/paxx12-snapmaker-u1/"
@@ -310,7 +309,7 @@ def mention(value: str) -> str:
 
 # Older Apprise takes custom schema names of 2 to 9 characters only
 # (the Creality Hi has 1.2.0)
-@notify(on="discordwh", name="Discord channel")
+@compat.sender("discordwh", "Discord channel")
 def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
                  meta: Dict[str, Any], *args: Any, **kwargs: Any) -> bool:
     hook_id = meta.get("host") or ""
@@ -384,7 +383,7 @@ def invite_url(app_id: str) -> str:
             "&scope=bot&permissions=0")
 
 
-@notify(on="discorddm", name="Discord DM")
+@compat.sender("discorddm", "Discord DM")
 def send_dm(body: str, title: str, notify_type: Any, attach: Any,
             meta: Dict[str, Any], *args: Any, **kwargs: Any) -> bool:
     token = meta.get("user") or ""

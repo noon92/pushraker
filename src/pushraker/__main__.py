@@ -52,7 +52,10 @@ HELIX_MARKER = ".installed-by-pushraker"
 KLIPPER_INCLUDE = "pushraker.cfg"
 # printer.cfg includes it by a pattern (macros.INCLUDE): Klipper skips a
 # pattern that matches nothing, so a missing file never stops Klipper
-KLIPPER_INCLUDE_AS = "pushraker.cf[g]"
+KLIPPER_INCLUDE_AS = "pushraker.cf?"
+# Earlier includes, replaced: the plain name (before 0.5), and one that
+# Klipper on Python 3.9 or older skipped (macros.OLD_INCLUDE)
+KLIPPER_INCLUDE_OLD = (KLIPPER_INCLUDE, "pushraker.cf[g]")
 SHIM = '''# pushraker: Moonraker loads components from this folder; this file hands
 # over to the installed package. Written by `python -m pushraker install`.
 import sys
@@ -412,9 +415,8 @@ def cmd_install(a: argparse.Namespace) -> int:
             if not any(is_header(ln, f"include {KLIPPER_INCLUDE_AS}")
                        for ln in read_lines(p["printer_cfg"])):
                 backup(p["printer_cfg"], a.backup)
-            # The plain include from before 0.5: the pattern instead
-            drop_section(p["printer_cfg"], f"include {KLIPPER_INCLUDE}",
-                         a.owner)
+            for old in KLIPPER_INCLUDE_OLD:
+                drop_section(p["printer_cfg"], f"include {old}", a.owner)
             if ensure_section(p["printer_cfg"],
                               f"include {KLIPPER_INCLUDE_AS}",
                               f"[include {KLIPPER_INCLUDE_AS}]\n", a.owner):
@@ -489,11 +491,12 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
                 removed.append(f"[{section}] in {p['moonraker_conf']}")
     if stubbed and not a.klipper_include_dir:
         # The stand-ins stay included, by the pattern
-        drop_section(p["printer_cfg"], f"include {KLIPPER_INCLUDE}", a.owner)
+        for old in KLIPPER_INCLUDE_OLD:
+            drop_section(p["printer_cfg"], f"include {old}", a.owner)
         ensure_section(p["printer_cfg"], f"include {KLIPPER_INCLUDE_AS}",
                        f"[include {KLIPPER_INCLUDE_AS}]\n", a.owner)
     else:
-        for inc in (KLIPPER_INCLUDE_AS, KLIPPER_INCLUDE):
+        for inc in (KLIPPER_INCLUDE_AS,) + KLIPPER_INCLUDE_OLD:
             if not a.klipper_include_dir and drop_section(
                     p["printer_cfg"], f"include {inc}", a.owner):
                 removed.append(f"[include {inc}] in {p['printer_cfg']}")

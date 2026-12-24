@@ -895,6 +895,17 @@ async def test_macro_bytes():
     await macros.remove(Client(), [])
     check("...removed: the same", files["printer.cfg"] == want,
           files["printer.cfg"])
+    import re
+    for old in (macros.INCLUDE,) + macros.OLD_INCLUDE:
+        files["printer.cfg"] = f"[a]\n{old}\n".encode()
+        await macros.install(Client(), [])
+        # As Klipper reads a section's name on Python 3.9 and older
+        name = re.search(rb"(?m)^\[(include [^]]+)\]$",
+                         files["printer.cfg"])
+        check(f"{old}: an include every Klipper reads whole, once",
+              name and name.group(1) == b"include pushraker.cf?"
+              and files["printer.cfg"].count(b"include") == 1,
+              files["printer.cfg"])
     files["printer.cfg"] = odd
     said = await refused(macros.install(Earlier(), []))
     check("...an earlier connector, which only reads text: refused, not "

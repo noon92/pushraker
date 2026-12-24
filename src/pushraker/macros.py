@@ -23,9 +23,11 @@ MACRO_FILE = "pushraker.cfg"
 # A pattern, not the plain name: Klipper refuses to start on an include
 # whose file is missing, but skips a pattern that matches nothing. The
 # macros left behind or deleted by hand never keep Klipper from starting
-INCLUDE = "[include pushraker.cf[g]]"
-OLD_INCLUDE = f"[include {MACRO_FILE}]"     # before 0.5: replaced on add
-INCLUDES = (INCLUDE, OLD_INCLUDE)
+INCLUDE = "[include pushraker.cf?]"
+# Replaced on add: the plain one (before 0.5), and one with a "]" in it,
+# which Klipper on Python 3.9 or older reads only up to there and skips
+OLD_INCLUDE = (f"[include {MACRO_FILE}]", "[include pushraker.cf[g]]")
+INCLUDES = (INCLUDE,) + OLD_INCLUDE
 SAVE_CONFIG = "#*# <---------------------- SAVE_CONFIG"
 # The file's first line once added here (the rest is the package's)
 MACRO_HEAD = "# Added by pushraker"
