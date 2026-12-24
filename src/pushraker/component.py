@@ -669,6 +669,10 @@ SEND_RETRY_DELAYS = (6, 10, 14, 30)
 HIST_LABELS = {r[0]: r[1] for r in cfgmod.ROWS}
 # Failures a retry can't fix: a wrong password or token
 AUTH_CAUSES = ("401", "403", "530", "534", "535")
+# A send with a picture the server refused for what was sent (HTTP 4xx;
+# not "wait" or "try again": 408, 425, 429): the same without the picture,
+# at once
+RX_REFUSED = re.compile(r"4(?!08|25|29)\d\d ")
 # Failures that may only mean there's no internet: the attempt is taken
 # again once the internet is back, not counted (INTERNET_WAIT at most)
 UNREACHABLE_CAUSES = ("timed out", "server not found", "connection refused",
@@ -9328,8 +9332,12 @@ class PushNotifications:
         log = result.setdefault("log", [])
         pictured = False
         attempt, again, auth = 0, False, False
+        # The server refused the send that had the picture (4xx: no
+        # attachments allowed, too large, its quota full): the text at
+        # once, not a minute of the same picture again
+        refused = False
         while attempt < attempts:
-            if attempt and not again:
+            if attempt and not again and not refused:
                 await asyncio.sleep(SEND_RETRY_DELAYS[attempt - 1])
             await t.gate.acquire(t.ticket)
             try:
@@ -9356,7 +9364,7 @@ class PushNotifications:
                 # is what the server rejects (e.g. no attachments allowed).
                 mine = AppriseLog.tag(ap)
                 self.apprise_log.take(dest.channel, mine)
-                if attempt < attempts - 1 or path is None:
+                if (attempt < attempts - 1 and not refused) or path is None:
                     pictured = path is not None
                     ok = await ap.async_notify(
                         body=body, title=title, attach=path, notify_type=kind)
@@ -9397,7 +9405,14 @@ class PushNotifications:
                 if again:
                     continue
             again = False
-            if attempt < attempts - 1:
+            was_refused, refused = refused, False
+            if pictured and not was_refused and attempt < attempts - 1 \
+                    and RX_REFUSED.match(cause):
+                refused = True
+                log.append([time.time(), "Sent again without the picture"])
+                logging.warning("[pushraker] %s: %s with the image, sent "
+                                "again without", what, cause)
+            elif attempt < attempts - 1:
                 self._console_join(
                     ("fail", shown_title, cause, attempt + 1, attempts,
                      SEND_RETRY_DELAYS[attempt]), dest.channel)
