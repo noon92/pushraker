@@ -139,10 +139,12 @@ def program() -> Optional[str]:
         os.access(PROGRAM, os.X_OK) else None
 
 
-# FFmpeg's words for a frame that didn't decode whole
-RX_DAMAGED = re.compile(
-    rb"error while decoding|corrupt|concealing|Invalid data found|"
-    rb"decode_slice_header error|cabac decode|Could not find ref", re.I)
+# FFmpeg's words for a frame that didn't decode whole. (Not its others: it
+# also complains of what comes before the first whole frame, each time a
+# camera is joined in the middle of its stream)
+RX_DAMAGED = re.compile(rb"error while decoding MB", re.I)
+# Another one is waited for this long (the printer's light may be on)
+AGAIN = 3.
 
 
 def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
@@ -162,8 +164,10 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
         if not _ONE.acquire(timeout=timeout):
             raise RuntimeError(T("ffmpeg.busy",
                                  "another camera picture took too long"))
-        def grab(*extra: str) -> "subprocess.CompletedProcess[bytes]":
-            left = max(1., timeout - (time.monotonic() - start))
+
+        def grab(*extra: str, most: float = timeout
+                 ) -> "subprocess.CompletedProcess[bytes]":
+            left = min(most, max(1., timeout - (time.monotonic() - start)))
             return subprocess.run(
                 [ff, "-hide_banner", "-loglevel", "error"] + threads
                 + list(extra)
@@ -178,7 +182,7 @@ def snapshot(url: str, timeout: float = TIMEOUT, secret: str = "") -> bytes:
                 # first whole frame that needs no other one
                 try:
                     again = grab("-err_detect", "explode",
-                                 "-skip_frame", "nokey")
+                                 "-skip_frame", "nokey", most=AGAIN)
                     if again.returncode == 0 and \
                             again.stdout[:2] == b"\xff\xd8":
                         done = again

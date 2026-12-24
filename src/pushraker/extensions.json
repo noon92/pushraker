@@ -688,9 +688,9 @@
    "description": "Pictures and live video from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
-    "__init__.py": "4afecc9ec8b07a87e66844dedf31976906384de1ce1f2c15a7dbde9ba1c848a4",
+    "__init__.py": "590080e97a88dbbca523a971f7dd85bb243f676951f6e554943c6476f05078e7",
     "locales/tlh.po": "34d8481018c8f03e7217a8c1eb7f0a61b0cb03a0031cd1c835bb4a4d94bdf195",
-    "plugin.json": "d4462d17d843b98930015f294765105d38d1d3a80405c56d91dc760692c80b7e"
+    "plugin.json": "95603d5011ea4893f14f743c76592d46144febfd12e45e330997a3f35872e450"
    },
    "global": true,
    "id": "ffmpeg",
@@ -703,7 +703,7 @@
    "name": "FFmpeg",
    "release": "ffmpeg-7.1.1-3",
    "rows": [],
-   "size": 25507,
+   "size": 25688,
    "translations": {
     "tlh": {
      "ffmpeg.manifest.description": "RTSP neH nobbogh mIllogh qonwI'meyvo' mIlloghmey, DaH vIHbogh mIlloghmey je (Bambu Lab X1, H2, P2, latlh je). Hoch chenmoHwI'vaD wa' yap."
@@ -711,7 +711,7 @@
    },
    "type": "software",
    "url": "https://ffmpeg.org",
-   "version": "1.2.8"
+   "version": "1.2.9"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
