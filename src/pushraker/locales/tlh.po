@@ -4138,6 +4138,41 @@ msgctxt "gen.mainsail.hidden"
 msgid "Hidden"
 msgstr "So'lu'"
 
+#. A printer's General tab: label of a list (Yes, No): the printer's light on while its camera takes a picture for a notification.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.light"
+msgid "Turn on light for pictures"
+msgstr "mIllogh qonlu'taHvIS wovmoHwI' yIchu'"
+
+#. The tooltip of the ? beside "Turn on light for pictures". As it was: the light goes back to how it was before.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.light.tip"
+msgid "Light at 100% while a picture is taken, then back as it was."
+msgstr "mIllogh qonlu'taHvIS 100% wov wovmoHwI'; ghIq cherqa'lu'."
+
+#. Read out by screen readers: the round ? button beside "Turn on light for pictures".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.light.about"
+msgid "About"
+msgstr "De'"
+
+#. A printer's General tab, "Turn on light for pictures": a choice.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.light.yes"
+msgid "Yes"
+msgstr "HIja'"
+
+#. A printer's General tab, "Turn on light for pictures": a choice.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.light.no"
+msgid "No"
+msgstr "ghobe'"
+
 #. A printer's General tab: label of a list: what Pushraker writes in the console of Klipper (the printer's firmware: don't translate).
 # Machine translated.
 #, fuzzy

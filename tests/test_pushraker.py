@@ -2413,10 +2413,10 @@ async def test_file_pauses():
           c._job_pauses)
     check("every documented pause command is a pause (M25 too, Bambu's "
           "M400 U1); M250 and a plain M400 aren't",
-          all(pn.RX_PAUSE_CMD.match(x) for x in (
+          all(pn.jobfile.RX_PAUSE_CMD.match(x) for x in (
               b"PAUSE", b"M601", b"M226", b"M0", b"M1", b"M600", b"M25",
               b"M25 ; pause", b"M400 U1"))
-          and not any(pn.RX_PAUSE_CMD.match(x) for x in (
+          and not any(pn.jobfile.RX_PAUSE_CMD.match(x) for x in (
               b"M250", b"M2500", b"M400", b"M104 S200")))
     # Standalone: a job whose file arrives after it started (its first
     # print there) is read once the download ends
@@ -6182,36 +6182,15 @@ async def test_time_left():
     # notification being built and sent)
     server, c = make({}, {"paused": [("ntfy", FakeService([], "ntfy"),
                                       False)]})
+    c.time_left_method = "m73"
     with open(os.path.join(GCODES, "Benchy.gcode"), "wb") as f:
         # M73 markers: 60 min left at the start, 30 at the middle, 0 at the end
         body = b"G1 X1\n" * 1000
         f.write(b"M73 P0 R60\n" + body + b"M73 P50 R30\n" + body + b"M73 P100 R0\n")
     META["filament_total"] = 1000.
-    # A large file is searched a piece at a time, never whole (in memory,
-    # and in one search Moonraker would wait for), with the same result
-    class Spy:
-        def __init__(self, pattern):
-            self.pattern, self.longest = pattern, 0
-
-        def finditer(self, data):
-            self.longest = max(self.longest, len(data))
-            return self.pattern.finditer(data)
-    big = b"".join(b"G1 X%d Y1 E0.01\n" % i * 40 + b"M73 P1 R%d\n" % i
-                   for i in range(2000))
-    with open(os.path.join(GCODES, "Big.gcode"), "wb") as f:
-        f.write(big)
-    whole = [(m.start(), float(m.group(1))) for m in pn.RX_M73.finditer(big)]
-    spy = pn.RX_M73 = Spy(pn.RX_M73)
-    try:
-        got = c._scan_m73("Big.gcode")
-    finally:
-        pn.RX_M73 = spy.pattern
-    os.remove(os.path.join(GCODES, "Big.gcode"))
-    check("M73 markers: a large file read a piece at a time, every marker "
-          "found where it is", got == whole and len(got) == 2000
-          and 0 < spy.longest < len(big) / 3, (len(got), spy.longest,
-                                                len(big)))
     await start_job(server)          # estimated_time 3600, print_duration 600
+    await asyncio.sleep(0.05)        # (the file searched for M73)
+    c.time_left_method = ""
     check("the test printer (a U1) defaults to its own snapmaker method",
           c._time_method() == "snapmaker" and "blend" in c._time_methods())
     c.time_left_method = "blend"

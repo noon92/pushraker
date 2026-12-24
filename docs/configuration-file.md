@@ -100,6 +100,7 @@ remote_host: 100.64.0.10      # Remote access IP or hostname: the Web UI and Liv
 printer_url: http://100.64.0.10:8123/   # made from remote_host and the Web UI button (kept for templates and webhooks)
 camera: case                 # a camera name from the page; none: no camera; empty: the printer's own, if it has one
 name: U1
+# picture_light: false         # the printer's light at 100% while a picture is taken, then back as it was: true | false
 # layers_complete: 2
 # driver_temp: 105             # °C, X or Y stepper driver
 # bed_cool_temp: 40            # °C, the bed after a print (Bed cooled)

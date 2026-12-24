@@ -19,7 +19,7 @@ harness, not in the component.
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from .. import dryers, extensions, preprint
+from .. import dryers, extensions, lights, preprint
 
 
 class Frame(bytes):
@@ -151,6 +151,30 @@ class Printer:
     # computing), and the method this printer defaults to
     time_methods: Dict[str, Tuple[str, str]] = {}
     time_default = "blend"
+    # The light over the print, for "Turn on light for pictures"
+    # (pushraker.lights): Klipper's name of it ("led cavity_led"). "": the
+    # one light whose name says so, if there is just one.
+    picture_light = ""
+    # Its firmware can have requests of its own (light_requests), which
+    # don't wait for the G-code Klipper is running, as SET_LED does:
+    # Pushraker looks whether the first one's address is there
+    light_direct = False
+
+    def light(self) -> str:
+        """The light's name in Klipper, "" when there is none."""
+        if not self.klipper:
+            return ""
+        if self.picture_light:
+            return self.picture_light if self.picture_light in \
+                self.objects else ""
+        return lights.find(self.objects)
+
+    def light_requests(self, name: str, colors: List[Tuple[
+            float, float, float, float]]) -> List[Tuple[str, Dict[str, Any]]]:
+        """With light_direct: the requests to Moonraker, (path, JSON), that
+        set each LED's red, green, blue and white (0 to 1)."""
+        return []
+
     # Status fields adjust_status reads, subscribed and queried with the
     # component's ({object: [fields]}); Klipper leaves out the fields an
     # object doesn't have. virtual_sdcard's layer and layer_count: Creality's

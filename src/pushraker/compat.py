@@ -124,8 +124,9 @@ def takes_status_callback(kapis: Any) -> bool:
          if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]) >= 3
 
 
-def klippy_shutdown(server: Any) -> bool:
-    """Whether Klipper is in its shutdown state."""
+def _klippy_state(server: Any) -> str:
+    """Klipper's state as Moonraker has it ("ready", "shutdown"...); ""
+    where it can't be told."""
     conn = None
     try:
         conn = server.lookup_component("klippy_connection")
@@ -136,10 +137,19 @@ def klippy_shutdown(server: Any) -> bool:
         try:
             state = server.get_klippy_state()
         except Exception:
-            return False
-    if isinstance(state, Enum):
-        return state.name == "SHUTDOWN"
-    return str(state).lower() == "shutdown"
+            return ""
+    return (state.name if isinstance(state, Enum) else str(state)).lower()
+
+
+def klippy_shutdown(server: Any) -> bool:
+    """Whether Klipper is in its shutdown state."""
+    return _klippy_state(server) == "shutdown"
+
+
+def klippy_ready(server: Any) -> bool:
+    """Whether Klipper is ready for commands (where Moonraker can't say:
+    yes, a command then fails)."""
+    return _klippy_state(server) in ("ready", "")
 
 
 def config_dir(app_args: Dict[str, Any], data_path: str) -> str:

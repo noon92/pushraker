@@ -2992,6 +2992,93 @@ def test_added_on_page(p):
         srv.kill()
 
 
+def test_picture_light(url, p, shots=""):
+    """Turn on light for pictures: beside Default camera, on General."""
+    print("Turn on light for pictures")
+    b = browser(p)
+    try:
+        pg = b.new_page(viewport={"width": 1280, "height": 900})
+        errors = []
+        pg.on("pageerror", lambda e: errors.append((e.stack or str(e))[:400]))
+        hide, sent = [False], []
+
+        def config(route):
+            r = route.fetch()
+            d = r.json()
+            v = d.get("result") or {}
+            if route.request.method == "POST":
+                sent.append(route.request.post_data_json)
+            if hide[0] and "meta" in v:
+                v["meta"]["picture_light"] = False
+            route.fulfill(response=r, json=d)
+        pg.route(lambda u: u.split("?")[0].endswith(
+            "/server/pushraker/config"), config)
+
+        def boxes(*ids):
+            return [pg.evaluate("""id => { const r = document
+                .getElementById(id).getBoundingClientRect();
+                return [r.left, r.top, r.height, r.width]
+                    .map(Math.round); }""", i) for i in ids]
+
+        def opened():
+            pg.goto(url)
+            pg.wait_for_timeout(2500)
+            agree = pg.locator("div[role=dialog] button", has_text="Agree")
+            if agree.count() and agree.first.is_visible():
+                agree.first.click()
+                pg.wait_for_timeout(1500)
+
+        def save():
+            pg.click("#pr-save")
+            pg.wait_for_function("!document.querySelector('#pr-run-close')"
+                                 ".disabled")
+            pg.click("#pr-run-close")
+            pg.wait_for_timeout(300)
+        opened()
+        name, console, cam, light, tz = boxes(
+            "nt-name", "nt-console", "nt-camera", "nt-light", "nt-tz")
+        check("Reports to Klipper console where the camera was, the camera "
+              "on the next line, the light to its right",
+              console[1] == name[1] and console[0] > name[0]
+              and cam[0] == name[0] and cam[1] > name[1]
+              and light[1] == cam[1] and light[0] == console[0]
+              and tz[1] > cam[1], (name, console, cam, light, tz))
+        check("...the same height and width", light[2:] == cam[2:],
+              (light, cam))
+        check("No to start with; Yes and No", pg.input_value("#nt-light")
+              == "no" and pg.locator("#nt-light option").all_inner_texts()
+              == ["Yes", "No"])
+        if shots:
+            pg.screenshot(path=shots + "-desktop.png")
+        pg.set_viewport_size({"width": 375, "height": 900})
+        pg.wait_for_timeout(300)
+        at = boxes("nt-console", "nt-camera", "nt-light", "nt-tz")
+        check("on a phone, one under the other in that order",
+              [x[1] for x in at] == sorted({x[1] for x in at})
+              and len({x[0] for x in at}) == 1, at)
+        if shots:
+            pg.screenshot(path=shots + "-phone.png")
+        pg.set_viewport_size({"width": 1280, "height": 900})
+        pg.select_option("#nt-light", "yes")
+        pg.wait_for_timeout(200)
+        waits = pg.is_visible("#pr-unsaved")
+        save()
+        opened()
+        check("Yes: unsaved, saved, and there after a reload", waits
+              and sent and sent[-1].get("picture_light") is True
+              and pg.input_value("#nt-light") == "yes", (waits, sent[-1:]))
+        pg.select_option("#nt-light", "no")
+        save()
+        hide[0] = True
+        opened()
+        check("a printer without a light: not shown",
+              not pg.is_visible("#nt-light")
+              and boxes("nt-camera")[0][1] == boxes("nt-tz")[0][1])
+        check("no script error", not errors, errors)
+    finally:
+        b.close()
+
+
 def must_run():
     """In CI (Python 3.10+, where Playwright is installed) a skip is a
     failure: the page would go untested without anyone noticing."""
@@ -3025,6 +3112,7 @@ def main():
                 must_run()
                 return
             test_page(url, p)
+            test_picture_light(url, p)
             test_odd_name(url, p)
             test_live_page(p)
             test_two_printers(p)

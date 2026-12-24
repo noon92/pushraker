@@ -92,6 +92,29 @@ The list holds every camera Pushraker can take a picture from:
 A webcam that only offers a web page, and no address for a single
 picture, can't be used for notifications.
 
+### Turn on light for pictures
+
+A picture taken in the dark with the printer's light off is black. With
+**Turn on light for pictures**, on the printer's **General** tab, set to
+**Yes**, Pushraker turns the printer's light up to 100% while the printer's
+camera takes a picture for a notification. Then the light goes back to how
+it was: off, or at the brightness it had. If somebody changes the light in
+the meantime, Pushraker leaves it as they set it.
+
+For the picture of a completed print, the light goes on about half a minute
+before the print ends. It goes back to how it was when the printer has
+finished its own steps at the end of the print, such as parking and unloading.
+
+The setting is shown only for a printer whose light Pushraker can control:
+the Snapmaker U1, and other printers with Klipper that have one light named
+as such in Klipper's configuration (for example `[led chamber_led]` or
+`[neopixel caselight]`).
+
+The light can't change while the printer is heating up, homing or running a
+macro. A notification sent at such a moment has a picture without the light.
+This includes the picture of a canceled print, unless the light was already
+on.
+
 ## Time left and ETA
 
 Notifications can show how much print time is left, and the time the

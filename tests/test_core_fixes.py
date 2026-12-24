@@ -568,7 +568,6 @@ async def test_bridge_memory():
 async def test_long_line():
     print("A G-code file with no line ends")
     tp.reset_world()
-    server, c = tp.make({}, {})
     path = os.path.join(tp.GCODES, "long.gcode")
     size = 24 * 1024 * 1024
     with open(path, "wb") as f:
@@ -578,7 +577,7 @@ async def test_long_line():
     import tracemalloc
     tracemalloc.start()
     try:
-        got = c._scan_pauses("long.gcode")
+        got = pn.jobfile.scan(path, {"pauses"})[1]
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
