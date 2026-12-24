@@ -31,6 +31,7 @@ get_version (printer.gcode.script is accepted and dropped)."""
 from __future__ import annotations
 
 import asyncio
+import itertools
 import concurrent.futures
 import json
 import logging
@@ -54,13 +55,17 @@ PUSHALL_EVERY = 300.        # seconds between full status reports asked for
 QUIET_PUSHALL = 60.         # ask again after this long with nothing heard
 CONNECT_TIMEOUT = 20.
 RECONNECT_MAX = 30.
-# The job file copied for metadata, at most this big
 # A picture from the live view stands in for a new one while it's this
 # recent (seconds)
 LIVE_FRESH = 5.
 # The stretches of video kept for a viewer who's a moment behind
 VIDEO_KEPT = 4
+# The job file copied for its metadata and G-code, at most this big
 FILE_MAX = 300 * 1024 * 1024
+# The current jobs' 3MF files on disk, of every client, and the number of
+# the next one
+JOB_FILES: set = set()
+JOB_N = itertools.count(1)
 
 # Every live client, by printer address: the harness's snapshot() finds
 # its printer's here
@@ -237,6 +242,8 @@ class BambuClient:
                 await self._task
             except BaseException:
                 pass
+        for name in list(self.files):
+            self._drop_file(name)
 
     async def login(self) -> None:
         return None
@@ -313,9 +320,18 @@ class BambuClient:
             name = folder + name
         f = await self._file(name)
         data = (f or {}).get("thumbnail" if thumb else "gcode")
-        if not data or len(data) > limit:
+        if not data or (thumb and len(data) > limit):
             return False
         os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
+        if not thumb:
+            # Out of the 3MF, piece by piece, in a thread
+            try:
+                return await asyncio.get_event_loop().run_in_executor(
+                    None, bp.extract, f["file"], data, dest, limit)
+            except Exception as e:
+                log.info("[pushraker] %s: the G-code of %s: %s", self.host,
+                         name, e)
+                return False
         with open(dest + ".part", "wb") as out:
             out.write(data)
         os.replace(dest + ".part", dest)
@@ -829,7 +845,7 @@ class BambuClient:
             if name:
                 # (a new job: its file read again. The same name may be
                 # another slice, with another thumbnail and time)
-                self.files.pop(name, None)
+                self._drop_file(name)
                 # (and a read of the job before it still going: that's
                 # the file as it was)
                 old = self._file_tasks.pop(name, None)
@@ -1033,9 +1049,21 @@ class BambuClient:
         if name not in self._file_tasks and name not in self.files:
             self._file_tasks[name] = asyncio.ensure_future(self._fetch(name))
 
+    def _drop_file(self, name: str) -> None:
+        """A job's file forgotten, its copy on disk too."""
+        path = str((self.files.pop(name, None) or {}).get("file") or "")
+        JOB_FILES.discard(path)
+        if path:
+            try:
+                os.remove(path)
+            except OSError:
+                pass        # (being read, on Windows: cleared later)
+
     async def _file(self, name: str) -> Optional[Dict[str, Any]]:
         if name in self.files:
-            return self.files[name]
+            if os.path.isfile(self.files[name]["file"]):
+                return self.files[name]
+            self._drop_file(name)       # (its copy was deleted: again)
         self._prefetch(name)
         task = self._file_tasks.get(name)
         if task is None:
@@ -1068,15 +1096,16 @@ class BambuClient:
             self.serial or "printer")
         os.makedirs(folder, exist_ok=True)
         # (a file of its own: a read of the job before, cancelled, may
-        # still be writing in its thread)
-        self._fetch_n = getattr(self, "_fetch_n", 0) + 1
-        dest = os.path.join(folder, f"job-{self._fetch_n}.3mf")
+        # still be writing in its thread, or this printer's connection
+        # before this one closing)
+        dest = os.path.join(folder, f"job-{os.getpid()}-{next(JOB_N)}.3mf")
         mine = asyncio.current_task()
         # (what a read cut short left behind, once it's surely done)
         for left in os.listdir(folder):
             path = os.path.join(folder, left)
             try:
-                if re.fullmatch(r"job(-\d+)?\.3mf(\.part)?", left) and \
+                if re.fullmatch(r"job(-\d+)*\.3mf(\.part)?", left) and \
+                        path not in JOB_FILES and \
                         time.time() - os.path.getmtime(path) > 600:
                     os.remove(path)
             except OSError:
@@ -1092,9 +1121,15 @@ class BambuClient:
             got["path"] = where
             got["size"] = os.path.getsize(dest)
             got["modified"] = time.time()
-            if self._file_tasks.get(name) is not mine:
+            got["file"] = dest
+            if self._file_tasks.get(name) is not mine or self._closing:
                 return got          # (the job was started again since)
-            self.files = {name: got}       # only the current job's
+            # Only the current job's; its 3MF stays on disk until the next
+            # job (its G-code is read out of it when asked for)
+            for other in list(self.files):
+                self._drop_file(other)
+            JOB_FILES.add(dest)
+            self.files = {name: got}
             if self._subscribed:
                 self._push_changes()
             return got
@@ -1107,6 +1142,8 @@ class BambuClient:
             if self._file_tasks.get(name) is mine:
                 self._file_tasks.pop(name, None)
             for leftover in (dest, dest + ".part"):
+                if leftover in JOB_FILES:
+                    continue            # kept
                 try:
                     os.remove(leftover)
                 except OSError:

@@ -34,13 +34,14 @@ it."""
 from __future__ import annotations
 
 import asyncio
+import collections
 import datetime
 import io
 import json
 import re
 import time
 import zipfile
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from pushraker.scrub import literals_from, scrub_text
 
@@ -48,6 +49,7 @@ from . import protocol as bp
 
 RECORD = 60.            # seconds of live messages
 GCODE_MAX = 20 * 1024 * 1024    # a job's G-code, whole, up to this
+EDGE_LINES = 1500       # of a bigger one: this many at its start and end
 PORTS = ((8883, "MQTT"), (990, "SD card (FTPS)"), (6000, "camera (A1/P1)"),
          (322, "camera (RTSP, X1/P2/H2)"))
 # Lines a port is checked against when the G-code is too big to send
@@ -90,23 +92,41 @@ def _ports(host: str) -> str:
     return "\n".join(out) + "\n"
 
 
-def _gcode(data: Any) -> Tuple[str, bool]:
-    """(text, whole?): the job's G-code, or its start, filament changes
-    and end when it is very large."""
-    text = data.decode("utf-8", "replace") if isinstance(data, bytes) \
-        else str(data)
-    if len(text) <= GCODE_MAX:
-        return text, True
-    lines = text.splitlines()
-    keep = set(range(min(1500, len(lines)))) | \
-        set(range(max(0, len(lines) - 1500), len(lines)))
-    keep |= {i for i, line in enumerate(lines) if CHANGE_LINE.match(line)}
-    out, last = [], -1
-    for i in sorted(keep):
-        if i != last + 1:
-            out.append(f"; ----- line {i + 1} -----")
-        out.append(lines[i])
-        last = i
+def _gcode(path: str, part: str) -> Tuple[str, bool]:
+    """(text, whole?): the job's G-code (`part` of the 3MF at `path`), or
+    its start, filament changes and end when it is very large, read line
+    by line."""
+    with zipfile.ZipFile(path) as z, z.open(part) as raw:
+        if z.getinfo(part).file_size <= GCODE_MAX:
+            return raw.read().decode("utf-8", "replace"), True
+        out: List[str] = []
+        size, last = 0, -1
+
+        def keep(i: int, line: str) -> None:
+            nonlocal size, last
+            if i != last + 1:
+                out.append(f"; ----- line {i + 1} -----")
+            out.append(line)
+            size += len(line)
+            last = i
+        end: Deque[Tuple[int, str]] = collections.deque()
+        i = -1
+        while True:
+            data = raw.readline(65536)
+            if not data:
+                break
+            i += 1
+            line = data.decode("utf-8", "replace").rstrip("\r\n")
+            if i < EDGE_LINES:
+                keep(i, line)
+                continue
+            end.append((i, line))
+            if len(end) > EDGE_LINES:
+                n, line = end.popleft()
+                if CHANGE_LINE.match(line) and size < GCODE_MAX:
+                    keep(n, line)
+        for n, line in end:
+            keep(n, line)
     return "\n".join(out) + "\n", False
 
 
@@ -201,9 +221,13 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
              "objects": f.get("objects"), "filaments": f.get("filaments")},
             indent=1, default=str)
         if f.get("gcode"):
-            text, whole = _gcode(f["gcode"])
-            files[f"job/{name}.gcode" if whole
-                  else f"job/{name}.gcode.excerpt"] = text
+            try:
+                text, whole = await run_in_thread(_gcode, f["file"],
+                                                  f["gcode"])
+                files[f"job/{name}.gcode" if whole
+                      else f"job/{name}.gcode.excerpt"] = text
+            except Exception as e:      # (another job started meanwhile)
+                notes.append(f"The job's G-code couldn't be read: {e}")
     serial = client.serial
     literals = literals_from(state) + [
         x for x in (getattr(client, "code", ""),
