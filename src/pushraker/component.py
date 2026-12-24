@@ -696,7 +696,7 @@ SEND_GAP = {"ntfy": 2.}   # seconds before each retry of a failed send
 URGENT_ROWS = ("error", "warning", "shutdown", "power_loss",
                "chamber_fault", "dryer_fault")
 EXPIRING_ROWS = ("started", "preprint_done", "layer_started", "first_layer",
-                 "progress_25",
+                 "status_report", "upcoming_pause", "progress_25",
                  "progress_50", "progress_75", "object_complete",
                  "chamber_waiting", "chamber_reached", "filament_change",
                  "mmu_change")
@@ -8624,6 +8624,13 @@ class PushNotifications:
                     if card and self._takes_card(d) else
                     one(d, t, (title, body, named), None)
                     for d, t in zip(dests, tickets)), return_exceptions=True))
+                if rate_before is not None and not any(results):
+                    # It reached nobody: "at most one every" doesn't count
+                    # it, the next one is sent
+                    if rate_before[1] is None:
+                        self._last_sent.pop(rate_before[0], None)
+                    else:
+                        self._last_sent[rate_before[0]] = rate_before[1]
                 self._mark_sent(rid, event["_at"], all(results))
                 self._console_report(report)
                 await self._hist_finish(hist)
@@ -9828,6 +9835,10 @@ class PushNotifications:
             # find it already reported here)
             self._light_ahead_over()
             shutdown = self._klippy_shutdown()
+            # (Klipper shutdown turned off: the print it ended is still
+            # an Error)
+            if shutdown and "shutdown" not in self.rows:
+                shutdown = False
             rid = "shutdown" if shutdown else "error"
             if self._job_done_sent or \
                     (ex is not None and self._fault_recent(fault_key(ex))):
@@ -9984,9 +9995,9 @@ class PushNotifications:
         self._ev_excluded = set(
             self._status["exclude_object"].get("excluded_objects") or [])
         self._excluded_seen = set(self._ev_excluded)
+        self._milestone_vals = cfgmod.progress_values(self.settings)
         self._milestones_sent = {
-            m for m, v in cfgmod.progress_values(self.settings).items()
-            if v <= pct}
+            m for m, v in self._milestone_vals.items() if v <= pct}
         self._report_next = None
         if self._first_layer_sent or self._milestones_sent:
             self._skip("progress", f"job already at layer {layer}, {pct:.0f}%")
@@ -10084,6 +10095,8 @@ class PushNotifications:
     # The printer's job history's id of the print being followed ("":
     # not known)
     _job_hist = ""
+    # The progress marks' percentages _milestones_sent goes by
+    _milestone_vals: Optional[Dict[int, int]] = None
 
     def _history_id(self, last: bool = False) -> str:
         """The job history's id of the print in progress; `last`: of its
@@ -12258,6 +12271,9 @@ class PushNotifications:
             else:
                 # Started before Moonraker: track it without re-notifying
                 await self._start_job(fn, query=False)
+                # (its emails: this file's thread if it has one from
+                # before a restart, never the print before's)
+                self._thread_start(fn, True)
                 self._start_filament_watch(fn, self._progress(),
                                            check_start=False)
                 if ps.get("state") == "paused" and not first_ready and \
@@ -12624,6 +12640,16 @@ class PushNotifications:
         pct = self._progress() * 100.
         # Each mark slot (named 25, 50, 75) at its own percentage
         vals = cfgmod.progress_values(self.settings)
+        if vals != self._milestone_vals:
+            # A mark's percentage changed during the print: sent when the
+            # print reaches it, never for a moment already past
+            for m, v in vals.items():
+                if v != (self._milestone_vals or {}).get(m):
+                    if v <= pct:
+                        self._milestones_sent.add(m)
+                    else:
+                        self._milestones_sent.discard(m)
+            self._milestone_vals = vals
         crossed = [m for m in MILESTONES
                    if vals[m] <= pct and m not in self._milestones_sent]
         if crossed:
@@ -12844,8 +12870,11 @@ class PushNotifications:
         first print here): read it now for the rest of the job."""
         if not self._job_active or filename != self._job_filename:
             return
+        job = self._job_number
         try:
             await self.eventloop.run_in_thread(self._read_meta, filename)
+            if job != self._job_number or not self._job_active:
+                return      # over, or the next print: not this file's
             self._gcode_bytes = self._get_gcode_bytes(filename)
             layer = int((self._status["print_stats"].get("info") or {})
                         .get("current_layer") or 0)
@@ -13963,6 +13992,24 @@ class PushNotifications:
                          f"The printer booted {ago} ago.",
                          event={"uptime": ago})
 
+    # The boot whose power-loss notification was sent
+    _pl_boot = ""
+
+    def _pl_told(self) -> bool:
+        """Whether this boot's power-loss notification was sent already
+        (Moonraker, or standalone Pushraker, restarting soon after the
+        boot while the record is still there); noted when not."""
+        bid = self._boot_id()
+        self._low_load()
+        if not bid:
+            return False
+        if bid == self._pl_boot:
+            self._skip("power_loss", "already sent since this boot")
+            return True
+        self._pl_boot = bid
+        self._low_save()
+        return False
+
     async def _check_power_loss(self) -> None:
         # pl_env_valid is set once the MCUs have reported their saved
         # state, which can take a while after klippy_ready.
@@ -13992,6 +14039,8 @@ class PushNotifications:
             if not filename:
                 filename = await self._last_job_file()
         self._pl_file = filename
+        if self._pl_told():
+            return
         details = "Print interrupted by power loss. " \
             "Resume is available on the touchscreen."
         await self._send("power_loss", self._title("power_loss"),
@@ -14048,6 +14097,8 @@ class PushNotifications:
             return
         filename = info["file"]
         self._pl_file = filename
+        if self._pl_told():
+            return
         z = "%.2f" % info["z"] if info.get("z") is not None else ""
         took = format_duration(info["duration"]) \
             if info.get("duration") else ""
@@ -14502,6 +14553,7 @@ class PushNotifications:
                 self._low_sent = {str(k): float(v) for k, v in
                                   (data.get("low_sent") or {}).items()}
                 self._boot_seen = str(data.get("boot") or "")
+                self._pl_boot = str(data.get("pl_boot") or "")
                 th = data.get("thread")
                 if self._thread is None and isinstance(th, dict) and \
                         th.get("id") and "file" in th:
@@ -14519,6 +14571,8 @@ class PushNotifications:
                 state["thread"] = self._thread
             if self._boot_seen:
                 state["boot"] = self._boot_seen
+            if self._pl_boot:
+                state["pl_boot"] = self._pl_boot
             with open(tmp, "w") as f:
                 json.dump(state, f)
             os.replace(tmp, self._low_path)
