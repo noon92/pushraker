@@ -3692,6 +3692,55 @@ def run_many_damaged_files_tests():
               not bad, bad[:5])
 
 
+def run_deep_review_tests():
+    print("Custom notifications alone, # in quoted text, an ntfy port")
+    s = st.validate({"enabled": True, "destinations": [
+        {"id": "a1", "type": "ntfy", "name": "Phone",
+         "server": "https://ntfy.example.com"},
+        {"id": "w1", "type": "webhook", "name": "Hook",
+         "webhook_url": "https://hook.example.com/x"}],
+        "dest_channels": {"a1": "u1"},
+        "rows": {r: {"to": []} for r in st.ROW_IDS},
+        "custom": [{"name": "hot", "when": "true", "to": ["a1"]}]},
+        fresh(), ENV)
+    out = st.render_options(s, ENV)
+    check("every stock notification sent nowhere: a custom one still is",
+          "ntfy.example.com" in out.get("custom_hot", ""), out)
+    s["custom"][0]["to"] = ["w1"]
+    check("...to a webhook too",
+          st.render_options(s, ENV).get("custom_hot_webhook"))
+    s["custom"][0]["to"] = []
+    check("...and with it nowhere either, nothing",
+          st.render_options(s, ENV) == {})
+
+    def said(**c):
+        return problem_of(lambda: {"custom": st.clean_custom([dict(
+            {"name": "abc", "when": "true", "title": "t"}, **c)], True)})
+    bad = [x for x in (
+        said(when='"fault on tool#2" in event.message'),
+        said(title='{% set page = "https://wiki.example/faults#clog" %}'
+                   '{{ page }}'),
+        said(contents="{{ 'Print job#' ~ job.number }}")) if x]
+    check("a # in quoted text is the user's own", not bad, bad)
+    check("...a number still to be typed in is asked for",
+          said(when="job.filament#.name == 'a#b'")
+          and said(title="{{ job.filament#.name }}"))
+    for port, ok in (("99999", False), ("0", False), ("8443", True)):
+        d = st.validate({"destinations": [dict(
+            s["destinations"][0], server="https://ntfy.example.com:" + port)
+            ]}, s, ENV)["destinations"][0]
+        check(f"an ntfy server's port {port}: " + (
+            "fine" if ok else "marked"), (d.get("problem_field") == "server")
+              != ok, d)
+    odd = float("inf")
+    bad = [k for k in ("layers_complete", "driver_temp", "countdown",
+                       "report_interval", "filament_low_grams")
+           if not problem_of(lambda: st.validate({k: odd}, s, ENV))]
+    check("a number too large to be one is refused as any other",
+          not bad and said(repeat="minutes", repeat_minutes=odd)
+          and said(limit=odd), bad)
+
+
 def run_review_25dec_tests():
     print("What is typed by hand, and what the settings file can't hold")
     mail = {"id": "e1", "type": "email", "name": "Mail",
@@ -3842,5 +3891,6 @@ if __name__ == "__main__":
     run_address_login_tests()
     run_review_23dec_tests()
     run_review_25dec_tests()
+    run_deep_review_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

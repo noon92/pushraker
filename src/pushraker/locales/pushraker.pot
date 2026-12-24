@@ -11717,6 +11717,11 @@ msgctxt "srv.set.dest.ntfy_server"
 msgid "Server must look like https://ntfy.example.com or http://192.168.1.10:8080 (no path)"
 msgstr ""
 
+#. Shown when settings can't be saved (settings pages): the port in an ntfy server's address isn't 1 to 65535.
+msgctxt "srv.set.dest.ntfy_port"
+msgid "Server: port out of range"
+msgstr ""
+
 #. Shown when settings can't be saved (settings pages): an ntfy topic.
 msgctxt "srv.set.dest.ntfy_topic"
 msgid "Topic: 1-64 letters, digits, - or _"
